@@ -1316,7 +1316,7 @@ private struct InstallerView: View {
                 Text(prompt.message)
                     .fixedSize(horizontal: false, vertical: true)
                 if verificationPrompt {
-                    Text("Enter the six-digit code from your trusted Apple device or phone number.")
+                    Text("Enter the latest six-digit code for the verification method you selected. You can paste it with spaces or a hyphen.")
                         .font(.callout).foregroundStyle(.secondary)
                     SecureField("Six-digit code", text: $reply)
                         .font(.system(size: 26, weight: .medium, design: .monospaced))
@@ -1325,7 +1325,7 @@ private struct InstallerView: View {
                         .focused($promptFocused)
                         .accessibilityLabel("Six-digit Apple verification code")
                         .onChange(of: reply) { value in
-                            let filtered = String(value.filter { $0.isASCII && $0.isNumber }.prefix(6))
+                            let filtered = String(value.filter { !$0.isWhitespace && $0 != "-" })
                             if filtered != value { reply = filtered }
                         }
                 } else if prompt.secure && !combinedPrompt {
@@ -1403,7 +1403,7 @@ private struct InstallerView: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
-                    .disabled(prompt.confirmation == nil && (reply.isEmpty || (verificationPrompt && reply.count != 6) || (combinedPrompt && combinedPassword.isEmpty)))
+                    .disabled(prompt.confirmation == nil && (reply.isEmpty || (verificationPrompt && (reply.count != 6 || !reply.allSatisfy { $0.isASCII && $0.isNumber })) || (combinedPrompt && combinedPassword.isEmpty)))
                 }
             }
             .padding(24)
