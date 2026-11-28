@@ -22,6 +22,8 @@ import Combine
     private var worker: Task<Void, Never>?
     private var deadline: Task<Void, Never>?
     private var lastServiceReachable = false
+    private var sceneActive = true
+    private var pendingSetupSuccess = false
 
     init(service: any ZagLaunchPairingService, timeoutNanoseconds: UInt64 = 15_000_000_000) {
         self.service = service
@@ -30,14 +32,30 @@ import Combine
             guard let self, !self.policy.isPairingVerified else { return }
             // A new authenticated native setup completion, never a replayed file/status.
             // Also repairs a rejected pairing from inside the main interface.
-            self.policy.setupSucceeded()
             self.stopWaiting()
+            self.pendingSetupSuccess = true
+            self.applySetupSuccessIfActive()
         }
         removal = service.recordRemovals.sink { [weak self] in
             guard let self, !self.service.hasPairingRecord else { return }
             self.stopWaiting()
+            self.pendingSetupSuccess = false
             self.policy.pairingRemoved()
         }
+    }
+
+    /// Never replace the welcome/navigation hierarchy while iOS Settings is
+    /// foregrounded. The native worker has already persisted the pairing.
+    func setSceneActive(_ active: Bool) {
+        sceneActive = active
+        applySetupSuccessIfActive()
+    }
+
+    private func applySetupSuccessIfActive() {
+        guard sceneActive, pendingSetupSuccess else { return }
+        pendingSetupSuccess = false
+        guard service.hasPairingRecord else { return }
+        policy.setupSucceeded()
     }
 
     func startIfNeeded() {
@@ -47,7 +65,7 @@ import Combine
     }
 
     func retry() {
-        guard policy.status != .checking else { return }
+        guard !pendingSetupSuccess, policy.status != .checking else { return }
         stopWaiting()
         if let token = policy.retry(hasRecord: service.hasPairingRecord) { check(token) }
     }
@@ -64,7 +82,7 @@ import Combine
 
     func connectionAvailable() { serviceReachabilityChanged(true) }
 
-    func skip() { policy.skip(); stopWaiting() }
+    func skip() { pendingSetupSuccess = false; policy.skip(); stopWaiting() }
     func finishSplash() { policy.finishSplash() }
     func enqueue(_ url: URL) { policy.enqueue(url) }
     func takeURLs() -> [URL] { policy.takeURLs() }
