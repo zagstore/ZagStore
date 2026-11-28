@@ -855,6 +855,22 @@ def native_gui_helper(args):
     return helper
 
 
+def list_account_app_ids(cache, approve):
+    """Read-only inventory, independent of any attached device or IPA."""
+    def choose_team(teams):
+        teams = [row for row in teams if isinstance(row.get("id"), str) and artifact.TEAM.fullmatch(row["id"])]
+        artifact.require(teams, "Apple returned no eligible Personal Team")
+        if len(teams) == 1:
+            return teams[0]["id"]
+        choices = "\n".join(f"{i}. {json.dumps(row['name'])} ({row['id']})" for i, row in enumerate(teams, 1))
+        choice = approve("Select Personal Team by number:\n" + choices).strip()
+        artifact.require(re.fullmatch(r"[0-9]{1,5}", choice) and 1 <= int(choice) <= len(teams), "Team selection cancelled")
+        return teams[int(choice) - 1]["id"]
+    auth, signer, openssl, anisette = cache.installer_tools(ROOT, native=True)
+    portal = desktop.AppIDInventory(desktop.Keychain(signer), openssl, choose_team, approve, anisette)
+    return portal.run(auth)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ui-pipe", action="store_true", help=argparse.SUPPRESS)
@@ -869,6 +885,7 @@ def main():
     parser.add_argument("--target-udid", help=argparse.SUPPRESS)
     parser.add_argument("--target-transport", choices=("usb", "network"), help=argparse.SUPPRESS)
     modes = parser.add_subparsers(dest="mode", required=True)
+    modes.add_parser("app-ids", help="Read-only Apple Personal Team App ID inventory")
     prepare = modes.add_parser("prepare", help="Download and verify the latest authorized release")
     prepare.add_argument("destination", type=Path)
     install = modes.add_parser("install", help="Provision, sign, validate and install the latest authorized release")
@@ -904,7 +921,7 @@ def main():
     try:
         artifact.require(sys.platform == "darwin", "Use macOS")
         if args.ui_pipe:
-            artifact.require(args.mode == "install" or (args.mode in ("setup", "install-imported") and args.native_gui_dev),
+            artifact.require(args.mode in ("install", "app-ids") or (args.mode in ("setup", "install-imported") and args.native_gui_dev),
                              "Graphical transport only supports official installation or native setup recovery")
             channel = ui_protocol.Channel()
             desktop.secret = lambda prompt: channel.ask(prompt, secret=True)
@@ -930,7 +947,7 @@ def main():
                           and args.target_udid is not None and args.target_transport is not None),
                          "Explicit device selection requires native GUI or local wired developer upgrade")
         artifact.require(args.usb_transport != "standalone"
-                         or args.mode == "prepare" or developer_native or gui_helper is not None,
+                         or args.mode in ("prepare", "app-ids") or developer_native or gui_helper is not None,
                          "Native USB installation and signing handoff are not yet enabled")
         artifact.require(not args.native_install_dev or developer_native,
                          "Native developer mode requires interactive standalone install or setup")
@@ -943,7 +960,16 @@ def main():
                              and os.access(helper, os.X_OK),
                              "Native developer mode requires an absolute executable --native-dev-helper")
         with desktop.locked_cache(precompiled=args.precompiled_helpers) as cache:
-            if args.mode == "prepare":
+            if args.mode == "app-ids":
+                inventory = list_account_app_ids(cache, approve)
+                if channel is not None:
+                    for row in inventory["rows"]:
+                        channel.send({"type": "app_id_row", "row": row})
+                    result = {"app_id_inventory": True, "maximum": inventory["maximum"],
+                              "available": inventory["available"], "registered": len(inventory["rows"])}
+                else:
+                    result = inventory
+            elif args.mode == "prepare":
                 release, release_helper = releases.discover(ROOT, cache, args.expect_tag, args.channel)
                 with tempfile.TemporaryDirectory(prefix=".zag-release-", dir=args.destination.parent) as directory:
                     candidate = Path(directory) / "release.ipa"
