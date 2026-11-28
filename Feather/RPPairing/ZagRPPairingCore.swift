@@ -953,7 +953,9 @@ final class ZagRPPairingCore: ObservableObject {
 		gate2State = .starting
 		let started = ZagDeviceLink.controlEndpoint(address: deviceIP, port: gate2ControlPort).withCString { ip in
 			Self.pairingFileURL.path.withCString { pairingPath in
-				zag_gate2_probe(ip, pairingPath, zagGate2Callback)
+				(Bundle.main.bundleIdentifier ?? "").withCString { bundle in
+					zag_gate2_probe(ip, pairingPath, bundle, zagGate2Callback)
+				}
 			}
 		}
 		if !started {
