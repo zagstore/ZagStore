@@ -776,6 +776,13 @@ async fn run(stage: &mut &'static str) -> Result<(), Report> {
     } else {
         None
     };
+    let imported_name = config.get("imported_name").map(|_| field(&config, "imported_name")).transpose()?;
+    if let Some(name) = imported_name {
+        if imported_prefix.is_none() || name.len() > 36 ||
+            !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b' ') {
+            bail!("Invalid imported App ID name");
+        }
+    }
     let email = field(&config, "email")?;
     let builder = AppleAccount::builder(email);
     *stage = "anisette preflight";
@@ -1026,13 +1033,14 @@ async fn run(stage: &mut &'static str) -> Result<(), Report> {
             app_id
         } else {
             let name = if let Some(prefix) = imported_prefix {
+                let base = imported_name.map(str::to_owned)
+                    .unwrap_or_else(|| format!("zLoader {}", &prefix[prefix.len() - 12..]));
                 if suffix.is_empty() {
-                    format!("zLoader {}", &prefix[prefix.len() - 12..])
+                    base
                 } else {
-                    // Distinguish App ID display names without exposing the source app name.
                     let index = suffix[1..].replace(['.', '-'], " ");
                     let short: String = index.chars().take(40).collect();
-                    format!("zLoader {} {}", &prefix[prefix.len() - 12..], short)
+                    format!("{base} {short}")
                 }
             } else if suffix.is_empty() {
                 "Zag Store".to_string()
