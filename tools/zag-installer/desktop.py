@@ -148,9 +148,23 @@ def two_factor(event, approve):
         choices[:0] = [f"c — Enter the current {method} code", f"r — Resend {method} code"]
     choices += [f"{index} — SMS to number ending in {number['last_two']}"
                 for index, number in enumerate(numbers, 1)]
-    heading = ("Apple requested another verification attempt. Use the latest code for the selected method."
-               if event["retry"] else "Apple verification")
-    choice = approve(heading + "\n" + "\n".join(choices) + "\nEnter your choice: ").strip().lower()
+    heading = "Apple verification options:"
+    if event["retry"]:
+        heading += "\nApple requested another verification attempt. Use the latest code for the selected method."
+    if not event["unknown"]:
+        heading += "\nPaste your six-digit code directly, or choose an option below."
+    else:
+        heading += "\nChoose a delivery method before entering a code."
+    prompt = heading + "\n" + "\n".join(choices) + "\nEnter your choice: "
+    from ui_protocol import Channel
+    channel = getattr(approve, "__self__", None)
+    # The GUI may receive a verification code in this dialog, so use a secure
+    # input field and never include the reply in logs or error messages.
+    choice = (channel.ask(prompt, secret=True) if isinstance(channel, Channel)
+              else approve(prompt)).strip().lower()
+    direct_code = re.sub(r"[\s-]", "", choice)
+    if not event["unknown"] and re.fullmatch(r"[0-9]{6}", direct_code):
+        return {"action": "code", "code": direct_code}
     if choice == "c" and not event["unknown"]:
         code = secret("Apple verification code: ").strip()
         require(re.fullmatch(r"[0-9]{6}", code), "Expected a six-digit Apple verification code")
@@ -161,7 +175,9 @@ def two_factor(event, approve):
         return {"action": "resend"}
     if re.fullmatch(r"[0-9]{1,5}", choice) and 1 <= int(choice) <= len(numbers):
         return {"action": "sms", "id": numbers[int(choice) - 1]["id"]}
-    return {"action": "abort"}
+    if choice == "q" or (event["unknown"] and choice == "c"):
+        return {"action": "abort"}
+    raise ValueError("Choose a valid Apple verification option or enter the current six-digit code")
 
 
 class NativeAnisette:
