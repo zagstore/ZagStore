@@ -12,7 +12,7 @@ use isideload::{
         AnisetteClientInfo, AnisetteData, AnisetteDataResponse, AnisetteProvider,
         remote_v3::RemoteV3AnisetteProvider,
     },
-    auth::apple_account::{AppleAccount, TwoFactorCallbackParams, TwoFactorCallbackResponse},
+    auth::apple_account::{AppToken, AppleAccount, TwoFactorCallbackParams, TwoFactorCallbackResponse},
     auth::grandslam::GrandSlam,
     dev::{
         app_ids::AppIdsApi,
@@ -812,60 +812,72 @@ async fn run(stage: &mut &'static str) -> Result<(), Report> {
         .anisette_generator
         .get_anisette_data(account.grandslam_client.clone())
         .await?;
-    *stage = "Apple sign-in or verification";
-    let password = Zeroizing::new(
-        relay(json!({"event":"password"}))?
-            .as_str()
-            .filter(|value| !value.is_empty())
-            .ok_or_else(|| report!("No password"))?
-            .to_string(),
-    );
-    account.login(&password, two_factor).await?;
-    drop(password);
-
-    *stage = "Apple developer session";
-    let adsid = account
-        .spd
-        .as_ref()
-        .ok_or_else(|| report!("Missing authenticated identity"))?
-        .get_string("adsid")?;
-    if adsid.is_empty() {
-        bail!("Missing authenticated identity");
-    }
-    let token = account.get_app_token("xcode.auth").await?;
-    let expires = if token.expiry >= 1_000_000_000_000 {
-        token.expiry / 1000
-    } else {
-        token.expiry
-    };
-    let check_session = || {
-        let now = SystemTime::now()
-            .duration_since(SystemTime::UNIX_EPOCH)?
-            .as_secs();
-        if expires <= now {
-            bail!("Apple developer session expired");
+    let persistent = config["persistent_session"] == true && config["provider"] == "native";
+    let mut restored = None;
+    if persistent {
+        let saved = relay(json!({"event":"saved_session"}))?;
+        if !saved.is_null() {
+            *stage = "Apple developer session";
+            let adsid = field(&saved, "accountID")?.to_owned();
+            let expiry = saved["expires"].as_u64().ok_or_else(|| report!("Invalid saved session expiry"))?;
+            let token = AppToken { token: field(&saved, "token")?.to_owned(), duration: 0, expiry };
+            let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH)?.as_secs();
+            if expiry <= now + 60 {
+                relay(json!({"event":"session_rejected"}))?;
+            } else {
+                let mut candidate = DeveloperSession::new(token.clone(), adsid.clone(),
+                    account.grandslam_client.clone(), account.anisette_generator.clone());
+                // Strict read-only validation before any team selection or mutation.
+                let result = candidate.send_dev_request_no_response(&dev_url("listTeams", Any), None).await;
+                match result {
+                    Ok(dict) => {
+                        let rows: Vec<TeamRow> = dict.get_struct("teams")?;
+                        restored = Some((adsid, token, candidate, rows));
+                    }
+                    Err(error) => {
+                        // A transient network failure is not evidence of invalid credentials.
+                        if developer_code(&error).is_some() || network_hint(&error) ==
+                            Some("The server rejected access. Check the provider or sign in again before retrying.") {
+                            relay(json!({"event":"session_rejected"}))?;
+                        } else { return Err(error); }
+                    }
+                }
+            }
         }
+    }
+    let (adsid, token, mut session, teams) = if let Some(restored) = restored {
+        restored
+    } else {
+        *stage = "Apple sign-in or verification";
+        let password = Zeroizing::new(
+            relay(json!({"event":"password"}))?
+                .as_str().filter(|value| !value.is_empty())
+                .ok_or_else(|| report!("No password"))?.to_string(),
+        );
+        account.login(&password, two_factor).await?;
+        drop(password);
+        *stage = "Apple developer session";
+        let adsid = account.spd.as_ref().ok_or_else(|| report!("Missing authenticated identity"))?.get_string("adsid")?;
+        if adsid.is_empty() { bail!("Missing authenticated identity"); }
+        let token = account.get_app_token("xcode.auth").await?;
+        let mut session = DeveloperSession::new(token.clone(), adsid.clone(),
+            account.grandslam_client.clone(), account.anisette_generator.clone());
+        let dict = session.send_dev_request_no_response(&dev_url("listTeams", Any), None).await?;
+        let teams: Vec<TeamRow> = dict.get_struct("teams")?;
+        (adsid, token, session, teams)
+    };
+    drop(account);
+    let expires = if token.expiry >= 1_000_000_000_000 { token.expiry / 1000 } else { token.expiry };
+    let check_session = || {
+        let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH)?.as_secs();
+        if expires <= now { bail!("Apple developer session expired"); }
         Ok::<(), Report>(())
     };
     check_session()?;
-    // Only an explicitly authorised native development installer requests a
-    // portable developer token. Never export the password, SPD or ADI state.
     let portable = if config["account_bootstrap"] == true {
         Some(json!({"accountID": &adsid, "token": &token.token,
                     "expiresAtMs": expires.checked_mul(1000).ok_or_else(|| report!("Invalid token expiry"))?}))
-    } else {
-        None
-    };
-    let mut session = DeveloperSession::new(
-        token,
-        adsid.clone(),
-        account.grandslam_client.clone(),
-        account.anisette_generator.clone(),
-    );
-    drop(account);
-    let teams: Vec<TeamRow> = session
-        .send_dev_request(&dev_url("listTeams", Any), None, "teams")
-        .await?;
+    } else { None };
     let personal: Vec<_> = teams.iter().filter(|row| personal_team(row)).collect();
     let choice = relay(
         json!({"event":"team","account":adsid,"teams":personal.iter()
@@ -882,6 +894,14 @@ async fn run(stage: &mut &'static str) -> Result<(), Report> {
         r#type: None,
         status: None,
     };
+
+    if persistent {
+        check_session()?;
+        if relay(json!({"event":"session_validated","session":{
+            "account":email.to_lowercase(),"accountID":&adsid,"token":&token.token,"expires":expires
+        }}))? != true { bail!("Desktop session was not accepted"); }
+    }
+    drop(token);
 
     if inventory_only {
         *stage = "Apple App ID inventory";
