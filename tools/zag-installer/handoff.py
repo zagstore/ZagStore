@@ -231,7 +231,10 @@ def automatic(repo, cache, scratch, device, target, udid, team, item, certificat
                         "Invalid portable developer credential")
         try:
             credential = json.loads(account_credential)["token"]
-            desktop.require(desktop.scope("signing-key", credential["accountID"], team) == item
+            desktop.require(item in (
+                                desktop.scope("signing-key", credential["accountID"], team),
+                                desktop.scope("imported-signing-key", credential["accountID"], team,
+                                              hashlib.sha256(certificate).hexdigest()))
                             and type(credential["expiresAtMs"]) is int
                             and credential["expiresAtMs"] > int(time.time() * 1000),
                             "Portable credential does not match this signing account")
