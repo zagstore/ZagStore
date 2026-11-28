@@ -761,6 +761,8 @@ final class InstallerController: ObservableObject {
     @Published var status = "Ready"
     @Published private(set) var safeFailure = ""
     @Published private(set) var certificateDiagnostics: [String] = []
+    @Published private(set) var setupSupported: Bool?
+    @Published private(set) var accountTransferSupported: Bool?
     @Published var installedBundle = ""
     @Published var identityImported = false
     @Published private(set) var importedInstallation = false
@@ -929,6 +931,8 @@ final class InstallerController: ObservableObject {
         receivedError = false
         safeFailure = ""
         certificateDiagnostics.removeAll()
+        setupSupported = nil
+        accountTransferSupported = nil
         cancellationRequested = false
         installingImported = importedURL != nil
         importedInstallation = false
@@ -1030,6 +1034,15 @@ final class InstallerController: ObservableObject {
                 }
                 prompt = InstallerPrompt(message: message, secure: secure, confirmation: confirmation, action: action)
                 status = "Your confirmation is required"
+            case "setup_capabilities":
+                guard let setup = object["signing_setup"] as? Bool,
+                      let transfer = object["account_transfer"] as? Bool, !transfer || setup else {
+                    status = "Invalid signing setup capabilities"
+                    task?.terminate()
+                    return
+                }
+                setupSupported = setup
+                accountTransferSupported = transfer
             case "certificate_revoked":
                 let detail = "Selected certificate revoked. Requesting replacement."
                 certificateDiagnostics.append(detail)
@@ -1068,6 +1081,8 @@ final class InstallerController: ObservableObject {
                         status = "Installed and Signing Setup verified"
                     } else if result["signing_identity"] as? String == "imported" {
                         status = "Installed · Signing identity ready · Pairing optional"
+                    } else if result["signing_setup"] as? String == "unsupported" {
+                        status = "Installed. This iOS build does not support desktop Signing Setup or Apple ID transfer."
                     } else if result["signing_setup"] as? String == "incomplete" {
                         status = "Installed. Signing Setup can be resumed separately."
                     } else {
@@ -1922,7 +1937,7 @@ private struct InstallerView: View {
                         .foregroundStyle(installer.setupVerified ? success : muted)
                 } else {
                     Text(installer.status).foregroundStyle(muted)
-                    if nativeDevelopment,
+                    if nativeDevelopment, installer.setupSupported != false,
                        installer.installedBundle.range(of: #"^app\.zagstore\.ios\.[A-Z0-9]{10}$"#, options: .regularExpression) != nil {
                         let recoveryTeam = String(installer.installedBundle.suffix(10))
                         Button("Resume Signing Setup") {
@@ -1969,8 +1984,10 @@ private struct InstallerView: View {
                     "Failure: \(installer.safeFailure.isEmpty ? "none" : installer.safeFailure)",
                     "Installation reported: \(!installer.installedBundle.isEmpty)",
                     "Signing identity ready: \(installer.identityImported)",
-                    "Signing Setup verified: \(installer.setupVerified)"
-                    , "Discovered devices: \(devices.count) (USB: \(devices.filter { $0.usb }.count), Wi-Fi: \(devices.filter { $0.wifi }.count))"
+                    "Signing Setup verified: \(installer.setupVerified)",
+                    "IPA Signing Setup supported: \(installer.setupSupported.map { String($0) } ?? "unknown")",
+                    "IPA Apple ID transfer supported: \(installer.accountTransferSupported.map { String($0) } ?? "unknown")",
+                    "Discovered devices: \(devices.count) (USB: \(devices.filter { $0.usb }.count), Wi-Fi: \(devices.filter { $0.wifi }.count))"
                 ] + installer.certificateDiagnostics
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(report.joined(separator: "\n"), forType: .string)
