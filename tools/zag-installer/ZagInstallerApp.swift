@@ -54,10 +54,7 @@ private struct RefractionDialogChrome: ViewModifier {
             .foregroundStyle(p.primary)
             .font(.system(size: 16))
             .tint(p.focus)
-            .padding(26)
-            .background(p.glass, in: RoundedRectangle(cornerRadius: RefractionPalette.panelRadius))
-            .overlay(RoundedRectangle(cornerRadius: RefractionPalette.panelRadius).strokeBorder(p.subtle).allowsHitTesting(false))
-            .padding(16)
+            .padding(22)
             .frame(width: 480)
             .background { p.atmosphere.ignoresSafeArea() }
     }
@@ -190,6 +187,19 @@ private struct RefractionSealButtonStyle: ButtonStyle {
             .contentShape(RoundedRectangle(cornerRadius: RefractionPalette.radius))
             .scaleEffect(configuration.isPressed && !reduceMotion ? 0.982 : 1)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.09), value: configuration.isPressed)
+    }
+}
+
+private struct RefractionCancelLinkStyle: ButtonStyle {
+    @Environment(\.colorScheme) private var scheme
+    @State private var hovering = false
+    func makeBody(configuration: Configuration) -> some View {
+        let p = RefractionPalette(dark: scheme == .dark)
+        configuration.label
+            .font(.system(size: 14, weight: .medium))
+            .foregroundStyle(p.accent.opacity(configuration.isPressed ? 0.65 : 1))
+            .underline(hovering)
+            .onHover { hovering = $0 }
     }
 }
 
@@ -492,7 +502,7 @@ private struct AppleVerificationSheet: View {
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }
             Button("Cancel", role: .cancel) { digits = Array(repeating: "", count: 6); cancel() }
-                .buttonStyle(RefractionQuietButtonStyle())
+                .buttonStyle(RefractionCancelLinkStyle())
                 .keyboardShortcut(.cancelAction)
         }
         .modifier(RefractionDialogChrome())
@@ -553,7 +563,7 @@ private struct InstallerProgressControl: View {
             .onHover { hovering = $0 }
             if busy {
                 Button("Cancel installation", action: cancel)
-                    .buttonStyle(RefractionQuietButtonStyle())
+                    .buttonStyle(RefractionCancelLinkStyle())
             }
         }
     }
@@ -879,6 +889,20 @@ final class InstallerController: ObservableObject {
         input.write(wire + Data([10]))
         prompt = nil
         status = milestone
+    }
+
+    // Reset presentation only when changing the selected installation.
+    // Never modify signing identities, receipts, or an active session.
+    func resetIdleAttempt() {
+        guard !busy, installedBundle.isEmpty else { return }
+        safeFailure = ""
+        receivedError = false
+        progressFraction = 0
+        measuredPercent = nil
+        stage = nil
+        observedStages.removeAll()
+        milestone = "Checking release and device"
+        status = "Ready"
     }
 
     func dismissCompletion() {
@@ -1285,6 +1309,7 @@ private struct InstallerView: View {
     @MainActor private func selectIPA(_ url: URL) {
         guard !installer.busy, !completed, url.isFileURL,
               url.pathExtension.lowercased() == "ipa" else { return }
+        installer.resetIdleAttempt()
         let request = UUID()
         importRequest = request
         importedIPA = url
@@ -1303,6 +1328,8 @@ private struct InstallerView: View {
     }
 
     @MainActor private func clearIPA() {
+        guard !installer.busy else { return }
+        installer.resetIdleAttempt()
         importRequest = UUID()
         importedIPA = nil
         importedApplication = nil
@@ -1834,16 +1861,7 @@ private struct InstallerView: View {
                         Text("Only the account identifier is saved, never your password.").font(.caption).foregroundStyle(.secondary)
                     }
                 }
-                HStack {
-                    Button("Cancel") {
-                        reply = ""
-                        combinedPassword = ""
-                        revealPassword = false
-                        installer.cancel()
-                    }
-                    .buttonStyle(RefractionQuietButtonStyle())
-                    .keyboardShortcut(.cancelAction)
-                    Spacer()
+                VStack(spacing: 12) {
                     Button(prompt.action ?? "Continue") {
                         var answer = prompt.confirmation ?? reply
                         if accountPrompt {
@@ -1871,6 +1889,14 @@ private struct InstallerView: View {
                     .buttonStyle(RefractionSealButtonStyle())
                     .keyboardShortcut(.defaultAction)
                     .disabled(prompt.confirmation == nil && (reply.isEmpty || (combinedPrompt && combinedPassword.isEmpty)))
+                    Button("Cancel") {
+                        reply = ""
+                        combinedPassword = ""
+                        revealPassword = false
+                        installer.cancel()
+                    }
+                    .buttonStyle(RefractionCancelLinkStyle())
+                    .keyboardShortcut(.cancelAction)
                 }
             }
             .modifier(RefractionDialogChrome())
