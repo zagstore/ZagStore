@@ -353,6 +353,126 @@ async fn development_inventory(
     Ok(available)
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct RevocableCertificate {
+    serial: String,
+    der: Vec<u8>,
+    name: String,
+}
+
+fn normalized_serial(serial: &str) -> Option<String> {
+    if serial.is_empty() || serial.len() > 128 || !serial.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    let normalized = serial.trim_start_matches('0').to_ascii_uppercase();
+    if normalized.is_empty() { None } else { Some(normalized) }
+}
+
+fn inactive_status(status: Option<&str>) -> bool {
+    status.is_some_and(|s| ["revoked", "expired", "disabled", "inactive", "invalid", "pending"]
+        .contains(&s.to_ascii_lowercase().as_str()))
+}
+
+async fn revocable_inventory(
+    session: &mut DeveloperSession,
+    team: &isideload::dev::teams::DeveloperTeam,
+) -> Result<Vec<RevocableCertificate>, Report> {
+    // Use the iOS development-specific endpoint and its exact serial/DER pair.
+    // Do not revoke request IDs, certificates without a leaf, or other platforms.
+    let rows = session.list_ios_certs(team).await?;
+    if rows.len() > 32 { bail!("Oversized replacement certificate inventory"); }
+    let mut candidates: Vec<RevocableCertificate> = Vec::new();
+    for row in rows {
+        if inactive_status(row.status.as_deref()) { continue; }
+        let Some(serial) = row.serial_number else { continue; };
+        let Some(normalized) = normalized_serial(&serial) else { continue; };
+        let Some(content) = row.cert_content else { continue; };
+        let der: &[u8] = content.as_ref();
+        if der.is_empty() || der.len() > 32768 { continue; }
+        if let Some(previous) = candidates.iter().find(|c| normalized_serial(&c.serial).as_deref() == Some(normalized.as_str())) {
+            if previous.der.as_slice() != der { bail!("Ambiguous replacement certificate serial"); }
+            continue;
+        }
+        let name = row.machine_name.or(row.name).unwrap_or_else(|| "Apple Development".into());
+        candidates.push(RevocableCertificate { serial, der: der.to_vec(),
+            name: name.chars().filter(|c| !c.is_control()).take(48).collect() });
+    }
+    if candidates.len() > 16 { bail!("Oversized replacement certificate inventory"); }
+    Ok(candidates)
+}
+
+fn replacement_choice(answer: &Value, count: usize) -> Result<Option<usize>, Report> {
+    if answer.is_null() { return Ok(None); }
+    if answer.as_object().is_none_or(|row| row.len() != 3) {
+        bail!("Invalid certificate replacement authorization");
+    }
+    let index = answer["revoke"].as_u64().and_then(|i| usize::try_from(i).ok())
+        .filter(|i| *i < count).ok_or_else(|| report!("Invalid replacement certificate selection"))?;
+    let csr = field(answer, "csr")?;
+    if csr.len() > 16384 || !csr.starts_with("-----BEGIN CERTIFICATE REQUEST-----") {
+        bail!("Invalid replacement certificate request");
+    }
+    uuid::Uuid::parse_str(field(answer, "machine_id")?)?;
+    Ok(Some(index))
+}
+
+async fn replace_certificate(
+    session: &mut DeveloperSession,
+    team: &isideload::dev::teams::DeveloperTeam,
+    check_session: impl Fn() -> Result<(), Report>,
+) -> Result<Option<Vec<u8>>, Report> {
+    check_session()?;
+    // Reuse any matching signing identity before offering a destructive action.
+    let available = development_inventory(session, team).await?;
+    let reuse = relay(json!({"event":"certificate_reuse","certificates":available.iter()
+        .map(|der| BASE64_STANDARD.encode(der)).collect::<Vec<_>>()}))?;
+    if let Some(index) = reuse["index"].as_u64() {
+        return available.get(usize::try_from(index)?).cloned().map(Some)
+            .ok_or_else(|| report!("Invalid reusable certificate selection"));
+    }
+    if !reuse.is_null() { bail!("Invalid certificate reuse response"); }
+    let candidates = revocable_inventory(session, team).await?;
+    if candidates.is_empty() { return Ok(None); }
+    let answer = relay(json!({"event":"certificate_replacement","candidates":candidates.iter()
+        .map(|c| json!({"serial":&c.serial,"der":BASE64_STANDARD.encode(&c.der),"name":&c.name}))
+        .collect::<Vec<_>>()}))?;
+    let Some(index) = replacement_choice(&answer, candidates.len())? else { return Ok(None); };
+    let selected = &candidates[index];
+
+    // Re-read the authenticated team inventory after consent, then revoke
+    // exactly the selected serial only if its leaf still matches.
+    check_session()?;
+    let current = revocable_inventory(session, team).await?;
+    let current_match = current.iter().filter(|c| normalized_serial(&c.serial) == normalized_serial(&selected.serial))
+        .collect::<Vec<_>>();
+    if current_match.len() != 1 || current_match[0].der != selected.der {
+        bail!("Selected certificate changed before revocation");
+    }
+    check_session()?;
+    session.revoke_development_cert(team, &selected.serial, Ios).await?;
+    // A successful response alone is not enough to authorize another CSR.
+    // Verify disappearance, allowing bounded propagation delay.
+    let mut confirmed = false;
+    for attempt in 0..3 {
+        if attempt != 0 { tokio::time::sleep(std::time::Duration::from_secs(2)).await; }
+        check_session()?;
+        let current = revocable_inventory(session, team).await?;
+        let remaining = development_inventory(session, team).await?;
+        if !current.iter().any(|c| normalized_serial(&c.serial) == normalized_serial(&selected.serial))
+            && !remaining.iter().any(|der| der == &selected.der) {
+            confirmed = true;
+            break;
+        }
+    }
+    if !confirmed { bail!("Certificate revocation has not been confirmed"); }
+    if relay(json!({"event":"certificate_revoked"}))? != true {
+        bail!("Certificate revocation acknowledgement failed");
+    }
+    check_session()?;
+    // At most one replacement CSR; no automatic second revocation or retry.
+    issue_certificate(session, team, &answer).await.map(Some)
+}
+
 fn developer_code(error: &Report) -> Option<i64> {
     error.iter_reports().find_map(|node| {
         match node.downcast_current_context::<isideload::SideloadError>()? {
@@ -649,7 +769,12 @@ async fn run(stage: &mut &'static str) -> Result<(), Report> {
     let available = development_inventory(&mut session, &team).await?;
     let answer = relay(json!({"event":"certificate","certificates":available.iter()
         .map(|der| BASE64_STANDARD.encode(der)).collect::<Vec<_>>()}))?;
-    let certificate = if let Some(index) = answer["index"].as_u64() {
+    let replacement_allowed = config["provider"] == "native" && config["allow_certificate_replacement"] == true;
+    let certificate = if answer == json!({"replacement":true}) && replacement_allowed {
+        *stage = "Apple certificate replacement";
+        replace_certificate(&mut session, &team, &check_session).await?
+            .ok_or_else(|| report!("No certificate replacement authorized or available"))?
+    } else if let Some(index) = answer["index"].as_u64() {
         available
             .get(usize::try_from(index)?)
             .ok_or_else(|| report!("Invalid certificate selection"))?
@@ -659,6 +784,13 @@ async fn run(stage: &mut &'static str) -> Result<(), Report> {
         check_session()?;
         match issue_certificate(&mut session, &team, &answer).await {
             Ok(issued) => issued,
+            Err(error) if developer_code(&error) == Some(7460) && replacement_allowed => {
+                *stage = "Apple certificate replacement";
+                match replace_certificate(&mut session, &team, &check_session).await? {
+                    Some(der) => der,
+                    None => { *stage = "Apple certificate submission or issuance lookup"; return Err(error); }
+                }
+            }
             Err(error) if developer_code(&error) == Some(7460) => {
                 // No second CSR and no revocation. Reconcile read-only and allow the
                 // parent to prove possession of an existing certificate's private key.
