@@ -47,17 +47,20 @@ if args.count == 2 && args[1] == "recover-key" {
 
 guard args.count >= 3 else { stop("Missing desktop signer arguments") }
 
-if args[1] == "read" || args[1] == "write" {
+if ["read", "write", "read-session", "write-session", "delete-session"].contains(args[1]) {
     guard args.count == 3, args[2].range(of: "^[a-f0-9]{64}$", options: .regularExpression) != nil else {
         stop("Invalid Keychain item scope")
     }
     let query: [String: Any] = [
         kSecClass as String: kSecClassGenericPassword,
-        kSecAttrService as String: "app.zagstore.desktop-installer.v1",
+        kSecAttrService as String: args[1].hasSuffix("-session") ? "app.zagstore.desktop-installer.session.v1" : "app.zagstore.desktop-installer.v1",
         kSecAttrAccount as String: args[2],
         kSecAttrSynchronizable as String: false,
     ]
-    if args[1] == "read" {
+    if args[1] == "delete-session" {
+        let status = SecItemDelete(query as CFDictionary)
+        guard status == errSecSuccess || status == errSecItemNotFound else { stop("Keychain session deletion failed") }
+    } else if args[1] == "read" || args[1] == "read-session" {
         var request = query
         request[kSecReturnData as String] = true
         request[kSecMatchLimit as String] = kSecMatchLimitOne
