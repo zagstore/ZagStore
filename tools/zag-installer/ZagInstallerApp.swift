@@ -1619,7 +1619,7 @@ private struct InstallerView: View {
                             .buttonStyle(.plain)
                             .accessibilityAddTraits(selected ? .isSelected : [])
                             .onHover { inside in
-                                if inside && !installer.busy && !discoveringDevices { NSCursor.pointingHand.set() }
+                                if inside && !installer.busy && !discoveringDevices && !completed { NSCursor.pointingHand.set() }
                                 else { NSCursor.arrow.set() }
                             }
                             .disabled(installer.busy || discoveringDevices || completed)
