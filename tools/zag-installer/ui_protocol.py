@@ -139,6 +139,8 @@ class Channel:
         # Exact local validation messages only; never infer Apple error codes
         # or display arbitrary authentication payloads in the main interface.
         guidance = {
+            "Choose a valid Apple verification option or enter the current six-digit code":
+                "Choose a verification method or enter the current six-digit code for an active challenge.",
             "Expected a six-digit Apple verification code":
                 "Enter the six-digit verification code from Apple and try again.",
             "Apple returned no matching Personal Team":
