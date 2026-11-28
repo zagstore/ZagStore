@@ -112,7 +112,15 @@ class LocalCandidateTests(unittest.TestCase):
             return TEAM, identity, {"": b"profile"}
 
         action = "REPLACE" if replace_same_build else "UPGRADE"
-        steps = iter(["1", "PROVISION", f"{action} {BUNDLE}"])
+        # Filtering to the exact requested team leaves one eligible team.
+        # Production selects it automatically, without a numeric prompt.
+        steps = iter(["PROVISION", f"{action} {BUNDLE}"])
+        prompts = []
+        def approve(message):
+            prompts.append(message)
+            response = next(steps)
+            self.assertTrue(message.endswith(f"Type {response}: "), message)
+            return response
         with patch.object(installer.desktop, "Keychain"), \
              patch.object(installer.desktop.Provisioning, "run", provision), \
              patch.object(installer.desktop, "sign", return_value=signed), \
@@ -120,7 +128,9 @@ class LocalCandidateTests(unittest.TestCase):
              patch.object(installer.releases, "acquire") as download, \
              patch.object(installer.releases, "check_fresh") as production_check, \
              patch.object(installer.handoff, "automatic", return_value={"signing_setup": "verified"}) as automatic:
-            result = self.upgrade(digest, approve=lambda _: next(steps), replace_same_build=replace_same_build)
+            result = self.upgrade(digest, approve=approve, replace_same_build=replace_same_build)
+        self.assertEqual(len(prompts), 2)
+        self.assertEqual(list(steps), [])
         expected = {"installed_bundle": BUNDLE, "version": "1.0.0", "build": "5"}
         if replace_same_build:
             expected["replaced_same_build"] = True
