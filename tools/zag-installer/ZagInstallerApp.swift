@@ -453,9 +453,10 @@ private struct CertificateRecoverySheet: View {
     let cancel: () -> Void
     @State private var selectedFile: URL?
     private var filePrompt: Bool { prompt.message == "Existing development certificate (.p12): " }
-    private var recovery: Bool { prompt.message == "Apple development certificate recovery: " }
+    private var recovery: Bool { prompt.message.hasPrefix("Apple development certificate recovery: ") }
     private var pending: Bool { prompt.message.hasPrefix("Apple pending certificate ") }
-    private var canImport: Bool { prompt.message != "Apple pending certificate retry: " }
+    private var canImport: Bool { !prompt.message.hasPrefix("Apple pending certificate retry: ") }
+    private var localNotFound: Bool { prompt.message.hasSuffix("No matching exportable key on this Mac.") }
     var body: some View {
         VStack(spacing: 16) {
             RefractionDialogHeader(title: filePrompt ? "Import signing identity" : "Development certificate",
@@ -487,10 +488,22 @@ private struct CertificateRecoverySheet: View {
                 .disabled(selectedFile == nil)
             } else {
                 if canImport {
-                    Button("Use existing certificate") { answer("import") }
-                        .buttonStyle(RefractionSealButtonStyle())
+                    if !localNotFound {
+                        Button("Find certificate on this Mac") { answer("mac") }
+                            .buttonStyle(RefractionSealButtonStyle())
+                            .modifier(RefractionHandCursor())
+                            .keyboardShortcut(.defaultAction)
+                        Text("zLoader will check for a matching certificate and private key in your Keychain. macOS may ask permission to access the key.")
+                            .font(.caption).foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                    } else {
+                        Text("No matching exportable signing identity was found in your Mac’s Keychain.")
+                            .font(.callout).foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                    }
+                    Button("Import certificate (.p12)") { answer("import") }
+                        .buttonStyle(RefractionQuietButtonStyle())
                         .modifier(RefractionHandCursor())
-                        .keyboardShortcut(.defaultAction)
                 }
                 if pending {
                     Button("Retry certificate request") { answer("retry") }
@@ -1892,7 +1905,7 @@ private struct InstallerView: View {
             let certificatePassword = prompt.message == "PKCS#12 password: " && prompt.secure
             let verificationPrompt = prompt.secure && prompt.message == "Apple verification code: "
             let verificationOptions = prompt.secure && prompt.message.hasPrefix("Apple verification options:")
-            if !prompt.secure && ["Apple development certificate choice: ", "Apple development certificate recovery: ", "Apple pending certificate recovery: ", "Apple pending certificate retry: ", "Existing development certificate (.p12): "].contains(prompt.message) {
+            if !prompt.secure && ["Apple development certificate choice: ", "Apple development certificate recovery: ", "Apple pending certificate recovery: ", "Apple pending certificate retry: ", "Existing development certificate (.p12): "].contains(where: { prompt.message == $0 || prompt.message == $0 + "No matching exportable key on this Mac." }) {
                 CertificateRecoverySheet(prompt: prompt, answer: { installer.answer($0) }, cancel: { installer.cancel() })
                     .id(prompt.id)
             } else if verificationPrompt || verificationOptions {
