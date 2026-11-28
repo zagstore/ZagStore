@@ -374,9 +374,10 @@ fn plist_blob(row: &Dictionary, key: &str) -> Option<Vec<u8>> {
 
 async fn issue_certificate(
     session: &mut DeveloperSession,
-    team_id: &str,
+    team: &isideload::dev::teams::DeveloperTeam,
     answer: &Value,
 ) -> Result<Vec<u8>, Report> {
+    let team_id = &team.team_id;
     let csr = field(answer, "csr")?;
     let machine_id = field(answer, "machine_id")?;
     uuid::Uuid::parse_str(machine_id)?;
@@ -403,17 +404,25 @@ async fn issue_certificate(
     {
         return Ok(der);
     }
-    let id = row
-        .get("certificateId")
-        .or_else(|| row.get("certRequestId"))
-        .and_then(Plist::as_string)
-        .filter(|id| safe_resource_id(id))
-        .ok_or_else(|| report!("Missing issued certificate identifier"))?;
-    let mut issued = inventory(session, team_id, Some(id)).await?;
-    if issued.len() != 1 {
-        bail!("Issued certificate unavailable or ambiguous");
+    // certRequestId identifies a request, not necessarily a certificate.
+    // Reconcile the accepted CSR against the original private key, not a
+    // guessed resource identifier. Only read inventory; never resubmit a CSR.
+    for attempt in 0..3 {
+        if attempt != 0 {
+            tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+        }
+        let available = development_inventory(session, team).await?;
+        let answer = relay(json!({"event":"certificate_reconcile","certificates":available.iter()
+            .map(|der| BASE64_STANDARD.encode(der)).collect::<Vec<_>>()}))?;
+        if let Some(index) = answer["index"].as_u64() {
+            return available.get(usize::try_from(index)?)
+                .cloned().ok_or_else(|| report!("Invalid issued certificate selection"));
+        }
+        if !answer.is_null() {
+            bail!("Invalid certificate reconciliation response");
+        }
     }
-    Ok(issued.remove(0))
+    bail!("Accepted certificate request is not yet visible in the inventory")
 }
 
 // Publish only fixed stage names. Apple response bodies can contain account or device data.
@@ -648,7 +657,7 @@ async fn run(stage: &mut &'static str) -> Result<(), Report> {
     } else {
         *stage = "Apple certificate submission or issuance lookup";
         check_session()?;
-        match issue_certificate(&mut session, team_id, &answer).await {
+        match issue_certificate(&mut session, &team, &answer).await {
             Ok(issued) => issued,
             Err(error) if developer_code(&error) == Some(7460) => {
                 // No second CSR and no revocation. Reconcile read-only and allow the
