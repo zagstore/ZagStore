@@ -65,10 +65,13 @@ struct FeatherApp: App {
 				ZagBatchQuickActions.shared.setMainReady(launch.policy.canEnterMain)
                 drainPendingURLs()
             }
-            // Connection status refreshes on its own; a reconnect re-checks
-            // pairing once if the last check could not reach the device.
-            .onReceive(ZagLocalVPNMonitor.shared.$model.map(\.tunnel).removeDuplicates()) { tunnel in
-                if tunnel == .operational { launch.connectionAvailable() }
+            // Only a TCP-accepted RemotePairing endpoint is a recovery edge.
+            // A tunnel may be operational while the service refuses connections.
+            .onReceive(ZagLocalVPNMonitor.shared.$model.map { model -> Bool in
+                if case .reachable = model.service { return true }
+                return false
+            }.removeDuplicates()) { reachable in
+                launch.serviceReachabilityChanged(reachable)
             }
             .onChange(of: scenePhase) { phase in
 				if phase == .active {
