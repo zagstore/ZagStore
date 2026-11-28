@@ -116,6 +116,18 @@ import Combine
         reconnect.retry()
         await settle()
         check(offline.checks == 2, "repeated reconnects while checking never overlap checks")
+        offline.events.send(.unknown)
+        for _ in 0..<20 { reconnect.serviceReachabilityChanged(true) }
+        await settle()
+        check(offline.checks == 2 && reconnect.policy.isConnectionUnavailable,
+              "replayed reachable state after failure cannot restart health checks")
+        reconnect.serviceReachabilityChanged(false)
+        reconnect.serviceReachabilityChanged(false)
+        await settle()
+        check(offline.checks == 2, "refused or unavailable endpoint cannot trigger verification")
+        reconnect.serviceReachabilityChanged(true)
+        await settle()
+        check(offline.checks == 3, "genuine service recovery starts exactly one new check")
         offline.events.send(.verified)
         check(reconnect.policy.isPairingVerified, "reconnect re-check verifies pairing for device operations")
 
