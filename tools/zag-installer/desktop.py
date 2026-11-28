@@ -609,9 +609,8 @@ class Provisioning:
             if known:
                 summary += f"Apple reports {available} available App ID slots. "
                 if needed > available:
-                    raise ValueError(summary + "Insufficient App ID capacity. "
-                                     "No provisioning was started in this attempt. "
-                                     "Wait for IDs to expire or select another eligible Apple ID.")
+                    from ui_protocol import AppIDCapacityFailure
+                    raise AppIDCapacityFailure(registered, reused, needed, available)
             else:
                 summary += "Apple did not report a usable quota balance; inventory count is not a guaranteed quota balance. "
                 if needed and registered + needed > 10:
