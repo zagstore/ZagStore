@@ -352,7 +352,7 @@ impl AppleAccount {
                             self.login_state = self
                                 .verify_sms_2fa(code, id)
                                 .await
-                                .context("Failed to verify trusted device 2FA")?;
+                                .context("Failed to verify SMS 2FA")?;
                         }
                         TwoFactorCallbackResponse::SendSms(selected_number_id) => {
                             self.login_state = self.select_number(selected_number_id)?;
@@ -587,12 +587,10 @@ impl AppleAccount {
                     return Ok(LoginState::NeedsSMS2FAVerification(id));
                 }
 
-                bail!(
-                    "SMS 2FA request failed (code {}): {} - {}",
-                    error.code,
-                    error.title,
-                    error.message
-                );
+                if let Ok(code) = error.code.parse::<i64>() {
+                    bail!(SideloadError::AuthWithMessage(code, "SMS delivery rejected".into()));
+                }
+                bail!("SMS delivery rejected (unrecognised service error)");
             }
         }
 
@@ -641,12 +639,12 @@ impl AppleAccount {
                 return Ok(LoginState::NeedsSMS2FAVerification(id));
             }
 
-            bail!(
-                "SMS 2FA code submission failed (code {}): {} - {}",
-                error.code,
-                error.title,
-                error.message
-            );
+            // Preserve only Apple's numeric error code for the desktop's
+            // structured failure event; never forward response text or codes entered by users.
+            if let Ok(code) = error.code.parse::<i64>() {
+                bail!(SideloadError::AuthWithMessage(code, "SMS verification rejected".into()));
+            }
+            bail!("SMS verification rejected (unrecognised service error)");
         };
 
         debug!("SMS 2FA completed, need to login again");
