@@ -692,6 +692,10 @@ def install_verified(release, local_source, apple_root, endpoint, upgrade_team, 
             upgrade = True
             portal.upgrade = True
         check_destination(current, release, upgrade, replace_same_build=replace_same_build)
+        if account_bootstrap_dev and upgrade:
+            receipt = store.read(desktop.scope("installed-leaf", udid.casefold(), team))
+            artifact.require(receipt is not None and re.fullmatch(rb"[0-9a-f]{64}", receipt),
+                             "Original signing receipt unavailable. In-place recovery is blocked.")
         artifact.require(current == installed, "Destination inventory changed before provisioning")
         check_authorization(release)
         artifact.require(confirm_action(approve, f"Use {team} as your Personal Team and allow Apple provisioning?", "PROVISION", "Continue")
@@ -793,7 +797,13 @@ def stage_local_candidate(source, candidate, expected_sha, version, build):
 
 
 def upgrade_local_candidate(source, sha256, version, build, apple_root, scratch, device, cache, approve=input,
-                            *, replace_same_build=False, account_bootstrap_dev=False, fresh_local=False):
+                            *, replace_same_build=False, account_bootstrap_dev=False, fresh_local=False,
+                            team=LOCAL_UPGRADE_TEAM):
+    artifact.mapped_bundle(team)
+    artifact.require(team == LOCAL_UPGRADE_TEAM or (account_bootstrap_dev and not fresh_local and not replace_same_build
+                     and isinstance(device, StandaloneUSB) and device.target_udid is not None
+                     and device.target_transport == "usb"),
+                     "Local account transfer on another team requires an explicitly selected wired device and a newer in-place candidate")
     artifact.require(not fresh_local or account_bootstrap_dev, "Fresh local installation requires account bootstrap opt-in")
     artifact.require(not account_bootstrap_dev or
                      (isinstance(device, StandaloneUSB) and device.native_install_dev and not replace_same_build),
@@ -804,7 +814,7 @@ def upgrade_local_candidate(source, sha256, version, build, apple_root, scratch,
     def check_digest(authorized):
         artifact.require(artifact.sha(candidate) == authorized["sha256"], "Local candidate changed after verification")
 
-    return install_verified(release, candidate, apple_root, None, LOCAL_UPGRADE_TEAM,
+    return install_verified(release, candidate, apple_root, None, team,
                             scratch, device, cache, approve, check_digest, replace_same_build=replace_same_build,
                             account_bootstrap_dev=account_bootstrap_dev, fresh_local=fresh_local)
 
@@ -861,6 +871,8 @@ def main():
                        help="Explicitly replace the experimental copy at the exact installed version and build")
     local.add_argument("--apple-root", type=Path, help="Optional PEM copy of the pinned Apple Root CA")
     local.add_argument("--fresh-install", action="store_true", help="Require the exact experimental copy to be absent; reuse its existing signing identity")
+    local.add_argument("--team", default=LOCAL_UPGRADE_TEAM,
+                       help="Exact original Personal Team for an explicitly targeted wired upgrade")
     local.add_argument("--account-bootstrap-dev", action="store_true",
                        help="Test Apple ID bootstrap on the exact experimental copy over native developer USB")
     setup = modes.add_parser("setup", help="Retry automatic signing setup without reinstalling")
@@ -897,8 +909,9 @@ def main():
         artifact.require(args.mode != "install-imported" or (gui_helper is not None and args.target_udid is not None and args.target_transport is not None),
                          "Imported installation requires an explicitly selected native GUI target")
         artifact.require((args.target_udid is None and args.target_transport is None) or
-                         (gui_helper is not None and args.target_udid is not None and args.target_transport is not None),
-                         "Explicit device selection requires the native GUI development build")
+                         ((gui_helper is not None or (local_account_dev and developer_native and args.target_transport == "usb"))
+                          and args.target_udid is not None and args.target_transport is not None),
+                         "Explicit device selection requires native GUI or local wired developer upgrade")
         artifact.require(args.usb_transport != "standalone"
                          or args.mode == "prepare" or developer_native or gui_helper is not None,
                          "Native USB installation and signing handoff are not yet enabled")
@@ -947,7 +960,8 @@ def main():
                             result = upgrade_local_candidate(args.ipa, args.sha256, args.version, args.build,
                                                              args.apple_root, scratch, device, cache,
                                                              replace_same_build=args.replace_same_build,
-                                                             account_bootstrap_dev=local_account_dev, fresh_local=args.fresh_install)
+                                                             account_bootstrap_dev=local_account_dev, fresh_local=args.fresh_install,
+                                                             team=args.team)
                         else:
                             release, release_helper = releases.discover(ROOT, cache, args.expect_tag, args.channel)
                             result = install_release(release, release_helper, args.apple_root, os.environ.get("ZAG_ANISETTE_URL", ""),
