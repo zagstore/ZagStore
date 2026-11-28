@@ -195,6 +195,53 @@ class IdentityTests(unittest.TestCase):
                          [message, message + "No matching exportable key on this Mac."])
         store.write.assert_not_called()
 
+    @unittest.skipUnless(shutil.which("openssl"), "OpenSSL is required")
+    def test_replacement_requires_exact_choice_and_preserves_primary_key(self):
+        values = {}
+        store = Mock()
+        store.read.side_effect = values.get
+        store.write.side_effect = values.__setitem__
+        identity = desktop.Identity(store, "account", TEAM, "openssl", Mock(return_value="CREATE"))
+        original = identity.select([])
+        primary = identity.key
+        with tempfile.TemporaryDirectory() as directory:
+            cert = Path(directory) / "cert.der"
+            key = Path(directory) / "key.pem"
+            subprocess.run(["openssl", "req", "-new", "-x509", "-newkey", "rsa:2048", "-nodes",
+                            "-keyout", str(key), "-subj", "/CN=Other Signing Identity",
+                            "-set_serial", "0xA123", "-days", "1", "-outform", "DER",
+                            "-out", str(cert)], check=True, capture_output=True)
+            row = {"serial": "00a123", "der": base64.b64encode(cert.read_bytes()).decode(),
+                   "name": "Other signer\nnot a second option"}
+            cancelled = desktop.Identity(store, "account", TEAM, "openssl", Mock(return_value="stop"))
+            writes = store.write.call_count
+            self.assertEqual(cancelled.select([row["der"]], allow_replacement=True), {"replacement": True})
+            cancelled.approve.assert_not_called()
+            self.assertIsNone(cancelled.authorize_replacement([row]))
+            self.assertFalse(cancelled.replacement_authorized)
+            self.assertEqual(store.write.call_count, writes)
+            invalid = desktop.Identity(store, "account", TEAM, "openssl", Mock(return_value="revoke:1"))
+            with self.assertRaisesRegex(ValueError, "Invalid certificate replacement choice"):
+                invalid.authorize_replacement([row])
+            self.assertEqual(store.write.call_count, writes)
+            with self.assertRaisesRegex(ValueError, "serial does not match"):
+                invalid.authorize_replacement([{**row, "serial": "A124"}])
+            self.assertEqual(store.write.call_count, writes)
+            upgrade = desktop.Identity(store, "account", TEAM, "openssl", Mock(), upgrade=True)
+            with self.assertRaisesRegex(ValueError, "unavailable"):
+                upgrade.authorize_replacement([row])
+            upgrade.approve.assert_not_called()
+            approved = desktop.Identity(store, "account", TEAM, "openssl", Mock(return_value="revoke:0"))
+            reply = approved.authorize_replacement([row])
+            self.assertEqual(reply["revoke"], 0)
+            self.assertEqual(reply["machine_id"], original["machine_id"])
+            self.assertIn("BEGIN CERTIFICATE REQUEST", reply["csr"])
+            self.assertTrue(approved.replacement_authorized)
+            self.assertEqual(values[identity.key_item], primary)
+            self.assertEqual(values[identity.pending_item], b"pending")
+            with self.assertRaisesRegex(ValueError, "unavailable"):
+                approved.authorize_replacement([row])
+
     def test_recovery_never_submits_another_csr(self):
         store = Mock()
         store.read.return_value = None
