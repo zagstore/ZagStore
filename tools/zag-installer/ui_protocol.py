@@ -28,6 +28,7 @@ APPLE_GUIDANCE = {
     "Apple developer session": "Developer access failed. Sign in again and check your Personal Team.",
     "development certificate inventory": "Certificate inventory could not be read. Try again before changing certificates.",
     "Apple certificate submission or issuance lookup": "Certificate issuance could not be confirmed. Check certificate availability before retrying.",
+    "Apple certificate replacement": "Certificate replacement did not complete. The selected certificate may have been revoked. Check its status before retrying; no further certificate was automatically revoked.",
     "Apple device registration": "Device registration failed. Check Personal Team device eligibility.",
     "Apple App ID inventory": "Could not read the Personal Team App ID inventory. No new identifiers were requested during this check.",
     "Apple app identifier registration": "App ID registration failed. Check Personal Team availability and limits.",
@@ -120,6 +121,9 @@ class Channel:
         self.send({"type": "certificate_diagnostic", "phase": phase, "count": count,
                    "primary": primary, "pending": pending})
 
+    def certificate_revoked(self):
+        self.send({"type": "certificate_revoked"})
+
     def progress(self, stage):
         if stage not in ("preflight", "authentication", "provisioning", "signing", "installation", "handoff"):
             raise ValueError("Invalid installer stage")
@@ -170,6 +174,9 @@ class Channel:
             "Use a password-protected PKCS#12 certificate": "Export a password-protected PKCS#12 signing identity and enter its password.",
             "PKCS#12 must contain exactly one signing identity": "The file must contain exactly one signing identity.",
             "Certificate creation cancelled": "Certificate creation cancelled.",
+            "Certificate replacement is unavailable for this installation": "Certificate replacement is unavailable for this installation. No certificate was revoked.",
+            "A usable signing identity is already available": "A usable signing identity is already available. Try installation again without revoking a certificate.",
+            "Replacement certificate serial does not match the certificate": "Apple certificate metadata did not match the certificate. No certificate was revoked.",
             "Another desktop installer session is active":
                 "Close the other Zag Installer session before trying again.",
             "Installation cancelled": "Installation cancelled.",
