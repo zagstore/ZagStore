@@ -212,6 +212,20 @@ class ProtocolTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 ipa_preview.inspect(path)
 
+    def test_setup_capability_report_does_not_infer_support(self):
+        for setup, transfer, expected in ((False, False, False), (False, True, False),
+                                           (True, False, False), (True, True, True)):
+            channel, output = self.make_channel(b"")
+            channel.setup_capabilities(setup, transfer)
+            self.assertEqual(json.loads(output.getvalue()), {
+                "type": "setup_capabilities", "signing_setup": setup,
+                "account_transfer": expected,
+            })
+        channel, output = self.make_channel(b"")
+        with self.assertRaisesRegex(ValueError, "Invalid iOS setup capability"):
+            channel.setup_capabilities(True, "yes")
+        self.assertEqual(output.getvalue(), b"")
+
     def test_certificate_diagnostics_are_bounded_and_structured(self):
         channel, out = self.make_channel(b"")
         channel.certificate_diagnostic("initial inventory", 2, True, False)
