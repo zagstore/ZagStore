@@ -94,9 +94,19 @@ final class ZagAppleIDExpirationNotifications: NSObject, UNUserNotificationCente
 		}
 	}
 
-	nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-		guard response.notification.request.content.categoryIdentifier == "zag-apple-id-expiry",
+	nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
+											didReceive response: UNNotificationResponse,
+											withCompletionHandler completionHandler: @escaping () -> Void) {
+		// Complete the system notification response exactly once. Pairing
+		// notifications only foreground the app; the scene owns navigation
+		// and the native engine owns its saved credentials.
+		defer { completionHandler() }
+		let request = response.notification.request
+		if request.identifier == "zag-rppairing-pin" || request.identifier == "zag-rppairing-complete" {
+			return
+		}
+		guard request.content.categoryIdentifier == "zag-apple-id-expiry",
 			  response.actionIdentifier == "zag-apple-id-refresh" else { return }
-		await MainActor.run { ZagBatchQuickActions.shared.enqueue(.refresh) }
+		Task { @MainActor in ZagBatchQuickActions.shared.enqueue(.refresh) }
 	}
 }
