@@ -134,8 +134,20 @@ async fn two_factor(params: TwoFactorCallbackParams) -> Result<TwoFactorCallback
             })
         })
         .collect();
+    // Report only fixed delivery states, never raw Apple response text.
+    let delivery = if params.unknown {
+        "method_required"
+    } else {
+        match params.last_error.as_deref() {
+            Some("Apple did not send another SMS code.") if params.sms => "sms_not_resent",
+            Some("An SMS verification challenge is already active; new delivery is not confirmed.") if params.sms => "sms_already_active",
+            Some(_) => "retry",
+            None => "request_accepted",
+        }
+    };
     let answer = relay(json!({"event":"two_factor", "unknown":params.unknown,
-        "sms":params.sms, "retry":params.last_error.is_some(), "numbers":numbers}))?;
+        "sms":params.sms, "retry":params.last_error.is_some(), "delivery":delivery,
+        "numbers":numbers}))?;
     match field(&answer, "action")? {
         "code" if !params.unknown => {
             let code = field(&answer, "code")?;
