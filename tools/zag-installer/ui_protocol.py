@@ -113,6 +113,19 @@ class Channel:
             raise ValueError("Installation cancelled")
         return reply["value"]
 
+    def session_account(self):
+        value = self.ask("Apple ID session: ")
+        try:
+            fields = json.loads(value)
+        except (ValueError, TypeError):
+            raise ValueError("Invalid Apple ID session selection") from None
+        if (type(fields) is not dict or set(fields) != {"email", "keep"}
+                or type(fields["keep"]) is not bool or type(fields["email"]) is not str
+                or not fields["email"].strip() or len(fields["email"]) > 320
+                or not fields["email"].isascii()):
+            raise ValueError("Invalid Apple ID session selection")
+        return fields["email"].strip(), fields["keep"]
+
     def credentials(self):
         # One bounded private-pipe reply; never emit credential contents.
         value = self.ask("Apple ID credentials: ", secret=True)
@@ -222,6 +235,9 @@ class Channel:
             "Native signed IPA/device preflight failed without device writes",
             "Native developer installation failed; check USB and device inventory",
             "Imported installation readback failed", "Strict desktop Zsign signing failed",
+            "Invalid Apple ID session selection", "Invalid Apple ID session account",
+            "Could not read saved Apple ID session", "Keychain session write failed (exit 1)",
+            "Invalid saved Apple ID session", "Invalid or expired saved Apple ID session",
             "Invalid App ID inventory counts", "Invalid App ID quota maximum", "Invalid App ID quota balance",
             "Invalid App ID inventory", "Invalid App ID maximum", "Invalid App ID balance",
             "Invalid App ID inventory size", "Invalid App ID row", "Invalid or duplicate App ID",
