@@ -32,6 +32,19 @@ class ProtocolTests(unittest.TestCase):
         })
         self.assertNotIn(b"private-password", output.getvalue())
 
+    def test_session_selection_is_private_and_explicit(self):
+        wire = (json.dumps({"value": json.dumps({"email": "test@example.com", "keep": True})}) + "\n").encode()
+        channel, output = self.make_channel(wire)
+        self.assertEqual(channel.session_account(), ("test@example.com", True))
+        self.assertNotIn(b"test@example.com", output.getvalue())
+        self.assertEqual(json.loads(output.getvalue())["message"], "Apple ID session: ")
+        for fields in ({"email": "a", "keep": 1}, {"email": "a", "keep": True, "token": "secret"}, {"email": "", "keep": True}):
+            wire = (json.dumps({"value": json.dumps(fields)}) + "\n").encode()
+            channel, output = self.make_channel(wire)
+            with self.assertRaisesRegex(ValueError, "Invalid Apple ID session selection"):
+                channel.session_account()
+            self.assertNotIn(b"secret", output.getvalue())
+
     def test_combined_credentials_are_not_echoed(self):
         fields = {"email": " example@example.com ", "password": "private-password"}
         wire = (json.dumps({"value": json.dumps(fields)}) + "\n").encode()
