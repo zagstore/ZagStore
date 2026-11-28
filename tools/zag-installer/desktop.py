@@ -351,7 +351,7 @@ class Identity:
                     "Invalid replacement certificate expiration")
             name = row["name"]
             require(isinstance(name, str), "Invalid replacement certificate inventory")
-            name = "".join(c if c.isprintable() and c not in "\t\r\n" else " " for c in name)[:48].strip()
+            name = "".join(c if c.isprintable() and c not in "\t\r\n" else " " for c in name)[:32].strip()
             options.append(f"{index}\t{name or 'Apple Development'}\t{expires[9:]}\t{serial[-12:]}")
         from ui_protocol import Channel
         channel = getattr(self.approve, "__self__", None)
