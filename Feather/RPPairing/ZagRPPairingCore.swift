@@ -180,7 +180,7 @@ final class ZagRPPairingCore: ObservableObject {
 	/// check starts; every check without an explicit endpoint uses LocalDevVPN.
 	@Published private(set) var gate2Endpoint: ZagRPPairingEndpoint = .localDevVPN
 	private func acquireTransport(_ operation: String) -> Bool {
-        guard !localPairingCleanupPending else { return false }
+        guard !localPairingCleanupPending, !isRunning else { return false }
 		guard transportOwner == nil else {
 			ZagLogger.shared.warning("RPPairing", "Transport busy | requested=\(operation) owner=\(transportOwner ?? "unknown")")
 			return false
@@ -916,7 +916,7 @@ final class ZagRPPairingCore: ObservableObject {
             gate2State = .failed("Retry Local Cleanup before checking pairing again.")
             return
         }
-		guard !isGate2Running else { return }
+		guard !isRunning, !isGate2Running else { return }
 		let deviceIP = endpoint.address
 		guard acquireTransport("Gate2 health probe") else {
 			// Manual diagnostics should run after background inventory finishes.
@@ -929,6 +929,8 @@ final class ZagRPPairingCore: ObservableObject {
 		gate2Endpoint = endpoint
 		gate2Steps = []
 		gate2Failure = nil
+		gate2DeviceInfo = nil
+		gate2LastAppResult = nil
 		gate2StartedAt = Date()
 		gate2State = .starting
 		let started = deviceIP.withCString { ip in
@@ -943,6 +945,7 @@ final class ZagRPPairingCore: ObservableObject {
 	}
 
 	fileprivate func receiveGate2(code: Int32, message: String) {
+		guard transportOwner == "Gate2 health probe" else { return }
 		recordGate2Step(code: code, message: message)
 		switch code {
 		case 101:
@@ -1102,6 +1105,10 @@ final class ZagRPPairingCore: ObservableObject {
 		advertiser.stop()
 		beginPairingBackgroundTime()
 		state = .starting
+		pendingGate2Endpoint = nil
+		gate2Steps = []
+		gate2Failure = nil
+		gate2State = .idle
 
 		let started = "Zag Store".withCString { hostName in
 			Self.pairingFileURL.path.withCString { outputPath in
@@ -1157,6 +1164,8 @@ final class ZagRPPairingCore: ObservableObject {
     }
 
 	fileprivate func receive(code: Int32, message: String) {
+		// Ignore duplicate or late callbacks after a terminal pairing result.
+		guard isRunning else { return }
 		switch code {
 		case 1:
 			state = .starting
@@ -1177,13 +1186,17 @@ final class ZagRPPairingCore: ObservableObject {
 		case 5:
 			ZagLogger.shared.info("RPPairing", "Pairing completed")
 			advertiser.stop()
-			endPairingBackgroundTime()
 			let fields = message.split(separator: "|", omittingEmptySubsequences: false)
 			let deviceName = fields.first.map(String.init) ?? "This iPhone"
 			if fields.count == 3, let identity = ZagPairedDeviceIdentity(name: deviceName, model: String(fields[1]), udid: String(fields[2])) {
 				savePairedIdentity(identity)
 			}
 			restorePairingStatus()
+			guard hasSavedPairing, case .paired = state else {
+				endPairingBackgroundTime()
+				state = .failed("Pairing completed, but the saved device identity could not be verified.")
+				return
+			}
 
 			// The PIN notification has served its purpose once iOS accepts the code.
 			// Replace it with a fresh completion notification so the user still has
@@ -1200,13 +1213,19 @@ final class ZagRPPairingCore: ObservableObject {
 			if #available(iOS 15.0, *) {
 				content.interruptionLevel = .timeSensitive
 			}
-			UNUserNotificationCenter.current().add(
-				UNNotificationRequest(
-					identifier: "zag-rppairing-complete",
-					content: content,
-					trigger: nil
-				)
-			)
+			let generation = backgroundTaskGeneration
+			let request = UNNotificationRequest(identifier: "zag-rppairing-complete", content: content, trigger: nil)
+			Task { @MainActor [weak self] in
+				// Keep the assertion through notification submission. A return
+				// notification must not start a new pairing or mutate navigation.
+				do {
+					try await UNUserNotificationCenter.current().add(request)
+				} catch {
+					ZagLogger.shared.warning("RPPairing", "Pairing completion notification could not be delivered")
+				}
+				guard let self, self.backgroundTaskGeneration == generation else { return }
+				self.endPairingBackgroundTime()
+			}
 		case -1:
 			ZagLogger.shared.error("RPPairing", "Pairing failed: \(message)")
 			advertiser.stop()
@@ -1244,7 +1263,9 @@ final class ZagRPPairingCore: ObservableObject {
 				txt: txt,
 				failure: { [weak self] message in
 					Task { @MainActor in
-						self?.state = .failed(message)
+						guard let self, self.isRunning else { return }
+						self.endPairingBackgroundTime()
+						self.state = .failed(message)
 					}
 				}
 			)
@@ -1345,17 +1366,20 @@ private final class ZagPairableHostAdvertiser: NSObject, @preconcurrency NetServ
 	}
 
 	func stop() {
-		service?.stop()
-		service?.delegate = nil
+		let previous = service
 		service = nil
 		failure = nil
+		previous?.delegate = nil
+		previous?.stop()
 	}
 
 	func netServiceDidPublish(_ sender: NetService) {
+		guard sender === service else { return }
 		zagRPPairingLog.notice("direct Bonjour published on port \(sender.port)")
 	}
 
 	func netService(_ sender: NetService, didNotPublish errorDict: [String: NSNumber]) {
+		guard sender === service else { return }
 		let code = errorDict[NetService.errorCode]?.intValue ?? -1
 		zagRPPairingLog.error("direct Bonjour failed: \(code)")
 		let callback = failure
