@@ -564,12 +564,20 @@ class Provisioning:
             from ui_protocol import AppleFailure
             raise AppleFailure(message.get("stage"), code, message.get("network_hint"))
         require(self.identity is not None, "Missing authenticated signing identity")
-        if event == "certificate":
-            return self.identity.select(message["certificates"])
-        if event == "certificate_recovery":
-            return self.identity.select(message["certificates"], recovery=True)
-        if event == "certificate_reconcile":
-            return self.identity.reconcile_issued(message["certificates"])
+        if event in ("certificate", "certificate_recovery", "certificate_reconcile"):
+            certificates = message["certificates"]
+            require(isinstance(certificates, list) and len(certificates) <= 64,
+                    "Invalid development certificate inventory")
+            phase = {"certificate": "initial inventory", "certificate_recovery": "after Apple refusal",
+                     "certificate_reconcile": "after accepted request"}[event]
+            primary = self.store.read(self.identity.primary_key_item) is not None
+            pending = self.store.read(self.identity.pending_item) not in (None, b"")
+            print(f"Certificate check ({phase}): {len(certificates)} listed; "
+                  f"original local key {'present' if primary else 'absent'}; "
+                  f"pending request {'present' if pending else 'absent'}.", file=__import__("sys").stderr, flush=True)
+            if event == "certificate_reconcile":
+                return self.identity.reconcile_issued(certificates)
+            return self.identity.select(certificates, recovery=event == "certificate_recovery")
         if event == "certificate_refused":
             # A refusal of a retry does not prove the earlier submission failed.
             if not self.identity.retrying_pending:
