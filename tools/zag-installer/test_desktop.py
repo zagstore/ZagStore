@@ -61,6 +61,70 @@ class IdentityTests(unittest.TestCase):
         approve.assert_called_once()
 
 
+    @unittest.skipUnless(shutil.which("openssl"), "OpenSSL is required")
+    def test_recovery_imports_only_exact_inventory_leaf_and_preserves_primary_key(self):
+        values = {}
+        store = Mock()
+        store.read.side_effect = values.get
+        store.write.side_effect = values.__setitem__
+        account = "authenticated-account"
+        identity = desktop.Identity(store, account, TEAM, "openssl", Mock(return_value="CREATE"))
+        identity.select([])
+        primary = identity.key
+        identity.clear_request()
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)
+            key = path / "key.pem"
+            cert = path / "cert.pem"
+            p12 = path / "identity.p12"
+            subprocess.run(["openssl", "req", "-new", "-x509", "-newkey", "rsa:2048", "-nodes",
+                            "-keyout", str(key), "-out", str(cert), "-subj", "/CN=Recovery",
+                            "-days", "1"], check=True, capture_output=True)
+            subprocess.run(["openssl", "pkcs12", "-export", "-inkey", str(key), "-in", str(cert),
+                            "-out", str(p12), "-passout", "stdin"], input=b"test-export-password\n",
+                           check=True, capture_output=True)
+            leaf = subprocess.check_output(["openssl", "x509", "-in", str(cert), "-outform", "DER"])
+            encoded = base64.b64encode(leaf)
+            fresh = desktop.Identity(store, account, TEAM, "openssl",
+                                     Mock(side_effect=["import", str(p12)]))
+            with patch.object(desktop, "secret", return_value="test-export-password"):
+                self.assertEqual(fresh.select([encoded], recovery=True), {"index": 0})
+            self.assertTrue(fresh.bind(encoded))
+            self.assertEqual(values[identity.key_item], primary)
+            self.assertNotEqual(fresh.key_item, identity.key_item)
+            self.assertEqual(values[fresh.key_item], fresh.key)
+            again = desktop.Identity(store, account, TEAM, "openssl", Mock())
+            self.assertEqual(again.select([encoded]), {"index": 0})
+            self.assertEqual(again.key_item, fresh.key_item)
+            upgrade = desktop.Identity(store, account, TEAM, "openssl", Mock(), upgrade=True,
+                                       expected_leaf=__import__("hashlib").sha256(leaf).hexdigest())
+            self.assertEqual(upgrade.select([encoded]), {"index": 0})
+            other = desktop.Identity(store, "other-account", TEAM, "openssl", Mock())
+            self.assertIsNone(other.existing([encoded]))
+            self.assertIsNone(other.key)
+            wrong_team = desktop.Identity(store, account, "OTHERTEAM1", "openssl", Mock())
+            self.assertIsNone(wrong_team.existing([encoded]))
+            rejected = desktop.Identity(store, account, TEAM, "openssl", Mock(return_value=str(p12)))
+            writes = store.write.call_count
+            with patch.object(desktop, "secret", return_value="wrong-password"):
+                with self.assertRaisesRegex(ValueError, "Could not unlock"):
+                    rejected.import_existing([encoded])
+            self.assertEqual(store.write.call_count, writes)
+            with patch.object(desktop, "secret", return_value="test-export-password"):
+                with self.assertRaisesRegex(ValueError, "does not match"):
+                    rejected.import_existing([])
+            self.assertEqual(store.write.call_count, writes)
+
+    def test_recovery_never_submits_another_csr(self):
+        store = Mock()
+        store.read.return_value = None
+        approve = Mock()
+        identity = desktop.Identity(store, "account", TEAM, "openssl", approve)
+        self.assertIsNone(identity.select([], recovery=True))
+        approve.assert_not_called()
+        store.write.assert_not_called()
+
+
 class CredentialLifecycleTests(unittest.TestCase):
     def portal(self, replies):
         from ui_protocol import Channel
