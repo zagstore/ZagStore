@@ -274,6 +274,19 @@ class DesktopTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             desktop.two_factor(event, lambda _: "0123457")
 
+    def test_delivery_status_does_not_claim_an_sms_was_received(self):
+        event = {"retry": True, "unknown": False, "sms": True, "numbers": [],
+                 "delivery": "sms_not_resent"}
+        approve = Mock(return_value="q")
+        self.assertEqual(desktop.two_factor(event, approve), {"action": "abort"})
+        self.assertIn("Apple did not send another SMS code", approve.call_args.args[0])
+        event["delivery"] = "sms_already_active"
+        self.assertEqual(desktop.two_factor(event, approve), {"action": "abort"})
+        self.assertIn("a new text message is not confirmed", approve.call_args.args[0])
+        event["delivery"] = "private-raw-server-text"
+        self.assertEqual(desktop.two_factor(event, approve), {"action": "abort"})
+        self.assertNotIn("private-raw-server-text", approve.call_args.args[0])
+
     def test_verification_method_and_retry_are_visible_in_prompt(self):
         event = {"retry": True, "unknown": False, "sms": True,
                  "numbers": [{"id": 77, "last_two": "12"}]}
