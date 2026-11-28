@@ -123,6 +123,12 @@ class Channel:
         self.send({"type": "certificate_diagnostic", "phase": phase, "count": count,
                    "primary": primary, "pending": pending})
 
+    def setup_capabilities(self, signing_setup, account_transfer):
+        if type(signing_setup) is not bool or type(account_transfer) is not bool:
+            raise ValueError("Invalid iOS setup capability report")
+        self.send({"type": "setup_capabilities", "signing_setup": signing_setup,
+                   "account_transfer": signing_setup and account_transfer})
+
     def certificate_revoked(self):
         self.send({"type": "certificate_revoked"})
 
