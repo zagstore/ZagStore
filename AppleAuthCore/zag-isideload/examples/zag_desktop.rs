@@ -678,6 +678,29 @@ mod imported_id_tests {
     use super::*;
 
     #[test]
+    fn read_only_inventory_projects_only_display_fields() {
+        let mut response = Dictionary::new();
+        let mut row = Dictionary::new();
+        row.insert("identifier".into(), Plist::String("com.example.Share".into()));
+        row.insert("name".into(), Plist::String("Share".into()));
+        row.insert("expirationDate".into(), Plist::Date(plist::Date::from_xml_format("2026-11-29T00:00:00Z").unwrap()));
+        row.insert("appIdId".into(), Plist::String("opaque-resource".into()));
+        row.insert("features".into(), Plist::Dictionary(Dictionary::new()));
+        response.insert("appIds".into(), Plist::Array(vec![Plist::Dictionary(row.clone())]));
+        response.insert("maxQuantity".into(), Plist::Integer(10u64.into()));
+        response.insert("availableQuantity".into(), Plist::Integer(0i64.into()));
+        let inventory = read_only_app_id_inventory(&response).unwrap();
+        assert_eq!(inventory["maximum"], json!(10));
+        assert_eq!(inventory["available"], json!(0));
+        assert_eq!(inventory["rows"][0]["identifier"], json!("com.example.Share"));
+        assert!(inventory["rows"][0]["expires"].is_u64());
+        assert!(inventory["rows"][0].get("appIdId").is_none());
+        assert!(inventory["rows"][0].get("features").is_none());
+        response.insert("appIds".into(), Plist::Array(vec![Plist::Dictionary(row.clone()), Plist::Dictionary(row)]));
+        assert!(read_only_app_id_inventory(&response).is_err());
+    }
+
+    #[test]
     fn counts_only_exact_reusable_identifiers() {
         let mut response = Dictionary::new();
         response.insert("appIds".into(), Plist::Array([
