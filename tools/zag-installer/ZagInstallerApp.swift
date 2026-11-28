@@ -176,27 +176,39 @@ private struct RefractionSealSurface: View {
 }
 
 // Keep cursor ownership local to the hovered control; no global push/pop stack.
+private final class RefractionCursorRegion: NSView {
+    var actionable = false {
+        didSet {
+            if oldValue != actionable { window?.invalidateCursorRects(for: self) }
+        }
+    }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    override func resetCursorRects() {
+        super.resetCursorRects()
+        if actionable { addCursorRect(bounds, cursor: .pointingHand) }
+    }
+}
+
+private struct RefractionCursorBridge: NSViewRepresentable {
+    let actionable: Bool
+    func makeNSView(context: Context) -> RefractionCursorRegion {
+        let view = RefractionCursorRegion()
+        view.actionable = actionable
+        return view
+    }
+    func updateNSView(_ view: RefractionCursorRegion, context: Context) {
+        view.actionable = actionable
+    }
+}
+
 private struct RefractionHandCursor: ViewModifier {
     @Environment(\.isEnabled) private var enabled
-    @State private var hovering = false
     var actionable = true
-
     func body(content: Content) -> some View {
-        content
-            .onHover { inside in
-                hovering = inside
-                if inside && enabled && actionable { NSCursor.pointingHand.set() }
-                else if !inside { NSCursor.arrow.set() }
-            }
-            .onChange(of: enabled && actionable) { _, active in
-                if hovering {
-                    if active { NSCursor.pointingHand.set() }
-                    else { NSCursor.arrow.set() }
-                }
-            }
-            .onDisappear {
-                if hovering { NSCursor.arrow.set() }
-            }
+        content.overlay {
+            RefractionCursorBridge(actionable: enabled && actionable)
+                .accessibilityHidden(true)
+        }
     }
 }
 
@@ -218,14 +230,12 @@ private struct RefractionSealButtonStyle: ButtonStyle {
 
 private struct RefractionCancelLinkStyle: ButtonStyle {
     @Environment(\.colorScheme) private var scheme
-    @State private var hovering = false
     func makeBody(configuration: Configuration) -> some View {
         let p = RefractionPalette(dark: scheme == .dark)
         configuration.label
             .font(.system(size: 14, weight: .medium))
             .foregroundStyle(p.accent.opacity(configuration.isPressed ? 0.65 : 1))
-            .underline(hovering)
-            .onHover { hovering = $0 }
+            .underline()
             .modifier(RefractionHandCursor())
     }
 }
@@ -550,13 +560,11 @@ private struct InstallerProgressControl: View {
     let failed: Bool
     let action: () -> Void
     let cancel: () -> Void
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var hovering = false
 
     var body: some View {
         VStack(spacing: 8) {
             ZStack {
-                RefractionSealSurface(progress: progress, working: busy, success: success, failed: failed)
+                RefractionSealSurface(progress: busy ? progress : 0, working: busy, success: success && !failed, failed: false)
                 if busy {
                     HStack(spacing: 7) {
                         Text(milestone).lineLimit(1).minimumScaleFactor(0.7)
@@ -586,9 +594,6 @@ private struct InstallerProgressControl: View {
                 }
             }
             .frame(height: RefractionPalette.sealHeight)
-            .brightness(hovering && enabled && !busy ? 0.07 : 0)
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: hovering)
-            .onHover { hovering = $0 }
             .modifier(RefractionHandCursor(actionable: enabled && !busy))
             if busy {
                 Button("Cancel installation", action: cancel)
