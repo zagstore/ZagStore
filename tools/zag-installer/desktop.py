@@ -776,7 +776,7 @@ class AppIDInventory(Provisioning):
                     for line in child.stdout:
                         require(len(line) <= 2_000_000, "Oversized inventory response")
                         response = self.handle(json.loads(line))
-                        child.stdin.write(json.dumps(response) + "\\n")
+                        child.stdin.write(json.dumps(response) + "\n")
                         child.stdin.flush()
                     require(child.wait(timeout=10) == 0 and self.inventory is not None,
                             "Apple App ID inventory did not complete")
