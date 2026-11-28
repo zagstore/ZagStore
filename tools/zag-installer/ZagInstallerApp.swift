@@ -682,6 +682,7 @@ final class InstallerController: ObservableObject {
     @Published var log = "Connect and unlock your iPhone, trust this Mac and enable Developer Mode.\n"
     @Published var status = "Ready"
     @Published private(set) var safeFailure = ""
+    @Published private(set) var certificateDiagnostics: [String] = []
     @Published var installedBundle = ""
     @Published var identityImported = false
     @Published private(set) var importedInstallation = false
@@ -849,6 +850,7 @@ final class InstallerController: ObservableObject {
         exitCode = nil
         receivedError = false
         safeFailure = ""
+        certificateDiagnostics.removeAll()
         cancellationRequested = false
         installingImported = importedURL != nil
         importedInstallation = false
@@ -950,6 +952,20 @@ final class InstallerController: ObservableObject {
                 }
                 prompt = InstallerPrompt(message: message, secure: secure, confirmation: confirmation, action: action)
                 status = "Your confirmation is required"
+            case "certificate_diagnostic":
+                guard let phase = object["phase"] as? String,
+                      ["initial inventory", "after Apple refusal", "after accepted request"].contains(phase),
+                      let count = object["count"] as? Int, (0...64).contains(count),
+                      let primary = object["primary"] as? Bool,
+                      let pending = object["pending"] as? Bool else {
+                    status = "Invalid certificate diagnostic"
+                    task?.terminate()
+                    return
+                }
+                let detail = "Certificate check (\(phase)): \(count) listed; original local key \(primary ? "present" : "absent"); pending request \(pending ? "present" : "absent")."
+                certificateDiagnostics.append(detail)
+                if certificateDiagnostics.count > 8 { certificateDiagnostics.removeFirst() }
+                append(detail + "\n")
             case "progress":
                 guard updateProgress(object) else {
                     status = "Invalid installer progress"
@@ -1866,9 +1882,10 @@ private struct InstallerView: View {
                     "Installation reported: \(!installer.installedBundle.isEmpty)",
                     "Signing identity ready: \(installer.identityImported)",
                     "Signing Setup verified: \(installer.setupVerified)"
-                ].joined(separator: "\n")
+                    , "Discovered devices: \(devices.count) (USB: \(devices.filter { $0.usb }.count), Wi-Fi: \(devices.filter { $0.wifi }.count))"
+                ] + installer.certificateDiagnostics
                 NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(report, forType: .string)
+                NSPasteboard.general.setString(report.joined(separator: "\n"), forType: .string)
             }
             Text("Copies status flags, software versions and safe error guidance, not raw logs or account identifiers.")
                 .font(.caption).foregroundStyle(muted)
