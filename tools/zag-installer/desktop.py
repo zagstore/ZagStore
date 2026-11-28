@@ -102,6 +102,22 @@ class Identity:
     def imported_item(self, leaf):
         return scope("imported-signing-key", self.account, self.team, hashlib.sha256(leaf).hexdigest())
 
+    def reconcile_issued(self, certificates):
+        # The CSR was made using the primary account/team key. An imported
+        # identity, even if valid, cannot establish the outcome of that CSR.
+        require(self.key_item == self.primary_key_item and self.key is not None,
+                "Missing original certificate request key")
+        matches = {}
+        for index, encoded in enumerate(certificates):
+            leaf = base64.b64decode(encoded, validate=True)
+            fingerprint = hashlib.sha256(leaf).hexdigest()
+            if self.matches(leaf):
+                matches[fingerprint] = index
+        require(len(matches) <= 1, "Several certificates match the pending request key")
+        if matches:
+            return {"index": next(iter(matches.values()))}
+        return None
+
     def existing(self, certificates):
         matches = {}
         for index, encoded in enumerate(certificates):
@@ -552,6 +568,8 @@ class Provisioning:
             return self.identity.select(message["certificates"])
         if event == "certificate_recovery":
             return self.identity.select(message["certificates"], recovery=True)
+        if event == "certificate_reconcile":
+            return self.identity.reconcile_issued(message["certificates"])
         if event == "certificate_refused":
             # A refusal of a retry does not prove the earlier submission failed.
             if not self.identity.retrying_pending:
