@@ -552,6 +552,7 @@ class Provisioning:
         self.keep_session = False
         self.saved_session = None
         self.session_checked = False
+        self.session_finalized = False
 
     def handle(self, message):
         event = message["event"]
@@ -564,6 +565,7 @@ class Provisioning:
             self.keep_session = False
             self.saved_session = None
             self.session_checked = False
+            self.session_finalized = False
             if self.session_enabled:
                 email, self.keep_session = channel.session_account()
             elif self.native and isinstance(channel, Channel):
@@ -618,8 +620,12 @@ class Provisioning:
             self.saved_session = None
             return True
         if event == "session_validated":
-            require(self.session_enabled and self.session_checked, "Unexpected validated session")
+            require(self.session_enabled and self.session_checked and not self.session_finalized,
+                    "Unexpected validated session")
             value = validate_saved_session(message["session"], self.email)
+            require(self.team is not None and value["accountID"] == self.account_id,
+                    "Validated session does not match authenticated account")
+            self.session_finalized = True
             if self.saved_session is not None:
                 require(value == self.saved_session, "Saved Apple ID session identity changed")
             if self.keep_session:
@@ -801,6 +807,7 @@ class Provisioning:
             return self.team, self.identity, self.profiles
         finally:
             self._pending_password = None
+            self.saved_session = None
 
 
 class AppIDInventory(Provisioning):
@@ -821,6 +828,7 @@ class AppIDInventory(Provisioning):
             return config
         if event == "team":
             require(self.team is None, "Duplicate App ID inventory team")
+            self.account_id = message["account"]
             self.team = self.choose_team(message["teams"])
             return self.team
         if event == "read_only_app_ids":
@@ -871,6 +879,7 @@ class AppIDInventory(Provisioning):
             return self.inventory
         finally:
             self._pending_password = None
+            self.saved_session = None
 
 def personal_entitlements(artifact, profile, certificate, team, udid, suffix="", *, imported_bundle=None):
     if imported_bundle is not None:
