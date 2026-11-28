@@ -21,6 +21,7 @@ import Combine
     private var removal: AnyCancellable?
     private var worker: Task<Void, Never>?
     private var deadline: Task<Void, Never>?
+    private var lastServiceReachable = false
 
     init(service: any ZagLaunchPairingService, timeoutNanoseconds: UInt64 = 15_000_000_000) {
         self.service = service
@@ -51,13 +52,17 @@ import Combine
         if let token = policy.retry(hasRecord: service.hasPairingRecord) { check(token) }
     }
 
-    /// The LocalDevVPN tunnel answered again. Checks once more only if the
-    /// last check could not reach the device; a verified, rejected, missing
-    /// or in-progress state is left alone, so reconnects never queue probes.
-    func connectionAvailable() {
-        guard policy.started, policy.isConnectionUnavailable else { return }
+    /// Persist the edge across SwiftUI subscriptions. A refused connection
+    /// is not availability, and replaying the same reachable state must not
+    /// restart a failed check on every body update.
+    func serviceReachabilityChanged(_ reachable: Bool) {
+        guard reachable != lastServiceReachable else { return }
+        lastServiceReachable = reachable
+        guard reachable, policy.started, policy.isConnectionUnavailable else { return }
         retry()
     }
+
+    func connectionAvailable() { serviceReachabilityChanged(true) }
 
     func skip() { policy.skip(); stopWaiting() }
     func finishSplash() { policy.finishSplash() }
