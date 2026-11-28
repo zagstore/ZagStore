@@ -112,6 +112,14 @@ class Channel:
             raise ValueError("Invalid credential reply")
         return fields["email"].strip(), fields["password"]
 
+    def certificate_diagnostic(self, phase, count, primary, pending):
+        if (phase not in ("initial inventory", "after Apple refusal", "after accepted request")
+                or type(count) is not int or not 0 <= count <= 64
+                or type(primary) is not bool or type(pending) is not bool):
+            raise ValueError("Invalid certificate diagnostics")
+        self.send({"type": "certificate_diagnostic", "phase": phase, "count": count,
+                   "primary": primary, "pending": pending})
+
     def progress(self, stage):
         if stage not in ("preflight", "authentication", "provisioning", "signing", "installation", "handoff"):
             raise ValueError("Invalid installer stage")
