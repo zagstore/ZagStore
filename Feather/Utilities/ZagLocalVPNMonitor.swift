@@ -101,13 +101,27 @@ final class ZagLocalVPNMonitor: ObservableObject {
 		startProbe(generation)
 	}
 
+	/// Discard readiness from the old control endpoint and cancel its probe.
+	func controlPortChanged() {
+		debounceTask?.cancel()
+		tickTask?.cancel()
+		probeTask?.cancel()
+		probeTask = nil
+		scheduler.cancel()
+		lastSuccess = nil
+		var next = ZagDeviceLinkModel()
+		next.networkChanged(to: physicalNetworks.first)
+		apply(next)
+		refresh()
+	}
+
 	/// A redacted report for physical-device testing. Runs one endpoint check
 	/// and one legacy lockdown check, unless a real session is active.
-	func makeReport(steps: [ZagDiagnosticStep], sessionFailure: String?, endpoint: ZagRPPairingEndpoint = .localDevVPN) async -> String {
+	func makeReport(steps: [ZagDiagnosticStep], sessionFailure: String?, endpoint: ZagRPPairingEndpoint = .localDevVPN, controlPort: UInt16 = ZagDeviceLink.rsdPort) async -> String {
 		var endpointProbe: ZagEndpointProbeResult?
 		var legacy: ZagDeviceProbeResult?
 		if !ZagRPPairingCore.shared.isRunning && !ZagRPPairingCore.shared.isTransportBusy {
-			endpointProbe = await ZagEndpointProbe.connect()
+			endpointProbe = await ZagEndpointProbe.connect(host: endpoint.address, port: controlPort)
 			legacy = await ZagLockdownProbe.query()
 		}
 		return ZagDiagnosticReport.make(.init(
@@ -121,7 +135,8 @@ final class ZagLocalVPNMonitor: ObservableObject {
 			legacyLockdownProbe: legacy,
 			steps: steps,
 			sessionFailure: sessionFailure,
-			endpoint: endpoint
+			endpoint: endpoint,
+			controlPort: controlPort
 		))
 	}
 
