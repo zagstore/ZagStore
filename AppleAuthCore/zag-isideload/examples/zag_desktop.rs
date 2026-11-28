@@ -16,6 +16,7 @@ use isideload::{
     auth::grandslam::GrandSlam,
     dev::{
         app_ids::AppIdsApi,
+        certificates::CertificatesApi,
         developer_session::DeveloperSession,
         device_type::{
             DeveloperDeviceType::{Any, Ios},
@@ -325,6 +326,33 @@ async fn inventory(
     Ok(certificates)
 }
 
+// Read both developer inventory representations before requesting another certificate.
+// The legacy iOS development endpoint may contain a certificate omitted by JSON:API.
+async fn development_inventory(
+    session: &mut DeveloperSession,
+    team: &isideload::dev::teams::DeveloperTeam,
+) -> Result<Vec<Vec<u8>>, Report> {
+    let mut available = inventory(session, &team.team_id, None).await?;
+    if let Ok(legacy) = session.list_ios_certs(team).await {
+        if legacy.len() <= 32 {
+            for row in legacy {
+                if row.status.as_deref().is_some_and(|status| {
+                    ["revoked", "expired", "disabled", "inactive"].contains(&status.to_ascii_lowercase().as_str())
+                }) {
+                    continue;
+                }
+                if let Some(content) = row.cert_content {
+                    let der: &[u8] = content.as_ref();
+                    if !der.is_empty() && der.len() <= 32 * 1024 && !available.iter().any(|known| known.as_slice() == der) {
+                        available.push(der.to_vec());
+                    }
+                }
+            }
+        }
+    }
+    Ok(available)
+}
+
 fn developer_code(error: &Report) -> Option<i64> {
     error.iter_reports().find_map(|node| {
         match node.downcast_current_context::<isideload::SideloadError>()? {
@@ -609,7 +637,7 @@ async fn run(stage: &mut &'static str) -> Result<(), Report> {
     }
     *stage = "development certificate inventory";
     check_session()?;
-    let available = inventory(&mut session, team_id, None).await?;
+    let available = development_inventory(&mut session, &team).await?;
     let answer = relay(json!({"event":"certificate","certificates":available.iter()
         .map(|der| BASE64_STANDARD.encode(der)).collect::<Vec<_>>()}))?;
     let certificate = if let Some(index) = answer["index"].as_u64() {
@@ -620,7 +648,26 @@ async fn run(stage: &mut &'static str) -> Result<(), Report> {
     } else {
         *stage = "Apple certificate submission or issuance lookup";
         check_session()?;
-        issue_certificate(&mut session, team_id, &answer).await?
+        match issue_certificate(&mut session, team_id, &answer).await {
+            Ok(issued) => issued,
+            Err(error) if developer_code(&error) == Some(7460) => {
+                // No second CSR and no revocation. Reconcile read-only and allow the
+                // parent to prove possession of an existing certificate's private key.
+                check_session()?;
+                let refreshed = match development_inventory(&mut session, &team).await {
+                    Ok(rows) => rows,
+                    Err(_) => return Err(error),
+                };
+                let recovery = relay(json!({"event":"certificate_recovery","certificates":refreshed.iter()
+                    .map(|der| BASE64_STANDARD.encode(der)).collect::<Vec<_>>()}))?;
+                match recovery["index"].as_u64().and_then(|index| usize::try_from(index).ok())
+                    .and_then(|index| refreshed.get(index)) {
+                    Some(der) => der.clone(),
+                    None => return Err(error),
+                }
+            }
+            Err(error) => return Err(error),
+        }
     };
     if relay(json!({"event":"certificate_selected", "der":BASE64_STANDARD.encode(&certificate)}))?
         != true
