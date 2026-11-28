@@ -142,7 +142,7 @@ async fn two_factor(params: TwoFactorCallbackParams) -> Result<TwoFactorCallback
             Some("Apple did not send another SMS code.") if params.sms => "sms_not_resent",
             Some("An SMS verification challenge is already active; new delivery is not confirmed.") if params.sms => "sms_already_active",
             Some(_) => "retry",
-            None => "request_accepted",
+            None => "challenge_active",
         }
     };
     let answer = relay(json!({"event":"two_factor", "unknown":params.unknown,
