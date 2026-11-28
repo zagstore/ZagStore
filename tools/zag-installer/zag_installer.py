@@ -624,8 +624,11 @@ def install_verified(release, local_source, apple_root, endpoint, upgrade_team, 
     progress("preflight")
     if isinstance(channel, ui_protocol.Channel) and isinstance(device, StandaloneUSB):
         device.progress_callback = channel.installation_progress
-    artifact.require(not fresh_local or (account_bootstrap_dev and upgrade_team == LOCAL_UPGRADE_TEAM and not replace_same_build),
-                     "Fresh local installation requires the exact experimental team")
+    artifact.require(not fresh_local or (account_bootstrap_dev and upgrade_team is not None and not replace_same_build
+                     and (upgrade_team == LOCAL_UPGRADE_TEAM or
+                          (isinstance(device, StandaloneUSB) and device.native_install_dev
+                           and device.target_udid is not None and device.target_transport == "usb"))),
+                     "Fresh local installation requires an exact Personal Team and targeted wired device")
     artifact.require(not replace_same_build or upgrade_team == LOCAL_UPGRADE_TEAM,
                      "Same-build replacement is restricted to the experimental Personal Team copy")
     endpoint = desktop.provider_origin(endpoint) if endpoint else None
@@ -704,7 +707,7 @@ def install_verified(release, local_source, apple_root, endpoint, upgrade_team, 
             upgrade = True
             portal.upgrade = True
         check_destination(current, release, upgrade, replace_same_build=replace_same_build)
-        if account_bootstrap_dev and upgrade:
+        if account_bootstrap_dev and (upgrade or (fresh_local and team != LOCAL_UPGRADE_TEAM)):
             receipt = store.read(desktop.scope("installed-leaf", udid.casefold(), team))
             artifact.require(receipt is not None and re.fullmatch(rb"[0-9a-f]{64}", receipt),
                              "Original signing receipt unavailable. In-place recovery is blocked.")
@@ -813,10 +816,11 @@ def upgrade_local_candidate(source, sha256, version, build, apple_root, scratch,
                             team=LOCAL_UPGRADE_TEAM):
     if team is not None:
         artifact.mapped_bundle(team)
-    artifact.require(team == LOCAL_UPGRADE_TEAM or (account_bootstrap_dev and not fresh_local and not replace_same_build
+    artifact.require(team == LOCAL_UPGRADE_TEAM or (account_bootstrap_dev and not replace_same_build
+                     and (not fresh_local or team is not None)
                      and isinstance(device, StandaloneUSB) and device.target_udid is not None
                      and device.target_transport == "usb"),
-                     "Local account transfer on another team requires an explicitly selected wired device and a newer in-place candidate")
+                     "Local account transfer on another team requires an explicitly selected wired device and exact team for a fresh install")
     artifact.require(not fresh_local or account_bootstrap_dev, "Fresh local installation requires account bootstrap opt-in")
     artifact.require(not account_bootstrap_dev or
                      (isinstance(device, StandaloneUSB) and device.native_install_dev and not replace_same_build),
@@ -883,7 +887,7 @@ def main():
     local.add_argument("--replace-same-build", action="store_true",
                        help="Explicitly replace the experimental copy at the exact installed version and build")
     local.add_argument("--apple-root", type=Path, help="Optional PEM copy of the pinned Apple Root CA")
-    local.add_argument("--fresh-install", action="store_true", help="Require the exact experimental copy to be absent; reuse its existing signing identity")
+    local.add_argument("--fresh-install", action="store_true", help="Require the exact Personal Team copy to be absent; reuse its existing signing identity")
     local.add_argument("--team", default=LOCAL_UPGRADE_TEAM,
                        help="Exact original Personal Team, or auto to resolve the authenticated team for a targeted wired upgrade")
     local.add_argument("--account-bootstrap-dev", action="store_true",
