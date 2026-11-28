@@ -720,6 +720,74 @@ class Provisioning:
             self._pending_password = None
 
 
+class AppIDInventory(Provisioning):
+    """Authenticate and list App IDs, without constructing a signing identity."""
+
+    def __init__(self, store, openssl, choose_team, approve, native_helper):
+        super().__init__(None, "inventory-only", store, openssl, choose_team, approve,
+                         native_helper=native_helper, upgrade=True)
+        require(self.native is not None, "App ID inventory requires native authentication")
+        self.inventory = None
+
+    def handle(self, message):
+        event = message["event"]
+        if event == "configuration":
+            config = super().handle(message)
+            config["inventory_only"] = True
+            config["allow_certificate_replacement"] = False
+            return config
+        if event == "team":
+            require(self.team is None, "Duplicate App ID inventory team")
+            self.team = self.choose_team(message["teams"])
+            return self.team
+        if event == "read_only_app_ids":
+            require(self.team is not None and self.inventory is None, "Unexpected App ID inventory")
+            inventory = message["inventory"]
+            require(isinstance(inventory, dict) and set(inventory) == {"maximum", "available", "rows"},
+                    "Invalid App ID inventory")
+            maximum, available, rows = (inventory[key] for key in ("maximum", "available", "rows"))
+            require(maximum is None or (type(maximum) is int and 0 <= maximum <= 1000), "Invalid App ID maximum")
+            require(available is None or (type(available) is int and -1000 <= available <= 1000), "Invalid App ID balance")
+            require(isinstance(rows, list) and len(rows) <= 1000, "Invalid App ID inventory size")
+            seen = set()
+            for row in rows:
+                require(isinstance(row, dict) and set(row) == {"identifier", "name", "expires"}, "Invalid App ID row")
+                identifier, name, expires = (row[key] for key in ("identifier", "name", "expires"))
+                require(isinstance(identifier, str) and re.fullmatch(r"[A-Za-z0-9.*-]{1,255}", identifier)
+                        and identifier not in seen, "Invalid or duplicate App ID")
+                require(isinstance(name, str) and len(name) <= 120 and all(ord(c) >= 32 and ord(c) != 127 for c in name),
+                        "Invalid App ID label")
+                require(expires is None or (type(expires) is int and 0 <= expires <= 253402300799), "Invalid App ID expiry")
+                seen.add(identifier)
+            if available is not None and (available < 0 or (maximum is not None and available > maximum)):
+                available = None
+            self.inventory = {"maximum": maximum, "available": available, "rows": rows}
+            return True
+        require(event in ("native_identity", "native_headers", "password", "two_factor", "failure"),
+                "Read-only App ID inventory refused a provisioning event")
+        return super().handle(message)
+
+    def run(self, binary):
+        self._pending_password = None
+        try:
+            with subprocess.Popen([binary], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                  stderr=subprocess.DEVNULL, text=True, encoding="utf-8") as child:
+                try:
+                    for line in child.stdout:
+                        require(len(line) <= 2_000_000, "Oversized inventory response")
+                        response = self.handle(json.loads(line))
+                        child.stdin.write(json.dumps(response) + "\\n")
+                        child.stdin.flush()
+                    require(child.wait(timeout=10) == 0 and self.inventory is not None,
+                            "Apple App ID inventory did not complete")
+                finally:
+                    if child.poll() is None:
+                        child.kill()
+                        child.wait()
+            return self.inventory
+        finally:
+            self._pending_password = None
+
 def personal_entitlements(artifact, profile, certificate, team, udid, suffix="", *, imported_bundle=None):
     if imported_bundle is not None:
         from ipa_preview import mapped_import_bundle
