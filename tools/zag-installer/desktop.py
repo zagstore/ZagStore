@@ -649,9 +649,23 @@ class Provisioning:
                 return self.identity.reconcile_issued(certificates)
             return self.identity.select(certificates, recovery=event == "certificate_recovery",
                                         allow_replacement=self.native is not None and not self.upgrade)
+        if event == "certificate_reuse":
+            require(self.native is not None and not self.upgrade, "Certificate replacement is unavailable for this installation")
+            certificates = message["certificates"]
+            require(isinstance(certificates, list) and len(certificates) <= 64,
+                    "Invalid development certificate inventory")
+            return self.identity.existing(certificates)
         if event == "certificate_replacement":
             require(self.native is not None and not self.upgrade, "Certificate replacement is unavailable for this installation")
             return self.identity.authorize_replacement(message["candidates"])
+        if event == "certificate_revoked":
+            require(self.identity.replacement_authorized and not self.upgrade,
+                    "Unexpected certificate revocation acknowledgement")
+            from ui_protocol import Channel
+            channel = getattr(self.approve, "__self__", None)
+            if isinstance(channel, Channel):
+                channel.certificate_revoked()
+            return True
         if event == "certificate_refused":
             # A refusal of a retry does not prove the earlier submission failed.
             if not self.identity.retrying_pending:
