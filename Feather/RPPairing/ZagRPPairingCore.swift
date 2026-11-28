@@ -291,6 +291,7 @@ final class ZagRPPairingCore: ObservableObject {
 	private var gate2LastAppResult: (Int, Bool)?
 	private let advertiser = ZagPairableHostAdvertiser()
 	private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
+	private var backgroundTaskGeneration = UUID()
 
 	static var version: String {
 		guard let pointer = zag_rppairing_core_version() else { return "Unavailable" }
@@ -1083,7 +1084,9 @@ final class ZagRPPairingCore: ObservableObject {
 		// The PIN is generated after iOS connects while the user is normally in
 		// Settings > Developer Mode. Ask for notification permission up front so
 		// the code can be surfaced without forcing a blind app switch.
-		UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
+		Task { @MainActor in
+			_ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
+		}
 		let returnAction = UNNotificationAction(
 			identifier: "zag-rppairing-return",
 			title: "Return to Zag Store",
@@ -1185,6 +1188,7 @@ final class ZagRPPairingCore: ObservableObject {
 			// The PIN notification has served its purpose once iOS accepts the code.
 			// Replace it with a fresh completion notification so the user still has
 			// a foreground action back to Zag Store while Settings remains open.
+			UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["zag-rppairing-pin"])
 			UNUserNotificationCenter.current().removeDeliveredNotifications(
 				withIdentifiers: ["zag-rppairing-pin"]
 			)
@@ -1252,9 +1256,11 @@ final class ZagRPPairingCore: ObservableObject {
 
 	private func beginPairingBackgroundTime() {
 		guard backgroundTask == .invalid else { return }
+		let generation = UUID()
+		backgroundTaskGeneration = generation
 		backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "Zag RPPairing") { [weak self] in
 			Task { @MainActor in
-				guard let self else { return }
+				guard let self, self.backgroundTaskGeneration == generation else { return }
 				let remaining = UIApplication.shared.backgroundTimeRemaining
 				zagRPPairingLog.notice("background assertion expired; remaining=\(remaining, privacy: .public)s state=\(String(describing: self.state), privacy: .public)")
 				// Expiration means iOS may suspend Zag Store; it does not mean the
@@ -1274,9 +1280,13 @@ final class ZagRPPairingCore: ObservableObject {
 	}
 
 	private func endPairingBackgroundTime() {
-		guard backgroundTask != .invalid else { return }
-		UIApplication.shared.endBackgroundTask(backgroundTask)
+		// Invalidate before ending the assertion so a queued expiration callback
+		// from an earlier background/foreground cycle cannot end a new task.
+		backgroundTaskGeneration = UUID()
+		let task = backgroundTask
 		backgroundTask = .invalid
+		guard task != .invalid else { return }
+		UIApplication.shared.endBackgroundTask(task)
 	}
 
 	private static var hostIdentityURL: URL {
