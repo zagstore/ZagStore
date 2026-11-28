@@ -12,7 +12,21 @@ enum ZagDeviceLink {
 	/// loopback health check in RPPairing Diagnostics.
 	static let loopbackAddress = "127.0.0.1"
 	static let lockdownPort: UInt16 = 62078
-	static let rsdPort: UInt16 = 49152
+	static let defaultControlPort: UInt16 = 49152
+	static let controlPortKey = "ZagStore.remotePairing.controlPort"
+	static func controlPort(override: Int) -> UInt16 {
+		guard let port = UInt16(exactly: override), port != 0 else { return defaultControlPort }
+		return port
+	}
+	/// Local to this app installation. Only an explicitly selected numeric
+	/// port changes the control connection; the peer address is unchanged.
+	static var rsdPort: UInt16 {
+		controlPort(override: UserDefaults.standard.integer(forKey: controlPortKey))
+	}
+	static func controlEndpoint(address: String, port: UInt16 = rsdPort) -> String {
+		let host = address.contains(":") ? "[\(address)]" : address
+		return "\(host):\(port)"
+	}
 }
 
 // MARK: - Lockdown QueryType
@@ -601,6 +615,7 @@ enum ZagDiagnosticReport {
 		var steps: [ZagDiagnosticStep]
 		var sessionFailure: String?
 		var endpoint: ZagRPPairingEndpoint = .localDevVPN
+		var controlPort: UInt16 = ZagDeviceLink.rsdPort
 	}
 
 	/// The OS error number in a Rust I/O error message, e.g. 61 for
@@ -609,8 +624,8 @@ enum ZagDiagnosticReport {
 	static func failingOperation(_ message: String) -> String {
 		let text = message.lowercased()
 		let table: [(String, String)] = [
-			("timed out reaching rppairing at", "TCP connect to 49152 (timed out)"),
-			("unable to reach rppairing at", "TCP connect to 49152"),
+			("timed out reaching rppairing at", "TCP connect to \(reportedControlPort(message)) (timed out)"),
+			("unable to reach rppairing at", "TCP connect to \(reportedControlPort(message))"),
 			("rppairing handshake failed", "Handshake (attemptPairVerify)"),
 			("pair-verify failed", "Pair-Verify (verifyManualPairing)"),
 			("createlistener failed", "createListener"),
@@ -621,6 +636,14 @@ enum ZagDiagnosticReport {
 			("saved rppairing credentials", "Reading pairing credentials"),
 		]
 		return table.first { text.contains($0.0) }?.1 ?? "Other"
+	}
+
+	private static func reportedControlPort(_ message: String) -> UInt16 {
+		guard let range = message.range(of: "rppairing at ", options: .caseInsensitive),
+			  let address = message[range.upperBound...].split(separator: " ").first,
+			  let part = address.split(separator: ":").last,
+			  let port = UInt16(part), port != 0 else { return ZagDeviceLink.defaultControlPort }
+		return port
 	}
 
 	/// The Rust I/O error kind, e.g. "UnexpectedEof" or "ConnectionReset".
@@ -644,7 +667,7 @@ enum ZagDiagnosticReport {
 		lines.append("Device: \(input.deviceModel), iOS \(input.iOSVersion)")
 		lines.append("Physical network: \(input.physicalNetworks.isEmpty ? "none" : input.physicalNetworks.joined(separator: ", "))")
 		lines.append("Tunnel interfaces (10.7.x.x): \(input.tunnelInterfaces.isEmpty ? "none" : input.tunnelInterfaces.joined(separator: ", "))")
-		lines.append("Target endpoint: \(input.endpoint.address):\(ZagDeviceLink.rsdPort) (RemotePairing, \(input.endpoint.label))")
+		lines.append("Target endpoint: \(input.endpoint.address):\(input.controlPort) (RemotePairing, \(input.endpoint.label))")
 		lines.append("")
 		lines.append("Toolbar: \(describe(input.model.indicator))")
 		lines.append("Tunnel: \(describe(input.model.tunnel))")
