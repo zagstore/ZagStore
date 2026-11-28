@@ -753,8 +753,21 @@ private struct InstallerProgressControl: View {
     }
 }
 
+struct DesktopAppIDRow: Identifiable {
+    let identifier: String
+    let name: String
+    let expires: Date?
+    var id: String { identifier }
+}
+
 @MainActor
 final class InstallerController: ObservableObject {
+    @Published private(set) var appIDRows: [DesktopAppIDRow] = []
+    @Published private(set) var appIDMaximum: Int?
+    @Published private(set) var appIDAvailable: Int?
+    @Published private(set) var appIDInventoryReady = false
+    @Published private(set) var checkingAppIDs = false
+    private var inventoryResponseComplete = false
     @Published var busy = false
     @Published var prompt: InstallerPrompt?
     @Published var log = "Connect and unlock your iPhone, trust this Mac and enable Developer Mode.\n"
@@ -815,14 +828,14 @@ final class InstallerController: ObservableObject {
     private var receivedError = false
     private var cancellationRequested = false
 
-    fileprivate func begin(upgrade: Bool, team: String, resumeSetup: Bool = false, channel: String = "beta", targetID: String? = nil, targetTransport: String? = nil, importedURL: URL? = nil, importedMetadata: ImportedApplication? = nil) {
+    fileprivate func begin(upgrade: Bool, team: String, resumeSetup: Bool = false, channel: String = "beta", targetID: String? = nil, targetTransport: String? = nil, importedURL: URL? = nil, importedMetadata: ImportedApplication? = nil, appIDsOnly: Bool = false) {
         guard !busy else { return }
         let environment = ProcessInfo.processInfo.environment
         let bundled = Bundle.main.object(forInfoDictionaryKey: "ZagEngineBundled") as? Bool == true
         let nativeDev = bundled && Bundle.main.object(forInfoDictionaryKey: "ZagNativeInstallDevelopment") as? Bool == true
         guard !resumeSetup || nativeDev else { return }
         guard importedURL == nil || (nativeDev && !resumeSetup && !upgrade && importedMetadata != nil) else { return }
-        if nativeDev {
+        if nativeDev && !appIDsOnly {
             guard let targetID, targetID.range(of: #"^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{8}-[0-9a-fA-F]{16})$"#, options: .regularExpression) != nil,
                   let targetTransport, ["usb", "network"].contains(targetTransport) else {
                 status = "Select a trusted device first"
@@ -877,8 +890,10 @@ final class InstallerController: ObservableObject {
             process.executableURL = URL(fileURLWithPath: privatePython)
             process.arguments = [script, "--ui-pipe", "--precompiled-helpers",
                                  root + "/helpers", "--usb-transport", "standalone"]
-                + (nativeDev ? ["--native-gui-dev", "--target-udid", targetID ?? "", "--target-transport", targetTransport ?? ""] : [])
-            if let importedURL, let importedMetadata {
+                + (nativeDev && !appIDsOnly ? ["--native-gui-dev", "--target-udid", targetID ?? "", "--target-transport", targetTransport ?? ""] : [])
+            if appIDsOnly {
+                process.arguments = (process.arguments ?? []) + ["app-ids"]
+            } else if let importedURL, let importedMetadata {
                 process.arguments = (process.arguments ?? []) + ["install-imported", importedURL.path,
                     "--bundle", importedMetadata.bundle, "--version", importedMetadata.version, "--build", importedMetadata.build]
             } else {
@@ -887,7 +902,8 @@ final class InstallerController: ObservableObject {
             }
         } else {
             process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-            process.arguments = ["python3", script, "--ui-pipe", "install", "--channel", channel]
+            process.arguments = appIDsOnly ? ["python3", script, "--ui-pipe", "app-ids"] :
+                ["python3", script, "--ui-pipe", "install", "--channel", channel]
                 + (upgrade ? ["--upgrade", selectedTeam] : [])
         }
         process.currentDirectoryURL = URL(fileURLWithPath: root, isDirectory: true)
@@ -934,6 +950,12 @@ final class InstallerController: ObservableObject {
         setupSupported = nil
         accountTransferSupported = nil
         cancellationRequested = false
+        checkingAppIDs = appIDsOnly
+        inventoryResponseComplete = false
+        appIDInventoryReady = false
+        appIDRows.removeAll()
+        appIDMaximum = nil
+        appIDAvailable = nil
         installingImported = importedURL != nil
         importedInstallation = false
         installedBundle = ""
@@ -947,6 +969,10 @@ final class InstallerController: ObservableObject {
         measuredPercent = nil
         milestone = resumeSetup ? "Checking signing receipt" : (installingImported ? "Checking IPA and device" : "Checking release and device")
         status = resumeSetup ? "Checking the existing installation and signing receipt" : (installingImported ? "Verifying selected IPA and connected iPhone" : "Verifying the signed release and connected iPhone")
+        if appIDsOnly {
+            milestone = "Checking Apple ID inventory"
+            status = "Sign in to view your registered App IDs"
+        }
         busy = true
         task = process
 
@@ -1001,11 +1027,6 @@ final class InstallerController: ObservableObject {
 
     private func consume(_ data: Data) {
         events.append(data)
-        if events.count > 16_384 {
-            status = "Invalid installer protocol"
-            task?.terminate()
-            return
-        }
         while let newline = events.firstIndex(of: 10) {
             let line = Data(events.prefix(upTo: newline))
             events.removeSubrange(...newline)
@@ -1070,7 +1091,37 @@ final class InstallerController: ObservableObject {
                     task?.terminate()
                     return
                 }
+            case "app_id_row":
+                guard checkingAppIDs, !inventoryResponseComplete, appIDRows.count < 1000,
+                      let row = object["row"] as? [String: Any],
+                      let identifier = row["identifier"] as? String,
+                      !identifier.isEmpty, identifier.utf8.count <= 255,
+                      !appIDRows.contains(where: { $0.identifier == identifier }),
+                      let name = row["name"] as? String, name.count <= 120 else {
+                    receivedError = true
+                    status = "Invalid App ID inventory row"
+                    task?.terminate()
+                    return
+                }
+                let expiry = (row["expires"] as? Double).map { Date(timeIntervalSince1970: $0) }
+                appIDRows.append(DesktopAppIDRow(identifier: identifier, name: name, expires: expiry))
             case "finished":
+                if checkingAppIDs {
+                    guard let result = object["result"] as? [String: Any],
+                          result["app_id_inventory"] as? Bool == true,
+                          !inventoryResponseComplete,
+                          result["registered"] as? Int == appIDRows.count else {
+                        receivedError = true
+                        status = "Invalid App ID inventory summary"
+                        task?.terminate()
+                        return
+                    }
+                    appIDMaximum = result["maximum"] as? Int
+                    appIDAvailable = result["available"] as? Int
+                    inventoryResponseComplete = true
+                    status = "App ID inventory received"
+                    continue
+                }
                 if let result = object["result"] as? [String: Any] {
                     installedBundle = result["installed_bundle"] as? String ?? ""
                     if !installedBundle.isEmpty { progressFraction = 1 }
@@ -1098,6 +1149,11 @@ final class InstallerController: ObservableObject {
                 status = "Unknown installer response"
                 task?.terminate()
             }
+        }
+        if events.count > 8192 {
+            receivedError = true
+            status = "Invalid installer protocol"
+            task?.terminate()
         }
     }
 
@@ -1174,6 +1230,21 @@ final class InstallerController: ObservableObject {
         if !events.isEmpty {
             receivedError = true
             status = "Incomplete installer response"
+        }
+        if checkingAppIDs {
+            let ready = code == 0 && inventoryResponseComplete && !receivedError && !cancellationRequested
+            if !ready {
+                appIDRows.removeAll()
+                appIDMaximum = nil
+                appIDAvailable = nil
+                if !receivedError && !cancellationRequested { status = "App ID inventory did not complete" }
+            } else {
+                status = "App ID inventory loaded"
+            }
+            checkingAppIDs = false
+            close()
+            appIDInventoryReady = ready
+            return
         }
         if installedBundle.isEmpty && !receivedError && !status.lowercased().contains("cancel") {
             status = code == 0 ? "Finished without an installation confirmation" : "Installer exited (\(code))"
@@ -1523,6 +1594,7 @@ private struct InstallerView: View {
     @FocusState private var promptFocused: Bool
     @FocusState private var combinedPasswordFocused: Bool
     @State private var preferredAccount: String?
+    @State private var showAppIDInventory = false
     @State private var releaseChannel = "beta"
     @State private var importedIPA: URL?
     @State private var importedApplication: ImportedApplication?
@@ -1560,6 +1632,68 @@ private struct InstallerView: View {
         importedApplication = nil
         inspectingIPA = false
         importError = false
+    }
+
+    private var appIDInventorySheet: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            RefractionDialogHeader(title: "Manage App IDs", detail: "Personal Team · Read-only", symbol: "list.bullet.rectangle")
+            HStack(spacing: 24) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Registered").font(.caption).foregroundStyle(.secondary)
+                    Text("\(installer.appIDRows.count)").font(.system(size: 29, weight: .semibold, design: .rounded))
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Available").font(.caption).foregroundStyle(.secondary)
+                    Text(installer.appIDAvailable.map { String($0) } ?? "Unknown")
+                        .font(.system(size: 29, weight: .semibold, design: .rounded))
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Maximum").font(.caption).foregroundStyle(.secondary)
+                    Text(installer.appIDMaximum.map { String($0) } ?? "Unknown")
+                        .font(.system(size: 29, weight: .semibold, design: .rounded))
+                }
+                Spacer()
+            }
+            if let maximum = installer.appIDMaximum, maximum > 0, let available = installer.appIDAvailable {
+                ProgressView(value: Double(maximum - available), total: Double(maximum))
+                    .tint(available == 0 ? Color.orange : ZagPalette.blue)
+            }
+            Text("Quota is reported by Apple. A missing balance or expiry is shown as unknown, not estimated from installed apps.")
+                .font(.caption).foregroundStyle(.secondary)
+            if installer.appIDRows.isEmpty {
+                Text("No registered App IDs returned.").foregroundStyle(.secondary).padding(.vertical, 24)
+            } else {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        ForEach(installer.appIDRows.sorted { ($0.expires ?? .distantFuture, $0.identifier) < ($1.expires ?? .distantFuture, $1.identifier) }) { row in
+                            HStack(alignment: .top, spacing: 16) {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(row.name.isEmpty ? "App ID" : row.name).font(.headline)
+                                    Text(row.identifier).font(.caption.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
+                                }
+                                Spacer(minLength: 8)
+                                VStack(alignment: .trailing, spacing: 4) {
+                                    if let expiry = row.expires {
+                                        Text(expiry.formatted(date: .abbreviated, time: .shortened))
+                                            .foregroundStyle(expiry <= Date() ? Color.orange : Color.primary)
+                                        Text(expiry <= Date() ? "Expired" : "Expires").font(.caption).foregroundStyle(.secondary)
+                                    } else {
+                                        Text("Expiry unknown").foregroundStyle(.secondary)
+                                    }
+                                }.font(.caption)
+                            }.padding(.vertical, 10)
+                            Divider()
+                        }
+                    }
+                }.frame(minHeight: 180, maxHeight: 340)
+            }
+            Button("Done") { showAppIDInventory = false }
+                .buttonStyle(RefractionSealButtonStyle())
+                .modifier(RefractionHandCursor())
+                .keyboardShortcut(.defaultAction)
+        }
+        .padding(24)
+        .frame(width: 680)
     }
 
     private var accountColumn: some View {
@@ -1628,6 +1762,17 @@ private struct InstallerView: View {
                     .frame(maxWidth: .infinity)
             }.disabled(!device.ready || nativeUSBPreview || installer.busy || completed ||
                         (importedIPA != nil && (!nativeDevelopment || importedApplication == nil || inspectingIPA)))
+            Divider()
+            Button {
+                installer.begin(upgrade: false, team: "", appIDsOnly: true)
+            } label: {
+                Label("Manage App IDs", systemImage: "list.bullet.rectangle")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .modifier(RefractionHandCursor())
+            .disabled(installer.busy || completed)
+            Text("View your Personal Team’s registered IDs, available slots and expiry dates.")
+                .font(.caption).foregroundStyle(muted)
             Divider()
             Label("Only account identifiers are remembered. Passwords are not saved.", systemImage: "lock.shield")
                 .font(.caption).foregroundStyle(muted)
@@ -2030,6 +2175,12 @@ private struct InstallerView: View {
         .frame(minWidth: 860, idealWidth: 1120, minHeight: 460, idealHeight: 800)
         .background { atmosphere.ignoresSafeArea() }
         .tint(ZagPalette.rgb(0x3a5ce8))
+        .onChange(of: installer.appIDInventoryReady) { ready in
+            if ready { showAppIDInventory = true }
+        }
+        .sheet(isPresented: $showAppIDInventory) {
+            appIDInventorySheet
+        }
         .sheet(item: $installer.prompt) { prompt in
             let combinedPrompt = prompt.secure && prompt.message == "Apple ID credentials: "
             let accountPrompt = prompt.message == "Apple ID: " || combinedPrompt
