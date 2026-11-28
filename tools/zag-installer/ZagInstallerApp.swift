@@ -457,6 +457,60 @@ private struct RefractionCodeInput: NSViewRepresentable {
     }
 }
 
+private struct CertificateRecoverySheet: View {
+    let prompt: InstallerPrompt
+    let answer: (String) -> Void
+    let cancel: () -> Void
+    @State private var selectedFile: URL?
+    private var filePrompt: Bool { prompt.message == "Existing development certificate (.p12): " }
+    private var recovery: Bool { prompt.message == "Apple development certificate recovery: " }
+    var body: some View {
+        VStack(spacing: 16) {
+            RefractionDialogHeader(title: filePrompt ? "Import signing identity" : "Development certificate",
+                                   detail: filePrompt ? "Choose a password-protected certificate exported from Keychain or your signing tool." :
+                                   (recovery ? "Apple has not issued another certificate. Reuse an existing signing identity to continue." :
+                                    "Apple already lists certificates for this team. Reuse an existing identity or request a new certificate."),
+                                   symbol: "lock.shield")
+            if filePrompt {
+                Button {
+                    let panel = NSOpenPanel()
+                    panel.allowedContentTypes = ["p12", "pfx"].compactMap { UTType(filenameExtension: $0) }
+                    panel.allowsMultipleSelection = false
+                    panel.canChooseDirectories = false
+                    if panel.runModal() == .OK { selectedFile = panel.url }
+                } label: {
+                    Label(selectedFile?.lastPathComponent ?? "Choose certificate…", systemImage: "doc.badge.plus")
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(RefractionQuietButtonStyle())
+                Button("Continue") {
+                    if let selectedFile { answer(selectedFile.path) }
+                }
+                .buttonStyle(RefractionSealButtonStyle())
+                .keyboardShortcut(.defaultAction)
+                .disabled(selectedFile == nil)
+            } else {
+                Button("Use existing certificate") { answer("import") }
+                    .buttonStyle(RefractionSealButtonStyle())
+                    .keyboardShortcut(.defaultAction)
+                if !recovery {
+                    Button("Request new certificate") { answer("create") }
+                        .buttonStyle(RefractionQuietButtonStyle())
+                }
+                Text("No existing certificates will be revoked. Imported keys remain on this Mac.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+            Button("Cancel") { if recovery { answer("stop") } else { cancel() } }
+                .buttonStyle(RefractionCancelLinkStyle())
+                .keyboardShortcut(.cancelAction)
+        }
+        .modifier(RefractionDialogChrome())
+        .interactiveDismissDisabled()
+    }
+}
+
 private struct AppleVerificationSheet: View {
     let prompt: InstallerPrompt
     let answer: (String) -> Void
@@ -1830,15 +1884,19 @@ private struct InstallerView: View {
             let combinedPrompt = prompt.secure && prompt.message == "Apple ID credentials: "
             let accountPrompt = prompt.message == "Apple ID: " || combinedPrompt
             let passwordPrompt = prompt.message == "Apple ID password: "
+            let certificatePassword = prompt.message == "PKCS#12 password: " && prompt.secure
             let verificationPrompt = prompt.secure && prompt.message == "Apple verification code: "
             let verificationOptions = prompt.secure && prompt.message.hasPrefix("Apple verification options:")
-            if verificationPrompt || verificationOptions {
+            if !prompt.secure && ["Apple development certificate choice: ", "Apple development certificate recovery: ", "Existing development certificate (.p12): "].contains(prompt.message) {
+                CertificateRecoverySheet(prompt: prompt, answer: { installer.answer($0) }, cancel: { installer.cancel() })
+                    .id(prompt.id)
+            } else if verificationPrompt || verificationOptions {
                 AppleVerificationSheet(prompt: prompt, answer: { installer.answer($0) },
                                        cancel: { installer.cancel() })
                     .id(prompt.id)
             } else {
             VStack(alignment: .leading, spacing: 16) {
-                RefractionDialogHeader(title: accountPrompt || passwordPrompt ? "Sign in with your Apple ID" : (prompt.secure ? "Secure verification" : "Confirm installation"),
+                RefractionDialogHeader(title: certificatePassword ? "Unlock signing identity" : (accountPrompt || passwordPrompt ? "Sign in with your Apple ID" : (prompt.secure ? "Secure verification" : "Confirm installation")),
                                        detail: "zLoader",
                                        symbol: accountPrompt || passwordPrompt ? "apple.logo" : (prompt.secure ? "lock.shield" : "checkmark.shield"))
                 if prompt.confirmation == "AUTO-RECOVER" {
@@ -1848,7 +1906,7 @@ private struct InstallerView: View {
                     Label("Update existing installation", systemImage: "arrow.up.circle")
                         .font(.headline)
                 }
-                Text(accountPrompt ? "Apple ID" : (passwordPrompt ? "Password" : prompt.message))
+                Text(certificatePassword ? "Certificate password" : (accountPrompt ? "Apple ID" : (passwordPrompt ? "Password" : prompt.message)))
                     .font(.system(size: 15, weight: .semibold))
                     .fixedSize(horizontal: false, vertical: true)
                 if prompt.secure && !combinedPrompt {
@@ -1856,7 +1914,7 @@ private struct InstallerView: View {
                         if passwordPrompt && revealPassword {
                             TextField("Password", text: $reply).focused($promptFocused)
                         } else {
-                            SecureField(passwordPrompt ? "Password" : "Enter securely", text: $reply).focused($promptFocused)
+                            SecureField(passwordPrompt || certificatePassword ? "Password" : "Enter securely", text: $reply).focused($promptFocused)
                         }
                         if passwordPrompt {
                             Button { revealPassword.toggle() } label: {
