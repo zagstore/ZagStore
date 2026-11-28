@@ -462,6 +462,7 @@ struct RPPairingDiagnosticsView: View {
 	@State private var inventoryError: String?
 	@State private var healthMessage: String?
 	@State private var controlPortInput = String(ZagDeviceLink.rsdPort)
+	@AppStorage(ZagDeviceLink.manualControlPortKey) private var manualControlPort = false
 	@State private var reportState: ReportState = .idle
 
 	private enum ReportState { case idle, preparing, copied }
@@ -474,6 +475,14 @@ struct RPPairingDiagnosticsView: View {
 	var body: some View {
 		NBList("RPPairing Diagnostics") {
 			Section {
+				LabeledContent("Port Selection", value: manualControlPort ? "Manual" : "Automatic")
+				Button("Use Automatic Port Discovery") {
+					guard pairingCore.useAutomaticControlPort() else {
+						healthMessage = "Wait until the current device operation finishes."
+						return
+					}
+					controlPortInput = String(ZagDeviceLink.rsdPort)
+				}
 				LabeledContent("RemotePairing Port") {
 					TextField("49152", text: $controlPortInput)
 						.keyboardType(.numberPad)
@@ -503,9 +512,12 @@ struct RPPairingDiagnosticsView: View {
 			} header: {
 				Text("RemotePairing Endpoint")
 			} footer: {
-				Text("Use the port advertised by this iPhone's RemotePairing Bonjour service. The default is 49152, but iOS may assign a different port. Changing the port does not remove or replace pairing credentials.")
+				Text("Automatic mode keeps the last selected port and looks for this iPhone’s Bonjour advertisement when the connection fails. Apply Port or Use Default Port switches to manual mode. If discovery is unavailable, connect to Wi-Fi and allow Local Network access. Pairing credentials are preserved.")
 			}
 			.disabled(pairingCore.isRunning || pairingCore.isGate2Running || pairingCore.isTransportBusy || mobileDataInstall.isBusy)
+			.onChange(of: pairingCore.gate2ControlPort) { port in
+				if !manualControlPort { controlPortInput = String(port) }
+			}
 
 			Section {
 				gate2Row("Pairing Credentials", complete: pairingCore.pairingFileExists)
