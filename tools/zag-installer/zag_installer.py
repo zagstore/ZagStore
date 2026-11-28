@@ -702,14 +702,14 @@ def install_verified(release, local_source, apple_root, endpoint, upgrade_team, 
     auth, helper, openssl, anisette = cache.installer_tools(ROOT, native=endpoint is None)
     store = desktop.Keychain(helper)
     portal = desktop.Provisioning(endpoint, udid, store, openssl, choose_team, approve, anisette, upgrade or fresh_local, components)
-    # The native development GUI may offer portability for a fresh release.
-    # A separately opted-in, exact-team local candidate upgrade can test it
-    # without publishing a release or removing the experimental app.
+    # Offer portability for capable official releases, including verified
+    # in-place upgrades. The receiving app validates an empty account library,
+    # the exact installed signer, Personal Team and portable session.
     # Report capability from the actual verified IPA, not the desktop build.
     if isinstance(channel, ui_protocol.Channel):
         channel.setup_capabilities(info.get("ZagAutomaticSigningSetup") is True,
                                    info.get("ZagDesktopAccountBootstrap") is True)
-    account_bootstrap = ((defer_setup and not upgrade or account_bootstrap_dev)
+    account_bootstrap = ((defer_setup or account_bootstrap_dev)
                          and endpoint is None and anisette is not None
                          and info.get("ZagAutomaticSigningSetup") is True
                          and info.get("ZagDesktopAccountBootstrap") is True)
@@ -738,7 +738,7 @@ def install_verified(release, local_source, apple_root, endpoint, upgrade_team, 
     if defer_setup and info.get("ZagAutomaticSigningSetup") is not True:
         result["signing_setup"] = "unsupported"
     if info.get("ZagAutomaticSigningSetup") is True:
-        if defer_setup and (upgrade or not (account_bootstrap and portal.account_credential)):
+        if defer_setup and not (account_bootstrap and portal.account_credential):
             portal.account_credential = None
             result["signing_setup"] = "incomplete"
             print("Installation verified. Use Resume Signing Setup when ready; no pairing changes have been requested.", flush=True)
