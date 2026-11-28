@@ -232,6 +232,14 @@ class ProtocolTests(unittest.TestCase):
             self.assertIn(expected, message)
         self.assertNotIn("private-hint", message)
 
+    def test_certificate_refusal_guidance_is_specific_and_safe(self):
+        channel, out = self.make_channel(b"")
+        channel.apple_failure(AppleFailure("Apple certificate submission or issuance lookup", 7460, "private-hint"))
+        message = json.loads(out.getvalue())["message"]
+        for expected in ("7460", "certificate limit", "private key", "No certificate was revoked", "no second issuance"):
+            self.assertIn(expected, message)
+        self.assertNotIn("private-hint", message)
+
     def test_failure_guidance_is_allowlisted(self):
         channel, out = self.make_channel(b"")
         channel.failure("Expected a six-digit Apple verification code")
