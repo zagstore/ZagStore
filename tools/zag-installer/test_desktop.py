@@ -259,6 +259,19 @@ class DesktopTests(unittest.TestCase):
                     None, Path("."), Mock(), Mock(), account_bootstrap_dev=True)
             stage.assert_not_called()
 
+    def test_verification_method_and_retry_are_visible_in_prompt(self):
+        event = {"retry": True, "unknown": False, "sms": True,
+                 "numbers": [{"id": 77, "last_two": "12"}]}
+        approve = Mock(return_value="c")
+        with patch.object(desktop, "secret", return_value="012345"):
+            self.assertEqual(desktop.two_factor(event, approve),
+                             {"action": "code", "code": "012345"})
+        prompt = approve.call_args.args[0]
+        self.assertIn("another verification attempt", prompt)
+        self.assertIn("current SMS code", prompt)
+        self.assertIn("number ending in 12", prompt)
+        self.assertNotIn("012345", prompt)
+
     def test_unknown_second_factor_requires_a_delivery_method(self):
         event = {"retry": False, "unknown": True, "sms": False,
                  "numbers": [{"id": 77, "last_two": "12"}]}
