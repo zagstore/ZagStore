@@ -414,7 +414,7 @@ class DesktopTests(unittest.TestCase):
         self.assertNotIn("insufficient capacity", prompt["message"])
         out.seek(0)
         out.truncate(0)
-        with self.assertRaisesRegex(ValueError, "0 available App ID slots"):
+        with self.assertRaisesRegex(ValueError, "0 available slots"):
             portal.handle(dict(event, maximum=10, available=0))
         self.assertEqual(out.getvalue(), b"")
         # With no new IDs required, zero available slots is not a blocker.
