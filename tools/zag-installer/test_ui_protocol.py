@@ -212,6 +212,21 @@ class ProtocolTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 ipa_preview.inspect(path)
 
+    def test_certificate_diagnostics_are_bounded_and_structured(self):
+        channel, out = self.make_channel(b"")
+        channel.certificate_diagnostic("initial inventory", 2, True, False)
+        self.assertEqual(json.loads(out.getvalue()), {
+            "type": "certificate_diagnostic", "phase": "initial inventory",
+            "count": 2, "primary": True, "pending": False,
+        })
+        for args in (("private account", 2, True, False),
+                     ("after Apple refusal", 65, True, False),
+                     ("initial inventory", True, True, False),
+                     ("initial inventory", 1, "secret", False)):
+            with self.assertRaisesRegex(ValueError, "Invalid certificate diagnostics"):
+                channel.certificate_diagnostic(*args)
+        self.assertNotIn(b"secret", out.getvalue())
+
     def test_structured_apple_failure(self):
         channel, out = self.make_channel(b"")
         channel.apple_failure(AppleFailure("Apple Personal Team profile", 123,
