@@ -39,10 +39,17 @@ prompt = (root / 'Feather/Views/Settings/ZagPairingRepairPrompt.swift').read_tex
 assert 'verification == .invalid' in prompt and 'InstallationView()' in prompt
 assert all(t not in prompt for t in ['forgetPairing', 'removeItem', 'ZagLocalPairingRemoval'])
 assert 'status = .verified' not in policy.split('func setupSucceeded')[0].split('func receive')[0]
+# Distinguish the launch policy from the native core's hasSavedPairing
+# prerequisite. The latter checks actual local credentials; it is not the
+# onboarding presentation flag and never replaces native Pair-Verify.
 users = [str(f.relative_to(root)) for f in (root / 'Feather').rglob('*.swift')
-         if re.search(r'\b(canEnterMain|isPairingVerified|hasSavedPairing|launch\.policy)\b', f.read_text())]
+         if re.search(r'\b(canEnterMain|isPairingVerified|launch\.policy|policy\s*\.\s*hasSavedPairing|ZagOnboardingPolicy|ZagPairingLaunchCoordinator)\b', f.read_text())]
 assert sorted(users) == ['Feather/FeatherApp.swift', 'Feather/Utilities/ZagOnboardingPolicy.swift',
-                         'Feather/Utilities/ZagPairingLaunchCoordinator.swift', 'Feather/Views/Settings/ZagWelcomeView.swift'], users
+                         'Feather/Utilities/ZagPairingLaunchCoordinator.swift', 'Feather/Utilities/ZagRPPairingLaunchService.swift',
+                         'Feather/Views/Settings/ZagWelcomeView.swift'], users
+assert 'var hasSavedPairing: Bool { !localPairingCleanupPending && Self.savedPairing.hasCredentials }' in (root / 'Feather/RPPairing/ZagRPPairingCore.swift').read_text()
+assert 'launch.setSceneActive(phase == .active)' in app
+assert 'guard sceneActive, pendingSetupSuccess else { return }' in coordinator
 core = (root / 'Feather/RPPairing/ZagRPPairingCore.swift').read_text()
 assert core.count('guard pairingFileExists else') >= 5 and 'guard !localPairingCleanupPending' in core
 print('PASS: saved pairing opens main only; device operations keep native live verification; repair never deletes')
