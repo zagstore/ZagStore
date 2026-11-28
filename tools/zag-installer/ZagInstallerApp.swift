@@ -464,12 +464,15 @@ private struct CertificateRecoverySheet: View {
     @State private var selectedFile: URL?
     private var filePrompt: Bool { prompt.message == "Existing development certificate (.p12): " }
     private var recovery: Bool { prompt.message == "Apple development certificate recovery: " }
+    private var pending: Bool { prompt.message.hasPrefix("Apple pending certificate ") }
+    private var canImport: Bool { prompt.message != "Apple pending certificate retry: " }
     var body: some View {
         VStack(spacing: 16) {
             RefractionDialogHeader(title: filePrompt ? "Import signing identity" : "Development certificate",
                                    detail: filePrompt ? "Choose a password-protected certificate exported from Keychain or your signing tool." :
-                                   (recovery ? "Apple has not issued another certificate. Reuse an existing signing identity to continue." :
-                                    "Apple already lists certificates for this team. Reuse an existing identity or request a new certificate."),
+                                   (pending ? "An earlier request is unconfirmed. You can retry with the original key or reuse an existing certificate if available." :
+                                    (recovery ? "No matching signing key was found. Reuse an existing signing identity to continue." :
+                                    "Apple already lists certificates for this team. Reuse an existing identity or request a new certificate.")),
                                    symbol: "lock.shield")
             if filePrompt {
                 Button {
@@ -491,18 +494,24 @@ private struct CertificateRecoverySheet: View {
                 .keyboardShortcut(.defaultAction)
                 .disabled(selectedFile == nil)
             } else {
-                Button("Use existing certificate") { answer("import") }
-                    .buttonStyle(RefractionSealButtonStyle())
-                    .keyboardShortcut(.defaultAction)
-                if !recovery {
+                if canImport {
+                    Button("Use existing certificate") { answer("import") }
+                        .buttonStyle(RefractionSealButtonStyle())
+                        .keyboardShortcut(.defaultAction)
+                }
+                if pending {
+                    Button("Retry certificate request") { answer("retry") }
+                        .buttonStyle(RefractionSealButtonStyle())
+                } else if !recovery {
                     Button("Request new certificate") { answer("create") }
                         .buttonStyle(RefractionQuietButtonStyle())
                 }
-                Text("No existing certificates will be revoked. Your imported key is stored in this Mac’s Keychain.")
+                Text(pending ? "A retry may issue another certificate if the previous request succeeded. No certificates will be revoked." :
+                     "No existing certificates will be revoked. Your imported key is stored in this Mac’s Keychain.")
                     .font(.caption).foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
             }
-            Button("Cancel") { if recovery { answer("stop") } else { cancel() } }
+            Button("Cancel") { if recovery || pending { answer("stop") } else { cancel() } }
                 .buttonStyle(RefractionCancelLinkStyle())
                 .keyboardShortcut(.cancelAction)
         }
@@ -1887,7 +1896,7 @@ private struct InstallerView: View {
             let certificatePassword = prompt.message == "PKCS#12 password: " && prompt.secure
             let verificationPrompt = prompt.secure && prompt.message == "Apple verification code: "
             let verificationOptions = prompt.secure && prompt.message.hasPrefix("Apple verification options:")
-            if !prompt.secure && ["Apple development certificate choice: ", "Apple development certificate recovery: ", "Existing development certificate (.p12): "].contains(prompt.message) {
+            if !prompt.secure && ["Apple development certificate choice: ", "Apple development certificate recovery: ", "Apple pending certificate recovery: ", "Apple pending certificate retry: ", "Existing development certificate (.p12): "].contains(prompt.message) {
                 CertificateRecoverySheet(prompt: prompt, answer: { installer.answer($0) }, cancel: { installer.cancel() })
                     .id(prompt.id)
             } else if verificationPrompt || verificationOptions {
