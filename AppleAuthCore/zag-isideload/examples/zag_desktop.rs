@@ -831,8 +831,15 @@ async fn run(stage: &mut &'static str) -> Result<(), Report> {
             plist!(dict {"teamId": team_id}),
         ).await?;
         let (registered, reused, needed) = imported_id_counts(&response, prefix, team_id, &suffixes)?;
+        // Optional quota fields are Apple's reported balance, not an
+        // estimate derived from the number of inventory rows.
+        let maximum = response.get("maxQuantity").and_then(Plist::as_unsigned_integer)
+            .filter(|value| *value <= 1000);
+        let available = response.get("availableQuantity").and_then(Plist::as_signed_integer)
+            .filter(|value| (-1000..=1000).contains(value));
         if relay(json!({"event":"app_id_inventory","registered":registered,
-                       "reused":reused,"needed":needed}))? != true {
+                       "reused":reused,"needed":needed,
+                       "maximum":maximum,"available":available}))? != true {
             bail!("App ID inventory confirmation was not accepted");
         }
     }
