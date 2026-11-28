@@ -486,7 +486,7 @@ class NativeAnisette:
 
 class Provisioning:
     def __init__(self, endpoint, udid, store, openssl, choose_team, approve, native_helper=None,
-                 upgrade=False, components=None, *, imported_bundle=None):
+                 upgrade=False, components=None, *, imported_bundle=None, imported_name=None):
         self.endpoint = endpoint
         self.native = NativeAnisette(native_helper, store, approve) if native_helper else None
         self.udid = udid
@@ -500,6 +500,7 @@ class Provisioning:
         self.upgrade = upgrade
         self.components = components if components is not None else {"": ""}
         self.imported_bundle = imported_bundle
+        self.imported_name = imported_name
         if imported_bundle is not None:
             from ipa_preview import mapped_import_bundle, validate_imported_components
             mapped_import_bundle(imported_bundle, "AAAAAAAAAA")
@@ -534,6 +535,11 @@ class Provisioning:
                     from ipa_preview import mapped_import_bundle
                     require(not self.account_bootstrap, "Imported apps cannot receive account bootstrap")
                     config["imported_prefix"] = mapped_import_bundle(self.imported_bundle, "AAAAAAAAAA").rsplit(".", 1)[0]
+                    if self.imported_name is not None:
+                        require(isinstance(self.imported_name, str), "Invalid imported App ID name")
+                        label = " ".join(re.sub(r"[^A-Za-z0-9 ]", " ", self.imported_name).split())[:36].strip()
+                        if label:
+                            config["imported_name"] = label
                 if self.account_bootstrap:
                     config["account_bootstrap"] = True
                 return config
