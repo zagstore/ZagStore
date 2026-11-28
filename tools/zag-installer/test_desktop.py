@@ -259,6 +259,21 @@ class DesktopTests(unittest.TestCase):
                     None, Path("."), Mock(), Mock(), account_bootstrap_dev=True)
             stage.assert_not_called()
 
+    def test_direct_verification_paste_is_secure_and_requires_active_challenge(self):
+        from ui_protocol import Channel
+        event = {"retry": False, "unknown": False, "sms": True, "numbers": []}
+        out = io.BytesIO()
+        channel = Channel(input_stream=io.BytesIO(b'{"value":"012-345"}\n'),
+                          event_stream=out, isolate_output=False)
+        self.assertEqual(desktop.two_factor(event, channel.ask),
+                         {"action": "code", "code": "012345"})
+        self.assertTrue(json.loads(out.getvalue())["secure"])
+        self.assertNotIn(b"012-345", out.getvalue())
+        with self.assertRaises(ValueError):
+            desktop.two_factor(dict(event, unknown=True), lambda _: "012345")
+        with self.assertRaises(ValueError):
+            desktop.two_factor(event, lambda _: "0123457")
+
     def test_verification_method_and_retry_are_visible_in_prompt(self):
         event = {"retry": True, "unknown": False, "sms": True,
                  "numbers": [{"id": 77, "last_two": "12"}]}
