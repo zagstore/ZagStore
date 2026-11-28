@@ -11,6 +11,138 @@ struct InstallerPrompt: Identifiable {
     let action: String?
 }
 
+private struct AppleVerificationSheet: View {
+    let prompt: InstallerPrompt
+    let answer: (String) -> Void
+    let cancel: () -> Void
+    @State private var code = ""
+    @State private var invalidPaste = false
+    @FocusState private var focused: Bool
+
+    private var lines: [String] { prompt.message.components(separatedBy: "\n") }
+    private var options: Bool { prompt.message.hasPrefix("Apple verification options:") }
+    private var active: Bool { !options || lines.contains { $0.hasPrefix("c — ") } }
+    private var sms: [(String, String)] {
+        lines.compactMap { line in
+            let parts = line.components(separatedBy: " — SMS to number ending in ")
+            guard parts.count == 2, let index = Int(parts[0]), (1...20).contains(index),
+                  parts[1].count == 2, parts[1].allSatisfy({ $0.isASCII && $0.isNumber }) else { return nil }
+            return (String(index), parts[1])
+        }
+    }
+    private var guidance: String {
+        lines.dropFirst().filter {
+            !$0.contains(" — ") && !$0.hasPrefix("Paste your") &&
+            !$0.hasPrefix("Enter your choice") && !$0.hasPrefix("Choose a delivery method")
+        }.joined(separator: "\n")
+    }
+    private var valid: Bool { code.count == 6 && code.allSatisfy { $0.isASCII && $0.isNumber } }
+    private func submit(_ value: String) {
+        code = ""
+        answer(value)
+    }
+    private func paste() {
+        guard let raw = NSPasteboard.general.string(forType: .string) else { invalidPaste = true; return }
+        let clean = raw.filter { !$0.isWhitespace && $0 != "-" }
+        guard clean.count == 6, clean.allSatisfy({ $0.isASCII && $0.isNumber }) else {
+            invalidPaste = true
+            return
+        }
+        code = clean
+        invalidPaste = false
+        focused = true
+    }
+
+    var body: some View {
+        VStack(spacing: 20) {
+            VStack(spacing: 9) {
+                Image(systemName: "lock.shield")
+                    .font(.system(size: 38, weight: .light))
+                    .foregroundStyle(Color.accentColor)
+                    .frame(width: 76, height: 76)
+                    .background(Color.accentColor.opacity(0.09), in: RoundedRectangle(cornerRadius: 22))
+                Text("Apple ID verification").font(.title2.bold())
+                Text(active ? "Enter the six-digit verification code." : "Choose how to receive your verification code.")
+                    .font(.callout).foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+            if options && !guidance.isEmpty {
+                Text(guidance).font(.callout).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(12)
+                    .background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
+            }
+            if active {
+                VStack(spacing: 10) {
+                    HStack(spacing: 8) {
+                        ForEach(0..<6, id: \.self) { index in
+                            Text(index < code.count ? "•" : "–")
+                                .font(.system(size: 25, weight: .medium, design: .monospaced))
+                                .foregroundStyle(index < code.count ? Color.primary : Color.secondary)
+                                .frame(width: 48, height: 54)
+                                .background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
+                                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(
+                                    focused && index == min(code.count, 5) ? Color.accentColor : Color.secondary.opacity(0.2),
+                                    lineWidth: focused && index == min(code.count, 5) ? 2 : 1))
+                        }
+                    }.accessibilityHidden(true)
+                    // A real editable field supports standard macOS keyboard shortcuts.
+                    // The explicit Paste button also works when secure input blocks paste.
+                    SecureField("Six-digit code", text: $code)
+                        .textFieldStyle(.roundedBorder)
+                        .focused($focused)
+                        .accessibilityLabel("Six-digit verification code")
+                        .onChange(of: code) { value in
+                            let clean = value.filter { !$0.isWhitespace && $0 != "-" }
+                            if clean != value { code = clean }
+                            invalidPaste = clean.count > 6 || !clean.allSatisfy { $0.isASCII && $0.isNumber }
+                        }
+                    Button(action: paste) {
+                        Label("Paste verification code", systemImage: "clipboard")
+                    }.buttonStyle(.borderless)
+                    if invalidPaste {
+                        Text("Enter exactly six digits.").font(.caption).foregroundStyle(.red)
+                    }
+                }
+                Button { submit(code) } label: {
+                    Text("Verify").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent).controlSize(.large)
+                .keyboardShortcut(.defaultAction).disabled(!valid)
+            }
+            if options {
+                Divider()
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Didn't receive a code?").font(.headline)
+                    if active {
+                        Button { submit("r") } label: {
+                            Label("Resend verification code", systemImage: "arrow.clockwise")
+                        }.buttonStyle(.plain)
+                    }
+                    Button { submit("d") } label: {
+                        Label("Send to trusted Apple devices", systemImage: "iphone")
+                    }.buttonStyle(.plain)
+                    ForEach(sms.map { $0.0 }, id: \.self) { index in
+                        if let number = sms.first(where: { $0.0 == index }) {
+                            Button { submit(index) } label: {
+                                Label("Send SMS to ••" + number.1, systemImage: "message")
+                            }.buttonStyle(.plain)
+                        }
+                    }
+                }.frame(maxWidth: .infinity, alignment: .leading)
+            }
+            Button("Cancel", role: .cancel) { code = ""; cancel() }
+                .keyboardShortcut(.cancelAction)
+        }
+        .padding(28)
+        .frame(width: 440)
+        .onAppear { focused = active }
+        .onDisappear { code = "" }
+        .interactiveDismissDisabled()
+    }
+}
+
 private struct InstallerProgressControl: View {
     let title: String
     let milestone: String
@@ -1299,6 +1431,11 @@ private struct InstallerView: View {
             let passwordPrompt = prompt.message == "Apple ID password: "
             let verificationPrompt = prompt.secure && prompt.message == "Apple verification code: "
             let verificationOptions = prompt.secure && prompt.message.hasPrefix("Apple verification options:")
+            if verificationPrompt || verificationOptions {
+                AppleVerificationSheet(prompt: prompt, answer: { installer.answer($0) },
+                                       cancel: { installer.cancel() })
+                    .id(prompt.id)
+            } else {
             VStack(alignment: .leading, spacing: 20) {
                 VStack(spacing: 8) {
                     Image(systemName: accountPrompt || passwordPrompt ? "apple.logo" : (prompt.secure ? "lock.shield" : "checkmark.shield"))
@@ -1433,6 +1570,7 @@ private struct InstallerView: View {
             }
             .onDisappear { reply = ""; combinedPassword = ""; revealPassword = false }
             .interactiveDismissDisabled()
+            }
         }
     }
 }
