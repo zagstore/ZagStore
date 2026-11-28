@@ -11,13 +11,378 @@ struct InstallerPrompt: Identifiable {
     let action: String?
 }
 
+// Native port of the production Refraction tokens.css, wp.css, pages.css
+// and Digital Seal CSS (2026-11-28). No remote styles or credential WebView.
+private struct RefractionPalette {
+    let dark: Bool
+    static let radius: CGFloat = 18
+    static let panelRadius: CGFloat = 28
+    static let fieldHeight: CGFloat = 50
+    static let sealHeight: CGFloat = 60
+    static func rgb(_ value: UInt32) -> Color { ZagPalette.rgb(value) }
+    var canvas: Color { Self.rgb(dark ? 0x05060c : 0xf7f9fd) }
+    var elevated: Color { Self.rgb(dark ? 0x0d1020 : 0xffffff) }
+    var sunken: Color { Self.rgb(dark ? 0x03040a : 0xeef2f9) }
+    var primary: Color { Self.rgb(dark ? 0xf3f5fb : 0x0f1729) }
+    var secondary: Color { Self.rgb(dark ? 0xa9b0c6 : 0x4a5670) }
+    var tertiary: Color { Self.rgb(dark ? 0x8a92aa : 0x5d6782) }
+    var accent: Color { Self.rgb(dark ? 0x8ea3ff : 0x2f4fd6) }
+    var focus: Color { Self.rgb(dark ? 0x8ea3ff : 0x3a5ce8) }
+    var live: Color { Self.rgb(dark ? 0x35cba5 : 0x0f9a7a) }
+    var glass: Color { Self.rgb(dark ? 0x121628 : 0xffffff).opacity(dark ? 0.56 : 0.62) }
+    var ghost: Color { Color.white.opacity(dark ? 0.03 : 0.55) }
+    var subtle: Color { Self.rgb(dark ? 0xa0b4ff : 0x1e305a).opacity(0.10) }
+    var border: Color { Self.rgb(dark ? 0xa0b4ff : 0x1e305a).opacity(dark ? 0.20 : 0.18) }
+    var atmosphere: some View {
+        ZStack {
+            canvas
+            RadialGradient(colors: [Self.rgb(0x13d5ed).opacity(dark ? 0.11 : 0.17), .clear],
+                           center: .topLeading, startRadius: 0, endRadius: 330)
+            RadialGradient(colors: [Self.rgb(0xbc44e5).opacity(dark ? 0.14 : 0.13), .clear],
+                           center: .bottomTrailing, startRadius: 0, endRadius: 300)
+            RadialGradient(colors: [Self.rgb(dark ? 0x283cff : 0x4777f8).opacity(dark ? 0.17 : 0.10), .clear],
+                           center: .bottomLeading, startRadius: 0, endRadius: 260)
+        }
+    }
+}
+
+private struct RefractionDialogChrome: ViewModifier {
+    @Environment(\.colorScheme) private var scheme
+    func body(content: Content) -> some View {
+        let p = RefractionPalette(dark: scheme == .dark)
+        content
+            .foregroundStyle(p.primary)
+            .font(.system(size: 16))
+            .tint(p.focus)
+            .padding(26)
+            .background(p.glass, in: RoundedRectangle(cornerRadius: RefractionPalette.panelRadius))
+            .overlay(RoundedRectangle(cornerRadius: RefractionPalette.panelRadius).strokeBorder(p.subtle).allowsHitTesting(false))
+            .padding(16)
+            .frame(width: 480)
+            .background { p.atmosphere.ignoresSafeArea() }
+    }
+}
+
+private struct RefractionFieldChrome: ViewModifier {
+    @Environment(\.colorScheme) private var scheme
+    let focused: Bool
+    func body(content: Content) -> some View {
+        let p = RefractionPalette(dark: scheme == .dark)
+        content
+            .font(.system(size: 16))
+            .foregroundStyle(p.primary)
+            .textFieldStyle(.plain)
+            .padding(.horizontal, 16)
+            .frame(minHeight: RefractionPalette.fieldHeight)
+            .background(p.ghost, in: RoundedRectangle(cornerRadius: RefractionPalette.radius))
+            .overlay(RoundedRectangle(cornerRadius: RefractionPalette.radius)
+                .strokeBorder(focused ? p.focus : p.border, lineWidth: focused ? 2 : 1)
+                .allowsHitTesting(false))
+    }
+}
+
+private struct RefractionDialogHeader: View {
+    let title: String
+    let detail: String
+    let symbol: String
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        let p = RefractionPalette(dark: scheme == .dark)
+        VStack(spacing: 9) {
+            Image(systemName: symbol)
+                .font(.system(size: 30, weight: .light))
+                .foregroundStyle(p.accent)
+                .frame(width: 62, height: 62)
+                .background(p.ghost, in: RoundedRectangle(cornerRadius: RefractionPalette.radius))
+                .overlay(RoundedRectangle(cornerRadius: RefractionPalette.radius).strokeBorder(p.subtle))
+                .accessibilityHidden(true)
+            Text(title).font(.system(size: 28, weight: .bold)).tracking(-0.98)
+                .multilineTextAlignment(.center)
+                .accessibilityAddTraits(.isHeader)
+            Text(detail).font(.system(size: 14)).foregroundStyle(p.secondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
+// Stationary spectrum, feathered progress mask, and independent green wave.
+private struct RefractionSealSurface: View {
+    let progress: Double
+    let working: Bool
+    let success: Bool
+    var failed: Bool = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private let radius = RefractionPalette.radius
+    private var spectrum: LinearGradient {
+        LinearGradient(stops: [
+            .init(color: RefractionPalette.rgb(0x00c6ff), location: 0),
+            .init(color: RefractionPalette.rgb(0x2f6bff), location: 0.36),
+            .init(color: RefractionPalette.rgb(0x7b3cff), location: 0.68),
+            .init(color: RefractionPalette.rgb(0xe23cf0), location: 1)
+        ], startPoint: .leading, endPoint: .trailing)
+    }
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: radius)
+        GeometryReader { geometry in
+            let width = geometry.size.width
+            ZStack {
+                LinearGradient(colors: [RefractionPalette.rgb(0x151d42), RefractionPalette.rgb(0x0a0f26)],
+                               startPoint: .top, endPoint: .bottom)
+                RadialGradient(colors: [RefractionPalette.rgb(0x748cff).opacity(0.30), .clear],
+                               center: .top, startRadius: 0, endRadius: max(width * 0.65, 1))
+                if working || failed || success {
+                    ZStack {
+                        spectrum
+                        LinearGradient(colors: [RefractionPalette.rgb(0xd9577a), RefractionPalette.rgb(0xa8344f)],
+                                       startPoint: .leading, endPoint: .trailing).opacity(failed ? 1 : 0)
+                    }
+                    .mask(alignment: .leading) {
+                        feather(width: width, progress: success ? 1 : progress, edge: 30)
+                    }
+                    .animation(reduceMotion ? nil : .timingCurve(0.22, 1, 0.36, 1, duration: 1.1), value: progress)
+                }
+                LinearGradient(colors: [RefractionPalette.rgb(0x1fe27e), RefractionPalette.rgb(0x00c565), RefractionPalette.rgb(0x00a352)],
+                               startPoint: .leading, endPoint: .trailing)
+                    .mask(alignment: .leading) { feather(width: width, progress: success ? 1 : 0, edge: 80) }
+                    .animation(reduceMotion ? nil : .timingCurve(0.5, 0, 0.3, 1, duration: 1.3), value: success)
+                LinearGradient(stops: [
+                    .init(color: .white.opacity(0.12), location: 0),
+                    .init(color: .white.opacity(0.03), location: 0.44),
+                    .init(color: .clear, location: 0.52),
+                    .init(color: .black.opacity(0.06), location: 1)
+                ], startPoint: .top, endPoint: .bottom)
+            }
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(LinearGradient(colors: [
+                RefractionPalette.rgb(0x00c6ff).opacity(0.40),
+                RefractionPalette.rgb(0xe23cf0).opacity(0.40)
+            ], startPoint: .leading, endPoint: .trailing), lineWidth: 1))
+            .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.42), .white.opacity(0.03), .white.opacity(0.16)],
+                                                      startPoint: .top, endPoint: .bottom), lineWidth: 1))
+        }
+        .shadow(color: RefractionPalette.rgb(0x4262f0).opacity(0.25), radius: 8, y: 5)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+    private func feather(width: CGFloat, progress: Double, edge: CGFloat) -> some View {
+        let fraction = CGFloat(min(1, max(0, progress)))
+        let leading = fraction * (width + edge)
+        return HStack(spacing: 0) {
+            Rectangle().fill(Color.white).frame(width: max(0, leading - edge))
+            LinearGradient(colors: [.white, .clear], startPoint: .leading, endPoint: .trailing)
+                .frame(width: min(edge, leading))
+            Spacer(minLength: 0)
+        }.frame(width: width, alignment: .leading).clipped()
+    }
+}
+
+private struct RefractionSealButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 16, weight: .semibold))
+            .foregroundStyle(.white.opacity(enabled ? 1 : 0.55))
+            .frame(maxWidth: .infinity, minHeight: RefractionPalette.sealHeight)
+            .background { RefractionSealSurface(progress: 0, working: false, success: false) }
+            .contentShape(RoundedRectangle(cornerRadius: RefractionPalette.radius))
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.982 : 1)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.09), value: configuration.isPressed)
+    }
+}
+
+private struct RefractionQuietButtonStyle: ButtonStyle {
+    @Environment(\.colorScheme) private var scheme
+    func makeBody(configuration: Configuration) -> some View {
+        let p = RefractionPalette(dark: scheme == .dark)
+        configuration.label
+            .font(.system(size: 14, weight: .semibold))
+            .foregroundStyle(p.accent)
+            .padding(.horizontal, 14)
+            .frame(minHeight: 38)
+            .background(p.ghost.opacity(configuration.isPressed ? 0.6 : 1),
+                        in: RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(p.subtle).allowsHitTesting(false))
+    }
+}
+
+// Each digit is a real native text editor, not a hidden field or a decorative box.
+// Override AppKit insertion and paste so replacement never concatenates old digits.
+private final class RefractionDigitView: NSTextView {
+    var index = 0
+    var receive: ((String, Int) -> Void)?
+    var navigate: ((Int, Bool) -> Void)?
+    var erase: ((Int, Bool) -> Void)?
+    var verify: (() -> Void)?
+    var borderColor = NSColor.separatorColor
+    var activeColor = NSColor.controlAccentColor
+
+    override func insertText(_ insertString: Any, replacementRange: NSRange) {
+        if let value = insertString as? String { receive?(value, index) }
+        else if let value = insertString as? NSAttributedString { receive?(value.string, index) }
+    }
+    override func paste(_ sender: Any?) {
+        if let value = NSPasteboard.general.string(forType: .string) { receive?(value, index) }
+    }
+    override func keyDown(with event: NSEvent) {
+        switch event.keyCode {
+        case 51: erase?(index, true)
+        case 117: erase?(index, false)
+        case 123: navigate?(index - 1, false)
+        case 124: navigate?(index + 1, false)
+        case 48:
+            let previous = event.modifierFlags.contains(.shift)
+            navigate?(index + (previous ? -1 : 1), true)
+        case 36, 76: verify?()
+        default: super.keyDown(with: event)
+        }
+    }
+    override func becomeFirstResponder() -> Bool {
+        let accepted = super.becomeFirstResponder()
+        if accepted { refreshBorder(focused: true) }
+        return accepted
+    }
+    override func resignFirstResponder() -> Bool {
+        let accepted = super.resignFirstResponder()
+        if accepted { refreshBorder(focused: false) }
+        return accepted
+    }
+    func refreshBorder(focused: Bool) {
+        layer?.borderColor = (focused ? activeColor : borderColor).cgColor
+        layer?.borderWidth = focused ? 2 : 1
+    }
+}
+
+private final class RefractionDigitStack: NSStackView {
+    var fields: [RefractionDigitView] = []
+    private var didFocus = false
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        guard window != nil, !didFocus else { return }
+        didFocus = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let first = self.fields.first else { return }
+            self.window?.makeFirstResponder(first)
+        }
+    }
+}
+
+private struct RefractionCodeInput: NSViewRepresentable {
+    @Binding var digits: [String]
+    @Binding var invalidPaste: Bool
+    let palette: RefractionPalette
+    let onVerify: () -> Void
+
+    final class Coordinator {
+        var parent: RefractionCodeInput
+        weak var stack: RefractionDigitStack?
+        init(_ parent: RefractionCodeInput) { self.parent = parent }
+        func focus(_ index: Int, tab: Bool = false) {
+            guard let stack else { return }
+            if stack.fields.indices.contains(index) {
+                stack.window?.makeFirstResponder(stack.fields[index])
+            } else if tab {
+                if index < 0 { stack.window?.selectPreviousKeyView(stack) }
+                else { stack.window?.selectNextKeyView(stack) }
+            }
+        }
+        func apply(_ values: [String]) {
+            parent.digits = values
+            for (index, field) in (stack?.fields ?? []).enumerated() {
+                if field.string != values[index] { field.string = values[index] }
+            }
+        }
+        func receive(_ raw: String, at index: Int) {
+            let clean = raw.filter { !$0.isWhitespace && $0 != "-" }
+            guard !clean.isEmpty, clean.count <= 6,
+                  clean.allSatisfy({ $0.isASCII && $0.isNumber }) else {
+                parent.invalidPaste = true
+                return
+            }
+            let start = clean.count == 6 ? 0 : index
+            guard start + clean.count <= 6 else { parent.invalidPaste = true; return }
+            var values = parent.digits
+            for (offset, digit) in clean.enumerated() { values[start + offset] = String(digit) }
+            parent.invalidPaste = false
+            apply(values)
+            focus(min(5, start + clean.count))
+        }
+        func erase(_ index: Int, backward: Bool) {
+            var values = parent.digits
+            let target = backward && values[index].isEmpty ? max(0, index - 1) : index
+            values[target] = ""
+            parent.invalidPaste = false
+            apply(values)
+            focus(target)
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+    func makeNSView(context: Context) -> RefractionDigitStack {
+        let stack = RefractionDigitStack()
+        stack.orientation = .horizontal
+        stack.alignment = .centerY
+        stack.distribution = .fillEqually
+        stack.spacing = 8
+        context.coordinator.stack = stack
+        for index in 0..<6 {
+            let field = RefractionDigitView(frame: .zero)
+            field.index = index
+            field.isRichText = false
+            field.importsGraphics = false
+            field.allowsUndo = false
+            field.isAutomaticTextCompletionEnabled = false
+            field.isAutomaticSpellingCorrectionEnabled = false
+            field.isAutomaticQuoteSubstitutionEnabled = false
+            field.isAutomaticDashSubstitutionEnabled = false
+            field.isVerticallyResizable = false
+            field.isHorizontallyResizable = false
+            field.textContainer?.widthTracksTextView = true
+            field.textContainer?.heightTracksTextView = true
+            field.textContainer?.lineFragmentPadding = 0
+            field.textContainerInset = NSSize(width: 0, height: 11)
+            field.font = .monospacedSystemFont(ofSize: 22, weight: .medium)
+            field.alignment = .center
+            field.drawsBackground = false
+            field.wantsLayer = true
+            field.layer?.cornerRadius = RefractionPalette.radius
+            field.focusRingType = .none
+            field.setAccessibilityLabel("Verification digit \(index + 1) of 6")
+            field.receive = { [weak coordinator = context.coordinator] value, index in coordinator?.receive(value, at: index) }
+            field.navigate = { [weak coordinator = context.coordinator] index, tab in coordinator?.focus(index, tab: tab) }
+            field.erase = { [weak coordinator = context.coordinator] index, backward in coordinator?.erase(index, backward: backward) }
+            field.verify = { [weak coordinator = context.coordinator] in coordinator?.parent.onVerify() }
+            stack.addArrangedSubview(field)
+            field.translatesAutoresizingMaskIntoConstraints = false
+            field.heightAnchor.constraint(equalToConstant: RefractionPalette.fieldHeight).isActive = true
+            stack.fields.append(field)
+        }
+        return stack
+    }
+    func updateNSView(_ stack: RefractionDigitStack, context: Context) {
+        context.coordinator.parent = self
+        for (index, field) in stack.fields.enumerated() {
+            if field.string != digits[index] { field.string = digits[index] }
+            field.textColor = NSColor(palette.primary)
+            field.insertionPointColor = NSColor(palette.focus)
+            field.layer?.backgroundColor = NSColor(palette.ghost).cgColor
+            field.borderColor = NSColor(palette.border)
+            field.activeColor = NSColor(palette.focus)
+            field.refreshBorder(focused: field.window?.firstResponder === field)
+        }
+    }
+}
+
 private struct AppleVerificationSheet: View {
     let prompt: InstallerPrompt
     let answer: (String) -> Void
     let cancel: () -> Void
     @State private var digits = Array(repeating: "", count: 6)
     @State private var invalidPaste = false
-    @FocusState private var focused: Int?
+    @Environment(\.colorScheme) private var scheme
+    private var palette: RefractionPalette { .init(dark: scheme == .dark) }
 
     private var lines: [String] { prompt.message.components(separatedBy: "\n") }
     private var options: Bool { prompt.message.hasPrefix("Apple verification options:") }
@@ -42,67 +407,25 @@ private struct AppleVerificationSheet: View {
         digits = Array(repeating: "", count: 6)
         answer(value)
     }
-    private func update(_ raw: String, at index: Int) {
-        let clean = raw.filter { !$0.isWhitespace && $0 != "-" }
-        guard clean.allSatisfy({ $0.isASCII && $0.isNumber }), clean.count <= 6 else {
-            invalidPaste = true
-            return
-        }
-        invalidPaste = false
-        if clean.isEmpty {
-            digits[index] = ""
-            focused = max(0, index - 1)
-        } else if clean.count == 6 {
-            digits = clean.map(String.init)
-            focused = 5
-        } else {
-            let values = clean.map(String.init)
-            guard index + values.count <= 6 else { invalidPaste = true; return }
-            for (offset, value) in values.enumerated() { digits[index + offset] = value }
-            focused = min(5, index + values.count)
-        }
-    }
 
     var body: some View {
         VStack(spacing: 16) {
-            VStack(spacing: 9) {
-                Image(systemName: "lock.shield")
-                    .font(.system(size: 38, weight: .light))
-                    .foregroundStyle(Color.accentColor)
-                    .frame(width: 76, height: 76)
-                    .background(Color.accentColor.opacity(0.09), in: RoundedRectangle(cornerRadius: 22))
-                Text("Apple ID verification").font(.title2.bold())
-                Text(active ? "Enter the six-digit verification code." : "Choose how to receive your verification code.")
-                    .font(.callout).foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-            }
+            RefractionDialogHeader(title: "Apple ID verification",
+                                   detail: active ? "Enter the six-digit verification code." : "Choose how to receive your verification code.",
+                                   symbol: "lock.shield")
             if options && !guidance.isEmpty && !guidance.hasPrefix("A verification challenge is active.") {
-                Text(guidance).font(.callout).foregroundStyle(.secondary)
+                Text(guidance).font(.system(size: 14)).foregroundStyle(palette.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(12)
-                    .background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
+                    .background(palette.ghost, in: RoundedRectangle(cornerRadius: 12))
+                    .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(palette.subtle))
             }
             if active {
                 VStack(spacing: 10) {
-                    HStack(spacing: 8) {
-                        ForEach(0..<6, id: \.self) { index in
-                            TextField("", text: Binding(
-                                get: { digits[index] },
-                                set: { update($0, at: index) }
-                            ))
-                            .font(.system(size: 25, weight: .medium, design: .monospaced))
-                            .multilineTextAlignment(.center)
-                            .textFieldStyle(.plain)
-                            .frame(width: 48, height: 54)
-                            .background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
-                            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(
-                                focused == index ? Color.accentColor : Color.secondary.opacity(0.2),
-                                lineWidth: focused == index ? 2 : 1).allowsHitTesting(false))
-                            .focused($focused, equals: index)
-                            .accessibilityLabel("Verification digit \(index + 1)")
-                        }
-                    }
+                    RefractionCodeInput(digits: $digits, invalidPaste: $invalidPaste, palette: palette,
+                                        onVerify: { if valid { submit(code) } })
+                        .frame(height: RefractionPalette.fieldHeight)
                     if invalidPaste {
                         Text("Enter exactly six digits.").font(.caption).foregroundStyle(.red)
                     }
@@ -110,7 +433,7 @@ private struct AppleVerificationSheet: View {
                 Button { submit(code) } label: {
                     Text("Verify").frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent).controlSize(.large)
+                .buttonStyle(RefractionSealButtonStyle())
                 .keyboardShortcut(.defaultAction).disabled(!valid)
             }
             if options {
@@ -120,26 +443,25 @@ private struct AppleVerificationSheet: View {
                     if active {
                         Button { submit("r") } label: {
                             Label("Resend verification code", systemImage: "arrow.clockwise")
-                        }.buttonStyle(.plain)
+                        }.buttonStyle(RefractionQuietButtonStyle())
                     }
                     Button { submit("d") } label: {
                         Label("Send to trusted Apple devices", systemImage: "iphone")
-                    }.buttonStyle(.plain)
+                    }.buttonStyle(RefractionQuietButtonStyle())
                     ForEach(sms.map { $0.0 }, id: \.self) { index in
                         if let number = sms.first(where: { $0.0 == index }) {
                             Button { submit(index) } label: {
                                 Label("Send SMS to ••" + number.1, systemImage: "message")
-                            }.buttonStyle(.plain)
+                            }.buttonStyle(RefractionQuietButtonStyle())
                         }
                     }
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }
             Button("Cancel", role: .cancel) { digits = Array(repeating: "", count: 6); cancel() }
+                .buttonStyle(RefractionQuietButtonStyle())
                 .keyboardShortcut(.cancelAction)
         }
-        .padding(24)
-        .frame(width: 440)
-        .onAppear { focused = active ? 0 : nil }
+        .modifier(RefractionDialogChrome())
         .onDisappear { digits = Array(repeating: "", count: 6) }
         .interactiveDismissDisabled()
     }
@@ -153,71 +475,49 @@ private struct InstallerProgressControl: View {
     let busy: Bool
     let enabled: Bool
     let success: Bool
+    let failed: Bool
     let action: () -> Void
     let cancel: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hovering = false
 
     var body: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 8) {
             ZStack {
-                ZagUpdateSpectrumSurface(morph: busy ? 1 : 0, progress: progress,
-                                         theme: ZagPalette.rgb(0x0090ff),
-                                         moving: busy, success: success)
-                    .opacity(!busy && !enabled ? 0.45 : 1)
-                    .allowsHitTesting(false)
-                Button(action: action) {
-                    Text(title)
-                        .font(.system(size: 21, weight: .semibold))
-                        .lineLimit(1).minimumScaleFactor(0.65)
-                        .padding(.horizontal, 12)
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity, minHeight: 54)
-                        .contentShape(Capsule())
-                        .opacity(busy ? 0 : 1)
-                }
-                .buttonStyle(.plain)
-                .disabled(busy || !enabled)
-                .accessibilityHidden(busy)
-            }
-            .frame(height: busy ? 22 : 54)
-            .scaleEffect(hovering && enabled && !busy && !reduceMotion ? 1.012 : 1)
-            .brightness(hovering && enabled && !busy ? 0.07 : 0)
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: hovering)
-            .animation(reduceMotion ? nil : .timingCurve(ZagUpdateMorphSpecification.x1,
-                ZagUpdateMorphSpecification.y1, ZagUpdateMorphSpecification.x2,
-                ZagUpdateMorphSpecification.y2, duration: ZagUpdateMorphSpecification.duration),
-                value: busy)
-            .onHover { inside in
-                hovering = inside
-                if inside && enabled && !busy { NSCursor.pointingHand.set() }
-                else { NSCursor.arrow.set() }
-            }
-            if busy {
-                HStack(spacing: 6) {
-                    ZStack {
-                        Text(milestone)
-                            .id(milestone)
-                            .transition(.opacity)
-                            .font(.system(size: 14, weight: .medium))
-                            .lineLimit(1)
+                RefractionSealSurface(progress: progress, working: busy, success: success, failed: failed)
+                if busy {
+                    HStack(spacing: 7) {
+                        Text(milestone).lineLimit(1).minimumScaleFactor(0.7)
+                        if let measuredPercent {
+                            Text("\(measuredPercent)%").monospacedDigit()
+                        }
                     }
-                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.16), value: milestone)
-                    if let measuredPercent {
-                        Text("\(measuredPercent)%")
-                            .font(.system(size: 13, weight: .medium).monospacedDigit())
-                            .foregroundStyle(.secondary)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 12)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel(milestone)
+                    .accessibilityValue(measuredPercent.map { "\($0) percent of current operation" } ?? "In progress")
+                } else {
+                    Button(action: action) {
+                        Text(title)
+                            .font(.system(size: 16, weight: .semibold))
+                            .lineLimit(1).minimumScaleFactor(0.7)
+                            .foregroundStyle(.white.opacity(enabled ? 1 : 0.55))
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .contentShape(RoundedRectangle(cornerRadius: RefractionPalette.radius))
                     }
-                }
-                .frame(maxWidth: .infinity, minHeight: 20)
-                .accessibilityElement(children: .combine)
-                .accessibilityLabel(milestone)
-                .accessibilityValue(measuredPercent.map { "\($0) percent of current operation" }
-                    ?? "In progress")
-                Button("Cancel installation", action: cancel)
-                    .font(.caption)
                     .buttonStyle(.plain)
-                    .foregroundStyle(.secondary)
+                    .disabled(!enabled)
+                }
+            }
+            .frame(height: RefractionPalette.sealHeight)
+            .brightness(hovering && enabled && !busy ? 0.07 : 0)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: hovering)
+            .onHover { hovering = $0 }
+            if busy {
+                Button("Cancel installation", action: cancel)
+                    .buttonStyle(RefractionQuietButtonStyle())
             }
         }
     }
@@ -936,6 +1236,7 @@ private struct InstallerView: View {
     @State private var revealPassword = false
     @State private var combinedPassword = ""
     @FocusState private var promptFocused: Bool
+    @FocusState private var combinedPasswordFocused: Bool
     @State private var preferredAccount: String?
     @State private var releaseChannel = "beta"
     @State private var importedIPA: URL?
@@ -1221,7 +1522,8 @@ private struct InstallerView: View {
                                      measuredPercent: installer.prompt == nil ? installer.measuredPercent : nil,
                                      busy: installer.busy,
                                      enabled: completed || (device.ready && !nativeUSBPreview && (importedIPA == nil || (nativeDevelopment && importedApplication != nil && !inspectingIPA))),
-                                     success: successfulSetup,
+                                     success: completed,
+                                     failed: !installer.busy && !installer.safeFailure.isEmpty && !completed,
                                      action: {
                 if completed {
                     installer.dismissCompletion()
@@ -1438,14 +1740,10 @@ private struct InstallerView: View {
                                        cancel: { installer.cancel() })
                     .id(prompt.id)
             } else {
-            VStack(alignment: .leading, spacing: 20) {
-                VStack(spacing: 8) {
-                    Image(systemName: accountPrompt || passwordPrompt ? "apple.logo" : (prompt.secure ? "lock.shield" : "checkmark.shield"))
-                        .font(.system(size: 34))
-                    Text(accountPrompt || passwordPrompt ? "Sign in with your Apple ID" : (verificationPrompt ? "Enter verification code" : (verificationOptions ? "Apple ID verification" : (prompt.secure ? "Secure verification" : "Confirm Installation"))))
-                        .font(.title2.bold())
-                    Text("zLoader").font(.caption).foregroundStyle(.secondary)
-                }.frame(maxWidth: .infinity)
+            VStack(alignment: .leading, spacing: 16) {
+                RefractionDialogHeader(title: accountPrompt || passwordPrompt ? "Sign in with your Apple ID" : (prompt.secure ? "Secure verification" : "Confirm installation"),
+                                       detail: "zLoader",
+                                       symbol: accountPrompt || passwordPrompt ? "apple.logo" : (prompt.secure ? "lock.shield" : "checkmark.shield"))
                 if prompt.confirmation == "AUTO-RECOVER" {
                     Label("Recover existing installation", systemImage: "arrow.clockwise.circle")
                         .font(.headline)
@@ -1455,25 +1753,7 @@ private struct InstallerView: View {
                 }
                 Text(prompt.message)
                     .fixedSize(horizontal: false, vertical: true)
-                if verificationPrompt {
-                    Text("Enter the latest six-digit code for the verification method you selected. You can paste it with spaces or a hyphen.")
-                        .font(.callout).foregroundStyle(.secondary)
-                    SecureField("Six-digit code", text: $reply)
-                        .font(.system(size: 26, weight: .medium, design: .monospaced))
-                        .multilineTextAlignment(.center)
-                        .textFieldStyle(.roundedBorder)
-                        .focused($promptFocused)
-                        .accessibilityLabel("Six-digit Apple verification code")
-                        .onChange(of: reply) { value in
-                            let filtered = String(value.filter { !$0.isWhitespace && $0 != "-" })
-                            if filtered != value { reply = filtered }
-                        }
-                } else if verificationOptions {
-                    SecureField("Verification code or option", text: $reply)
-                        .textFieldStyle(.roundedBorder)
-                        .focused($promptFocused)
-                        .accessibilityLabel("Apple verification code or delivery option")
-                } else if prompt.secure && !combinedPrompt {
+                if prompt.secure && !combinedPrompt {
                     HStack {
                         if passwordPrompt && revealPassword {
                             TextField("Password", text: $reply).focused($promptFocused)
@@ -1485,10 +1765,10 @@ private struct InstallerView: View {
                                 Image(systemName: revealPassword ? "eye.slash" : "eye")
                             }.buttonStyle(.plain).accessibilityLabel(revealPassword ? "Hide password" : "Show password")
                         }
-                    }.textFieldStyle(.roundedBorder)
+                    }.modifier(RefractionFieldChrome(focused: promptFocused))
                 } else if prompt.confirmation == nil {
                     TextField(accountPrompt ? "name@example.com" : "Response", text: $reply)
-                        .textFieldStyle(.roundedBorder).focused($promptFocused)
+                        .focused($promptFocused).modifier(RefractionFieldChrome(focused: promptFocused))
                     if accountPrompt {
                         let accounts = RememberedAccounts.decode(rememberedAppleIDs)
                         if !accounts.isEmpty {
@@ -1503,14 +1783,14 @@ private struct InstallerView: View {
                         if combinedPrompt {
                             HStack {
                                 if revealPassword {
-                                    TextField("Password", text: $combinedPassword)
+                                    TextField("Password", text: $combinedPassword).focused($combinedPasswordFocused)
                                 } else {
-                                    SecureField("Password", text: $combinedPassword)
+                                    SecureField("Password", text: $combinedPassword).focused($combinedPasswordFocused)
                                 }
                                 Button { revealPassword.toggle() } label: {
                                     Image(systemName: revealPassword ? "eye.slash" : "eye")
                                 }.buttonStyle(.plain).accessibilityLabel(revealPassword ? "Hide password" : "Show password")
-                            }.textFieldStyle(.roundedBorder)
+                            }.modifier(RefractionFieldChrome(focused: combinedPasswordFocused))
                         }
                         Toggle("Remember this Apple ID on this Mac", isOn: $rememberAccount)
                         Text("Only the account identifier is saved, never your password.").font(.caption).foregroundStyle(.secondary)
@@ -1519,8 +1799,12 @@ private struct InstallerView: View {
                 HStack {
                     Button("Cancel") {
                         reply = ""
+                        combinedPassword = ""
+                        revealPassword = false
                         installer.cancel()
                     }
+                    .buttonStyle(RefractionQuietButtonStyle())
+                    .keyboardShortcut(.cancelAction)
                     Spacer()
                     Button(prompt.action ?? "Continue") {
                         var answer = prompt.confirmation ?? reply
@@ -1546,13 +1830,12 @@ private struct InstallerView: View {
                         reply = "" // Do not retain passwords in UI state
                         installer.answer(answer)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(RefractionSealButtonStyle())
                     .keyboardShortcut(.defaultAction)
-                    .disabled(prompt.confirmation == nil && (reply.isEmpty || (verificationPrompt && (reply.count != 6 || !reply.allSatisfy { $0.isASCII && $0.isNumber })) || (combinedPrompt && combinedPassword.isEmpty)))
+                    .disabled(prompt.confirmation == nil && (reply.isEmpty || (combinedPrompt && combinedPassword.isEmpty)))
                 }
             }
-            .padding(24)
-            .frame(width: 440)
+            .modifier(RefractionDialogChrome())
             .onAppear {
                 if !rememberedAppleID.isEmpty {
                     var accounts = RememberedAccounts.decode(rememberedAppleIDs)
