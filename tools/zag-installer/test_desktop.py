@@ -358,6 +358,29 @@ class DesktopTests(unittest.TestCase):
             portal.handle(dict(event, needed=2))
         with self.assertRaisesRegex(ValueError, "Invalid App ID inventory counts"):
             portal.handle(dict(event, registered=True))
+        # Apple can report a balance that differs from the inventory count.
+        out.seek(0)
+        out.truncate(0)
+        channel.input = io.BytesIO(b'{"value":"IMPORT-APP-IDS"}\n')
+        self.assertTrue(portal.handle(dict(event, maximum=10, available=2)))
+        prompt = json.loads(out.getvalue())
+        self.assertIn("2 available App ID slots", prompt["message"])
+        self.assertNotIn("insufficient capacity", prompt["message"])
+        out.seek(0)
+        out.truncate(0)
+        with self.assertRaisesRegex(ValueError, "0 available App ID slots"):
+            portal.handle(dict(event, maximum=10, available=0))
+        self.assertEqual(out.getvalue(), b"")
+        # With no new IDs required, zero available slots is not a blocker.
+        channel.input = io.BytesIO(b'{"value":"IMPORT-APP-IDS"}\n')
+        self.assertTrue(portal.handle(dict(event, reused=2, needed=0, maximum=10, available=0)))
+        out.seek(0)
+        out.truncate(0)
+        channel.input = io.BytesIO(b'{"value":"IMPORT-APP-IDS"}\n')
+        self.assertTrue(portal.handle(dict(event, maximum=10, available=-1)))
+        self.assertIn("did not report a usable quota balance", json.loads(out.getvalue())["message"])
+        with self.assertRaisesRegex(ValueError, "Invalid App ID quota balance"):
+            portal.handle(dict(event, available=True))
         channel.input = io.BytesIO(b'{"cancel":true}\n')
         with self.assertRaisesRegex(ValueError, "Installation cancelled"):
             portal.handle(event)
