@@ -27,6 +27,7 @@ final class ZagLocalVPNMonitor: ObservableObject {
 	private var observers: [NSObjectProtocol] = []
 	private let pathMonitor = NWPathMonitor()
 	private let pathQueue = DispatchQueue(label: "zag.localvpn.path")
+	private var lastPortDiscovery = Date.distantPast
 	private var started = false
 	private var active = true
 
@@ -102,7 +103,7 @@ final class ZagLocalVPNMonitor: ObservableObject {
 	}
 
 	/// Discard readiness from the old control endpoint and cancel its probe.
-	func controlPortChanged() {
+	func controlPortChanged(refreshImmediately: Bool = true) {
 		debounceTask?.cancel()
 		tickTask?.cancel()
 		probeTask?.cancel()
@@ -112,6 +113,12 @@ final class ZagLocalVPNMonitor: ObservableObject {
 		var next = ZagDeviceLinkModel()
 		next.networkChanged(to: physicalNetworks.first)
 		apply(next)
+		if refreshImmediately { refresh() } else { scheduleTick() }
+	}
+
+	func requestPortDiscovery() {
+		lastPortDiscovery = .distantPast
+		startIfNeeded()
 		refresh()
 	}
 
@@ -173,8 +180,35 @@ final class ZagLocalVPNMonitor: ObservableObject {
 		apply(next)
 		let startedAt = Date()
 		probeTask = Task { @MainActor [weak self] in
+			guard let self else { return }
+			let originalPort = ZagDeviceLink.rsdPort
 			let result = await ZagEndpointProbe.connect()
-			self?.finishProbe(generation, result: result, interfacePresent: interfacePresent, startedAt: startedAt)
+			guard !Task.isCancelled, self.scheduler.running == generation else { return }
+			if case .failed = result, interfacePresent, ZagDeviceLink.automaticControlPort,
+			   ZagRPPairingCore.shared.hasSavedPairing,
+			   !ZagRPPairingCore.shared.isRunning, !ZagRPPairingCore.shared.isTransportBusy,
+			   !ZagMobileDataInstallCoordinator.shared.isBusy,
+			   Date().timeIntervalSince(self.lastPortDiscovery) >= 30 {
+				self.lastPortDiscovery = Date()
+				let candidate = await ZagLocalRemotePairingDiscovery().discover()
+				guard !Task.isCancelled, self.scheduler.running == generation else { return }
+				if let candidate, candidate != originalPort, ZagDeviceLink.automaticControlPort,
+				   ZagDeviceLink.rsdPort == originalPort,
+				   !ZagRPPairingCore.shared.isTransportBusy,
+				   !ZagRPPairingCore.shared.isRunning,
+				   !ZagMobileDataInstallCoordinator.shared.isBusy {
+					let check = await ZagEndpointProbe.connect(port: candidate)
+					guard !Task.isCancelled, self.scheduler.running == generation else { return }
+					if case .accepted = check, ZagDeviceLink.rsdPort == originalPort,
+					   ZagRPPairingCore.shared.acceptDiscoveredControlPort(candidate) {
+						// The connect-only probe is not authentication. Run exactly
+						// one full Pair-Verify health check using the recovered port.
+						ZagRPPairingCore.shared.startGate2Probe()
+						return
+					}
+				}
+			}
+			self.finishProbe(generation, result: result, interfacePresent: interfacePresent, startedAt: startedAt)
 		}
 	}
 
@@ -264,4 +298,77 @@ final class ZagLocalVPNMonitor: ObservableObject {
 			.filter { ZagTunnelInterface.isLocalDevTunnel(name: $0.name, ipv4: $0.ipv4) }
 			.map(\.name)
 	}
+}
+
+ 
+/// Short-lived Bonjour browse. Only service records resolving to an IPv4
+/// address currently assigned to this iPhone's physical interface are eligible.
+/// Neither service names nor other devices' advertised hosts become targets.
+@MainActor
+private final class ZagLocalRemotePairingDiscovery: NSObject,
+    @preconcurrency NetServiceBrowserDelegate, @preconcurrency NetServiceDelegate {
+    private let browser = NetServiceBrowser()
+    private var services: [NetService] = []
+    private var advertisements: [ObjectIdentifier: (addresses: Set<String>, port: Int)] = [:]
+    private var active = false
+    private var overflow = false
+
+    func discover() async -> UInt16? {
+        active = true
+        browser.delegate = self
+        browser.searchForServices(ofType: "_remotepairing._tcp.", inDomain: "local.")
+        defer {
+            active = false
+            browser.delegate = nil
+            browser.stop()
+            for service in services {
+                service.delegate = nil
+                service.stop()
+            }
+        }
+        do { try await Task.sleep(nanoseconds: 4_000_000_000) } catch { return nil }
+        guard !overflow, !Task.isCancelled else { return nil }
+        let local = Set(ZagTunnelInterface.current().filter { $0.name.hasPrefix("en") }.map(\.ipv4))
+        return ZagDeviceLink.discoveredControlPort(localAddresses: local, advertisements: Array(advertisements.values))
+    }
+
+    func netServiceBrowser(_ browser: NetServiceBrowser, didFind service: NetService, moreComing: Bool) {
+        guard active else { return }
+        guard !services.contains(where: { $0.name == service.name && $0.type == service.type && $0.domain == service.domain }) else { return }
+        guard services.count < 24 else { overflow = true; return }
+        services.append(service)
+        service.delegate = self
+        service.resolve(withTimeout: 3)
+    }
+
+    func netServiceBrowser(_ browser: NetServiceBrowser, didRemove service: NetService, moreComing: Bool) {
+        guard active else { return }
+        for existing in services where existing.name == service.name && existing.type == service.type && existing.domain == service.domain {
+            advertisements.removeValue(forKey: ObjectIdentifier(existing))
+            existing.delegate = nil
+            existing.stop()
+        }
+        services.removeAll { $0.name == service.name && $0.type == service.type && $0.domain == service.domain }
+    }
+
+    func netServiceDidResolveAddress(_ sender: NetService) {
+        guard active, services.contains(where: { $0 === sender }) else { return }
+        let addresses = Set((sender.addresses ?? []).compactMap(Self.numericIPv4))
+        advertisements[ObjectIdentifier(sender)] = (addresses, sender.port)
+    }
+
+    private static func numericIPv4(_ data: Data) -> String? {
+        guard data.count >= MemoryLayout<sockaddr_in>.size, data.count <= MemoryLayout<sockaddr_storage>.size else { return nil }
+        var storage = sockaddr_storage()
+        _ = withUnsafeMutableBytes(of: &storage) { data.copyBytes(to: $0) }
+        guard storage.ss_family == UInt8(AF_INET) else { return nil }
+        var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+        let status = withUnsafePointer(to: &storage) { pointer in
+            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                getnameinfo($0, socklen_t(MemoryLayout<sockaddr_in>.size), &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST)
+            }
+        }
+        guard status == 0 else { return nil }
+        return String(cString: host)
+    }
 }
