@@ -643,13 +643,20 @@ def install_verified(release, local_source, apple_root, endpoint, upgrade_team, 
     components = desktop.signing_components(app, artifact.ORIGINAL)
     target, udid = device.usb_device()
     device.check_compatibility(info)
-    upgrade = upgrade_team is not None and not fresh_local
+    # A local account-transfer upgrade may resolve its exact team from
+    # Apple's authenticated team list, not an incomplete general device scan.
+    local_team_discovery = account_bootstrap_dev and upgrade_team is None
+    artifact.require(not local_team_discovery or (not fresh_local and not replace_same_build
+                     and isinstance(device, StandaloneUSB) and device.native_install_dev
+                     and device.target_udid is not None and device.target_transport == "usb"),
+                     "Automatic local team discovery requires a targeted wired upgrade")
+    upgrade = (upgrade_team is not None or local_team_discovery) and not fresh_local
     installed = None
-    if upgrade or fresh_local:
+    if (upgrade and not local_team_discovery) or fresh_local:
         installed = installed_app(device, target, artifact.mapped_bundle(upgrade_team))
         check_destination(installed, release, upgrade, replace_same_build=replace_same_build)
 
-    auto_upgrade = defer_setup and upgrade_team is None and not fresh_local
+    auto_upgrade = defer_setup and upgrade_team is None and not fresh_local and not local_team_discovery
 
     def choose_team(teams):
         nonlocal installed, upgrade, replace_same_build
@@ -668,6 +675,11 @@ def install_verified(release, local_source, apple_root, endpoint, upgrade_team, 
             team = teams[int(choice) - 1]["id"]
         artifact.require(device.usb_device() == (target, udid), "The trusted USB device changed")
         current = installed_app(device, target, artifact.mapped_bundle(team))
+        if local_team_discovery:
+            # Targeted lookup must affirmatively identify a newer upgrade's
+            # existing destination. Missing inventory never permits a fresh install.
+            check_destination(current, release, True)
+            installed = current
         if auto_upgrade and current is not None:
             # Official GUI recovery is limited to the exact signed release
             # and requires a saved signer receipt for this device and team.
@@ -799,7 +811,8 @@ def stage_local_candidate(source, candidate, expected_sha, version, build):
 def upgrade_local_candidate(source, sha256, version, build, apple_root, scratch, device, cache, approve=input,
                             *, replace_same_build=False, account_bootstrap_dev=False, fresh_local=False,
                             team=LOCAL_UPGRADE_TEAM):
-    artifact.mapped_bundle(team)
+    if team is not None:
+        artifact.mapped_bundle(team)
     artifact.require(team == LOCAL_UPGRADE_TEAM or (account_bootstrap_dev and not fresh_local and not replace_same_build
                      and isinstance(device, StandaloneUSB) and device.target_udid is not None
                      and device.target_transport == "usb"),
@@ -872,7 +885,7 @@ def main():
     local.add_argument("--apple-root", type=Path, help="Optional PEM copy of the pinned Apple Root CA")
     local.add_argument("--fresh-install", action="store_true", help="Require the exact experimental copy to be absent; reuse its existing signing identity")
     local.add_argument("--team", default=LOCAL_UPGRADE_TEAM,
-                       help="Exact original Personal Team for an explicitly targeted wired upgrade")
+                       help="Exact original Personal Team, or auto to resolve the authenticated team for a targeted wired upgrade")
     local.add_argument("--account-bootstrap-dev", action="store_true",
                        help="Test Apple ID bootstrap on the exact experimental copy over native developer USB")
     setup = modes.add_parser("setup", help="Retry automatic signing setup without reinstalling")
@@ -961,7 +974,7 @@ def main():
                                                              args.apple_root, scratch, device, cache,
                                                              replace_same_build=args.replace_same_build,
                                                              account_bootstrap_dev=local_account_dev, fresh_local=args.fresh_install,
-                                                             team=args.team)
+                                                             team=None if args.team == "auto" else args.team)
                         else:
                             release, release_helper = releases.discover(ROOT, cache, args.expect_tag, args.channel)
                             result = install_release(release, release_helper, args.apple_root, os.environ.get("ZAG_ANISETTE_URL", ""),
