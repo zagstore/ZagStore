@@ -488,7 +488,9 @@ async fn replace_certificate(
     session: &mut DeveloperSession,
     team: &isideload::dev::teams::DeveloperTeam,
     check_session: impl Fn() -> Result<(), Report>,
+    stage: &mut &'static str,
 ) -> Result<Option<Vec<u8>>, Report> {
+    *stage = "Apple certificate replacement inventory";
     check_session()?;
     // Reuse any matching signing identity before offering a destructive action.
     let available = development_inventory(session, team).await?;
@@ -517,6 +519,7 @@ async fn replace_certificate(
         bail!("Selected certificate changed before revocation");
     }
     check_session()?;
+    *stage = "Apple certificate revocation";
     session.revoke_development_cert(team, &selected.serial, Ios).await?;
     // A successful response alone is not enough to authorize another CSR.
     // Verify disappearance, allowing bounded propagation delay.
@@ -538,6 +541,7 @@ async fn replace_certificate(
     }
     check_session()?;
     // At most one replacement CSR; no automatic second revocation or retry.
+    *stage = "Apple replacement certificate issuance";
     issue_certificate(session, team, &answer).await.map(Some)
 }
 
@@ -839,8 +843,7 @@ async fn run(stage: &mut &'static str) -> Result<(), Report> {
         .map(|der| BASE64_STANDARD.encode(der)).collect::<Vec<_>>()}))?;
     let replacement_allowed = config["provider"] == "native" && config["allow_certificate_replacement"] == true;
     let certificate = if answer == json!({"replacement":true}) && replacement_allowed {
-        *stage = "Apple certificate replacement";
-        replace_certificate(&mut session, &team, &check_session).await?
+        replace_certificate(&mut session, &team, &check_session, stage).await?
             .ok_or_else(|| report!("No certificate replacement authorized or available"))?
     } else if let Some(index) = answer["index"].as_u64() {
         available
@@ -853,10 +856,9 @@ async fn run(stage: &mut &'static str) -> Result<(), Report> {
         match issue_certificate(&mut session, &team, &answer).await {
             Ok(issued) => issued,
             Err(error) if developer_code(&error) == Some(7460) && replacement_allowed => {
-                *stage = "Apple certificate replacement";
-                match replace_certificate(&mut session, &team, &check_session).await? {
+                match replace_certificate(&mut session, &team, &check_session, stage).await? {
                     Some(der) => der,
-                    None => { *stage = "Apple certificate submission or issuance lookup"; return Err(error); }
+                    None => return Err(error),
                 }
             }
             Err(error) if developer_code(&error) == Some(7460) => {
