@@ -129,6 +129,10 @@ class Channel:
                        "Extensions need their own IDs. Some identifiers may already have been registered "
                        "during this attempt. Wait for IDs to expire before retrying with this team, "
                        "or choose another eligible Apple ID. No certificates or App IDs were automatically revoked.")
+        if error.stage == "Apple certificate submission or issuance lookup" and type(error.code) is int and error.code == 7460:
+            message = ("Apple refused another development certificate, possibly because the Personal Team has reached its certificate limit. "
+                       "Reuse a matching existing certificate and private key, or use an eligible account with available capacity. "
+                       "No certificate was revoked and no second issuance was attempted.")
         if isinstance(error.hint, str) and error.hint in NETWORK_GUIDANCE:
             message += " " + error.hint
         if type(error.code) is int and -(2**31) <= error.code < 2**31:
@@ -147,6 +151,17 @@ class Channel:
                 "No matching Personal Team was found. Check the Apple ID and team used for this installation.",
             "Upgrade requires an active Apple certificate for the existing local signing key":
                 "The original signing certificate is unavailable. Use the original Apple ID and Mac signing identity. No certificate was revoked.",
+            "Previous certificate issuance is unresolved. Check Apple certificate inventory before retrying.":
+                "An earlier certificate request has an uncertain outcome. Retry to reconcile the existing key with Apple's inventory. No new request was sent.",
+            "PKCS#12 identity does not match an active certificate for this Apple ID and Personal Team":
+                "This certificate and private key do not match an active development certificate for the authenticated Personal Team.",
+            "Could not unlock the PKCS#12 certificate": "Could not unlock the certificate. Check its export password and format.",
+            "Could not open the selected PKCS#12 certificate": "Could not open the selected certificate file.",
+            "Invalid PKCS#12 certificate file": "The certificate file is invalid or too large.",
+            "Select a PKCS#12 certificate file": "Select a .p12 or .pfx certificate file.",
+            "Use a password-protected PKCS#12 certificate": "Export a password-protected PKCS#12 signing identity and enter its password.",
+            "PKCS#12 must contain exactly one signing identity": "The file must contain exactly one signing identity.",
+            "Certificate creation cancelled": "Certificate creation cancelled.",
             "Another desktop installer session is active":
                 "Close the other Zag Installer session before trying again.",
             "Installation cancelled": "Installation cancelled.",
