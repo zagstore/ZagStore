@@ -50,6 +50,11 @@ class IdentityTests(unittest.TestCase):
         own = base64.b64encode(der(identity.key))
         stop = Mock(return_value="stop")
         restarted = desktop.Identity(store, "authenticated-account", TEAM, "openssl", stop)
+        self.assertIsNone(restarted.reconcile_issued([other]))
+        self.assertEqual(restarted.reconcile_issued([other, own]), {"index": 1})
+        self.assertEqual(restarted.reconcile_issued([own, own]), {"index": 1})
+        self.assertEqual(store.read(identity.pending_item), b"pending")
+        stop.assert_not_called()
         with self.assertRaisesRegex(ValueError, "unresolved"):
             restarted.select([other])
         with self.assertRaisesRegex(ValueError, "does not match"):
