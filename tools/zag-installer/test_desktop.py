@@ -48,7 +48,8 @@ class IdentityTests(unittest.TestCase):
             stderr=subprocess.DEVNULL)
         other = base64.b64encode(der(other_key))
         own = base64.b64encode(der(identity.key))
-        restarted = desktop.Identity(store, "authenticated-account", TEAM, "openssl", approve)
+        stop = Mock(return_value="stop")
+        restarted = desktop.Identity(store, "authenticated-account", TEAM, "openssl", stop)
         with self.assertRaisesRegex(ValueError, "unresolved"):
             restarted.select([other])
         with self.assertRaisesRegex(ValueError, "does not match"):
@@ -59,6 +60,7 @@ class IdentityTests(unittest.TestCase):
         other_account = desktop.Identity(store, "different-account", TEAM, "openssl", approve)
         self.assertIsNone(other_account.key)
         approve.assert_called_once()
+        stop.assert_called_once()
 
 
     @unittest.skipUnless(shutil.which("openssl"), "OpenSSL is required")
@@ -71,7 +73,7 @@ class IdentityTests(unittest.TestCase):
         identity = desktop.Identity(store, account, TEAM, "openssl", Mock(return_value="CREATE"))
         identity.select([])
         primary = identity.key
-        identity.clear_request()
+        self.assertEqual(values[identity.pending_item], b"pending")
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory)
             key = path / "key.pem"
@@ -88,8 +90,9 @@ class IdentityTests(unittest.TestCase):
             fresh = desktop.Identity(store, account, TEAM, "openssl",
                                      Mock(side_effect=["import", str(p12)]))
             with patch.object(desktop, "secret", return_value="test-export-password"):
-                self.assertEqual(fresh.select([encoded], recovery=True), {"index": 0})
+                self.assertEqual(fresh.select([encoded]), {"index": 0})
             self.assertTrue(fresh.bind(encoded))
+            self.assertEqual(values[identity.pending_item], b"pending")
             self.assertEqual(values[identity.key_item], primary)
             self.assertNotEqual(fresh.key_item, identity.key_item)
             self.assertEqual(values[fresh.key_item], fresh.key)
@@ -114,6 +117,28 @@ class IdentityTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "does not match"):
                     rejected.import_existing([])
             self.assertEqual(store.write.call_count, writes)
+
+    @unittest.skipUnless(shutil.which("openssl"), "OpenSSL is required")
+    def test_pending_retry_requires_confirmation_and_reuses_original_key_and_machine(self):
+        values = {}
+        store = Mock()
+        store.read.side_effect = values.get
+        store.write.side_effect = values.__setitem__
+        identity = desktop.Identity(store, "account", TEAM, "openssl", Mock(return_value="CREATE"))
+        original = identity.select([])
+        key = identity.key
+        denied = desktop.Identity(store, "account", TEAM, "openssl", Mock(side_effect=["retry", "stop"]))
+        with self.assertRaisesRegex(ValueError, "cancelled"):
+            denied.select([])
+        self.assertFalse(denied.retrying_pending)
+        self.assertEqual(values[identity.pending_item], b"pending")
+        self.assertIsNone(denied.select([], recovery=True))
+        retry = desktop.Identity(store, "account", TEAM, "openssl", Mock(side_effect=["retry", "RETRY-CERTIFICATE"]))
+        repeated = retry.select([])
+        self.assertTrue(retry.retrying_pending)
+        self.assertEqual(repeated["machine_id"], original["machine_id"])
+        self.assertEqual(retry.key, key)
+        self.assertEqual(values[identity.pending_item], b"pending")
 
     def test_recovery_never_submits_another_csr(self):
         store = Mock()
