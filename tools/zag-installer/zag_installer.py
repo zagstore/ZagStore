@@ -550,6 +550,7 @@ def install_imported(source, expected_bundle, expected_version, expected_build, 
     artifact.require(confirm_action(approve,
         f"Sign {metadata['name']} ({original}) with your Apple ID? "
         f"Up to {len(components)} app identifiers may be registered (including extensions). "
+        "The application name will be used for new App ID labels at Apple. "
         "Unsupported original capabilities may not work. "
         "Only install IPAs you trust.", "IMPORT-PROVISION", "Continue") == "IMPORT-PROVISION",
         "Installation cancelled")
@@ -575,7 +576,7 @@ def install_imported(source, expected_bundle, expected_version, expected_build, 
     auth, helper, openssl, anisette = cache.installer_tools(ROOT, native=True)
     store = desktop.Keychain(helper)
     portal = desktop.Provisioning(None, udid, store, openssl, choose_team, approve, anisette,
-                                  components=components, imported_bundle=original)
+                                  components=components, imported_bundle=original, imported_name=metadata['name'])
     channel.progress("authentication")
     team, identity, profiles = portal.run(auth)
     destination = ipa_preview.mapped_import_bundle(original, team)
@@ -868,7 +869,8 @@ def list_account_app_ids(cache, approve):
         return teams[int(choice) - 1]["id"]
     auth, signer, openssl, anisette = cache.installer_tools(ROOT, native=True)
     portal = desktop.AppIDInventory(desktop.Keychain(signer), openssl, choose_team, approve, anisette)
-    return portal.run(auth)
+    inventory = portal.run(auth)
+    return inventory, portal.email, portal.team
 
 
 def main():
@@ -961,12 +963,13 @@ def main():
                              "Native developer mode requires an absolute executable --native-dev-helper")
         with desktop.locked_cache(precompiled=args.precompiled_helpers) as cache:
             if args.mode == "app-ids":
-                inventory = list_account_app_ids(cache, approve)
+                inventory, account, team = list_account_app_ids(cache, approve)
                 if channel is not None:
                     for row in inventory["rows"]:
                         channel.send({"type": "app_id_row", "row": row})
                     result = {"app_id_inventory": True, "maximum": inventory["maximum"],
-                              "available": inventory["available"], "registered": len(inventory["rows"])}
+                              "available": inventory["available"], "registered": len(inventory["rows"]),
+                              "account": account, "team": team}
                 else:
                     result = inventory
             elif args.mode == "prepare":
