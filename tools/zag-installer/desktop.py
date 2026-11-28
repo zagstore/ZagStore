@@ -76,6 +76,7 @@ class Identity:
         self.primary_key_item = scope("signing-key", account, team)
         self.key_item = self.primary_key_item
         self.retrying_pending = False
+        self.replacement_authorized = False
         self.pending_item = scope("pending-csr", account, team)
         self.machine_item = scope("certificate-machine", account, team)
         self.openssl = openssl
@@ -228,11 +229,15 @@ class Identity:
                 return {"index": index}
         raise ValueError("PKCS#12 identity does not match an active certificate for this Apple ID and Personal Team")
 
-    def select(self, certificates, recovery=False):
+    def select(self, certificates, recovery=False, allow_replacement=False):
         existing = self.existing(certificates)
         if existing is not None:
             return existing
         pending = self.store.read(self.pending_item) not in (None, b"")
+        if allow_replacement and not recovery and not self.upgrade and pending and certificates:
+            # An unresolved request with a nonmatching certificate inventory
+            # must not force a blind retry. Offer a separately authorized replacement.
+            return {"replacement": True}
         if pending and not recovery and not self.upgrade:
             # The inventory was already refreshed by the authenticated child.
             # An absent match is not proof that the earlier request failed.
@@ -268,7 +273,7 @@ class Identity:
                     raise ValueError("Previous certificate issuance is unresolved. Check Apple certificate inventory before retrying.")
             elif not certificates:
                 raise ValueError("Previous certificate issuance is unresolved. Check Apple certificate inventory before retrying.")
-        if certificates and (recovery or not self.retrying_pending):
+        if certificates and (recovery or not self.retrying_pending) and not (allow_replacement and not recovery and not self.upgrade and not pending):
             from ui_protocol import Channel
             channel = getattr(self.approve, "__self__", None)
             message = "Apple development certificate recovery: " if recovery or self.upgrade or pending else "Apple development certificate choice: "
@@ -294,6 +299,11 @@ class Identity:
         if not self.retrying_pending:
             require(confirm_action(self.approve, "Create an Apple Development certificate if Apple has capacity?", "CREATE", "Create Certificate") == "CREATE",
                     "Certificate creation cancelled")
+        return self.prepare_csr()
+
+    def prepare_csr(self):
+        require(not self.upgrade and self.key_item == self.primary_key_item,
+                "Certificate creation requires a fresh installation")
         if self.key is None:
             self.key = command([self.openssl, "genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048"],
                                stage="Generate signing key")
@@ -308,6 +318,59 @@ class Identity:
             self.store.write(self.machine_item, machine_id)
         self.store.write(self.pending_item, b"pending")
         return {"csr": csr.decode("ascii"), "machine_id": machine_id.decode("ascii")}
+
+    def authorize_replacement(self, rows):
+        require(not self.upgrade and self.expected_leaf is None and not self.replacement_authorized,
+                "Certificate replacement is unavailable for this installation")
+        require(isinstance(rows, list) and 0 < len(rows) <= 16, "Invalid replacement certificate inventory")
+        # The server serial must match the actual DER leaf. Display only bounded,
+        # single-line metadata, never raw server text in diagnostics.
+        options = []
+        seen = set()
+        for index, row in enumerate(rows):
+            require(isinstance(row, dict) and set(row) == {"serial", "der", "name"},
+                    "Invalid replacement certificate inventory")
+            serial = row["serial"]
+            require(isinstance(serial, str) and re.fullmatch(r"[0-9a-fA-F]{1,128}", serial),
+                    "Invalid replacement certificate serial")
+            serial = serial.upper().lstrip("0") or "0"
+            require(serial not in seen, "Duplicate replacement certificate serial")
+            seen.add(serial)
+            leaf = base64.b64decode(row["der"], validate=True)
+            require(0 < len(leaf) <= 32768, "Invalid replacement certificate inventory")
+            # Never offer to revoke a usable account-scoped key.
+            require(self.existing([row["der"]]) is None,
+                    "A usable signing identity is already available")
+            actual = command([self.openssl, "x509", "-inform", "DER", "-noout", "-serial"],
+                             leaf, "Read replacement certificate serial").decode("ascii").strip()
+            require(actual.startswith("serial=") and (actual[7:].upper().lstrip("0") or "0") == serial,
+                    "Replacement certificate serial does not match the certificate")
+            expires = command([self.openssl, "x509", "-inform", "DER", "-noout", "-enddate"],
+                              leaf, "Read replacement certificate expiration").decode("ascii").strip()
+            require(expires.startswith("notAfter=") and 0 < len(expires[9:]) <= 40,
+                    "Invalid replacement certificate expiration")
+            name = row["name"]
+            require(isinstance(name, str), "Invalid replacement certificate inventory")
+            name = "".join(c if c.isprintable() and c not in "\t\r\n" else " " for c in name)[:48].strip()
+            options.append(f"{index}\t{name or 'Apple Development'}\t{expires[9:]}\t{serial[-12:]}")
+        from ui_protocol import Channel
+        channel = getattr(self.approve, "__self__", None)
+        message = "Apple certificate replacement:\n" + "\n".join(options)
+        if not isinstance(channel, Channel):
+            message += "\nRevoking a certificate may stop all apps signed by it. Type revoke:<number> to revoke exactly one, or stop: "
+        choice = self.approve(message)
+        if choice == "stop":
+            return None
+        require(isinstance(choice, str) and re.fullmatch(r"revoke:(0|[1-9][0-9]?)", choice),
+                "Invalid certificate replacement choice")
+        index = int(choice.split(":")[1])
+        require(index < len(rows), "Invalid certificate replacement choice")
+        # Prepare locally before authorizing any remote mutation. Preserve the
+        # old key and uncertainty marker; never destroy a local signing key.
+        self.retrying_pending = self.store.read(self.pending_item) not in (None, b"")
+        request = self.prepare_csr()
+        self.replacement_authorized = True
+        return {"revoke": index, **request}
 
     def bind(self, encoded):
         certificate = base64.b64decode(encoded, validate=True)
@@ -465,7 +528,8 @@ class Provisioning:
             self.email = email
             if self.native:
                 self.native.item = scope("anisette", "clean-room-mac-legacy-v1", email.casefold())
-                config = {"provider": "native", "email": email, "udid": self.udid, "suffixes": list(self.components.values())}
+                config = {"provider": "native", "email": email, "udid": self.udid, "suffixes": list(self.components.values()),
+                          "allow_certificate_replacement": not self.upgrade}
                 if self.imported_bundle is not None:
                     from ipa_preview import mapped_import_bundle
                     require(not self.account_bootstrap, "Imported apps cannot receive account bootstrap")
@@ -583,7 +647,11 @@ class Provisioning:
                       file=__import__("sys").stderr, flush=True)
             if event == "certificate_reconcile":
                 return self.identity.reconcile_issued(certificates)
-            return self.identity.select(certificates, recovery=event == "certificate_recovery")
+            return self.identity.select(certificates, recovery=event == "certificate_recovery",
+                                        allow_replacement=self.native is not None and not self.upgrade)
+        if event == "certificate_replacement":
+            require(self.native is not None and not self.upgrade, "Certificate replacement is unavailable for this installation")
+            return self.identity.authorize_replacement(message["candidates"])
         if event == "certificate_refused":
             # A refusal of a retry does not prove the earlier submission failed.
             if not self.identity.retrying_pending:
