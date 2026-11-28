@@ -59,6 +59,7 @@ struct FeatherApp: App {
                 drainPendingURLs()
             }
             .task {
+                launch.setSceneActive(scenePhase == .active)
                 launch.startIfNeeded()
                 await ZagLaunchGate.shared.waitUntilSplashFinishes()
                 launch.finishSplash()
@@ -74,6 +75,7 @@ struct FeatherApp: App {
                 launch.serviceReachabilityChanged(reachable)
             }
             .onChange(of: scenePhase) { phase in
+                launch.setSceneActive(phase == .active)
 				if phase == .active {
 					ZagBatchQuickActions.shared.drain()
 					ZagAppleIDExpirationNotifications.shared.reconcile()
