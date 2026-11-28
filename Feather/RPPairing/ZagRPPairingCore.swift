@@ -914,9 +914,31 @@ final class ZagRPPairingCore: ObservableObject {
 
 	/// Change only the TCP control port; keep the paired device and credentials.
 	/// No running worker or Mobile Data restoration may be interrupted.
+	private var canChangeControlPort: Bool {
+		!isRunning && !isGate2Running && !isTransportBusy && !localPairingCleanupPending &&
+		!ZagMobileDataInstallCoordinator.shared.isBusy
+	}
+
 	func selectControlPort(_ port: UInt16) -> Bool {
-		guard port != 0, !isRunning, !isGate2Running, !isTransportBusy,
-		      !ZagMobileDataInstallCoordinator.shared.isBusy else { return false }
+		guard port != 0, canChangeControlPort else { return false }
+		UserDefaults.standard.set(true, forKey: ZagDeviceLink.manualControlPortKey)
+		return changeControlPort(port)
+	}
+
+	func useAutomaticControlPort() -> Bool {
+		guard canChangeControlPort else { return false }
+		UserDefaults.standard.removeObject(forKey: ZagDeviceLink.manualControlPortKey)
+		ZagLocalVPNMonitor.shared.requestPortDiscovery()
+		return true
+	}
+
+	func acceptDiscoveredControlPort(_ port: UInt16) -> Bool {
+		guard ZagDeviceLink.automaticControlPort, hasSavedPairing,
+		      canChangeControlPort, port != 0, port != ZagDeviceLink.rsdPort else { return false }
+		return changeControlPort(port, refreshImmediately: false)
+	}
+
+	private func changeControlPort(_ port: UInt16, refreshImmediately: Bool = true) -> Bool {
 		guard port != ZagDeviceLink.rsdPort else { return true }
 		UserDefaults.standard.set(Int(port), forKey: ZagDeviceLink.controlPortKey)
 		gate2Steps = []
@@ -924,7 +946,7 @@ final class ZagRPPairingCore: ObservableObject {
 		gate2ControlPort = port
 		gate2Endpoint = .localDevVPN
 		gate2State = .idle
-		ZagLocalVPNMonitor.shared.controlPortChanged()
+		ZagLocalVPNMonitor.shared.controlPortChanged(refreshImmediately: refreshImmediately)
 		return true
 	}
 
@@ -1036,6 +1058,10 @@ final class ZagRPPairingCore: ObservableObject {
 			let kind = ZagRPPairingFailure.classify(message, installationStarted: false)
 			if kind != .other { publishGate2Readiness(.failed(kind, Date())) }
 			gate2State = .failed(message)
+			if kind == .deviceUnreachable, gate2Endpoint == .localDevVPN, ZagDeviceLink.automaticControlPort {
+				ZagLocalVPNMonitor.shared.startIfNeeded()
+				ZagLocalVPNMonitor.shared.refresh()
+			}
 		default:
 			break
 		}
