@@ -57,6 +57,14 @@ class Keychain:
     def write(self, item, value):
         command([self.helper, "write", item], value, "Keychain write")
 
+    def recover_key(self, certificate):
+        result = subprocess.run([self.helper, "recover-key"], input=certificate, capture_output=True, timeout=120)
+        if result.returncode == 3:
+            return None
+        require(result.returncode == 0 and 0 < len(result.stdout) <= 32768,
+                "Could not recover the local signing identity")
+        return result.stdout
+
 
 class Identity:
     def __init__(self, store, account, team, openssl, approve, upgrade=False, expected_leaf=None):
@@ -119,6 +127,39 @@ class Identity:
             index, self.key, self.public, self.key_item = next(iter(matches.values()))
             return {"index": index}
         return None
+
+    def recover_local(self, certificates):
+        for index, encoded in enumerate(certificates):
+            leaf = base64.b64decode(encoded, validate=True)
+            if self.expected_leaf is not None and hashlib.sha256(leaf).hexdigest() != self.expected_leaf:
+                continue
+            der_key = self.store.recover_key(leaf)
+            if der_key is None:
+                continue
+            key = command([self.openssl, "rsa", "-inform", "DER"], der_key, "Read recovered RSA key")
+            public = command([self.openssl, "pkey", "-pubout"], key, "Read recovered public key")
+            if not self.matches_public(leaf, public):
+                continue
+            self.key_item = self.imported_item(leaf)
+            self.store.write(self.key_item, key)
+            self.key, self.public = key, public
+            return {"index": index}
+        return None
+
+    def certificate_choice(self, message, certificates):
+        from ui_protocol import Channel
+        channel = getattr(self.approve, "__self__", None)
+        if certificates and isinstance(channel, Channel):
+            choice = self.approve(message)
+            if choice == "mac":
+                recovered = self.recover_local(certificates)
+                if recovered is not None:
+                    return recovered, None
+                # Offer the same allowed actions once more, with a clear explanation.
+                choice = self.approve(message + "No matching exportable key on this Mac.")
+                require(choice != "mac", "No matching exportable signing identity on this Mac")
+            return None, choice
+        return None, self.approve(message)
 
     def import_existing(self, certificates):
         # The file is explicitly selected by the user. Never export Keychain
@@ -195,7 +236,9 @@ class Identity:
                 if not isinstance(channel, Channel):
                     message += ("Enter import to reuse an existing .p12, " if certificates else "")
                     message += "retry to explicitly retry using the same key, or stop to cancel: "
-                choice = self.approve(message)
+                recovered, choice = self.certificate_choice(message, certificates)
+                if recovered is not None:
+                    return recovered
                 if choice == "import" and certificates:
                     return self.import_existing(certificates)
                 if choice == "retry":
@@ -215,7 +258,9 @@ class Identity:
             message = "Apple development certificate recovery: " if recovery or self.upgrade or pending else "Apple development certificate choice: "
             if not isinstance(channel, Channel):
                 message += "Enter import to use a .p12, or " + ("stop to cancel: " if recovery or self.upgrade or pending else "create to request a new certificate: ")
-            choice = self.approve(message)
+            recovered, choice = self.certificate_choice(message, certificates)
+            if recovered is not None:
+                return recovered
             if choice == "import":
                 return self.import_existing(certificates)
             if recovery or self.upgrade or pending:
