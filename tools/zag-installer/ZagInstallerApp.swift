@@ -15,9 +15,9 @@ private struct AppleVerificationSheet: View {
     let prompt: InstallerPrompt
     let answer: (String) -> Void
     let cancel: () -> Void
-    @State private var code = ""
+    @State private var digits = Array(repeating: "", count: 6)
     @State private var invalidPaste = false
-    @FocusState private var focused: Bool
+    @FocusState private var focused: Int?
 
     private var lines: [String] { prompt.message.components(separatedBy: "\n") }
     private var options: Bool { prompt.message.hasPrefix("Apple verification options:") }
@@ -36,25 +36,35 @@ private struct AppleVerificationSheet: View {
             !$0.hasPrefix("Enter your choice") && !$0.hasPrefix("Choose a delivery method")
         }.joined(separator: "\n")
     }
-    private var valid: Bool { code.count == 6 && code.allSatisfy { $0.isASCII && $0.isNumber } }
+    private var code: String { digits.joined() }
+    private var valid: Bool { digits.allSatisfy { $0.count == 1 && $0.allSatisfy { $0.isASCII && $0.isNumber } } }
     private func submit(_ value: String) {
-        code = ""
+        digits = Array(repeating: "", count: 6)
         answer(value)
     }
-    private func paste() {
-        guard let raw = NSPasteboard.general.string(forType: .string) else { invalidPaste = true; return }
+    private func update(_ raw: String, at index: Int) {
         let clean = raw.filter { !$0.isWhitespace && $0 != "-" }
-        guard clean.count == 6, clean.allSatisfy({ $0.isASCII && $0.isNumber }) else {
+        guard clean.allSatisfy({ $0.isASCII && $0.isNumber }), clean.count <= 6 else {
             invalidPaste = true
             return
         }
-        code = clean
         invalidPaste = false
-        focused = true
+        if clean.isEmpty {
+            digits[index] = ""
+            focused = max(0, index - 1)
+        } else if clean.count == 6 {
+            digits = clean.map(String.init)
+            focused = 5
+        } else {
+            let values = clean.map(String.init)
+            guard index + values.count <= 6 else { invalidPaste = true; return }
+            for (offset, value) in values.enumerated() { digits[index + offset] = value }
+            focused = min(5, index + values.count)
+        }
     }
 
     var body: some View {
-        VStack(spacing: 20) {
+        VStack(spacing: 16) {
             VStack(spacing: 9) {
                 Image(systemName: "lock.shield")
                     .font(.system(size: 38, weight: .light))
@@ -66,7 +76,7 @@ private struct AppleVerificationSheet: View {
                     .font(.callout).foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
             }
-            if options && !guidance.isEmpty {
+            if options && !guidance.isEmpty && !guidance.hasPrefix("A verification challenge is active.") {
                 Text(guidance).font(.callout).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -77,30 +87,22 @@ private struct AppleVerificationSheet: View {
                 VStack(spacing: 10) {
                     HStack(spacing: 8) {
                         ForEach(0..<6, id: \.self) { index in
-                            Text(index < code.count ? "•" : "–")
-                                .font(.system(size: 25, weight: .medium, design: .monospaced))
-                                .foregroundStyle(index < code.count ? Color.primary : Color.secondary)
-                                .frame(width: 48, height: 54)
-                                .background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
-                                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(
-                                    focused && index == min(code.count, 5) ? Color.accentColor : Color.secondary.opacity(0.2),
-                                    lineWidth: focused && index == min(code.count, 5) ? 2 : 1))
+                            TextField("", text: Binding(
+                                get: { digits[index] },
+                                set: { update($0, at: index) }
+                            ))
+                            .font(.system(size: 25, weight: .medium, design: .monospaced))
+                            .multilineTextAlignment(.center)
+                            .textFieldStyle(.plain)
+                            .frame(width: 48, height: 54)
+                            .background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
+                            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(
+                                focused == index ? Color.accentColor : Color.secondary.opacity(0.2),
+                                lineWidth: focused == index ? 2 : 1).allowsHitTesting(false))
+                            .focused($focused, equals: index)
+                            .accessibilityLabel("Verification digit \(index + 1)")
                         }
-                    }.accessibilityHidden(true)
-                    // A real editable field supports standard macOS keyboard shortcuts.
-                    // The explicit Paste button also works when secure input blocks paste.
-                    SecureField("Six-digit code", text: $code)
-                        .textFieldStyle(.roundedBorder)
-                        .focused($focused)
-                        .accessibilityLabel("Six-digit verification code")
-                        .onChange(of: code) { value in
-                            let clean = value.filter { !$0.isWhitespace && $0 != "-" }
-                            if clean != value { code = clean }
-                            invalidPaste = clean.count > 6 || !clean.allSatisfy { $0.isASCII && $0.isNumber }
-                        }
-                    Button(action: paste) {
-                        Label("Paste verification code", systemImage: "clipboard")
-                    }.buttonStyle(.borderless)
+                    }
                     if invalidPaste {
                         Text("Enter exactly six digits.").font(.caption).foregroundStyle(.red)
                     }
@@ -132,13 +134,13 @@ private struct AppleVerificationSheet: View {
                     }
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }
-            Button("Cancel", role: .cancel) { code = ""; cancel() }
+            Button("Cancel", role: .cancel) { digits = Array(repeating: "", count: 6); cancel() }
                 .keyboardShortcut(.cancelAction)
         }
-        .padding(28)
+        .padding(24)
         .frame(width: 440)
-        .onAppear { focused = active }
-        .onDisappear { code = "" }
+        .onAppear { focused = active ? 0 : nil }
+        .onDisappear { digits = Array(repeating: "", count: 6) }
         .interactiveDismissDisabled()
     }
 }
