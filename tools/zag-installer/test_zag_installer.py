@@ -68,10 +68,21 @@ class LocalAccountTransferTests(unittest.TestCase):
                 Path("/tmp"), device, Mock(), account_bootstrap_dev=True, team=None)
             self.assertEqual(result["build"], "6")
             self.assertIsNone(install.call_args.args[4])
+            result = installer.upgrade_local_candidate(
+                Path("candidate.ipa"), "a" * 64, "1.0.0", "6", None,
+                Path("/tmp"), device, Mock(), account_bootstrap_dev=True,
+                fresh_local=True, team=team)
+            self.assertEqual(result["build"], "6")
+            self.assertEqual(install.call_args.args[4], team)
+            self.assertTrue(install.call_args.kwargs["fresh_local"])
             stage.reset_mock()
             install.reset_mock()
-            for kwargs in ({}, {"account_bootstrap_dev": True, "fresh_local": True},
-                           {"account_bootstrap_dev": True, "replace_same_build": True}):
+            with self.assertRaises(ValueError):
+                installer.upgrade_local_candidate(
+                    Path("candidate.ipa"), "a" * 64, "1.0.0", "6", None,
+                    Path("/tmp"), device, Mock(), account_bootstrap_dev=True,
+                    fresh_local=True, team=None)
+            for kwargs in ({}, {"account_bootstrap_dev": True, "replace_same_build": True}):
                 with self.assertRaises(ValueError):
                     installer.upgrade_local_candidate(
                         Path("candidate.ipa"), "a" * 64, "1.0.0", "6", None,
