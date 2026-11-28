@@ -469,6 +469,21 @@ import Network
 	}
 
 	static func endpointTests() {
+		let local: Set<String> = ["192.168.50.42"]
+		let own = (addresses: local, port: 55900)
+		let other = (addresses: Set(["192.168.50.43"]), port: 49152)
+		expect(ZagDeviceLink.discoveredControlPort(localAddresses: local, advertisements: [other, own]) == 55900,
+		       "discovery: chooses this iPhone, never another device on the same LAN")
+		expect(ZagDeviceLink.discoveredControlPort(localAddresses: local, advertisements: [own, own]) == 55900,
+		       "discovery: repeated advertisements of one port agree")
+		expect(ZagDeviceLink.discoveredControlPort(localAddresses: local, advertisements: [other]) == nil,
+		       "discovery: another device cannot select a port")
+		expect(ZagDeviceLink.discoveredControlPort(localAddresses: local, advertisements: [own, (addresses: local, port: 49152)]) == nil,
+		       "discovery: ambiguous self advertisements never select arbitrarily")
+		expect(ZagDeviceLink.discoveredControlPort(localAddresses: [], advertisements: [own]) == nil,
+		       "discovery: no local address means no selection")
+		expect(ZagDeviceLink.discoveredControlPort(localAddresses: local, advertisements: [(addresses: local, port: 0)]) == nil,
+		       "discovery: invalid advertised port is rejected")
 		expect(ZagDeviceLink.controlPort(override: 55900) == 55900, "port: accepts advertised dynamic control port")
 		for invalid in [-1, 0, 65536] {
 			expect(ZagDeviceLink.controlPort(override: invalid) == 49152, "port: invalid stored override defaults safely")
