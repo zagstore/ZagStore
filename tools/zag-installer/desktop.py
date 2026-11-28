@@ -572,9 +572,15 @@ class Provisioning:
                      "certificate_reconcile": "after accepted request"}[event]
             primary = self.store.read(self.identity.primary_key_item) is not None
             pending = self.store.read(self.identity.pending_item) not in (None, b"")
-            print(f"Certificate check ({phase}): {len(certificates)} listed; "
-                  f"original local key {'present' if primary else 'absent'}; "
-                  f"pending request {'present' if pending else 'absent'}.", file=__import__("sys").stderr, flush=True)
+            from ui_protocol import Channel
+            channel = getattr(self.approve, "__self__", None)
+            if isinstance(channel, Channel):
+                channel.certificate_diagnostic(phase, len(certificates), primary, pending)
+            else:
+                print(f"Certificate check ({phase}): {len(certificates)} listed; "
+                      f"original local key {'present' if primary else 'absent'}; "
+                      f"pending request {'present' if pending else 'absent'}.",
+                      file=__import__("sys").stderr, flush=True)
             if event == "certificate_reconcile":
                 return self.identity.reconcile_issued(certificates)
             return self.identity.select(certificates, recovery=event == "certificate_recovery")
