@@ -22,6 +22,18 @@ class AppleFailure(ValueError):
         self.stage, self.code, self.hint = stage, code, hint
 
 
+class AppIDCapacityFailure(ValueError):
+    def __init__(self, registered, reused, needed, available):
+        counts = (registered, reused, needed, available)
+        if not all(type(v) is int and 0 <= v <= 1000 for v in counts) or reused > registered or needed <= available:
+            raise ValueError("Invalid App ID quota balance")
+        self.registered, self.reused, self.needed, self.available = counts
+        super().__init__(f"Apple reports {registered} registered App IDs, {available} available slots. "
+                         f"This IPA requires {needed} new App IDs ({reused} reusable). "
+                         "Insufficient App ID capacity. No certificate or App ID provisioning was started in this attempt. "
+                         "Wait for IDs to expire or select another eligible Apple ID.")
+
+
 APPLE_GUIDANCE = {
     "anisette preflight": "Authentication preparation failed. Check connectivity.",
     "Apple sign-in or verification": "Apple sign-in or verification failed. Check your account and verification method.",
@@ -159,6 +171,11 @@ class Channel:
             message += f" (Apple code {error.code})"
         self.send({"type": "error", "message": message})
 
+    def app_id_capacity_failure(self, error):
+        # Construct only from bounded numeric fields, never forward arbitrary error text.
+        checked = AppIDCapacityFailure(error.registered, error.reused, error.needed, error.available)
+        self.send({"type": "error", "message": str(checked)})
+
     def failure(self, message):
         # Exact local validation messages only; never infer Apple error codes
         # or display arbitrary authentication payloads in the main interface.
@@ -205,6 +222,11 @@ class Channel:
             "Native signed IPA/device preflight failed without device writes",
             "Native developer installation failed; check USB and device inventory",
             "Imported installation readback failed", "Strict desktop Zsign signing failed",
+            "Invalid App ID inventory counts", "Invalid App ID quota maximum", "Invalid App ID quota balance",
+            "Invalid App ID inventory", "Invalid App ID maximum", "Invalid App ID balance",
+            "Invalid App ID inventory size", "Invalid App ID row", "Invalid or duplicate App ID",
+            "Invalid App ID label", "Invalid App ID expiry", "Apple App ID inventory did not complete",
+            "Read-only App ID inventory refused a provisioning event", "Apple returned no eligible Personal Team",
             "TypeError", "KeyError", "OSError", "BadZipFile", "InvalidFileException",
         ):
             guidance[local] = local + "."
