@@ -570,6 +570,7 @@ impl AppleAccount {
             }
             SmsSendOutcome::ActiveChallenge => {
                 info!("SMS 2FA challenge already active, proceeding to verification");
+                self.last_error = Some("An SMS verification challenge is already active; new delivery is not confirmed.".into());
             }
             SmsSendOutcome::ServiceError(error) => {
                 if error.code == "-28248" {
@@ -579,11 +580,9 @@ impl AppleAccount {
                 }
 
                 if matches!(error.code.as_str(), "-22979" | "-22981") {
-                    // Apple refused to send a new SMS, but the last code sent is
-                    // still valid: keep the selected number and let the user
-                    // enter it without triggering another send.
-                    warn!("{} - {}", error.title, error.message);
-                    self.last_error = format!("{} - {}", error.title, error.message).into();
+                    // Apple refused a fresh SMS. An earlier challenge may still
+                    // be usable; never claim its code is valid or was delivered.
+                    self.last_error = Some("Apple did not send another SMS code.".into());
                     return Ok(LoginState::NeedsSMS2FAVerification(id));
                 }
 
