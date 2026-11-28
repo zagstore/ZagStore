@@ -592,14 +592,32 @@ class Provisioning:
                         for value in (registered, reused, needed))
                     and reused <= registered and reused + needed == len(self.components),
                     "Invalid App ID inventory counts")
+            maximum, available = (message.get(key) for key in ("maximum", "available"))
+            require(maximum is None or (type(maximum) is int and 0 <= maximum <= 1000),
+                    "Invalid App ID quota maximum")
+            require(available is None or (type(available) is int and -1000 <= available <= 1000),
+                    "Invalid App ID quota balance")
+            # Negative or inconsistent quota fields are not a reliable balance.
+            known = (available is not None and available >= 0
+                     and (maximum is None or available <= maximum))
             summary = (f"Apple reports {registered} registered App IDs. "
-                       f"This app uses {len(self.components)} IDs: {reused} reusable, {needed} new. "
-                       "Personal Teams allow up to 10 IDs per 7 days. "
-                       "The inventory count is not a guaranteed quota balance. ")
-            if needed and registered + needed > 10:
-                summary += ("The reported inventory suggests insufficient capacity. "
-                            "Cancel and select another eligible Apple ID or wait for IDs to expire "
-                            "unless you know capacity is available. ")
+                       f"This app uses {len(self.components)} IDs: {reused} reusable, {needed} new. ")
+            if maximum is not None and maximum > 0:
+                summary += f"Apple reports a maximum of {maximum} App IDs. "
+            else:
+                summary += "Personal Teams allow up to 10 IDs per 7 days. "
+            if known:
+                summary += f"Apple reports {available} available App ID slots. "
+                if needed > available:
+                    raise ValueError(summary + "Insufficient App ID capacity. "
+                                     "No provisioning was started in this attempt. "
+                                     "Wait for IDs to expire or select another eligible Apple ID.")
+            else:
+                summary += "Apple did not report a usable quota balance; inventory count is not a guaranteed quota balance. "
+                if needed and registered + needed > 10:
+                    summary += ("The reported inventory suggests insufficient capacity. "
+                                "Cancel and select another eligible Apple ID or wait for IDs to expire "
+                                "unless you know capacity is available. ")
             summary += "Continue with provisioning? No existing certificates or IDs will be revoked."
             require(confirm_action(self.approve, summary, "IMPORT-APP-IDS", "Continue")
                     == "IMPORT-APP-IDS", "Installation cancelled")
