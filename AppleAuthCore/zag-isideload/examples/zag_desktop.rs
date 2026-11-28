@@ -296,6 +296,7 @@ async fn inventory(
             continue;
         }
         let attributes = &row["attributes"];
+        if inactive_status(attributes["status"].as_str()) { continue; }
         if let Some(der) = certificate_data(attributes) {
             certificates.push(der);
             continue;
@@ -318,6 +319,7 @@ async fn inventory(
         {
             bail!("Apple certificate detail did not match its inventory record");
         }
+        if inactive_status(attributes["status"].as_str()) { continue; }
         certificates.push(
             certificate_data(attributes)
                 .ok_or_else(|| report!("Missing Apple certificate data"))?,
@@ -399,6 +401,40 @@ async fn revocable_inventory(
     }
     if candidates.len() > 16 { bail!("Oversized replacement certificate inventory"); }
     Ok(candidates)
+}
+
+#[cfg(test)]
+mod replacement_tests {
+    use super::*;
+
+    #[test]
+    fn replacement_requires_one_explicit_valid_index_and_prepared_csr() {
+        let csr = "-----BEGIN CERTIFICATE REQUEST-----\nfixture";
+        let machine = "01234567-89AB-CDEF-0123-456789ABCDEF";
+        assert_eq!(replacement_choice(&Value::Null, 2).unwrap(), None);
+        assert_eq!(replacement_choice(&json!({"revoke":1,"csr":csr,"machine_id":machine}), 2).unwrap(), Some(1));
+        for invalid in [
+            json!({"revoke":2,"csr":csr,"machine_id":machine}),
+            json!({"revoke":-1,"csr":csr,"machine_id":machine}),
+            json!({"revoke":"0","csr":csr,"machine_id":machine}),
+            json!({"revoke":0,"csr":csr,"machine_id":"bad"}),
+            json!({"revoke":0,"csr":"invalid","machine_id":machine}),
+            json!({"revoke":0,"csr":csr,"machine_id":machine,"serial":"AB"}),
+        ] {
+            assert!(replacement_choice(&invalid, 2).is_err());
+        }
+    }
+
+    #[test]
+    fn replacement_serials_are_normalized_but_never_guessed() {
+        assert_eq!(normalized_serial("00aBc").as_deref(), Some("ABC"));
+        for invalid in ["", "0", "00", "AB:CD", "not-a-serial", " AB"] {
+            assert_eq!(normalized_serial(invalid), None);
+        }
+        assert!(inactive_status(Some("REVOKED")));
+        assert!(inactive_status(Some("pending")));
+        assert!(!inactive_status(Some("active")));
+    }
 }
 
 fn replacement_choice(answer: &Value, count: usize) -> Result<Option<usize>, Report> {
