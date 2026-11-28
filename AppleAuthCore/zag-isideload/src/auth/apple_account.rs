@@ -464,6 +464,7 @@ impl AppleAccount {
             .context("Trusted device 2FA request failed")?;
 
         info!("Trusted device 2FA request sent");
+        self.last_error = Some("Apple accepted a verification delivery request.".into());
 
         Ok(())
     }
@@ -567,6 +568,7 @@ impl AppleAccount {
         match Self::classify_sms_send_response(status.as_u16(), &text, id)? {
             SmsSendOutcome::Sent => {
                 info!("SMS 2FA request sent");
+                self.last_error = Some("Apple accepted a verification delivery request.".into());
             }
             SmsSendOutcome::ActiveChallenge => {
                 info!("SMS 2FA challenge already active, proceeding to verification");
