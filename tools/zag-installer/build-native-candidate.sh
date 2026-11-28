@@ -16,7 +16,7 @@ export PYTHONDONTWRITEBYTECODE=1
 WORK="$(mktemp -d /tmp/zag-candidate.XXXXXXXX)"
 trap 'rm -rf "$WORK"' EXIT
 cd "$ROOT"
-(cd tools/zag-installer && python3 -m unittest -q test_zag_installer test_desktop test_handoff test_ui_protocol test_refraction_input)
+(cd tools/zag-installer && python3 -m unittest discover -q)
 bash tools/zag-installer/package-helpers.sh "$WORK/helpers"
 bash tools/zag-installer/relocate-helpers.sh "$WORK/helpers" "$WORK/relocated"
 ZAG_INSTALLER_USB_HELPER="$USB_HELPER" bash tools/zag-installer/package-engine.sh "$WORK/relocated" "$WORK/engine"
