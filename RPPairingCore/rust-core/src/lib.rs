@@ -266,12 +266,13 @@ async fn run_pairing(
 pub unsafe extern "C" fn zag_gate2_probe(
     device_ip: *const c_char,
     pairing_path: *const c_char,
+    running_bundle: *const c_char,
     callback: Option<ZagRPPairingCallback>,
 ) -> bool {
     let Some(callback) = callback else {
         return false;
     };
-    if device_ip.is_null() || pairing_path.is_null() {
+    if device_ip.is_null() || pairing_path.is_null() || running_bundle.is_null() {
         return false;
     }
 
@@ -281,6 +282,13 @@ pub unsafe extern "C" fn zag_gate2_probe(
     let Ok(pairing_path) = CStr::from_ptr(pairing_path).to_str().map(PathBuf::from) else {
         return false;
     };
+
+    let Ok(running_bundle) = CStr::from_ptr(running_bundle).to_str().map(str::to_owned) else {
+        return false;
+    };
+    if running_bundle.is_empty() || running_bundle.len() > 255 {
+        return false;
+    }
 
     thread::spawn(move || {
         emit(callback, 101, "Starting RPPairing-native Gate 2 probe");
@@ -295,7 +303,7 @@ pub unsafe extern "C" fn zag_gate2_probe(
             }
         };
         runtime.block_on(async move {
-            if let Err(error) = run_gate2_probe(device_ip, pairing_path, callback).await {
+            if let Err(error) = run_gate2_probe(device_ip, pairing_path, running_bundle, callback).await {
                 emit(callback, -2, error);
             }
         });
@@ -661,6 +669,7 @@ where
 async fn run_gate2_probe(
     device_ip: String,
     pairing_path: PathBuf,
+    running_bundle: String,
     callback: ZagRPPairingCallback,
 ) -> Result<(), String> {
     with_zag_device_session_mode(
@@ -727,7 +736,7 @@ async fn run_gate2_probe(
                 .await
                 .map_err(|error| format!("installation_proxy user-app lookup failed: {error}"))?;
 
-            let zag_store_found = apps.contains_key("com.cwd43.gu29");
+            let zag_store_found = apps.contains_key(&running_bundle);
             emit(callback, 109, format!("{}|{}", apps.len(), zag_store_found));
 
             drop(installation_proxy);
