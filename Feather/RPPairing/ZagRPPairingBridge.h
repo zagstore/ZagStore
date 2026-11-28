@@ -17,6 +17,7 @@ bool zag_rppairing_start(
 bool zag_gate2_probe(
     const char *device_ip,
     const char *lockdown_output_path,
+    const char *running_bundle,
     ZagRPPairingCallback callback
 );
 
