@@ -103,7 +103,7 @@ class Identity:
             if self.matches(leaf):
                 if not self.upgrade:
                     return {"index": index}
-                matches[fingerprint] = (index, self.key, self.public)
+                matches[fingerprint] = (index, self.key, self.public, self.key_item)
                 continue
             # An unrelated imported key cannot resolve an uncertain issuance.
             if not pending:
@@ -111,11 +111,11 @@ class Identity:
                 if key:
                     public = command([self.openssl, "pkey", "-pubout"], key, "Read imported signing key")
                     if self.matches_public(leaf, public):
-                        matches[fingerprint] = (index, key, public)
+                        matches[fingerprint] = (index, key, public, self.imported_item(leaf))
         require(not self.upgrade or len(matches) <= 1,
                 "Several certificates match the existing key and the installed leaf is unknown")
         if matches:
-            index, self.key, self.public = next(iter(matches.values()))
+            index, self.key, self.public, self.key_item = next(iter(matches.values()))
             return {"index": index}
         return None
 
@@ -155,7 +155,7 @@ class Identity:
         keys = re.findall(rb"-----BEGIN (?:RSA |EC |DSA )?PRIVATE KEY-----[\s\S]*?-----END (?:RSA |EC |DSA )?PRIVATE KEY-----", result.stdout)
         leaves = re.findall(rb"-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----", result.stdout)
         require(len(keys) == 1 and 0 < len(leaves) <= 16, "PKCS#12 must contain exactly one signing identity")
-        key = command([self.openssl, "pkey"], keys[0], "Read imported private key")
+        key = command([self.openssl, "rsa"], keys[0], "Read imported RSA private key")
         public = command([self.openssl, "pkey", "-pubout"], key, "Read imported signing key")
         included = {command([self.openssl, "x509", "-outform", "DER"], leaf, "Read imported certificate")
                     for leaf in leaves}
@@ -164,7 +164,8 @@ class Identity:
             if (leaf in included and
                     (self.expected_leaf is None or hashlib.sha256(leaf).hexdigest() == self.expected_leaf)
                     and self.matches_public(leaf, public)):
-                self.store.write(self.imported_item(leaf), key)
+                self.key_item = self.imported_item(leaf)
+                self.store.write(self.key_item, key)
                 self.key, self.public = key, public
                 return {"index": index}
         raise ValueError("PKCS#12 identity does not match an active certificate for this Apple ID and Personal Team")
@@ -176,13 +177,19 @@ class Identity:
         require(self.store.read(self.pending_item) in (None, b""),
                 "Previous certificate issuance is unresolved. Check Apple certificate inventory before retrying.")
         if certificates:
-            choice = self.approve("Apple development certificate recovery: " if recovery or self.upgrade
-                                  else "Apple development certificate choice: ")
+            from ui_protocol import Channel
+            channel = getattr(self.approve, "__self__", None)
+            message = "Apple development certificate recovery: " if recovery or self.upgrade else "Apple development certificate choice: "
+            if not isinstance(channel, Channel):
+                message += "Enter import to use a .p12, or " + ("stop to cancel: " if recovery or self.upgrade else "create to request a new certificate: ")
+            choice = self.approve(message)
             if choice == "import":
                 return self.import_existing(certificates)
-            if recovery:
+            if recovery or self.upgrade:
                 require(choice == "stop", "Invalid certificate recovery option")
-                return None
+                if recovery:
+                    return None
+                raise ValueError("Upgrade requires an active Apple certificate for the existing local signing key")
             require(choice == "create", "Certificate creation cancelled")
         if recovery:
             return None
