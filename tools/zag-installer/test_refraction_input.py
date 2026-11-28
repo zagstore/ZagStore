@@ -7,6 +7,36 @@ import unittest
 
 
 class RefractionInputTests(unittest.TestCase):
+    def test_app_id_grouping_and_next_expiry(self):
+        swift = shutil.which("swift")
+        if swift is None:
+            self.skipTest("Swift toolchain unavailable")
+        source = Path(__file__).with_name("ZagInstallerApp.swift").read_text(encoding="utf-8")
+        model = "struct DesktopAppIDRow:" + source.split("struct DesktopAppIDRow:", 1)[1].split("// END DESKTOP APP ID INVENTORY MODEL", 1)[0]
+        tests = """
+let now = Date(timeIntervalSince1970: 1000)
+let later = Date(timeIntervalSince1970: 2000)
+let soon = Date(timeIntervalSince1970: 1500)
+let parent = DesktopAppIDRow(identifier: "com.example.app", name: "Example", expires: later)
+let child = DesktopAppIDRow(identifier: "com.example.app.Share", name: "Share", expires: soon)
+let unrelated = DesktopAppIDRow(identifier: "com.example.app2", name: "Other", expires: nil)
+let orphan = DesktopAppIDRow(identifier: "com.orphan.Notification", name: "Orphan", expires: now)
+let groups = DesktopAppIDGroup.group([child, unrelated, parent, orphan])
+precondition(groups.count == 3)
+precondition(groups.first(where: { $0.id == parent.id })?.children.map { $0.id } == [child.id])
+precondition(groups.first(where: { $0.id == unrelated.id })?.children.isEmpty == true)
+let snapshot = DesktopAppIDSnapshot(account: "test@example.com", team: "AAAAAAAAAA", rows: [parent, child, orphan, unrelated], maximum: 10, available: 0, checkedAt: now)
+precondition(snapshot.nextExpiry(now: now) == soon)
+precondition(snapshot.nextExpiry(now: later) == nil)
+print("PASS: App ID grouping and expiry")
+"""
+        with tempfile.TemporaryDirectory() as directory:
+            script = Path(directory) / "appids.swift"
+            script.write_text("import Foundation\n" + model + "\n" + tests, encoding="utf-8")
+            result = subprocess.run([swift, str(script)], capture_output=True, text=True, timeout=90)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("PASS: App ID grouping and expiry", result.stdout)
+
     def test_native_code_edit_model(self):
         swift = shutil.which("swift")
         if swift is None:
