@@ -209,7 +209,7 @@ class Identity:
                     raise ValueError("Previous certificate issuance is unresolved. Check Apple certificate inventory before retrying.")
             elif not certificates:
                 raise ValueError("Previous certificate issuance is unresolved. Check Apple certificate inventory before retrying.")
-        if certificates and not self.retrying_pending:
+        if certificates and (recovery or not self.retrying_pending):
             from ui_protocol import Channel
             channel = getattr(self.approve, "__self__", None)
             message = "Apple development certificate recovery: " if recovery or self.upgrade or pending else "Apple development certificate choice: "
