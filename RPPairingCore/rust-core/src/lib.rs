@@ -1,6 +1,6 @@
 use std::{
     ffi::{c_char, CStr, CString},
-    net::{IpAddr, Ipv4Addr},
+    net::{IpAddr, Ipv4Addr, SocketAddr},
     path::PathBuf,
     thread,
 };
@@ -466,6 +466,18 @@ fn wire_summary(log: &std::sync::Arc<std::sync::Mutex<WireLog>>) -> String {
     log.lock().map(|log| log.summary()).unwrap_or_else(|_| "wire log unavailable".to_string())
 }
 
+/// Accept an explicit numeric control endpoint from Swift. Legacy callers
+/// that supply a bare IP retain the original default, not a global override.
+fn remote_pairing_endpoint(value: &str) -> Result<SocketAddr, String> {
+    let endpoint = value.parse::<SocketAddr>()
+        .or_else(|_| value.parse::<IpAddr>().map(|ip| SocketAddr::new(ip, 49152)))
+        .map_err(|_| "Invalid numeric RemotePairing endpoint".to_string())?;
+    if endpoint.port() == 0 {
+        return Err("RemotePairing port must be nonzero".into());
+    }
+    Ok(endpoint)
+}
+
 async fn with_zag_device_session<F, Fut, T, P>(
     device_ip: &str,
     pairing_path: &PathBuf,
@@ -493,22 +505,22 @@ where
     Fut: std::future::Future<Output = Result<T, String>>,
 {
     let diagnostic = mode == SessionMode::Diagnostic;
-    let ip: IpAddr = device_ip
-        .parse()
-        .map_err(|error| format!("Invalid LocalDevVPN device address {device_ip}: {error}"))?;
+    let control_endpoint = remote_pairing_endpoint(&device_ip)?;
+    let ip = control_endpoint.ip();
+    let device_ip = ip;
 
     let mut pairing_file = RpPairingFile::read_from_file(pairing_path)
         .await
         .map_err(|error| format!("Unable to read saved RPPairing credentials: {error}"))?;
 
-    let stream = timeout(Duration::from_secs(8), TcpStream::connect((ip, 49152)))
+    let stream = timeout(Duration::from_secs(8), TcpStream::connect(control_endpoint))
         .await
-        .map_err(|_| format!("Timed out reaching RPPairing at {device_ip}:49152"))?
+        .map_err(|_| format!("Timed out reaching RPPairing at {control_endpoint}"))?
         .map_err(|error| {
             if diagnostic {
-                format!("Unable to reach RPPairing at {device_ip}:49152: {}", io_error_detail(&error))
+                format!("Unable to reach RPPairing at {control_endpoint}: {}", io_error_detail(&error))
             } else {
-                format!("Unable to reach RPPairing at {device_ip}:49152: {error}")
+                format!("Unable to reach RPPairing at {control_endpoint}: {error}")
             }
         })?;
 
@@ -516,9 +528,9 @@ where
         // Socket addresses only: the local address and port the kernel chose.
         let local = stream.local_addr().map(|a| a.to_string()).unwrap_or_else(|_| "unknown".into());
         let peer = stream.peer_addr().map(|a| a.to_string()).unwrap_or_else(|_| "unknown".into());
-        progress(1, format!("RPPairing reachable at {device_ip}:49152 (local {local}, peer {peer})"));
+        progress(1, format!("RPPairing reachable at {control_endpoint} (local {local}, peer {peer})"));
     } else {
-        progress(1, format!("RPPairing reachable at {device_ip}:49152"));
+        progress(1, format!("RPPairing reachable at {control_endpoint}"));
     }
     progress(2, "Verifying saved RPPairing credentials".to_string());
 
@@ -2130,18 +2142,18 @@ async fn run_gate4_uninstall(
     bundle_id: String,
     callback: ZagRPPairingCallback,
 ) -> Result<(), String> {
-    let ip: IpAddr = device_ip
-        .parse()
-        .map_err(|error| format!("Invalid LocalDevVPN device address {device_ip}: {error}"))?;
+    let control_endpoint = remote_pairing_endpoint(&device_ip)?;
+    let ip = control_endpoint.ip();
+    let device_ip = ip;
 
     let mut pairing_file = RpPairingFile::read_from_file(&pairing_path)
         .await
         .map_err(|error| format!("Unable to read saved RPPairing credentials: {error}"))?;
 
-    let stream = timeout(Duration::from_secs(8), TcpStream::connect((ip, 49152)))
+    let stream = timeout(Duration::from_secs(8), TcpStream::connect(control_endpoint))
         .await
-        .map_err(|_| format!("Timed out reaching RPPairing at {device_ip}:49152"))?
-        .map_err(|error| format!("Unable to reach RPPairing at {device_ip}:49152: {error}"))?;
+        .map_err(|_| format!("Timed out reaching RPPairing at {control_endpoint}"))?
+        .map_err(|error| format!("Unable to reach RPPairing at {control_endpoint}: {error}"))?;
 
     let conn = RpPairingSocket::new(stream);
     let mut rpc = RemotePairingClient::new(conn, "Zag Store");
@@ -2661,5 +2673,21 @@ mod wire_trace_tests {
         let wire = Arc::new(Mutex::new(WireLog::new()));
         for _ in 0..200 { wire.lock().unwrap().record("read 1 -> 1".into()); }
         assert_eq!(wire.lock().unwrap().events.len(), WireLog::LIMIT);
+    }
+}
+
+#[cfg(test)]
+mod remote_pairing_endpoint_tests {
+    use super::*;
+
+    #[test]
+    fn explicit_control_port_and_legacy_default() {
+        assert_eq!(remote_pairing_endpoint("10.7.0.1:55900").unwrap().port(), 55900);
+        assert_eq!(remote_pairing_endpoint("10.7.0.1").unwrap().port(), 49152);
+        assert_eq!(remote_pairing_endpoint("127.0.0.1:55900").unwrap().ip(),
+                   "127.0.0.1".parse::<IpAddr>().unwrap());
+        for bad in ["10.7.0.1:0", "10.7.0.1:65536", "localhost:55900", "10.7.0.1:bad", ""] {
+            assert!(remote_pairing_endpoint(bad).is_err());
+        }
     }
 }
