@@ -620,6 +620,36 @@ async fn issue_certificate(
 // Publish only fixed stage names. Apple response bodies can contain account or device data.
 // Counts are advisory: listAppIds does not guarantee the server's remaining
 // rolling-window quota. Match exact identifiers, never wildcard or foreign IDs.
+/// Deliberately expose only display fields, never raw Apple responses,
+/// internal resource IDs, tokens, certificates or capability dictionaries.
+fn read_only_app_id_inventory(response: &Dictionary) -> Result<Value, Report> {
+    let rows = response.get("appIds").and_then(Plist::as_array)
+        .filter(|rows| rows.len() <= 1000)
+        .ok_or_else(|| report!("Missing or oversized App ID inventory"))?;
+    let mut identifiers = std::collections::HashSet::new();
+    let mut result = Vec::with_capacity(rows.len());
+    for row in rows {
+        let row = row.as_dictionary().ok_or_else(|| report!("Invalid App ID inventory row"))?;
+        let identifier = row.get("identifier").and_then(Plist::as_string)
+            .filter(|id| !id.is_empty() && id.len() <= 255 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b".*-".contains(&b)))
+            .ok_or_else(|| report!("Invalid App ID identifier"))?;
+        if !identifiers.insert(identifier) { bail!("Duplicate App ID inventory identifier"); }
+        let name: String = row.get("name").and_then(Plist::as_string).unwrap_or("")
+            .chars().filter(|c| !c.is_control()).take(120).collect();
+        let expiry = match row.get("expirationDate") {
+            Some(Plist::Date(date)) => {
+                let time: SystemTime = date.clone().into();
+                time.duration_since(SystemTime::UNIX_EPOCH).ok().map(|d| d.as_secs())
+            }
+            _ => None,
+        };
+        result.push(json!({"identifier":identifier,"name":name,"expires":expiry}));
+    }
+    let maximum = response.get("maxQuantity").and_then(Plist::as_unsigned_integer).filter(|v| *v <= 1000);
+    let available = response.get("availableQuantity").and_then(Plist::as_signed_integer).filter(|v| (-1000..=1000).contains(v));
+    Ok(json!({"maximum":maximum,"available":available,"rows":result}))
+}
+
 fn imported_id_counts(
     response: &Dictionary, prefix: &str, team_id: &str, suffixes: &[&str],
 ) -> Result<(usize, usize, usize), Report> {
@@ -681,6 +711,11 @@ async fn run(stage: &mut &'static str) -> Result<(), Report> {
     }
     let _ = rustls::crypto::ring::default_provider().install_default();
     let config = relay(json!({"event":"configuration"}))?;
+    let inventory_only = config["inventory_only"] == true;
+    if inventory_only && (config["provider"] != "native" || config["account_bootstrap"] == true
+        || config.get("imported_prefix").is_some() || config["allow_certificate_replacement"] != false) {
+        bail!("Invalid read-only App ID inventory configuration");
+    }
     let udid = field(&config, "udid")?;
     let suffixes = config["suffixes"]
         .as_array()
@@ -817,6 +852,19 @@ async fn run(stage: &mut &'static str) -> Result<(), Report> {
         r#type: None,
         status: None,
     };
+
+    if inventory_only {
+        *stage = "Apple App ID inventory";
+        check_session()?;
+        let response = session.send_dev_request_no_response(
+            &dev_url("listAppIds", Ios), plist!(dict {"teamId": team_id}),
+        ).await?;
+        let inventory = read_only_app_id_inventory(&response)?;
+        if relay(json!({"event":"read_only_app_ids","inventory":inventory}))? != true {
+            bail!("App ID inventory was not accepted");
+        }
+        return Ok(());
+    }
 
     if let Some(credential) = portable {
         if relay(json!({"event":"account_bootstrap","credential":credential}))? != true {
