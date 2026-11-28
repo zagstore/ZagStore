@@ -469,6 +469,12 @@ import Network
 	}
 
 	static func endpointTests() {
+		expect(ZagDeviceLink.controlPort(override: 55900) == 55900, "port: accepts advertised dynamic control port")
+		for invalid in [-1, 0, 65536] {
+			expect(ZagDeviceLink.controlPort(override: invalid) == 49152, "port: invalid stored override defaults safely")
+		}
+		expect(ZagDeviceLink.controlEndpoint(address: "10.7.0.1", port: 55900) == "10.7.0.1:55900", "port: native endpoint carries selected port")
+		expect(ZagDiagnosticReport.failingOperation("Unable to reach RPPairing at 10.7.0.1:55900: Connection refused (os error 61)") == "TCP connect to 55900", "report: dynamic control port is preserved")
 		// 1, 3. Default and explicit endpoints.
 		expect(ZagRPPairingEndpoint.localDevVPN.address == "10.7.0.1", "endpoint: LocalDevVPN uses 10.7.0.1")
 		expect(ZagRPPairingEndpoint.loopbackExperimental.address == "127.0.0.1", "endpoint: loopback uses 127.0.0.1")
