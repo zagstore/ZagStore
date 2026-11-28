@@ -19,6 +19,52 @@ TEAM = "FTB8PRW638"
 BUNDLE = installer.artifact.mapped_bundle(TEAM)
 
 
+class ReadOnlyAppIDInventoryTests(unittest.TestCase):
+    def make_portal(self):
+        store = Mock()
+        portal = desktop.AppIDInventory(store, "openssl", lambda _: TEAM,
+                                        Mock(return_value="test@example.com"), "native")
+        config = portal.handle({"event": "configuration"})
+        self.assertTrue(config["inventory_only"])
+        self.assertFalse(config["allow_certificate_replacement"])
+        self.assertNotIn("account_bootstrap", config)
+        portal.handle({"event": "team", "account": "test-account", "teams": []})
+        self.assertIsNone(portal.identity)
+        store.read.assert_not_called()
+        store.write.assert_not_called()
+        return portal
+
+    def test_only_read_only_display_fields_are_accepted(self):
+        portal = self.make_portal()
+        row = {"identifier": "app.example.Share", "name": "Share", "expires": 1796000000}
+        self.assertTrue(portal.handle({"event": "read_only_app_ids", "inventory": {
+            "maximum": 10, "available": 0, "rows": [row]}}))
+        self.assertEqual(portal.inventory, {"maximum": 10, "available": 0, "rows": [row]})
+        with self.assertRaises(ValueError):
+            portal.handle({"event": "read_only_app_ids", "inventory": portal.inventory})
+
+    def test_mutation_events_are_rejected_before_signing_identity_access(self):
+        portal = self.make_portal()
+        for event in ("certificate", "certificate_selected", "certificate_reconcile",
+                      "certificate_replacement", "profile", "account_bootstrap", "app_id_inventory"):
+            with self.subTest(event=event), self.assertRaisesRegex(ValueError, "refused a provisioning event"):
+                portal.handle({"event": event})
+        portal.store.read.assert_not_called()
+        portal.store.write.assert_not_called()
+
+    def test_invalid_rows_and_unknown_quota(self):
+        portal = self.make_portal()
+        row = {"identifier": "com.example.app", "name": "Example", "expires": None}
+        for rows in ([row, row], [dict(row, expires=True)], [dict(row, token="secret")]):
+            with self.subTest(rows=rows), self.assertRaises(ValueError):
+                portal.handle({"event": "read_only_app_ids", "inventory": {
+                    "maximum": 10, "available": 1, "rows": rows}})
+        self.assertTrue(portal.handle({"event": "read_only_app_ids", "inventory": {
+            "maximum": 10, "available": -1, "rows": [row]}}))
+        self.assertIsNone(portal.inventory["available"])
+        self.assertIsNone(portal.inventory["rows"][0]["expires"])
+
+
 class IdentityTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which("openssl"), "OpenSSL is required")
     def test_only_matching_inventory_resolves_an_uncertain_request(self):
