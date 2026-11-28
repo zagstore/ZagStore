@@ -1298,11 +1298,12 @@ private struct InstallerView: View {
             let accountPrompt = prompt.message == "Apple ID: " || combinedPrompt
             let passwordPrompt = prompt.message == "Apple ID password: "
             let verificationPrompt = prompt.secure && prompt.message == "Apple verification code: "
+            let verificationOptions = prompt.secure && prompt.message.hasPrefix("Apple verification options:")
             VStack(alignment: .leading, spacing: 20) {
                 VStack(spacing: 8) {
                     Image(systemName: accountPrompt || passwordPrompt ? "apple.logo" : (prompt.secure ? "lock.shield" : "checkmark.shield"))
                         .font(.system(size: 34))
-                    Text(accountPrompt || passwordPrompt ? "Sign in with your Apple ID" : (verificationPrompt ? "Enter verification code" : (prompt.secure ? "Secure verification" : "Confirm Installation")))
+                    Text(accountPrompt || passwordPrompt ? "Sign in with your Apple ID" : (verificationPrompt ? "Enter verification code" : (verificationOptions ? "Apple ID verification" : (prompt.secure ? "Secure verification" : "Confirm Installation"))))
                         .font(.title2.bold())
                     Text("zLoader").font(.caption).foregroundStyle(.secondary)
                 }.frame(maxWidth: .infinity)
@@ -1328,6 +1329,11 @@ private struct InstallerView: View {
                             let filtered = String(value.filter { !$0.isWhitespace && $0 != "-" })
                             if filtered != value { reply = filtered }
                         }
+                } else if verificationOptions {
+                    SecureField("Verification code or option", text: $reply)
+                        .textFieldStyle(.roundedBorder)
+                        .focused($promptFocused)
+                        .accessibilityLabel("Apple verification code or delivery option")
                 } else if prompt.secure && !combinedPrompt {
                     HStack {
                         if passwordPrompt && revealPassword {
