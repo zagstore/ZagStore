@@ -86,7 +86,7 @@ final class ZagLocalVPNMonitor: ObservableObject {
 		tickTask?.cancel()
 		// While a real RPPairing session runs, it is the evidence; a second
 		// connection would only compete with it.
-		if ZagRPPairingCore.shared.isTransportBusy {
+		if ZagRPPairingCore.shared.isRunning || ZagRPPairingCore.shared.isTransportBusy {
 			scheduleTick()
 			return
 		}
@@ -106,7 +106,7 @@ final class ZagLocalVPNMonitor: ObservableObject {
 	func makeReport(steps: [ZagDiagnosticStep], sessionFailure: String?, endpoint: ZagRPPairingEndpoint = .localDevVPN) async -> String {
 		var endpointProbe: ZagEndpointProbeResult?
 		var legacy: ZagDeviceProbeResult?
-		if !ZagRPPairingCore.shared.isTransportBusy {
+		if !ZagRPPairingCore.shared.isRunning && !ZagRPPairingCore.shared.isTransportBusy {
 			endpointProbe = await ZagEndpointProbe.connect()
 			legacy = await ZagLockdownProbe.query()
 		}
