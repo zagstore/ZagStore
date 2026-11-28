@@ -447,6 +447,84 @@ private struct RefractionCodeInput: NSViewRepresentable {
     }
 }
 
+private struct CertificateReplacementSheet: View {
+    struct Candidate: Identifiable {
+        let id: Int
+        let name: String
+        let expires: String
+        let serial: String
+    }
+    let prompt: InstallerPrompt
+    let answer: (String) -> Void
+    let cancel: () -> Void
+    @Environment(\.colorScheme) private var scheme
+    @State private var selection: Int?
+    private var candidates: [Candidate] {
+        prompt.message.components(separatedBy: "\n").dropFirst().compactMap { line in
+            let fields = line.components(separatedBy: "\t")
+            guard fields.count == 4, let id = Int(fields[0]), (0..<16).contains(id) else { return nil }
+            return Candidate(id: id, name: fields[1], expires: fields[2], serial: fields[3])
+        }
+    }
+    var body: some View {
+        let palette = RefractionPalette(dark: scheme == .dark)
+        VStack(spacing: 16) {
+            RefractionDialogHeader(title: "Replace development certificate",
+                                   detail: "An existing certificate is preventing this Apple ID from continuing. Choose the certificate to replace.",
+                                   symbol: "exclamationmark.shield")
+            ScrollView {
+                VStack(spacing: 8) {
+                    ForEach(candidates) { candidate in
+                        Button {
+                            selection = candidate.id
+                        } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: "person.crop.rectangle").font(.title2)
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(candidate.name).font(.system(size: 15, weight: .semibold))
+                                    Text("Expires \(candidate.expires)").font(.caption)
+                                    Text("Serial ending \(candidate.serial)").font(.system(.caption, design: .monospaced))
+                                }
+                                Spacer(minLength: 8)
+                                Image(systemName: selection == candidate.id ? "checkmark.circle.fill" : "circle")
+                                    .foregroundStyle(selection == candidate.id ? palette.accent : Color.secondary)
+                            }
+                            .padding(12)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(palette.ghost, in: RoundedRectangle(cornerRadius: 12))
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 12)
+                                    .strokeBorder(selection == candidate.id ? palette.accent : palette.subtle)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .modifier(RefractionHandCursor())
+                        .accessibilityAddTraits(selection == candidate.id ? .isSelected : [])
+                    }
+                }
+            }
+            .frame(height: min(CGFloat(candidates.count) * 88, 240))
+            Label("Apps signed with the selected certificate may stop working on all devices. Only that certificate will be revoked; a replacement will be requested automatically.", systemImage: "exclamationmark.triangle.fill")
+                .font(.system(size: 13))
+                .foregroundStyle(.orange)
+                .fixedSize(horizontal: false, vertical: true)
+            Button("Revoke & Continue") {
+                if let selection, candidates.contains(where: { $0.id == selection }) {
+                    answer("revoke:\(selection)")
+                }
+            }
+            .buttonStyle(RefractionSealButtonStyle())
+            .modifier(RefractionHandCursor())
+            .disabled(selection == nil)
+            RefractionCancelLink(title: "Cancel") { cancel() }
+                .keyboardShortcut(.cancelAction)
+        }
+        .modifier(RefractionDialogChrome())
+        .interactiveDismissDisabled()
+    }
+}
+
 private struct CertificateRecoverySheet: View {
     let prompt: InstallerPrompt
     let answer: (String) -> Void
@@ -952,6 +1030,13 @@ final class InstallerController: ObservableObject {
                 }
                 prompt = InstallerPrompt(message: message, secure: secure, confirmation: confirmation, action: action)
                 status = "Your confirmation is required"
+            case "certificate_revoked":
+                let detail = "Selected certificate revoked. Requesting replacement."
+                certificateDiagnostics.append(detail)
+                if certificateDiagnostics.count > 8 { certificateDiagnostics.removeFirst() }
+                append(detail + "\n")
+                milestone = "Requesting replacement certificate"
+                status = milestone
             case "certificate_diagnostic":
                 guard let phase = object["phase"] as? String,
                       ["initial inventory", "after Apple refusal", "after accepted request"].contains(phase),
@@ -1932,7 +2017,10 @@ private struct InstallerView: View {
             let certificatePassword = prompt.message == "PKCS#12 password: " && prompt.secure
             let verificationPrompt = prompt.secure && prompt.message == "Apple verification code: "
             let verificationOptions = prompt.secure && prompt.message.hasPrefix("Apple verification options:")
-            if !prompt.secure && ["Apple development certificate choice: ", "Apple development certificate recovery: ", "Apple pending certificate recovery: ", "Apple pending certificate retry: ", "Existing development certificate (.p12): "].contains(where: { prompt.message == $0 || prompt.message == $0 + "No matching exportable key on this Mac." }) {
+            if !prompt.secure && prompt.message.hasPrefix("Apple certificate replacement:\n") {
+                CertificateReplacementSheet(prompt: prompt, answer: { installer.answer($0) }, cancel: { installer.cancel() })
+                    .id(prompt.id)
+            } else if !prompt.secure && ["Apple development certificate choice: ", "Apple development certificate recovery: ", "Apple pending certificate recovery: ", "Apple pending certificate retry: ", "Existing development certificate (.p12): "].contains(where: { prompt.message == $0 || prompt.message == $0 + "No matching exportable key on this Mac." }) {
                 CertificateRecoverySheet(prompt: prompt, answer: { installer.answer($0) }, cancel: { installer.cancel() })
                     .id(prompt.id)
             } else if verificationPrompt || verificationOptions {
