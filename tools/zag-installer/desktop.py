@@ -149,7 +149,17 @@ def two_factor(event, approve):
     choices += [f"{index} — SMS to number ending in {number['last_two']}"
                 for index, number in enumerate(numbers, 1)]
     heading = "Apple verification options:"
-    if event["retry"]:
+    delivery = event.get("delivery")
+    guidance = {
+        "sms_not_resent": "Apple did not send another SMS code. Do not keep resending. Use an earlier code only if still valid, or choose a different verification method.",
+        "sms_already_active": "Apple reports an existing SMS challenge; a new text message is not confirmed.",
+        "method_required": "The previous verification method is unavailable. Choose another supported method.",
+        "challenge_active": "A verification challenge is active. Apple has not confirmed that a new code reached your device.",
+        "retry": "Apple requested another verification attempt. Use the latest code for the selected method.",
+    }
+    if isinstance(delivery, str) and delivery in guidance:
+        heading += "\n" + guidance[delivery]
+    elif event["retry"]:
         heading += "\nApple requested another verification attempt. Use the latest code for the selected method."
     if not event["unknown"]:
         heading += "\nPaste your six-digit code directly, or choose an option below."
