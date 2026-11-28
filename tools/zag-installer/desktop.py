@@ -65,7 +65,9 @@ class Identity:
         self.team = team
         self.upgrade = upgrade
         self.expected_leaf = expected_leaf
-        self.key_item = scope("signing-key", account, team)
+        self.primary_key_item = scope("signing-key", account, team)
+        self.key_item = self.primary_key_item
+        self.retrying_pending = False
         self.pending_item = scope("pending-csr", account, team)
         self.machine_item = scope("certificate-machine", account, team)
         self.openssl = openssl
@@ -94,7 +96,6 @@ class Identity:
 
     def existing(self, certificates):
         matches = {}
-        pending = self.store.read(self.pending_item) not in (None, b"")
         for index, encoded in enumerate(certificates):
             leaf = base64.b64decode(encoded, validate=True)
             fingerprint = hashlib.sha256(leaf).hexdigest()
@@ -105,13 +106,13 @@ class Identity:
                     return {"index": index}
                 matches[fingerprint] = (index, self.key, self.public, self.key_item)
                 continue
-            # An unrelated imported key cannot resolve an uncertain issuance.
-            if not pending:
-                key = self.store.read(self.imported_item(leaf))
-                if key:
-                    public = command([self.openssl, "pkey", "-pubout"], key, "Read imported signing key")
-                    if self.matches_public(leaf, public):
-                        matches[fingerprint] = (index, key, public, self.imported_item(leaf))
+            # A separate, verified identity may be used while the original CSR
+            # remains pending. Binding it must not clear the original record.
+            key = self.store.read(self.imported_item(leaf))
+            if key:
+                public = command([self.openssl, "pkey", "-pubout"], key, "Read imported signing key")
+                if self.matches_public(leaf, public):
+                    matches[fingerprint] = (index, key, public, self.imported_item(leaf))
         require(not self.upgrade or len(matches) <= 1,
                 "Several certificates match the existing key and the installed leaf is unknown")
         if matches:
@@ -174,28 +175,64 @@ class Identity:
         existing = self.existing(certificates)
         if existing is not None:
             return existing
-        require(self.store.read(self.pending_item) in (None, b""),
-                "Previous certificate issuance is unresolved. Check Apple certificate inventory before retrying.")
-        if certificates:
+        pending = self.store.read(self.pending_item) not in (None, b"")
+        if pending and not recovery and not self.upgrade:
+            # The inventory was already refreshed by the authenticated child.
+            # An absent match is not proof that the earlier request failed.
+            # Never retry automatically; preserve the original key and machine ID.
+            machine = self.store.read(self.machine_item)
+            can_retry = self.key is not None and machine is not None
+            if can_retry:
+                try:
+                    uuid.UUID(machine.decode("ascii"))
+                except (ValueError, UnicodeError, AttributeError):
+                    can_retry = False
+            if can_retry:
+                from ui_protocol import Channel
+                channel = getattr(self.approve, "__self__", None)
+                message = ("Apple pending certificate recovery: " if certificates
+                           else "Apple pending certificate retry: ")
+                if not isinstance(channel, Channel):
+                    message += ("Enter import to reuse an existing .p12, " if certificates else "")
+                    message += "retry to explicitly retry using the same key, or stop to cancel: "
+                choice = self.approve(message)
+                if choice == "import" and certificates:
+                    return self.import_existing(certificates)
+                if choice == "retry":
+                    require(confirm_action(self.approve,
+                        "Apple has not confirmed the earlier request. Retry using the same private key and machine ID? "
+                        "Apple may still issue another certificate if the first request succeeded. No existing certificate will be revoked.",
+                        "RETRY-CERTIFICATE", "Create Certificate") == "RETRY-CERTIFICATE",
+                        "Certificate creation cancelled")
+                    self.retrying_pending = True
+                else:
+                    raise ValueError("Previous certificate issuance is unresolved. Check Apple certificate inventory before retrying.")
+            elif not certificates:
+                raise ValueError("Previous certificate issuance is unresolved. Check Apple certificate inventory before retrying.")
+        if certificates and not self.retrying_pending:
             from ui_protocol import Channel
             channel = getattr(self.approve, "__self__", None)
-            message = "Apple development certificate recovery: " if recovery or self.upgrade else "Apple development certificate choice: "
+            message = "Apple development certificate recovery: " if recovery or self.upgrade or pending else "Apple development certificate choice: "
             if not isinstance(channel, Channel):
-                message += "Enter import to use a .p12, or " + ("stop to cancel: " if recovery or self.upgrade else "create to request a new certificate: ")
+                message += "Enter import to use a .p12, or " + ("stop to cancel: " if recovery or self.upgrade or pending else "create to request a new certificate: ")
             choice = self.approve(message)
             if choice == "import":
                 return self.import_existing(certificates)
-            if recovery or self.upgrade:
+            if recovery or self.upgrade or pending:
                 require(choice == "stop", "Invalid certificate recovery option")
                 if recovery:
                     return None
+                if pending:
+                    raise ValueError("Previous certificate issuance is unresolved. Check Apple certificate inventory before retrying.")
                 raise ValueError("Upgrade requires an active Apple certificate for the existing local signing key")
             require(choice == "create", "Certificate creation cancelled")
         if recovery:
             return None
         require(not self.upgrade, "Upgrade requires an active Apple certificate for the existing local signing key")
-        require(confirm_action(self.approve, "Create an Apple Development certificate if Apple has capacity?", "CREATE", "Create Certificate") == "CREATE",
-                "Certificate creation cancelled")
+        require(not pending or self.retrying_pending, "Previous certificate issuance is unresolved. Check Apple certificate inventory before retrying.")
+        if not self.retrying_pending:
+            require(confirm_action(self.approve, "Create an Apple Development certificate if Apple has capacity?", "CREATE", "Create Certificate") == "CREATE",
+                    "Certificate creation cancelled")
         if self.key is None:
             self.key = command([self.openssl, "genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048"],
                                stage="Generate signing key")
@@ -216,7 +253,8 @@ class Identity:
         require(self.matches(certificate), "Apple certificate does not match the account-scoped desktop key")
         require(self.expected_leaf is None or hashlib.sha256(certificate).hexdigest() == self.expected_leaf,
                 "Apple certificate differs from the verified installation's signing identity")
-        self.clear_request()
+        if self.key_item == self.primary_key_item:
+            self.clear_request()
         self.certificate = certificate
         return True
 
@@ -470,7 +508,9 @@ class Provisioning:
         if event == "certificate_recovery":
             return self.identity.select(message["certificates"], recovery=True)
         if event == "certificate_refused":
-            self.identity.clear_request()
+            # A refusal of a retry does not prove the earlier submission failed.
+            if not self.identity.retrying_pending:
+                self.identity.clear_request()
             return True
         if event == "certificate_selected":
             return self.identity.bind(message["der"])
