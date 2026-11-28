@@ -19,6 +19,17 @@ TEAM = "FTB8PRW638"
 BUNDLE = installer.artifact.mapped_bundle(TEAM)
 
 
+class ImportedAppIDLabelTests(unittest.TestCase):
+    def test_readable_label_does_not_change_namespace(self):
+        portal = desktop.Provisioning(None, "udid", Mock(), "openssl", Mock(),
+                                      Mock(return_value="test@example.com"), native_helper="native",
+                                      imported_bundle="com.magicv.AirBrush", imported_name="AirBrush ✨")
+        config = portal.handle({"event": "configuration"})
+        self.assertEqual(config["imported_name"], "AirBrush")
+        import ipa_preview
+        self.assertEqual(config["imported_prefix"] + "." + TEAM,
+                         ipa_preview.mapped_import_bundle("com.magicv.AirBrush", TEAM))
+
 class ReadOnlyAppIDInventoryTests(unittest.TestCase):
     def make_portal(self):
         store = Mock()
