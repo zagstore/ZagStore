@@ -818,6 +818,9 @@ final class InstallerController: ObservableObject {
     @Published private(set) var appIDAvailable: Int?
     @Published private(set) var appIDInventoryReady = false
     @Published private(set) var checkingAppIDs = false
+    @Published private(set) var signedOutAccount: String?
+    private var signOutAccount: String?
+    private var signOutConfirmed = false
     private var inventoryResponseComplete = false
     @Published var busy = false
     @Published var prompt: InstallerPrompt?
@@ -879,14 +882,14 @@ final class InstallerController: ObservableObject {
     private var receivedError = false
     private var cancellationRequested = false
 
-    fileprivate func begin(upgrade: Bool, team: String, resumeSetup: Bool = false, channel: String = "beta", targetID: String? = nil, targetTransport: String? = nil, importedURL: URL? = nil, importedMetadata: ImportedApplication? = nil, appIDsOnly: Bool = false) {
+    fileprivate func begin(upgrade: Bool, team: String, resumeSetup: Bool = false, channel: String = "beta", targetID: String? = nil, targetTransport: String? = nil, importedURL: URL? = nil, importedMetadata: ImportedApplication? = nil, appIDsOnly: Bool = false, signOut: String? = nil) {
         guard !busy else { return }
         let environment = ProcessInfo.processInfo.environment
         let bundled = Bundle.main.object(forInfoDictionaryKey: "ZagEngineBundled") as? Bool == true
         let nativeDev = bundled && Bundle.main.object(forInfoDictionaryKey: "ZagNativeInstallDevelopment") as? Bool == true
         guard !resumeSetup || nativeDev else { return }
         guard importedURL == nil || (nativeDev && !resumeSetup && !upgrade && importedMetadata != nil) else { return }
-        if nativeDev && !appIDsOnly {
+        if nativeDev && !appIDsOnly && signOut == nil {
             guard let targetID, targetID.range(of: #"^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{8}-[0-9a-fA-F]{16})$"#, options: .regularExpression) != nil,
                   let targetTransport, ["usb", "network"].contains(targetTransport) else {
                 status = "Select a trusted device first"
@@ -941,8 +944,10 @@ final class InstallerController: ObservableObject {
             process.executableURL = URL(fileURLWithPath: privatePython)
             process.arguments = [script, "--ui-pipe", "--precompiled-helpers",
                                  root + "/helpers", "--usb-transport", "standalone"]
-                + (nativeDev && !appIDsOnly ? ["--native-gui-dev", "--target-udid", targetID ?? "", "--target-transport", targetTransport ?? ""] : [])
-            if appIDsOnly {
+                + (nativeDev && !appIDsOnly && signOut == nil ? ["--native-gui-dev", "--target-udid", targetID ?? "", "--target-transport", targetTransport ?? ""] : [])
+            if let signOut {
+                process.arguments = (process.arguments ?? []) + ["sign-out", "--account", signOut]
+            } else if appIDsOnly {
                 process.arguments = (process.arguments ?? []) + ["app-ids"]
             } else if let importedURL, let importedMetadata {
                 process.arguments = (process.arguments ?? []) + ["install-imported", importedURL.path,
@@ -953,9 +958,13 @@ final class InstallerController: ObservableObject {
             }
         } else {
             process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-            process.arguments = appIDsOnly ? ["python3", script, "--ui-pipe", "app-ids"] :
-                ["python3", script, "--ui-pipe", "install", "--channel", channel]
-                + (upgrade ? ["--upgrade", selectedTeam] : [])
+            if let signOut {
+                process.arguments = ["python3", script, "--ui-pipe", "sign-out", "--account", signOut]
+            } else {
+                process.arguments = appIDsOnly ? ["python3", script, "--ui-pipe", "app-ids"] :
+                    ["python3", script, "--ui-pipe", "install", "--channel", channel]
+                    + (upgrade ? ["--upgrade", selectedTeam] : [])
+            }
         }
         process.currentDirectoryURL = URL(fileURLWithPath: root, isDirectory: true)
         var env = environment
@@ -1002,6 +1011,9 @@ final class InstallerController: ObservableObject {
         accountTransferSupported = nil
         cancellationRequested = false
         checkingAppIDs = appIDsOnly
+        signOutAccount = signOut
+        signOutConfirmed = false
+        signedOutAccount = nil
         inventoryResponseComplete = false
         pendingInventoryAccount = nil
         pendingInventoryTeam = nil
@@ -1023,7 +1035,10 @@ final class InstallerController: ObservableObject {
         measuredPercent = nil
         milestone = resumeSetup ? "Checking signing receipt" : (installingImported ? "Checking IPA and device" : "Checking release and device")
         status = resumeSetup ? "Checking the existing installation and signing receipt" : (installingImported ? "Verifying selected IPA and connected iPhone" : "Verifying the signed release and connected iPhone")
-        if appIDsOnly {
+        if signOut != nil {
+            milestone = "Signing out locally"
+            status = milestone
+        } else if appIDsOnly {
             milestone = "Checking Apple ID inventory"
             status = "Sign in to view your registered App IDs"
         }
@@ -1160,6 +1175,16 @@ final class InstallerController: ObservableObject {
                 let expiry = (row["expires"] as? Double).map { Date(timeIntervalSince1970: $0) }
                 appIDRows.append(DesktopAppIDRow(identifier: identifier, name: name, expires: expiry))
             case "finished":
+                if let account = signOutAccount {
+                    guard let result = object["result"] as? [String: Any], result["signed_out"] as? String == account else {
+                        receivedError = true
+                        status = "Invalid sign-out confirmation"
+                        task?.terminate()
+                        return
+                    }
+                    signOutConfirmed = true
+                    continue
+                }
                 if checkingAppIDs {
                     guard let result = object["result"] as? [String: Any],
                           result["app_id_inventory"] as? Bool == true,
@@ -1288,6 +1313,17 @@ final class InstallerController: ObservableObject {
         if !events.isEmpty {
             receivedError = true
             status = "Incomplete installer response"
+        }
+        if let account = signOutAccount {
+            let ready = code == 0 && signOutConfirmed && !receivedError && !cancellationRequested
+            signOutAccount = nil
+            if ready {
+                forgetAppIDSnapshot(for: account)
+                status = "Signed out locally"
+            } else if !receivedError { status = "Sign-out not confirmed" }
+            close()
+            if ready { signedOutAccount = account }
+            return
         }
         if checkingAppIDs {
             let ready = code == 0 && inventoryResponseComplete && !receivedError && !cancellationRequested
@@ -1657,6 +1693,7 @@ private struct InstallerView: View {
     @FocusState private var promptFocused: Bool
     @FocusState private var combinedPasswordFocused: Bool
     @State private var preferredAccount: String?
+    @State private var forgetAfterSignOut: String?
     @State private var showAppIDInventory = false
     @State private var releaseChannel = "beta"
     @State private var importedIPA: URL?
@@ -1831,11 +1868,14 @@ private struct InstallerView: View {
                             preferredAccount = account
                             installer.begin(upgrade: false, team: "", appIDsOnly: true)
                         }
-                        Button("Forget Apple ID", role: .destructive) {
-                            installer.forgetAppIDSnapshot(for: account)
-                            rememberedAppleIDs = RememberedAccounts.encode(accounts.filter { $0 != account })
-                            if preferredAccount == account { preferredAccount = nil }
-                        }
+                        Button("Sign Out") {
+                            forgetAfterSignOut = nil
+                            installer.begin(upgrade: false, team: "", signOut: account)
+                        }.disabled(completed)
+                        Button("Sign Out & Forget", role: .destructive) {
+                            forgetAfterSignOut = account
+                            installer.begin(upgrade: false, team: "", signOut: account)
+                        }.disabled(completed)
                     } label: { Image(systemName: "ellipsis.circle") }
                     .menuStyle(.borderlessButton).fixedSize()
                 }.padding(10)
@@ -1869,7 +1909,7 @@ private struct InstallerView: View {
             Text("View your Personal Team’s registered IDs, available slots and expiry dates.")
                 .font(.caption).foregroundStyle(muted)
             Divider()
-            Label("Only account identifiers are remembered. Passwords are not saved.", systemImage: "lock.shield")
+            Label("Saved developer sessions stay in this Mac’s Keychain. Passwords are never saved.", systemImage: "lock.shield")
                 .font(.caption).foregroundStyle(muted)
         }
         .padding(16)
@@ -2270,6 +2310,14 @@ private struct InstallerView: View {
         .frame(minWidth: 860, idealWidth: 1120, minHeight: 460, idealHeight: 800)
         .background { atmosphere.ignoresSafeArea() }
         .tint(ZagPalette.rgb(0x3a5ce8))
+        .onChange(of: installer.signedOutAccount) { account in
+            guard let account else { return }
+            if forgetAfterSignOut == account {
+                rememberedAppleIDs = RememberedAccounts.encode(RememberedAccounts.decode(rememberedAppleIDs).filter { $0.caseInsensitiveCompare(account) != .orderedSame })
+                if preferredAccount == account { preferredAccount = nil }
+            }
+            forgetAfterSignOut = nil
+        }
         .onChange(of: installer.appIDInventoryReady) { ready in
             if ready { showAppIDInventory = true }
         }
@@ -2278,7 +2326,8 @@ private struct InstallerView: View {
         }
         .sheet(item: $installer.prompt) { prompt in
             let combinedPrompt = prompt.secure && prompt.message == "Apple ID credentials: "
-            let accountPrompt = prompt.message == "Apple ID: " || combinedPrompt
+            let sessionPrompt = prompt.message == "Apple ID session: "
+            let accountPrompt = prompt.message == "Apple ID: " || combinedPrompt || sessionPrompt
             let passwordPrompt = prompt.message == "Apple ID password: "
             let certificatePassword = prompt.message == "PKCS#12 password: " && prompt.secure
             let verificationPrompt = prompt.secure && prompt.message == "Apple verification code: "
@@ -2348,8 +2397,8 @@ private struct InstallerView: View {
                                 }.buttonStyle(.plain).accessibilityLabel(revealPassword ? "Hide password" : "Show password")
                             }.modifier(RefractionFieldChrome(focused: combinedPasswordFocused))
                         }
-                        Toggle("Remember this Apple ID on this Mac", isOn: $rememberAccount)
-                        Text("Only the account identifier is saved, never your password.").font(.caption).foregroundStyle(.secondary)
+                        Toggle(sessionPrompt ? "Keep me signed in on this Mac" : "Remember this Apple ID on this Mac", isOn: $rememberAccount)
+                        Text(sessionPrompt ? "Save the expiring developer session in Keychain. Turning this off removes any saved session for this account. Your password is never saved." : "Only the account identifier is saved, never your password.").font(.caption).foregroundStyle(.secondary)
                     }
                 }
                 VStack(spacing: 12) {
@@ -2365,7 +2414,11 @@ private struct InstallerView: View {
                             rememberedAppleIDs = RememberedAccounts.encode(accounts)
                             rememberedAppleID = ""
                         }
-                        if combinedPrompt {
+                        if sessionPrompt {
+                            guard let data = try? JSONSerialization.data(withJSONObject: ["email": reply, "keep": rememberAccount]),
+                                  let encoded = String(data: data, encoding: .utf8) else { return }
+                            answer = encoded
+                        } else if combinedPrompt {
                             guard let data = try? JSONSerialization.data(withJSONObject: ["email": reply, "password": combinedPassword]),
                                   let encoded = String(data: data, encoding: .utf8),
                                   encoded.count <= 2048,
@@ -2422,30 +2475,8 @@ private struct InstallerGeneralSettingsView: View {
         Form {
             Section("Apple ID") {
                 let accounts = RememberedAccounts.decode(rememberedAppleIDs)
-                if accounts.isEmpty && rememberedAppleID.isEmpty {
-                    Text("No remembered Apple IDs")
-                }
-                ForEach(accounts, id: \.self) { account in
-                    HStack {
-                        Text(account).textSelection(.enabled)
-                        Spacer()
-                        Button("Forget") {
-                            rememberedAppleIDs = RememberedAccounts.encode(accounts.filter { $0 != account })
-                        }.accessibilityLabel("Forget \(account)")
-                    }
-                }
-                if !rememberedAppleID.isEmpty {
-                    HStack {
-                        Text(rememberedAppleID)
-                        Spacer()
-                        Button("Forget") { rememberedAppleID = "" }
-                    }
-                }
-                Button("Forget All Apple IDs") {
-                    rememberedAppleIDs = "[]"
-                    rememberedAppleID = ""
-                }.disabled(accounts.isEmpty && rememberedAppleID.isEmpty)
-                Text("Only the account identifier is remembered. Passwords are not saved by this preference.")
+                Text("\(accounts.count) remembered Apple IDs")
+                Text("Manage saved developer sessions in the main Apple IDs panel. Use Sign Out or Sign Out & Forget to remove the local Keychain session. Signing certificates and installed apps are preserved.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section("About") {
