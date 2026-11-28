@@ -179,6 +179,7 @@ final class ZagRPPairingCore: ObservableObject {
 	/// The endpoint of the current or most recent health check. Fixed when a
 	/// check starts; every check without an explicit endpoint uses LocalDevVPN.
 	@Published private(set) var gate2Endpoint: ZagRPPairingEndpoint = .localDevVPN
+	@Published private(set) var gate2ControlPort: UInt16 = ZagDeviceLink.rsdPort
 	private func acquireTransport(_ operation: String) -> Bool {
         guard !localPairingCleanupPending, !isRunning else { return false }
 		guard transportOwner == nil else {
@@ -384,7 +385,7 @@ final class ZagRPPairingCore: ObservableObject {
 	}
 
 	private func startGate4Worker(deviceIP: String, ipa: URL) -> Bool {
-		deviceIP.withCString { ip in
+		ZagDeviceLink.controlEndpoint(address: deviceIP).withCString { ip in
 			Self.pairingFileURL.path.withCString { pairingPath in
 				ipa.path.withCString { ipaPath in
 					zag_gate4_install(ip, pairingPath, ipaPath, zagGate4Callback)
@@ -533,7 +534,7 @@ final class ZagRPPairingCore: ObservableObject {
 
 		gate4UninstallRunning = true
 		gate4UninstallCompletion = completion
-		let started = deviceIP.withCString { ip in
+		let started = ZagDeviceLink.controlEndpoint(address: deviceIP).withCString { ip in
 			Self.pairingFileURL.path.withCString { pairingPath in
 				bundleID.withCString { bundleID in
 					zag_gate4_uninstall(ip, pairingPath, bundleID, zagGate4UninstallCallback)
@@ -578,7 +579,7 @@ final class ZagRPPairingCore: ObservableObject {
 		houseArrestPairingInstallRunning = true
 		houseArrestPairingInstallStatus = "Starting…"
 		houseArrestPairingInstallError = nil
-		let started = deviceIP.withCString { ip in
+		let started = ZagDeviceLink.controlEndpoint(address: deviceIP).withCString { ip in
 			Self.pairingFileURL.path.withCString { pairingPath in
 				bundleID.withCString { bundleID in
 					zag_house_arrest_install_pairing_file(ip, pairingPath, bundleID, zagHouseArrestPairingInstallCallback)
@@ -625,7 +626,7 @@ final class ZagRPPairingCore: ObservableObject {
 		houseArrestBundleID = nil
 		houseArrestDocuments = []
 		houseArrestError = nil
-		let started = deviceIP.withCString { ip in
+		let started = ZagDeviceLink.controlEndpoint(address: deviceIP).withCString { ip in
 			Self.pairingFileURL.path.withCString { pairingPath in
 				bundleID.withCString { bundleID in
 					zag_house_arrest_list_documents(ip, pairingPath, bundleID, zagHouseArrestCallback)
@@ -686,7 +687,7 @@ final class ZagRPPairingCore: ObservableObject {
 		installedAppsCompletion = completion
 		ZagLogger.shared.info("RPPairing", "Installed-app inventory refresh starting | deviceIP=\(deviceIP)")
 		installedAppsState = .refreshing
-		let started = deviceIP.withCString { ip in
+		let started = ZagDeviceLink.controlEndpoint(address: deviceIP).withCString { ip in
 			Self.pairingFileURL.path.withCString { pairingPath in
 				zag_installed_apps(ip, pairingPath, zagInstalledAppsCallback)
 			}
@@ -783,7 +784,7 @@ final class ZagRPPairingCore: ObservableObject {
 
 		installedAppIconsRefreshing = true
 		let joined = requested.joined(separator: "\t")
-		let started = deviceIP.withCString { ip in
+		let started = ZagDeviceLink.controlEndpoint(address: deviceIP).withCString { ip in
 			Self.pairingFileURL.path.withCString { pairingPath in
 				joined.withCString { bundleIDs in
 					directory.path.withCString { outputDirectory in
@@ -857,7 +858,7 @@ final class ZagRPPairingCore: ObservableObject {
 			.appendingPathComponent("ZagStore-InstalledProfiles-\(UUID().uuidString)", isDirectory: true)
 		installedProfilesDirectory = directory
 		installedProfilesCompletion = completion
-		let started = deviceIP.withCString { ip in
+		let started = ZagDeviceLink.controlEndpoint(address: deviceIP).withCString { ip in
 			Self.pairingFileURL.path.withCString { pairingPath in
 				directory.path.withCString { outputDirectory in
 					if let input {
@@ -911,6 +912,22 @@ final class ZagRPPairingCore: ObservableObject {
 		installedApps[bundleID]
 	}
 
+	/// Change only the TCP control port; keep the paired device and credentials.
+	/// No running worker or Mobile Data restoration may be interrupted.
+	func selectControlPort(_ port: UInt16) -> Bool {
+		guard port != 0, !isRunning, !isGate2Running, !isTransportBusy,
+		      !ZagMobileDataInstallCoordinator.shared.isBusy else { return false }
+		guard port != ZagDeviceLink.rsdPort else { return true }
+		UserDefaults.standard.set(Int(port), forKey: ZagDeviceLink.controlPortKey)
+		gate2Steps = []
+		gate2Failure = nil
+		gate2ControlPort = port
+		gate2Endpoint = .localDevVPN
+		gate2State = .idle
+		ZagLocalVPNMonitor.shared.controlPortChanged()
+		return true
+	}
+
 	func startGate2Probe(endpoint: ZagRPPairingEndpoint = .localDevVPN) {
         guard !localPairingCleanupPending else {
             gate2State = .failed("Retry Local Cleanup before checking pairing again.")
@@ -927,13 +944,14 @@ final class ZagRPPairingCore: ObservableObject {
 		}
 		ZagLogger.shared.info("RPPairing", "Gate2 health probe starting | deviceIP=\(deviceIP)")
 		gate2Endpoint = endpoint
+		gate2ControlPort = ZagDeviceLink.rsdPort
 		gate2Steps = []
 		gate2Failure = nil
 		gate2DeviceInfo = nil
 		gate2LastAppResult = nil
 		gate2StartedAt = Date()
 		gate2State = .starting
-		let started = deviceIP.withCString { ip in
+		let started = ZagDeviceLink.controlEndpoint(address: deviceIP, port: gate2ControlPort).withCString { ip in
 			Self.pairingFileURL.path.withCString { pairingPath in
 				zag_gate2_probe(ip, pairingPath, zagGate2Callback)
 			}
@@ -1029,8 +1047,8 @@ final class ZagRPPairingCore: ObservableObject {
 			stage = "Start"
 			let networks = ZagLocalVPNMonitor.shared.physicalNetworks
 			let tunnels = ZagLocalVPNMonitor.tunnelInterfaceNames()
-			detail = "endpoint \(gate2Endpoint.address):\(ZagDeviceLink.rsdPort) (\(gate2Endpoint.label)); network \(networks.isEmpty ? "none" : networks.joined(separator: ", ")); LocalDevVPN interface \(tunnels.isEmpty ? "not present" : tunnels.joined(separator: ", "))"
-		case 102: stage = "TCP connection to \(gate2Endpoint.address):\(ZagDeviceLink.rsdPort)"
+			detail = "endpoint \(gate2Endpoint.address):\(gate2ControlPort) (\(gate2Endpoint.label)); network \(networks.isEmpty ? "none" : networks.joined(separator: ", ")); LocalDevVPN interface \(tunnels.isEmpty ? "not present" : tunnels.joined(separator: ", "))"
+		case 102: stage = "TCP connection to \(gate2Endpoint.address):\(gate2ControlPort)"
 		case 103: stage = "Handshake started"
 		case 114: stage = "Handshake completed; Pair-Verify started"
 		case 104: stage = "Pair-Verify succeeded (credentials accepted)"
