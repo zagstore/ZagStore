@@ -48,6 +48,38 @@ class NativeGUIGateTests(unittest.TestCase):
                              installer.ROOT / "helpers" / "zag-usb")
 
 
+class LocalAccountTransferTests(unittest.TestCase):
+    def test_nonexperimental_team_requires_explicit_wired_upgrade(self):
+        team = "ABCD123456"
+        device = Mock(spec=installer.StandaloneUSB)
+        device.native_install_dev = True
+        device.target_udid = "00008101-0018293C1192001E"
+        device.target_transport = "usb"
+        with patch.object(installer, "stage_local_candidate", return_value=RELEASE) as stage, \
+                patch.object(installer, "install_verified", return_value={"build": "6"}) as install:
+            result = installer.upgrade_local_candidate(
+                Path("candidate.ipa"), "a" * 64, "1.0.0", "6", None,
+                Path("/tmp"), device, Mock(), account_bootstrap_dev=True, team=team)
+            self.assertEqual(result["build"], "6")
+            self.assertEqual(install.call_args.args[4], team)
+            self.assertTrue(install.call_args.kwargs["account_bootstrap_dev"])
+            stage.reset_mock()
+            install.reset_mock()
+            for kwargs in ({}, {"account_bootstrap_dev": True, "fresh_local": True},
+                           {"account_bootstrap_dev": True, "replace_same_build": True}):
+                with self.assertRaises(ValueError):
+                    installer.upgrade_local_candidate(
+                        Path("candidate.ipa"), "a" * 64, "1.0.0", "6", None,
+                        Path("/tmp"), device, Mock(), team=team, **kwargs)
+            device.target_transport = "network"
+            with self.assertRaises(ValueError):
+                installer.upgrade_local_candidate(
+                    Path("candidate.ipa"), "a" * 64, "1.0.0", "6", None,
+                    Path("/tmp"), device, Mock(), account_bootstrap_dev=True, team=team)
+            stage.assert_not_called()
+            install.assert_not_called()
+
+
 class InstallTests(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
