@@ -140,16 +140,17 @@ def secret(prompt):
 
 
 def two_factor(event, approve):
-    if event["retry"]:
-        print("Apple requested another verification attempt.")
     numbers = [number for number in event["numbers"]
-               if re.fullmatch(r"[0-9]{2}", number["last_two"])]
-    for index, number in enumerate(numbers, 1):
-        print(f"  {index}. SMS to number ending in {number['last_two']}")
-    choices = "d for trusted device, q to cancel"
+               if re.fullmatch(r"[0-9]{2}", number["last_two"])][:20]
+    choices = ["d — Send to trusted Apple devices", "q — Cancel"]
     if not event["unknown"]:
-        choices = "c to enter code, r to resend, " + choices
-    choice = approve(f"Apple verification ({choices}, or select an SMS number): ").strip().lower()
+        method = "SMS" if event["sms"] else "trusted device"
+        choices[:0] = [f"c — Enter the current {method} code", f"r — Resend {method} code"]
+    choices += [f"{index} — SMS to number ending in {number['last_two']}"
+                for index, number in enumerate(numbers, 1)]
+    heading = ("Apple requested another verification attempt. Use the latest code for the selected method."
+               if event["retry"] else "Apple verification")
+    choice = approve(heading + "\n" + "\n".join(choices) + "\nEnter your choice: ").strip().lower()
     if choice == "c" and not event["unknown"]:
         code = secret("Apple verification code: ").strip()
         require(re.fullmatch(r"[0-9]{6}", code), "Expected a six-digit Apple verification code")
