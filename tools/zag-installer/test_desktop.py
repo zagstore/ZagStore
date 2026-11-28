@@ -140,6 +140,56 @@ class IdentityTests(unittest.TestCase):
         self.assertEqual(retry.key, key)
         self.assertEqual(values[identity.pending_item], b"pending")
 
+    @unittest.skipUnless(shutil.which("openssl"), "OpenSSL is required")
+    def test_local_keychain_recovery_matches_exact_leaf_without_replacing_primary(self):
+        values = {}
+        store = Mock()
+        store.read.side_effect = values.get
+        store.write.side_effect = values.__setitem__
+        identity = desktop.Identity(store, "account", TEAM, "openssl", Mock(return_value="CREATE"))
+        identity.select([])
+        primary = identity.key
+        with tempfile.TemporaryDirectory() as directory:
+            key = Path(directory) / "key.pem"
+            cert = Path(directory) / "cert.der"
+            subprocess.run(["openssl", "req", "-new", "-x509", "-newkey", "rsa:2048",
+                            "-nodes", "-keyout", str(key), "-subj", "/CN=Local Recovery",
+                            "-days", "1", "-outform", "DER", "-out", str(cert)],
+                           check=True, capture_output=True)
+            leaf = cert.read_bytes()
+            encoded = base64.b64encode(leaf)
+            raw = subprocess.check_output(["openssl", "rsa", "-in", str(key), "-outform", "DER"])
+            store.recover_key.return_value = raw
+            recovered = desktop.Identity(store, "account", TEAM, "openssl", Mock())
+            self.assertEqual(recovered.recover_local([encoded]), {"index": 0})
+            store.recover_key.assert_called_once_with(leaf)
+            self.assertTrue(recovered.bind(encoded))
+            self.assertEqual(values[identity.key_item], primary)
+            self.assertEqual(values[identity.pending_item], b"pending")
+            self.assertNotEqual(recovered.key_item, identity.key_item)
+            wrong = desktop.Identity(store, "account", TEAM, "openssl", Mock(), upgrade=True,
+                                     expected_leaf="0" * 64)
+            writes = store.write.call_count
+            self.assertIsNone(wrong.recover_local([encoded]))
+            store.recover_key.assert_called_once_with(leaf)
+            self.assertEqual(store.write.call_count, writes)
+
+    def test_local_recovery_not_found_reoffers_only_allowed_choices(self):
+        from ui_protocol import Channel
+        store = Mock()
+        store.read.return_value = None
+        store.recover_key.return_value = None
+        output = io.BytesIO()
+        channel = Channel(input_stream=io.BytesIO(b'{"value":"mac"}\n{"value":"stop"}\n'),
+                          event_stream=output, isolate_output=False)
+        identity = desktop.Identity(store, "account", TEAM, "openssl", channel.ask)
+        message = "Apple development certificate recovery: "
+        self.assertEqual(identity.certificate_choice(message, [base64.b64encode(b"leaf")]), (None, "stop"))
+        events = [json.loads(line) for line in output.getvalue().splitlines()]
+        self.assertEqual([event["message"] for event in events],
+                         [message, message + "No matching exportable key on this Mac."])
+        store.write.assert_not_called()
+
     def test_recovery_never_submits_another_csr(self):
         store = Mock()
         store.read.return_value = None
