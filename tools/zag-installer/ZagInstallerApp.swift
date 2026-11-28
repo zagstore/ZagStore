@@ -498,7 +498,7 @@ private struct CertificateRecoverySheet: View {
                     Button("Request new certificate") { answer("create") }
                         .buttonStyle(RefractionQuietButtonStyle())
                 }
-                Text("No existing certificates will be revoked. Imported keys remain on this Mac.")
+                Text("No existing certificates will be revoked. Your imported key is stored in this Mac’s Keychain.")
                     .font(.caption).foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
             }
