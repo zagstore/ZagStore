@@ -57,6 +57,19 @@ class Keychain:
     def write(self, item, value):
         command([self.helper, "write", item], value, "Keychain write")
 
+    def read_session(self, item):
+        result = subprocess.run([self.helper, "read-session", item], capture_output=True, timeout=120)
+        if result.returncode == 3:
+            return None
+        require(result.returncode == 0, "Could not read saved Apple ID session")
+        return result.stdout
+
+    def write_session(self, item, value):
+        command([self.helper, "write-session", item], value, "Keychain session write")
+
+    def delete_session(self, item):
+        command([self.helper, "delete-session", item], stage="Keychain session deletion")
+
     def recover_key(self, certificate):
         result = subprocess.run([self.helper, "recover-key"], input=certificate, capture_output=True, timeout=120)
         if result.returncode == 3:
@@ -64,6 +77,27 @@ class Keychain:
         require(result.returncode == 0 and 0 < len(result.stdout) <= 32768,
                 "Could not recover the local signing identity")
         return result.stdout
+
+
+def session_scope(email):
+    require(isinstance(email, str) and 0 < len(email) <= 320
+            and email == email.strip() and all(ord(c) >= 32 and ord(c) != 127 for c in email),
+            "Invalid Apple ID session account")
+    return scope("native-xcode-auth-v1", email.casefold())
+
+
+def validate_saved_session(value, email, now=None):
+    if now is None:
+        now = int(dt.datetime.now(dt.timezone.utc).timestamp())
+    require(type(value) is dict and set(value) == {"account", "accountID", "token", "expires"},
+            "Invalid saved Apple ID session")
+    require(value["account"] == email.casefold()
+            and isinstance(value["accountID"], str) and re.fullmatch(r"[0-9]{1,128}", value["accountID"])
+            and isinstance(value["token"], str) and 0 < len(value["token"]) <= 3500
+            and all(32 <= ord(c) < 127 for c in value["token"])
+            and type(value["expires"]) is int and now + 60 < value["expires"] <= 253402300799,
+            "Invalid or expired saved Apple ID session")
+    return value
 
 
 class Identity:
@@ -514,6 +548,10 @@ class Provisioning:
         self.account_id = None
         self.email = None
         self._pending_password = None
+        self.session_enabled = False
+        self.keep_session = False
+        self.saved_session = None
+        self.session_checked = False
 
     def handle(self, message):
         event = message["event"]
@@ -521,7 +559,14 @@ class Provisioning:
             self._pending_password = None
             from ui_protocol import Channel
             channel = getattr(self.approve, "__self__", None)
-            if self.native and isinstance(channel, Channel):
+            self.session_enabled = bool(self.native and isinstance(channel, Channel)
+                                        and getattr(channel, "persistent_sessions", False))
+            self.keep_session = False
+            self.saved_session = None
+            self.session_checked = False
+            if self.session_enabled:
+                email, self.keep_session = channel.session_account()
+            elif self.native and isinstance(channel, Channel):
                 email, self._pending_password = channel.credentials()
             else:
                 email = self.approve("Apple ID: ").strip()
@@ -542,12 +587,45 @@ class Provisioning:
                             config["imported_name"] = label
                 if self.account_bootstrap:
                     config["account_bootstrap"] = True
+                if self.session_enabled:
+                    config["persistent_session"] = True
+                    item = session_scope(email)
+                    if self.keep_session:
+                        raw = self.store.read_session(item)
+                        if raw is not None:
+                            try:
+                                require(len(raw) <= 8192, "Invalid saved Apple ID session")
+                                self.saved_session = validate_saved_session(json.loads(raw), email)
+                            except (ValueError, TypeError, UnicodeError):
+                                self.store.delete_session(item)
+                    else:
+                        # Explicit opt-out also removes any previous cached token.
+                        self.store.delete_session(item)
                 return config
             require(self.endpoint and confirm_action(self.approve, f"Use approved anisette service {self.endpoint}?", "ANISETTE", "Continue")
                     == "ANISETTE", "Remote anisette cancelled")
             self.anisette_scope = scope("anisette", self.endpoint, email.casefold())
             return {"provider": "remote", "endpoint": self.endpoint, "email": email, "udid": self.udid,
                     "suffixes": list(self.components.values())}
+        if event == "saved_session":
+            require(self.session_enabled and not self.session_checked, "Unexpected saved session request")
+            self.session_checked = True
+            return self.saved_session
+        if event == "session_rejected":
+            require(self.session_enabled and self.session_checked and self.saved_session is not None,
+                    "Unexpected saved session rejection")
+            self.store.delete_session(session_scope(self.email))
+            self.saved_session = None
+            return True
+        if event == "session_validated":
+            require(self.session_enabled and self.session_checked, "Unexpected validated session")
+            value = validate_saved_session(message["session"], self.email)
+            if self.saved_session is not None:
+                require(value == self.saved_session, "Saved Apple ID session identity changed")
+            if self.keep_session:
+                self.store.write_session(session_scope(self.email), json.dumps(value, separators=(",", ":")).encode())
+            self.saved_session = None
+            return True
         if event in ("native_identity", "native_headers"):
             require(self.native is not None, "Local anisette is not configured")
             if event == "native_identity":
@@ -768,7 +846,8 @@ class AppIDInventory(Provisioning):
                 available = None
             self.inventory = {"maximum": maximum, "available": available, "rows": rows}
             return True
-        require(event in ("native_identity", "native_headers", "password", "two_factor", "failure"),
+        require(event in ("native_identity", "native_headers", "password", "two_factor", "failure",
+                          "saved_session", "session_rejected", "session_validated"),
                 "Read-only App ID inventory refused a provisioning event")
         return super().handle(message)
 
