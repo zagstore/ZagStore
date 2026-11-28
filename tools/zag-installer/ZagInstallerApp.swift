@@ -760,9 +760,60 @@ struct DesktopAppIDRow: Identifiable {
     var id: String { identifier }
 }
 
+// BEGIN DESKTOP APP ID INVENTORY MODEL
+struct DesktopAppIDGroup: Identifiable {
+    let parent: DesktopAppIDRow
+    let children: [DesktopAppIDRow]
+    var id: String { parent.identifier }
+
+    static func group(_ rows: [DesktopAppIDRow]) -> [Self] {
+        // Only a real, present, non-wildcard parent establishes a group.
+        // Never infer ownership from a similar label or opaque hash.
+        let ordered = rows.sorted { $0.identifier < $1.identifier }
+        var roots: [DesktopAppIDRow] = []
+        var children: [String: [DesktopAppIDRow]] = [:]
+        for row in ordered {
+            if let parent = roots.first(where: {
+                !$0.identifier.contains("*") && row.identifier.hasPrefix($0.identifier + ".")
+            }) {
+                children[parent.identifier, default: []].append(row)
+            } else {
+                roots.append(row)
+            }
+        }
+        return roots.map { Self(parent: $0, children: children[$0.identifier] ?? []) }
+            .sorted {
+                let left = ([$0.parent] + $0.children).compactMap(\.expires).min() ?? .distantFuture
+                let right = ([$1.parent] + $1.children).compactMap(\.expires).min() ?? .distantFuture
+                return left == right ? $0.id < $1.id : left < right
+            }
+    }
+}
+
+struct DesktopAppIDSnapshot {
+    let account: String
+    let team: String
+    let rows: [DesktopAppIDRow]
+    let maximum: Int?
+    let available: Int?
+    let checkedAt: Date
+
+    func nextExpiry(now: Date = .now) -> Date? {
+        rows.compactMap(\.expires).filter { $0 > now }.min()
+    }
+}
+// END DESKTOP APP ID INVENTORY MODEL
+
 @MainActor
 final class InstallerController: ObservableObject {
     @Published private(set) var appIDRows: [DesktopAppIDRow] = []
+    @Published private(set) var appIDSnapshots: [String: DesktopAppIDSnapshot] = [:]
+    private(set) var currentAppIDSnapshot: DesktopAppIDSnapshot?
+    private var pendingInventoryAccount: String?
+    private var pendingInventoryTeam: String?
+
+    func appIDSnapshot(for account: String) -> DesktopAppIDSnapshot? { appIDSnapshots[account.lowercased()] }
+    func forgetAppIDSnapshot(for account: String) { appIDSnapshots.removeValue(forKey: account.lowercased()) }
     @Published private(set) var appIDMaximum: Int?
     @Published private(set) var appIDAvailable: Int?
     @Published private(set) var appIDInventoryReady = false
@@ -952,6 +1003,9 @@ final class InstallerController: ObservableObject {
         cancellationRequested = false
         checkingAppIDs = appIDsOnly
         inventoryResponseComplete = false
+        pendingInventoryAccount = nil
+        pendingInventoryTeam = nil
+        currentAppIDSnapshot = nil
         appIDInventoryReady = false
         appIDRows.removeAll()
         appIDMaximum = nil
@@ -1110,12 +1164,16 @@ final class InstallerController: ObservableObject {
                     guard let result = object["result"] as? [String: Any],
                           result["app_id_inventory"] as? Bool == true,
                           !inventoryResponseComplete,
-                          result["registered"] as? Int == appIDRows.count else {
+                          result["registered"] as? Int == appIDRows.count,
+                          let account = result["account"] as? String, !account.isEmpty, account.utf8.count <= 320,
+                          let team = result["team"] as? String, team.range(of: #"^[A-Z0-9]{10}$"#, options: .regularExpression) != nil else {
                         receivedError = true
                         status = "Invalid App ID inventory summary"
                         task?.terminate()
                         return
                     }
+                    pendingInventoryAccount = account
+                    pendingInventoryTeam = team
                     appIDMaximum = result["maximum"] as? Int
                     appIDAvailable = result["available"] as? Int
                     inventoryResponseComplete = true
@@ -1210,7 +1268,7 @@ final class InstallerController: ObservableObject {
         } else {
             task?.terminate()
         }
-        status = "Cancelling. Certificate requests may require reconciliation."
+        status = checkingAppIDs ? "Cancelling App ID inventory check." : "Cancelling. Certificate requests may require reconciliation."
         DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in
             guard let self, self.sessionID == session, self.busy, let process = self.task, process.isRunning else { return }
             process.terminate()
@@ -1233,12 +1291,17 @@ final class InstallerController: ObservableObject {
         }
         if checkingAppIDs {
             let ready = code == 0 && inventoryResponseComplete && !receivedError && !cancellationRequested
+                && pendingInventoryAccount != nil && pendingInventoryTeam != nil
             if !ready {
                 appIDRows.removeAll()
                 appIDMaximum = nil
                 appIDAvailable = nil
                 if !receivedError && !cancellationRequested { status = "App ID inventory did not complete" }
-            } else {
+            } else if let account = pendingInventoryAccount, let team = pendingInventoryTeam {
+                let snapshot = DesktopAppIDSnapshot(account: account, team: team, rows: appIDRows,
+                    maximum: appIDMaximum, available: appIDAvailable, checkedAt: .now)
+                currentAppIDSnapshot = snapshot
+                appIDSnapshots[account.lowercased()] = snapshot
                 status = "App ID inventory loaded"
             }
             checkingAppIDs = false
@@ -1637,6 +1700,16 @@ private struct InstallerView: View {
     private var appIDInventorySheet: some View {
         VStack(alignment: .leading, spacing: 16) {
             RefractionDialogHeader(title: "Manage App IDs", detail: "Personal Team · Read-only", symbol: "list.bullet.rectangle")
+            if let snapshot = installer.currentAppIDSnapshot {
+                Text(snapshot.account + " · " + snapshot.team).font(.subheadline).foregroundStyle(.secondary)
+                if let expiry = snapshot.nextExpiry() {
+                    HStack {
+                        Label("Next expiry", systemImage: "calendar.badge.clock")
+                        Spacer()
+                        Text(expiry.formatted(date: .abbreviated, time: .shortened))
+                    }.font(.subheadline)
+                }
+            }
             HStack(spacing: 24) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Registered").font(.caption).foregroundStyle(.secondary)
@@ -1665,23 +1738,11 @@ private struct InstallerView: View {
             } else {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
-                        ForEach(installer.appIDRows.sorted { ($0.expires ?? .distantFuture, $0.identifier) < ($1.expires ?? .distantFuture, $1.identifier) }) { row in
-                            HStack(alignment: .top, spacing: 16) {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(row.name.isEmpty ? "App ID" : row.name).font(.headline)
-                                    Text(row.identifier).font(.caption.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
-                                }
-                                Spacer(minLength: 8)
-                                VStack(alignment: .trailing, spacing: 4) {
-                                    if let expiry = row.expires {
-                                        Text(expiry.formatted(date: .abbreviated, time: .shortened))
-                                            .foregroundStyle(expiry <= Date() ? Color.orange : Color.primary)
-                                        Text(expiry <= Date() ? "Expired" : "Expires").font(.caption).foregroundStyle(.secondary)
-                                    } else {
-                                        Text("Expiry unknown").foregroundStyle(.secondary)
-                                    }
-                                }.font(.caption)
-                            }.padding(.vertical, 10)
+                        ForEach(DesktopAppIDGroup.group(installer.appIDRows)) { group in
+                            appIDInventoryRow(group.parent, child: false)
+                            ForEach(group.children) { row in
+                                appIDInventoryRow(row, child: true)
+                            }
                             Divider()
                         }
                     }
@@ -1694,6 +1755,29 @@ private struct InstallerView: View {
         }
         .padding(24)
         .frame(width: 680)
+    }
+
+    private func appIDInventoryRow(_ row: DesktopAppIDRow, child: Bool) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: child ? "arrow.turn.down.right" : "app.dashed")
+                .foregroundStyle(.secondary).frame(width: 18)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(row.name.isEmpty ? "App ID" : row.name)
+                    .font(child ? .subheadline : .headline)
+                Text(row.identifier).font(.caption.monospaced())
+                    .foregroundStyle(.secondary).textSelection(.enabled)
+            }
+            Spacer(minLength: 8)
+            VStack(alignment: .trailing, spacing: 4) {
+                if let expiry = row.expires {
+                    Text(expiry.formatted(date: .abbreviated, time: .shortened))
+                        .foregroundStyle(expiry <= Date() ? Color.orange : Color.primary)
+                    Text(expiry <= Date() ? "Expired" : "Expires").font(.caption).foregroundStyle(.secondary)
+                } else {
+                    Text("Expiry unknown").foregroundStyle(.secondary)
+                }
+            }.font(.caption)
+        }.padding(.vertical, 8).padding(.leading, child ? 24 : 0)
     }
 
     private var accountColumn: some View {
@@ -1729,6 +1813,12 @@ private struct InstallerView: View {
                                 Text(account).font(.system(size: 15, weight: .medium)).lineLimit(1).truncationMode(.middle)
                                 Text(preferredAccount == account ? "Selected for next sign-in" : "Remembered")
                                     .font(.system(size: 12)).foregroundStyle(muted)
+                                if let snapshot = installer.appIDSnapshot(for: account) {
+                                    Text(snapshot.available.map { "\($0) App ID slots at last check" } ?? "App ID balance unknown")
+                                        .font(.caption).foregroundStyle(snapshot.available == 0 ? Color.orange : muted)
+                                    Text("Checked " + snapshot.checkedAt.formatted(date: .abbreviated, time: .shortened))
+                                        .font(.caption2).foregroundStyle(muted)
+                                }
                             }
                             Spacer(minLength: 0)
                             if preferredAccount == account {
@@ -1737,7 +1827,12 @@ private struct InstallerView: View {
                         }.contentShape(Rectangle())
                     }.buttonStyle(.plain)
                     Menu {
+                        Button("Check App IDs") {
+                            preferredAccount = account
+                            installer.begin(upgrade: false, team: "", appIDsOnly: true)
+                        }
                         Button("Forget Apple ID", role: .destructive) {
+                            installer.forgetAppIDSnapshot(for: account)
                             rememberedAppleIDs = RememberedAccounts.encode(accounts.filter { $0 != account })
                             if preferredAccount == account { preferredAccount = nil }
                         }
