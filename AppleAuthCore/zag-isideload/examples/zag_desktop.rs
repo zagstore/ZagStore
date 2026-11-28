@@ -375,29 +375,61 @@ fn inactive_status(status: Option<&str>) -> bool {
         .contains(&s.to_ascii_lowercase().as_str()))
 }
 
+fn add_revocable(candidates: &mut Vec<RevocableCertificate>, serial: String, der: Vec<u8>, name: String) -> Result<(), Report> {
+    let Some(normalized) = normalized_serial(&serial) else { return Ok(()); };
+    if der.is_empty() || der.len() > 32768 { return Ok(()); }
+    if let Some(previous) = candidates.iter().find(|c| normalized_serial(&c.serial).as_deref() == Some(normalized.as_str())) {
+        if previous.der != der { bail!("Ambiguous replacement certificate serial"); }
+        return Ok(());
+    }
+    candidates.push(RevocableCertificate { serial, der,
+        name: name.chars().filter(|c| !c.is_control()).take(48).collect() });
+    Ok(())
+}
+
 async fn revocable_inventory(
     session: &mut DeveloperSession,
     team: &isideload::dev::teams::DeveloperTeam,
 ) -> Result<Vec<RevocableCertificate>, Report> {
-    // Use the iOS development-specific endpoint and its exact serial/DER pair.
-    // Do not revoke request IDs, certificates without a leaf, or other platforms.
-    let rows = session.list_ios_certs(team).await?;
-    if rows.len() > 32 { bail!("Oversized replacement certificate inventory"); }
     let mut candidates: Vec<RevocableCertificate> = Vec::new();
+    // The iOS development-specific endpoint supplies legacy serial/DER pairs.
+    if let Ok(rows) = session.list_ios_certs(team).await {
+        if rows.len() > 32 { bail!("Oversized replacement certificate inventory"); }
+        for row in rows {
+            if inactive_status(row.status.as_deref()) { continue; }
+            let Some(serial) = row.serial_number else { continue; };
+            let Some(content) = row.cert_content else { continue; };
+            let der: &[u8] = content.as_ref();
+            let name = row.machine_name.or(row.name).unwrap_or_else(|| "Apple Development".into());
+            add_revocable(&mut candidates, serial, der.to_vec(), name)?;
+        }
+    }
+    // Some Personal Teams expose their certificates only through JSON:API.
+    // Accept explicitly development-typed records, not distribution, unknown
+    // types, pending CSRs or records without an issued leaf.
+    let json_inventory = certificate_response(session, &team.team_id, None).await?;
+    let rows = json_inventory["data"].as_array().filter(|r| r.len() <= 32)
+        .ok_or_else(|| report!("Missing replacement certificate inventory"))?;
     for row in rows {
-        if inactive_status(row.status.as_deref()) { continue; }
-        let Some(serial) = row.serial_number else { continue; };
-        let Some(normalized) = normalized_serial(&serial) else { continue; };
-        let Some(content) = row.cert_content else { continue; };
-        let der: &[u8] = content.as_ref();
-        if der.is_empty() || der.len() > 32768 { continue; }
-        if let Some(previous) = candidates.iter().find(|c| normalized_serial(&c.serial).as_deref() == Some(normalized.as_str())) {
-            if previous.der.as_slice() != der { bail!("Ambiguous replacement certificate serial"); }
+        let attributes = &row["attributes"];
+        if inactive_status(attributes["status"].as_str()) { continue; }
+        if !matches!(attributes["certificateType"].as_str(), Some("IOS_DEVELOPMENT" | "DEVELOPMENT")) {
             continue;
         }
-        let name = row.machine_name.or(row.name).unwrap_or_else(|| "Apple Development".into());
-        candidates.push(RevocableCertificate { serial, der: der.to_vec(),
-            name: name.chars().filter(|c| !c.is_control()).take(48).collect() });
+        let Some(serial) = attributes["serialNumber"].as_str().or_else(|| attributes["serialNum"].as_str()) else { continue; };
+        if normalized_serial(serial).is_none() { continue; }
+        let der = if let Some(der) = certificate_data(attributes) {
+            der
+        } else {
+            let id = field(row, "id")?;
+            let mut details = inventory(session, &team.team_id, Some(id)).await?;
+            if details.len() != 1 { continue; }
+            details.remove(0)
+        };
+        let name = attributes["machineName"].as_str()
+            .or_else(|| attributes["displayName"].as_str()).or_else(|| attributes["name"].as_str())
+            .unwrap_or("Apple Development");
+        add_revocable(&mut candidates, serial.to_string(), der, name.to_string())?;
     }
     if candidates.len() > 16 { bail!("Oversized replacement certificate inventory"); }
     Ok(candidates)
