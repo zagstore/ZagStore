@@ -175,39 +175,15 @@ private struct RefractionSealSurface: View {
     }
 }
 
-// Keep cursor ownership local to the hovered control; no global push/pop stack.
-private final class RefractionCursorRegion: NSView {
-    var actionable = false {
-        didSet {
-            if oldValue != actionable { window?.invalidateCursorRects(for: self) }
-        }
-    }
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }
-    override func resetCursorRects() {
-        super.resetCursorRects()
-        if actionable { addCursorRect(bounds, cursor: .pointingHand) }
-    }
-}
-
-private struct RefractionCursorBridge: NSViewRepresentable {
-    let actionable: Bool
-    func makeNSView(context: Context) -> RefractionCursorRegion {
-        let view = RefractionCursorRegion()
-        view.actionable = actionable
-        return view
-    }
-    func updateNSView(_ view: RefractionCursorRegion, context: Context) {
-        view.actionable = actionable
-    }
-}
-
+// Match the working release-channel tabs: attach hover to the Button itself,
+// not a composited label or a passive AppKit overlay.
 private struct RefractionHandCursor: ViewModifier {
     @Environment(\.isEnabled) private var enabled
     var actionable = true
     func body(content: Content) -> some View {
-        content.overlay {
-            RefractionCursorBridge(actionable: enabled && actionable)
-                .accessibilityHidden(true)
+        content.onHover { inside in
+            if inside && enabled && actionable { NSCursor.pointingHand.set() }
+            else { NSCursor.arrow.set() }
         }
     }
 }
@@ -224,19 +200,34 @@ private struct RefractionSealButtonStyle: ButtonStyle {
             .contentShape(RoundedRectangle(cornerRadius: RefractionPalette.radius))
             .scaleEffect(configuration.isPressed && !reduceMotion ? 0.982 : 1)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.09), value: configuration.isPressed)
-            .modifier(RefractionHandCursor())
     }
 }
 
-private struct RefractionCancelLinkStyle: ButtonStyle {
+private struct RefractionCancelLink: View {
+    let title: String
+    var role: ButtonRole? = nil
+    let action: () -> Void
     @Environment(\.colorScheme) private var scheme
-    func makeBody(configuration: Configuration) -> some View {
-        let p = RefractionPalette(dark: scheme == .dark)
-        configuration.label
-            .font(.system(size: 14, weight: .medium))
-            .foregroundStyle(p.accent.opacity(configuration.isPressed ? 0.65 : 1))
-            .underline()
-            .modifier(RefractionHandCursor())
+    @Environment(\.isEnabled) private var enabled
+    @State private var hovering = false
+
+    var body: some View {
+        Button(role: role, action: action) {
+            Text(title)
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(RefractionPalette(dark: scheme == .dark).accent)
+                .underline(hovering && enabled)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { inside in
+            hovering = inside
+            if inside && enabled { NSCursor.pointingHand.set() }
+            else { NSCursor.arrow.set() }
+        }
+        .onDisappear {
+            if hovering { NSCursor.arrow.set() }
+        }
     }
 }
 
@@ -252,7 +243,6 @@ private struct RefractionQuietButtonStyle: ButtonStyle {
             .background(p.ghost.opacity(configuration.isPressed ? 0.6 : 1),
                         in: RoundedRectangle(cornerRadius: 12))
             .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(p.subtle).allowsHitTesting(false))
-            .modifier(RefractionHandCursor())
     }
 }
 
@@ -487,32 +477,36 @@ private struct CertificateRecoverySheet: View {
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(RefractionQuietButtonStyle())
+                .modifier(RefractionHandCursor())
                 Button("Continue") {
                     if let selectedFile { answer(selectedFile.path) }
                 }
                 .buttonStyle(RefractionSealButtonStyle())
+                .modifier(RefractionHandCursor())
                 .keyboardShortcut(.defaultAction)
                 .disabled(selectedFile == nil)
             } else {
                 if canImport {
                     Button("Use existing certificate") { answer("import") }
                         .buttonStyle(RefractionSealButtonStyle())
+                        .modifier(RefractionHandCursor())
                         .keyboardShortcut(.defaultAction)
                 }
                 if pending {
                     Button("Retry certificate request") { answer("retry") }
                         .buttonStyle(RefractionSealButtonStyle())
+                .modifier(RefractionHandCursor())
                 } else if !recovery {
                     Button("Request new certificate") { answer("create") }
                         .buttonStyle(RefractionQuietButtonStyle())
+                .modifier(RefractionHandCursor())
                 }
                 Text(pending ? "A retry may issue another certificate if the previous request succeeded. No certificates will be revoked." :
                      "No existing certificates will be revoked. Your imported key is stored in this Mac’s Keychain.")
                     .font(.caption).foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
             }
-            Button("Cancel") { if recovery || pending { answer("stop") } else { cancel() } }
-                .buttonStyle(RefractionCancelLinkStyle())
+            RefractionCancelLink(title: "Cancel") { if recovery || pending { answer("stop") } else { cancel() } }
                 .keyboardShortcut(.cancelAction)
         }
         .modifier(RefractionDialogChrome())
@@ -579,6 +573,7 @@ private struct AppleVerificationSheet: View {
                     Text("Verify").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(RefractionSealButtonStyle())
+                .modifier(RefractionHandCursor())
                 .keyboardShortcut(.defaultAction).disabled(!valid)
             }
             if options {
@@ -589,21 +584,23 @@ private struct AppleVerificationSheet: View {
                         Button { submit("r") } label: {
                             Label("Resend verification code", systemImage: "arrow.clockwise")
                         }.buttonStyle(RefractionQuietButtonStyle())
+                    .modifier(RefractionHandCursor())
                     }
                     Button { submit("d") } label: {
                         Label("Send to trusted Apple devices", systemImage: "iphone")
                     }.buttonStyle(RefractionQuietButtonStyle())
+                    .modifier(RefractionHandCursor())
                     ForEach(sms.map { $0.0 }, id: \.self) { index in
                         if let number = sms.first(where: { $0.0 == index }) {
                             Button { submit(index) } label: {
                                 Label("Send SMS to ••" + number.1, systemImage: "message")
                             }.buttonStyle(RefractionQuietButtonStyle())
+                        .modifier(RefractionHandCursor())
                         }
                     }
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }
-            Button("Cancel", role: .cancel) { digits = Array(repeating: "", count: 6); cancel() }
-                .buttonStyle(RefractionCancelLinkStyle())
+            RefractionCancelLink(title: "Cancel", role: .cancel) { digits = Array(repeating: "", count: 6); cancel() }
                 .keyboardShortcut(.cancelAction)
         }
         .modifier(RefractionDialogChrome())
@@ -653,14 +650,13 @@ private struct InstallerProgressControl: View {
                             .contentShape(RoundedRectangle(cornerRadius: RefractionPalette.radius))
                     }
                     .buttonStyle(.plain)
+                    .modifier(RefractionHandCursor(actionable: enabled))
                     .disabled(!enabled)
                 }
             }
             .frame(height: RefractionPalette.sealHeight)
-            .modifier(RefractionHandCursor(actionable: enabled && !busy))
             if busy {
-                Button("Cancel installation", action: cancel)
-                    .buttonStyle(RefractionCancelLinkStyle())
+                RefractionCancelLink(title: "Cancel installation", action: cancel)
             }
         }
     }
@@ -1988,15 +1984,15 @@ private struct InstallerView: View {
                         installer.answer(answer)
                     }
                     .buttonStyle(RefractionSealButtonStyle())
+                    .modifier(RefractionHandCursor())
                     .keyboardShortcut(.defaultAction)
                     .disabled(prompt.confirmation == nil && (reply.isEmpty || (combinedPrompt && combinedPassword.isEmpty)))
-                    Button("Cancel") {
+                    RefractionCancelLink(title: "Cancel") {
                         reply = ""
                         combinedPassword = ""
                         revealPassword = false
                         installer.cancel()
                     }
-                    .buttonStyle(RefractionCancelLinkStyle())
                     .keyboardShortcut(.cancelAction)
                 }
             }
