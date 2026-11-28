@@ -8,6 +8,43 @@ func stop(_ message: String, _ status: Int32 = 1) -> Never {
 }
 
 let args = CommandLine.arguments
+// Read only the exact, user-authorized certificate's matching identity.
+// Never enumerate or export unrelated private keys, or modify the system Keychain.
+if args.count == 2 && args[1] == "recover-key" {
+    let expected = FileHandle.standardInput.readData(ofLength: 32769)
+    guard !expected.isEmpty, expected.count <= 32768,
+          SecCertificateCreateWithData(nil, expected as CFData) != nil else {
+        stop("Invalid recovery certificate")
+    }
+    let query: [String: Any] = [
+        kSecClass as String: kSecClassIdentity,
+        kSecReturnRef as String: true,
+        kSecMatchLimit as String: kSecMatchLimitAll
+    ]
+    var result: CFTypeRef?
+    let status = SecItemCopyMatching(query as CFDictionary, &result)
+    if status == errSecItemNotFound { exit(3) }
+    guard status == errSecSuccess, let identities = result as? [SecIdentity] else {
+        stop("Could not query local signing identities")
+    }
+    for identity in identities {
+        var certificate: SecCertificate?
+        guard SecIdentityCopyCertificate(identity, &certificate) == errSecSuccess,
+              let certificate, SecCertificateCopyData(certificate) as Data == expected else { continue }
+        var privateKey: SecKey?
+        guard SecIdentityCopyPrivateKey(identity, &privateKey) == errSecSuccess, let privateKey,
+              let attributes = SecKeyCopyAttributes(privateKey) as? [String: Any],
+              attributes[kSecAttrKeyType as String] as? String == (kSecAttrKeyTypeRSA as String) else { continue }
+        // Security.framework may ask the user for permission. Non-exportable
+        // identities are not supported by the current RSA signing/handoff engine.
+        guard let bytes = SecKeyCopyExternalRepresentation(privateKey, nil) as Data?,
+              !bytes.isEmpty, bytes.count <= 32768 else { continue }
+        FileHandle.standardOutput.write(bytes)
+        exit(0)
+    }
+    exit(3)
+}
+
 guard args.count >= 3 else { stop("Missing desktop signer arguments") }
 
 if args[1] == "read" || args[1] == "write" {
