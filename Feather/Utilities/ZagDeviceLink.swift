@@ -14,6 +14,8 @@ enum ZagDeviceLink {
 	static let lockdownPort: UInt16 = 62078
 	static let defaultControlPort: UInt16 = 49152
 	static let controlPortKey = "ZagStore.remotePairing.controlPort"
+	static let manualControlPortKey = "ZagStore.remotePairing.manualControlPort"
+	static var automaticControlPort: Bool { !UserDefaults.standard.bool(forKey: manualControlPortKey) }
 	static func controlPort(override: Int) -> UInt16 {
 		guard let port = UInt16(exactly: override), port != 0 else { return defaultControlPort }
 		return port
@@ -22,6 +24,16 @@ enum ZagDeviceLink {
 	/// port changes the control connection; the peer address is unchanged.
 	static var rsdPort: UInt16 {
 		controlPort(override: UserDefaults.standard.integer(forKey: controlPortKey))
+	}
+	/// Only unambiguous, locally resolved Bonjour advertisements may supply a port.
+	static func discoveredControlPort(localAddresses: Set<String>, advertisements: [(addresses: Set<String>, port: Int)]) -> UInt16? {
+		guard !localAddresses.isEmpty else { return nil }
+		let ports = Set(advertisements.compactMap { item -> UInt16? in
+			guard !item.addresses.isDisjoint(with: localAddresses),
+			      let port = UInt16(exactly: item.port), port != 0 else { return nil }
+			return port
+		})
+		return ports.count == 1 ? ports.first : nil
 	}
 	static func controlEndpoint(address: String, port: UInt16 = rsdPort) -> String {
 		let host = address.contains(":") ? "[\(address)]" : address
