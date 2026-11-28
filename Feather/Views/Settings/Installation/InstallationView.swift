@@ -461,6 +461,7 @@ struct RPPairingDiagnosticsView: View {
 	@State private var showInstalledAppsInventory = false
 	@State private var inventoryError: String?
 	@State private var healthMessage: String?
+	@State private var controlPortInput = String(ZagDeviceLink.rsdPort)
 	@State private var reportState: ReportState = .idle
 
 	private enum ReportState { case idle, preparing, copied }
@@ -472,6 +473,40 @@ struct RPPairingDiagnosticsView: View {
 
 	var body: some View {
 		NBList("RPPairing Diagnostics") {
+			Section {
+				LabeledContent("RemotePairing Port") {
+					TextField("49152", text: $controlPortInput)
+						.keyboardType(.numberPad)
+						.multilineTextAlignment(.trailing)
+						.font(.body.monospacedDigit())
+						.accessibilityLabel("RemotePairing port")
+				}
+				Button("Apply Port") {
+					guard let port = UInt16(controlPortInput), port != 0 else {
+						healthMessage = "Enter a valid TCP port from 1 to 65535."
+						return
+					}
+					guard pairingCore.selectControlPort(port) else {
+						healthMessage = "Wait until the current device operation finishes."
+						return
+					}
+					controlPortInput = String(port)
+				}
+				Button("Use Default Port") {
+					guard pairingCore.selectControlPort(ZagDeviceLink.defaultControlPort) else {
+						healthMessage = "Wait until the current device operation finishes."
+						return
+					}
+					controlPortInput = String(ZagDeviceLink.defaultControlPort)
+				}
+				LabeledContent("Selected Endpoint", value: ZagDeviceLink.controlEndpoint(address: ZagDeviceLink.peerAddress))
+			} header: {
+				Text("RemotePairing Endpoint")
+			} footer: {
+				Text("Use the port advertised by this iPhone's RemotePairing Bonjour service. The default is 49152, but iOS may assign a different port. Changing the port does not remove or replace pairing credentials.")
+			}
+			.disabled(pairingCore.isRunning || pairingCore.isGate2Running || pairingCore.isTransportBusy || mobileDataInstall.isBusy)
+
 			Section {
 				gate2Row("Pairing Credentials", complete: pairingCore.pairingFileExists)
 				gate2Row("LocalDevVPN / RPPairing", stage: .lockdown)
@@ -526,9 +561,9 @@ struct RPPairingDiagnosticsView: View {
 				}
 				.disabled(pairingCore.isGate2Running)
 
-				if pairingCore.gate2Endpoint != .localDevVPN {
+				if pairingCore.gate2Endpoint != .localDevVPN || pairingCore.gate2ControlPort != ZagDeviceLink.defaultControlPort {
 					LabeledContent("Target") {
-						Text("\(pairingCore.gate2Endpoint.address):\(ZagDeviceLink.rsdPort)")
+						Text("\(pairingCore.gate2Endpoint.address):\(pairingCore.gate2ControlPort)")
 							.font(.footnote.monospaced())
 					}
 				}
@@ -542,7 +577,8 @@ struct RPPairingDiagnosticsView: View {
 						let report = await ZagLocalVPNMonitor.shared.makeReport(
 							steps: pairingCore.gate2Steps,
 							sessionFailure: pairingCore.gate2Failure,
-							endpoint: pairingCore.gate2Endpoint
+							endpoint: pairingCore.gate2Endpoint,
+							controlPort: pairingCore.gate2ControlPort
 						)
 						UIPasteboard.general.string = report
 						reportState = .copied
