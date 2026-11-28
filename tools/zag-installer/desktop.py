@@ -61,6 +61,8 @@ class Keychain:
 class Identity:
     def __init__(self, store, account, team, openssl, approve, upgrade=False, expected_leaf=None):
         self.store = store
+        self.account = account
+        self.team = team
         self.upgrade = upgrade
         self.expected_leaf = expected_leaf
         self.key_item = scope("signing-key", account, team)
@@ -74,31 +76,117 @@ class Identity:
         self.certificate = None
 
     def matches(self, der):
-        if self.public is None:
+        return self.matches_public(der, self.public)
+
+    def matches_public(self, der, public):
+        if public is None:
             return False
-        public = command([self.openssl, "x509", "-inform", "DER", "-pubkey", "-noout"],
-                         der, "Read Apple certificate public key")
-        if public != self.public:
+        leaf_public = command([self.openssl, "x509", "-inform", "DER", "-pubkey", "-noout"],
+                              der, "Read Apple certificate public key")
+        if leaf_public != public:
             return False
         result = subprocess.run([self.openssl, "x509", "-inform", "DER", "-checkend", "0", "-noout"],
                                 input=der, capture_output=True, timeout=120)
         return result.returncode == 0
 
-    def select(self, certificates):
+    def imported_item(self, leaf):
+        return scope("imported-signing-key", self.account, self.team, hashlib.sha256(leaf).hexdigest())
+
+    def existing(self, certificates):
         matches = {}
+        pending = self.store.read(self.pending_item) not in (None, b"")
         for index, encoded in enumerate(certificates):
             leaf = base64.b64decode(encoded, validate=True)
             fingerprint = hashlib.sha256(leaf).hexdigest()
-            if (self.expected_leaf is None or fingerprint == self.expected_leaf) and self.matches(leaf):
+            if self.expected_leaf is not None and fingerprint != self.expected_leaf:
+                continue
+            if self.matches(leaf):
                 if not self.upgrade:
                     return {"index": index}
-                matches[fingerprint] = index
-        require(len(matches) <= 1, "Several certificates match the existing key and the installed leaf is unknown")
+                matches[fingerprint] = (index, self.key, self.public)
+                continue
+            # An unrelated imported key cannot resolve an uncertain issuance.
+            if not pending:
+                key = self.store.read(self.imported_item(leaf))
+                if key:
+                    public = command([self.openssl, "pkey", "-pubout"], key, "Read imported signing key")
+                    if self.matches_public(leaf, public):
+                        matches[fingerprint] = (index, key, public)
+        require(not self.upgrade or len(matches) <= 1,
+                "Several certificates match the existing key and the installed leaf is unknown")
         if matches:
-            return {"index": next(iter(matches.values()))}
-        require(not self.upgrade, "Upgrade requires an active Apple certificate for the existing local signing key")
+            index, self.key, self.public = next(iter(matches.values()))
+            return {"index": index}
+        return None
+
+    def import_existing(self, certificates):
+        # The file is explicitly selected by the user. Never export Keychain
+        # identities, send the P12 to Apple, or replace the account's primary key.
+        from ui_protocol import Channel
+        channel = getattr(self.approve, "__self__", None)
+        filename = self.approve("Existing development certificate (.p12): ")
+        path = Path(filename).expanduser()
+        require(path.suffix.lower() in (".p12", ".pfx"), "Select a PKCS#12 certificate file")
+        try:
+            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+            with os.fdopen(fd, "rb") as source:
+                info = os.fstat(source.fileno())
+                require(stat.S_ISREG(info.st_mode) and 0 < info.st_size <= 4 * 1024 * 1024,
+                        "Invalid PKCS#12 certificate file")
+                payload = source.read(4 * 1024 * 1024 + 1)
+                require(0 < len(payload) <= 4 * 1024 * 1024, "Invalid PKCS#12 certificate file")
+        except OSError:
+            raise ValueError("Could not open the selected PKCS#12 certificate") from None
+        password = channel.ask("PKCS#12 password: ", secret=True) if isinstance(channel, Channel) else secret("PKCS#12 password: ")
+        require(0 < len(password.encode("utf-8")) <= 1024 and not any(c in password for c in "\r\n\0"),
+                "Use a password-protected PKCS#12 certificate")
+        # Keep the password off argv and out of environment variables and logs.
+        reader, writer = os.pipe()
+        try:
+            os.write(writer, password.encode("utf-8") + b"\n")
+        finally:
+            os.close(writer)
+        try:
+            result = subprocess.run([self.openssl, "pkcs12", "-nodes", "-passin", f"fd:{reader}"],
+                                    input=payload, pass_fds=(reader,), capture_output=True, timeout=120)
+        finally:
+            os.close(reader)
+        require(result.returncode == 0, "Could not unlock the PKCS#12 certificate")
+        keys = re.findall(rb"-----BEGIN (?:RSA |EC |DSA )?PRIVATE KEY-----[\s\S]*?-----END (?:RSA |EC |DSA )?PRIVATE KEY-----", result.stdout)
+        leaves = re.findall(rb"-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----", result.stdout)
+        require(len(keys) == 1 and 0 < len(leaves) <= 16, "PKCS#12 must contain exactly one signing identity")
+        key = command([self.openssl, "pkey"], keys[0], "Read imported private key")
+        public = command([self.openssl, "pkey", "-pubout"], key, "Read imported signing key")
+        included = {command([self.openssl, "x509", "-outform", "DER"], leaf, "Read imported certificate")
+                    for leaf in leaves}
+        for index, encoded in enumerate(certificates):
+            leaf = base64.b64decode(encoded, validate=True)
+            if (leaf in included and
+                    (self.expected_leaf is None or hashlib.sha256(leaf).hexdigest() == self.expected_leaf)
+                    and self.matches_public(leaf, public)):
+                self.store.write(self.imported_item(leaf), key)
+                self.key, self.public = key, public
+                return {"index": index}
+        raise ValueError("PKCS#12 identity does not match an active certificate for this Apple ID and Personal Team")
+
+    def select(self, certificates, recovery=False):
+        existing = self.existing(certificates)
+        if existing is not None:
+            return existing
         require(self.store.read(self.pending_item) in (None, b""),
                 "Previous certificate issuance is unresolved. Check Apple certificate inventory before retrying.")
+        if certificates:
+            choice = self.approve("Apple development certificate recovery: " if recovery or self.upgrade
+                                  else "Apple development certificate choice: ")
+            if choice == "import":
+                return self.import_existing(certificates)
+            if recovery:
+                require(choice == "stop", "Invalid certificate recovery option")
+                return None
+            require(choice == "create", "Certificate creation cancelled")
+        if recovery:
+            return None
+        require(not self.upgrade, "Upgrade requires an active Apple certificate for the existing local signing key")
         require(confirm_action(self.approve, "Create an Apple Development certificate if Apple has capacity?", "CREATE", "Create Certificate") == "CREATE",
                 "Certificate creation cancelled")
         if self.key is None:
@@ -372,6 +460,8 @@ class Provisioning:
         require(self.identity is not None, "Missing authenticated signing identity")
         if event == "certificate":
             return self.identity.select(message["certificates"])
+        if event == "certificate_recovery":
+            return self.identity.select(message["certificates"], recovery=True)
         if event == "certificate_refused":
             self.identity.clear_request()
             return True
