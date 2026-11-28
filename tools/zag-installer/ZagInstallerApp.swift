@@ -470,7 +470,7 @@ private struct CertificateReplacementSheet: View {
         let palette = RefractionPalette(dark: scheme == .dark)
         VStack(spacing: 16) {
             RefractionDialogHeader(title: "Replace development certificate",
-                                   detail: "An existing certificate is preventing this Apple ID from continuing. Choose the certificate to replace.",
+                                   detail: "No matching signing key was found for this Apple ID’s existing development certificates. Choose a certificate to replace.",
                                    symbol: "exclamationmark.shield")
             ScrollView {
                 VStack(spacing: 8) {
@@ -1092,6 +1092,9 @@ final class InstallerController: ObservableObject {
               wire.count < 4096 else {
             status = "Invalid confirmation"
             return
+        }
+        if prompt?.message.hasPrefix("Apple certificate replacement:\n") == true && value.hasPrefix("revoke:") {
+            milestone = "Preparing certificate replacement"
         }
         input.write(wire + Data([10]))
         prompt = nil
