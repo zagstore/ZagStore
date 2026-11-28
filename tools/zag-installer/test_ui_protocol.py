@@ -178,6 +178,21 @@ class ProtocolTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "duplicate"):
                 ipa_preview.imported_components(app, "com.example.app")
 
+    def test_quota_failure_reports_validated_counts_without_raw_payload(self):
+        from ui_protocol import AppIDCapacityFailure
+        channel, out = self.make_channel(b"")
+        error = AppIDCapacityFailure(10, 1, 2, 0)
+        error.args = ("private-password",)
+        channel.app_id_capacity_failure(error)
+        message = json.loads(out.getvalue())["message"]
+        self.assertIn("0 available slots", message)
+        self.assertIn("2 new App IDs", message)
+        self.assertIn("No certificate or App ID provisioning was started", message)
+        self.assertNotIn("private-password", message)
+        for values in ((10, 1, 0, 0), (10, 1, 1, True), (1, 2, 2, 0)):
+            with self.assertRaises(ValueError):
+                AppIDCapacityFailure(*values)
+
     def test_imported_failure_guidance_is_safe(self):
         channel, out = self.make_channel(b"")
         channel.failure("Invalid imported extension metadata")
