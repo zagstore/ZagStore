@@ -208,6 +208,32 @@ private struct RefractionQuietButtonStyle: ButtonStyle {
     }
 }
 
+// BEGIN REFRACTION CODE EDIT MODEL
+private enum RefractionCodeEdit {
+    static func insert(_ raw: String, into digits: [String], at index: Int) -> (digits: [String], focus: Int)? {
+        guard digits.count == 6, digits.indices.contains(index) else { return nil }
+        let clean = raw.filter { !$0.isWhitespace && $0 != "-" }
+        guard !clean.isEmpty, clean.count <= 6,
+              clean.allSatisfy({ $0.isASCII && $0.isNumber }) else { return nil }
+        let start = clean.count == 6 ? 0 : index
+        guard start + clean.count <= 6 else { return nil }
+        var values = digits
+        for (offset, digit) in clean.enumerated() { values[start + offset] = String(digit) }
+        return (values, min(5, start + clean.count))
+    }
+    static func erase(_ digits: [String], at index: Int, backward: Bool) -> (digits: [String], focus: Int)? {
+        guard digits.count == 6, digits.indices.contains(index) else { return nil }
+        var values = digits
+        let target = backward && values[index].isEmpty ? max(0, index - 1) : index
+        values[target] = ""
+        return (values, target)
+    }
+    static func valid(_ digits: [String]) -> Bool {
+        digits.count == 6 && digits.allSatisfy { $0.count == 1 && $0.allSatisfy { $0.isASCII && $0.isNumber } }
+    }
+}
+// END REFRACTION CODE EDIT MODEL
+
 // Each digit is a real native text editor, not a hidden field or a decorative box.
 // Override AppKit insertion and paste so replacement never concatenates old digits.
 private final class RefractionDigitView: NSTextView {
@@ -225,6 +251,13 @@ private final class RefractionDigitView: NSTextView {
     }
     override func paste(_ sender: Any?) {
         if let value = NSPasteboard.general.string(forType: .string) { receive?(value, index) }
+    }
+    override func pasteAsPlainText(_ sender: Any?) { paste(sender) }
+    override func pasteAsRichText(_ sender: Any?) { paste(sender) }
+    override func cut(_ sender: Any?) {
+        guard selectedRange().length > 0 else { return }
+        super.copy(sender)
+        erase?(index, false)
     }
     override func keyDown(with event: NSEvent) {
         switch event.keyCode {
@@ -275,7 +308,7 @@ private struct RefractionCodeInput: NSViewRepresentable {
     let palette: RefractionPalette
     let onVerify: () -> Void
 
-    final class Coordinator {
+    @MainActor final class Coordinator {
         var parent: RefractionCodeInput
         weak var stack: RefractionDigitStack?
         init(_ parent: RefractionCodeInput) { self.parent = parent }
@@ -295,27 +328,19 @@ private struct RefractionCodeInput: NSViewRepresentable {
             }
         }
         func receive(_ raw: String, at index: Int) {
-            let clean = raw.filter { !$0.isWhitespace && $0 != "-" }
-            guard !clean.isEmpty, clean.count <= 6,
-                  clean.allSatisfy({ $0.isASCII && $0.isNumber }) else {
+            guard let edit = RefractionCodeEdit.insert(raw, into: parent.digits, at: index) else {
                 parent.invalidPaste = true
                 return
             }
-            let start = clean.count == 6 ? 0 : index
-            guard start + clean.count <= 6 else { parent.invalidPaste = true; return }
-            var values = parent.digits
-            for (offset, digit) in clean.enumerated() { values[start + offset] = String(digit) }
             parent.invalidPaste = false
-            apply(values)
-            focus(min(5, start + clean.count))
+            apply(edit.digits)
+            focus(edit.focus)
         }
         func erase(_ index: Int, backward: Bool) {
-            var values = parent.digits
-            let target = backward && values[index].isEmpty ? max(0, index - 1) : index
-            values[target] = ""
+            guard let edit = RefractionCodeEdit.erase(parent.digits, at: index, backward: backward) else { return }
             parent.invalidPaste = false
-            apply(values)
-            focus(target)
+            apply(edit.digits)
+            focus(edit.focus)
         }
     }
 
@@ -332,6 +357,8 @@ private struct RefractionCodeInput: NSViewRepresentable {
             field.index = index
             field.isRichText = false
             field.importsGraphics = false
+            field.isAutomaticLinkDetectionEnabled = false
+            field.isAutomaticDataDetectionEnabled = false
             field.allowsUndo = false
             field.isAutomaticTextCompletionEnabled = false
             field.isAutomaticSpellingCorrectionEnabled = false
@@ -360,6 +387,13 @@ private struct RefractionCodeInput: NSViewRepresentable {
             stack.fields.append(field)
         }
         return stack
+    }
+    static func dismantleNSView(_ stack: RefractionDigitStack, coordinator: Coordinator) {
+        for field in stack.fields {
+            field.receive = nil; field.navigate = nil; field.erase = nil; field.verify = nil
+            field.string = ""
+        }
+        coordinator.stack = nil
     }
     func updateNSView(_ stack: RefractionDigitStack, context: Context) {
         context.coordinator.parent = self
@@ -402,7 +436,7 @@ private struct AppleVerificationSheet: View {
         }.joined(separator: "\n")
     }
     private var code: String { digits.joined() }
-    private var valid: Bool { digits.allSatisfy { $0.count == 1 && $0.allSatisfy { $0.isASCII && $0.isNumber } } }
+    private var valid: Bool { RefractionCodeEdit.valid(digits) }
     private func submit(_ value: String) {
         digits = Array(repeating: "", count: 6)
         answer(value)
@@ -413,7 +447,7 @@ private struct AppleVerificationSheet: View {
             RefractionDialogHeader(title: "Apple ID verification",
                                    detail: active ? "Enter the six-digit verification code." : "Choose how to receive your verification code.",
                                    symbol: "lock.shield")
-            if options && !guidance.isEmpty && !guidance.hasPrefix("A verification challenge is active.") {
+            if options && !guidance.isEmpty && guidance.trimmingCharacters(in: .whitespacesAndNewlines) != "A verification challenge is active." {
                 Text(guidance).font(.system(size: 14)).foregroundStyle(palette.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -494,6 +528,7 @@ private struct InstallerProgressControl: View {
                     }
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(.white)
+                    .shadow(color: .black.opacity(0.28), radius: 1, y: 1)
                     .padding(.horizontal, 12)
                     .accessibilityElement(children: .combine)
                     .accessibilityLabel(milestone)
@@ -504,6 +539,7 @@ private struct InstallerProgressControl: View {
                             .font(.system(size: 16, weight: .semibold))
                             .lineLimit(1).minimumScaleFactor(0.7)
                             .foregroundStyle(.white.opacity(enabled ? 1 : 0.55))
+                            .shadow(color: .black.opacity(0.28), radius: 1, y: 1)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .contentShape(RoundedRectangle(cornerRadius: RefractionPalette.radius))
                     }
@@ -1751,7 +1787,8 @@ private struct InstallerView: View {
                     Label("Update existing installation", systemImage: "arrow.up.circle")
                         .font(.headline)
                 }
-                Text(prompt.message)
+                Text(accountPrompt ? "Apple ID" : (passwordPrompt ? "Password" : prompt.message))
+                    .font(.system(size: 15, weight: .semibold))
                     .fixedSize(horizontal: false, vertical: true)
                 if prompt.secure && !combinedPrompt {
                     HStack {
@@ -1781,6 +1818,7 @@ private struct InstallerView: View {
                             }
                         }
                         if combinedPrompt {
+                            Text("Password").font(.system(size: 15, weight: .semibold))
                             HStack {
                                 if revealPassword {
                                     TextField("Password", text: $combinedPassword).focused($combinedPasswordFocused)
