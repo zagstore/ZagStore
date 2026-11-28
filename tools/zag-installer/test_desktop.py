@@ -19,6 +19,60 @@ TEAM = "FTB8PRW638"
 BUNDLE = installer.artifact.mapped_bundle(TEAM)
 
 
+class PersistentSessionTests(unittest.TestCase):
+    def portal(self, keep=True, saved=None, email="test@example.com"):
+        from ui_protocol import Channel
+        wire = (json.dumps({"value": json.dumps({"email": email, "keep": keep})}) + "\n").encode()
+        channel = Channel(input_stream=io.BytesIO(wire), event_stream=io.BytesIO(), isolate_output=False)
+        channel.persistent_sessions = True
+        store = Mock()
+        store.read_session.return_value = None if saved is None else json.dumps(saved).encode()
+        portal = desktop.AppIDInventory(store, "openssl", lambda _: TEAM, channel.ask, "native")
+        config = portal.handle({"event": "configuration"})
+        self.assertTrue(config["persistent_session"])
+        return portal, store
+
+    def session(self, **changes):
+        return dict({"account": "test@example.com", "accountID": "123456", "token": "test-token",
+                     "expires": int(dt.datetime.now(dt.timezone.utc).timestamp()) + 3600}, **changes)
+
+    def test_restore_and_save_only_under_exact_account(self):
+        session = self.session()
+        portal, store = self.portal(saved=session)
+        self.assertEqual(portal.handle({"event": "saved_session"}), session)
+        portal.handle({"event": "team", "account": "123456", "teams": []})
+        self.assertTrue(portal.handle({"event": "session_validated", "session": session}))
+        item, payload = store.write_session.call_args.args
+        self.assertEqual(item, desktop.session_scope("TEST@example.com"))
+        self.assertEqual(json.loads(payload), session)
+        self.assertNotEqual(item, desktop.session_scope("other@example.com"))
+        store.write.assert_not_called()
+        store.delete_session.assert_not_called()
+
+    def test_expired_or_wrong_account_session_is_removed(self):
+        for saved in (self.session(expires=1), self.session(account="other@example.com"),
+                      self.session(token="bad\nheader")):
+            with self.subTest(saved=saved["account"]):
+                portal, store = self.portal(saved=saved)
+                self.assertIsNone(portal.handle({"event": "saved_session"}))
+                store.delete_session.assert_called_once_with(desktop.session_scope("test@example.com"))
+                store.write_session.assert_not_called()
+
+    def test_rejected_session_cannot_be_reused_and_opt_out_never_saves(self):
+        portal, store = self.portal(saved=self.session())
+        portal.handle({"event": "saved_session"})
+        portal.handle({"event": "session_rejected"})
+        store.delete_session.assert_called_once_with(desktop.session_scope("test@example.com"))
+        with self.assertRaises(ValueError):
+            portal.handle({"event": "saved_session"})
+        portal, store = self.portal(keep=False, saved=self.session())
+        self.assertIsNone(portal.handle({"event": "saved_session"}))
+        portal.handle({"event": "team", "account": "123456", "teams": []})
+        portal.handle({"event": "session_validated", "session": self.session()})
+        store.write_session.assert_not_called()
+        store.read_session.assert_not_called()
+        store.delete_session.assert_called_once()
+
 class ImportedAppIDLabelTests(unittest.TestCase):
     def test_readable_label_does_not_change_namespace(self):
         portal = desktop.Provisioning(None, "udid", Mock(), "openssl", Mock(),
