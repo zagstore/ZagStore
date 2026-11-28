@@ -705,6 +705,10 @@ def install_verified(release, local_source, apple_root, endpoint, upgrade_team, 
     # The native development GUI may offer portability for a fresh release.
     # A separately opted-in, exact-team local candidate upgrade can test it
     # without publishing a release or removing the experimental app.
+    # Report capability from the actual verified IPA, not the desktop build.
+    if isinstance(channel, ui_protocol.Channel):
+        channel.setup_capabilities(info.get("ZagAutomaticSigningSetup") is True,
+                                   info.get("ZagDesktopAccountBootstrap") is True)
     account_bootstrap = ((defer_setup and not upgrade or account_bootstrap_dev)
                          and endpoint is None and anisette is not None
                          and info.get("ZagAutomaticSigningSetup") is True
@@ -731,6 +735,8 @@ def install_verified(release, local_source, apple_root, endpoint, upgrade_team, 
             handoff.save_receipt(store, udid, team, identity.key_item, identity.certificate, result)
     except (OSError, ValueError, subprocess.SubprocessError):
         result["signing_receipt_saved"] = False
+    if defer_setup and info.get("ZagAutomaticSigningSetup") is not True:
+        result["signing_setup"] = "unsupported"
     if info.get("ZagAutomaticSigningSetup") is True:
         if defer_setup and (upgrade or not (account_bootstrap and portal.account_credential)):
             portal.account_credential = None
