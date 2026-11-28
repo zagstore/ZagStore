@@ -175,6 +175,31 @@ private struct RefractionSealSurface: View {
     }
 }
 
+// Keep cursor ownership local to the hovered control; no global push/pop stack.
+private struct RefractionHandCursor: ViewModifier {
+    @Environment(\.isEnabled) private var enabled
+    @State private var hovering = false
+    var actionable = true
+
+    func body(content: Content) -> some View {
+        content
+            .onHover { inside in
+                hovering = inside
+                if inside && enabled && actionable { NSCursor.pointingHand.set() }
+                else if !inside { NSCursor.arrow.set() }
+            }
+            .onChange(of: enabled && actionable) { _, active in
+                if hovering {
+                    if active { NSCursor.pointingHand.set() }
+                    else { NSCursor.arrow.set() }
+                }
+            }
+            .onDisappear {
+                if hovering { NSCursor.arrow.set() }
+            }
+    }
+}
+
 private struct RefractionSealButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -187,6 +212,7 @@ private struct RefractionSealButtonStyle: ButtonStyle {
             .contentShape(RoundedRectangle(cornerRadius: RefractionPalette.radius))
             .scaleEffect(configuration.isPressed && !reduceMotion ? 0.982 : 1)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.09), value: configuration.isPressed)
+            .modifier(RefractionHandCursor())
     }
 }
 
@@ -200,6 +226,7 @@ private struct RefractionCancelLinkStyle: ButtonStyle {
             .foregroundStyle(p.accent.opacity(configuration.isPressed ? 0.65 : 1))
             .underline(hovering)
             .onHover { hovering = $0 }
+            .modifier(RefractionHandCursor())
     }
 }
 
@@ -215,6 +242,7 @@ private struct RefractionQuietButtonStyle: ButtonStyle {
             .background(p.ghost.opacity(configuration.isPressed ? 0.6 : 1),
                         in: RoundedRectangle(cornerRadius: 12))
             .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(p.subtle).allowsHitTesting(false))
+            .modifier(RefractionHandCursor())
     }
 }
 
@@ -561,6 +589,7 @@ private struct InstallerProgressControl: View {
             .brightness(hovering && enabled && !busy ? 0.07 : 0)
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: hovering)
             .onHover { hovering = $0 }
+            .modifier(RefractionHandCursor(actionable: enabled && !busy))
             if busy {
                 Button("Cancel installation", action: cancel)
                     .buttonStyle(RefractionCancelLinkStyle())
