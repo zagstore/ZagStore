@@ -41,6 +41,7 @@ final class ZagIdentityHandoff: ObservableObject {
     @Published private(set) var code: String?
     @Published private(set) var busy = false
     @Published private(set) var message: String?
+    @Published private(set) var accountTransferFailure: String?
 
     static func file(_ path: String) throws -> URL {
         let directories: [(String, FileManager.SearchPathDirectory)] = [
@@ -146,15 +147,35 @@ final class ZagIdentityHandoff: ObservableObject {
     /// candidate with Apple's read-only APIs before any account activation.
     func receiveDesktopAccount(_ bootstrap: Envelope.Bootstrap) async -> UUID? {
         let attempt = generation
+        accountTransferFailure = nil
+        var stage = "Bootstrap validation"
+        defer {
+            if generation == attempt, !Task.isCancelled, let failure = accountTransferFailure {
+                ZagLogger.shared.warning("Signing Setup", failure)
+            }
+        }
         do {
             try bootstrap.validate()
             guard bootstrap.accountTransfer == true,
-                  Bundle.main.object(forInfoDictionaryKey: "ZagDesktopAccountBootstrap") as? Bool == true,
-                  (try ZagNativeAppleIDs.shared.catalog()).accounts.isEmpty,
+                  Bundle.main.object(forInfoDictionaryKey: "ZagDesktopAccountBootstrap") as? Bool == true else {
+                accountTransferFailure = "AT01: Desktop account transfer not enabled for this setup."
+                return nil
+            }
+            stage = "Account library eligibility"
+            guard (try ZagNativeAppleIDs.shared.catalog()).accounts.isEmpty else {
+                accountTransferFailure = "AT02: An existing Apple ID library must not be overwritten."
+                return nil
+            }
+            stage = "Installed bundle and profile availability"
+            guard
                   let bundle = Bundle.main.bundleIdentifier, bundle == bootstrap.bundle,
                   let executable = Bundle.main.executableURL,
                   let profile = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision")
-            else { return nil }
+            else {
+                accountTransferFailure = "AT03: Installed bundle or provisioning profile unavailable."
+                return nil
+            }
+            stage = "Installed signing evidence"
             let certificate = bootstrap.certificate, team = bootstrap.team, udid = bootstrap.udid
             try await Task.detached(priority: .utility) {
                 let data = try Data(contentsOf: executable, options: .mappedIfSafe)
@@ -171,6 +192,7 @@ final class ZagIdentityHandoff: ObservableObject {
             }.value
             guard generation == attempt, !Task.isCancelled else { return nil }
             try bootstrap.validate()
+            stage = "Account request creation"
             let key = Curve25519.KeyAgreement.PrivateKey()
             let request = Envelope.Request(protocolVersion: 1, nonce: UUID(),
                 expires: bootstrap.expires, recipient: key.publicKey.rawRepresentation, udid: udid,
@@ -184,16 +206,21 @@ final class ZagIdentityHandoff: ObservableObject {
                 try? FileManager.default.removeItem(at: responseURL)
             }
             try bootstrap.wrap(bytes, label: "account-request").write(to: requestURL, options: [.atomic, .completeFileProtection])
+            stage = "Waiting for desktop account response"
+            ZagLogger.shared.info("Signing Setup", "Account transfer request prepared")
             while generation == attempt, !Task.isCancelled, (try? bootstrap.validate()) != nil {
                 if let wire = try? Self.read(Envelope.setupResponsePath, limit: Envelope.maxWireSize),
                    let response = try? bootstrap.unwrap(wire, label: "account-response") {
+                    stage = "Encrypted account response validation"
                     var clear = try Envelope.open(response, request: bytes, recipient: key)
                     defer { clear.resetBytes(in: clear.startIndex..<clear.endIndex) }
                     let credential = try JSONDecoder().decode(DesktopAccountCredential.self, from: clear)
                     let token = credential.token
+                    stage = "Developer token expiry and account scope"
                     guard token.expiresAtMs > 0, token.isUsable(at: .now),
                           try Envelope.scope(account: token.accountID, team: team) == bootstrap.keyScope
                     else { throw Failure.context }
+                    stage = "On-device Apple authentication profile"
                     let machine = ZagAppleAuthMachine.nativeAccount()
                     if !(await machine.isProvisioned()) {
                         _ = try await machine.anisetteHeaders(allowProvisioning: true)
@@ -202,20 +229,32 @@ final class ZagIdentityHandoff: ObservableObject {
                         guard let headers = await machine.candidateDeveloperHeaders(token) else { throw ZagPortalError.network }
                         return headers
                     }, consent: ZagDenyingMutationConsent(), maxRequests: 16)
+                    stage = "Apple Personal Team validation"
                     let teams = try await portal.teams()
                     guard ZagNativeDeveloperTeam.personalTeam(in: teams, expectedID: team) != nil else { throw Failure.certificate }
+                    stage = "Apple certificate inventory validation"
                     let certificates = try await portal.certificates(team: team)
                     guard certificates.contains(where: { $0.data == certificate && $0.expiresAt > .now }),
                           generation == attempt, !Task.isCancelled else { throw Failure.certificate }
                     try bootstrap.validate()
-                    return try ZagNativeAppleIDs.shared.importValidatedDesktopToken(token, email: credential.email,
+                    stage = "Secure account storage"
+                    let id = try ZagNativeAppleIDs.shared.importValidatedDesktopToken(token, email: credential.email,
                         teams: teams.map(\.signingTeam))
+                    ZagLogger.shared.info("Signing Setup", "Desktop Apple ID validated and stored")
+                    return id
                 }
                 try await Task.sleep(nanoseconds: 1_000_000_000)
             }
         } catch {
-            // Never expose a credential, Apple response body or token-derived
-            // identifier in diagnostics. The manual sign-in path remains.
+            // Fixed stage labels only: never log credentials, Apple response
+            // bodies, identifiers, raw error descriptions or tokens.
+            if generation == attempt, !Task.isCancelled {
+                accountTransferFailure = "AT04: \(stage) failed."
+            }
+            return nil
+        }
+        if generation == attempt, !Task.isCancelled {
+            accountTransferFailure = "AT05: \(stage) expired."
         }
         return nil
     }
@@ -525,7 +564,8 @@ private struct ZagAutomaticIdentitySetupView: View {
                     selectAccount(id)
                     imported = selectedAccount == id
                 } else if !Task.isCancelled {
-                    notice = "The Apple ID session could not be transferred. Sign in with the original Apple ID."
+                    notice = (handoff.accountTransferFailure ?? "Apple ID transfer was interrupted.")
+                        + " Sign in with the original Apple ID."
                 }
             }
             guard !Task.isCancelled else { return }
