@@ -30,7 +30,10 @@ print('PASS: app integration has no persisted/file-existence bypass; setup, retr
 
 # Saved pairing opens main, but launch state never authorises device operations.
 import re
-assert 'if tunnel == .operational { launch.connectionAvailable() }' in app
+assert 'if case .reachable = model.service { return true }' in app
+assert 'launch.serviceReachabilityChanged(reachable)' in app
+assert 'guard reachable != lastServiceReachable else { return }' in coordinator
+assert 'if tunnel == .operational { launch.connectionAvailable() }' not in app
 assert '.zagPairingRepairPrompt()' in app
 prompt = (root / 'Feather/Views/Settings/ZagPairingRepairPrompt.swift').read_text()
 assert 'verification == .invalid' in prompt and 'InstallationView()' in prompt
