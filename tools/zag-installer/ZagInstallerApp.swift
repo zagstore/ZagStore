@@ -1132,6 +1132,8 @@ private struct WiredDevice: Sendable {
             "iPhone10,1": "iPhone 8", "iPhone10,4": "iPhone 8",
             "iPhone10,2": "iPhone 8 Plus", "iPhone10,5": "iPhone 8 Plus",
             "iPhone10,3": "iPhone X", "iPhone10,6": "iPhone X",
+            "iPhone13,1": "iPhone 12 mini", "iPhone13,2": "iPhone 12",
+            "iPhone13,3": "iPhone 12 Pro", "iPhone13,4": "iPhone 12 Pro Max",
             "iPhone14,7": "iPhone 14", "iPhone14,8": "iPhone 14 Plus",
             "iPhone15,2": "iPhone 14 Pro", "iPhone15,3": "iPhone 14 Pro Max",
             "iPhone15,4": "iPhone 15", "iPhone15,5": "iPhone 15 Plus",
@@ -1181,7 +1183,7 @@ private struct WiredDevice: Sendable {
             let version = info?["ProductVersion"] as? String
             let developerMode = report?["developer_mode"] as? Bool
             let ready = trusted && developerMode == true && info?["DeviceClass"] as? String == "iPhone"
-            return WiredDevice(title: name, detail: [version.map { "iOS " + $0 }, trusted ? "Trusted connection" : "Trust not verified"].compactMap { $0 }.joined(separator: " · "), ready: ready, developerModeRequired: developerMode == false, trusted: trusted, modelIdentifier: model, udid: id, usb: usb, wifi: wifi)
+            return WiredDevice(title: name, detail: [model.map { friendlyModel($0) }, version.map { "iOS " + $0 }, trusted ? "Trusted connection" : "Trust not verified"].compactMap { $0 }.joined(separator: " · "), ready: ready, developerModeRequired: developerMode == false, trusted: trusted, modelIdentifier: model, udid: id, usb: usb, wifi: wifi)
         }
     }
 
@@ -1345,17 +1347,6 @@ private struct InstallerView: View {
             RadialGradient(colors: [ZagPalette.magenta.opacity(dark ? 0.12 : 0.06), .clear], center: .bottomTrailing, startRadius: 0, endRadius: 350)
         }
     }
-    private var connectionLight: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 20, paused: reduceMotion || !device.ready)) { context in
-            let color = device.ready ? success : attention
-            let pulse = reduceMotion || !device.ready ? 0.0 : (sin(context.date.timeIntervalSinceReferenceDate * 2.5) + 1) / 2
-            ZStack {
-                Circle().fill(color.opacity(0.12 + pulse * 0.15)).frame(width: 19, height: 19)
-                Circle().fill(color).frame(width: 9, height: 9)
-            }
-        }
-        .accessibilityHidden(true)
-    }
     @Environment(\.colorScheme) private var colorScheme
     @State private var devices: [WiredDevice] = []
     @State private var selectedDeviceID: String?
@@ -1375,16 +1366,25 @@ private struct InstallerView: View {
             return
         }
         discoveryFailed = false
-        devices = result
-        if selectedDeviceID == nil, result.count == 1 { selectedDeviceID = result[0].udid }
-        device = result.first { $0.udid?.lowercased() == selectedDeviceID?.lowercased() }
-            ?? WiredDevice(title: result.isEmpty ? "No connected devices" : "Select a device", detail: "Choose an available device.", ready: false)
+        var unique: [WiredDevice] = []
+        var seen = Set<String>()
+        for item in result {
+            guard let id = item.udid, seen.insert(id.lowercased()).inserted else { continue }
+            unique.append(item)
+        }
+        devices = unique
+        // Never silently switch to a different physical device after a selection.
+        if selectedDeviceID == nil, unique.count == 1 { selectedDeviceID = unique[0].udid }
+        if let selectedDeviceID, let selected = unique.first(where: { $0.udid?.lowercased() == selectedDeviceID.lowercased() }) {
+            device = selected
+        } else {
+            device = WiredDevice(title: unique.isEmpty ? "No connected devices" : "No device selected", detail: "", ready: false)
+        }
     }
 
     @State private var device = WiredDevice(title: "Checking USB connection…", detail: "", ready: false)
     @State private var showDiagnostics = false
     @State private var showAdvanced = false
-    @State private var showDeviceDetails = false
 
     private var brandImage: NSImage? {
         let name = colorScheme == .dark ? "zagstore_dark_installer" : "zagstore_installer"
@@ -1567,54 +1567,64 @@ private struct InstallerView: View {
                     .padding(.leading, 17)
                     Spacer()
                 }
-                HStack(spacing: 12) {
-                    DeviceIllustration(identifier: device.modelIdentifier)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(device.title).font(.system(size: 19, weight: .semibold))
-                            .foregroundStyle(dark ? ZagPalette.rgb(0xe8edf5) : Color.primary)
-                        Text(device.detail).font(.system(size: 13)).foregroundStyle(muted)
+                if devices.isEmpty || discoveryFailed {
+                    HStack(spacing: 12) {
+                        DeviceIllustration(identifier: nil)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(device.title).font(.system(size: 19, weight: .semibold))
+                            if !device.detail.isEmpty {
+                                Text(device.detail).font(.system(size: 13)).foregroundStyle(muted)
+                            }
+                        }
+                        Spacer()
                     }
-                    Spacer()
-                    if device.usb { Image(systemName: "cable.connector").foregroundStyle(muted).help("USB available") }
-                    if device.wifi { Image(systemName: "wifi").foregroundStyle(muted).help("Wi-Fi advertised") }
-                    connectionLight
-                    Button { showDeviceDetails.toggle() } label: {
-                        Image(systemName: showDeviceDetails ? "chevron.down" : "chevron.right")
-                            .frame(width: 28, height: 28)
-                    }.buttonStyle(.plain).accessibilityLabel(showDeviceDetails ? "Hide device details" : "Show device details")
-                }
-                .padding(12)
-                .background(surface, in: RoundedRectangle(cornerRadius: 12))
-                .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(border, lineWidth: 1) }
-                if showDeviceDetails || devices.count > 1 || discoveryFailed {
-                    VStack(alignment: .leading, spacing: 8) {
-                        if discoveryFailed { Text("Discovery unavailable · refresh to retry").font(.caption).foregroundStyle(muted) }
+                    .padding(12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(surface, in: RoundedRectangle(cornerRadius: 12))
+                    .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(border, lineWidth: 1) }
+                } else {
+                    VStack(spacing: 8) {
                         ForEach(devices, id: \.udid) { item in
+                            let selected = item.udid?.lowercased() == selectedDeviceID?.lowercased()
                             Button {
+                                if !selected { installer.resetIdleAttempt() }
                                 selectedDeviceID = item.udid
                                 device = item
                             } label: {
-                                HStack {
+                                HStack(spacing: 12) {
                                     DeviceIllustration(identifier: item.modelIdentifier)
-                                    VStack(alignment: .leading) {
-                                        Text(item.title).font(.system(size: 15, weight: .semibold))
-                                        Text(item.detail).font(.caption).foregroundStyle(muted)
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text(item.title)
+                                            .font(.system(size: 19, weight: .semibold))
+                                            .foregroundStyle(dark ? ZagPalette.rgb(0xe8edf5) : Color.primary)
+                                        Text(item.detail).font(.system(size: 13)).foregroundStyle(muted)
                                     }
-                                    Spacer()
-                                    if item.usb { Image(systemName: "cable.connector") }
-                                    if item.wifi { Image(systemName: "wifi") }
-                                    if item.udid == selectedDeviceID { Image(systemName: "checkmark.circle.fill").foregroundStyle(success) }
-                                }.padding(8).contentShape(Rectangle())
-                            }.buttonStyle(.plain).disabled(installer.busy || discoveringDevices || discoveryFailed)
+                                    Spacer(minLength: 8)
+                                    if item.usb { Image(systemName: "cable.connector").foregroundStyle(muted).help("USB available") }
+                                    if item.wifi { Image(systemName: "wifi").foregroundStyle(muted).help("Wi-Fi advertised") }
+                                    if selected {
+                                        Image(systemName: "checkmark.circle.fill")
+                                            .foregroundStyle(item.ready ? success : attention)
+                                            .font(.system(size: 18))
+                                    } else {
+                                        Circle().strokeBorder(border, lineWidth: 1.5).frame(width: 17, height: 17)
+                                    }
+                                }
+                                .padding(12)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(selected ? surface : surface.opacity(0.32), in: RoundedRectangle(cornerRadius: 12))
+                                .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(selected ? success.opacity(0.55) : border, lineWidth: 1) }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(selected ? .isSelected : [])
+                            .onHover { inside in
+                                if inside && !installer.busy && !discoveringDevices { NSCursor.pointingHand.set() }
+                                else { NSCursor.arrow.set() }
+                            }
+                            .disabled(installer.busy || discoveringDevices || completed)
                         }
                     }
-                }
-                if showDeviceDetails {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Label(device.trusted ? "USB trust verified" : "USB trust not verified", systemImage: device.trusted ? "checkmark.shield" : "shield")
-                        Label(device.ready ? "Developer Mode enabled" : (device.developerModeRequired ? "Developer Mode disabled" : "Developer Mode not verified"), systemImage: "gearshape")
-                        Label("Pairing can be configured later in Zag Store for local installation and renewal.", systemImage: "arrow.triangle.2.circlepath")
-                    }.font(.caption).frame(maxWidth: .infinity, alignment: .leading)
                 }
                 if device.developerModeRequired {
                     VStack(alignment: .leading, spacing: 6) {
