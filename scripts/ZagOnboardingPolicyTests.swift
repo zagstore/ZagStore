@@ -194,6 +194,29 @@ import Combine
         check(!pairing.policy.canEnterMain, "record appearing is not verification")
         setup.successes.send(())
         check(pairing.policy.status == .verified, "fresh authenticated native pairing success exits welcome")
+        let backgroundSetup = PairingService()
+        let backgroundGate = launch(backgroundSetup)
+        backgroundGate.setSceneActive(false)
+        backgroundSetup.hasPairingRecord = true
+        backgroundSetup.successes.send(())
+        backgroundSetup.successes.send(())
+        check(!backgroundGate.policy.canEnterMain, "pairing completion does not replace welcome while Settings is active")
+        backgroundGate.setSceneActive(true)
+        check(backgroundGate.policy.isPairingVerified && backgroundGate.policy.canEnterMain,
+              "return to foreground applies saved pairing completion once")
+        let generation = backgroundGate.policy.generation
+        backgroundGate.setSceneActive(true)
+        check(backgroundGate.policy.generation == generation, "duplicate foreground events cannot replay pairing completion")
+        let cancelledSetup = PairingService()
+        let cancelledGate = launch(cancelledSetup)
+        cancelledGate.setSceneActive(false)
+        cancelledSetup.hasPairingRecord = true
+        cancelledSetup.successes.send(())
+        cancelledSetup.hasPairingRecord = false
+        cancelledSetup.removals.send(())
+        cancelledGate.setSceneActive(true)
+        check(!cancelledGate.policy.canEnterMain && cancelledGate.policy.status == .missing,
+              "removed pairing cannot replay a pending completion on notification return")
         let next = launch(setup)
         check(next.policy.status == .checking && !next.policy.isPairingVerified, "successful pairing followed by cold relaunch must reverify")
         await settle()
