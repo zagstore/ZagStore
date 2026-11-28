@@ -892,11 +892,19 @@ private struct InstallerView: View {
             }
             Button {
                 preferredAccount = nil
-                installer.begin(upgrade: upgrade, team: team, channel: releaseChannel, targetID: device.udid, targetTransport: device.usb ? "usb" : "network")
+                if let importedIPA, let importedApplication, nativeDevelopment {
+                    installer.begin(upgrade: false, team: "", targetID: device.udid,
+                                    targetTransport: device.usb ? "usb" : "network",
+                                    importedURL: importedIPA, importedMetadata: importedApplication)
+                } else if importedIPA == nil {
+                    installer.begin(upgrade: upgrade, team: team, channel: releaseChannel,
+                                    targetID: device.udid, targetTransport: device.usb ? "usb" : "network")
+                }
             } label: {
                 Label("Use another Apple ID", systemImage: "plus.circle")
                     .frame(maxWidth: .infinity)
-            }.disabled(!device.ready || nativeUSBPreview || installer.busy || completed || importedIPA != nil)
+            }.disabled(!device.ready || nativeUSBPreview || installer.busy || completed ||
+                        (importedIPA != nil && (!nativeDevelopment || importedApplication == nil || inspectingIPA)))
             Divider()
             Label("Only account identifiers are remembered. Passwords are not saved.", systemImage: "lock.shield")
                 .font(.caption).foregroundStyle(muted)
