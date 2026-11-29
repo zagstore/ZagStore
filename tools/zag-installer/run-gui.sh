@@ -44,7 +44,7 @@ elif [[ "${ZAG_FULL_UPDATE_TEST:-0}" != 0 ]]; then
     echo "Invalid full update test flag." >&2; exit 1
 fi
 xcrun swiftc -D "$BUILD_DEFINE" -parse "$SOURCE" "$UPDATE_SOURCE" "$SPECTRUM_SOURCE" "$PROGRESS_SOURCE" "$PALETTE_SOURCE"
-xcrun swiftc -D "$BUILD_DEFINE" -parse-as-library -O -framework SwiftUI -framework AppKit \
+xcrun swiftc -D "$BUILD_DEFINE" -parse-as-library -O -framework SwiftUI -framework AppKit -framework UserNotifications \
     -F "$SPARKLE_ROOT" -framework Sparkle \
     -Xlinker -rpath -Xlinker "@executable_path/../Frameworks" \
     "$SOURCE" "$UPDATE_SOURCE" "$SPECTRUM_SOURCE" "$PROGRESS_SOURCE" "$PALETTE_SOURCE" -o "$CACHE/ZagInstaller"
@@ -82,6 +82,9 @@ for variant in zagstore zagstore_dark; do
     [[ -s "$source" ]] || { echo "Missing approved installer artwork: $source" >&2; exit 1; }
     cp "$source" "$APP/Contents/Resources/${variant}_installer.png"
 done
+cp "$ROOT/tools/zag-installer/icons/github.svg" "$APP/Contents/Resources/zloader-github.svg"
+cp "$ROOT/Feather/Resources/Assets.xcassets/ZagSocialDiscord.imageset/discord.svg" "$APP/Contents/Resources/zloader-discord.svg"
+printf '%s\n' 'GitHub and Discord brand silhouettes: Simple Icons. https://simpleicons.org/' > "$NOTICES/SocialIcons.txt"
 ICON_OUTPUT="$(mktemp -d "$CACHE/native-icon.XXXXXXXX")"
 trap 'rm -rf "$ICON_OUTPUT"' EXIT
 

@@ -2,6 +2,7 @@ import Foundation
 import SwiftUI
 import AppKit
 import UniformTypeIdentifiers
+import UserNotifications
 
 // Compile-time guard: full-app update tests cannot operate on devices or credentials.
 private let fullUpdateTest: Bool = {
@@ -275,6 +276,74 @@ private struct RefractionHandCursor: ViewModifier {
             if hovering { NSCursor.arrow.set() }
         }
     }
+}
+
+private struct RefractionCommunityLink: View {
+    let title: String
+    let destination: URL
+    let symbol: String
+    var artwork: String? = nil
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.openURL) private var openURL
+    @State private var hovered = false
+
+    var body: some View {
+        let palette = RefractionPalette(dark: scheme == .dark)
+        Button { openURL(destination) } label: {
+            Group {
+                if let artwork, let url = Bundle.main.url(forResource: artwork, withExtension: "svg"),
+                   let image = NSImage(contentsOf: url) {
+                    Image(nsImage: image).resizable().renderingMode(.template).scaledToFit()
+                } else {
+                    Image(systemName: symbol).font(.system(size: 17, weight: .medium))
+                }
+            }
+            .frame(width: 18, height: 18)
+            .foregroundStyle(hovered ? palette.accent : palette.secondary)
+            .frame(width: 30, height: 30)
+            .background(hovered ? palette.accent.opacity(0.09) : Color.clear,
+                        in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .modifier(RefractionHandCursor())
+        .onHover { hovered = $0 }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: hovered)
+        .help(title)
+        .accessibilityLabel(title)
+    }
+}
+
+private enum DesktopAppearance: String, CaseIterable, Identifiable {
+    case system, light, dark
+    var id: String { rawValue }
+    var title: String { rawValue.capitalized }
+    var scheme: ColorScheme? {
+        switch self {
+        case .system: return nil
+        case .light: return .light
+        case .dark: return .dark
+        }
+    }
+}
+
+@MainActor
+private func notifyOperationCompletion(_ notice: RefractionNotice) {
+    guard !fullUpdateTest, !NSApp.isActive,
+          UserDefaults.standard.bool(forKey: "zLoader.completionNotifications"),
+          notice.id == "operation-result" else { return }
+    let content = UNMutableNotificationContent()
+    content.title = "zLoader"
+    switch notice.kind {
+    case .success: content.body = "Your operation has completed."
+    case .warning: content.body = "Your operation needs attention. Open zLoader for details."
+    case .error: content.body = "Your operation did not complete. Open zLoader for details."
+    default: return
+    }
+    let request = UNNotificationRequest(identifier: "zloader-operation-" + notice.revision.uuidString,
+                                        content: content, trigger: nil)
+    UNUserNotificationCenter.current().add(request) { _ in }
 }
 
 private struct RefractionDonateButton: View {
@@ -1193,7 +1262,10 @@ final class InstallerController: ObservableObject {
     fileprivate func postNotice(_ notice: RefractionNotice) {
         var next = noticeLedger
         next.post(notice)
-        if next != noticeLedger { noticeLedger = next }
+        if next != noticeLedger {
+            noticeLedger = next
+            notifyOperationCompletion(notice)
+        }
     }
 
     fileprivate func clearNotice(_ id: String, revision: UUID? = nil) {
@@ -3216,8 +3288,17 @@ private struct InstallerView: View {
                         .foregroundStyle(attention)
                         .help("Offline simulation; no update server is contacted.")
                 }
-                // Reserved trailing space for the upcoming community links.
                 Spacer(minLength: 16)
+                HStack(spacing: 5) {
+                    RefractionCommunityLink(title: "Zag Store website",
+                        destination: URL(string: "https://zagstore.app")!, symbol: "globe")
+                    RefractionCommunityLink(title: "zLoader on GitHub",
+                        destination: URL(string: "https://github.com/zagstore/zloader")!,
+                        symbol: "chevron.left.forwardslash.chevron.right", artwork: "zloader-github")
+                    RefractionCommunityLink(title: "Join the Zag Store Discord",
+                        destination: URL(string: "https://discord.zagstore.app")!,
+                        symbol: "bubble.left.and.bubble.right", artwork: "zloader-discord")
+                }
             }
             .padding(.horizontal, 24)
             .padding(.vertical, 10)
@@ -3460,7 +3541,62 @@ private struct InstallerView: View {
 }
 
 private struct InstallerGeneralSettingsView: View {
-    @AppStorage("rememberedAppleID") private var rememberedAppleID = ""
+    @AppStorage("zLoader.completionNotifications") private var notifications = false
+    @State private var requesting = false
+    @State private var notificationMessage: String?
+    var body: some View {
+        Form {
+            Section("Notifications") {
+                Toggle("Notify when an operation finishes", isOn: Binding(
+                    get: { notifications }, set: { enabled in
+                        if !enabled { notifications = false; return }
+                        requesting = true
+                        Task { @MainActor in
+                            defer { requesting = false }
+                            do {
+                                let granted = try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert])
+                                notifications = granted
+                                notificationMessage = granted ? nil : "Allow notifications for zLoader in System Settings."
+                            } catch {
+                                notifications = false
+                                notificationMessage = "Notifications are unavailable in this build."
+                            }
+                        }
+                    }))
+                    .disabled(requesting || fullUpdateTest)
+                Text("Only when zLoader is in the background. No Apple ID or device details are shown.")
+                    .font(.caption).foregroundStyle(.secondary)
+                if let notificationMessage {
+                    Text(notificationMessage).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            Section("About") {
+                LabeledContent("Product", value: "zLoader")
+                Link("Zag Store website", destination: URL(string: "https://zagstore.app")!)
+            }
+        }.formStyle(.grouped)
+    }
+}
+
+private struct InstallerAppearanceSettingsView: View {
+    @AppStorage("zLoader.appearance") private var appearance = DesktopAppearance.system.rawValue
+    var body: some View {
+        Form {
+            Section("Appearance") {
+                Picker("Theme", selection: $appearance) {
+                    ForEach(DesktopAppearance.allCases) { value in
+                        Text(value.title).tag(value.rawValue)
+                    }
+                }
+                .pickerStyle(.segmented)
+                Text("System follows your Mac’s appearance.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }.formStyle(.grouped)
+    }
+}
+
+private struct InstallerAccountSettingsView: View {
     @AppStorage("rememberedAppleIDs") private var rememberedAppleIDs = "[]"
     var body: some View {
         Form {
@@ -3470,7 +3606,14 @@ private struct InstallerGeneralSettingsView: View {
                 Text("Manage saved developer sessions in the main Apple IDs panel. Use Sign Out or Sign Out & Forget to remove the local Keychain session. Signing certificates and installed apps are preserved.")
                     .font(.caption).foregroundStyle(.secondary)
             }
-            Section("About") {
+        }.formStyle(.grouped)
+    }
+}
+
+private struct InstallerAdvancedSettingsView: View {
+    var body: some View {
+        Form {
+            Section("Build and security") {
                 let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
                 let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—"
                 Text("zLoader · Version \(version) (\(build))")
@@ -3486,7 +3629,7 @@ private struct InstallerGeneralSettingsView: View {
                 Text("Development candidate: third-party licence review is not yet complete.")
                     .font(.caption).foregroundStyle(.secondary)
             }
-        }.padding(20)
+        }.formStyle(.grouped)
     }
 }
 
@@ -3494,10 +3637,13 @@ private struct InstallerGeneralSettingsView: View {
 struct ZagInstallerApp: App {
     @StateObject private var installer = InstallerController()
     @StateObject private var updates = InstallerUpdates()
+    @AppStorage("zLoader.appearance") private var appearance = DesktopAppearance.system.rawValue
+    private var preferredScheme: ColorScheme? { DesktopAppearance(rawValue: appearance)?.scheme }
 
     var body: some Scene {
         WindowGroup {
             InstallerView(updates: updates, installer: installer)
+                .preferredColorScheme(preferredScheme)
                 .onAppear {
                     installer.updateOperationBlocked = { [weak updates] in updates?.blocksInstallerOperation == true }
                     updates.checkOnLaunchIfAllowed(installerBusy: installer.busy)
@@ -3545,9 +3691,17 @@ struct ZagInstallerApp: App {
             TabView {
                 InstallerGeneralSettingsView()
                     .tabItem { Label("General", systemImage: "gearshape") }
+                InstallerAppearanceSettingsView()
+                    .tabItem { Label("Appearance", systemImage: "circle.lefthalf.filled") }
+                InstallerAccountSettingsView()
+                    .tabItem { Label("Apple IDs", systemImage: "person.crop.circle") }
                 InstallerUpdateSettingsView(updates: updates, installer: installer)
                     .tabItem { Label("Updates", systemImage: "arrow.triangle.2.circlepath") }
-            }.frame(minWidth: 480, minHeight: 280)
+                InstallerAdvancedSettingsView()
+                    .tabItem { Label("Advanced", systemImage: "slider.horizontal.3") }
+            }
+            .frame(width: 540, height: 390)
+            .preferredColorScheme(preferredScheme)
         }
     }
 }
