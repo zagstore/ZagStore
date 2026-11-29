@@ -2256,9 +2256,9 @@ private struct InstallerView: View {
                         Image(systemName: "ellipsis.circle")
                             .resizable()
                             .scaledToFit()
-                            .frame(width: 27, height: 27)
-                            .foregroundStyle(muted)
-                            .frame(width: 35, height: 44)
+                            .frame(width: 20, height: 20)
+                            .foregroundStyle(ZagPalette.blue)
+                            .frame(width: 28, height: 44, alignment: .trailing)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
