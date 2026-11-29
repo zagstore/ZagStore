@@ -363,7 +363,8 @@ private struct RefractionDonateButton: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hovered = false
-    @State private var showingPreview = false
+    @State private var showingContribution = false
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
         let dark = scheme == .dark
@@ -371,7 +372,7 @@ private struct RefractionDonateButton: View {
         let rose = ZagPalette.rgb(dark ? 0xf4a4bf : 0xb43f71)
         let shape = Capsule()
         Button {
-            showingPreview.toggle()
+            showingContribution.toggle()
         } label: {
             HStack(spacing: 7) {
                 Image(systemName: "heart.fill")
@@ -403,20 +404,31 @@ private struct RefractionDonateButton: View {
         .onHover { hovered = $0 }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: hovered)
         .help("Support Zag Store and zLoader")
-        .popover(isPresented: $showingPreview, arrowEdge: .bottom) {
+        .popover(isPresented: $showingContribution, arrowEdge: .bottom) {
             VStack(alignment: .leading, spacing: 10) {
                 Label("Support zLoader", systemImage: "heart.fill")
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(rose)
-                Text("Donations are not enabled yet. Thank you for supporting the Zag Store project.")
+                Text("Help support development, infrastructure and testing for Zag Store and zLoader. Contributions are entirely voluntary.")
                     .font(.system(size: 13))
                     .foregroundStyle(palette.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                Button("Close") { showingPreview = false }
-                    .buttonStyle(.plain)
+                Button {
+                    guard let url = URL(string: "https://zagstore.app/support/#contribute") else { return }
+                    showingContribution = false
+                    openURL(url)
+                } label: {
+                    HStack(spacing: 6) {
+                        Text("Contribute")
+                        Image(systemName: "arrow.up.right")
+                            .font(.system(size: 10, weight: .semibold))
+                    }
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(palette.accent)
-                    .modifier(RefractionHandCursor())
+                }
+                .buttonStyle(.plain)
+                .modifier(RefractionHandCursor())
+                .accessibilityHint("Opens the Zag Store contribution page in your browser")
             }
             .padding(16)
             .frame(width: 260, alignment: .leading)
