@@ -23,6 +23,13 @@ precondition(DesktopUpdateStatus.current.title == "zLoader is up-to-date.")
 precondition(DesktopUpdateStatus.available.title == "Update available.")
 precondition(DesktopUpdateStatus.unavailable.title != DesktopUpdateStatus.current.title)
 precondition(DesktopUpdateStatus.failed.title != DesktopUpdateStatus.current.title)
+precondition(DesktopUpdatePreview.from(arguments: ["app"], configured: false) == nil)
+precondition(DesktopUpdatePreview.from(arguments: ["app", "--zloader-update-preview=available"], configured: true) == nil)
+precondition(DesktopUpdatePreview.from(arguments: ["app", "--zloader-update-preview=available", "--zloader-update-preview=current"], configured: false) == nil)
+precondition(DesktopUpdatePreview.from(arguments: ["app", "--zloader-update-preview=unknown"], configured: false) == nil)
+for (value, expected) in [("current", DesktopUpdateStatus.current), ("available", .available), ("failed", .failed), ("incompatible", .noCompatibleUpdate)] {
+    precondition(DesktopUpdatePreview.from(arguments: ["app", "--zloader-update-preview=" + value], configured: false)?.result == expected)
+}
 print("PASS: Desktop update status model")
 """
         with tempfile.TemporaryDirectory() as directory:

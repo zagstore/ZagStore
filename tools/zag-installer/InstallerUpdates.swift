@@ -35,6 +35,26 @@ enum DesktopUpdateStatus: Equatable {
         reason == 1 || reason == 2 ? .current : .noCompatibleUpdate
     }
 }
+enum DesktopUpdatePreview: String {
+    case current, available, failed, incompatible
+
+    static func from(arguments: [String], configured: Bool) -> Self? {
+        guard !configured else { return nil }
+        let prefix = "--zloader-update-preview="
+        let options = arguments.filter { $0.hasPrefix(prefix) }
+        guard options.count == 1, let option = options.first else { return nil }
+        return Self(rawValue: String(option.dropFirst(prefix.count)))
+    }
+
+    var result: DesktopUpdateStatus {
+        switch self {
+        case .current: return .current
+        case .available: return .available
+        case .failed: return .failed
+        case .incompatible: return .noCompatibleUpdate
+        }
+    }
+}
 // END DESKTOP UPDATE STATUS MODEL
 
 /// The desktop appcast and trust key are independent of Zag Store for iOS.
@@ -45,7 +65,11 @@ final class InstallerUpdates: NSObject, ObservableObject, SPUUpdaterDelegate {
     @Published private(set) var status: DesktopUpdateStatus = .unavailable
     @Published private(set) var availableVersion: String?
     @Published var showingUnavailable = false
+    @Published var showingPreviewUpdate = false
+    @Published private(set) var lastCheckedAt: Date?
     let configured: Bool
+    let preview: DesktopUpdatePreview?
+    private var previewTask: Task<Void, Never>?
     private var controller: SPUStandardUpdaterController?
     private var launchedCheck = false
     private var installerBusy = false
@@ -58,8 +82,11 @@ final class InstallerUpdates: NSObject, ObservableObject, SPUUpdaterDelegate {
         let validKey = Data(base64Encoded: publicKey)?.count == 32
         let validFeed = feed?.scheme == "https" && feed?.host != nil
             && feed?.user == nil && feed?.password == nil
-        configured = enabled && validKey && validFeed
+        let ready = enabled && validKey && validFeed
+        configured = ready
+        preview = DesktopUpdatePreview.from(arguments: ProcessInfo.processInfo.arguments, configured: ready)
         super.init()
+        if preview != nil { status = .unchecked }
         if configured {
             status = .unchecked
             let updater = SPUStandardUpdaterController(
@@ -75,11 +102,30 @@ final class InstallerUpdates: NSObject, ObservableObject, SPUUpdaterDelegate {
     var updater: SPUUpdater? { controller?.updater }
 
     func canRequestCheck(installerBusy: Bool) -> Bool {
-        !installerBusy && (!configured || canCheckForUpdates)
+        !installerBusy && status != .checking && (!configured || canCheckForUpdates)
     }
 
     func checkNow(installerBusy: Bool) {
         guard canRequestCheck(installerBusy: installerBusy) else { return }
+        if let preview {
+            if status == .available {
+                showingPreviewUpdate = true
+                return
+            }
+            status = .checking
+            availableVersion = nil
+            previewTask?.cancel()
+            previewTask = Task { [weak self] in
+                do {
+                    try await Task.sleep(nanoseconds: 700_000_000)
+                    guard let self, !Task.isCancelled else { return }
+                    self.status = preview.result
+                    self.lastCheckedAt = Date()
+                    self.availableVersion = preview == .available ? "0.2.1 (9) · Preview" : nil
+                } catch {}
+            }
+            return
+        }
         guard configured else {
             showingUnavailable = true
             return
@@ -91,6 +137,26 @@ final class InstallerUpdates: NSObject, ObservableObject, SPUUpdaterDelegate {
 
     func setInstallerBusy(_ busy: Bool) {
         installerBusy = busy
+        if busy && preview != nil && status == .checking {
+            previewTask?.cancel()
+            status = .unchecked
+        }
+    }
+
+    var statusDetail: String {
+        if let availableVersion { return "Version " + availableVersion + " is available." }
+        if let lastCheckedAt {
+            return "Last checked " + lastCheckedAt.formatted(date: .abbreviated, time: .shortened)
+        }
+        return status.title
+    }
+
+    func resetPreview() {
+        guard preview != nil else { return }
+        previewTask?.cancel()
+        lastCheckedAt = nil
+        availableVersion = nil
+        status = .unchecked
     }
 
     func checkOnLaunchIfAllowed(installerBusy: Bool) {
@@ -111,12 +177,14 @@ final class InstallerUpdates: NSObject, ObservableObject, SPUUpdaterDelegate {
     }
 
     func updater(_ updater: SPUUpdater, didFindValidUpdate item: SUAppcastItem) {
+        lastCheckedAt = Date()
         availableVersion = item.displayVersionString
         status = .available
     }
 
     func updaterDidNotFindUpdate(_ updater: SPUUpdater, error: Error) {
         let reason = ((error as NSError).userInfo[SPUNoUpdateFoundReasonKey] as? NSNumber)?.intValue
+        lastCheckedAt = Date()
         availableVersion = nil
         status = .noUpdate(reason: reason)
     }
@@ -126,6 +194,7 @@ final class InstallerUpdates: NSObject, ObservableObject, SPUUpdaterDelegate {
             // No-update and user-cancelled installation are normal outcomes.
             if failure.domain == SUSparkleErrorDomain && failure.code == 1001 {
                 if status == .checking || status == .unchecked {
+                    lastCheckedAt = Date()
                     status = .noUpdate(reason: (failure.userInfo[SPUNoUpdateFoundReasonKey] as? NSNumber)?.intValue)
                 }
             } else if failure.domain == SUSparkleErrorDomain && failure.code == 4007 {
@@ -170,6 +239,14 @@ struct InstallerUpdateSettingsView: View {
                         updates.updater?.automaticallyDownloadsUpdates = value
                     }
                 LabeledContent("Status", value: updates.status.title)
+                if let lastCheckedAt = updates.lastCheckedAt {
+                    LabeledContent(updates.preview == nil ? "Last checked" : "Last preview check",
+                                   value: lastCheckedAt.formatted(date: .abbreviated, time: .shortened))
+                }
+                if updates.preview != nil {
+                    Button("Reset update preview") { updates.resetPreview() }
+                        .disabled(installer.busy)
+                }
                 Button("Check for Updates Now") {
                     updates.checkNow(installerBusy: installer.busy)
                 }
@@ -177,7 +254,9 @@ struct InstallerUpdateSettingsView: View {
             }
             if !updates.configured {
                 Section {
-                    Label("Signed desktop updates are being prepared. Update checks are unavailable in this development build.", systemImage: "lock.shield")
+                    Label(updates.preview != nil
+                          ? "Offline update preview. All results are simulated; no server is contacted."
+                          : "Signed desktop updates are being prepared. Update checks are unavailable in this development build.", systemImage: "lock.shield")
                         .foregroundStyle(.secondary)
                 }
             }

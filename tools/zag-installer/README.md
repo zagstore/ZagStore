@@ -383,3 +383,13 @@ Do **not** copy the feature-enabled binary into the installed GUI. The
 default release helper must continue rejecting `install` and
 `install-signed-dev`. The experimental code remains on the development
 branch and should be reviewed before any physical write to an iPhone.
+
+### Offline desktop update UI testing
+
+The native candidate remains fail-closed (`ZagUpdatesReady=false`, no appcast). To exercise the footer, application menu and Updates settings without any network traffic or installation, launch a fresh candidate with an explicit argument:
+
+```sh
+open -n "/path/to/zLoader.app" --args --zloader-update-preview=available
+```
+
+Supported values: `current`, `available`, `failed`, `incompatible`. The preview label stays visible, the Check for Updates button simulates a short check, and View Update presents a preview-only message. Reset the state from Updates settings. An ordinary launch never simulates a result; configured release builds ignore preview arguments. No feed URL or archive is synthesized. Live Sparkle download, signing, notarization and update-install verification remain separate release gates.

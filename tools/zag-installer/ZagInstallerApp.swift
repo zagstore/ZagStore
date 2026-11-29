@@ -3140,6 +3140,12 @@ private struct InstallerView: View {
         }
         Divider()
             HStack(spacing: 12) {
+                let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
+                let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—"
+                Text("Version \(version) (\(build))")
+                    .font(.system(size: 14, weight: .medium)).monospacedDigit().foregroundStyle(muted)
+                Rectangle().fill(border).frame(width: 1, height: 18)
+                    .accessibilityHidden(true)
                 HStack(spacing: 7) {
                     if updates.status == .checking {
                         ProgressView().controlSize(.small).frame(width: 16, height: 16)
@@ -3155,7 +3161,7 @@ private struct InstallerView: View {
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(updates.status == .available ? ZagPalette.blue : muted)
                         .contentTransition(.opacity)
-                        .help(updates.availableVersion.map { "Version " + $0 + " is available." } ?? updates.status.title)
+                        .help(updates.statusDetail)
                     Button {
                         updates.checkNow(installerBusy: installer.busy)
                     } label: {
@@ -3176,11 +3182,13 @@ private struct InstallerView: View {
                     .disabled(!updates.canRequestCheck(installerBusy: installer.busy))
                 }
                 .animation(reduceMotion ? nil : .easeInOut(duration: 0.20), value: updates.status)
-                Spacer()
-                let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
-                let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—"
-                Text("Version \(version) (\(build))")
-                    .font(.system(size: 14, weight: .medium)).monospacedDigit().foregroundStyle(muted)
+                if updates.preview != nil {
+                    Text("Preview").font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(attention)
+                        .help("Offline simulation; no update server is contacted.")
+                }
+                // Reserved trailing space for the upcoming community links.
+                Spacer(minLength: 16)
             }
             .padding(.horizontal, 24)
             .padding(.vertical, 10)
@@ -3465,6 +3473,11 @@ struct ZagInstallerApp: App {
                     Button("OK", role: .cancel) {}
                 } message: {
                     Text("The zLoader update service is not configured in this development build. No update check was performed.")
+                }
+                .alert("Update available · Preview", isPresented: $updates.showingPreviewUpdate) {
+                    Button("OK", role: .cancel) {}
+                } message: {
+                    Text("This is a simulated update to version 0.2.1 (9). No archive will be downloaded or installed.")
                 }
         }
         .defaultSize(width: 1190, height: 800)
