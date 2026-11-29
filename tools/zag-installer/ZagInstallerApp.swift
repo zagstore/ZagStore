@@ -268,6 +268,71 @@ private struct RefractionHandCursor: ViewModifier {
     }
 }
 
+private struct RefractionDonateButton: View {
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var hovered = false
+    @State private var showingPreview = false
+
+    var body: some View {
+        let dark = scheme == .dark
+        let palette = RefractionPalette(dark: dark)
+        let rose = ZagPalette.rgb(dark ? 0xf4a4bf : 0xb43f71)
+        let shape = Capsule()
+        Button {
+            showingPreview.toggle()
+        } label: {
+            HStack(spacing: 7) {
+                Image(systemName: "heart.fill")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(rose)
+                Text("Donate")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(palette.primary)
+            }
+            .padding(.horizontal, 15)
+            .frame(height: 34)
+            .background {
+                shape.fill(palette.elevated)
+                    .overlay {
+                        shape.fill(LinearGradient(
+                            colors: [rose.opacity(hovered ? 0.18 : 0.09),
+                                     palette.accent.opacity(hovered ? 0.10 : 0.035)],
+                            startPoint: .topLeading, endPoint: .bottomTrailing))
+                    }
+            }
+            .overlay {
+                shape.strokeBorder(rose.opacity(hovered ? 0.58 : 0.24), lineWidth: 1)
+                    .allowsHitTesting(false)
+            }
+            .contentShape(shape)
+        }
+        .buttonStyle(.plain)
+        .modifier(RefractionHandCursor())
+        .onHover { hovered = $0 }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: hovered)
+        .help("Support Zag Store and zLoader")
+        .popover(isPresented: $showingPreview, arrowEdge: .bottom) {
+            VStack(alignment: .leading, spacing: 10) {
+                Label("Support zLoader", systemImage: "heart.fill")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(rose)
+                Text("Donations are not enabled yet. Thank you for supporting the Zag Store project.")
+                    .font(.system(size: 13))
+                    .foregroundStyle(palette.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button("Close") { showingPreview = false }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(palette.accent)
+                    .modifier(RefractionHandCursor())
+            }
+            .padding(16)
+            .frame(width: 260, alignment: .leading)
+        }
+    }
+}
+
 private struct RefractionDisclosureStyle: DisclosureGroupStyle {
     var prominent = false
     @Environment(\.colorScheme) private var scheme
@@ -2684,7 +2749,8 @@ private struct InstallerView: View {
                     Text("Your Device. Your Apps.")
                         .font(.system(size: 16, weight: .medium)).foregroundStyle(muted)
                 }.frame(height: 64, alignment: .center)
-                Spacer()
+                Spacer(minLength: 12)
+                RefractionDonateButton()
             }
 
             VStack(alignment: .leading, spacing: 16) {
