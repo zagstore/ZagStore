@@ -89,7 +89,8 @@ def session_scope(email):
 def validate_saved_session(value, email, now=None):
     if now is None:
         now = int(dt.datetime.now(dt.timezone.utc).timestamp())
-    require(type(value) is dict and set(value) == {"account", "accountID", "token", "expires"},
+    require(type(value) is dict and set(value) in ({"account", "accountID", "token", "expires"},
+                                                   {"account", "accountID", "token", "expires", "teamName"}),
             "Invalid saved Apple ID session")
     require(value["account"] == email.casefold()
             and isinstance(value["accountID"], str) and re.fullmatch(r"[0-9]{1,128}", value["accountID"])
@@ -97,7 +98,24 @@ def validate_saved_session(value, email, now=None):
             and all(32 <= ord(c) < 127 for c in value["token"])
             and type(value["expires"]) is int and now + 60 < value["expires"] <= 253402300799,
             "Invalid or expired saved Apple ID session")
+    if "teamName" in value:
+        require(isinstance(value["teamName"], str) and len(value["teamName"]) <= 120
+                and all(ord(c) >= 32 and ord(c) != 127 for c in value["teamName"]),
+                "Invalid saved Apple ID session")
     return value
+
+
+def local_session_status(store, email):
+    """Only local, non-secret metadata; no Apple requests or Keychain writes."""
+    raw = store.read_session(session_scope(email))
+    if raw is None:
+        return {"account": email, "expires": None, "name": ""}
+    try:
+        require(len(raw) <= 8192, "Invalid saved Apple ID session")
+        value = validate_saved_session(json.loads(raw), email)
+    except (ValueError, TypeError, UnicodeError):
+        return {"account": email, "expires": None, "name": ""}
+    return {"account": email, "expires": value["expires"], "name": value.get("teamName", "")}
 
 
 class Identity:
@@ -553,6 +571,15 @@ class Provisioning:
         self.saved_session = None
         self.session_checked = False
         self.session_finalized = False
+        self.session_team_name = ""
+
+    def capture_session_team_name(self, teams):
+        for row in teams:
+            if row.get("id") == self.team:
+                name = row.get("name")
+                if isinstance(name, str):
+                    self.session_team_name = "".join(c for c in name if ord(c) >= 32 and ord(c) != 127)[:120].strip()
+                break
 
     def handle(self, message):
         event = message["event"]
@@ -566,6 +593,7 @@ class Provisioning:
             self.saved_session = None
             self.session_checked = False
             self.session_finalized = False
+            self.session_team_name = ""
             if self.session_enabled:
                 email, self.keep_session = channel.session_account()
             elif self.native and isinstance(channel, Channel):
@@ -597,7 +625,9 @@ class Provisioning:
                         if raw is not None:
                             try:
                                 require(len(raw) <= 8192, "Invalid saved Apple ID session")
-                                self.saved_session = validate_saved_session(json.loads(raw), email)
+                                stored = validate_saved_session(json.loads(raw), email)
+                                self.saved_session = {key: stored[key] for key in ("account", "accountID", "token", "expires")}
+                                self.session_team_name = stored.get("teamName", "")
                             except (ValueError, TypeError, UnicodeError):
                                 self.store.delete_session(item)
                     else:
@@ -629,6 +659,8 @@ class Provisioning:
             if self.saved_session is not None:
                 require(value == self.saved_session, "Saved Apple ID session identity changed")
             if self.keep_session:
+                if self.session_team_name:
+                    value = dict(value, teamName=self.session_team_name)
                 self.store.write_session(session_scope(self.email), json.dumps(value, separators=(",", ":")).encode())
             self.saved_session = None
             return True
@@ -661,6 +693,7 @@ class Provisioning:
             require(isinstance(account, str) and account, "Missing authenticated Apple account ID")
             self.account_id = account
             self.team = self.choose_team(message["teams"])
+            self.capture_session_team_name(message["teams"])
             if self.imported_bundle is None:
                 self.receipt_item = scope("installed-leaf", self.udid.casefold(), self.team)
             else:
@@ -830,6 +863,7 @@ class AppIDInventory(Provisioning):
             require(self.team is None, "Duplicate App ID inventory team")
             self.account_id = message["account"]
             self.team = self.choose_team(message["teams"])
+            self.capture_session_team_name(message["teams"])
             return self.team
         if event == "read_only_app_ids":
             require(self.team is not None and self.inventory is None, "Unexpected App ID inventory")
