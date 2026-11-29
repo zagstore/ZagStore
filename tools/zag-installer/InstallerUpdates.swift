@@ -90,6 +90,14 @@ final class InstallerUpdates: NSObject, ObservableObject, SPUUpdaterDelegate {
             && feed?.port != nil && feed?.path == "/appcast.xml"
             && feed?.user == nil && feed?.password == nil
         let ready = enabled && validKey && isolatedLoopback
+        #elseif ZLOADER_FULL_UPDATE_TEST
+        let isolatedLoopback = Bundle.main.bundleIdentifier == "app.zagstore.zloader.full-update-test"
+            && feed?.scheme == "http" && feed?.host == "127.0.0.1"
+            && feed?.port != nil && feed?.path == "/appcast.xml"
+            && feed?.user == nil && feed?.password == nil
+            && info["SURequireSignedFeed"] as? Bool == true
+            && info["SUVerifyUpdateBeforeExtraction"] as? Bool == true
+        let ready = enabled && validKey && isolatedLoopback
         #else
         let ready = enabled && validKey && validFeed
         #endif

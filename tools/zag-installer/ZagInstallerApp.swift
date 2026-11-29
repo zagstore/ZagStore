@@ -3,6 +3,15 @@ import SwiftUI
 import AppKit
 import UniformTypeIdentifiers
 
+// Compile-time guard: full-app update tests cannot operate on devices or credentials.
+private let fullUpdateTest: Bool = {
+    #if ZLOADER_FULL_UPDATE_TEST
+    return true
+    #else
+    return false
+    #endif
+}()
+
 struct InstallerPrompt: Identifiable {
     let id = UUID()
     let message: String
@@ -1286,7 +1295,7 @@ final class InstallerController: ObservableObject {
     private var cancellationRequested = false
 
     fileprivate func begin(upgrade: Bool, team: String, resumeSetup: Bool = false, channel: String = "beta", targetID: String? = nil, targetTransport: String? = nil, importedURL: URL? = nil, importedMetadata: ImportedApplication? = nil, appIDsOnly: Bool = false, signOut: String? = nil, signInOnly: Bool = false) {
-        guard !busy else { return }
+        guard !busy, !fullUpdateTest else { return }
         // Reuse the read-only developer authentication path for account setup.
         // No release, provisioning, certificate or connected-device work.
         let appIDsOnly = appIDsOnly || signInOnly
@@ -2303,7 +2312,7 @@ private struct InstallerView: View {
     @State private var discoveringDevices = false
 
     @MainActor private func refreshDevices() async {
-        guard !discoveringDevices, !installer.busy else { return }
+        guard !fullUpdateTest, !discoveringDevices, !installer.busy else { return }
         discoveringDevices = true
         defer { discoveringDevices = false }
         let result = await Task.detached(priority: .utility) { WiredDevice.discover() }.value
@@ -2425,7 +2434,7 @@ private struct InstallerView: View {
     @State private var dropTargeted = false
 
     @MainActor private func selectIPA(_ url: URL) {
-        guard !installer.busy, !completed, url.isFileURL,
+        guard !fullUpdateTest, !installer.busy, !completed, url.isFileURL,
               url.pathExtension.lowercased() == "ipa" else { return }
         installer.resetIdleAttempt()
         let request = UUID()
@@ -3138,6 +3147,13 @@ private struct InstallerView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(24)
         }
+        .disabled(fullUpdateTest)
+        if fullUpdateTest {
+            Text("Isolated full-app update test · device access and Apple ID operations disabled")
+                .font(.caption).foregroundStyle(attention)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 6)
+        }
         Divider()
             HStack(spacing: 12) {
                 let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
@@ -3194,6 +3210,7 @@ private struct InstallerView: View {
             .padding(.vertical, 10)
         }
         .task {
+            guard !fullUpdateTest else { return }
             while !Task.isCancelled {
                 await refreshDevices()
                 try? await Task.sleep(nanoseconds: 5_000_000_000)
@@ -3203,6 +3220,7 @@ private struct InstallerView: View {
         .background { atmosphere.ignoresSafeArea() }
         .tint(ZagPalette.rgb(0x3a5ce8))
         .task(id: releaseChannel) {
+            guard !fullUpdateTest else { return }
             let channel = releaseChannel
             withAnimation(selectionAnimation) {
                 channelVersion = nil
@@ -3219,7 +3237,7 @@ private struct InstallerView: View {
             }
         }
         .task(id: rememberedAppleIDs + "|" + String(installer.busy)) {
-            guard !installer.busy else { return }
+            guard !fullUpdateTest, !installer.busy else { return }
             let accounts = RememberedAccounts.decode(rememberedAppleIDs)
             guard let engine = Bundle.main.resourceURL?.appendingPathComponent("DesktopEngine") else { return }
             let rows = await Task.detached(priority: .utility) { LocalAppleSessionStatus.load(accounts: accounts, engine: engine) }.value

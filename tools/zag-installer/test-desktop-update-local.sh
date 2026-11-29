@@ -3,11 +3,22 @@
 set -Eeuo pipefail
 umask 077
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
-[[ "$(uname -s)" == Darwin && $# == 1 ]] || { echo "Usage: $0 NEW_ABSOLUTE_TEST_DIRECTORY" >&2; exit 1; }
+[[ "$(uname -s)" == Darwin && ( $# == 1 || $# == 3 ) ]] || {
+    echo "Usage: $0 NEW_ABSOLUTE_TEST_DIRECTORY [PRIVATE_PYTHON_STAGE NATIVE_USB_HELPER]" >&2; exit 1;
+}
 WORK="$1"
+FULL=0
+if [[ $# == 3 ]]; then FULL=1; fi
 [[ "$WORK" == /* && ! -e "$WORK" && ! -L "$WORK" ]] || { echo "Choose a fresh directory." >&2; exit 1; }
 SPARKLE="$HOME/Library/Caches/app.zagstore.desktop-installer-ui/sparkle/2.10.1"
 ACCOUNT="zloader-update-harness-v1"
+DOMAIN="app.zagstore.zloader.update-harness"
+APP_NAME="zLoader Update Test"
+if [[ "$FULL" == 1 ]]; then
+    ACCOUNT="zloader-full-update-test-v1"
+    DOMAIN="app.zagstore.zloader.full-update-test"
+    APP_NAME="zLoader Full Update Test"
+fi
 for tool in generate_keys sign_update; do
     test -x "$SPARKLE/bin/$tool"
 done
@@ -25,25 +36,38 @@ done
 PORT="$(cat "$WORK/port")"
 [[ "$PORT" =~ ^[0-9]+$ ]]
 BASE="http://127.0.0.1:$PORT"
+if [[ "$FULL" == 1 ]]; then
+    ZAG_FULL_UPDATE_TEST=1 bash "$ROOT/build-native-candidate.sh" "$2" "$3" "$WORK/base.app"
+    [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$WORK/base.app/Contents/Info.plist")" == "$DOMAIN" ]]
+else
 xcrun swiftc -D ZLOADER_UPDATE_HARNESS -parse-as-library -O \
     -framework SwiftUI -F "$SPARKLE" -framework Sparkle \
     -Xlinker -rpath -Xlinker "@executable_path/../Frameworks" \
     "$ROOT/InstallerUpdates.swift" "$ROOT/DesktopUpdateHarness.swift" -o "$WORK/Harness"
+fi
 build_app() {
     local app="$1" build="$2" version="$3"
-    mkdir -p "$app/Contents/MacOS" "$app/Contents/Frameworks"
-    /usr/bin/ditto "$SPARKLE/Sparkle.framework" "$app/Contents/Frameworks/Sparkle.framework"
-    install -m 755 "$WORK/Harness" "$app/Contents/MacOS/Harness"
-    python3 - "$app/Contents/Info.plist" "$build" "$version" "$BASE" "$PUBLIC" <<'PY'
-import plistlib, sys, base64
-path, build, version, base, public = sys.argv[1:]
+    if [[ "$FULL" == 1 ]]; then
+        /usr/bin/ditto "$WORK/base.app" "$app"
+    else
+        mkdir -p "$app/Contents/MacOS" "$app/Contents/Frameworks"
+        /usr/bin/ditto "$SPARKLE/Sparkle.framework" "$app/Contents/Frameworks/Sparkle.framework"
+        install -m 755 "$WORK/Harness" "$app/Contents/MacOS/Harness"
+    fi
+    python3 - "$app/Contents/Info.plist" "$build" "$version" "$BASE" "$PUBLIC" "$DOMAIN" "$APP_NAME" "$FULL" <<'PY'
+import plistlib, sys, base64, pathlib
+path, build, version, base, public, domain, name, full = sys.argv[1:]
 assert len(base64.b64decode(public, validate=True)) == 32
-with open(path, "wb") as f:
-    plistlib.dump({
-        "CFBundleIdentifier": "app.zagstore.zloader.update-harness",
-        "CFBundleName": "zLoader Update Test",
-        "CFBundleDisplayName": "zLoader Update Test",
-        "CFBundleExecutable": "Harness",
+info = {}
+if full == "1":
+    info = plistlib.loads(pathlib.Path(path).read_bytes())
+    assert info["CFBundleIdentifier"] == domain and info["ZagUpdatesReady"] is False
+    assert "SUFeedURL" not in info
+info.update({
+        "CFBundleIdentifier": domain,
+        "CFBundleName": name,
+        "CFBundleDisplayName": name,
+        "CFBundleExecutable": "ZagInstaller" if full == "1" else "Harness",
         "CFBundlePackageType": "APPL",
         "CFBundleVersion": build,
         "CFBundleShortVersionString": version,
@@ -56,13 +80,15 @@ with open(path, "wb") as f:
         "SUEnableAutomaticChecks": False,
         "SUAutomaticallyUpdate": False,
         "NSAppTransportSecurity": {"NSAllowsLocalNetworking": True},
-    }, f)
+    })
+with open(path, "wb") as f:
+    plistlib.dump(info, f)
 PY
     codesign --force --sign - "$app"
     codesign --verify --deep --strict "$app"
 }
-APP="$WORK/zLoader Update Test.app"
-NEXT="$WORK/next/zLoader Update Test.app"
+APP="$WORK/$APP_NAME.app"
+NEXT="$WORK/next/$APP_NAME.app"
 build_app "$APP" 8 0.2.0
 build_app "$NEXT" 9 0.2.1
 ARCHIVE="$WORK/serve/zLoader-update-test-9.zip"
@@ -94,6 +120,15 @@ PY
 curl --noproxy '*' --fail --silent --output "$WORK/feed-readback.xml" "$BASE/appcast.xml"
 cmp "$WORK/feed-readback.xml" "$WORK/serve/appcast.xml"
 echo "PASS: signed loopback feed and archive ready"
+if [[ "$FULL" == 1 ]]; then
+    # Only the isolated test app's preferences domain is written.
+    # Never call the genuine account Keychain or seed real credentials.
+    MARKER="$(uuidgen)"
+    PREFS='["update-test@example.invalid"]'
+    defaults write "$DOMAIN" updateTestMarker -string "$MARKER"
+    defaults write "$DOMAIN" rememberedAppleIDs -string "$PREFS"
+    defaults write "$DOMAIN" rememberedAppleID -string ""
+fi
 open -n "$APP"
 echo "Click Check for Updates, install, and verify the relaunched test window says Build 9."
 echo "Keep this Terminal open throughout the test."
@@ -101,4 +136,18 @@ read -r -p "After the test app relaunches, press Return to verify: " </dev/tty
 BUILD="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Contents/Info.plist")"
 [[ "$BUILD" == 9 ]] || { echo "FAIL: expected build 9, found $BUILD" >&2; exit 1; }
 codesign --verify --deep --strict "$APP"
+[[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Contents/Info.plist")" == "$DOMAIN" ]]
+if [[ "$FULL" == 1 ]]; then
+    [[ "$(defaults read "$DOMAIN" updateTestMarker)" == "$MARKER" ]]
+    [[ "$(defaults read "$DOMAIN" rememberedAppleIDs)" == "$PREFS" ]]
+    ENGINE="$APP/Contents/Resources/DesktopEngine"
+    EXPECTED="$NEXT/Contents/Resources/DesktopEngine"
+    # Compare the full bundled payload, then run only offline capability/help probes.
+    diff -qr "$EXPECTED" "$ENGINE"
+    env -i HOME="$WORK" PATH=/usr/bin:/bin "$ENGINE/python/bin/python3" -I -B -c 'import sys, ssl, hashlib; assert sys.version_info[:3] == (3,14,10)'
+    [[ "$("$ENGINE/helpers/zag-usb" capabilities)" == '{"native_install_dev":true}' ]]
+    env -i HOME="$WORK" PATH="$ENGINE/helpers:/usr/bin:/bin" PYTHONDONTWRITEBYTECODE=1 "$ENGINE/python/bin/python3" -B "$ENGINE/tools/zag-installer/zag_installer.py" --help >/dev/null
+    echo "PASS: isolated preferences and synthetic remembered Apple ID survived"
+    echo "PASS: complete bundled engine matches build 9; offline runtime checks passed"
+fi
 echo "PASS: local Sparkle replacement reached build 9 and bundle signature verifies."

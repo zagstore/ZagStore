@@ -34,8 +34,17 @@ PALETTE_SOURCE="$CACHE/ZagInstallerSpectrumPalette.swift"
     sed -n '/^enum ZagSelfUpdateSpectrum {$/,/^}$/p' "$ROOT/Feather/Views/TabView/Bars/ZagAppsTabIcon.swift"
 } > "$PALETTE_SOURCE"
 grep -q '^enum ZagSelfUpdateSpectrum {' "$PALETTE_SOURCE"
-xcrun swiftc -parse "$SOURCE" "$UPDATE_SOURCE" "$SPECTRUM_SOURCE" "$PROGRESS_SOURCE" "$PALETTE_SOURCE"
-xcrun swiftc -parse-as-library -O -framework SwiftUI -framework AppKit \
+BUILD_DEFINE=ZLOADER_NORMAL_BUILD
+if [[ "${ZAG_FULL_UPDATE_TEST:-0}" == 1 ]]; then
+    [[ "${ZAG_INSTALLER_NATIVE_GUI_DEV:-0}" == 1 && -n "${ZAG_INSTALLER_APP_OUTPUT:-}" && -n "${ZAG_INSTALLER_ENGINE_STAGE:-}" ]] || {
+        echo "Full update test requires a separate bundled candidate." >&2; exit 1;
+    }
+    BUILD_DEFINE=ZLOADER_FULL_UPDATE_TEST
+elif [[ "${ZAG_FULL_UPDATE_TEST:-0}" != 0 ]]; then
+    echo "Invalid full update test flag." >&2; exit 1
+fi
+xcrun swiftc -D "$BUILD_DEFINE" -parse "$SOURCE" "$UPDATE_SOURCE" "$SPECTRUM_SOURCE" "$PROGRESS_SOURCE" "$PALETTE_SOURCE"
+xcrun swiftc -D "$BUILD_DEFINE" -parse-as-library -O -framework SwiftUI -framework AppKit \
     -F "$SPARKLE_ROOT" -framework Sparkle \
     -Xlinker -rpath -Xlinker "@executable_path/../Frameworks" \
     "$SOURCE" "$UPDATE_SOURCE" "$SPECTRUM_SOURCE" "$PROGRESS_SOURCE" "$PALETTE_SOURCE" -o "$CACHE/ZagInstaller"
@@ -168,6 +177,11 @@ fi
 if [[ "$NATIVE_DEV" == 1 ]]; then
     /usr/libexec/PlistBuddy -c "Add :ZagNativeInstallDevelopment bool true" "$APP/Contents/Info.plist"
     /usr/libexec/PlistBuddy -c "Set :CFBundleVersion 8" "$APP/Contents/Info.plist"
+fi
+if [[ "$BUILD_DEFINE" == ZLOADER_FULL_UPDATE_TEST ]]; then
+    /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier app.zagstore.zloader.full-update-test" "$APP/Contents/Info.plist"
+    /usr/libexec/PlistBuddy -c "Set :CFBundleName zLoader Full Update Test" "$APP/Contents/Info.plist"
+    /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName zLoader Full Update Test" "$APP/Contents/Info.plist"
 fi
 plutil -lint "$APP/Contents/Info.plist"
 codesign --force --sign - "$APP"
