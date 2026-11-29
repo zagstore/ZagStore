@@ -15,8 +15,17 @@ PB=/usr/libexec/PlistBuddy
 codesign --verify --deep --strict "$APP"
 WORK="$(mktemp -d /tmp/zloader-dmg.XXXXXXXX)"
 MOUNT="$WORK/mount"
+ATTACHED=0
 cleanup() {
-    if [[ -d "$MOUNT" ]]; then hdiutil detach "$MOUNT" -quiet >/dev/null 2>&1 || true; fi
+    if [[ "$ATTACHED" == 1 ]]; then
+        if ! hdiutil detach "$MOUNT" -quiet >/dev/null 2>&1; then
+            echo "Could not detach rehearsal image at $MOUNT; preserving $WORK for safe cleanup." >&2
+            return
+        fi
+    elif [[ "$ATTACHED" == pending ]]; then
+        echo "Could not resolve the attached image; preserving $WORK for safe cleanup." >&2
+        return
+    fi
     rm -rf "$WORK"
 }
 trap cleanup EXIT
@@ -33,8 +42,7 @@ Drag zLoader.app into Applications to install a release build.
 For this rehearsal, do not replace your existing installation.
 README
 if [[ "$PREMIUM" == 1 ]]; then
-    # Avoid configuring another mounted copy of the same named volume.
-    /usr/bin/osascript -e 'tell application "Finder" to if exists disk "zLoader" then error "Eject the existing zLoader disk image first."'
+    # Finder layout will be scoped to the actual mount path returned by hdiutil.
     mkdir "$WORK/payload/.background"
     mv "$WORK/payload/Read Me.txt" "$WORK/payload/.background/Read Me.txt"
     xcrun swift "$ROOT/render-dmg-background.swift" "$WORK/payload/.background/install.png"
@@ -42,16 +50,36 @@ if [[ "$PREMIUM" == 1 ]]; then
 fi
 hdiutil create -volname "zLoader" -fs HFS+ -srcfolder "$WORK/payload" -format UDRW -ov "$WORK/layout.dmg" >/dev/null
 if [[ "$PREMIUM" == 1 ]]; then
-    hdiutil attach "$WORK/layout.dmg" -noautoopen -mountpoint "$MOUNT" -quiet
+    # Use the normal Finder-visible /Volumes mount, not a temporary directory
+    # which Finder may not recognise as a disk. Read the actual mount point
+    # from hdiutil rather than guessing the volume name or a numeric suffix.
+    hdiutil attach "$WORK/layout.dmg" -noautoopen -plist > "$WORK/attach.plist"
+    ATTACHED=pending
+    MOUNT="$(python3 - "$WORK/attach.plist" <<'PY'
+import pathlib, plistlib, sys
+with open(sys.argv[1], "rb") as f:
+    data = plistlib.load(f)
+paths = [entity["mount-point"] for entity in data["system-entities"] if "mount-point" in entity]
+if len(paths) != 1 or pathlib.Path(paths[0]).parent != pathlib.Path("/Volumes"):
+    raise SystemExit("Unexpected rehearsal mount points: " + repr(paths))
+print(paths[0])
+PY
+)"
+    ATTACHED=1
+    test -d "$MOUNT/zLoader.app"
+    test -s "$MOUNT/.background/install.png"
+    [[ "$(readlink "$MOUNT/Applications")" == /Applications ]]
+    echo "=== FINDER LAYOUT: $MOUNT ==="
 else
     hdiutil attach "$WORK/layout.dmg" -nobrowse -mountpoint "$MOUNT" -quiet
+    ATTACHED=1
 fi
 if xcrun --find SetFile >/dev/null 2>&1; then
     xcrun SetFile -a C "$MOUNT"
     xcrun SetFile -a V "$MOUNT/.VolumeIcon.icns"
 fi
 if [[ "$PREMIUM" == 1 ]]; then
-    /usr/bin/osascript "$ROOT/layout-desktop-dmg.applescript" "$MOUNT"
+    /usr/bin/osascript "$ROOT/layout-desktop-dmg.applescript" "$(cd "$MOUNT" && pwd -P)"
     # Finder persists window geometry and positions asynchronously on close.
     for i in {1..30}; do
         [[ -s "$MOUNT/.DS_Store" ]] && break
@@ -61,9 +89,14 @@ if [[ "$PREMIUM" == 1 ]]; then
     sync
 fi
 hdiutil detach "$MOUNT" -quiet
+ATTACHED=0
+# Read-only verification must not reuse the Finder-visible mount.
+MOUNT="$WORK/mount"
+mkdir -p "$MOUNT"
 hdiutil convert "$WORK/layout.dmg" -format UDZO -imagekey zlib-level=9 -o "$OUT" >/dev/null
 hdiutil verify "$OUT"
 hdiutil attach "$OUT" -readonly -nobrowse -mountpoint "$MOUNT" -quiet
+ATTACHED=1
 codesign --verify --deep --strict "$MOUNT/zLoader.app"
 [[ "$(readlink "$MOUNT/Applications")" == /Applications ]]
 if [[ "$PREMIUM" == 1 ]]; then
@@ -73,5 +106,6 @@ if [[ "$PREMIUM" == 1 ]]; then
     echo "PASS: Finder layout metadata and branded artwork preserved."
 fi
 hdiutil detach "$MOUNT" -quiet
+ATTACHED=0
 echo "PASS: compressed rehearsal DMG verified; app signature and Applications link intact."
 echo "$OUT"
