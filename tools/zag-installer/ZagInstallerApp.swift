@@ -881,8 +881,215 @@ struct DesktopAppIDSnapshot {
 }
 // END DESKTOP APP ID INVENTORY MODEL
 
+// BEGIN REFRACTION NOTICE MODEL
+enum RefractionNoticeKind: String, Equatable {
+    case success, information, warning, error
+}
+
+enum RefractionNoticeScope: String, Equatable {
+    case accounts, devices, application, operation
+}
+
+struct RefractionNotice: Identifiable, Equatable {
+    let id: String
+    let scope: RefractionNoticeScope
+    let kind: RefractionNoticeKind
+    let title: String
+    var detail: String? = nil
+    var dismissible: Bool = true
+    var actionTitle: String? = nil
+    // Nil means the notice stays until dismissed or its condition is resolved.
+    var lifetime: TimeInterval? = nil
+    let revision = UUID()
+
+    func matches(_ other: Self) -> Bool {
+        id == other.id && scope == other.scope && kind == other.kind &&
+        title == other.title && detail == other.detail &&
+        dismissible == other.dismissible && actionTitle == other.actionTitle &&
+        lifetime == other.lifetime
+    }
+}
+
+struct RefractionNoticeLedger: Equatable {
+    private(set) var notices: [RefractionNotice] = []
+
+    mutating func post(_ notice: RefractionNotice) {
+        if let index = notices.firstIndex(where: { $0.id == notice.id }) {
+            guard !notices[index].matches(notice) else { return }
+            notices[index] = notice
+        } else {
+            notices.append(notice)
+        }
+    }
+
+    mutating func clear(_ id: String, revision: UUID? = nil) {
+        notices.removeAll { $0.id == id && (revision == nil || $0.revision == revision) }
+    }
+
+    mutating func clear(scope: RefractionNoticeScope) {
+        notices.removeAll { $0.scope == scope }
+    }
+
+    func inScope(_ scope: RefractionNoticeScope) -> [RefractionNotice] {
+        notices.filter { $0.scope == scope }
+    }
+}
+// END REFRACTION NOTICE MODEL
+
+private struct RefractionNoticeCard: View {
+    let notice: RefractionNotice
+    let dismiss: () -> Void
+    var action: (() -> Void)? = nil
+    @Environment(\.colorScheme) private var scheme
+    @State private var hovered = false
+
+    private var accent: Color {
+        let dark = scheme == .dark
+        switch notice.kind {
+        case .success: return ZagPalette.rgb(dark ? 0x46d987 : 0x157a40)
+        case .information: return RefractionPalette(dark: dark).accent
+        case .warning: return ZagPalette.rgb(dark ? 0xf0b85c : 0x946000)
+        case .error: return ZagPalette.rgb(dark ? 0xff8490 : 0xb92e47)
+        }
+    }
+
+    private var symbol: String {
+        switch notice.kind {
+        case .success: return "checkmark.circle.fill"
+        case .information: return "info.circle.fill"
+        case .warning: return "exclamationmark.triangle.fill"
+        case .error: return "xmark.octagon.fill"
+        }
+    }
+
+    var body: some View {
+        let palette = RefractionPalette(dark: scheme == .dark)
+        HStack(alignment: .top, spacing: 11) {
+            Image(systemName: symbol)
+                .font(.system(size: 20, weight: .medium))
+                .foregroundStyle(accent)
+                .frame(width: 24, height: 24)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 5) {
+                Text(notice.title)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(palette.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let detail = notice.detail, !detail.isEmpty {
+                    Text(detail)
+                        .font(.system(size: 12, weight: .regular))
+                        .foregroundStyle(palette.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .textSelection(.enabled)
+                }
+                if let title = notice.actionTitle, let action {
+                    Button(action: action) {
+                        HStack(spacing: 5) {
+                            Text(title)
+                            Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold))
+                        }
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(accent)
+                    }
+                    .buttonStyle(.plain)
+                    .modifier(RefractionHandCursor())
+                    .padding(.top, 3)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if notice.dismissible {
+                Button(action: dismiss) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(palette.tertiary)
+                        .frame(width: 22, height: 22)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .modifier(RefractionHandCursor())
+                .accessibilityLabel("Dismiss notice")
+                .help("Dismiss notice")
+            }
+        }
+        .padding(12)
+        .background {
+            RoundedRectangle(cornerRadius: RefractionPalette.radius, style: .continuous)
+                .fill(palette.elevated)
+                .overlay {
+                    RoundedRectangle(cornerRadius: RefractionPalette.radius, style: .continuous)
+                        .fill(LinearGradient(colors: [accent.opacity(0.12), accent.opacity(0.035)],
+                                             startPoint: .topLeading, endPoint: .bottomTrailing))
+                }
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: RefractionPalette.radius, style: .continuous)
+                .strokeBorder(accent.opacity(scheme == .dark ? 0.28 : 0.20), lineWidth: 1)
+                .allowsHitTesting(false)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(notice.kind.rawValue.capitalized)
+        .onHover { hovered = $0 }
+        // A replacement has its own revision; its predecessor cannot dismiss it.
+        // Hovering pauses the optional timeout. Errors and required actions persist.
+        .task(id: hovered ? nil : notice.revision) {
+            guard !hovered, notice.dismissible,
+                  let lifetime = notice.lifetime, lifetime > 0, lifetime <= 60,
+                  notice.kind == .success || notice.kind == .information else { return }
+            do {
+                try await Task.sleep(nanoseconds: UInt64(lifetime * 1_000_000_000))
+                guard !Task.isCancelled else { return }
+                dismiss()
+            } catch {}
+        }
+    }
+}
+
+private struct RefractionNoticeStack: View {
+    let notices: [RefractionNotice]
+    let dismiss: (RefractionNotice) -> Void
+    var action: ((RefractionNotice) -> Void)? = nil
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        VStack(spacing: 8) {
+            ForEach(notices) { notice in
+                RefractionNoticeCard(notice: notice, dismiss: { dismiss(notice) },
+                                     action: action.map { handler in { handler(notice) } })
+                    .id(notice.revision)
+                    .transition(reduceMotion ? .identity : .opacity.combined(with: .offset(y: -5)))
+            }
+        }
+        .animation(reduceMotion ? nil : .smooth(duration: 0.28), value: notices)
+    }
+}
+
 @MainActor
 final class InstallerController: ObservableObject {
+    @Published fileprivate var noticeLedger = RefractionNoticeLedger()
+
+    fileprivate func postNotice(_ notice: RefractionNotice) {
+        var next = noticeLedger
+        next.post(notice)
+        if next != noticeLedger { noticeLedger = next }
+    }
+
+    fileprivate func clearNotice(_ id: String, revision: UUID? = nil) {
+        var next = noticeLedger
+        next.clear(id, revision: revision)
+        if next != noticeLedger { noticeLedger = next }
+    }
+
+    fileprivate func clearNotices(scope: RefractionNoticeScope) {
+        var next = noticeLedger
+        next.clear(scope: scope)
+        if next != noticeLedger { noticeLedger = next }
+    }
+
+    private func reportOperationFailure(scope: RefractionNoticeScope, title: String, detail: String? = nil) {
+        postNotice(.init(id: "operation-result", scope: scope, kind: .error,
+                         title: title, detail: detail))
+    }
+
     @Published private(set) var appIDRows: [DesktopAppIDRow] = []
     @Published private(set) var appIDSnapshots: [String: DesktopAppIDSnapshot] = [:]
     private(set) var currentAppIDSnapshot: DesktopAppIDSnapshot?
@@ -970,6 +1177,8 @@ final class InstallerController: ObservableObject {
         // Reuse the read-only developer authentication path for account setup.
         // No release, provisioning, certificate or connected-device work.
         let appIDsOnly = appIDsOnly || signInOnly
+        let noticeScope: RefractionNoticeScope = appIDsOnly || signOut != nil ? .accounts : .operation
+        clearNotice("operation-result")
         let environment = ProcessInfo.processInfo.environment
         let bundled = Bundle.main.object(forInfoDictionaryKey: "ZagEngineBundled") as? Bool == true
         let nativeDev = bundled && Bundle.main.object(forInfoDictionaryKey: "ZagNativeInstallDevelopment") as? Bool == true
@@ -979,6 +1188,7 @@ final class InstallerController: ObservableObject {
             guard let targetID, targetID.range(of: #"^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{8}-[0-9a-fA-F]{16})$"#, options: .regularExpression) != nil,
                   let targetTransport, ["usb", "network"].contains(targetTransport) else {
                 status = "Select a trusted device first"
+                reportOperationFailure(scope: noticeScope, title: status)
                 return
             }
         }
@@ -991,6 +1201,7 @@ final class InstallerController: ObservableObject {
                   fileManager.fileExists(atPath: resource.appendingPathComponent("helpers/release").path),
                   fileManager.fileExists(atPath: resource.appendingPathComponent("helpers/zag_desktop").path) else {
                 status = "Bundled installer engine is unavailable"
+                reportOperationFailure(scope: noticeScope, title: status)
                 append("The signed installer bundle is incomplete. Reinstall zLoader from the official source.")
                 return
             }
@@ -1006,6 +1217,7 @@ final class InstallerController: ObservableObject {
                 fileManager.fileExists(atPath: $0 + "/tools/zag-installer/zag_installer.py")
             }) else {
                 status = "Development checkout not found"
+                reportOperationFailure(scope: noticeScope, title: status)
                 append("Set ZAG_INSTALLER_ROOT to the verified Zag Store checkout, or launch from that checkout.")
                 return
             }
@@ -1014,6 +1226,7 @@ final class InstallerController: ObservableObject {
         let selectedTeam = team.trimmingCharacters(in: .whitespacesAndNewlines)
         if (upgrade || resumeSetup) && selectedTeam.range(of: #"^[A-Z0-9]{10}$"#, options: .regularExpression) == nil {
             status = "Enter the original 10-character Personal Team ID"
+                reportOperationFailure(scope: noticeScope, title: status)
             return
         }
         let script = root + "/tools/zag-installer/zag_installer.py"
@@ -1024,6 +1237,7 @@ final class InstallerController: ObservableObject {
             guard fileManager.isExecutableFile(atPath: privatePython),
                   fileManager.isExecutableFile(atPath: localOpenSSL) else {
                 status = "Private installer runtime is missing"
+                reportOperationFailure(scope: noticeScope, title: status)
                 append("The installer package is incomplete. Reinstall zLoader from the official source.")
                 return
             }
@@ -1159,6 +1373,8 @@ final class InstallerController: ObservableObject {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
                     guard let self, self.sessionID == session, self.busy, !self.eventStreamEnded else { return }
                     self.status = "Installer event stream did not close. Check the device before retrying."
+                    let scope: RefractionNoticeScope = self.checkingAppIDs || self.signOutAccount != nil ? .accounts : .operation
+                    self.reportOperationFailure(scope: scope, title: "Installer response interrupted", detail: self.status)
                     self.receivedError = true
                     self.close()
                 }
@@ -1184,6 +1400,8 @@ final class InstallerController: ObservableObject {
             }
         } catch {
             status = "Unable to start the installer"
+            reportOperationFailure(scope: noticeScope, title: status,
+                                   detail: "Check the local runtime and try again.")
             append(bundled ? "Check the local Python runtime and USB support." :
                    "Check Python 3, Xcode, Cargo and the development checkout.")
             close()
@@ -1482,6 +1700,16 @@ final class InstallerController: ObservableObject {
                 confirmedAppleSessions[account.lowercased()] = LocalAppleSessionStatus(account: account, expires: nil, name: "")
                 status = "Signed out locally"
             } else if !receivedError { status = "Sign-out not confirmed" }
+            if ready {
+                postNotice(.init(id: "operation-result", scope: .accounts, kind: .success,
+                                 title: "Apple ID signed out", detail: "The saved session has been removed from this Mac."))
+            } else if cancellationRequested {
+                postNotice(.init(id: "operation-result", scope: .accounts, kind: .information,
+                                 title: "Sign-out cancelled", lifetime: 8))
+            } else {
+                reportOperationFailure(scope: .accounts, title: "Sign-out not confirmed",
+                                       detail: safeFailure.isEmpty ? status : safeFailure)
+            }
             close()
             if ready { signedOutAccount = account }
             return
@@ -1516,6 +1744,22 @@ final class InstallerController: ObservableObject {
                     appleSignInOutcome = safeFailure.isEmpty ? status : safeFailure
                 }
             }
+            if ready && signInOnly, let account = pendingInventoryAccount {
+                let saved = confirmedAppleSessions[account.lowercased()]?.isSigned == true
+                postNotice(.init(id: "operation-result", scope: .accounts, kind: saved ? .success : .information,
+                                 title: saved ? "Apple ID signed in and saved" : "Apple ID authenticated",
+                                 detail: saved ? "Your session is securely stored on this Mac. You can switch accounts without signing in again while it remains valid." : "This session was not saved. Sign in again when needed."))
+            } else if ready {
+                postNotice(.init(id: "operation-result", scope: .accounts, kind: .success,
+                                 title: "App IDs refreshed", detail: "The Personal Team inventory has been updated.", lifetime: 8))
+            } else if cancellationRequested {
+                postNotice(.init(id: "operation-result", scope: .accounts, kind: .information,
+                                 title: signInOnly ? "Sign-in cancelled" : "App ID check cancelled", lifetime: 8))
+            } else {
+                reportOperationFailure(scope: .accounts,
+                                       title: signInOnly ? "Apple ID sign-in failed" : "Could not check App IDs",
+                                       detail: safeFailure.isEmpty ? status : safeFailure)
+            }
             checkingAppIDs = false
             close()
             appIDInventoryReady = ready && !signInOnly
@@ -1526,6 +1770,19 @@ final class InstallerController: ObservableObject {
             status = code == 0 ? "Finished without an installation confirmation" : "Installer exited (\(code))"
         }
         if code != 0 && installedBundle.isEmpty { append("\nInstaller exited with status \(code).\n") }
+        if cancellationRequested {
+            postNotice(.init(id: "operation-result", scope: .operation, kind: .information,
+                             title: "Operation cancelled", detail: status))
+        } else if receivedError || code != 0 || installedBundle.isEmpty {
+            reportOperationFailure(scope: .operation, title: "Installation or setup did not complete",
+                                   detail: safeFailure.isEmpty ? status : safeFailure)
+        } else if importedInstallation || identityImported {
+            postNotice(.init(id: "operation-result", scope: .operation, kind: .success,
+                             title: "Installation complete", detail: status))
+        } else {
+            postNotice(.init(id: "operation-result", scope: .operation, kind: .warning,
+                             title: "Signing Setup pending", detail: status))
+        }
         close()
     }
 
@@ -1940,9 +2197,13 @@ private struct InstallerView: View {
         guard let result else {
             discoveryFailed = true
             device = WiredDevice(title: "Discovery unavailable", detail: "Refresh to retry.", ready: false)
+            installer.postNotice(.init(id: "device-discovery", scope: .devices, kind: .warning,
+                                       title: "Device discovery unavailable", detail: "Refresh to verify the connection.",
+                                       dismissible: false, actionTitle: "Refresh devices"))
             return
         }
         discoveryFailed = false
+        installer.clearNotice("device-discovery")
         var unique: [WiredDevice] = []
         var seen = Set<String>()
         for item in result {
@@ -2059,6 +2320,7 @@ private struct InstallerView: View {
         importedApplication = nil
         inspectingIPA = true
         importError = false
+        installer.clearNotice("ipa-import")
         Task {
             let result = await Task.detached(priority: .userInitiated) {
                 ImportedApplication.inspect(url)
@@ -2067,6 +2329,10 @@ private struct InstallerView: View {
             importedApplication = result
             inspectingIPA = false
             importError = result == nil
+            if result == nil {
+                installer.postNotice(.init(id: "ipa-import", scope: .application, kind: .error,
+                                           title: "Unable to read IPA", detail: "Choose a valid application package and try again."))
+            }
         }
     }
 
@@ -2078,6 +2344,7 @@ private struct InstallerView: View {
         importedApplication = nil
         inspectingIPA = false
         importError = false
+        installer.clearNotice("ipa-import")
     }
 
     private var appIDInventorySheet: some View {
@@ -2163,6 +2430,16 @@ private struct InstallerView: View {
         }.padding(.vertical, 8).padding(.leading, child ? 24 : 0)
     }
 
+    @ViewBuilder private func notices(_ scope: RefractionNoticeScope) -> some View {
+        RefractionNoticeStack(notices: installer.noticeLedger.inScope(scope), dismiss: { notice in
+            installer.clearNotice(notice.id, revision: notice.revision)
+        }, action: { notice in
+            if notice.id == "device-discovery" {
+                Task { await refreshDevices() }
+            }
+        })
+    }
+
     private var accountColumn: some View {
         let accounts = RememberedAccounts.decode(rememberedAppleIDs)
         return VStack(alignment: .leading, spacing: 14) {
@@ -2176,13 +2453,7 @@ private struct InstallerView: View {
             }
             Text("Choose an account for your next installation.")
                 .font(.system(size: 14)).foregroundStyle(muted)
-            if let outcome = installer.appleSignInOutcome, !installer.busy {
-                Text(outcome)
-                    .font(.system(size: 12))
-                    .foregroundStyle(outcome == "Apple ID signed in and saved" ? Color.green : muted)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .textSelection(.enabled)
-            }
+            notices(.accounts)
             if accounts.isEmpty {
                 VStack(spacing: 8) {
                     Image(systemName: "person.crop.circle").font(.system(size: 36, weight: .light))
@@ -2359,11 +2630,7 @@ private struct InstallerView: View {
                     .padding(.leading, 17)
                     Spacer()
                 }
-                if discoveryFailed && !devices.isEmpty {
-                    Label("Device discovery unavailable. Refresh to verify the connection.",
-                          systemImage: "exclamationmark.triangle")
-                        .font(.caption).foregroundStyle(attention)
-                }
+                notices(.devices)
                 if devices.isEmpty {
                     HStack(spacing: 12) {
                         DeviceIllustration(identifier: nil)
@@ -2437,21 +2704,15 @@ private struct InstallerView: View {
                     .transition(reduceMotion ? .identity : .asymmetric(insertion: .move(edge: .bottom), removal: .opacity))
                 }
                 if device.developerModeRequired {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Label("Enable Developer Mode", systemImage: "exclamationmark.triangle")
-                            .font(.headline).foregroundStyle(attention)
-                        Text("On your iPhone, open Settings → Privacy & Security → Developer Mode. Enable it, restart your iPhone and confirm when prompted.")
-                            .fixedSize(horizontal: false, vertical: true)
-                        Text("Keep your iPhone unlocked and connected. If Developer Mode is missing, reconnect to Xcode and check again.")
-                            .font(.caption)
-                    }
-                    .padding(12)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(surface, in: RoundedRectangle(cornerRadius: RefractionPalette.radius, style: .continuous))
+                    RefractionNoticeCard(notice: .init(id: "developer-mode", scope: .devices, kind: .warning,
+                        title: "Enable Developer Mode",
+                        detail: "On your iPhone, open Settings → Privacy & Security → Developer Mode. Enable it, restart and confirm when prompted. Keep the iPhone unlocked and connected. If Developer Mode is missing, reconnect to Xcode.",
+                        dismissible: false), dismiss: {})
                 }
                 if nativeUSBPreview {
-                    Label("Native USB verified. Installation remains disabled until the USB transfer path is validated.", systemImage: "wrench.and.screwdriver")
-                        .foregroundStyle(attention)
+                    RefractionNoticeCard(notice: .init(id: "usb-preview", scope: .devices, kind: .information,
+                        title: "Native USB verified", detail: "Installation remains disabled until the USB transfer path is validated.",
+                        dismissible: false), dismiss: {})
                 }
             }
             .font(.system(size: 14))
@@ -2586,9 +2847,9 @@ private struct InstallerView: View {
                                     .font(.caption).foregroundStyle(muted)
                             } else {
                                 Text(inspectingIPA ? "Reading application metadata…" :
-                                     importError ? "Could not read a valid IPA. Choose another file." :
+                                     importError ? "Choose another application package" :
                                      "Drag an IPA here or browse for an application package")
-                                    .font(.system(size: 12)).foregroundStyle(importError ? attention : muted)
+                                    .font(.system(size: 12)).foregroundStyle(muted)
                             }
                         }
                         Spacer()
@@ -2630,7 +2891,9 @@ private struct InstallerView: View {
                 }
                 return true
             }
+            notices(.application)
             Divider()
+            notices(.operation)
             if !installer.busy && !installer.installedBundle.isEmpty {
                 VStack(spacing: 8) {
                     Image(systemName: "checkmark.circle.fill")
@@ -2659,12 +2922,11 @@ private struct InstallerView: View {
                             .font(.caption).foregroundStyle(muted)
                     }
                 }
-            } else if !installer.busy {
-                Text(installer.status).font(.headline)
             }
             DisclosureGroup("Advanced", isExpanded: $showAdvanced) {
             if nativeDevelopment {
-                Label("Development build · Existing pairing is not changed automatically.", systemImage: "wrench.and.screwdriver").foregroundStyle(attention).font(.caption)
+                RefractionNoticeCard(notice: .init(id: "development-build", scope: .operation, kind: .information,
+                    title: "Development build", detail: "Existing pairing is not changed automatically.", dismissible: false), dismiss: {})
             }
             if nativeDevelopment {
                 DisclosureGroup("Signing Setup Recovery", isExpanded: $showRecovery) {

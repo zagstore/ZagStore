@@ -7,6 +7,37 @@ import unittest
 
 
 class RefractionInputTests(unittest.TestCase):
+    def test_notice_ledger_deduplicates_and_protects_replacements(self):
+        swift = shutil.which("swift")
+        if swift is None:
+            self.skipTest("Swift toolchain unavailable")
+        source = Path(__file__).with_name("ZagInstallerApp.swift").read_text(encoding="utf-8")
+        model = source.split("// BEGIN REFRACTION NOTICE MODEL", 1)[1].split("// END REFRACTION NOTICE MODEL", 1)[0]
+        tests = """
+var ledger = RefractionNoticeLedger()
+let original = RefractionNotice(id: "auth", scope: .accounts, kind: .success, title: "Signed in")
+ledger.post(original)
+ledger.post(.init(id: "auth", scope: .accounts, kind: .success, title: "Signed in"))
+precondition(ledger.notices.count == 1 && ledger.notices[0].revision == original.revision)
+let changed = RefractionNotice(id: "auth", scope: .accounts, kind: .error, title: "Session expired")
+ledger.post(changed)
+ledger.clear("auth", revision: original.revision)
+precondition(ledger.notices == [changed])
+ledger.post(.init(id: "device", scope: .devices, kind: .warning, title: "Disconnected", dismissible: false))
+precondition(ledger.inScope(.accounts) == [changed])
+ledger.clear(scope: .accounts)
+precondition(ledger.notices.count == 1 && ledger.notices[0].id == "device")
+ledger.clear("device")
+precondition(ledger.notices.isEmpty)
+print("PASS: Refraction notice ledger")
+"""
+        with tempfile.TemporaryDirectory() as directory:
+            script = Path(directory) / "notices.swift"
+            script.write_text("import Foundation\n" + model + "\n" + tests, encoding="utf-8")
+            result = subprocess.run([swift, str(script)], capture_output=True, text=True, timeout=90)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("PASS: Refraction notice ledger", result.stdout)
+
     def test_app_id_grouping_and_next_expiry(self):
         swift = shutil.which("swift")
         if swift is None:
