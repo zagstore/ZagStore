@@ -895,6 +895,8 @@ final class InstallerController: ObservableObject {
     @Published private(set) var appIDAvailable: Int?
     @Published private(set) var appIDInventoryReady = false
     @Published private(set) var checkingAppIDs = false
+    @Published private(set) var signingInAppleID = false
+    @Published private(set) var signedInAccount: String?
     @Published private(set) var signedOutAccount: String?
     private var signOutAccount: String?
     private var signOutConfirmed = false
@@ -959,8 +961,11 @@ final class InstallerController: ObservableObject {
     private var receivedError = false
     private var cancellationRequested = false
 
-    fileprivate func begin(upgrade: Bool, team: String, resumeSetup: Bool = false, channel: String = "beta", targetID: String? = nil, targetTransport: String? = nil, importedURL: URL? = nil, importedMetadata: ImportedApplication? = nil, appIDsOnly: Bool = false, signOut: String? = nil) {
+    fileprivate func begin(upgrade: Bool, team: String, resumeSetup: Bool = false, channel: String = "beta", targetID: String? = nil, targetTransport: String? = nil, importedURL: URL? = nil, importedMetadata: ImportedApplication? = nil, appIDsOnly: Bool = false, signOut: String? = nil, signInOnly: Bool = false) {
         guard !busy else { return }
+        // Reuse the read-only developer authentication path for account setup.
+        // No release, provisioning, certificate or connected-device work.
+        let appIDsOnly = appIDsOnly || signInOnly
         let environment = ProcessInfo.processInfo.environment
         let bundled = Bundle.main.object(forInfoDictionaryKey: "ZagEngineBundled") as? Bool == true
         let nativeDev = bundled && Bundle.main.object(forInfoDictionaryKey: "ZagNativeInstallDevelopment") as? Bool == true
@@ -1088,6 +1093,8 @@ final class InstallerController: ObservableObject {
         accountTransferSupported = nil
         cancellationRequested = false
         checkingAppIDs = appIDsOnly
+        signingInAppleID = signInOnly
+        signedInAccount = nil
         signOutAccount = signOut
         signOutConfirmed = false
         signedOutAccount = nil
@@ -1115,6 +1122,9 @@ final class InstallerController: ObservableObject {
         if signOut != nil {
             milestone = "Signing out locally"
             status = milestone
+        } else if signInOnly {
+            milestone = "Signing in"
+            status = "Sign in to your Apple ID"
         } else if appIDsOnly {
             milestone = "Checking Apple ID inventory"
             status = "Sign in to view your registered App IDs"
@@ -1279,7 +1289,7 @@ final class InstallerController: ObservableObject {
                     appIDMaximum = result["maximum"] as? Int
                     appIDAvailable = result["available"] as? Int
                     inventoryResponseComplete = true
-                    status = "App ID inventory received"
+                    status = signingInAppleID ? "Apple ID authenticated" : "App ID inventory received"
                     continue
                 }
                 if let result = object["result"] as? [String: Any] {
@@ -1370,7 +1380,7 @@ final class InstallerController: ObservableObject {
         } else {
             task?.terminate()
         }
-        status = checkingAppIDs ? "Cancelling App ID inventory check." : "Cancelling. Certificate requests may require reconciliation."
+        status = signingInAppleID ? "Cancelling sign-in." : (checkingAppIDs ? "Cancelling App ID inventory check." : "Cancelling. Certificate requests may require reconciliation.")
         DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in
             guard let self, self.sessionID == session, self.busy, let process = self.task, process.isRunning else { return }
             process.terminate()
@@ -1403,23 +1413,26 @@ final class InstallerController: ObservableObject {
             return
         }
         if checkingAppIDs {
+            let signInOnly = signingInAppleID
             let ready = code == 0 && inventoryResponseComplete && !receivedError && !cancellationRequested
                 && pendingInventoryAccount != nil && pendingInventoryTeam != nil
             if !ready {
                 appIDRows.removeAll()
                 appIDMaximum = nil
                 appIDAvailable = nil
-                if !receivedError && !cancellationRequested { status = "App ID inventory did not complete" }
+                if !receivedError && !cancellationRequested { status = signInOnly ? "Apple ID sign-in did not complete" : "App ID inventory did not complete" }
             } else if let account = pendingInventoryAccount, let team = pendingInventoryTeam {
                 let snapshot = DesktopAppIDSnapshot(account: account, team: team, rows: appIDRows,
                     maximum: appIDMaximum, available: appIDAvailable, checkedAt: .now)
                 currentAppIDSnapshot = snapshot
                 appIDSnapshots[account.lowercased()] = snapshot
-                status = "App ID inventory loaded"
+                status = signInOnly ? "Apple ID authenticated" : "App ID inventory loaded"
             }
+            let authenticatedAccount = ready && signInOnly ? pendingInventoryAccount : nil
             checkingAppIDs = false
             close()
-            appIDInventoryReady = ready
+            appIDInventoryReady = ready && !signInOnly
+            if let authenticatedAccount { signedInAccount = authenticatedAccount }
             return
         }
         if installedBundle.isEmpty && !receivedError && !status.lowercased().contains("cancel") {
@@ -1437,6 +1450,8 @@ final class InstallerController: ObservableObject {
         input = nil
         stdout = nil
         stderr = nil
+        signingInAppleID = false
+        checkingAppIDs = false
         busy = false
         prompt = nil
     }
@@ -1834,10 +1849,18 @@ private struct InstallerView: View {
         withAnimation(selectionAnimation) { preferredAccount = account }
     }
 
+    private func beginAccountSignIn(_ account: String?) {
+        guard !installer.busy, !completed else { return }
+        selectAccount(account)
+        installer.begin(upgrade: false, team: "", signInOnly: true)
+    }
+
     private func accountActionLabel(_ title: String, symbol: String) -> some View {
         HStack(spacing: 7) {
-            Text(title)
             Image(systemName: symbol)
+                .foregroundStyle(ZagPalette.blue)
+            Text(title)
+                .foregroundStyle(Color.primary)
         }
         .font(.system(size: 14, weight: .semibold))
         .foregroundStyle(Color.primary)
@@ -1999,7 +2022,11 @@ private struct InstallerView: View {
                 let status = !sessionKnown ? (sessionStatusUnavailable ? "Status unavailable" : "Checking session…") : (signed ? (selected ? "Active" : "Signed") : (selected ? "Sign-in required" : "Remembered"))
                 HStack(spacing: 8) {
                     Button {
-                        selectAccount(account)
+                        if signed && sessionKnown {
+                            selectAccount(account)
+                        } else {
+                            beginAccountSignIn(account)
+                        }
                     } label: {
                         HStack(spacing: 9) {
                             Image(systemName: "person.crop.circle.fill")
@@ -2046,6 +2073,10 @@ private struct InstallerView: View {
                     .accessibilityAddTraits(preferredAccount == account ? .isSelected : [])
                     .modifier(RefractionHandCursor())
                     Menu {
+                        if !signed || !sessionKnown {
+                            Button("Sign In") { beginAccountSignIn(account) }
+                                .disabled(completed)
+                        }
                         Button("Check App IDs") {
                             selectAccount(account)
                             installer.begin(upgrade: false, team: "", appIDsOnly: true)
@@ -2061,16 +2092,16 @@ private struct InstallerView: View {
                             installer.begin(upgrade: false, team: "", signOut: account)
                         }.disabled(completed)
                     } label: {
-                        Image(systemName: "ellipsis")
-                            .font(.system(size: 16, weight: .semibold))
-                            .frame(width: 30, height: 30)
-                            .background(accountPanelSurface, in: Circle())
-                            .overlay { Circle().strokeBorder(border, lineWidth: 1) }
-                            .contentShape(Circle())
+                        Image(systemName: "ellipsis.circle")
+                            .font(.system(size: 27, weight: .regular))
+                            .foregroundStyle(muted)
+                            .accessibilityHidden(true)
                     }
                     .menuStyle(.borderlessButton)
                     .menuIndicator(.hidden)
                     .fixedSize()
+                    .frame(width: 32, height: 32)
+                    .contentShape(Circle())
                     .modifier(RefractionHandCursor())
                     .accessibilityLabel("Apple ID options")
                     .padding(.trailing, 10)
@@ -2079,22 +2110,13 @@ private struct InstallerView: View {
                     .overlay { RefractionSelectedBorder(selected: selected, radius: RefractionPalette.radius, fallback: border) }
             }
             Button {
-                selectAccount(nil)
-                if let importedIPA, let importedApplication, nativeDevelopment {
-                    installer.begin(upgrade: false, team: "", targetID: device.udid,
-                                    targetTransport: device.usb ? "usb" : "network",
-                                    importedURL: importedIPA, importedMetadata: importedApplication)
-                } else if importedIPA == nil {
-                    installer.begin(upgrade: upgrade, team: team, channel: releaseChannel,
-                                    targetID: device.udid, targetTransport: device.usb ? "usb" : "network")
-                }
+                beginAccountSignIn(nil)
             } label: {
                 accountActionLabel("Apple ID", symbol: "plus.circle")
             }
             .buttonStyle(.plain)
             .modifier(RefractionHandCursor())
-            .disabled(!device.ready || nativeUSBPreview || installer.busy || completed ||
-                        (importedIPA != nil && (!nativeDevelopment || importedApplication == nil || inspectingIPA)))
+            .disabled(installer.busy || completed)
             Divider()
             Button {
                 installer.begin(upgrade: false, team: "", appIDsOnly: true)
@@ -2543,6 +2565,11 @@ private struct InstallerView: View {
             sessionStatusUnavailable = next.count != accounts.count
             localAppleSessions = next
         }
+        .onChange(of: installer.signedInAccount) { account in
+            guard let account else { return }
+            let remembered = RememberedAccounts.decode(rememberedAppleIDs)
+            selectAccount(remembered.first { $0.caseInsensitiveCompare(account) == .orderedSame })
+        }
         .onChange(of: installer.signedOutAccount) { account in
             guard let account else { return }
             localAppleSessions[account.lowercased()] = LocalAppleSessionStatus(account: account, expires: nil, name: "")
@@ -2615,7 +2642,7 @@ private struct InstallerView: View {
                                     Button(account) { reply = account; rememberAccount = true }
                                 }
                                 Divider()
-                                Button("Use another Apple ID") { reply = ""; rememberAccount = false; promptFocused = true }
+                                Button("Use another Apple ID") { reply = ""; rememberAccount = installer.signingInAppleID; promptFocused = true }
                             }
                             .modifier(RefractionHandCursor())
                         }
@@ -2693,7 +2720,7 @@ private struct InstallerView: View {
                     RememberedAccounts.decode(rememberedAppleIDs).contains(account) ? account : nil
                 }
                 reply = accountPrompt ? (selected ?? "") : ""
-                rememberAccount = accountPrompt && selected != nil
+                rememberAccount = accountPrompt && (selected != nil || installer.signingInAppleID)
                 revealPassword = false
                 promptFocused = true
             }
