@@ -319,12 +319,18 @@ private enum DesktopAppearance: String, CaseIterable, Identifiable {
     case system, light, dark
     var id: String { rawValue }
     var title: String { rawValue.capitalized }
-    var scheme: ColorScheme? {
+    var nativeAppearance: NSAppearance? {
         switch self {
         case .system: return nil
-        case .light: return .light
-        case .dark: return .dark
+        case .light: return NSAppearance(named: .aqua)
+        case .dark: return NSAppearance(named: .darkAqua)
         }
+    }
+
+    @MainActor func apply() {
+        // AppKit inherits the live system appearance when this override is nil.
+        // Do not leave separate SwiftUI preferredColorScheme overrides on scenes.
+        NSApp.appearance = nativeAppearance
     }
 }
 
@@ -343,7 +349,14 @@ private func notifyOperationCompletion(_ notice: RefractionNotice) {
     }
     let request = UNNotificationRequest(identifier: "zloader-operation-" + notice.revision.uuidString,
                                         content: content, trigger: nil)
-    UNUserNotificationCenter.current().add(request) { _ in }
+    Task { @MainActor in
+        let center = UNUserNotificationCenter.current()
+        let settings = await center.notificationSettings()
+        guard UserDefaults.standard.bool(forKey: "zLoader.completionNotifications"),
+              !NSApp.isActive,
+              settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else { return }
+        try? await center.add(request)
+    }
 }
 
 private struct RefractionDonateButton: View {
@@ -3543,28 +3556,95 @@ private struct InstallerView: View {
 private struct InstallerGeneralSettingsView: View {
     @AppStorage("zLoader.completionNotifications") private var notifications = false
     @State private var requesting = false
+    @State private var authorization: UNAuthorizationStatus?
     @State private var notificationMessage: String?
+    @State private var alertEnabled = false
+
+    private var permitted: Bool {
+        authorization == .authorized || authorization == .provisional
+    }
+
+    @MainActor private func refreshPermission() async {
+        let settings = await UNUserNotificationCenter.current().notificationSettings()
+        authorization = settings.authorizationStatus
+        alertEnabled = settings.alertSetting == .enabled
+    }
+
+    @MainActor private func requestPermission() async {
+        requesting = true
+        defer { requesting = false }
+        notificationMessage = nil
+        do {
+            _ = try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert])
+            await refreshPermission()
+            if !permitted {
+                notificationMessage = "macOS has not granted notification permission."
+            } else if !alertEnabled {
+                notificationMessage = "Enable notification alerts for zLoader in System Settings."
+            }
+        } catch {
+            let failure = error as NSError
+            // Report a safe diagnostic code, never account information or raw logs.
+            notificationMessage = "Permission request failed (code \(failure.code)). This development build may need a stable signed application identity."
+            await refreshPermission()
+        }
+    }
+
+    @MainActor private func sendTest() async {
+        let content = UNMutableNotificationContent()
+        content.title = "zLoader"
+        content.body = "Completion notifications are working."
+        let request = UNNotificationRequest(identifier: "zloader-notification-test",
+            content: content, trigger: UNTimeIntervalNotificationTrigger(timeInterval: 5, repeats: false))
+        do {
+            try await UNUserNotificationCenter.current().add(request)
+            notificationMessage = "Test scheduled for five seconds from now. Switch to another app."
+        } catch {
+            notificationMessage = "Could not schedule test notification (code \((error as NSError).code))."
+        }
+    }
+
+    private var permissionTitle: String {
+        guard let authorization else { return "Checking…" }
+        switch authorization {
+        case .notDetermined: return "Not requested"
+        case .denied: return "Denied by macOS"
+        case .authorized: return alertEnabled ? "Allowed" : "Alerts disabled"
+        case .provisional: return "Quiet delivery"
+        default: return "Unavailable"
+        }
+    }
+
     var body: some View {
         Form {
             Section("Notifications") {
                 Toggle("Notify when an operation finishes", isOn: Binding(
                     get: { notifications }, set: { enabled in
-                        if !enabled { notifications = false; return }
-                        requesting = true
-                        Task { @MainActor in
-                            defer { requesting = false }
-                            do {
-                                let granted = try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert])
-                                notifications = granted
-                                notificationMessage = granted ? nil : "Allow notifications for zLoader in System Settings."
-                            } catch {
-                                notifications = false
-                                notificationMessage = "Notifications are unavailable in this build."
-                            }
+                        // Store the user's preference independently of system authorization.
+                        notifications = enabled
+                        notificationMessage = nil
+                        if enabled {
+                            Task { await requestPermission() }
                         }
                     }))
                     .disabled(requesting || fullUpdateTest)
-                Text("Only when zLoader is in the background. No Apple ID or device details are shown.")
+                LabeledContent("macOS permission", value: fullUpdateTest ? "Isolated test" : permissionTitle)
+                if notifications && !permitted && !fullUpdateTest {
+                    Button("Request Permission") {
+                        Task { await requestPermission() }
+                    }.disabled(requesting)
+                }
+                if notifications && (!permitted || !alertEnabled) && !fullUpdateTest {
+                    Button("Open Notification Settings") {
+                        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension")!)
+                    }
+                }
+                if notifications && permitted && !fullUpdateTest {
+                    Button("Send Test Notification") {
+                        Task { await sendTest() }
+                    }.disabled(requesting)
+                }
+                Text("Only when zLoader is in the background. No Apple ID or device details are shown. macOS permission is required for delivery.")
                     .font(.caption).foregroundStyle(.secondary)
                 if let notificationMessage {
                     Text(notificationMessage).font(.caption).foregroundStyle(.secondary)
@@ -3575,6 +3655,14 @@ private struct InstallerGeneralSettingsView: View {
                 Link("Zag Store website", destination: URL(string: "https://zagstore.app")!)
             }
         }.formStyle(.grouped)
+        .task {
+            guard !fullUpdateTest else { return }
+            await refreshPermission()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            guard !fullUpdateTest else { return }
+            Task { await refreshPermission() }
+        }
     }
 }
 
@@ -3638,12 +3726,14 @@ struct ZagInstallerApp: App {
     @StateObject private var installer = InstallerController()
     @StateObject private var updates = InstallerUpdates()
     @AppStorage("zLoader.appearance") private var appearance = DesktopAppearance.system.rawValue
-    private var preferredScheme: ColorScheme? { DesktopAppearance(rawValue: appearance)?.scheme }
+    @MainActor private func applyAppearance() {
+        (DesktopAppearance(rawValue: appearance) ?? .system).apply()
+    }
 
     var body: some Scene {
         WindowGroup {
             InstallerView(updates: updates, installer: installer)
-                .preferredColorScheme(preferredScheme)
+                .onChange(of: appearance, initial: true) { _, _ in applyAppearance() }
                 .onAppear {
                     installer.updateOperationBlocked = { [weak updates] in updates?.blocksInstallerOperation == true }
                     updates.checkOnLaunchIfAllowed(installerBusy: installer.busy)
@@ -3701,7 +3791,7 @@ struct ZagInstallerApp: App {
                     .tabItem { Label("Advanced", systemImage: "slider.horizontal.3") }
             }
             .frame(width: 540, height: 390)
-            .preferredColorScheme(preferredScheme)
+            .onChange(of: appearance, initial: true) { _, _ in applyAppearance() }
         }
     }
 }
