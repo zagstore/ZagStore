@@ -30,6 +30,15 @@ precondition(DesktopUpdatePreview.from(arguments: ["app", "--zloader-update-prev
 for (value, expected) in [("current", DesktopUpdateStatus.current), ("available", .available), ("failed", .failed), ("incompatible", .noCompatibleUpdate)] {
     precondition(DesktopUpdatePreview.from(arguments: ["app", "--zloader-update-preview=" + value], configured: false)?.result == expected)
 }
+let beta = URL(string: "https://zloader.zagstore.app/updates/beta/appcast.xml")
+precondition(DesktopUpdatePolicy.releaseChannel(feed: beta) == "Beta")
+precondition(DesktopUpdatePolicy.releaseChannel(feed: URL(string: "https://zloader.zagstore.app/updates/stable/appcast.xml")) == "Stable")
+precondition(DesktopUpdatePolicy.permitsRelease(enabled: true, validKey: true, signedFeed: true, verifyBeforeExtraction: true, feed: beta))
+precondition(!DesktopUpdatePolicy.permitsRelease(enabled: true, validKey: true, signedFeed: false, verifyBeforeExtraction: true, feed: beta))
+precondition(!DesktopUpdatePolicy.permitsRelease(enabled: true, validKey: true, signedFeed: true, verifyBeforeExtraction: false, feed: beta))
+for url in ["http://zloader.zagstore.app/updates/beta/appcast.xml", "https://example.invalid/updates/beta/appcast.xml", "https://zloader.zagstore.app/updates/beta/appcast.xml?x=1", "https://zloader.zagstore.app/updates/nightly/appcast.xml"] {
+    precondition(DesktopUpdatePolicy.releaseChannel(feed: URL(string: url)) == nil)
+}
 print("PASS: Desktop update status model")
 """
         with tempfile.TemporaryDirectory() as directory:

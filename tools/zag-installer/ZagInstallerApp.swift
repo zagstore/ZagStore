@@ -1188,6 +1188,7 @@ private struct RefractionNoticeStack: View {
 @MainActor
 final class InstallerController: ObservableObject {
     @Published fileprivate var noticeLedger = RefractionNoticeLedger()
+    fileprivate var updateOperationBlocked: (() -> Bool)?
 
     fileprivate func postNotice(_ notice: RefractionNotice) {
         var next = noticeLedger
@@ -1296,6 +1297,12 @@ final class InstallerController: ObservableObject {
 
     fileprivate func begin(upgrade: Bool, team: String, resumeSetup: Bool = false, channel: String = "beta", targetID: String? = nil, targetTransport: String? = nil, importedURL: URL? = nil, importedMetadata: ImportedApplication? = nil, appIDsOnly: Bool = false, signOut: String? = nil, signInOnly: Bool = false) {
         guard !busy, !fullUpdateTest else { return }
+        guard updateOperationBlocked?() != true else {
+            postNotice(.init(id: "update-in-progress", scope: .operation, kind: .information,
+                             title: "zLoader update in progress",
+                             detail: "Finish or dismiss the update before starting an installer operation."))
+            return
+        }
         // Reuse the read-only developer authentication path for account setup.
         // No release, provisioning, certificate or connected-device work.
         let appIDsOnly = appIDsOnly || signInOnly
@@ -3147,7 +3154,13 @@ private struct InstallerView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(24)
         }
-        .disabled(fullUpdateTest)
+        .disabled(fullUpdateTest || updates.updateSessionActive)
+        if updates.updateSessionActive && !fullUpdateTest {
+            Text("Finish the zLoader update before starting an installer operation.")
+                .font(.caption).foregroundStyle(muted)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 6)
+        }
         if fullUpdateTest {
             Text("Isolated full-app update test · device access and Apple ID operations disabled")
                 .font(.caption).foregroundStyle(attention)
@@ -3485,8 +3498,14 @@ struct ZagInstallerApp: App {
     var body: some Scene {
         WindowGroup {
             InstallerView(updates: updates, installer: installer)
-                .onAppear { updates.checkOnLaunchIfAllowed(installerBusy: installer.busy) }
+                .onAppear {
+                    installer.updateOperationBlocked = { [weak updates] in updates?.blocksInstallerOperation == true }
+                    updates.checkOnLaunchIfAllowed(installerBusy: installer.busy)
+                }
                 .onChange(of: installer.busy) { _, busy in updates.setInstallerBusy(busy) }
+                .onChange(of: updates.updateSessionActive) { _, active in
+                    if !active { installer.clearNotice("update-in-progress") }
+                }
                 .alert("Desktop updates coming soon", isPresented: $updates.showingUnavailable) {
                     Button("OK", role: .cancel) {}
                 } message: {

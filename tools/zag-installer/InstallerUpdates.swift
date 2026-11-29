@@ -55,6 +55,24 @@ enum DesktopUpdatePreview: String {
         }
     }
 }
+enum DesktopUpdatePolicy {
+    static func releaseChannel(feed: URL?) -> String? {
+        guard let feed, feed.scheme == "https",
+              feed.host == "zloader.zagstore.app", feed.port == nil,
+              feed.user == nil, feed.password == nil,
+              feed.query == nil, feed.fragment == nil else { return nil }
+        switch feed.path {
+        case "/updates/beta/appcast.xml": return "Beta"
+        case "/updates/stable/appcast.xml": return "Stable"
+        default: return nil
+        }
+    }
+
+    static func permitsRelease(enabled: Bool, validKey: Bool, signedFeed: Bool,
+                               verifyBeforeExtraction: Bool, feed: URL?) -> Bool {
+        enabled && validKey && signedFeed && verifyBeforeExtraction && releaseChannel(feed: feed) != nil
+    }
+}
 // END DESKTOP UPDATE STATUS MODEL
 
 /// The desktop appcast and trust key are independent of Zag Store for iOS.
@@ -62,12 +80,16 @@ enum DesktopUpdatePreview: String {
 @MainActor
 final class InstallerUpdates: NSObject, ObservableObject, SPUUpdaterDelegate {
     @Published private(set) var canCheckForUpdates = false
+    @Published private(set) var updateSessionActive = false
+    @Published private(set) var automaticChecks = false
+    @Published private(set) var automaticDownloads = false
     @Published private(set) var status: DesktopUpdateStatus = .unavailable
     @Published private(set) var availableVersion: String?
     @Published var showingUnavailable = false
     @Published var showingPreviewUpdate = false
     @Published private(set) var lastCheckedAt: Date?
     let configured: Bool
+    let channelTitle: String
     let preview: DesktopUpdatePreview?
     private var previewTask: Task<Void, Never>?
     private var controller: SPUStandardUpdaterController?
@@ -80,8 +102,8 @@ final class InstallerUpdates: NSObject, ObservableObject, SPUUpdaterDelegate {
         let publicKey = info["SUPublicEDKey"] as? String ?? ""
         let feed = URL(string: info["SUFeedURL"] as? String ?? "")
         let validKey = Data(base64Encoded: publicKey)?.count == 32
-        let validFeed = feed?.scheme == "https" && feed?.host != nil
-            && feed?.user == nil && feed?.password == nil
+        let signedFeed = info["SURequireSignedFeed"] as? Bool == true
+        let verifyBeforeExtraction = info["SUVerifyUpdateBeforeExtraction"] as? Bool == true
         #if ZLOADER_UPDATE_HARNESS
         // Only the separately compiled, credential-free test application may
         // use a signed feed over loopback. Production keeps HTTPS mandatory.
@@ -99,9 +121,12 @@ final class InstallerUpdates: NSObject, ObservableObject, SPUUpdaterDelegate {
             && info["SUVerifyUpdateBeforeExtraction"] as? Bool == true
         let ready = enabled && validKey && isolatedLoopback
         #else
-        let ready = enabled && validKey && validFeed
+        let ready = DesktopUpdatePolicy.permitsRelease(enabled: enabled, validKey: validKey,
+            signedFeed: signedFeed, verifyBeforeExtraction: verifyBeforeExtraction, feed: feed)
+            && Bundle.main.bundleIdentifier == "app.zagstore.installer"
         #endif
         configured = ready
+        channelTitle = ready ? (DesktopUpdatePolicy.releaseChannel(feed: feed) ?? "Local test") : "Development"
         preview = DesktopUpdatePreview.from(arguments: ProcessInfo.processInfo.arguments, configured: ready)
         super.init()
         if preview != nil { status = .unchecked }
@@ -113,11 +138,29 @@ final class InstallerUpdates: NSObject, ObservableObject, SPUUpdaterDelegate {
             controller = updater
             updater.updater.publisher(for: \.canCheckForUpdates)
                 .assign(to: &$canCheckForUpdates)
+            updater.updater.publisher(for: \.sessionInProgress)
+                .removeDuplicates()
+                .assign(to: &$updateSessionActive)
+            updater.updater.publisher(for: \.automaticallyChecksForUpdates)
+                .assign(to: &$automaticChecks)
+            updater.updater.publisher(for: \.automaticallyDownloadsUpdates)
+                .assign(to: &$automaticDownloads)
             updater.startUpdater()
         }
     }
 
     var updater: SPUUpdater? { controller?.updater }
+
+    // Read the live Sparkle property at the operation boundary, not a stale view flag.
+    var blocksInstallerOperation: Bool { updater?.sessionInProgress == true }
+
+    func setAutomaticChecks(_ enabled: Bool) {
+        updater?.automaticallyChecksForUpdates = enabled
+    }
+
+    func setAutomaticDownloads(_ enabled: Bool) {
+        updater?.automaticallyDownloadsUpdates = enabled
+    }
 
     func canRequestCheck(installerBusy: Bool) -> Bool {
         !installerBusy && status != .checking && (!configured || canCheckForUpdates)
@@ -148,8 +191,12 @@ final class InstallerUpdates: NSObject, ObservableObject, SPUUpdaterDelegate {
             showingUnavailable = true
             return
         }
-        status = .checking
-        availableVersion = nil
+        // Sparkle also allows bringing an existing update dialog to the front.
+        // Do not erase a known result or leave a false checking state in that case.
+        if updater?.sessionInProgress != true {
+            status = .checking
+            availableVersion = nil
+        }
         controller?.checkForUpdates(nil)
     }
 
@@ -182,7 +229,8 @@ final class InstallerUpdates: NSObject, ObservableObject, SPUUpdaterDelegate {
         guard !launchedCheck else { return }
         launchedCheck = true
         guard !installerBusy, let updater = controller?.updater,
-              updater.automaticallyChecksForUpdates, updater.canCheckForUpdates else { return }
+              updater.automaticallyChecksForUpdates, updater.canCheckForUpdates,
+              !updater.sessionInProgress else { return }
         status = .checking
         updater.checkForUpdatesInBackground()
     }
@@ -192,6 +240,8 @@ final class InstallerUpdates: NSObject, ObservableObject, SPUUpdaterDelegate {
             throw NSError(domain: "app.zagstore.desktop-installer-ui.updates", code: 1,
                           userInfo: [NSLocalizedDescriptionKey: "Finish the active installer operation before checking for updates."])
         }
+        status = .checking
+        availableVersion = nil
     }
 
     func updater(_ updater: SPUUpdater, didFindValidUpdate item: SUAppcastItem) {
@@ -210,7 +260,10 @@ final class InstallerUpdates: NSObject, ObservableObject, SPUUpdaterDelegate {
     func updater(_ updater: SPUUpdater, didFinishUpdateCycleFor updateCheck: SPUUpdateCheck, error: Error?) {
         if let failure = error as NSError? {
             // No-update and user-cancelled installation are normal outcomes.
-            if failure.domain == SUSparkleErrorDomain && failure.code == 1001 {
+            if failure.domain == "app.zagstore.desktop-installer-ui.updates" && failure.code == 1 {
+                // An intentionally deferred check is not a network or signature failure.
+                if status == .checking { status = .unchecked }
+            } else if failure.domain == SUSparkleErrorDomain && failure.code == 1001 {
                 if status == .checking || status == .unchecked {
                     lastCheckedAt = Date()
                     status = .noUpdate(reason: (failure.userInfo[SPUNoUpdateFoundReasonKey] as? NSNumber)?.intValue)
@@ -231,31 +284,18 @@ final class InstallerUpdates: NSObject, ObservableObject, SPUUpdaterDelegate {
 struct InstallerUpdateSettingsView: View {
     @ObservedObject var updates: InstallerUpdates
     @ObservedObject var installer: InstallerController
-    @State private var automaticChecks: Bool
-    @State private var automaticDownloads: Bool
-
-    init(updates: InstallerUpdates, installer: InstallerController) {
-        self.updates = updates
-        self.installer = installer
-        _automaticChecks = State(initialValue: updates.updater?.automaticallyChecksForUpdates ?? true)
-        _automaticDownloads = State(initialValue: updates.updater?.automaticallyDownloadsUpdates ?? false)
-    }
 
     var body: some View {
         Form {
             Section("zLoader Updates") {
                 LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "Development")
-                LabeledContent("Channel", value: "Beta")
-                Toggle("Automatically check for updates", isOn: $automaticChecks)
-                    .disabled(!updates.configured)
-                    .onChange(of: automaticChecks) { _, value in
-                        updates.updater?.automaticallyChecksForUpdates = value
-                    }
-                Toggle("Automatically download updates", isOn: $automaticDownloads)
-                    .disabled(!updates.configured || !automaticChecks)
-                    .onChange(of: automaticDownloads) { _, value in
-                        updates.updater?.automaticallyDownloadsUpdates = value
-                    }
+                LabeledContent("Channel", value: updates.channelTitle)
+                Toggle("Automatically check for updates", isOn: Binding(
+                    get: { updates.automaticChecks }, set: { updates.setAutomaticChecks($0) }))
+                    .disabled(!updates.configured || installer.busy || updates.updateSessionActive)
+                Toggle("Automatically download updates", isOn: Binding(
+                    get: { updates.automaticDownloads }, set: { updates.setAutomaticDownloads($0) }))
+                    .disabled(!updates.configured || !updates.automaticChecks || installer.busy || updates.updateSessionActive)
                 LabeledContent("Status", value: updates.status.title)
                 if let lastCheckedAt = updates.lastCheckedAt {
                     LabeledContent(updates.preview == nil ? "Last checked" : "Last preview check",
@@ -278,7 +318,9 @@ struct InstallerUpdateSettingsView: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            Text("Desktop updates are independent of Zag Store for iOS. Update installation is not enabled during development.")
+            Text(updates.configured
+                 ? "Desktop updates are independent of Zag Store for iOS. Installer operations are paused during active update sessions."
+                 : "Desktop updates are independent of Zag Store for iOS. Update installation is not enabled during development.")
                 .foregroundStyle(.secondary)
                 .font(.footnote)
         }
