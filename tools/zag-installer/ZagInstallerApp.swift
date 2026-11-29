@@ -2489,14 +2489,23 @@ private struct InstallerView: View {
 
     private var accountColumn: some View {
         let accounts = RememberedAccounts.decode(rememberedAppleIDs)
+        let signedCount = accounts.filter { account in
+            let key = account.lowercased()
+            return (installer.confirmedAppleSessions[key] ?? localAppleSessions[key])?.isSigned == true
+        }.count
         return VStack(alignment: .leading, spacing: 14) {
             HStack {
                 Image(systemName: "apple.logo").font(.system(size: 21, weight: .medium))
                 Text("Apple IDs").font(.system(size: 23, weight: .semibold))
                 Spacer()
-                Text("\(accounts.count)").font(.system(size: 14, weight: .semibold).monospacedDigit())
-                    .padding(.horizontal, 10).padding(.vertical, 5)
-                    .background(border, in: Capsule())
+                Text("\(signedCount)")
+                    .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                    .frame(width: 28, height: 28)
+                    .background(border, in: Circle())
+                    .accessibilityLabel("\(signedCount) signed-in Apple IDs")
+                    .help("\(signedCount) signed in · \(accounts.count) remembered")
             }
             Text("Choose an account for your next installation.")
                 .font(.system(size: 14)).foregroundStyle(muted)
@@ -2527,7 +2536,9 @@ private struct InstallerView: View {
                         HStack(spacing: 9) {
                             Image(systemName: "person.crop.circle.fill")
                                 .font(.system(size: 36, weight: .regular))
-                                .foregroundStyle(signed && sessionKnown ? ZagPalette.rgb(dark ? 0x4c9671 : 0x51865f) : ZagPalette.blue)
+                                .foregroundStyle(selected && signed && sessionKnown
+                                    ? ZagPalette.blue
+                                    : (signed && sessionKnown ? ZagPalette.blue.opacity(dark ? 0.52 : 0.55) : muted.opacity(0.65)))
                                 .frame(width: 44, height: 44)
                                 .overlay(alignment: .bottomTrailing) {
                                     if selected && signed && sessionKnown {
@@ -2632,11 +2643,16 @@ private struct InstallerView: View {
             .buttonStyle(.plain)
             .modifier(RefractionHandCursor())
             .disabled(installer.busy || completed)
-            Text("View your Personal Team’s registered IDs, available slots and expiry dates.")
-                .font(.caption).foregroundStyle(muted)
-            Divider()
-            Label("Saved developer sessions stay in this Mac’s Keychain. Passwords are never saved.", systemImage: "lock.shield")
-                .font(.caption).foregroundStyle(muted)
+            HStack(alignment: .top, spacing: 6) {
+                Image(systemName: "info.circle")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(ZagPalette.blue)
+                    .accessibilityHidden(true)
+                Text("View your Personal Team’s registered IDs, available slots and expiry dates.")
+                    .font(.caption)
+                    .foregroundStyle(muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .padding(16)
         .frame(width: 360)
@@ -2831,7 +2847,7 @@ private struct InstallerView: View {
                     ZStack {
                         if releaseChannel == channel && versionChannel == channel, let channelVersion {
                             Text(channelVersion.caption(channel: channel))
-                                .font(.system(size: 12, weight: .regular))
+                                .font(.system(size: 10, weight: .thin))
                                 .foregroundStyle(ZagPalette.blue)
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.75)
