@@ -897,6 +897,7 @@ final class InstallerController: ObservableObject {
     @Published private(set) var checkingAppIDs = false
     @Published private(set) var signingInAppleID = false
     @Published private(set) var signedInAccount: String?
+    @Published fileprivate var savedAppleSession: LocalAppleSessionStatus?
     @Published private(set) var signedOutAccount: String?
     private var signOutAccount: String?
     private var signOutConfirmed = false
@@ -1095,6 +1096,7 @@ final class InstallerController: ObservableObject {
         checkingAppIDs = appIDsOnly
         signingInAppleID = signInOnly
         signedInAccount = nil
+        savedAppleSession = nil
         signOutAccount = signOut
         signOutConfirmed = false
         signedOutAccount = nil
@@ -1261,6 +1263,19 @@ final class InstallerController: ObservableObject {
                 }
                 let expiry = (row["expires"] as? Double).map { Date(timeIntervalSince1970: $0) }
                 appIDRows.append(DesktopAppIDRow(identifier: identifier, name: name, expires: expiry))
+            case "session_saved":
+                guard let row = object["session"] as? [String: Any],
+                      Set(row.keys) == Set(["account", "expires", "name"]),
+                      let account = row["account"] as? String, !account.isEmpty, account.utf8.count <= 320,
+                      let expires = row["expires"] as? Double,
+                      expires > Date().timeIntervalSince1970, expires <= 253402300799,
+                      let name = row["name"] as? String, name.count <= 120 else {
+                    receivedError = true
+                    status = "Invalid saved Apple ID session response"
+                    task?.terminate()
+                    return
+                }
+                savedAppleSession = LocalAppleSessionStatus(account: account, expires: expires, name: name)
             case "finished":
                 if let account = signOutAccount {
                     guard let result = object["result"] as? [String: Any], result["signed_out"] as? String == account else {
@@ -1698,7 +1713,7 @@ fileprivate struct ImportedApplication: Decodable, Sendable {
     }
 }
 
-private struct LocalAppleSessionStatus: Decodable, Sendable {
+private struct LocalAppleSessionStatus: Decodable, Sendable, Equatable {
     let account: String
     let expires: Double?
     let name: String
@@ -1729,6 +1744,35 @@ private struct LocalAppleSessionStatus: Decodable, Sendable {
             process.waitUntilExit()
             guard process.terminationStatus == 0, data.count <= 65536 else { return nil }
             return try JSONDecoder().decode([Self].self, from: data)
+        } catch { return nil }
+    }
+}
+
+private struct ChannelReleaseVersion: Decodable, Sendable {
+    let version: String
+    let build: String
+
+    var caption: String { "v\(version) (\(build))" }
+
+    static func load(channel: String, helper: URL) -> Self? {
+        guard ["stable", "beta", "nightly"].contains(channel),
+              FileManager.default.isExecutableFile(atPath: helper.path) else { return nil }
+        let process = Process()
+        let pipe = Pipe()
+        process.executableURL = helper
+        process.arguments = ["channel", channel]
+        process.standardOutput = pipe
+        process.standardError = FileHandle.nullDevice
+        process.standardInput = FileHandle.nullDevice
+        do {
+            try process.run()
+            let data = pipe.fileHandleForReading.readDataToEndOfFile()
+            process.waitUntilExit()
+            guard process.terminationStatus == 0, data.count <= 65536,
+                  let release = try? JSONDecoder().decode(Self.self, from: data),
+                  release.version.range(of: #"^[0-9]+(?:\.[0-9]+){0,3}$"#, options: .regularExpression) != nil,
+                  release.build.range(of: #"^[0-9]+(?:\.[0-9]+){0,3}$"#, options: .regularExpression) != nil else { return nil }
+            return release
         } catch { return nil }
     }
 }
@@ -1872,6 +1916,8 @@ private struct InstallerView: View {
     @State private var forgetAfterSignOut: String?
     @State private var showAppIDInventory = false
     @State private var releaseChannel = "beta"
+    @State private var channelVersion: ChannelReleaseVersion?
+    @State private var versionChannel: String?
     @State private var importedIPA: URL?
     @State private var importedApplication: ImportedApplication?
     @State private var inspectingIPA = false
@@ -2018,7 +2064,7 @@ private struct InstallerView: View {
                 let selected = preferredAccount == account
                 let session = localAppleSessions[account.lowercased()]
                 let signed = session?.isSigned == true
-                let sessionKnown = session != nil && !sessionStatusUnavailable
+                let sessionKnown = session != nil && (!sessionStatusUnavailable || signed)
                 let status = !sessionKnown ? (sessionStatusUnavailable ? "Status unavailable" : "Checking session…") : (signed ? (selected ? "Active" : "Signed") : (selected ? "Sign-in required" : "Remembered"))
                 HStack(spacing: 8) {
                     Button {
@@ -2167,19 +2213,30 @@ private struct InstallerView: View {
                     Button {
                         Task { await refreshDevices() }
                     } label: {
-                        Image(systemName: "arrow.clockwise")
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(muted)
-                            .frame(width: 32, height: 32)
-                            .background(surface.opacity(hoveringRefresh ? 1 : 0.5), in: Circle())
-                            .overlay { Circle().strokeBorder(border, lineWidth: 1) }
-                            .contentShape(Rectangle())
+                        ZStack(alignment: .leading) {
+                            Image(systemName: "arrow.clockwise")
+                                .font(.system(size: 16, weight: .semibold))
+                                .frame(width: 32, height: 32)
+                            Text("Refresh")
+                                .font(.system(size: 13, weight: .semibold))
+                                .fixedSize()
+                                .padding(.leading, 32)
+                                .opacity(hoveringRefresh ? 1 : 0)
+                        }
+                        .foregroundStyle(muted)
+                        .frame(width: hoveringRefresh ? 94 : 32, height: 32, alignment: .leading)
+                        .clipped()
+                        .background(surface.opacity(hoveringRefresh ? 1 : 0.5), in: Capsule())
+                        .overlay { Capsule().strokeBorder(border, lineWidth: 1) }
+                        .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
                     .disabled(discoveringDevices || installer.busy)
                     .accessibilityLabel("Refresh all devices")
                     .onHover { inside in
-                        hoveringRefresh = inside
+                        withAnimation(reduceMotion ? nil : .smooth(duration: 0.32)) {
+                            hoveringRefresh = inside
+                        }
                         if inside && !installer.busy { NSCursor.pointingHand.set() }
                         else { NSCursor.arrow.set() }
                     }
@@ -2295,6 +2352,7 @@ private struct InstallerView: View {
             }
             Spacer(minLength: 0)
             if importedIPA == nil {
+            VStack(spacing: 6) {
             HStack(spacing: 4) {
                 ForEach(["stable", "beta", "nightly"], id: \.self) { channel in
                     Button {
@@ -2330,6 +2388,23 @@ private struct InstallerView: View {
             .overlay { RoundedRectangle(cornerRadius: RefractionPalette.radius, style: .continuous).strokeBorder(border, lineWidth: 1) }
             .accessibilityLabel("Release channel")
             .disabled(installer.busy)
+            HStack(spacing: 4) {
+                ForEach(["stable", "beta", "nightly"], id: \.self) { channel in
+                    ZStack {
+                        if releaseChannel == channel && versionChannel == channel, let channelVersion {
+                            Text(channelVersion.caption)
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(muted)
+                                .monospacedDigit()
+                                .transition(reduceMotion ? .identity : .opacity)
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 15)
+                }
+            }
+            .padding(.horizontal, 4)
+            }
             }
             Spacer(minLength: 0)
             InstallerProgressControl(title: actionTitle,
@@ -2548,6 +2623,22 @@ private struct InstallerView: View {
         .frame(minWidth: 930, idealWidth: 1190, minHeight: 460, idealHeight: 800)
         .background { atmosphere.ignoresSafeArea() }
         .tint(ZagPalette.rgb(0x3a5ce8))
+        .task(id: releaseChannel) {
+            let channel = releaseChannel
+            withAnimation(selectionAnimation) {
+                channelVersion = nil
+                versionChannel = nil
+            }
+            guard let helper = Bundle.main.resourceURL?.appendingPathComponent("DesktopEngine/helpers/release") else { return }
+            let version = await Task.detached(priority: .utility) {
+                ChannelReleaseVersion.load(channel: channel, helper: helper)
+            }.value
+            guard !Task.isCancelled, releaseChannel == channel else { return }
+            withAnimation(selectionAnimation) {
+                channelVersion = version
+                versionChannel = channel
+            }
+        }
         .task(id: rememberedAppleIDs + "|" + String(installer.busy)) {
             guard !installer.busy else { return }
             let accounts = RememberedAccounts.decode(rememberedAppleIDs)
@@ -2563,7 +2654,16 @@ private struct InstallerView: View {
                 next[row.account.lowercased()] = row
             }
             sessionStatusUnavailable = next.count != accounts.count
-            localAppleSessions = next
+            withAnimation(selectionAnimation) { localAppleSessions = next }
+        }
+        .onChange(of: installer.savedAppleSession) { session in
+            guard let session, session.isSigned else { return }
+            let remembered = RememberedAccounts.decode(rememberedAppleIDs)
+            guard let account = remembered.first(where: { $0.caseInsensitiveCompare(session.account) == .orderedSame }) else { return }
+            withAnimation(selectionAnimation) {
+                localAppleSessions[account.lowercased()] = session
+                preferredAccount = account
+            }
         }
         .onChange(of: installer.signedInAccount) { account in
             guard let account else { return }

@@ -663,6 +663,15 @@ class Provisioning:
                 if self.session_team_name:
                     value = dict(value, teamName=self.session_team_name)
                 self.store.write_session(session_scope(self.email), json.dumps(value, separators=(",", ":")).encode())
+                # Notify the UI only after the Keychain write succeeds.
+                # This private event carries display metadata, never a token or ADSID.
+                channel = getattr(self.approve, "__self__", None)
+                from ui_protocol import Channel
+                if isinstance(channel, Channel):
+                    channel.send({"type": "session_saved", "session": {
+                        "account": self.email, "expires": value["expires"],
+                        "name": value.get("teamName", "")
+                    }})
             self.saved_session = None
             return True
         if event in ("native_identity", "native_headers"):

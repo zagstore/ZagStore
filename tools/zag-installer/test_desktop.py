@@ -59,6 +59,11 @@ class PersistentSessionTests(unittest.TestCase):
         self.assertTrue(portal.handle({"event": "session_validated", "session": restored}))
         stored = json.loads(store.write_session.call_args.args[1])
         self.assertEqual(stored["teamName"], "Updated Person")
+        events = [json.loads(line) for line in portal.approve.__self__.events.getvalue().splitlines()]
+        saved = [event for event in events if event["type"] == "session_saved"]
+        self.assertEqual(saved, [{"type": "session_saved", "session": {
+            "account": "test@example.com", "expires": stored["expires"], "name": "Updated Person"
+        }}])
         store.read_session.return_value = json.dumps(stored).encode()
         status = desktop.local_session_status(store, "TEST@example.com")
         self.assertEqual(status, {"account": "TEST@example.com",
