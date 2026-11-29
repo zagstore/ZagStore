@@ -16,6 +16,7 @@ struct InstallerPrompt: Identifiable {
 private struct RefractionPalette {
     let dark: Bool
     static let radius: CGFloat = 18
+    static let tileSpacing: CGFloat = 8
     static let panelRadius: CGFloat = 28
     static let fieldHeight: CGFloat = 50
     static let sealHeight: CGFloat = 60
@@ -2518,6 +2519,7 @@ private struct InstallerView: View {
                 }.foregroundStyle(muted).multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity).padding(.vertical, 20)
             }
+            VStack(spacing: RefractionPalette.tileSpacing) {
             ForEach(accounts, id: \.self) { account in
                 let selected = preferredAccount == account
                 let confirmed = installer.confirmedAppleSessions[account.lowercased()]
@@ -2626,6 +2628,7 @@ private struct InstallerView: View {
                     .background(selectionTileSurface, in: RoundedRectangle(cornerRadius: RefractionPalette.radius, style: .continuous))
                     .overlay { RefractionSelectedBorder(selected: selected, radius: RefractionPalette.radius, fallback: border) }
             }
+            }
             Button {
                 beginAccountSignIn(nil)
             } label: {
@@ -2710,7 +2713,7 @@ private struct InstallerView: View {
                     .background(surface, in: RoundedRectangle(cornerRadius: RefractionPalette.radius, style: .continuous))
                     .overlay { RoundedRectangle(cornerRadius: RefractionPalette.radius, style: .continuous).strokeBorder(border, lineWidth: 1) }
                 } else {
-                    VStack(spacing: 8) {
+                    VStack(spacing: RefractionPalette.tileSpacing) {
                         ForEach(devices, id: \.stableID) { item in
                             let selected = item.udid?.lowercased() == selectedDeviceID?.lowercased()
                             Button {
@@ -2847,7 +2850,7 @@ private struct InstallerView: View {
                     ZStack {
                         if releaseChannel == channel && versionChannel == channel, let channelVersion {
                             Text(channelVersion.caption(channel: channel))
-                                .font(.system(size: 10, weight: .thin))
+                                .font(.system(size: 10.5, weight: .thin))
                                 .foregroundStyle(ZagPalette.blue)
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.75)
