@@ -177,6 +177,7 @@ private struct RefractionSelectedBorder: View {
     let selected: Bool
     let radius: CGFloat
     let fallback: Color
+    var selectedWidth: CGFloat = 1.1
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var rotating = false
 
@@ -197,7 +198,7 @@ private struct RefractionSelectedBorder: View {
                 shape.strokeBorder(
                     AngularGradient(colors: spectrum, center: .center,
                                     angle: .degrees(rotating && !reduceMotion ? 360 : 0)),
-                    lineWidth: 1.1
+                    lineWidth: selectedWidth
                 )
                 .onAppear {
                     guard !reduceMotion else { return }
@@ -218,6 +219,7 @@ private struct RefractionSelectedBorder: View {
 }
 
 private struct RefractionSelectedDot: View {
+    var diameter: CGFloat = 8
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var pulsing = false
 
@@ -225,11 +227,11 @@ private struct RefractionSelectedDot: View {
     var body: some View {
         ZStack {
             Circle().strokeBorder(Color.green.opacity(pulsing && !reduceMotion ? 0 : 0.45), lineWidth: 1)
-                .frame(width: 10, height: 10)
+                .frame(width: diameter + 2, height: diameter + 2)
                 .scaleEffect(pulsing && !reduceMotion ? 1.8 : 1)
-            Circle().fill(Color.green).frame(width: 8, height: 8)
+            Circle().fill(Color.green).frame(width: diameter, height: diameter)
         }
-        .frame(width: 18, height: 18)
+        .frame(width: (diameter + 2) * 1.8, height: (diameter + 2) * 1.8)
         .onAppear {
             guard !reduceMotion else { return }
             withAnimation(.easeOut(duration: 1.4).repeatForever(autoreverses: false)) {
@@ -262,6 +264,51 @@ private struct RefractionHandCursor: ViewModifier {
         .onDisappear {
             if hovering { NSCursor.arrow.set() }
         }
+    }
+}
+
+private struct RefractionDisclosureStyle: DisclosureGroupStyle {
+    var prominent = false
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var hovered = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        let palette = RefractionPalette(dark: scheme == .dark)
+        VStack(alignment: .leading, spacing: 8) {
+            Button {
+                configuration.isExpanded.toggle()
+            } label: {
+                HStack(spacing: 8) {
+                    configuration.label
+                        .font(.system(size: prominent ? 17 : 14, weight: .semibold))
+                        .foregroundStyle(palette.primary)
+                    Spacer(minLength: 8)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: prominent ? 13 : 11, weight: .semibold))
+                        .foregroundStyle(palette.accent)
+                        .rotationEffect(.degrees(configuration.isExpanded ? 90 : 0))
+                        .accessibilityHidden(true)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, prominent ? 10 : 8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(hovered ? palette.accent.opacity(0.07) : Color.clear,
+                            in: RoundedRectangle(cornerRadius: RefractionPalette.radius, style: .continuous))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .modifier(RefractionHandCursor())
+            .onHover { hovered = $0 }
+            .accessibilityValue(configuration.isExpanded ? "Expanded" : "Collapsed")
+            if configuration.isExpanded {
+                configuration.content
+                    .padding(.horizontal, 10)
+                    .transition(reduceMotion ? .identity : .opacity.combined(with: .offset(y: -4)))
+            }
+        }
+        .animation(reduceMotion ? nil : .smooth(duration: 0.26), value: configuration.isExpanded)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.15), value: hovered)
     }
 }
 
@@ -2480,7 +2527,7 @@ private struct InstallerView: View {
                         HStack(spacing: 9) {
                             Image(systemName: "person.crop.circle.fill")
                                 .font(.system(size: 36, weight: .regular))
-                                .foregroundStyle(signed && sessionKnown ? Color.green : ZagPalette.blue)
+                                .foregroundStyle(signed && sessionKnown ? ZagPalette.rgb(dark ? 0x4c9671 : 0x51865f) : ZagPalette.blue)
                                 .frame(width: 44, height: 44)
                                 .overlay(alignment: .bottomTrailing) {
                                     if selected && signed && sessionKnown {
@@ -2667,31 +2714,45 @@ private struct InstallerView: View {
                                         Text(item.detail).font(.system(size: 13)).foregroundStyle(muted)
                                     }
                                     Spacer(minLength: 8)
-                                    if item.usb { Image(systemName: "cable.connector").foregroundStyle(muted).help("USB available") }
-                                    if item.wifi { Image(systemName: "wifi").foregroundStyle(muted).help("Wi-Fi advertised") }
+                                    if item.usb {
+                                        Image(systemName: "cable.connector")
+                                            .font(.system(size: 17, weight: .medium))
+                                            .foregroundStyle(muted)
+                                            .help("USB available")
+                                            .accessibilityLabel("USB available")
+                                    }
+                                    if item.wifi {
+                                        // The native transport reports availability, not the iPhone's RSSI.
+                                        // Never render guessed signal bars from Mac Wi-Fi or connection latency.
+                                        Image(systemName: "wifi")
+                                            .font(.system(size: 17, weight: .medium))
+                                            .foregroundStyle(muted)
+                                            .help("Wi-Fi available · iPhone signal strength unavailable")
+                                            .accessibilityLabel("Wi-Fi available; signal strength unavailable")
+                                    }
                                     ZStack {
                                         Circle().strokeBorder(border, lineWidth: 1.5)
-                                            .frame(width: 17, height: 17)
+                                            .frame(width: 19, height: 19)
                                             .opacity(selected ? 0 : 1)
                                         if selected {
                                             Group {
                                                 if item.ready && !discoveryFailed {
-                                                    RefractionSelectedDot()
+                                                    RefractionSelectedDot(diameter: 10)
                                                 } else {
                                                     Image(systemName: "exclamationmark.circle.fill")
                                                         .foregroundStyle(attention)
-                                                        .font(.system(size: 18))
+                                                        .font(.system(size: 20))
                                                 }
                                             }
                                             .transition(reduceMotion ? .identity : .opacity)
                                         }
                                     }
-                                    .frame(width: 18, height: 18)
+                                    .frame(width: 22, height: 22)
                                 }
                                 .padding(12)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .background(selectionTileSurface, in: RoundedRectangle(cornerRadius: RefractionPalette.radius, style: .continuous))
-                                .overlay { RefractionSelectedBorder(selected: selected, radius: RefractionPalette.radius, fallback: border) }
+                                .overlay { RefractionSelectedBorder(selected: selected, radius: RefractionPalette.radius, fallback: border, selectedWidth: 1.8) }
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
@@ -2940,6 +3001,7 @@ private struct InstallerView: View {
                     }
                     .disabled(installer.busy || !device.ready || team.trimmingCharacters(in: .whitespacesAndNewlines).range(of: #"^[A-Z0-9]{10}$"#, options: .regularExpression) == nil)
                 }
+                .disclosureGroupStyle(RefractionDisclosureStyle())
             }
             DisclosureGroup("Diagnostics", isExpanded: $showDiagnostics) {
             Button("Copy safe diagnostic summary") {
@@ -2983,7 +3045,9 @@ private struct InstallerView: View {
             .background(surface, in: RoundedRectangle(cornerRadius: RefractionPalette.radius, style: .continuous))
             .overlay { RoundedRectangle(cornerRadius: RefractionPalette.radius, style: .continuous).strokeBorder(border, lineWidth: 1) }
             }
+            .disclosureGroupStyle(RefractionDisclosureStyle())
             }
+            .disclosureGroupStyle(RefractionDisclosureStyle(prominent: true))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(24)
