@@ -26,7 +26,7 @@ if [[ "$(sysctl -n sysctl.proc_translated 2>/dev/null || true)" == 1 ]]; then
     exit 1
 fi
 for binary in "$USB_HELPER" "$PYTHON_STAGE/bin/python3"; do
-    /usr/bin/lipo -verify_arch "$ARCH" "$binary" || {
+    /usr/bin/lipo "$binary" -verify_arch "$ARCH" || {
         echo "Missing native $ARCH slice: $binary" >&2; exit 1;
     }
 done
