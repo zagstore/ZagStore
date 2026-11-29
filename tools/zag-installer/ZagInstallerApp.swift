@@ -2847,7 +2847,18 @@ private struct InstallerView: View {
                     Text("Z").font(.largeTitle.bold()).frame(width: 64, height: 64)
                 }
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Loader").font(.system(size: 35, weight: .bold)).foregroundStyle(dark ? Color.white : Color.primary).accessibilityLabel("zLoader")
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text("Loader").font(.system(size: 35, weight: .bold)).foregroundStyle(dark ? Color.white : Color.primary).accessibilityLabel("zLoader")
+                        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
+                        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—"
+                        Text("v\(version) (\(build))")
+                            .font(.system(size: 10.5, weight: .thin))
+                            .foregroundStyle(ZagPalette.blue)
+                            .monospacedDigit()
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .accessibilityLabel("Version \(version), build \(build)")
+                    }
                     Text("Your Device. Your Apps.")
                         .font(.system(size: 16, weight: .medium)).foregroundStyle(muted)
                 }.frame(height: 64, alignment: .center)
@@ -3254,12 +3265,6 @@ private struct InstallerView: View {
         }
         Divider()
             HStack(spacing: 12) {
-                let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
-                let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—"
-                Text("Version \(version) (\(build))")
-                    .font(.system(size: 14, weight: .medium)).monospacedDigit().foregroundStyle(muted)
-                Rectangle().fill(border).frame(width: 1, height: 18)
-                    .accessibilityHidden(true)
                 HStack(spacing: 7) {
                     if updates.status == .checking {
                         ProgressView().controlSize(.small).frame(width: 16, height: 16)
