@@ -427,3 +427,7 @@ Run the existing full-app update harness with `ZAG_HTTPS_UPDATE_TEST=1` and its 
 ### Branded rehearsal disk image
 
 `bash tools/zag-installer/build-desktop-dmg.sh --premium APP NEW_DMG_PATH` draws the branded background using AppKit and writes native Finder positions and window settings. Eject any mounted zLoader disk first. macOS may request permission for Terminal to automate Finder; this opt-in is required only for the premium layout. The app is copied unchanged, the image is compressed and verified, and Finder metadata and artwork are checked after remounting. Without --premium, the original non-automated packaging path remains available. This is a private non-notarized preview, never a production release.
+
+### Architecture compatibility gate
+
+Native candidate builds require the USB helper and Python executable to contain the current native CPU slice, reject Rosetta-translated builds, and audit all bundled Mach-O files after packaging. Run `python3 tools/zag-installer/audit-desktop-architectures.py APP --require arm64` or `--require x86_64` to enforce one architecture; `--require universal` enforces both. The current shared beta/stable feeds require fully universal production archives; single-architecture candidates remain eligible for private rehearsal only. A slice audit is necessary but not sufficient: offline runtime and physical device tests on both architectures are required before claiming cross-platform compatibility. No Apple Silicon candidate or universal merge has been produced by this change.

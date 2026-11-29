@@ -30,6 +30,9 @@ if [[ "$MODE" == rehearsal ]]; then
     [[ "$PUBLIC" != "$("$PB" -c 'Print :SUPublicEDKey' "$PLIST")" ]]
 else
     ACCOUNT=zloader-release-v1
+    # The shared beta/stable appcasts do not distinguish CPU architectures.
+    # Never offer an architecture-specific archive to both architectures.
+    python3 "$ROOT/audit-desktop-architectures.py" "$APP" --require universal
     # Never generate or rotate a release key implicitly.
     PUBLIC="$("$SPARKLE/generate_keys" --account "$ACCOUNT" -p)"
     [[ "$PUBLIC" == "$("$PB" -c 'Print :SUPublicEDKey' "$PLIST")" ]]

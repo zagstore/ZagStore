@@ -18,7 +18,23 @@ APP="$3"
     exit 1
 }
 [[ "$("$USB_HELPER" capabilities)" == '{"native_install_dev":true}' ]] || { echo "Native USB helper is not enabled." >&2; exit 1; }
-export PATH="/opt/homebrew/opt/openssl@3/bin:/usr/local/opt/openssl@3/bin:$HOME/.cargo/bin:$PATH"
+# Build natively; a translated shell must not silently produce an Intel bundle on Apple Silicon.
+ARCH="$(uname -m)"
+[[ "$ARCH" == x86_64 || "$ARCH" == arm64 ]]
+if [[ "$(sysctl -n sysctl.proc_translated 2>/dev/null || true)" == 1 ]]; then
+    echo "Use a native arm64 Terminal session, not Rosetta, for Apple Silicon packaging." >&2
+    exit 1
+fi
+for binary in "$USB_HELPER" "$PYTHON_STAGE/bin/python3"; do
+    /usr/bin/lipo -verify_arch "$ARCH" "$binary" || {
+        echo "Missing native $ARCH slice: $binary" >&2; exit 1;
+    }
+done
+if [[ "$ARCH" == arm64 ]]; then
+    export PATH="/opt/homebrew/opt/openssl@3/bin:$HOME/.cargo/bin:$PATH"
+else
+    export PATH="/usr/local/opt/openssl@3/bin:$HOME/.cargo/bin:$PATH"
+fi
 export PYTHONDONTWRITEBYTECODE=1
 WORK="$(mktemp -d /tmp/zag-candidate.XXXXXXXX)"
 trap 'rm -rf "$WORK"' EXIT
@@ -30,6 +46,7 @@ ZAG_INSTALLER_USB_HELPER="$USB_HELPER" bash tools/zag-installer/package-engine.s
 ZAG_INSTALLER_ENGINE_STAGE="$WORK/engine" ZAG_INSTALLER_PYTHON_STAGE="$PYTHON_STAGE" \
     ZAG_INSTALLER_NATIVE_GUI_DEV=1 ZAG_INSTALLER_APP_OUTPUT="$APP" bash tools/zag-installer/run-gui.sh
 codesign --verify --deep --strict "$APP"
+python3 tools/zag-installer/audit-desktop-architectures.py "$APP" --require "$ARCH"
 echo "=== CANDIDATE VERSION ==="
 /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$APP/Contents/Info.plist"
