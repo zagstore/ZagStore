@@ -393,3 +393,7 @@ open -n "/path/to/zLoader.app" --args --zloader-update-preview=available
 ```
 
 Supported values: `current`, `available`, `failed`, `incompatible`. The preview label stays visible, the Check for Updates button simulates a short check, and View Update presents a preview-only message. Reset the state from Updates settings. An ordinary launch never simulates a result; configured release builds ignore preview arguments. No feed URL or archive is synthesized. Live Sparkle download, signing, notarization and update-install verification remain separate release gates.
+
+### Private desktop release rehearsal
+
+After building a fresh native candidate, run `bash tools/zag-installer/stage-desktop-update.sh "$APP" "$OUT"` with a new private output directory. The script uses Sparkle 2.10.1 and an isolated `zloader-staging-v1` Keychain account. It packages the existing ad-hoc signed development app, signs and verifies the archive, generates an appcast bound to that archive, signs and verifies the appcast, and records the public key and archive SHA-256. The fixture deliberately uses the reserved .invalid domain and the staging key is never embedded into the running candidate. Never publish these artifacts or reuse the staging key as the production trust root. Developer ID signing, notarization, an independently authorized production key and a private HTTPS update installation test are still required before live distribution.
