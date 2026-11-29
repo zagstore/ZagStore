@@ -91,7 +91,11 @@ ASIG="$("$SPARKLE/sign_update" --account "$ACCOUNT" -p "$ARCHIVE")"
 NSIG="$("$SPARKLE/sign_update" --account "$ACCOUNT" -p "$HTML")"
 "$SPARKLE/sign_update" --account "$ACCOUNT" --verify "$ARCHIVE" "$ASIG"
 "$SPARKLE/sign_update" --account "$ACCOUNT" --verify "$HTML" "$NSIG"
-python3 "$ROOT/desktop_release_feed.py" "$MODE" "$CHANNEL" "$VERSION" "$BUILD" "$ARCHIVE" "$ASIG" "$HTML" "$NSIG"
+if [[ "$MODE" == private ]]; then
+    python3 "$ROOT/desktop_release_feed.py" "$MODE" "$CHANNEL" "$VERSION" "$BUILD" "$ARCHIVE" "$ASIG" "$HTML" "$NSIG" "$NOTES"
+else
+    python3 "$ROOT/desktop_release_feed.py" "$MODE" "$CHANNEL" "$VERSION" "$BUILD" "$ARCHIVE" "$ASIG" "$HTML" "$NSIG"
+fi
 "$SPARKLE/sign_update" --account "$ACCOUNT" "$OUT/$FEED"
 "$SPARKLE/sign_update" --account "$ACCOUNT" --verify "$OUT/$FEED"
 (cd "$OUT" && /usr/bin/shasum -a 256 "$STEM.zip" "$STEM.html" "$FEED" release-manifest.json > SHA256SUMS && /usr/bin/shasum -a 256 -c SHA256SUMS)

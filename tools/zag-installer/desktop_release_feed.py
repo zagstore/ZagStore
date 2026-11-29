@@ -26,7 +26,7 @@ def asset(path, signature):
             "sha256": digest, "signature": signature}
 
 
-def create_feed(mode, channel, version, build, archive, archive_sig, notes, notes_sig):
+def create_feed(mode, channel, version, build, archive, archive_sig, notes, notes_sig, inline_notes=None):
     if mode not in HOSTS or (channel not in ("beta", "stable") if mode != "private" else channel != "private-test"):
         raise ValueError("Invalid release mode or channel")
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version) or not re.fullmatch(r"[1-9][0-9]*", build):
@@ -48,18 +48,30 @@ def create_feed(mode, channel, version, build, archive, archive_sig, notes, note
     # Each channel is isolated by its own feed URL; no shared appcast.
     ET.SubElement(item, "enclosure", {"url": base + a["name"], "length": str(a["size"]),
         "type": "application/octet-stream", f"{{{SPARKLE}}}edSignature": a["signature"]})
-    ET.SubElement(item, f"{{{SPARKLE}}}releaseNotesLink", {
-        f"{{{SPARKLE}}}edSignature": n["signature"],
-        f"{{{SPARKLE}}}length": str(n["size"])}).text = base + n["name"]
+    if mode == "private":
+        # Signed appcast already authenticates the description. No second HTTP
+        # request or remote HTML resource is needed to display the changelog.
+        if not isinstance(inline_notes, str) or not inline_notes.strip() or len(inline_notes.encode("utf-8")) > 32768:
+            raise ValueError("Private updates require nonempty inline notes up to 32 KiB")
+        ET.SubElement(item, "description", {f"{{{SPARKLE}}}format": "plain-text"}).text = (
+            "Private rehearsal only — not a release.\n\n" + inline_notes.strip())
+    else:
+        if inline_notes is not None:
+            raise ValueError("Inline notes currently enabled only for private updates")
+        ET.SubElement(item, f"{{{SPARKLE}}}releaseNotesLink", {
+            f"{{{SPARKLE}}}edSignature": n["signature"],
+            f"{{{SPARKLE}}}length": str(n["size"])}).text = base + n["name"]
     manifest = {"mode": mode, "channel": channel, "version": version, "build": build,
                 "feed_url": base + ("installer-appcast.xml" if mode == "private" else "appcast.xml"), "archive": a, "release_notes": n}
+    manifest["notes_delivery"] = "inline" if mode == "private" else "external"
     return ET.tostring(rss, encoding="utf-8", xml_declaration=True), manifest
 
 
 def main():
-    if len(sys.argv) != 9:
-        raise SystemExit("Usage: desktop_release_feed.py MODE CHANNEL VERSION BUILD ARCHIVE ARCHIVE_SIG NOTES NOTES_SIG")
-    xml, manifest = create_feed(*sys.argv[1:])
+    if len(sys.argv) not in (9, 10):
+        raise SystemExit("Usage: desktop_release_feed.py MODE CHANNEL VERSION BUILD ARCHIVE ARCHIVE_SIG NOTES NOTES_SIG [INLINE_NOTES_TEXT_FILE]")
+    inline = Path(sys.argv[9]).read_text(encoding="utf-8") if len(sys.argv) == 10 else None
+    xml, manifest = create_feed(*sys.argv[1:9], inline_notes=inline)
     out = Path(sys.argv[5]).parent
     with (out / Path(manifest["feed_url"]).name).open("xb") as stream:
         stream.write(xml)

@@ -35,10 +35,19 @@ class ReleaseFeedTests(unittest.TestCase):
             n = a.with_suffix(".html")
             a.write_bytes(b"archive")
             n.write_bytes(b"notes")
-            xml, manifest = create_feed("private", "private-test", "0.2.2", "10", a, sig, n, sig)
+            xml, manifest = create_feed("private", "private-test", "0.2.2", "10", a, sig, n, sig,
+                                        inline_notes="Faster notes\nA & B < C")
             self.assertEqual(manifest["feed_url"], "https://zloader.zagstore.app/updates/private-test/installer-appcast.xml")
             item = ET.fromstring(xml).find("./channel/item")
             self.assertEqual(item.find("enclosure").attrib["url"], "https://zloader.zagstore.app/updates/private-test/" + a.name)
+            description = item.find("description")
+            self.assertEqual(description.attrib[f"{{{SPARKLE}}}format"], "plain-text")
+            self.assertTrue(description.text.endswith("Faster notes\nA & B < C"))
+            self.assertIsNone(item.find(f"{{{SPARKLE}}}releaseNotesLink"))
+            self.assertEqual(manifest["notes_delivery"], "inline")
+            for invalid in (None, "", " ", "a" * 32769):
+                with self.assertRaises(ValueError):
+                    create_feed("private", "private-test", "0.2.2", "10", a, sig, n, sig, inline_notes=invalid)
             for mode, channel in (("release", "private-test"), ("private", "beta"), ("rehearsal", "private-test")):
                 with self.assertRaises(ValueError):
                     create_feed(mode, channel, "0.2.2", "10", a, sig, n, sig)
