@@ -648,6 +648,7 @@ class Provisioning:
                     "Unexpected saved session rejection")
             self.store.delete_session(session_scope(self.email))
             self.saved_session = None
+            self.session_team_name = ""
             return True
         if event == "session_validated":
             require(self.session_enabled and self.session_checked and not self.session_finalized,
