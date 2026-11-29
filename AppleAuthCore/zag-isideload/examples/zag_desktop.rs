@@ -735,6 +735,10 @@ async fn run(stage: &mut &'static str) -> Result<(), Report> {
     let _ = rustls::crypto::ring::default_provider().install_default();
     let config = relay(json!({"event":"configuration"}))?;
     let inventory_only = config["inventory_only"] == true;
+    let authentication_only = config["authentication_only"] == true;
+    if authentication_only && (!inventory_only || config["persistent_session"] != true) {
+        bail!("Invalid account authentication configuration");
+    }
     if inventory_only && (config["provider"] != "native" || config["account_bootstrap"] == true
         || config.get("imported_prefix").is_some() || config["allow_certificate_replacement"] != false) {
         bail!("Invalid read-only App ID inventory configuration");
@@ -902,6 +906,10 @@ async fn run(stage: &mut &'static str) -> Result<(), Report> {
         }}))? != true { bail!("Desktop session was not accepted"); }
     }
     drop(token);
+
+    if authentication_only {
+        return Ok(());
+    }
 
     if inventory_only {
         *stage = "Apple App ID inventory";

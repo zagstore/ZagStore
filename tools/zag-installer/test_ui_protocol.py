@@ -45,6 +45,20 @@ class ProtocolTests(unittest.TestCase):
                 channel.session_account()
             self.assertNotIn(b"secret", output.getvalue())
 
+    def test_persistent_combined_credentials(self):
+        fields = {"email": " test@example.com ", "password": "private-password", "keep": True}
+        wire = (json.dumps({"value": json.dumps(fields)}) + "\n").encode()
+        channel, output = self.make_channel(wire)
+        self.assertEqual(channel.session_credentials(), ("test@example.com", "private-password", True))
+        self.assertEqual(json.loads(output.getvalue()), {
+            "type": "prompt", "message": "Apple ID session credentials: ", "secure": True
+        })
+        self.assertNotIn(b"private-password", output.getvalue())
+        fields["password"] = ""
+        wire = (json.dumps({"value": json.dumps(fields)}) + "\n").encode()
+        channel, _ = self.make_channel(wire)
+        self.assertEqual(channel.session_credentials(), ("test@example.com", None, True))
+
     def test_combined_credentials_are_not_echoed(self):
         fields = {"email": " example@example.com ", "password": "private-password"}
         wire = (json.dumps({"value": json.dumps(fields)}) + "\n").encode()

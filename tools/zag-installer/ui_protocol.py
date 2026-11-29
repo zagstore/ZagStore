@@ -126,6 +126,21 @@ class Channel:
             raise ValueError("Invalid Apple ID session selection")
         return fields["email"].strip(), fields["keep"]
 
+    def session_credentials(self):
+        """Private combined credentials; an empty password requests session reuse."""
+        value = self.ask("Apple ID session credentials: ", secret=True)
+        try:
+            fields = json.loads(value)
+        except (ValueError, TypeError):
+            raise ValueError("Invalid Apple ID session credentials") from None
+        if (type(fields) is not dict or set(fields) != {"email", "password", "keep"}
+                or type(fields["keep"]) is not bool or type(fields["email"]) is not str
+                or not fields["email"].strip() or len(fields["email"]) > 320
+                or not fields["email"].isascii() or type(fields["password"]) is not str
+                or len(fields["password"]) > 1024):
+            raise ValueError("Invalid Apple ID session credentials")
+        return fields["email"].strip(), fields["password"] or None, fields["keep"]
+
     def credentials(self):
         # One bounded private-pipe reply; never emit credential contents.
         value = self.ask("Apple ID credentials: ", secret=True)

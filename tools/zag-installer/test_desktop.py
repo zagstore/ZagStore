@@ -22,7 +22,7 @@ BUNDLE = installer.artifact.mapped_bundle(TEAM)
 class PersistentSessionTests(unittest.TestCase):
     def portal(self, keep=True, saved=None, email="test@example.com"):
         from ui_protocol import Channel
-        wire = (json.dumps({"value": json.dumps({"email": email, "keep": keep})}) + "\n").encode()
+        wire = (json.dumps({"value": json.dumps({"email": email, "password": "", "keep": keep})}) + "\n").encode()
         channel = Channel(input_stream=io.BytesIO(wire), event_stream=io.BytesIO(), isolate_output=False)
         channel.persistent_sessions = True
         store = Mock()
@@ -77,6 +77,23 @@ class PersistentSessionTests(unittest.TestCase):
         store.read_session.return_value = json.dumps(dict(stored, expires=1)).encode()
         self.assertIsNone(desktop.local_session_status(store, "test@example.com")["expires"])
         store.delete_session.assert_not_called()
+
+    def test_combined_password_is_used_once_and_not_saved(self):
+        from ui_protocol import Channel
+        wire = (json.dumps({"value": json.dumps({"email": "test@example.com", "password": "private-password", "keep": True})}) + "\n").encode()
+        channel = Channel(input_stream=io.BytesIO(wire), event_stream=io.BytesIO(), isolate_output=False)
+        channel.persistent_sessions = True
+        portal = desktop.AppIDInventory(Mock(), "openssl", lambda _: TEAM, channel.ask, "native",
+                                        authentication_only=True)
+        portal.store.read_session.return_value = None
+        config = portal.handle({"event": "configuration"})
+        self.assertTrue(config["authentication_only"])
+        self.assertTrue(config["persistent_session"])
+        self.assertEqual(portal.handle({"event": "password"}), "private-password")
+        self.assertIsNone(portal._pending_password)
+        self.assertNotIn(b"private-password", channel.events.getvalue())
+        with self.assertRaisesRegex(ValueError, "Unexpected App ID inventory"):
+            portal.handle({"event": "read_only_app_ids", "inventory": {}})
 
     def test_session_saved_event_requires_successful_keychain_readback(self):
         portal, store = self.portal()

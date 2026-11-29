@@ -572,6 +572,7 @@ class Provisioning:
         self.session_checked = False
         self.session_finalized = False
         self.session_team_name = ""
+        self.session_display = None
 
     def capture_session_team_name(self, teams):
         for row in teams:
@@ -594,8 +595,9 @@ class Provisioning:
             self.session_checked = False
             self.session_finalized = False
             self.session_team_name = ""
+            self.session_display = None
             if self.session_enabled:
-                email, self.keep_session = channel.session_account()
+                email, self._pending_password, self.keep_session = channel.session_credentials()
             elif self.native and isinstance(channel, Channel):
                 email, self._pending_password = channel.credentials()
             else:
@@ -683,12 +685,14 @@ class Provisioning:
                 # The private event carries only non-secret display metadata.
                 channel = getattr(self.approve, "__self__", None)
                 from ui_protocol import Channel
+                self.session_display = {"account": self.email, "expires": restored["expires"],
+                                        "name": restored.get("teamName", "")}
                 if isinstance(channel, Channel):
-                    channel.send({"type": "session_saved", "session": {
-                        "account": self.email, "expires": restored["expires"],
-                        "name": restored.get("teamName", "")
-                    }})
+                    channel.send({"type": "session_saved", "session": self.session_display})
+            else:
+                self.session_display = {"account": self.email, "expires": None, "name": ""}
             self.saved_session = None
+            self._pending_password = None
             return True
         if event in ("native_identity", "native_headers"):
             require(self.native is not None, "Local anisette is not configured")
@@ -872,10 +876,11 @@ class Provisioning:
 class AppIDInventory(Provisioning):
     """Authenticate and list App IDs, without constructing a signing identity."""
 
-    def __init__(self, store, openssl, choose_team, approve, native_helper):
+    def __init__(self, store, openssl, choose_team, approve, native_helper, *, authentication_only=False):
         super().__init__(None, "inventory-only", store, openssl, choose_team, approve,
                          native_helper=native_helper, upgrade=True)
         require(self.native is not None, "App ID inventory requires native authentication")
+        self.authentication_only = authentication_only
         self.inventory = None
 
     def handle(self, message):
@@ -883,6 +888,9 @@ class AppIDInventory(Provisioning):
         if event == "configuration":
             config = super().handle(message)
             config["inventory_only"] = True
+            if self.authentication_only:
+                require(self.session_enabled, "Account sign-in requires persistent-session UI support")
+                config["authentication_only"] = True
             config["allow_certificate_replacement"] = False
             return config
         if event == "team":
@@ -892,7 +900,8 @@ class AppIDInventory(Provisioning):
             self.capture_session_team_name(message["teams"])
             return self.team
         if event == "read_only_app_ids":
-            require(self.team is not None and self.inventory is None, "Unexpected App ID inventory")
+            require(not self.authentication_only and self.team is not None and self.inventory is None,
+                    "Unexpected App ID inventory")
             inventory = message["inventory"]
             require(isinstance(inventory, dict) and set(inventory) == {"maximum", "available", "rows"},
                     "Invalid App ID inventory")
@@ -930,13 +939,17 @@ class AppIDInventory(Provisioning):
                         response = self.handle(json.loads(line))
                         child.stdin.write(json.dumps(response) + "\n")
                         child.stdin.flush()
-                    require(child.wait(timeout=10) == 0 and self.inventory is not None,
-                            "Apple App ID inventory did not complete")
+                    require(child.wait(timeout=10) == 0, "Apple authentication or inventory did not complete")
+                    if self.authentication_only:
+                        require(self.session_finalized and self.session_display is not None,
+                                "Apple sign-in did not return a verified session result")
+                    else:
+                        require(self.inventory is not None, "Apple App ID inventory did not complete")
                 finally:
                     if child.poll() is None:
                         child.kill()
                         child.wait()
-            return self.inventory
+            return self.session_display if self.authentication_only else self.inventory
         finally:
             self._pending_password = None
             self.saved_session = None

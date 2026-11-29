@@ -1032,7 +1032,7 @@ final class InstallerController: ObservableObject {
             if let signOut {
                 process.arguments = (process.arguments ?? []) + ["sign-out", "--account", signOut]
             } else if appIDsOnly {
-                process.arguments = (process.arguments ?? []) + ["app-ids"]
+                process.arguments = (process.arguments ?? []) + [signInOnly ? "sign-in" : "app-ids"]
             } else if let importedURL, let importedMetadata {
                 process.arguments = (process.arguments ?? []) + ["install-imported", importedURL.path,
                     "--bundle", importedMetadata.bundle, "--version", importedMetadata.version, "--build", importedMetadata.build]
@@ -1045,7 +1045,7 @@ final class InstallerController: ObservableObject {
             if let signOut {
                 process.arguments = ["python3", script, "--ui-pipe", "sign-out", "--account", signOut]
             } else {
-                process.arguments = appIDsOnly ? ["python3", script, "--ui-pipe", "app-ids"] :
+                process.arguments = appIDsOnly ? ["python3", script, "--ui-pipe", signInOnly ? "sign-in" : "app-ids"] :
                     ["python3", script, "--ui-pipe", "install", "--channel", channel]
                     + (upgrade ? ["--upgrade", selectedTeam] : [])
             }
@@ -1300,6 +1300,33 @@ final class InstallerController: ObservableObject {
                     signOutConfirmed = true
                     continue
                 }
+                if signingInAppleID {
+                    guard let result = object["result"] as? [String: Any],
+                          result["account_sign_in"] as? Bool == true,
+                          let row = result["session"] as? [String: Any],
+                          let account = row["account"] as? String, !account.isEmpty, account.utf8.count <= 320,
+                          let name = row["name"] as? String, name.count <= 120 else {
+                        receivedError = true
+                        status = "Invalid Apple ID sign-in result"
+                        task?.terminate()
+                        return
+                    }
+                    let expires = row["expires"] as? Double
+                    if let expires {
+                        guard expires > Date().timeIntervalSince1970, expires <= 253402300799 else {
+                            receivedError = true
+                            status = "Invalid Apple ID session expiry"
+                            task?.terminate()
+                            return
+                        }
+                    }
+                    let session = LocalAppleSessionStatus(account: account, expires: expires, name: name)
+                    confirmedAppleSessions[account.lowercased()] = session
+                    if session.isSigned { savedAppleSession = session }
+                    pendingInventoryAccount = account
+                    inventoryResponseComplete = true
+                    continue
+                }
                 if checkingAppIDs {
                     guard let result = object["result"] as? [String: Any],
                           result["app_id_inventory"] as? Bool == true,
@@ -1444,7 +1471,11 @@ final class InstallerController: ObservableObject {
         if checkingAppIDs {
             let signInOnly = signingInAppleID
             let ready = code == 0 && inventoryResponseComplete && !receivedError && !cancellationRequested
-                && pendingInventoryAccount != nil && pendingInventoryTeam != nil
+                && pendingInventoryAccount != nil && (signInOnly || pendingInventoryTeam != nil)
+            if ready && signInOnly, let account = pendingInventoryAccount {
+                status = confirmedAppleSessions[account.lowercased()]?.isSigned == true
+                    ? "Apple ID signed in and saved" : "Apple ID authenticated without a saved session"
+            }
             if !ready {
                 appIDRows.removeAll()
                 appIDMaximum = nil
@@ -1949,6 +1980,7 @@ private struct InstallerView: View {
     @State private var preferredAccount: String?
     @State private var localAppleSessions: [String: LocalAppleSessionStatus] = [:]
     @State private var sessionStatusUnavailable = false
+    @State private var menuAccount: String?
 
     private var selectionAnimation: Animation? {
         reduceMotion ? nil : .easeInOut(duration: 0.24)
@@ -2184,39 +2216,49 @@ private struct InstallerView: View {
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(preferredAccount == account ? .isSelected : [])
                     .modifier(RefractionHandCursor())
-                    Menu {
+                    Button {
+                        menuAccount = account
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 36, height: 36)
+                            .foregroundStyle(muted)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .modifier(RefractionHandCursor())
+                    .accessibilityLabel("Apple ID options")
+                    .padding(.trailing, 10)
+                    .popover(isPresented: Binding(get: { menuAccount == account }, set: { if !$0 && menuAccount == account { menuAccount = nil } })) {
+                        VStack(alignment: .leading, spacing: 8) {
                         if !signed || !sessionKnown {
-                            Button("Sign In") { beginAccountSignIn(account) }
+                            Button("Sign In") { menuAccount = nil; beginAccountSignIn(account) }
                                 .disabled(completed)
                         }
                         Button("Check App IDs") {
+                            menuAccount = nil
                             selectAccount(account)
                             installer.begin(upgrade: false, team: "", appIDsOnly: true)
                         }
                         if signed && sessionKnown {
                             Button("Sign Out") {
+                                menuAccount = nil
                                 forgetAfterSignOut = nil
                                 installer.begin(upgrade: false, team: "", signOut: account)
                             }.disabled(completed)
                         }
                         Button(signed && sessionKnown ? "Sign Out & Forget" : "Forget Apple ID", role: .destructive) {
+                            menuAccount = nil
                             forgetAfterSignOut = account
                             installer.begin(upgrade: false, team: "", signOut: account)
                         }.disabled(completed)
-                    } label: {
-                        Image(systemName: "ellipsis.circle")
-                            .font(.system(size: 36, weight: .regular))
-                            .foregroundStyle(muted)
-                            .accessibilityHidden(true)
+                        }
+                        .buttonStyle(.plain)
+                        .padding(12)
+                        .frame(minWidth: 150, alignment: .leading)
                     }
-                    .menuStyle(.borderlessButton)
-                    .menuIndicator(.hidden)
-                    .fixedSize()
-                    .frame(width: 44, height: 44)
-                    .contentShape(Circle())
-                    .modifier(RefractionHandCursor())
-                    .accessibilityLabel("Apple ID options")
-                    .padding(.trailing, 10)
                 }
                     .background(selectionTileSurface, in: RoundedRectangle(cornerRadius: RefractionPalette.radius, style: .continuous))
                     .overlay { RefractionSelectedBorder(selected: selected, radius: RefractionPalette.radius, fallback: border) }
@@ -2433,7 +2475,7 @@ private struct InstallerView: View {
                     ZStack {
                         if releaseChannel == channel && versionChannel == channel, let channelVersion {
                             Text(channelVersion.caption(channel: channel))
-                                .font(.system(size: 12, weight: .medium))
+                                .font(.system(size: 12, weight: .regular))
                                 .foregroundStyle(ZagPalette.blue)
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.75)
@@ -2733,8 +2775,11 @@ private struct InstallerView: View {
             appIDInventorySheet
         }
         .sheet(item: $installer.prompt) { prompt in
-            let combinedPrompt = prompt.secure && prompt.message == "Apple ID credentials: "
-            let sessionPrompt = prompt.message == "Apple ID session: "
+            let persistentCombined = prompt.secure && prompt.message == "Apple ID session credentials: "
+            let combinedPrompt = persistentCombined || (prompt.secure && prompt.message == "Apple ID credentials: ")
+            let sessionPrompt = persistentCombined || prompt.message == "Apple ID session: "
+            let candidateKey = reply.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            let canReuseSession = (installer.confirmedAppleSessions[candidateKey] ?? localAppleSessions[candidateKey])?.isSigned == true
             let accountPrompt = prompt.message == "Apple ID: " || combinedPrompt || sessionPrompt
             let passwordPrompt = prompt.message == "Apple ID password: "
             let certificatePassword = prompt.message == "PKCS#12 password: " && prompt.secure
@@ -2825,7 +2870,10 @@ private struct InstallerView: View {
                             rememberedAppleID = ""
                         }
                         if sessionPrompt {
-                            guard let data = try? JSONSerialization.data(withJSONObject: ["email": reply, "keep": rememberAccount]),
+                            let fields: [String: Any] = persistentCombined
+                                ? ["email": reply, "password": combinedPassword, "keep": rememberAccount]
+                                : ["email": reply, "keep": rememberAccount]
+                            guard let data = try? JSONSerialization.data(withJSONObject: fields),
                                   let encoded = String(data: data, encoding: .utf8) else { return }
                             answer = encoded
                         } else if combinedPrompt {
@@ -2843,7 +2891,7 @@ private struct InstallerView: View {
                     .buttonStyle(RefractionSealButtonStyle())
                     .modifier(RefractionHandCursor())
                     .keyboardShortcut(.defaultAction)
-                    .disabled(prompt.confirmation == nil && (reply.isEmpty || (combinedPrompt && combinedPassword.isEmpty)))
+                    .disabled(prompt.confirmation == nil && (reply.isEmpty || (combinedPrompt && combinedPassword.isEmpty && !(persistentCombined && canReuseSession && rememberAccount))))
                     RefractionCancelLink(title: "Cancel") {
                         reply = ""
                         combinedPassword = ""
@@ -2867,7 +2915,7 @@ private struct InstallerView: View {
                     RememberedAccounts.decode(rememberedAppleIDs).contains(account) ? account : nil
                 }
                 reply = accountPrompt ? (selected ?? "") : ""
-                rememberAccount = accountPrompt && (selected != nil || installer.signingInAppleID)
+                rememberAccount = accountPrompt && (sessionPrompt || selected != nil || installer.signingInAppleID)
                 revealPassword = false
                 promptFocused = true
             }
