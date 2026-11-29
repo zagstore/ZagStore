@@ -119,14 +119,23 @@ final class InstallerUpdates: NSObject, ObservableObject, SPUUpdaterDelegate {
             && feed?.user == nil && feed?.password == nil
             && info["SURequireSignedFeed"] as? Bool == true
             && info["SUVerifyUpdateBeforeExtraction"] as? Bool == true
-        let ready = enabled && validKey && isolatedLoopback
+        // The full test binary also accepts exactly one dedicated HTTPS test feed.
+        // Its separate bundle identity and disabled device/Apple ID workflows remain mandatory.
+        let isolatedHTTPS = Bundle.main.bundleIdentifier == "app.zagstore.zloader.full-update-test"
+            && feed?.scheme == "https" && feed?.host == "zloader.zagstore.app"
+            && feed?.port == nil && feed?.path == "/updates/private-test/appcast.xml"
+            && feed?.user == nil && feed?.password == nil
+            && feed?.query == nil && feed?.fragment == nil
+            && signedFeed && verifyBeforeExtraction
+        let ready = enabled && validKey && (isolatedLoopback || isolatedHTTPS)
         #else
         let ready = DesktopUpdatePolicy.permitsRelease(enabled: enabled, validKey: validKey,
             signedFeed: signedFeed, verifyBeforeExtraction: verifyBeforeExtraction, feed: feed)
             && Bundle.main.bundleIdentifier == "app.zagstore.installer"
         #endif
         configured = ready
-        channelTitle = ready ? (DesktopUpdatePolicy.releaseChannel(feed: feed) ?? "Local test") : "Development"
+        channelTitle = ready ? (DesktopUpdatePolicy.releaseChannel(feed: feed)
+            ?? (feed?.scheme == "https" ? "Private HTTPS test" : "Local test")) : "Development"
         preview = DesktopUpdatePreview.from(arguments: ProcessInfo.processInfo.arguments, configured: ready)
         super.init()
         if preview != nil { status = .unchecked }

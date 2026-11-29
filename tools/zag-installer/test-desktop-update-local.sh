@@ -9,6 +9,11 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 WORK="$1"
 FULL=0
 if [[ $# == 3 ]]; then FULL=1; fi
+HTTPS_TEST="${ZAG_HTTPS_UPDATE_TEST:-0}"
+[[ "$HTTPS_TEST" == 0 || "$HTTPS_TEST" == 1 ]]
+if [[ "$HTTPS_TEST" == 1 && "$FULL" != 1 ]]; then
+    echo "HTTPS rehearsal requires the isolated full-app build." >&2; exit 1
+fi
 [[ "$WORK" == /* && ! -e "$WORK" && ! -L "$WORK" ]] || { echo "Choose a fresh directory." >&2; exit 1; }
 SPARKLE="$HOME/Library/Caches/app.zagstore.desktop-installer-ui/sparkle/2.10.1"
 ACCOUNT="zloader-update-harness-v1"
@@ -25,17 +30,21 @@ done
 mkdir -p "$WORK/serve" "$WORK/next"
 "$SPARKLE/bin/generate_keys" --account "$ACCOUNT" >/dev/null
 PUBLIC="$("$SPARKLE/bin/generate_keys" --account "$ACCOUNT" -p)"
-python3 "$ROOT/desktop_update_loopback.py" "$WORK/serve" "$WORK/port" &
-SERVER=$!
-trap 'kill "$SERVER" 2>/dev/null || true; wait "$SERVER" 2>/dev/null || true' EXIT
-for i in {1..50}; do
-    [[ -s "$WORK/port" ]] && break
-    kill -0 "$SERVER"
-    sleep 0.1
-done
-PORT="$(cat "$WORK/port")"
-[[ "$PORT" =~ ^[0-9]+$ ]]
-BASE="http://127.0.0.1:$PORT"
+if [[ "$HTTPS_TEST" == 1 ]]; then
+    BASE="https://zloader.zagstore.app/updates/private-test"
+else
+    python3 "$ROOT/desktop_update_loopback.py" "$WORK/serve" "$WORK/port" &
+    SERVER=$!
+    trap 'kill "$SERVER" 2>/dev/null || true; wait "$SERVER" 2>/dev/null || true' EXIT
+    for i in {1..50}; do
+        [[ -s "$WORK/port" ]] && break
+        kill -0 "$SERVER"
+        sleep 0.1
+    done
+    PORT="$(cat "$WORK/port")"
+    [[ "$PORT" =~ ^[0-9]+$ ]]
+    BASE="http://127.0.0.1:$PORT"
+fi
 if [[ "$FULL" == 1 ]]; then
     ZAG_FULL_UPDATE_TEST=1 bash "$ROOT/build-native-candidate.sh" "$2" "$3" "$WORK/base.app"
     [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$WORK/base.app/Contents/Info.plist")" == "$DOMAIN" ]]
@@ -79,8 +88,11 @@ info.update({
         "SUVerifyUpdateBeforeExtraction": True,
         "SUEnableAutomaticChecks": False,
         "SUAutomaticallyUpdate": False,
-        "NSAppTransportSecurity": {"NSAllowsLocalNetworking": True},
     })
+if base.startswith("http://127.0.0.1:"):
+    info["NSAppTransportSecurity"] = {"NSAllowsLocalNetworking": True}
+else:
+    info.pop("NSAppTransportSecurity", None)
 with open(path, "wb") as f:
     plistlib.dump(info, f)
 PY
@@ -95,9 +107,17 @@ ARCHIVE="$WORK/serve/zLoader-update-test-9.zip"
 /usr/bin/ditto -c -k --sequesterRsrc --keepParent "$NEXT" "$ARCHIVE"
 SIG="$("$SPARKLE/bin/sign_update" --account "$ACCOUNT" -p "$ARCHIVE")"
 "$SPARKLE/bin/sign_update" --account "$ACCOUNT" --verify "$ARCHIVE" "$SIG"
-python3 - "$ARCHIVE" "$BASE" "$SIG" <<'PY'
+NOTES_SIG=""
+if [[ "$HTTPS_TEST" == 1 ]]; then
+    cat > "$WORK/serve/zLoader-update-test-9.html" <<'HTML'
+<!doctype html><html lang="en"><meta charset="utf-8"><title>zLoader private HTTPS test</title><h2>zLoader 0.2.1 (9)</h2><p>Private update rehearsal. This update verifies signed release notes, archive delivery and full application replacement over HTTPS.</p><p>No device operations or real Apple ID access are enabled.</p></html>
+HTML
+    NOTES_SIG="$("$SPARKLE/bin/sign_update" --account "$ACCOUNT" -p "$WORK/serve/zLoader-update-test-9.html")"
+    "$SPARKLE/bin/sign_update" --account "$ACCOUNT" --verify "$WORK/serve/zLoader-update-test-9.html" "$NOTES_SIG"
+fi
+python3 - "$ARCHIVE" "$BASE" "$SIG" "$NOTES_SIG" <<'PY'
 import base64, sys, pathlib, xml.etree.ElementTree as ET
-archive, base, sig = sys.argv[1:]
+archive, base, sig, notes_sig = sys.argv[1:]
 archive = pathlib.Path(archive)
 assert len(base64.b64decode(sig, validate=True)) == 64
 ns = "http://www.andymatuschak.org/xml-namespaces/sparkle"
@@ -113,13 +133,36 @@ ET.SubElement(item, f"{{{ns}}}minimumSystemVersion").text = "26.0"
 ET.SubElement(item, "enclosure", {"url": base + "/" + archive.name,
     "length": str(archive.stat().st_size), "type": "application/octet-stream",
     f"{{{ns}}}edSignature": sig})
+if notes_sig:
+    notes = archive.parent / "zLoader-update-test-9.html"
+    assert len(base64.b64decode(notes_sig, validate=True)) == 64
+    ET.SubElement(item, f"{{{ns}}}releaseNotesLink", {
+        f"{{{ns}}}edSignature": notes_sig, f"{{{ns}}}length": str(notes.stat().st_size)
+    }).text = base + "/" + notes.name
 ET.ElementTree(rss).write(archive.parent / "appcast.xml", encoding="utf-8", xml_declaration=True)
 PY
 "$SPARKLE/bin/sign_update" --account "$ACCOUNT" "$WORK/serve/appcast.xml"
 "$SPARKLE/bin/sign_update" --account "$ACCOUNT" --verify "$WORK/serve/appcast.xml"
-curl --noproxy '*' --fail --silent --output "$WORK/feed-readback.xml" "$BASE/appcast.xml"
-cmp "$WORK/feed-readback.xml" "$WORK/serve/appcast.xml"
-echo "PASS: signed loopback feed and archive ready"
+if [[ "$HTTPS_TEST" == 1 ]]; then
+    echo "PASS: isolated HTTPS rehearsal assets signed."
+    echo "Upload ONLY these three files to the IP-restricted private-test location:"
+    echo "$WORK/serve"
+    echo "No upload has been performed. Do not publish to beta or stable."
+    read -r -p "After private HTTPS deployment, press Return to verify delivery: " </dev/tty
+    for FILE in appcast.xml zLoader-update-test-9.zip zLoader-update-test-9.html; do
+        curl --proto '=https' --fail --silent --show-error --connect-timeout 15 --max-time 180 \
+            --output "$WORK/readback-$FILE" "$BASE/$FILE"
+        cmp "$WORK/readback-$FILE" "$WORK/serve/$FILE"
+    done
+    "$SPARKLE/bin/sign_update" --account "$ACCOUNT" --verify "$WORK/readback-appcast.xml"
+    "$SPARKLE/bin/sign_update" --account "$ACCOUNT" --verify "$WORK/readback-zLoader-update-test-9.zip" "$SIG"
+    "$SPARKLE/bin/sign_update" --account "$ACCOUNT" --verify "$WORK/readback-zLoader-update-test-9.html" "$NOTES_SIG"
+    echo "PASS: HTTPS feed, archive and release notes match signed local assets."
+else
+    curl --noproxy '*' --fail --silent --output "$WORK/feed-readback.xml" "$BASE/appcast.xml"
+    cmp "$WORK/feed-readback.xml" "$WORK/serve/appcast.xml"
+    echo "PASS: signed loopback feed and archive ready"
+fi
 if [[ "$FULL" == 1 ]]; then
     # Only the isolated test app's preferences domain is written.
     # Never call the genuine account Keychain or seed real credentials.
@@ -150,4 +193,4 @@ if [[ "$FULL" == 1 ]]; then
     echo "PASS: isolated preferences and synthetic remembered Apple ID survived"
     echo "PASS: complete bundled engine matches build 9; offline runtime checks passed"
 fi
-echo "PASS: local Sparkle replacement reached build 9 and bundle signature verifies."
+echo "PASS: Sparkle replacement reached build 9 and bundle signature verifies."
