@@ -2852,7 +2852,7 @@ private struct InstallerView: View {
                         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
                         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—"
                         Text("v\(version) (\(build))")
-                            .font(.system(size: 10.5, weight: .thin))
+                            .font(.system(size: 12, weight: .thin))
                             .foregroundStyle(ZagPalette.blue)
                             .monospacedDigit()
                             .lineLimit(1)
