@@ -173,8 +173,6 @@ private struct RefractionSealSurface: View {
     }
 }
 
-// Match the working release-channel tabs: attach hover to the Button itself,
-// not a composited label or a passive AppKit overlay.
 private struct RefractionSelectedBorder: View {
     let selected: Bool
     let radius: CGFloat
@@ -242,13 +240,25 @@ private struct RefractionSelectedDot: View {
     }
 }
 
+// Attach hover to the control itself, not to a decorative overlay.
 private struct RefractionHandCursor: ViewModifier {
     @Environment(\.isEnabled) private var enabled
+    @State private var hovering = false
     var actionable = true
     func body(content: Content) -> some View {
         content.onHover { inside in
+            hovering = inside
             if inside && enabled && actionable { NSCursor.pointingHand.set() }
             else { NSCursor.arrow.set() }
+        }
+        .onChange(of: enabled && actionable) { active in
+            if hovering {
+                if active { NSCursor.pointingHand.set() }
+                else { NSCursor.arrow.set() }
+            }
+        }
+        .onDisappear {
+            if hovering { NSCursor.arrow.set() }
         }
     }
 }
@@ -1930,6 +1940,8 @@ private struct InstallerView: View {
                             Spacer(minLength: 0)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.leading, 10)
+                        .padding(.vertical, 10)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -1958,7 +1970,8 @@ private struct InstallerView: View {
                     .fixedSize()
                     .modifier(RefractionHandCursor())
                     .accessibilityLabel("Apple ID options")
-                }.padding(10)
+                    .padding(.trailing, 10)
+                }
                     .background(surface, in: RoundedRectangle(cornerRadius: 10))
                     .overlay { RefractionSelectedBorder(selected: preferredAccount == account, radius: 10, fallback: border) }
             }
