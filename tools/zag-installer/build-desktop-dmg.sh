@@ -4,8 +4,15 @@ set -Eeuo pipefail
 umask 077
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 PREMIUM=0
-if [[ "${1:-}" == --premium ]]; then PREMIUM=1; shift; fi
-[[ "$(uname -s)" == Darwin && $# == 2 ]] || { echo "Usage: $0 [--premium] CANDIDATE_APP NEW_DMG_PATH" >&2; exit 1; }
+MANUAL=0
+case "${1:-}" in
+    --premium) PREMIUM=1; shift ;;
+    --premium-manual) PREMIUM=1; MANUAL=1; shift ;;
+esac
+[[ "$(uname -s)" == Darwin && $# == 2 ]] || { echo "Usage: $0 [--premium|--premium-manual] CANDIDATE_APP NEW_DMG_PATH" >&2; exit 1; }
+bounded() {
+    python3 "$ROOT/run-dmg-step.py" "$@"
+}
 APP="$1"; OUT="$2"
 [[ "$APP" == /*.app && -d "$APP" && ! -L "$APP" ]]
 [[ "$OUT" == /*.dmg && ! -e "$OUT" && ! -L "$OUT" ]]
@@ -18,7 +25,7 @@ MOUNT="$WORK/mount"
 ATTACHED=0
 cleanup() {
     if [[ "$ATTACHED" == 1 ]]; then
-        if ! hdiutil detach "$MOUNT" -quiet >/dev/null 2>&1; then
+        if ! bounded 20 hdiutil detach "$MOUNT" -quiet >/dev/null 2>&1; then
             echo "Could not detach rehearsal image at $MOUNT; preserving $WORK for safe cleanup." >&2
             return
         fi
@@ -74,12 +81,25 @@ else
     hdiutil attach "$WORK/layout.dmg" -nobrowse -mountpoint "$MOUNT" -quiet
     ATTACHED=1
 fi
-if xcrun --find SetFile >/dev/null 2>&1; then
-    xcrun SetFile -a C "$MOUNT"
-    xcrun SetFile -a V "$MOUNT/.VolumeIcon.icns"
+echo "=== VOLUME ICON ==="
+if bounded 15 xcrun --find SetFile >/dev/null 2>&1; then
+    bounded 15 xcrun SetFile -a C "$MOUNT"
+    bounded 15 xcrun SetFile -a V "$MOUNT/.VolumeIcon.icns"
 fi
 if [[ "$PREMIUM" == 1 ]]; then
-    /usr/bin/osascript "$ROOT/layout-desktop-dmg.applescript" "$(cd "$MOUNT" && pwd -P)"
+    echo "=== CONFIGURE FINDER WINDOW ==="
+    if [[ "$MANUAL" == 1 ]]; then
+        open "$MOUNT"
+        echo "Set icon view, icon size 104, and background Picture using $MOUNT/.background/install.png."
+        echo "Position zLoader on the left, Applications on the right, then close that window."
+        read -r -p "Press Return after saving the layout: " </dev/tty
+    else
+        if ! bounded 60 /usr/bin/osascript "$ROOT/layout-desktop-dmg.applescript" "$(cd "$MOUNT" && pwd -P)"; then
+            echo "Finder automation failed or timed out. Close the rehearsal Finder window and retry with --premium-manual if needed." >&2
+            exit 1
+        fi
+    fi
+    echo "=== SAVE FINDER METADATA ==="
     # Finder persists window geometry and positions asynchronously on close.
     for i in {1..30}; do
         [[ -s "$MOUNT/.DS_Store" ]] && break
@@ -88,11 +108,12 @@ if [[ "$PREMIUM" == 1 ]]; then
     test -s "$MOUNT/.DS_Store"
     sync
 fi
-hdiutil detach "$MOUNT" -quiet
+bounded 25 hdiutil detach "$MOUNT" -quiet
 ATTACHED=0
 # Read-only verification must not reuse the Finder-visible mount.
 MOUNT="$WORK/mount"
 mkdir -p "$MOUNT"
+echo "=== COMPRESS DISK IMAGE ==="
 hdiutil convert "$WORK/layout.dmg" -format UDZO -imagekey zlib-level=9 -o "$OUT" >/dev/null
 hdiutil verify "$OUT"
 hdiutil attach "$OUT" -readonly -nobrowse -mountpoint "$MOUNT" -quiet
@@ -105,7 +126,7 @@ if [[ "$PREMIUM" == 1 ]]; then
     cmp "$WORK/payload/.background/install.png" "$MOUNT/.background/install.png"
     echo "PASS: Finder layout metadata and branded artwork preserved."
 fi
-hdiutil detach "$MOUNT" -quiet
+bounded 25 hdiutil detach "$MOUNT" -quiet
 ATTACHED=0
 echo "PASS: compressed rehearsal DMG verified; app signature and Applications link intact."
 echo "$OUT"
