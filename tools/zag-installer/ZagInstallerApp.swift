@@ -898,6 +898,7 @@ final class InstallerController: ObservableObject {
     @Published private(set) var signingInAppleID = false
     @Published private(set) var signedInAccount: String?
     @Published fileprivate var savedAppleSession: LocalAppleSessionStatus?
+    @Published fileprivate var confirmedAppleSessions: [String: LocalAppleSessionStatus] = [:]
     @Published private(set) var signedOutAccount: String?
     private var signOutAccount: String?
     private var signOutConfirmed = false
@@ -1275,7 +1276,19 @@ final class InstallerController: ObservableObject {
                     task?.terminate()
                     return
                 }
-                savedAppleSession = LocalAppleSessionStatus(account: account, expires: expires, name: name)
+                let session = LocalAppleSessionStatus(account: account, expires: expires, name: name)
+                confirmedAppleSessions[account.lowercased()] = session
+                savedAppleSession = session
+                append("Apple ID session saved and verified in Keychain.\n")
+            case "session_cleared":
+                guard let account = object["account"] as? String, !account.isEmpty, account.utf8.count <= 320 else {
+                    receivedError = true
+                    status = "Invalid cleared Apple ID session response"
+                    task?.terminate()
+                    return
+                }
+                confirmedAppleSessions[account.lowercased()] = LocalAppleSessionStatus(account: account, expires: nil, name: "")
+                append("Saved Apple ID session cleared.\n")
             case "finished":
                 if let account = signOutAccount {
                     guard let result = object["result"] as? [String: Any], result["signed_out"] as? String == account else {
@@ -1421,6 +1434,7 @@ final class InstallerController: ObservableObject {
             signOutAccount = nil
             if ready {
                 forgetAppIDSnapshot(for: account)
+                confirmedAppleSessions[account.lowercased()] = LocalAppleSessionStatus(account: account, expires: nil, name: "")
                 status = "Signed out locally"
             } else if !receivedError { status = "Sign-out not confirmed" }
             close()
@@ -1752,7 +1766,7 @@ private struct ChannelReleaseVersion: Decodable, Sendable {
     let version: String
     let build: String
 
-    var caption: String { "v\(version) (\(build))" }
+    func caption(channel: String) -> String { "\(version) \(channel.capitalized) (Build \(build))" }
 
     static func load(channel: String, helper: URL) -> Self? {
         guard ["stable", "beta", "nightly"].contains(channel),
@@ -1774,6 +1788,49 @@ private struct ChannelReleaseVersion: Decodable, Sendable {
                   release.build.range(of: #"^[0-9]+(?:\.[0-9]+){0,3}$"#, options: .regularExpression) != nil else { return nil }
             return release
         } catch { return nil }
+    }
+}
+
+private struct RefractionRefreshButton: View {
+    let surface: Color
+    let border: Color
+    let foreground: Color
+    let action: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isEnabled) private var enabled
+    @State private var hovered = false
+
+    var body: some View {
+        Button(action: action) {
+            ZStack(alignment: .leading) {
+                Image(systemName: "arrow.clockwise")
+                    .font(.system(size: 16, weight: .semibold))
+                    .frame(width: 32, height: 32)
+                Text("Refresh")
+                    .font(.system(size: 13, weight: .semibold))
+                    .fixedSize()
+                    .padding(.leading, 32)
+                    .opacity(hovered ? 1 : 0)
+            }
+            .foregroundStyle(foreground)
+            .frame(width: hovered ? 94 : 32, height: 32, alignment: .leading)
+            .clipped()
+            .background(surface.opacity(hovered ? 1 : 0.5), in: Capsule())
+            .overlay { Capsule().strokeBorder(border, lineWidth: 1) }
+            .contentShape(Capsule())
+            .animation(reduceMotion ? nil : .smooth(duration: 0.32), value: hovered)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Refresh all devices")
+        .onHover { inside in
+            hovered = inside
+            if inside && enabled { NSCursor.pointingHand.set() }
+            else { NSCursor.arrow.set() }
+        }
+        .onContinuousHover { phase in
+            if case .active = phase, enabled { NSCursor.pointingHand.set() }
+        }
+        .modifier(RefractionHandCursor())
     }
 }
 
@@ -1815,7 +1872,6 @@ private struct InstallerView: View {
     @State private var selectedDeviceID: String?
     @State private var discoveryFailed = false
     @State private var discoveringDevices = false
-    @State private var hoveringRefresh = false
 
     @MainActor private func refreshDevices() async {
         guard !discoveringDevices, !installer.busy else { return }
@@ -1864,10 +1920,19 @@ private struct InstallerView: View {
     @State private var showDiagnostics = false
     @State private var showAdvanced = false
 
+    private static let brandImages: [String: NSImage] = {
+        var images: [String: NSImage] = [:]
+        for name in ["zagstore_dark_installer", "zagstore_installer"] {
+            if let url = Bundle.main.url(forResource: name, withExtension: "png"),
+               let image = NSImage(contentsOf: url) {
+                images[name] = image
+            }
+        }
+        return images
+    }()
+
     private var brandImage: NSImage? {
-        let name = colorScheme == .dark ? "zagstore_dark_installer" : "zagstore_installer"
-        guard let url = Bundle.main.url(forResource: name, withExtension: "png") else { return nil }
-        return NSImage(contentsOf: url)
+        Self.brandImages[dark ? "zagstore_dark_installer" : "zagstore_installer"]
     }
     @ObservedObject var installer: InstallerController
     @State private var showRecovery = false
@@ -2043,7 +2108,7 @@ private struct InstallerView: View {
         let accounts = RememberedAccounts.decode(rememberedAppleIDs)
         return VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Image(systemName: "apple.logo").font(.system(size: 17, weight: .medium))
+                Image(systemName: "apple.logo").font(.system(size: 21, weight: .medium))
                 Text("Apple IDs").font(.system(size: 23, weight: .semibold))
                 Spacer()
                 Text("\(accounts.count)").font(.system(size: 14, weight: .semibold).monospacedDigit())
@@ -2062,9 +2127,10 @@ private struct InstallerView: View {
             }
             ForEach(accounts, id: \.self) { account in
                 let selected = preferredAccount == account
-                let session = localAppleSessions[account.lowercased()]
+                let confirmed = installer.confirmedAppleSessions[account.lowercased()]
+                let session = confirmed ?? localAppleSessions[account.lowercased()]
                 let signed = session?.isSigned == true
-                let sessionKnown = session != nil && (!sessionStatusUnavailable || signed)
+                let sessionKnown = confirmed != nil || (session != nil && (!sessionStatusUnavailable || signed))
                 let status = !sessionKnown ? (sessionStatusUnavailable ? "Status unavailable" : "Checking session…") : (signed ? (selected ? "Active" : "Signed") : (selected ? "Sign-in required" : "Remembered"))
                 HStack(spacing: 8) {
                     Button {
@@ -2139,14 +2205,14 @@ private struct InstallerView: View {
                         }.disabled(completed)
                     } label: {
                         Image(systemName: "ellipsis.circle")
-                            .font(.system(size: 27, weight: .regular))
+                            .font(.system(size: 36, weight: .regular))
                             .foregroundStyle(muted)
                             .accessibilityHidden(true)
                     }
                     .menuStyle(.borderlessButton)
                     .menuIndicator(.hidden)
                     .fixedSize()
-                    .frame(width: 32, height: 32)
+                    .frame(width: 44, height: 44)
                     .contentShape(Circle())
                     .modifier(RefractionHandCursor())
                     .accessibilityLabel("Apple ID options")
@@ -2210,36 +2276,10 @@ private struct InstallerView: View {
 
             VStack(alignment: .leading, spacing: 16) {
                 HStack {
-                    Button {
+                    RefractionRefreshButton(surface: surface, border: border, foreground: muted) {
                         Task { await refreshDevices() }
-                    } label: {
-                        ZStack(alignment: .leading) {
-                            Image(systemName: "arrow.clockwise")
-                                .font(.system(size: 16, weight: .semibold))
-                                .frame(width: 32, height: 32)
-                            Text("Refresh")
-                                .font(.system(size: 13, weight: .semibold))
-                                .fixedSize()
-                                .padding(.leading, 32)
-                                .opacity(hoveringRefresh ? 1 : 0)
-                        }
-                        .foregroundStyle(muted)
-                        .frame(width: hoveringRefresh ? 94 : 32, height: 32, alignment: .leading)
-                        .clipped()
-                        .background(surface.opacity(hoveringRefresh ? 1 : 0.5), in: Capsule())
-                        .overlay { Capsule().strokeBorder(border, lineWidth: 1) }
-                        .contentShape(Capsule())
                     }
-                    .buttonStyle(.plain)
-                    .disabled(discoveringDevices || installer.busy)
-                    .accessibilityLabel("Refresh all devices")
-                    .onHover { inside in
-                        withAnimation(reduceMotion ? nil : .smooth(duration: 0.32)) {
-                            hoveringRefresh = inside
-                        }
-                        if inside && !installer.busy { NSCursor.pointingHand.set() }
-                        else { NSCursor.arrow.set() }
-                    }
+                    .disabled(installer.busy)
                     .padding(.leading, 17)
                     Spacer()
                 }
@@ -2392,9 +2432,11 @@ private struct InstallerView: View {
                 ForEach(["stable", "beta", "nightly"], id: \.self) { channel in
                     ZStack {
                         if releaseChannel == channel && versionChannel == channel, let channelVersion {
-                            Text(channelVersion.caption)
+                            Text(channelVersion.caption(channel: channel))
                                 .font(.system(size: 12, weight: .medium))
-                                .foregroundStyle(muted)
+                                .foregroundStyle(ZagPalette.blue)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.75)
                                 .monospacedDigit()
                                 .transition(reduceMotion ? .identity : .opacity)
                         }
@@ -2658,8 +2700,13 @@ private struct InstallerView: View {
         }
         .onChange(of: installer.savedAppleSession) { session in
             guard let session, session.isSigned else { return }
-            let remembered = RememberedAccounts.decode(rememberedAppleIDs)
-            guard let account = remembered.first(where: { $0.caseInsensitiveCompare(session.account) == .orderedSame }) else { return }
+            var remembered = RememberedAccounts.decode(rememberedAppleIDs)
+            let account = remembered.first(where: { $0.caseInsensitiveCompare(session.account) == .orderedSame }) ?? session.account
+            // A saved-session event proves the user opted into persistence.
+            if !remembered.contains(where: { $0.caseInsensitiveCompare(account) == .orderedSame }) {
+                remembered.insert(account, at: 0)
+                rememberedAppleIDs = RememberedAccounts.encode(remembered)
+            }
             withAnimation(selectionAnimation) {
                 localAppleSessions[account.lowercased()] = session
                 preferredAccount = account

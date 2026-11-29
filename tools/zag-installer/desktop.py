@@ -630,9 +630,11 @@ class Provisioning:
                                 self.session_team_name = stored.get("teamName", "")
                             except (ValueError, TypeError, UnicodeError):
                                 self.store.delete_session(item)
+                                channel.send({"type": "session_cleared", "account": email})
                     else:
                         # Explicit opt-out also removes any previous cached token.
                         self.store.delete_session(item)
+                        channel.send({"type": "session_cleared", "account": email})
                 return config
             require(self.endpoint and confirm_action(self.approve, f"Use approved anisette service {self.endpoint}?", "ANISETTE", "Continue")
                     == "ANISETTE", "Remote anisette cancelled")
@@ -647,6 +649,10 @@ class Provisioning:
             require(self.session_enabled and self.session_checked and self.saved_session is not None,
                     "Unexpected saved session rejection")
             self.store.delete_session(session_scope(self.email))
+            channel = getattr(self.approve, "__self__", None)
+            from ui_protocol import Channel
+            if isinstance(channel, Channel):
+                channel.send({"type": "session_cleared", "account": self.email})
             self.saved_session = None
             self.session_team_name = ""
             return True
@@ -662,15 +668,25 @@ class Provisioning:
             if self.keep_session:
                 if self.session_team_name:
                     value = dict(value, teamName=self.session_team_name)
-                self.store.write_session(session_scope(self.email), json.dumps(value, separators=(",", ":")).encode())
-                # Notify the UI only after the Keychain write succeeds.
-                # This private event carries display metadata, never a token or ADSID.
+                item = session_scope(self.email)
+                self.store.write_session(item, json.dumps(value, separators=(",", ":")).encode())
+                # Read back the exact account's stored session before reporting
+                # success, rather than guessing from successful Apple authentication.
+                persisted = self.store.read_session(item)
+                require(persisted is not None and len(persisted) <= 8192,
+                        "Apple ID authenticated, but the saved Keychain session could not be read back")
+                try:
+                    restored = validate_saved_session(json.loads(persisted), self.email)
+                except (ValueError, TypeError, UnicodeError):
+                    raise ValueError("Apple ID authenticated, but the saved Keychain session is invalid") from None
+                require(restored == value, "Apple ID authenticated, but the saved Keychain session does not match")
+                # The private event carries only non-secret display metadata.
                 channel = getattr(self.approve, "__self__", None)
                 from ui_protocol import Channel
                 if isinstance(channel, Channel):
                     channel.send({"type": "session_saved", "session": {
-                        "account": self.email, "expires": value["expires"],
-                        "name": value.get("teamName", "")
+                        "account": self.email, "expires": restored["expires"],
+                        "name": restored.get("teamName", "")
                     }})
             self.saved_session = None
             return True

@@ -27,6 +27,9 @@ class PersistentSessionTests(unittest.TestCase):
         channel.persistent_sessions = True
         store = Mock()
         store.read_session.return_value = None if saved is None else json.dumps(saved).encode()
+        def persist(item, value):
+            store.read_session.return_value = value
+        store.write_session.side_effect = persist
         portal = desktop.AppIDInventory(store, "openssl", lambda _: TEAM, channel.ask, "native")
         config = portal.handle({"event": "configuration"})
         self.assertTrue(config["persistent_session"])
@@ -74,6 +77,16 @@ class PersistentSessionTests(unittest.TestCase):
         store.read_session.return_value = json.dumps(dict(stored, expires=1)).encode()
         self.assertIsNone(desktop.local_session_status(store, "test@example.com")["expires"])
         store.delete_session.assert_not_called()
+
+    def test_session_saved_event_requires_successful_keychain_readback(self):
+        portal, store = self.portal()
+        store.write_session.side_effect = None
+        self.assertIsNone(portal.handle({"event": "saved_session"}))
+        portal.handle({"event": "team", "account": "123456", "teams": []})
+        with self.assertRaisesRegex(ValueError, "could not be read back"):
+            portal.handle({"event": "session_validated", "session": self.session()})
+        events = [json.loads(line) for line in portal.approve.__self__.events.getvalue().splitlines()]
+        self.assertFalse(any(event["type"] == "session_saved" for event in events))
 
     def test_expired_or_wrong_account_session_is_removed(self):
         for saved in (self.session(expires=1), self.session(account="other@example.com"),
