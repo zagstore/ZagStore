@@ -82,7 +82,17 @@ final class InstallerUpdates: NSObject, ObservableObject, SPUUpdaterDelegate {
         let validKey = Data(base64Encoded: publicKey)?.count == 32
         let validFeed = feed?.scheme == "https" && feed?.host != nil
             && feed?.user == nil && feed?.password == nil
+        #if ZLOADER_UPDATE_HARNESS
+        // Only the separately compiled, credential-free test application may
+        // use a signed feed over loopback. Production keeps HTTPS mandatory.
+        let isolatedLoopback = Bundle.main.bundleIdentifier == "app.zagstore.zloader.update-harness"
+            && feed?.scheme == "http" && feed?.host == "127.0.0.1"
+            && feed?.port != nil && feed?.path == "/appcast.xml"
+            && feed?.user == nil && feed?.password == nil
+        let ready = enabled && validKey && isolatedLoopback
+        #else
         let ready = enabled && validKey && validFeed
+        #endif
         configured = ready
         preview = DesktopUpdatePreview.from(arguments: ProcessInfo.processInfo.arguments, configured: ready)
         super.init()
