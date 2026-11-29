@@ -89,9 +89,7 @@ private struct RefractionDialogHeader: View {
             Image(systemName: symbol)
                 .font(.system(size: 30, weight: .light))
                 .foregroundStyle(p.accent)
-                .frame(width: 62, height: 62)
-                .background(p.ghost, in: RoundedRectangle(cornerRadius: RefractionPalette.radius))
-                .overlay(RoundedRectangle(cornerRadius: RefractionPalette.radius).strokeBorder(p.subtle))
+                .frame(height: 44)
                 .accessibilityHidden(true)
             Text(title).font(.system(size: 28, weight: .bold)).tracking(-0.98)
                 .multilineTextAlignment(.center)
@@ -177,6 +175,73 @@ private struct RefractionSealSurface: View {
 
 // Match the working release-channel tabs: attach hover to the Button itself,
 // not a composited label or a passive AppKit overlay.
+private struct RefractionSelectedBorder: View {
+    let selected: Bool
+    let radius: CGFloat
+    let fallback: Color
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var rotating = false
+
+    // Exact spectrum, stroke and five-second rotation from ZagRepositoryFeaturedPill
+    // (Feather/Views/Sources/Apps/SourceAppsView.swift).
+    private let spectrum: [Color] = [
+        Color(red: 0.00, green: 0.86, blue: 1.00),
+        Color(red: 0.05, green: 0.37, blue: 1.00),
+        Color(red: 0.42, green: 0.18, blue: 1.00),
+        Color(red: 0.95, green: 0.16, blue: 0.89),
+        Color(red: 0.00, green: 0.86, blue: 1.00)
+    ]
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: radius)
+        Group {
+            if selected {
+                shape.strokeBorder(
+                    AngularGradient(colors: spectrum, center: .center,
+                                    angle: .degrees(rotating && !reduceMotion ? 360 : 0)),
+                    lineWidth: 1.1
+                )
+                .onAppear {
+                    guard !reduceMotion else { return }
+                    withAnimation(.linear(duration: 5).repeatForever(autoreverses: false)) {
+                        rotating = true
+                    }
+                }
+                .onDisappear { rotating = false }
+            } else {
+                shape.strokeBorder(fallback, lineWidth: 1)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct RefractionSelectedDot: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var pulsing = false
+
+    // ZagAppleIDAccountLabel uses the platform's semantic Color.green.
+    var body: some View {
+        ZStack {
+            Circle().strokeBorder(Color.green.opacity(pulsing && !reduceMotion ? 0 : 0.45), lineWidth: 1)
+                .frame(width: 10, height: 10)
+                .scaleEffect(pulsing && !reduceMotion ? 1.8 : 1)
+            Circle().fill(Color.green).frame(width: 8, height: 8)
+        }
+        .frame(width: 18, height: 18)
+        .onAppear {
+            guard !reduceMotion else { return }
+            withAnimation(.easeOut(duration: 1.4).repeatForever(autoreverses: false)) {
+                pulsing = true
+            }
+        }
+        .onDisappear { pulsing = false }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
 private struct RefractionHandCursor: ViewModifier {
     @Environment(\.isEnabled) private var enabled
     var actionable = true
@@ -1847,9 +1912,14 @@ private struct InstallerView: View {
                             Image(systemName: "person.crop.circle.fill").font(.title2)
                                 .foregroundStyle(ZagPalette.blue)
                             VStack(alignment: .leading, spacing: 3) {
-                                Text(account).font(.system(size: 15, weight: .medium)).lineLimit(1).truncationMode(.middle)
-                                Text(preferredAccount == account ? "Selected for next sign-in" : "Remembered")
-                                    .font(.system(size: 12)).foregroundStyle(muted)
+                                Text(account).font(.system(size: 15, weight: .medium))
+                                    .lineLimit(2).truncationMode(.middle)
+                                    .help(account)
+                                HStack(spacing: 4) {
+                                    if preferredAccount == account { RefractionSelectedDot() }
+                                    Text(preferredAccount == account ? "Selected for next sign-in" : "Remembered")
+                                        .font(.system(size: 12)).foregroundStyle(muted)
+                                }
                                 if let snapshot = installer.appIDSnapshot(for: account) {
                                     Text(snapshot.available.map { "\($0) App ID slots at last check" } ?? "App ID balance unknown")
                                         .font(.caption).foregroundStyle(snapshot.available == 0 ? Color.orange : muted)
@@ -1858,11 +1928,13 @@ private struct InstallerView: View {
                                 }
                             }
                             Spacer(minLength: 0)
-                            if preferredAccount == account {
-                                Image(systemName: "checkmark.circle.fill").foregroundStyle(success)
-                            }
-                        }.contentShape(Rectangle())
-                    }.buttonStyle(.plain)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(preferredAccount == account ? .isSelected : [])
+                    .modifier(RefractionHandCursor())
                     Menu {
                         Button("Check App IDs") {
                             preferredAccount = account
@@ -1876,11 +1948,19 @@ private struct InstallerView: View {
                             forgetAfterSignOut = account
                             installer.begin(upgrade: false, team: "", signOut: account)
                         }.disabled(completed)
-                    } label: { Image(systemName: "ellipsis.circle") }
-                    .menuStyle(.borderlessButton).fixedSize()
+                    } label: {
+                        Image(systemName: "ellipsis")
+                            .font(.system(size: 16, weight: .semibold))
+                            .frame(width: 24, height: 28)
+                    }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .modifier(RefractionHandCursor())
+                    .accessibilityLabel("Apple ID options")
                 }.padding(10)
                     .background(surface, in: RoundedRectangle(cornerRadius: 10))
-                    .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(preferredAccount == account ? ZagPalette.blue : border, lineWidth: 1) }
+                    .overlay { RefractionSelectedBorder(selected: preferredAccount == account, radius: 10, fallback: border) }
             }
             Button {
                 preferredAccount = nil
@@ -1895,7 +1975,9 @@ private struct InstallerView: View {
             } label: {
                 Label("Use another Apple ID", systemImage: "plus.circle")
                     .frame(maxWidth: .infinity)
-            }.disabled(!device.ready || nativeUSBPreview || installer.busy || completed ||
+            }
+            .modifier(RefractionHandCursor())
+            .disabled(!device.ready || nativeUSBPreview || installer.busy || completed ||
                         (importedIPA != nil && (!nativeDevelopment || importedApplication == nil || inspectingIPA)))
             Divider()
             Button {
@@ -1913,7 +1995,7 @@ private struct InstallerView: View {
                 .font(.caption).foregroundStyle(muted)
         }
         .padding(16)
-        .frame(width: 290)
+        .frame(width: 360)
         .frame(maxHeight: .infinity, alignment: .topLeading)
         .background(surface.opacity(0.65), in: RoundedRectangle(cornerRadius: 16))
         .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(border, lineWidth: 1) }
@@ -2002,9 +2084,13 @@ private struct InstallerView: View {
                                     if item.usb { Image(systemName: "cable.connector").foregroundStyle(muted).help("USB available") }
                                     if item.wifi { Image(systemName: "wifi").foregroundStyle(muted).help("Wi-Fi advertised") }
                                     if selected {
-                                        Image(systemName: "checkmark.circle.fill")
-                                            .foregroundStyle(item.ready ? success : attention)
-                                            .font(.system(size: 18))
+                                        if item.ready {
+                                            RefractionSelectedDot()
+                                        } else {
+                                            Image(systemName: "exclamationmark.circle.fill")
+                                                .foregroundStyle(attention)
+                                                .font(.system(size: 18))
+                                        }
                                     } else {
                                         Circle().strokeBorder(border, lineWidth: 1.5).frame(width: 17, height: 17)
                                     }
@@ -2012,15 +2098,12 @@ private struct InstallerView: View {
                                 .padding(12)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .background(selected ? surface : surface.opacity(0.32), in: RoundedRectangle(cornerRadius: 12))
-                                .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(selected ? success.opacity(0.55) : border, lineWidth: 1) }
+                                .overlay { RefractionSelectedBorder(selected: selected, radius: 12, fallback: border) }
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                             .accessibilityAddTraits(selected ? .isSelected : [])
-                            .onHover { inside in
-                                if inside && !installer.busy && !discoveringDevices && !completed { NSCursor.pointingHand.set() }
-                                else { NSCursor.arrow.set() }
-                            }
+                            .modifier(RefractionHandCursor())
                             .disabled(installer.busy || discoveringDevices || completed)
                         }
                     }
@@ -2307,7 +2390,7 @@ private struct InstallerView: View {
                 try? await Task.sleep(nanoseconds: 5_000_000_000)
             }
         }
-        .frame(minWidth: 860, idealWidth: 1120, minHeight: 460, idealHeight: 800)
+        .frame(minWidth: 930, idealWidth: 1190, minHeight: 460, idealHeight: 800)
         .background { atmosphere.ignoresSafeArea() }
         .tint(ZagPalette.rgb(0x3a5ce8))
         .onChange(of: installer.signedOutAccount) { account in
@@ -2367,7 +2450,7 @@ private struct InstallerView: View {
                         if passwordPrompt {
                             Button { revealPassword.toggle() } label: {
                                 Image(systemName: revealPassword ? "eye.slash" : "eye")
-                            }.buttonStyle(.plain).accessibilityLabel(revealPassword ? "Hide password" : "Show password")
+                            }.buttonStyle(.plain).modifier(RefractionHandCursor()).accessibilityLabel(revealPassword ? "Hide password" : "Show password")
                         }
                     }.modifier(RefractionFieldChrome(focused: promptFocused))
                 } else if prompt.confirmation == nil {
@@ -2383,6 +2466,7 @@ private struct InstallerView: View {
                                 Divider()
                                 Button("Use another Apple ID") { reply = ""; rememberAccount = false; promptFocused = true }
                             }
+                            .modifier(RefractionHandCursor())
                         }
                         if combinedPrompt {
                             Text("Password").font(.system(size: 15, weight: .semibold))
@@ -2394,10 +2478,11 @@ private struct InstallerView: View {
                                 }
                                 Button { revealPassword.toggle() } label: {
                                     Image(systemName: revealPassword ? "eye.slash" : "eye")
-                                }.buttonStyle(.plain).accessibilityLabel(revealPassword ? "Hide password" : "Show password")
+                                }.buttonStyle(.plain).modifier(RefractionHandCursor()).accessibilityLabel(revealPassword ? "Hide password" : "Show password")
                             }.modifier(RefractionFieldChrome(focused: combinedPasswordFocused))
                         }
                         Toggle(sessionPrompt ? "Keep me signed in on this Mac" : "Remember this Apple ID on this Mac", isOn: $rememberAccount)
+                            .modifier(RefractionHandCursor())
                         Text(sessionPrompt ? "Save the expiring developer session in Keychain. Turning this off removes any saved session for this account. Your password is never saved." : "Only the account identifier is saved, never your password.").font(.caption).foregroundStyle(.secondary)
                     }
                 }
@@ -2509,7 +2594,7 @@ struct ZagInstallerApp: App {
             InstallerView(installer: installer)
                 .onAppear { updates.checkOnLaunchIfAllowed(installerBusy: installer.busy) }
         }
-        .defaultSize(width: 1120, height: 800)
+        .defaultSize(width: 1190, height: 800)
         .windowResizability(.contentMinSize)
         .commands {
             CommandGroup(replacing: .appInfo) {
