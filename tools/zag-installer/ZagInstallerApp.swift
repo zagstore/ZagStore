@@ -71,8 +71,8 @@ private struct RefractionFieldChrome: ViewModifier {
             .textFieldStyle(.plain)
             .padding(.horizontal, 16)
             .frame(minHeight: RefractionPalette.fieldHeight)
-            .background(p.ghost, in: RoundedRectangle(cornerRadius: RefractionPalette.radius))
-            .overlay(RoundedRectangle(cornerRadius: RefractionPalette.radius)
+            .background(p.ghost, in: RoundedRectangle(cornerRadius: RefractionPalette.radius, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: RefractionPalette.radius, style: .continuous)
                 .strokeBorder(focused ? p.focus : p.border, lineWidth: focused ? 2 : 1)
                 .allowsHitTesting(false))
     }
@@ -272,7 +272,7 @@ private struct RefractionSealButtonStyle: ButtonStyle {
             .foregroundStyle(.white.opacity(enabled ? 1 : 0.55))
             .frame(maxWidth: .infinity, minHeight: RefractionPalette.sealHeight)
             .background { RefractionSealSurface(progress: 0, working: false, success: false) }
-            .contentShape(RoundedRectangle(cornerRadius: RefractionPalette.radius))
+            .contentShape(RoundedRectangle(cornerRadius: RefractionPalette.radius, style: .continuous))
             .scaleEffect(configuration.isPressed && !reduceMotion ? 0.982 : 1)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.09), value: configuration.isPressed)
     }
@@ -813,7 +813,7 @@ private struct InstallerProgressControl: View {
                             .foregroundStyle(.white.opacity(enabled ? 1 : 0.55))
                             .shadow(color: .black.opacity(0.28), radius: 1, y: 1)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .contentShape(RoundedRectangle(cornerRadius: RefractionPalette.radius))
+                            .contentShape(RoundedRectangle(cornerRadius: RefractionPalette.radius, style: .continuous))
                     }
                     .buttonStyle(.plain)
                     .modifier(RefractionHandCursor(actionable: enabled))
@@ -1981,6 +1981,7 @@ private struct InstallerView: View {
                                 .overlay(alignment: .bottomTrailing) {
                                     if selected {
                                         RefractionSelectedDot()
+                                            .background(surface, in: Circle())
                                             .offset(x: 2, y: 2)
                                     }
                                 }
@@ -2128,7 +2129,12 @@ private struct InstallerView: View {
                     .padding(.leading, 17)
                     Spacer()
                 }
-                if devices.isEmpty || discoveryFailed {
+                if discoveryFailed && !devices.isEmpty {
+                    Label("Device discovery unavailable. Refresh to verify the connection.",
+                          systemImage: "exclamationmark.triangle")
+                        .font(.caption).foregroundStyle(attention)
+                }
+                if devices.isEmpty {
                     HStack(spacing: 12) {
                         DeviceIllustration(identifier: nil)
                         VStack(alignment: .leading, spacing: 4) {
@@ -2148,6 +2154,7 @@ private struct InstallerView: View {
                         ForEach(devices, id: \.stableID) { item in
                             let selected = item.udid?.lowercased() == selectedDeviceID?.lowercased()
                             Button {
+                                guard !discoveryFailed else { return }
                                 if !selected { installer.resetIdleAttempt() }
                                 selectedDeviceID = item.udid
                                 device = item
@@ -2164,7 +2171,7 @@ private struct InstallerView: View {
                                     if item.usb { Image(systemName: "cable.connector").foregroundStyle(muted).help("USB available") }
                                     if item.wifi { Image(systemName: "wifi").foregroundStyle(muted).help("Wi-Fi advertised") }
                                     if selected {
-                                        if item.ready {
+                                        if item.ready && !discoveryFailed {
                                             RefractionSelectedDot()
                                         } else {
                                             Image(systemName: "exclamationmark.circle.fill")
@@ -2183,11 +2190,12 @@ private struct InstallerView: View {
                             }
                             .buttonStyle(.plain)
                             .accessibilityAddTraits(selected ? .isSelected : [])
-                            .modifier(RefractionHandCursor())
+                            .modifier(RefractionHandCursor(actionable: !discoveryFailed))
                             .disabled(installer.busy || completed)
                             .transition(reduceMotion ? .identity : .asymmetric(insertion: .move(edge: .bottom), removal: .opacity))
                         }
                     }
+                    .transition(reduceMotion ? .identity : .asymmetric(insertion: .move(edge: .bottom), removal: .opacity))
                 }
                 if device.developerModeRequired {
                     VStack(alignment: .leading, spacing: 6) {
