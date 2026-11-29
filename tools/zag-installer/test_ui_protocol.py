@@ -311,6 +311,12 @@ class ProtocolTests(unittest.TestCase):
             self.assertIn(expected, message)
         self.assertNotIn("private-hint", message)
 
+    def test_session_persistence_failure_guidance(self):
+        channel, output = self.make_channel(b"")
+        message = "Apple ID authenticated, but the saved Keychain session could not be read back"
+        channel.failure(message)
+        self.assertEqual(json.loads(output.getvalue())["message"], message + ".")
+
     def test_failure_guidance_is_allowlisted(self):
         channel, out = self.make_channel(b"")
         channel.failure("Expected a six-digit Apple verification code")

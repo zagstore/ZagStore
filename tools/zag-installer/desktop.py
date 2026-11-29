@@ -598,6 +598,7 @@ class Provisioning:
             self.session_display = None
             if self.session_enabled:
                 email, self._pending_password, self.keep_session = channel.session_credentials()
+                channel.send({"type": "session_diagnostic", "phase": "credentials_keep" if self.keep_session else "credentials_no_keep"})
             elif self.native and isinstance(channel, Channel):
                 email, self._pending_password = channel.credentials()
             else:
@@ -624,6 +625,7 @@ class Provisioning:
                     item = session_scope(email)
                     if self.keep_session:
                         raw = self.store.read_session(item)
+                        channel.send({"type": "session_diagnostic", "phase": "keychain_found" if raw is not None else "keychain_missing"})
                         if raw is not None:
                             try:
                                 require(len(raw) <= 8192, "Invalid saved Apple ID session")
@@ -631,6 +633,7 @@ class Provisioning:
                                 self.saved_session = {key: stored[key] for key in ("account", "accountID", "token", "expires")}
                                 self.session_team_name = stored.get("teamName", "")
                             except (ValueError, TypeError, UnicodeError):
+                                channel.send({"type": "session_diagnostic", "phase": "keychain_invalid"})
                                 self.store.delete_session(item)
                                 channel.send({"type": "session_cleared", "account": email})
                     else:
@@ -661,6 +664,10 @@ class Provisioning:
         if event == "session_validated":
             require(self.session_enabled and self.session_checked and not self.session_finalized,
                     "Unexpected validated session")
+            from ui_protocol import Channel
+            channel = getattr(self.approve, "__self__", None)
+            if isinstance(channel, Channel):
+                channel.send({"type": "session_diagnostic", "phase": "developer_authenticated"})
             value = validate_saved_session(message["session"], self.email)
             require(self.team is not None and value["accountID"] == self.account_id,
                     "Validated session does not match authenticated account")
@@ -671,9 +678,13 @@ class Provisioning:
                 if self.session_team_name:
                     value = dict(value, teamName=self.session_team_name)
                 item = session_scope(self.email)
+                if isinstance(channel, Channel):
+                    channel.send({"type": "session_diagnostic", "phase": "keychain_write"})
                 self.store.write_session(item, json.dumps(value, separators=(",", ":")).encode())
                 # Read back the exact account's stored session before reporting
                 # success, rather than guessing from successful Apple authentication.
+                if isinstance(channel, Channel):
+                    channel.send({"type": "session_diagnostic", "phase": "keychain_readback"})
                 persisted = self.store.read_session(item)
                 require(persisted is not None and len(persisted) <= 8192,
                         "Apple ID authenticated, but the saved Keychain session could not be read back")
@@ -689,7 +700,10 @@ class Provisioning:
                                         "name": restored.get("teamName", "")}
                 if isinstance(channel, Channel):
                     channel.send({"type": "session_saved", "session": self.session_display})
+                    channel.send({"type": "session_diagnostic", "phase": "session_saved"})
             else:
+                if isinstance(channel, Channel):
+                    channel.send({"type": "session_diagnostic", "phase": "session_not_saved"})
                 self.session_display = {"account": self.email, "expires": None, "name": ""}
             self.saved_session = None
             self._pending_password = None

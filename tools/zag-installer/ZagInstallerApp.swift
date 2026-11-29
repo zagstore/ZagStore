@@ -896,6 +896,8 @@ final class InstallerController: ObservableObject {
     @Published private(set) var appIDInventoryReady = false
     @Published private(set) var checkingAppIDs = false
     @Published private(set) var signingInAppleID = false
+    @Published private(set) var appleSignInOutcome: String?
+    @Published private(set) var appleSessionDiagnostics: [String] = []
     @Published private(set) var signedInAccount: String?
     @Published fileprivate var savedAppleSession: LocalAppleSessionStatus?
     @Published fileprivate var confirmedAppleSessions: [String: LocalAppleSessionStatus] = [:]
@@ -1096,6 +1098,10 @@ final class InstallerController: ObservableObject {
         cancellationRequested = false
         checkingAppIDs = appIDsOnly
         signingInAppleID = signInOnly
+        if signInOnly {
+            appleSignInOutcome = nil
+            appleSessionDiagnostics = []
+        }
         signedInAccount = nil
         savedAppleSession = nil
         signOutAccount = signOut
@@ -1264,6 +1270,18 @@ final class InstallerController: ObservableObject {
                 }
                 let expiry = (row["expires"] as? Double).map { Date(timeIntervalSince1970: $0) }
                 appIDRows.append(DesktopAppIDRow(identifier: identifier, name: name, expires: expiry))
+            case "session_diagnostic":
+                let allowed = ["credentials_keep", "credentials_no_keep", "keychain_found",
+                               "keychain_missing", "keychain_invalid", "developer_authenticated",
+                               "keychain_write", "keychain_readback", "session_saved", "session_not_saved"]
+                guard let phase = object["phase"] as? String, allowed.contains(phase) else {
+                    receivedError = true
+                    status = "Invalid Apple ID diagnostic response"
+                    task?.terminate()
+                    return
+                }
+                appleSessionDiagnostics.append(phase)
+                if appleSessionDiagnostics.count > 20 { appleSessionDiagnostics.removeFirst() }
             case "session_saved":
                 guard let row = object["session"] as? [String: Any],
                       Set(row.keys) == Set(["account", "expires", "name"]),
@@ -1489,6 +1507,15 @@ final class InstallerController: ObservableObject {
                 status = signInOnly ? "Apple ID authenticated" : "App ID inventory loaded"
             }
             let authenticatedAccount = ready && signInOnly ? pendingInventoryAccount : nil
+            if signInOnly {
+                if ready {
+                    appleSignInOutcome = status
+                } else if cancellationRequested {
+                    appleSignInOutcome = "Apple ID sign-in cancelled."
+                } else {
+                    appleSignInOutcome = safeFailure.isEmpty ? status : safeFailure
+                }
+            }
             checkingAppIDs = false
             close()
             appIDInventoryReady = ready && !signInOnly
@@ -2149,6 +2176,13 @@ private struct InstallerView: View {
             }
             Text("Choose an account for your next installation.")
                 .font(.system(size: 14)).foregroundStyle(muted)
+            if let outcome = installer.appleSignInOutcome, !installer.busy {
+                Text(outcome)
+                    .font(.system(size: 12))
+                    .foregroundStyle(outcome == "Apple ID signed in and saved" ? Color.green : muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
+            }
             if accounts.isEmpty {
                 VStack(spacing: 8) {
                     Image(systemName: "person.crop.circle").font(.system(size: 36, weight: .light))
@@ -2222,9 +2256,9 @@ private struct InstallerView: View {
                         Image(systemName: "ellipsis.circle")
                             .resizable()
                             .scaledToFit()
-                            .frame(width: 36, height: 36)
+                            .frame(width: 27, height: 27)
                             .foregroundStyle(muted)
-                            .frame(width: 44, height: 44)
+                            .frame(width: 35, height: 44)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -2664,7 +2698,12 @@ private struct InstallerView: View {
                     "Signing Setup verified: \(installer.setupVerified)",
                     "IPA Signing Setup supported: \(installer.setupSupported.map { String($0) } ?? "unknown")",
                     "IPA Apple ID transfer supported: \(installer.accountTransferSupported.map { String($0) } ?? "unknown")",
-                    "Discovered devices: \(devices.count) (USB: \(devices.filter { $0.usb }.count), Wi-Fi: \(devices.filter { $0.wifi }.count))"
+                    "Discovered devices: \(devices.count) (USB: \(devices.filter { $0.usb }.count), Wi-Fi: \(devices.filter { $0.wifi }.count))",
+                    "Apple ID sign-in result: \(installer.appleSignInOutcome ?? "not completed")",
+                    "Apple ID session stages: \(installer.appleSessionDiagnostics.isEmpty ? "none" : installer.appleSessionDiagnostics.joined(separator: " → "))",
+                    "Verified local sessions: \(installer.confirmedAppleSessions.values.filter { $0.isSigned }.count)",
+                    "Session status readback: \(sessionStatusUnavailable ? "unavailable" : "available")",
+                    "Saved sessions from status read: \(localAppleSessions.values.filter { $0.isSigned }.count)"
                 ] + installer.certificateDiagnostics
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(report.joined(separator: "\n"), forType: .string)
@@ -2738,7 +2777,14 @@ private struct InstallerView: View {
                 next[row.account.lowercased()] = row
             }
             sessionStatusUnavailable = next.count != accounts.count
-            withAnimation(selectionAnimation) { localAppleSessions = next }
+            withAnimation(selectionAnimation) {
+                localAppleSessions = next
+                // A fresh, successful Keychain read is authoritative after the
+                // operation ends, including for accounts previously cleared.
+                for (key, row) in next where row.isSigned {
+                    installer.confirmedAppleSessions[key] = row
+                }
+            }
         }
         .onChange(of: installer.savedAppleSession) { session in
             guard let session, session.isSigned else { return }
