@@ -423,3 +423,7 @@ The main footer includes website, GitHub (private until public launch) and share
 ### Private HTTPS update rehearsal
 
 Run the existing full-app update harness with `ZAG_HTTPS_UPDATE_TEST=1` and its normal three arguments. It produces a separate test application and signed appcast, archive and HTML notes for `https://zloader.zagstore.app/updates/private-test/`. It pauses before any network use so the operator can install the IP-restricted Nginx location and upload only the three signed files. It checks TLS without disabling certificate validation and byte-compares all delivered assets before launching Sparkle. The production bundle rejects this path; the isolated app blocks account and device operations. See `deployment/private-update-location.conf.example` for the server location template. Configure DNS and a valid TLS certificate separately; do not deploy this template unchanged. No public update feed is activated.
+
+### Branded rehearsal disk image
+
+`bash tools/zag-installer/build-desktop-dmg.sh --premium APP NEW_DMG_PATH` draws the branded background using AppKit and writes native Finder positions and window settings. Eject any mounted zLoader disk first. macOS may request permission for Terminal to automate Finder; this opt-in is required only for the premium layout. The app is copied unchanged, the image is compressed and verified, and Finder metadata and artwork are checked after remounting. Without --premium, the original non-automated packaging path remains available. This is a private non-notarized preview, never a production release.
