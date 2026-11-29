@@ -97,7 +97,7 @@ echo "PASS: signed loopback feed and archive ready"
 open -n "$APP"
 echo "Click Check for Updates, install, and verify the relaunched test window says Build 9."
 echo "Keep this Terminal open throughout the test."
-read -r -p "After the test app relaunches, press Return to verify: "
+read -r -p "After the test app relaunches, press Return to verify: " </dev/tty
 BUILD="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Contents/Info.plist")"
 [[ "$BUILD" == 9 ]] || { echo "FAIL: expected build 9, found $BUILD" >&2; exit 1; }
 codesign --verify --deep --strict "$APP"
