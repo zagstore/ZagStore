@@ -49,6 +49,27 @@ class PersistentSessionTests(unittest.TestCase):
         store.write.assert_not_called()
         store.delete_session.assert_not_called()
 
+    def test_session_display_metadata_is_local_and_never_exports_token(self):
+        session = self.session(teamName="Example Person")
+        portal, store = self.portal(saved=session)
+        restored = portal.handle({"event": "saved_session"})
+        self.assertNotIn("teamName", restored)
+        portal.handle({"event": "team", "account": "123456",
+                       "teams": [{"id": TEAM, "name": "Updated Person"}]})
+        self.assertTrue(portal.handle({"event": "session_validated", "session": restored}))
+        stored = json.loads(store.write_session.call_args.args[1])
+        self.assertEqual(stored["teamName"], "Updated Person")
+        store.read_session.return_value = json.dumps(stored).encode()
+        status = desktop.local_session_status(store, "TEST@example.com")
+        self.assertEqual(status, {"account": "TEST@example.com",
+                                  "expires": stored["expires"], "name": "Updated Person"})
+        self.assertNotIn("token", status)
+        self.assertNotIn("accountID", status)
+        self.assertIsNone(desktop.local_session_status(store, "other@example.com")["expires"])
+        store.read_session.return_value = json.dumps(dict(stored, expires=1)).encode()
+        self.assertIsNone(desktop.local_session_status(store, "test@example.com")["expires"])
+        store.delete_session.assert_not_called()
+
     def test_expired_or_wrong_account_session_is_removed(self):
         for saved in (self.session(expires=1), self.session(account="other@example.com"),
                       self.session(token="bad\nheader")):
