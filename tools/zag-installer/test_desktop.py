@@ -52,6 +52,44 @@ class PersistentSessionTests(unittest.TestCase):
         store.write.assert_not_called()
         store.delete_session.assert_not_called()
 
+    def test_opaque_developer_session_is_saved_restored_and_displayed(self):
+        # The portable credential path already supports spaces and Unicode
+        # in opaque Apple tokens; persistence must support the same format.
+        session = self.session(accountID="opaque-account-123", token="test token · é")
+        portal, store = self.portal()
+        self.assertIsNone(portal.handle({"event": "saved_session"}))
+        portal.handle({"event": "team", "account": session["accountID"],
+                       "teams": [{"id": TEAM, "name": "Example Person"}]})
+        self.assertTrue(portal.handle({"event": "session_validated", "session": session}))
+        persisted = json.loads(store.write_session.call_args.args[1])
+        self.assertEqual(persisted, dict(session, teamName="Example Person"))
+        self.assertEqual(desktop.local_session_status(store, "TEST@example.com"),
+                         {"account": "TEST@example.com", "expires": session["expires"], "name": "Example Person"})
+        restored_portal, _ = self.portal(saved=persisted)
+        self.assertEqual(restored_portal.handle({"event": "saved_session"}), session)
+        restored_portal.handle({"event": "team", "account": session["accountID"],
+                                "teams": [{"id": TEAM, "name": "Example Person"}]})
+        self.assertTrue(restored_portal.handle({"event": "session_validated", "session": session}))
+
+    def test_session_validation_keeps_identity_and_header_safety(self):
+        for changes, reason in (
+            ({"account": "other@example.com"}, "account mismatch"),
+            ({"accountID": "bad\nheader"}, "identifier"),
+            ({"token": "bad\r\nheader"}, "token format"),
+            ({"token": "bad\x7fheader"}, "token format"),
+            ({"token": "x" * 3501}, "token format"),
+            ({"expires": 1}, "lifetime"),
+        ):
+            with self.subTest(reason=reason):
+                with self.assertRaisesRegex(ValueError, reason):
+                    desktop.validate_saved_session(self.session(**changes), "test@example.com")
+        portal, store = self.portal()
+        portal.handle({"event": "saved_session"})
+        portal.handle({"event": "team", "account": "123456", "teams": []})
+        with self.assertRaisesRegex(ValueError, "does not match authenticated account"):
+            portal.handle({"event": "session_validated", "session": self.session(accountID="other-account")})
+        store.write_session.assert_not_called()
+
     def test_session_display_metadata_is_local_and_never_exports_token(self):
         session = self.session(teamName="Example Person")
         portal, store = self.portal(saved=session)

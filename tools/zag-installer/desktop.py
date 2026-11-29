@@ -92,12 +92,20 @@ def validate_saved_session(value, email, now=None):
     require(type(value) is dict and set(value) in ({"account", "accountID", "token", "expires"},
                                                    {"account", "accountID", "token", "expires", "teamName"}),
             "Invalid saved Apple ID session")
-    require(value["account"] == email.casefold()
-            and isinstance(value["accountID"], str) and re.fullmatch(r"[0-9]{1,128}", value["accountID"])
-            and isinstance(value["token"], str) and 0 < len(value["token"]) <= 3500
-            and all(32 <= ord(c) < 127 for c in value["token"])
-            and type(value["expires"]) is int and now + 60 < value["expires"] <= 253402300799,
-            "Invalid or expired saved Apple ID session")
+    require(value["account"] == email.casefold(), "Saved Apple ID session account mismatch")
+    # The authenticated developer service accepts opaque account identifiers
+    # and token strings, not just decimal ADSIDs or ASCII-only tokens.
+    # Match the already-supported portable credential contract, rejecting
+    # control characters and surrogate code points before storing/replaying.
+    # Identity is independently bound to the authenticated team in handle().
+    def valid_opaque(text, maximum):
+        return (isinstance(text, str) and 0 < len(text) <= maximum
+                and all(ord(c) >= 32 and ord(c) != 127
+                        and not 0xD800 <= ord(c) <= 0xDFFF for c in text))
+    require(valid_opaque(value["accountID"], 128), "Invalid saved Apple ID session identifier")
+    require(valid_opaque(value["token"], 3500), "Invalid saved Apple ID session token format")
+    require(type(value["expires"]) is int and now + 60 < value["expires"] <= 253402300799,
+            "Invalid or expired saved Apple ID session lifetime")
     if "teamName" in value:
         require(isinstance(value["teamName"], str) and len(value["teamName"]) <= 120
                 and all(ord(c) >= 32 and ord(c) != 127 for c in value["teamName"]),
@@ -680,7 +688,9 @@ class Provisioning:
                 item = session_scope(self.email)
                 if isinstance(channel, Channel):
                     channel.send({"type": "session_diagnostic", "phase": "keychain_write"})
-                self.store.write_session(item, json.dumps(value, separators=(",", ":")).encode())
+                payload = json.dumps(value, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+                require(len(payload) <= 8192, "Saved Apple ID session exceeds storage limit")
+                self.store.write_session(item, payload)
                 # Read back the exact account's stored session before reporting
                 # success, rather than guessing from successful Apple authentication.
                 if isinstance(channel, Channel):
