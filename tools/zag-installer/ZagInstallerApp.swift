@@ -119,7 +119,7 @@ private struct RefractionSealSurface: View {
         ], startPoint: .leading, endPoint: .trailing)
     }
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: radius)
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         GeometryReader { geometry in
             let width = geometry.size.width
             ZStack {
@@ -316,8 +316,8 @@ private struct RefractionQuietButtonStyle: ButtonStyle {
             .padding(.horizontal, 14)
             .frame(minHeight: 38)
             .background(p.ghost.opacity(configuration.isPressed ? 0.6 : 1),
-                        in: RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(p.subtle).allowsHitTesting(false))
+                        in: RoundedRectangle(cornerRadius: RefractionPalette.radius, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: RefractionPalette.radius, style: .continuous).strokeBorder(p.subtle).allowsHitTesting(false))
     }
 }
 
@@ -566,9 +566,9 @@ private struct CertificateReplacementSheet: View {
                             }
                             .padding(12)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(palette.ghost, in: RoundedRectangle(cornerRadius: 12))
+                            .background(palette.ghost, in: RoundedRectangle(cornerRadius: RefractionPalette.radius, style: .continuous))
                             .overlay {
-                                RoundedRectangle(cornerRadius: 12)
+                                RoundedRectangle(cornerRadius: RefractionPalette.radius, style: .continuous)
                                     .strokeBorder(selection == candidate.id ? palette.accent : palette.subtle)
                             }
                             .contentShape(Rectangle())
@@ -723,8 +723,8 @@ private struct AppleVerificationSheet: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(12)
-                    .background(palette.ghost, in: RoundedRectangle(cornerRadius: 12))
-                    .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(palette.subtle))
+                    .background(palette.ghost, in: RoundedRectangle(cornerRadius: RefractionPalette.radius, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: RefractionPalette.radius, style: .continuous).strokeBorder(palette.subtle))
             }
             if active {
                 VStack(spacing: 10) {
@@ -1479,7 +1479,7 @@ private struct DeviceIllustration: View {
     }
 }
 
-private struct WiredDevice: Sendable {
+private struct WiredDevice: Sendable, Equatable {
     let title: String
     let detail: String
     let ready: Bool
@@ -1490,6 +1490,7 @@ private struct WiredDevice: Sendable {
     var udid: String? = nil
     var usb = false
     var wifi = false
+    var stableID: String { udid?.lowercased() ?? "" }
 
     static func friendlyModel(_ identifier: String) -> String {
         let models = [
@@ -1680,6 +1681,41 @@ fileprivate struct ImportedApplication: Decodable, Sendable {
     }
 }
 
+private struct LocalAppleSessionStatus: Decodable, Sendable {
+    let account: String
+    let expires: Double?
+    let name: String
+
+    var isSigned: Bool {
+        guard let expires else { return false }
+        return expires > Date().timeIntervalSince1970 + 60
+    }
+
+    static func load(accounts: [String], engine: URL) -> [Self]? {
+        guard !accounts.isEmpty else { return [] }
+        let python = engine.appendingPathComponent("python/bin/python3")
+        let script = engine.appendingPathComponent("tools/zag-installer/zag_installer.py")
+        let helpers = engine.appendingPathComponent("helpers")
+        guard FileManager.default.isExecutableFile(atPath: python.path) else { return nil }
+        let process = Process()
+        let pipe = Pipe()
+        process.executableURL = python
+        process.arguments = ["-B", script.path, "--precompiled-helpers", helpers.path, "session-status"]
+            + accounts.flatMap { ["--account", $0] }
+        process.environment = ["HOME": NSHomeDirectory(), "PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1"]
+        process.standardOutput = pipe
+        process.standardError = FileHandle.nullDevice
+        process.standardInput = FileHandle.nullDevice
+        do {
+            try process.run()
+            let data = pipe.fileHandleForReading.readDataToEndOfFile()
+            process.waitUntilExit()
+            guard process.terminationStatus == 0, data.count <= 65536 else { return nil }
+            return try JSONDecoder().decode([Self].self, from: data)
+        } catch { return nil }
+    }
+}
+
 private struct InstallerView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var dark: Bool { colorScheme == .dark }
@@ -1736,7 +1772,22 @@ private struct InstallerView: View {
             guard let id = item.udid, seen.insert(id.lowercased()).inserted else { continue }
             unique.append(item)
         }
-        devices = unique
+        // Retain the visual ordering of existing devices across discovery polls.
+        // Only newly discovered identities are appended and animated.
+        let previousIDs = devices.compactMap { $0.udid?.lowercased() }
+        let byID = Dictionary(uniqueKeysWithValues: unique.compactMap { item in
+            item.udid.map { ($0.lowercased(), item) }
+        })
+        let previous = Set(previousIDs)
+        unique = previousIDs.compactMap { byID[$0] } + unique.filter { !previous.contains($0.udid?.lowercased() ?? "") }
+        let nextIDs = unique.compactMap { $0.udid?.lowercased() }
+        if devices != unique {
+            if previousIDs != nextIDs && !reduceMotion {
+                withAnimation(.smooth(duration: 0.32)) { devices = unique }
+            } else {
+                devices = unique
+            }
+        }
         // Never silently switch to a different physical device after a selection.
         if selectedDeviceID == nil, unique.count == 1 { selectedDeviceID = unique[0].udid }
         if let selectedDeviceID, let selected = unique.first(where: { $0.udid?.lowercased() == selectedDeviceID.lowercased() }) {
@@ -1768,6 +1819,7 @@ private struct InstallerView: View {
     @FocusState private var promptFocused: Bool
     @FocusState private var combinedPasswordFocused: Bool
     @State private var preferredAccount: String?
+    @State private var localAppleSessions: [String: LocalAppleSessionStatus] = [:]
     @State private var forgetAfterSignOut: String?
     @State private var showAppIDInventory = false
     @State private var releaseChannel = "beta"
@@ -1914,22 +1966,37 @@ private struct InstallerView: View {
                     .frame(maxWidth: .infinity).padding(.vertical, 20)
             }
             ForEach(accounts, id: \.self) { account in
+                let selected = preferredAccount == account
+                let session = localAppleSessions[account.lowercased()]
+                let signed = session?.isSigned == true
                 HStack(spacing: 8) {
                     Button {
                         preferredAccount = account
                     } label: {
                         HStack(spacing: 9) {
-                            Image(systemName: "person.crop.circle.fill").font(.title2)
-                                .foregroundStyle(ZagPalette.blue)
+                            Image(systemName: "person.crop.circle.fill")
+                                .font(.system(size: 32, weight: .regular))
+                                .foregroundStyle(selected || signed ? Color.green : ZagPalette.blue)
+                                .frame(width: 40, height: 40)
+                                .overlay(alignment: .bottomTrailing) {
+                                    if selected {
+                                        RefractionSelectedDot()
+                                            .offset(x: 2, y: 2)
+                                    }
+                                }
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(account).font(.system(size: 15, weight: .medium))
                                     .lineLimit(2).truncationMode(.middle)
                                     .help(account)
-                                HStack(spacing: 4) {
-                                    if preferredAccount == account { RefractionSelectedDot() }
-                                    Text(preferredAccount == account ? "Selected for next sign-in" : "Remembered")
-                                        .font(.system(size: 12)).foregroundStyle(muted)
+                                HStack(spacing: 0) {
+                                    Text(selected ? (signed ? "Active" : "Sign-in required") : (signed ? "Signed" : "Remembered"))
+                                        .foregroundStyle(selected && signed ? Color.green : muted)
+                                    if signed, let name = session?.name, !name.isEmpty {
+                                        Text(" · " + name).foregroundStyle(muted)
+                                    }
                                 }
+                                .font(.system(size: 12))
+                                .lineLimit(2)
                                 if let snapshot = installer.appIDSnapshot(for: account) {
                                     Text(snapshot.available.map { "\($0) App ID slots at last check" } ?? "App ID balance unknown")
                                         .font(.caption).foregroundStyle(snapshot.available == 0 ? Color.orange : muted)
@@ -1972,8 +2039,8 @@ private struct InstallerView: View {
                     .accessibilityLabel("Apple ID options")
                     .padding(.trailing, 10)
                 }
-                    .background(surface, in: RoundedRectangle(cornerRadius: 10))
-                    .overlay { RefractionSelectedBorder(selected: preferredAccount == account, radius: 10, fallback: border) }
+                    .background(surface, in: RoundedRectangle(cornerRadius: RefractionPalette.radius, style: .continuous))
+                    .overlay { RefractionSelectedBorder(selected: preferredAccount == account, radius: RefractionPalette.radius, fallback: border) }
             }
             Button {
                 preferredAccount = nil
@@ -2010,8 +2077,8 @@ private struct InstallerView: View {
         .padding(16)
         .frame(width: 360)
         .frame(maxHeight: .infinity, alignment: .topLeading)
-        .background(surface.opacity(0.65), in: RoundedRectangle(cornerRadius: 16))
-        .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(border, lineWidth: 1) }
+        .background(surface.opacity(0.65), in: RoundedRectangle(cornerRadius: RefractionPalette.radius, style: .continuous))
+        .overlay { RoundedRectangle(cornerRadius: RefractionPalette.radius, style: .continuous).strokeBorder(border, lineWidth: 1) }
         .disabled(installer.busy)
     }
 
@@ -2025,7 +2092,7 @@ private struct InstallerView: View {
                 if let image = brandImage {
                     Image(nsImage: image).resizable().aspectRatio(contentMode: .fit)
                         .frame(width: 64, height: 64)
-                        .clipShape(RoundedRectangle(cornerRadius: 14))
+                        .clipShape(RoundedRectangle(cornerRadius: RefractionPalette.radius, style: .continuous))
                 } else {
                     Text("Z").font(.largeTitle.bold()).frame(width: 64, height: 64)
                 }
@@ -2074,11 +2141,11 @@ private struct InstallerView: View {
                     }
                     .padding(12)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(surface, in: RoundedRectangle(cornerRadius: 12))
-                    .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(border, lineWidth: 1) }
+                    .background(surface, in: RoundedRectangle(cornerRadius: RefractionPalette.radius, style: .continuous))
+                    .overlay { RoundedRectangle(cornerRadius: RefractionPalette.radius, style: .continuous).strokeBorder(border, lineWidth: 1) }
                 } else {
                     VStack(spacing: 8) {
-                        ForEach(devices, id: \.udid) { item in
+                        ForEach(devices, id: \.stableID) { item in
                             let selected = item.udid?.lowercased() == selectedDeviceID?.lowercased()
                             Button {
                                 if !selected { installer.resetIdleAttempt() }
@@ -2110,14 +2177,15 @@ private struct InstallerView: View {
                                 }
                                 .padding(12)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                .background(selected ? surface : surface.opacity(0.32), in: RoundedRectangle(cornerRadius: 12))
-                                .overlay { RefractionSelectedBorder(selected: selected, radius: 12, fallback: border) }
+                                .background(selected ? surface : surface.opacity(0.32), in: RoundedRectangle(cornerRadius: RefractionPalette.radius, style: .continuous))
+                                .overlay { RefractionSelectedBorder(selected: selected, radius: RefractionPalette.radius, fallback: border) }
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                             .accessibilityAddTraits(selected ? .isSelected : [])
                             .modifier(RefractionHandCursor())
-                            .disabled(installer.busy || discoveringDevices || completed)
+                            .disabled(installer.busy || completed)
+                            .transition(reduceMotion ? .identity : .asymmetric(insertion: .move(edge: .bottom), removal: .opacity))
                         }
                     }
                 }
@@ -2132,7 +2200,7 @@ private struct InstallerView: View {
                     }
                     .padding(12)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(surface, in: RoundedRectangle(cornerRadius: 12))
+                    .background(surface, in: RoundedRectangle(cornerRadius: RefractionPalette.radius, style: .continuous))
                 }
                 if nativeUSBPreview {
                     Label("Native USB verified. Installation remains disabled until the USB transfer path is validated.", systemImage: "wrench.and.screwdriver")
@@ -2169,7 +2237,7 @@ private struct InstallerView: View {
                         .frame(maxWidth: .infinity, minHeight: 30)
                         .background {
                             if releaseChannel == channel {
-                                RoundedRectangle(cornerRadius: 10)
+                                RoundedRectangle(cornerRadius: RefractionPalette.radius, style: .continuous)
                                     .fill(ZagPalette.spectrum)
                                     .shadow(color: ZagPalette.blue.opacity(0.22), radius: 5, y: 2)
                             }
@@ -2184,8 +2252,8 @@ private struct InstallerView: View {
                 }
             }
             .padding(4)
-            .background(surface, in: RoundedRectangle(cornerRadius: 14))
-            .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(border, lineWidth: 1) }
+            .background(surface, in: RoundedRectangle(cornerRadius: RefractionPalette.radius, style: .continuous))
+            .overlay { RoundedRectangle(cornerRadius: RefractionPalette.radius, style: .continuous).strokeBorder(border, lineWidth: 1) }
             .accessibilityLabel("Release channel")
             .disabled(installer.busy)
             }
@@ -2232,7 +2300,7 @@ private struct InstallerView: View {
                            let image = NSImage(data: data) {
                             Image(nsImage: image).resizable().scaledToFit()
                                 .frame(width: 44, height: 44)
-                                .clipShape(RoundedRectangle(cornerRadius: 10))
+                                .clipShape(RoundedRectangle(cornerRadius: RefractionPalette.radius, style: .continuous))
                         } else {
                             Image(systemName: "shippingbox.and.arrow.backward")
                                 .font(.system(size: 23, weight: .medium))
@@ -2279,8 +2347,8 @@ private struct InstallerView: View {
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(surface.opacity(dropTargeted ? 1 : 0.55), in: RoundedRectangle(cornerRadius: 14))
-            .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(ZagPalette.blue.opacity(dropTargeted ? 1 : 0.5),
+            .background(surface.opacity(dropTargeted ? 1 : 0.55), in: RoundedRectangle(cornerRadius: RefractionPalette.radius, style: .continuous))
+            .overlay { RoundedRectangle(cornerRadius: RefractionPalette.radius, style: .continuous).strokeBorder(ZagPalette.blue.opacity(dropTargeted ? 1 : 0.5),
                 style: StrokeStyle(lineWidth: dropTargeted ? 2 : 1, dash: [5, 4])) }
             .disabled(installer.busy || completed)
             .onDrop(of: [UTType.fileURL], isTargeted: $dropTargeted) { providers in
@@ -2378,8 +2446,8 @@ private struct InstallerView: View {
             }
             .frame(maxWidth: .infinity, minHeight: 100, maxHeight: 180)
             .padding(12)
-            .background(surface, in: RoundedRectangle(cornerRadius: 10))
-            .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(border, lineWidth: 1) }
+            .background(surface, in: RoundedRectangle(cornerRadius: RefractionPalette.radius, style: .continuous))
+            .overlay { RoundedRectangle(cornerRadius: RefractionPalette.radius, style: .continuous).strokeBorder(border, lineWidth: 1) }
             }
             }
         }
@@ -2406,8 +2474,21 @@ private struct InstallerView: View {
         .frame(minWidth: 930, idealWidth: 1190, minHeight: 460, idealHeight: 800)
         .background { atmosphere.ignoresSafeArea() }
         .tint(ZagPalette.rgb(0x3a5ce8))
+        .task(id: rememberedAppleIDs + "|" + String(installer.busy)) {
+            guard !installer.busy else { return }
+            let accounts = RememberedAccounts.decode(rememberedAppleIDs)
+            guard let engine = Bundle.main.resourceURL?.appendingPathComponent("DesktopEngine") else { return }
+            let rows = await Task.detached(priority: .utility) { LocalAppleSessionStatus.load(accounts: accounts, engine: engine) }.value
+            guard !Task.isCancelled, !installer.busy else { return }
+            var next: [String: LocalAppleSessionStatus] = [:]
+            for row in rows ?? [] where accounts.contains(where: { $0.caseInsensitiveCompare(row.account) == .orderedSame }) {
+                next[row.account.lowercased()] = row
+            }
+            localAppleSessions = next
+        }
         .onChange(of: installer.signedOutAccount) { account in
             guard let account else { return }
+            localAppleSessions.removeValue(forKey: account.lowercased())
             if forgetAfterSignOut == account {
                 rememberedAppleIDs = RememberedAccounts.encode(RememberedAccounts.decode(rememberedAppleIDs).filter { $0.caseInsensitiveCompare(account) != .orderedSame })
                 if preferredAccount == account { preferredAccount = nil }
