@@ -890,6 +890,8 @@ def main():
     modes.add_parser("app-ids", help="Read-only Apple Personal Team App ID inventory")
     signout = modes.add_parser("sign-out", help="Remove the locally stored developer session only")
     signout.add_argument("--account", required=True)
+    status = modes.add_parser("session-status", help="Read local session display metadata only")
+    status.add_argument("--account", action="append", required=True)
     prepare = modes.add_parser("prepare", help="Download and verify the latest authorized release")
     prepare.add_argument("destination", type=Path)
     install = modes.add_parser("install", help="Provision, sign, validate and install the latest authorized release")
@@ -924,6 +926,15 @@ def main():
     channel = None
     try:
         artifact.require(sys.platform == "darwin", "Use macOS")
+        if args.mode == "session-status":
+            artifact.require(not args.ui_pipe and args.precompiled_helpers is not None
+                             and 0 < len(args.account) <= 32,
+                             "Session status requires packaged helpers and explicit accounts")
+            cache = desktop.PrecompiledHelpers(args.precompiled_helpers)
+            signer, _ = cache.signer_tools(ROOT)
+            store = desktop.Keychain(signer)
+            print(json.dumps([desktop.local_session_status(store, email.strip()) for email in args.account]))
+            return 0
         if args.ui_pipe:
             artifact.require(args.mode in ("install", "app-ids", "sign-out") or (args.mode in ("setup", "install-imported") and args.native_gui_dev),
                              "Graphical transport only supports official installation or native setup recovery")
