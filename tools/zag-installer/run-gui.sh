@@ -43,6 +43,20 @@ if [[ "${ZAG_FULL_UPDATE_TEST:-0}" == 1 ]]; then
 elif [[ "${ZAG_FULL_UPDATE_TEST:-0}" != 0 ]]; then
     echo "Invalid full update test flag." >&2; exit 1
 fi
+PRIVATE_UPDATES="${ZAG_PRIVATE_DESKTOP_UPDATES:-0}"
+if [[ "$PRIVATE_UPDATES" == 1 ]]; then
+    [[ "$BUILD_DEFINE" == ZLOADER_NORMAL_BUILD && "${ZAG_INSTALLER_NATIVE_GUI_DEV:-0}" == 1 && -n "${ZAG_INSTALLER_APP_OUTPUT:-}" && -n "${ZAG_INSTALLER_ENGINE_STAGE:-}" ]] || {
+        echo "Private updates require a separate bundled functional candidate." >&2; exit 1;
+    }
+    BUILD_DEFINE=ZLOADER_PRIVATE_UPDATES
+    PRIVATE_KEY="$("$SPARKLE_ROOT/bin/generate_keys" --account zloader-private-installer-v1 -p)"
+    python3 - "$PRIVATE_KEY" <<'PY'
+import base64, sys
+assert len(base64.b64decode(sys.argv[1], validate=True)) == 32
+PY
+elif [[ "$PRIVATE_UPDATES" != 0 ]]; then
+    echo "Invalid private updates flag." >&2; exit 1
+fi
 xcrun swiftc -D "$BUILD_DEFINE" -parse "$SOURCE" "$UPDATE_SOURCE" "$SPECTRUM_SOURCE" "$PROGRESS_SOURCE" "$PALETTE_SOURCE"
 xcrun swiftc -D "$BUILD_DEFINE" -parse-as-library -O -framework SwiftUI -framework AppKit -framework UserNotifications \
     -F "$SPARKLE_ROOT" -framework Sparkle \
@@ -185,6 +199,23 @@ if [[ "$BUILD_DEFINE" == ZLOADER_FULL_UPDATE_TEST ]]; then
     /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier app.zagstore.zloader.full-update-test" "$APP/Contents/Info.plist"
     /usr/libexec/PlistBuddy -c "Set :CFBundleName zLoader Full Update Test" "$APP/Contents/Info.plist"
     /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName zLoader Full Update Test" "$APP/Contents/Info.plist"
+fi
+if [[ "$BUILD_DEFINE" == ZLOADER_PRIVATE_UPDATES ]]; then
+    python3 - "$APP/Contents/Info.plist" "$PRIVATE_KEY" <<'PY'
+import plistlib, sys
+from pathlib import Path
+path = Path(sys.argv[1])
+info = plistlib.loads(path.read_bytes())
+assert info["CFBundleIdentifier"] == "app.zagstore.installer"
+assert info["ZagNativeInstallDevelopment"] is True and info["ZagEngineBundled"] is True
+info.update(CFBundleShortVersionString="0.2.1", CFBundleVersion="9",
+    ZagPrivateDesktopUpdates=True, ZagUpdatesReady=True,
+    SUFeedURL="https://zloader.zagstore.app/updates/private-test/installer-appcast.xml",
+    SUPublicEDKey=sys.argv[2], SURequireSignedFeed=True,
+    SUVerifyUpdateBeforeExtraction=True, SUEnableAutomaticChecks=True,
+    SUAutomaticallyUpdate=False, LSMinimumSystemVersion="26.0")
+path.write_bytes(plistlib.dumps(info))
+PY
 fi
 plutil -lint "$APP/Contents/Info.plist"
 codesign --force --sign - "$APP"

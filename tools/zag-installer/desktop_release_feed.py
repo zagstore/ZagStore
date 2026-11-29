@@ -10,7 +10,8 @@ import xml.etree.ElementTree as ET
 SPARKLE = "http://www.andymatuschak.org/xml-namespaces/sparkle"
 ET.register_namespace("sparkle", SPARKLE)
 HOSTS = {"rehearsal": "https://zloader-staging.invalid/updates/",
-         "release": "https://zloader.zagstore.app/updates/"}
+         "release": "https://zloader.zagstore.app/updates/",
+         "private": "https://zloader.zagstore.app/updates/"}
 
 
 def asset(path, signature):
@@ -26,7 +27,7 @@ def asset(path, signature):
 
 
 def create_feed(mode, channel, version, build, archive, archive_sig, notes, notes_sig):
-    if mode not in HOSTS or channel not in ("beta", "stable"):
+    if mode not in HOSTS or (channel not in ("beta", "stable") if mode != "private" else channel != "private-test"):
         raise ValueError("Invalid release mode or channel")
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version) or not re.fullmatch(r"[1-9][0-9]*", build):
         raise ValueError("Invalid version/build")
@@ -51,7 +52,7 @@ def create_feed(mode, channel, version, build, archive, archive_sig, notes, note
         f"{{{SPARKLE}}}edSignature": n["signature"],
         f"{{{SPARKLE}}}length": str(n["size"])}).text = base + n["name"]
     manifest = {"mode": mode, "channel": channel, "version": version, "build": build,
-                "feed_url": base + "appcast.xml", "archive": a, "release_notes": n}
+                "feed_url": base + ("installer-appcast.xml" if mode == "private" else "appcast.xml"), "archive": a, "release_notes": n}
     return ET.tostring(rss, encoding="utf-8", xml_declaration=True), manifest
 
 
@@ -60,7 +61,7 @@ def main():
         raise SystemExit("Usage: desktop_release_feed.py MODE CHANNEL VERSION BUILD ARCHIVE ARCHIVE_SIG NOTES NOTES_SIG")
     xml, manifest = create_feed(*sys.argv[1:])
     out = Path(sys.argv[5]).parent
-    with (out / "appcast.xml").open("xb") as stream:
+    with (out / Path(manifest["feed_url"]).name).open("xb") as stream:
         stream.write(xml)
     with (out / "release-manifest.json").open("x", encoding="utf-8") as stream:
         json.dump(manifest, stream, indent=2)

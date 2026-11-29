@@ -4,11 +4,17 @@ set -Eeuo pipefail
 umask 077
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 [[ "$(uname -s)" == Darwin && $# == 5 ]] || {
-    echo "Usage: $0 rehearsal|release beta|stable APP NOTES_TEXT NEW_OUTPUT_DIRECTORY" >&2; exit 1;
+    echo "Usage: $0 rehearsal|release beta|stable APP NOTES_TEXT NEW_OUTPUT_DIRECTORY (or private private-test APP NOTES_TEXT NEW_OUTPUT_DIRECTORY)" >&2; exit 1;
 }
 MODE="$1"; CHANNEL="$2"; APP="$3"; NOTES="$4"; OUT="$5"
-[[ "$MODE" == rehearsal || "$MODE" == release ]]
-[[ "$CHANNEL" == beta || "$CHANNEL" == stable ]]
+if [[ "$MODE" == private ]]; then
+    [[ "$CHANNEL" == private-test ]]
+else
+    [[ "$MODE" == rehearsal || "$MODE" == release ]]
+    [[ "$CHANNEL" == beta || "$CHANNEL" == stable ]]
+fi
+FEED=appcast.xml
+if [[ "$MODE" == private ]]; then FEED=installer-appcast.xml; fi
 [[ "$APP" == /*.app && -d "$APP" && ! -L "$APP" ]]
 [[ -f "$NOTES" && ! -L "$NOTES" && -s "$NOTES" ]]
 [[ "$OUT" == /* && ! -e "$OUT" && ! -L "$OUT" ]]
@@ -28,6 +34,15 @@ if [[ "$MODE" == rehearsal ]]; then
     "$SPARKLE/generate_keys" --account "$ACCOUNT" >/dev/null
     PUBLIC="$("$SPARKLE/generate_keys" --account "$ACCOUNT" -p)"
     [[ "$PUBLIC" != "$("$PB" -c 'Print :SUPublicEDKey' "$PLIST")" ]]
+elif [[ "$MODE" == private ]]; then
+    ACCOUNT=zloader-private-installer-v1
+    PUBLIC="$("$SPARKLE/generate_keys" --account "$ACCOUNT" -p)"
+    [[ "$PUBLIC" == "$("$PB" -c 'Print :SUPublicEDKey' "$PLIST")" ]]
+    for flag in ZagUpdatesReady ZagPrivateDesktopUpdates ZagNativeInstallDevelopment SURequireSignedFeed SUVerifyUpdateBeforeExtraction; do
+        [[ "$("$PB" -c "Print :$flag" "$PLIST")" == true ]]
+    done
+    [[ "$("$PB" -c 'Print :SUFeedURL' "$PLIST")" == "https://zloader.zagstore.app/updates/private-test/installer-appcast.xml" ]]
+    python3 "$ROOT/audit-desktop-architectures.py" "$APP" --require "$(uname -m)"
 else
     ACCOUNT=zloader-release-v1
     # The shared beta/stable appcasts do not distinguish CPU architectures.
@@ -67,7 +82,7 @@ if not text.strip() or len(text.encode()) > 32768:
     raise SystemExit("Release notes must be nonempty and at most 32 KiB.")
 body = "".join("<p>" + escape(p).replace("\n", "<br>") + "</p>" for p in text.strip().split("\n\n"))
 title = escape(f"zLoader {version} ({build}) · {channel.capitalize()}")
-warning = "<p><strong>Private rehearsal only — not a release.</strong></p>" if mode == "rehearsal" else ""
+warning = "<p><strong>Private rehearsal only — not a release.</strong></p>" if mode in ("rehearsal", "private") else ""
 Path(dest).write_text('<!doctype html><html lang="en"><meta charset="utf-8"><title>' + title +
     '</title><style>body{font:15px -apple-system,sans-serif;line-height:1.6;padding:12px}h1{font-size:21px}</style><h1>' +
     title + '</h1>' + warning + body + '</html>', encoding="utf-8")
@@ -77,9 +92,9 @@ NSIG="$("$SPARKLE/sign_update" --account "$ACCOUNT" -p "$HTML")"
 "$SPARKLE/sign_update" --account "$ACCOUNT" --verify "$ARCHIVE" "$ASIG"
 "$SPARKLE/sign_update" --account "$ACCOUNT" --verify "$HTML" "$NSIG"
 python3 "$ROOT/desktop_release_feed.py" "$MODE" "$CHANNEL" "$VERSION" "$BUILD" "$ARCHIVE" "$ASIG" "$HTML" "$NSIG"
-"$SPARKLE/sign_update" --account "$ACCOUNT" "$OUT/appcast.xml"
-"$SPARKLE/sign_update" --account "$ACCOUNT" --verify "$OUT/appcast.xml"
-(cd "$OUT" && /usr/bin/shasum -a 256 "$STEM.zip" "$STEM.html" appcast.xml release-manifest.json > SHA256SUMS && /usr/bin/shasum -a 256 -c SHA256SUMS)
+"$SPARKLE/sign_update" --account "$ACCOUNT" "$OUT/$FEED"
+"$SPARKLE/sign_update" --account "$ACCOUNT" --verify "$OUT/$FEED"
+(cd "$OUT" && /usr/bin/shasum -a 256 "$STEM.zip" "$STEM.html" "$FEED" release-manifest.json > SHA256SUMS && /usr/bin/shasum -a 256 -c SHA256SUMS)
 echo "PASS: $MODE $CHANNEL archive, release notes and appcast signed and verified."
 echo "Output: $OUT"
 echo "No publication or feed activation performed."

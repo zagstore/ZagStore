@@ -39,6 +39,11 @@ precondition(!DesktopUpdatePolicy.permitsRelease(enabled: true, validKey: true, 
 for url in ["http://zloader.zagstore.app/updates/beta/appcast.xml", "https://example.invalid/updates/beta/appcast.xml", "https://zloader.zagstore.app/updates/beta/appcast.xml?x=1", "https://zloader.zagstore.app/updates/nightly/appcast.xml"] {
     precondition(DesktopUpdatePolicy.releaseChannel(feed: URL(string: url)) == nil)
 }
+let privateFeed = URL(string: "https://zloader.zagstore.app/updates/private-test/installer-appcast.xml")
+precondition(DesktopUpdatePolicy.permitsPrivate(enabled: true, validKey: true, signedFeed: true, verifyBeforeExtraction: true, feed: privateFeed))
+precondition(!DesktopUpdatePolicy.permitsRelease(enabled: true, validKey: true, signedFeed: true, verifyBeforeExtraction: true, feed: privateFeed))
+precondition(!DesktopUpdatePolicy.permitsPrivate(enabled: true, validKey: true, signedFeed: true, verifyBeforeExtraction: true, feed: beta))
+precondition(!DesktopUpdatePolicy.permitsPrivate(enabled: true, validKey: true, signedFeed: false, verifyBeforeExtraction: true, feed: privateFeed))
 print("PASS: Desktop update status model")
 """
         with tempfile.TemporaryDirectory() as directory:

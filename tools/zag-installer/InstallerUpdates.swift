@@ -68,6 +68,12 @@ enum DesktopUpdatePolicy {
         }
     }
 
+    static func permitsPrivate(enabled: Bool, validKey: Bool, signedFeed: Bool,
+                               verifyBeforeExtraction: Bool, feed: URL?) -> Bool {
+        guard enabled, validKey, signedFeed, verifyBeforeExtraction, let feed else { return false }
+        return feed.absoluteString == "https://zloader.zagstore.app/updates/private-test/installer-appcast.xml"
+    }
+
     static func permitsRelease(enabled: Bool, validKey: Bool, signedFeed: Bool,
                                verifyBeforeExtraction: Bool, feed: URL?) -> Bool {
         enabled && validKey && signedFeed && verifyBeforeExtraction && releaseChannel(feed: feed) != nil
@@ -76,7 +82,7 @@ enum DesktopUpdatePolicy {
 // END DESKTOP UPDATE STATUS MODEL
 
 /// The desktop appcast and trust key are independent of Zag Store for iOS.
-/// Development candidates never contact an update feed or install updates.
+/// Only explicitly configured signed private or release builds contact an update feed.
 @MainActor
 final class InstallerUpdates: NSObject, ObservableObject, SPUUpdaterDelegate {
     @Published private(set) var canCheckForUpdates = false
@@ -128,14 +134,24 @@ final class InstallerUpdates: NSObject, ObservableObject, SPUUpdaterDelegate {
             && feed?.query == nil && feed?.fragment == nil
             && signedFeed && verifyBeforeExtraction
         let ready = enabled && validKey && (isolatedLoopback || isolatedHTTPS)
+        #elseif ZLOADER_PRIVATE_UPDATES
+        let ready = DesktopUpdatePolicy.permitsPrivate(enabled: enabled, validKey: validKey,
+            signedFeed: signedFeed, verifyBeforeExtraction: verifyBeforeExtraction, feed: feed)
+            && Bundle.main.bundleIdentifier == "app.zagstore.installer"
+            && info["ZagPrivateDesktopUpdates"] as? Bool == true
+            && info["ZagNativeInstallDevelopment"] as? Bool == true
         #else
         let ready = DesktopUpdatePolicy.permitsRelease(enabled: enabled, validKey: validKey,
             signedFeed: signedFeed, verifyBeforeExtraction: verifyBeforeExtraction, feed: feed)
             && Bundle.main.bundleIdentifier == "app.zagstore.installer"
         #endif
         configured = ready
+        #if ZLOADER_PRIVATE_UPDATES
+        channelTitle = ready ? "Private Beta" : "Development"
+        #else
         channelTitle = ready ? (DesktopUpdatePolicy.releaseChannel(feed: feed)
             ?? (feed?.scheme == "https" ? "Private HTTPS test" : "Local test")) : "Development"
+        #endif
         preview = DesktopUpdatePreview.from(arguments: ProcessInfo.processInfo.arguments, configured: ready)
         super.init()
         if preview != nil { status = .unchecked }
