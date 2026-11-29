@@ -206,8 +206,10 @@ private struct RefractionSelectedBorder: View {
                     }
                 }
                 .onDisappear { rotating = false }
+                .transition(reduceMotion ? .identity : .opacity)
             } else {
                 shape.strokeBorder(fallback, lineWidth: 1)
+                    .transition(reduceMotion ? .identity : .opacity)
             }
         }
         .allowsHitTesting(false)
@@ -1736,6 +1738,8 @@ private struct InstallerView: View {
         Bundle.main.object(forInfoDictionaryKey: "ZagEngineBundled") as? Bool == true && !nativeDevelopment
     }
     private var surface: Color { ZagPalette.rgb(dark ? 0x141e33 : 0xffffff) }
+    private var accountPanelSurface: Color { ZagPalette.rgb(dark ? 0x111a2c : 0xf5f7fb) }
+    private var selectionTileSurface: Color { ZagPalette.rgb(dark ? 0x1c2940 : 0xffffff) }
     private var border: Color { ZagPalette.rgb(dark ? 0x29374e : 0xdcdcde) }
     private var muted: Color { dark ? ZagPalette.rgb(0xa6b5d2) : Color.secondary }
     private var success: Color { ZagPalette.rgb(dark ? 0x5eead4 : 0x087f75) }
@@ -1820,6 +1824,28 @@ private struct InstallerView: View {
     @FocusState private var combinedPasswordFocused: Bool
     @State private var preferredAccount: String?
     @State private var localAppleSessions: [String: LocalAppleSessionStatus] = [:]
+    @State private var sessionStatusUnavailable = false
+
+    private var selectionAnimation: Animation? {
+        reduceMotion ? nil : .easeInOut(duration: 0.24)
+    }
+
+    private func selectAccount(_ account: String?) {
+        withAnimation(selectionAnimation) { preferredAccount = account }
+    }
+
+    private func accountActionLabel(_ title: String, symbol: String) -> some View {
+        HStack(spacing: 7) {
+            Text(title)
+            Image(systemName: symbol)
+        }
+        .font(.system(size: 14, weight: .semibold))
+        .foregroundStyle(Color.primary)
+        .frame(maxWidth: .infinity, minHeight: 38)
+        .background(accountPanelSurface, in: RoundedRectangle(cornerRadius: RefractionPalette.radius, style: .continuous))
+        .overlay { RoundedRectangle(cornerRadius: RefractionPalette.radius, style: .continuous).strokeBorder(border, lineWidth: 1) }
+        .contentShape(Rectangle())
+    }
     @State private var forgetAfterSignOut: String?
     @State private var showAppIDInventory = false
     @State private var releaseChannel = "beta"
@@ -1951,8 +1977,8 @@ private struct InstallerView: View {
                 Image(systemName: "apple.logo").font(.system(size: 17, weight: .medium))
                 Text("Apple IDs").font(.system(size: 23, weight: .semibold))
                 Spacer()
-                Text("\(accounts.count)").font(.caption.monospacedDigit())
-                    .padding(.horizontal, 8).padding(.vertical, 4)
+                Text("\(accounts.count)").font(.system(size: 14, weight: .semibold).monospacedDigit())
+                    .padding(.horizontal, 10).padding(.vertical, 5)
                     .background(border, in: Capsule())
             }
             Text("Choose an account for your next installation.")
@@ -1969,20 +1995,23 @@ private struct InstallerView: View {
                 let selected = preferredAccount == account
                 let session = localAppleSessions[account.lowercased()]
                 let signed = session?.isSigned == true
+                let sessionKnown = session != nil && !sessionStatusUnavailable
+                let status = !sessionKnown ? (sessionStatusUnavailable ? "Status unavailable" : "Checking session…") : (signed ? (selected ? "Active" : "Signed") : (selected ? "Sign-in required" : "Remembered"))
                 HStack(spacing: 8) {
                     Button {
-                        preferredAccount = account
+                        selectAccount(account)
                     } label: {
                         HStack(spacing: 9) {
                             Image(systemName: "person.crop.circle.fill")
-                                .font(.system(size: 32, weight: .regular))
-                                .foregroundStyle(selected || signed ? Color.green : ZagPalette.blue)
-                                .frame(width: 40, height: 40)
+                                .font(.system(size: 36, weight: .regular))
+                                .foregroundStyle(signed && sessionKnown ? Color.green : ZagPalette.blue)
+                                .frame(width: 44, height: 44)
                                 .overlay(alignment: .bottomTrailing) {
-                                    if selected {
+                                    if selected && signed && sessionKnown {
                                         RefractionSelectedDot()
-                                            .background(surface, in: Circle())
+                                            .background(selectionTileSurface, in: Circle())
                                             .offset(x: 2, y: 2)
+                                            .transition(reduceMotion ? .identity : .opacity)
                                     }
                                 }
                             VStack(alignment: .leading, spacing: 3) {
@@ -1990,9 +2019,10 @@ private struct InstallerView: View {
                                     .lineLimit(2).truncationMode(.middle)
                                     .help(account)
                                 HStack(spacing: 0) {
-                                    Text(selected ? (signed ? "Active" : "Sign-in required") : (signed ? "Signed" : "Remembered"))
-                                        .foregroundStyle(selected && signed ? Color.green : muted)
-                                    if signed, let name = session?.name, !name.isEmpty {
+                                    Text(status)
+                                        .foregroundStyle(selected && signed && sessionKnown ? Color.green : muted)
+                                        .contentTransition(.opacity)
+                                    if signed && sessionKnown, let name = session?.name, !name.isEmpty {
                                         Text(" · " + name).foregroundStyle(muted)
                                     }
                                 }
@@ -2017,21 +2047,26 @@ private struct InstallerView: View {
                     .modifier(RefractionHandCursor())
                     Menu {
                         Button("Check App IDs") {
-                            preferredAccount = account
+                            selectAccount(account)
                             installer.begin(upgrade: false, team: "", appIDsOnly: true)
                         }
-                        Button("Sign Out") {
-                            forgetAfterSignOut = nil
-                            installer.begin(upgrade: false, team: "", signOut: account)
-                        }.disabled(completed)
-                        Button("Sign Out & Forget", role: .destructive) {
+                        if signed && sessionKnown {
+                            Button("Sign Out") {
+                                forgetAfterSignOut = nil
+                                installer.begin(upgrade: false, team: "", signOut: account)
+                            }.disabled(completed)
+                        }
+                        Button(signed && sessionKnown ? "Sign Out & Forget" : "Forget Apple ID", role: .destructive) {
                             forgetAfterSignOut = account
                             installer.begin(upgrade: false, team: "", signOut: account)
                         }.disabled(completed)
                     } label: {
                         Image(systemName: "ellipsis")
                             .font(.system(size: 16, weight: .semibold))
-                            .frame(width: 24, height: 28)
+                            .frame(width: 30, height: 30)
+                            .background(accountPanelSurface, in: Circle())
+                            .overlay { Circle().strokeBorder(border, lineWidth: 1) }
+                            .contentShape(Circle())
                     }
                     .menuStyle(.borderlessButton)
                     .menuIndicator(.hidden)
@@ -2040,11 +2075,11 @@ private struct InstallerView: View {
                     .accessibilityLabel("Apple ID options")
                     .padding(.trailing, 10)
                 }
-                    .background(surface, in: RoundedRectangle(cornerRadius: RefractionPalette.radius, style: .continuous))
-                    .overlay { RefractionSelectedBorder(selected: preferredAccount == account, radius: RefractionPalette.radius, fallback: border) }
+                    .background(selectionTileSurface, in: RoundedRectangle(cornerRadius: RefractionPalette.radius, style: .continuous))
+                    .overlay { RefractionSelectedBorder(selected: selected, radius: RefractionPalette.radius, fallback: border) }
             }
             Button {
-                preferredAccount = nil
+                selectAccount(nil)
                 if let importedIPA, let importedApplication, nativeDevelopment {
                     installer.begin(upgrade: false, team: "", targetID: device.udid,
                                     targetTransport: device.usb ? "usb" : "network",
@@ -2054,9 +2089,9 @@ private struct InstallerView: View {
                                     targetID: device.udid, targetTransport: device.usb ? "usb" : "network")
                 }
             } label: {
-                Label("Use another Apple ID", systemImage: "plus.circle")
-                    .frame(maxWidth: .infinity)
+                accountActionLabel("Apple ID", symbol: "plus.circle")
             }
+            .buttonStyle(.plain)
             .modifier(RefractionHandCursor())
             .disabled(!device.ready || nativeUSBPreview || installer.busy || completed ||
                         (importedIPA != nil && (!nativeDevelopment || importedApplication == nil || inspectingIPA)))
@@ -2064,9 +2099,9 @@ private struct InstallerView: View {
             Button {
                 installer.begin(upgrade: false, team: "", appIDsOnly: true)
             } label: {
-                Label("Manage App IDs", systemImage: "list.bullet.rectangle")
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                accountActionLabel("Manage App IDs", symbol: "list.bullet.rectangle")
             }
+            .buttonStyle(.plain)
             .modifier(RefractionHandCursor())
             .disabled(installer.busy || completed)
             Text("View your Personal Team’s registered IDs, available slots and expiry dates.")
@@ -2078,7 +2113,7 @@ private struct InstallerView: View {
         .padding(16)
         .frame(width: 360)
         .frame(maxHeight: .infinity, alignment: .topLeading)
-        .background(surface.opacity(0.65), in: RoundedRectangle(cornerRadius: RefractionPalette.radius, style: .continuous))
+        .background(accountPanelSurface, in: RoundedRectangle(cornerRadius: RefractionPalette.radius, style: .continuous))
         .overlay { RoundedRectangle(cornerRadius: RefractionPalette.radius, style: .continuous).strokeBorder(border, lineWidth: 1) }
         .disabled(installer.busy)
     }
@@ -2156,8 +2191,10 @@ private struct InstallerView: View {
                             Button {
                                 guard !discoveryFailed else { return }
                                 if !selected { installer.resetIdleAttempt() }
-                                selectedDeviceID = item.udid
-                                device = item
+                                withAnimation(selectionAnimation) {
+                                    selectedDeviceID = item.udid
+                                    device = item
+                                }
                             } label: {
                                 HStack(spacing: 12) {
                                     DeviceIllustration(identifier: item.modelIdentifier)
@@ -2170,21 +2207,28 @@ private struct InstallerView: View {
                                     Spacer(minLength: 8)
                                     if item.usb { Image(systemName: "cable.connector").foregroundStyle(muted).help("USB available") }
                                     if item.wifi { Image(systemName: "wifi").foregroundStyle(muted).help("Wi-Fi advertised") }
-                                    if selected {
-                                        if item.ready && !discoveryFailed {
-                                            RefractionSelectedDot()
-                                        } else {
-                                            Image(systemName: "exclamationmark.circle.fill")
-                                                .foregroundStyle(attention)
-                                                .font(.system(size: 18))
+                                    ZStack {
+                                        Circle().strokeBorder(border, lineWidth: 1.5)
+                                            .frame(width: 17, height: 17)
+                                            .opacity(selected ? 0 : 1)
+                                        if selected {
+                                            Group {
+                                                if item.ready && !discoveryFailed {
+                                                    RefractionSelectedDot()
+                                                } else {
+                                                    Image(systemName: "exclamationmark.circle.fill")
+                                                        .foregroundStyle(attention)
+                                                        .font(.system(size: 18))
+                                                }
+                                            }
+                                            .transition(reduceMotion ? .identity : .opacity)
                                         }
-                                    } else {
-                                        Circle().strokeBorder(border, lineWidth: 1.5).frame(width: 17, height: 17)
                                     }
+                                    .frame(width: 18, height: 18)
                                 }
                                 .padding(12)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                .background(selected ? surface : surface.opacity(0.32), in: RoundedRectangle(cornerRadius: RefractionPalette.radius, style: .continuous))
+                                .background(selectionTileSurface, in: RoundedRectangle(cornerRadius: RefractionPalette.radius, style: .continuous))
                                 .overlay { RefractionSelectedBorder(selected: selected, radius: RefractionPalette.radius, fallback: border) }
                                 .contentShape(Rectangle())
                             }
@@ -2488,18 +2532,23 @@ private struct InstallerView: View {
             guard let engine = Bundle.main.resourceURL?.appendingPathComponent("DesktopEngine") else { return }
             let rows = await Task.detached(priority: .utility) { LocalAppleSessionStatus.load(accounts: accounts, engine: engine) }.value
             guard !Task.isCancelled, !installer.busy else { return }
+            guard let rows else {
+                sessionStatusUnavailable = true
+                return
+            }
             var next: [String: LocalAppleSessionStatus] = [:]
-            for row in rows ?? [] where accounts.contains(where: { $0.caseInsensitiveCompare(row.account) == .orderedSame }) {
+            for row in rows where accounts.contains(where: { $0.caseInsensitiveCompare(row.account) == .orderedSame }) {
                 next[row.account.lowercased()] = row
             }
+            sessionStatusUnavailable = next.count != accounts.count
             localAppleSessions = next
         }
         .onChange(of: installer.signedOutAccount) { account in
             guard let account else { return }
-            localAppleSessions.removeValue(forKey: account.lowercased())
+            localAppleSessions[account.lowercased()] = LocalAppleSessionStatus(account: account, expires: nil, name: "")
             if forgetAfterSignOut == account {
                 rememberedAppleIDs = RememberedAccounts.encode(RememberedAccounts.decode(rememberedAppleIDs).filter { $0.caseInsensitiveCompare(account) != .orderedSame })
-                if preferredAccount == account { preferredAccount = nil }
+                if preferredAccount == account { selectAccount(nil) }
             }
             forgetAfterSignOut = nil
         }
