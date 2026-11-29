@@ -930,7 +930,7 @@ def main():
             artifact.require(not args.ui_pipe and args.precompiled_helpers is not None
                              and 0 < len(args.account) <= 32,
                              "Session status requires packaged helpers and explicit accounts")
-            cache = desktop.PrecompiledHelpers(args.precompiled_helpers)
+            cache = desktop.PrecompiledCache(args.precompiled_helpers)
             signer, _ = cache.signer_tools(ROOT)
             store = desktop.Keychain(signer)
             print(json.dumps([desktop.local_session_status(store, email.strip()) for email in args.account]))
