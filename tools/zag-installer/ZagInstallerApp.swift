@@ -359,6 +359,27 @@ private func notifyOperationCompletion(_ notice: RefractionNotice) {
     }
 }
 
+private struct RefractionVersionPill: View {
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let palette = RefractionPalette(dark: scheme == .dark)
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—"
+        Text("v\(version) (\(build))")
+            .font(.system(size: 11, weight: .medium))
+            .monospacedDigit()
+            .foregroundStyle(palette.secondary)
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
+            .padding(.horizontal, 10)
+            .frame(height: 26)
+            .background(palette.ghost, in: Capsule())
+            .overlay { Capsule().strokeBorder(palette.border, lineWidth: 1) }
+            .accessibilityLabel("Version \(version), build \(build)")
+    }
+}
+
 private struct RefractionDonateButton: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -377,26 +398,25 @@ private struct RefractionDonateButton: View {
             HStack(spacing: 7) {
                 Image(systemName: "heart.fill")
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(rose)
+                    .foregroundStyle(.white)
+                    .accessibilityHidden(true)
                 Text("Donate")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(palette.primary)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.white)
             }
-            .padding(.horizontal, 15)
-            .frame(height: 34)
+            .padding(.horizontal, 14)
+            .frame(height: 30)
             .background {
-                shape.fill(palette.elevated)
-                    .overlay {
-                        shape.fill(LinearGradient(
-                            colors: [rose.opacity(hovered ? 0.18 : 0.09),
-                                     palette.accent.opacity(hovered ? 0.10 : 0.035)],
-                            startPoint: .topLeading, endPoint: .bottomTrailing))
-                    }
+                shape.fill(LinearGradient(
+                    colors: [ZagPalette.rgb(hovered ? 0xb33b72 : 0xa92c65),
+                             ZagPalette.rgb(hovered ? 0x784ac5 : 0x6540a8)],
+                    startPoint: .topLeading, endPoint: .bottomTrailing))
             }
             .overlay {
-                shape.strokeBorder(rose.opacity(hovered ? 0.58 : 0.24), lineWidth: 1)
+                shape.strokeBorder(Color.white.opacity(hovered ? 0.32 : 0.16), lineWidth: 1)
                     .allowsHitTesting(false)
             }
+            .shadow(color: rose.opacity(hovered ? 0.27 : 0.15), radius: hovered ? 7 : 4, y: 2)
             .contentShape(shape)
         }
         .buttonStyle(.plain)
@@ -2859,23 +2879,16 @@ private struct InstallerView: View {
                     Text("Z").font(.largeTitle.bold()).frame(width: 64, height: 64)
                 }
                 VStack(alignment: .leading, spacing: 2) {
-                    HStack(alignment: .firstTextBaseline, spacing: 15) {
-                        Text("Loader").font(.system(size: 35, weight: .bold)).foregroundStyle(dark ? Color.white : Color.primary).accessibilityLabel("zLoader")
-                        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
-                        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—"
-                        Text("\(version) (\(build))")
-                            .font(.system(size: 12, weight: .thin))
-                            .foregroundStyle(ZagPalette.blue)
-                            .monospacedDigit()
-                            .lineLimit(1)
-                            .fixedSize(horizontal: true, vertical: false)
-                            .accessibilityLabel("Version \(version), build \(build)")
-                    }
+                    Text("Loader").font(.system(size: 35, weight: .bold)).foregroundStyle(dark ? Color.white : Color.primary).accessibilityLabel("zLoader")
                     Text("Your Device. Your Apps.")
                         .font(.system(size: 16, weight: .medium)).foregroundStyle(muted)
                 }.frame(height: 64, alignment: .center)
                 Spacer(minLength: 12)
-                RefractionDonateButton()
+                HStack(spacing: 8) {
+                    RefractionVersionPill()
+                    RefractionDonateButton()
+                }
+                .fixedSize(horizontal: true, vertical: false)
             }
 
             VStack(alignment: .leading, spacing: 16) {

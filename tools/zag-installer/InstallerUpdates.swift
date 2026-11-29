@@ -11,7 +11,7 @@ enum DesktopUpdateStatus: Equatable {
         case .unavailable: return "Update checks coming soon."
         case .unchecked: return "Check for zLoader updates."
         case .checking: return "Checking for updates…"
-        case .current: return "zLoader is up-to-date."
+        case .current: return "Up-to-date."
         case .available: return "Update available."
         case .noCompatibleUpdate: return "No compatible update found."
         case .failed: return "Unable to check for updates."
