@@ -9,7 +9,14 @@ PYTHON_STAGE="$1"
 USB_HELPER="$2"
 APP="$3"
 [[ "$APP" == /*.app && ! -e "$APP" && ! -L "$APP" ]] || { echo "Choose a new absolute app path." >&2; exit 1; }
-[[ -x "$PYTHON_STAGE/bin/python3" && -x "$USB_HELPER" && ! -L "$USB_HELPER" ]] || { echo "Missing runtime or USB helper." >&2; exit 1; }
+[[ -d "$PYTHON_STAGE" && ! -L "$PYTHON_STAGE" && -x "$PYTHON_STAGE/bin/python3" ]] || {
+    echo "Missing private Python runtime: $PYTHON_STAGE/bin/python3" >&2; exit 1;
+}
+[[ -f "$USB_HELPER" && -x "$USB_HELPER" && ! -L "$USB_HELPER" ]] || {
+    echo "Missing executable native USB helper: $USB_HELPER" >&2
+    echo "Rebuild zag-usb with --features native-install-dev before packaging." >&2
+    exit 1
+}
 [[ "$("$USB_HELPER" capabilities)" == '{"native_install_dev":true}' ]] || { echo "Native USB helper is not enabled." >&2; exit 1; }
 export PATH="/opt/homebrew/opt/openssl@3/bin:/usr/local/opt/openssl@3/bin:$HOME/.cargo/bin:$PATH"
 export PYTHONDONTWRITEBYTECODE=1
