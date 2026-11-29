@@ -7,6 +7,31 @@ import unittest
 
 
 class RefractionInputTests(unittest.TestCase):
+    def test_desktop_update_status_model(self):
+        swift = shutil.which("swift")
+        if swift is None:
+            self.skipTest("Swift toolchain unavailable")
+        source = Path(__file__).with_name("InstallerUpdates.swift").read_text(encoding="utf-8")
+        model = source.split("// BEGIN DESKTOP UPDATE STATUS MODEL", 1)[1].split("// END DESKTOP UPDATE STATUS MODEL", 1)[0]
+        tests = """
+precondition(DesktopUpdateStatus.noUpdate(reason: 1) == .current)
+precondition(DesktopUpdateStatus.noUpdate(reason: 2) == .current)
+for reason in [nil, 0, 3, 4, 5, 99] as [Int?] {
+    precondition(DesktopUpdateStatus.noUpdate(reason: reason) == .noCompatibleUpdate)
+}
+precondition(DesktopUpdateStatus.current.title == "zLoader is up-to-date.")
+precondition(DesktopUpdateStatus.available.title == "Update available.")
+precondition(DesktopUpdateStatus.unavailable.title != DesktopUpdateStatus.current.title)
+precondition(DesktopUpdateStatus.failed.title != DesktopUpdateStatus.current.title)
+print("PASS: Desktop update status model")
+"""
+        with tempfile.TemporaryDirectory() as directory:
+            script = Path(directory) / "updates.swift"
+            script.write_text("import Foundation\n" + model + "\n" + tests, encoding="utf-8")
+            result = subprocess.run([swift, str(script)], capture_output=True, text=True, timeout=90)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("PASS: Desktop update status model", result.stdout)
+
     def test_notice_ledger_deduplicates_and_protects_replacements(self):
         swift = shutil.which("swift")
         if swift is None:

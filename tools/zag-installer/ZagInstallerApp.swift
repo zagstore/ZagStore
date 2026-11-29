@@ -2263,6 +2263,7 @@ private struct RefractionRefreshButton: View {
 }
 
 private struct InstallerView: View {
+    @ObservedObject var updates: InstallerUpdates
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var dark: Bool { colorScheme == .dark }
     private var completed: Bool { !installer.busy && !installer.installedBundle.isEmpty }
@@ -3138,7 +3139,43 @@ private struct InstallerView: View {
         .padding(24)
         }
         Divider()
-            HStack {
+            HStack(spacing: 12) {
+                HStack(spacing: 7) {
+                    if updates.status == .checking {
+                        ProgressView().controlSize(.small).frame(width: 16, height: 16)
+                    } else {
+                        Image(systemName: updates.status.symbol)
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundStyle(updates.status == .current ? Color.green :
+                                (updates.status == .available ? ZagPalette.blue :
+                                 (updates.status == .failed ? attention : muted)))
+                            .accessibilityHidden(true)
+                    }
+                    Text(updates.status.title)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(updates.status == .available ? ZagPalette.blue : muted)
+                        .contentTransition(.opacity)
+                        .help(updates.availableVersion.map { "Version " + $0 + " is available." } ?? updates.status.title)
+                    Button {
+                        updates.checkNow(installerBusy: installer.busy)
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: "arrow.clockwise").font(.system(size: 11, weight: .semibold))
+                            Text(updates.status == .available ? "View Update" : "Check for Updates")
+                                .font(.system(size: 12, weight: .semibold))
+                        }
+                        .padding(.horizontal, 11)
+                        .frame(height: 28)
+                        .foregroundStyle(ZagPalette.blue)
+                        .background(ZagPalette.blue.opacity(dark ? 0.10 : 0.06), in: Capsule())
+                        .overlay { Capsule().strokeBorder(ZagPalette.blue.opacity(0.24), lineWidth: 1) }
+                        .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .modifier(RefractionHandCursor(actionable: updates.canRequestCheck(installerBusy: installer.busy)))
+                    .disabled(!updates.canRequestCheck(installerBusy: installer.busy))
+                }
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.20), value: updates.status)
                 Spacer()
                 let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
                 let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—"
@@ -3421,8 +3458,14 @@ struct ZagInstallerApp: App {
 
     var body: some Scene {
         WindowGroup {
-            InstallerView(installer: installer)
+            InstallerView(updates: updates, installer: installer)
                 .onAppear { updates.checkOnLaunchIfAllowed(installerBusy: installer.busy) }
+                .onChange(of: installer.busy) { _, busy in updates.setInstallerBusy(busy) }
+                .alert("Desktop updates coming soon", isPresented: $updates.showingUnavailable) {
+                    Button("OK", role: .cancel) {}
+                } message: {
+                    Text("The zLoader update service is not configured in this development build. No update check was performed.")
+                }
         }
         .defaultSize(width: 1190, height: 800)
         .windowResizability(.contentMinSize)
@@ -3444,7 +3487,7 @@ struct ZagInstallerApp: App {
                 Button("Check for Updates…") {
                     updates.checkNow(installerBusy: installer.busy)
                 }
-                .disabled(!updates.canCheckForUpdates || installer.busy)
+                .disabled(!updates.canRequestCheck(installerBusy: installer.busy))
             }
         }
 
