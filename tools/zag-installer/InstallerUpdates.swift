@@ -113,7 +113,8 @@ final class InstallerUpdates: NSObject, ObservableObject, SPUUpdaterDelegate {
         #if ZLOADER_UPDATE_HARNESS
         // Only the separately compiled, credential-free test application may
         // use a signed feed over loopback. Production keeps HTTPS mandatory.
-        let isolatedLoopback = Bundle.main.bundleIdentifier == "app.zagstore.zloader.update-harness"
+        let isolatedLoopback = ["app.zagstore.zloader.update-harness", "app.zagstore.zloader.recovery-harness"].contains(Bundle.main.bundleIdentifier ?? "")
+            && signedFeed && verifyBeforeExtraction
             && feed?.scheme == "http" && feed?.host == "127.0.0.1"
             && feed?.port != nil && feed?.path == "/appcast.xml"
             && feed?.user == nil && feed?.password == nil

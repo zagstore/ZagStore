@@ -5,20 +5,31 @@ umask 077
 [[ "$(uname -s)" == Darwin && $# == 1 ]] || { echo "Usage: $0 REHEARSAL_RELEASE_DIRECTORY" >&2; exit 1; }
 OUT="$1"
 SPARKLE="$HOME/Library/Caches/app.zagstore.desktop-installer-ui/sparkle/2.10.1/bin/sign_update"
-ACCOUNT=zloader-staging-v1
+MODE="$(python3 - "$OUT/release-manifest.json" <<'PY'
+import json, sys
+with open(sys.argv[1]) as f:
+    print(json.load(f)["mode"])
+PY
+)"
+case "$MODE" in
+    rehearsal) ACCOUNT=zloader-staging-v1; FEED=appcast.xml ;;
+    private) ACCOUNT=zloader-private-installer-v1; FEED=installer-appcast.xml ;;
+    *) echo "Only private or rehearsal assets are supported." >&2; exit 1 ;;
+esac
 test -x "$SPARKLE"
 WORK="$(mktemp -d /tmp/zloader-negative.XXXXXXXX)"
 trap 'rm -rf "$WORK"' EXIT
-python3 - "$OUT" "$WORK" <<'PY'
+python3 - "$OUT" "$WORK" "$MODE" "$FEED" <<'PY'
 import json, pathlib, shutil, sys
-src, dst = map(pathlib.Path, sys.argv[1:])
+src, dst = map(pathlib.Path, sys.argv[1:3])
+mode, feed = sys.argv[3:]
 m = json.loads((src / "release-manifest.json").read_text())
-assert m["mode"] == "rehearsal"
+assert m["mode"] == mode
 for field, name in [("archive", "archive.zip"), ("release_notes", "notes.html")]:
     original = src / m[field]["name"]
     shutil.copyfile(original, dst / name)
     (dst / (name + ".sig")).write_text(m[field]["signature"])
-shutil.copyfile(src / "appcast.xml", dst / "appcast.xml")
+shutil.copyfile(src / feed, dst / "appcast.xml")
 PY
 for FILE in archive.zip notes.html; do
     SIG="$(cat "$WORK/$FILE.sig")"
@@ -35,8 +46,10 @@ from pathlib import Path
 import sys
 p = Path(sys.argv[1])
 data = p.read_bytes()
-assert b"zLoader" in data
-p.write_bytes(data.replace(b"zLoader", b"xLoader", 1))
+# Change authenticated payload, not the sign_update comment.
+needle = b"<title>zLoader"
+assert needle in data
+p.write_bytes(data.replace(needle, b"<title>xLoader", 1))
 PY
 if "$SPARKLE" --account "$ACCOUNT" --verify "$WORK/appcast.xml" >/dev/null 2>&1; then
     echo "FAIL: tampered feed accepted" >&2; exit 1

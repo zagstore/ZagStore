@@ -9,7 +9,12 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 WORK="$1"
 FULL=0
 if [[ $# == 3 ]]; then FULL=1; fi
+FAULT_TEST="${ZAG_UPDATE_FAULT_TEST:-0}"
+[[ "$FAULT_TEST" == 0 || "$FAULT_TEST" == 1 ]]
 HTTPS_TEST="${ZAG_HTTPS_UPDATE_TEST:-0}"
+if [[ "$FAULT_TEST" == 1 ]]; then
+    [[ "$FULL" == 0 && "$HTTPS_TEST" == 0 ]] || { echo "Fault tests use the isolated loopback harness only." >&2; exit 1; }
+fi
 [[ "$HTTPS_TEST" == 0 || "$HTTPS_TEST" == 1 ]]
 if [[ "$HTTPS_TEST" == 1 && "$FULL" != 1 ]]; then
     echo "HTTPS rehearsal requires the isolated full-app build." >&2; exit 1
@@ -19,6 +24,11 @@ SPARKLE="$HOME/Library/Caches/app.zagstore.desktop-installer-ui/sparkle/2.10.1"
 ACCOUNT="zloader-update-harness-v1"
 DOMAIN="app.zagstore.zloader.update-harness"
 APP_NAME="zLoader Update Test"
+if [[ "$FAULT_TEST" == 1 ]]; then
+    ACCOUNT="zloader-recovery-harness-v1"
+    DOMAIN="app.zagstore.zloader.recovery-harness"
+    APP_NAME="zLoader Recovery Test"
+fi
 if [[ "$FULL" == 1 ]]; then
     ACCOUNT="zloader-full-update-test-v1"
     DOMAIN="app.zagstore.zloader.full-update-test"
@@ -33,7 +43,13 @@ PUBLIC="$("$SPARKLE/bin/generate_keys" --account "$ACCOUNT" -p)"
 if [[ "$HTTPS_TEST" == 1 ]]; then
     BASE="https://zloader.zagstore.app/updates/private-test"
 else
-    python3 "$ROOT/desktop_update_loopback.py" "$WORK/serve" "$WORK/port" &
+    if [[ "$FAULT_TEST" == 1 ]]; then
+        echo normal > "$WORK/mode"
+        : > "$WORK/events"
+        python3 "$ROOT/desktop_update_loopback.py" "$WORK/serve" "$WORK/port" "$WORK/mode" "$WORK/events" &
+    else
+        python3 "$ROOT/desktop_update_loopback.py" "$WORK/serve" "$WORK/port" &
+    fi
     SERVER=$!
     trap 'kill "$SERVER" 2>/dev/null || true; wait "$SERVER" 2>/dev/null || true' EXIT
     for i in {1..50}; do
@@ -172,6 +188,38 @@ if [[ "$FULL" == 1 ]]; then
     defaults write "$DOMAIN" rememberedAppleIDs -string "$PREFS"
     defaults write "$DOMAIN" rememberedAppleID -string ""
 fi
+if [[ "$FAULT_TEST" == 1 ]]; then
+    # Fault bytes are served only on 127.0.0.1 from the separate credential-free harness.
+    # Verify original app before each stage; never touch the private functional app.
+    BASE_HASH="$(shasum -a 256 "$APP/Contents/MacOS/Harness" | awk '{print $1}')"
+    verify_baseline() {
+        [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Contents/Info.plist")" == 8 ]]
+        codesign --verify --deep --strict "$APP"
+        [[ "$(shasum -a 256 "$APP/Contents/MacOS/Harness" | awk '{print $1}')" == "$BASE_HASH" ]]
+    }
+    for MODE in bad-feed bad-archive interrupted; do
+        echo "$MODE" > "$WORK/mode"
+        open -n "$APP"
+        case "$MODE" in
+            bad-feed)
+                echo "TEST 1: Check for Updates. Expect a feed/signature error. Do NOT install."
+                EXPECTED="bad-feed appcast.xml" ;;
+            bad-archive)
+                echo "TEST 2: Check for Updates, choose Install Update. Expect an invalid update error."
+                EXPECTED="bad-archive zLoader-update-test-9.zip" ;;
+            interrupted)
+                echo "TEST 3: Check for Updates, choose Install Update. Expect download failure."
+                EXPECTED="interrupted zLoader-update-test-9.zip" ;;
+        esac
+        echo "Dismiss the error, quit the Recovery Test app (Command-Q), then return here."
+        read -r -p "Press Return only after the error and app quit: " </dev/tty
+        grep -Fxq "$EXPECTED" "$WORK/events"
+        verify_baseline
+        echo "PASS: $MODE request observed; original signed build 8 remains intact."
+    done
+    echo normal > "$WORK/mode"
+    echo "TEST 4: Retry with the unmodified feed and archive."
+fi
 open -n "$APP"
 echo "Click Check for Updates, install, and verify the relaunched test window says Build 9."
 echo "Keep this Terminal open throughout the test."
@@ -192,5 +240,9 @@ if [[ "$FULL" == 1 ]]; then
     env -i HOME="$WORK" PATH="$ENGINE/helpers:/usr/bin:/bin" PYTHONDONTWRITEBYTECODE=1 "$ENGINE/python/bin/python3" -B "$ENGINE/tools/zag-installer/zag_installer.py" --help >/dev/null
     echo "PASS: isolated preferences and synthetic remembered Apple ID survived"
     echo "PASS: complete bundled engine matches build 9; offline runtime checks passed"
+fi
+if [[ "$FAULT_TEST" == 1 ]]; then
+    grep -Fxq "normal zLoader-update-test-9.zip" "$WORK/events"
+    echo "PASS: normal archive request observed after fault tests."
 fi
 echo "PASS: Sparkle replacement reached build 9 and bundle signature verifies."
