@@ -3684,6 +3684,50 @@ private struct InstallerView: View {
     private var dark: Bool { colorScheme == .dark }
     private var completed: Bool { !installer.busy && !installer.installedBundle.isEmpty }
     private var successfulSetup: Bool { completed && (installer.identityImported || installer.importedInstallation) }
+    @AppStorage("zLoader.firstInstallationCompleted.v1") private var firstInstallationCompleted = false
+    @AppStorage("zLoader.hideGettingStarted.v1") private var hideGettingStarted = false
+
+    private func gettingStartedStep(_ title: String, symbol: String, done: Bool) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: done ? "checkmark.circle.fill" : symbol)
+                .foregroundStyle(done ? success : ZagPalette.blue)
+                .accessibilityHidden(true)
+            Text(title).font(.system(size: 12, weight: .medium))
+                .foregroundStyle(muted)
+            Spacer(minLength: 0)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(done ? "Completed" : "Pending")
+    }
+
+    private var gettingStartedGuide: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Getting Started").font(.system(size: 14, weight: .semibold))
+                Spacer()
+                Button {
+                    if !hideGettingStarted { hideGettingStarted = true }
+                } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(muted)
+                }
+                .buttonStyle(.plain)
+                .modifier(RefractionHandCursor())
+                .accessibilityLabel("Dismiss getting started guide")
+                .help("Hide this guide")
+            }
+            HStack(spacing: 12) {
+                gettingStartedStep("Connect & Trust", symbol: "iphone", done: device.trusted && device.udid != nil)
+                gettingStartedStep("Developer Mode", symbol: "gearshape", done: device.ready)
+                gettingStartedStep("Apple ID", symbol: "person.crop.circle", done: activeReusableSession != nil)
+                gettingStartedStep("Install", symbol: "arrow.down.circle", done: firstInstallationCompleted)
+            }
+            Text("Select a connected device and install Zag Store or an IPA. You can sign in during installation.")
+                .font(.system(size: 12)).foregroundStyle(muted)
+        }
+        .padding(12)
+        .background(surface, in: RoundedRectangle(cornerRadius: RefractionPalette.radius))
+        .overlay { RoundedRectangle(cornerRadius: RefractionPalette.radius).strokeBorder(border, lineWidth: 1) }
+    }
     private var actionTitle: String {
         if completed { return "Done" }
         if inspectingIPA { return "Reading IPA…" }
@@ -3850,36 +3894,38 @@ private struct InstallerView: View {
     }
 
     private var legacySetupGuide: some View {
-        VStack(alignment: .leading, spacing: 3) {
+        HStack(alignment: .center, spacing: 16) {
             if let target = legacySetupDevice {
-                HStack {
+                VStack(alignment: .leading, spacing: 3) {
                     Label("iOS 16 Signing & Pairing", systemImage: "link.circle")
                         .font(.system(size: 18, weight: .semibold))
-                    Spacer()
-                    Button {
-                        exportPairingFile(target, forZagStore: true)
-                    } label: {
-                        accountActionLabel("Prepare Pairing File…", symbol: "link.badge.plus", horizontalPadding: 12)
+                    Text("Install Zag Store with a free Apple ID, then import a verified pairing file for this same device in its Installation settings.")
+                        .font(.system(size: 12)).foregroundStyle(muted)
+                        .lineSpacing(0)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if !target.usb {
+                        Text("Connect by USB to prepare the pairing file.").font(.system(size: 12)).foregroundStyle(attention)
                     }
-                    .buttonStyle(.plain)
-                    .modifier(RefractionHandCursor())
-                    .fixedSize(horizontal: true, vertical: false)
-                    .disabled(!target.usb || installer.busy || installer.externalDeviceOperation ||
-                              updates.blocksInstallerOperation || discoveryFailed || exportingPairing)
+                    if completed && !installer.identityImported {
+                        Button("Resume Signing Setup") { resumeInstalledSigningSetup() }
+                            .disabled(installer.busy || installer.externalDeviceOperation || updates.blocksInstallerOperation || !target.ready)
+                    }
+                    Text("Pairing import and signing setup must be confirmed in Zag Store. zLoader does not replace existing device trust.")
+                        .font(.system(size: 12)).foregroundStyle(muted)
+                        .lineSpacing(0)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                Text("Install Zag Store with a free Apple ID, then import a verified pairing file for this same device in its Installation settings.")
-                    .font(.system(size: 12)).foregroundStyle(muted)
-                    .lineSpacing(0)
-                if !target.usb {
-                    Text("Connect by USB to prepare the pairing file.").font(.caption).foregroundStyle(attention)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Button {
+                    exportPairingFile(target, forZagStore: true)
+                } label: {
+                    accountActionLabel("Prepare Pairing File…", symbol: "link.badge.plus", horizontalPadding: 12)
                 }
-                if completed && !installer.identityImported {
-                    Button("Resume Signing Setup") { resumeInstalledSigningSetup() }
-                        .disabled(installer.busy || installer.externalDeviceOperation || updates.blocksInstallerOperation || !target.ready)
-                }
-                Text("Pairing import and signing setup must be confirmed in Zag Store. zLoader does not replace existing device trust.")
-                    .font(.system(size: 12)).foregroundStyle(muted)
-                    .lineSpacing(0)
+                .buttonStyle(.plain)
+                .modifier(RefractionHandCursor())
+                .fixedSize(horizontal: true, vertical: false)
+                .disabled(!target.usb || installer.busy || installer.externalDeviceOperation ||
+                          updates.blocksInstallerOperation || discoveryFailed || exportingPairing)
             }
         }
         .padding(12)
@@ -4557,6 +4603,8 @@ private struct InstallerView: View {
                         Task { await refreshDevices() }
                     }
                     .disabled(installer.busy)
+                    .keyboardShortcut("r", modifiers: .command)
+                    .help("Refresh devices (⌘R)")
                     .padding(.leading, 17)
                     Spacer()
                 }
@@ -4843,6 +4891,10 @@ private struct InstallerView: View {
             if nativeDevelopment && !fullUpdateTest && legacySetupDevice != nil {
                 legacySetupGuide
             }
+            if !fullUpdateTest && nativeDevelopment && !firstInstallationCompleted && !hideGettingStarted &&
+                !installer.busy && !completed && importedIPA == nil {
+                gettingStartedGuide
+            }
             Divider()
             HStack(spacing: 12) {
                 Button {
@@ -4891,6 +4943,8 @@ private struct InstallerView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .keyboardShortcut("o", modifiers: .command)
+                .help("Import an IPA (⌘O)")
                 .onHover { inside in
                     if inside && !installer.busy && !completed { NSCursor.pointingHand.set() }
                     else { NSCursor.arrow.set() }
@@ -4900,6 +4954,7 @@ private struct InstallerView: View {
                         Image(systemName: "xmark.circle.fill").font(.system(size: 22)).foregroundStyle(muted)
                     }
                     .buttonStyle(.plain)
+                    .keyboardShortcut(.delete, modifiers: [.command, .shift])
                     .accessibilityLabel("Clear imported IPA")
                     .help("Return to Zag Store installation")
                 }
@@ -5165,6 +5220,11 @@ private struct InstallerView: View {
                 return
             }
             selectIPA(url)
+        }
+        .onChange(of: completed) { installed in
+            if installed && !fullUpdateTest && !firstInstallationCompleted {
+                firstInstallationCompleted = true
+            }
         }
         .onChange(of: device.stableID) { _ in
             recoveryCandidates = []
@@ -5976,6 +6036,8 @@ private struct InstallerBackgroundSettingsView: View {
 }
 
 private struct InstallerGeneralSettingsView: View {
+    @AppStorage("zLoader.hideGettingStarted.v1") private var hideGettingStarted = false
+    @AppStorage("zLoader.firstInstallationCompleted.v1") private var firstInstallationCompleted = false
     @AppStorage("zLoader.completionNotifications") private var notifications = false
     @State private var requesting = false
     @State private var authorization: UNAuthorizationStatus?
@@ -6071,6 +6133,20 @@ private struct InstallerGeneralSettingsView: View {
                 if let notificationMessage {
                     Text(notificationMessage).font(.caption).foregroundStyle(.secondary)
                 }
+            }
+            if !firstInstallationCompleted && !fullUpdateTest {
+                Section("Getting Started") {
+                    Toggle("Show getting started guide", isOn: Binding(
+                        get: { !hideGettingStarted },
+                        set: { visible in
+                            if hideGettingStarted == visible { hideGettingStarted = !visible }
+                        }))
+                }
+            }
+            Section("Keyboard Shortcuts") {
+                LabeledContent("Import IPA", value: "⌘O")
+                LabeledContent("Refresh devices", value: "⌘R")
+                LabeledContent("Clear imported IPA", value: "⇧⌘Delete")
             }
             Section("About") {
                 LabeledContent("Product", value: "zLoader")
