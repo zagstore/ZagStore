@@ -111,7 +111,8 @@ enum ZagUpdateV2Discovery {
         guard url.scheme?.lowercased() == "https",
               url.user == nil, url.password == nil, url.fragment == nil,
               url.host?.lowercased() == "raw.githubusercontent.com",
-              url.path.hasPrefix("/zagorskey/zag-store-releases/") else {
+              (url.path.hasPrefix("/zagorskey/zag-store-releases/") ||
+               url.path == "/zagstore/zag-store-releases/main/releases/v2/\(channel).json") else {
             throw DiscoveryError.insecureURL
         }
 

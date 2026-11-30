@@ -3569,6 +3569,37 @@ private struct InstallerView: View {
     @State private var showAppIDInventory = false
     @State private var releaseChannel = "beta"
     @State private var channelCaptions: [String: ChannelCaptionState] = [:]
+    @State private var channelCaptionRequests: Set<String> = []
+    @State private var channelCaptionCheckedAt: [String: Date] = [:]
+
+    @MainActor private func requestChannelCaption(_ channel: String) {
+        guard !fullUpdateTest, ["stable", "beta", "nightly"].contains(channel),
+              !channelCaptionRequests.contains(channel) else { return }
+        if let checked = channelCaptionCheckedAt[channel], let state = channelCaptions[channel] {
+            let age = Date().timeIntervalSince(checked)
+            if state.verified && age >= 0 && age < 60 { return }
+            if !state.verified && age >= 0 && age < 5 { return }
+        }
+        guard let helper = Bundle.main.resourceURL?.appendingPathComponent("DesktopEngine/helpers/release"),
+              FileManager.default.isExecutableFile(atPath: helper.path) else {
+            channelCaptions[channel] = .unavailable
+            return
+        }
+        channelCaptionRequests.insert(channel)
+        if channelCaptions[channel]?.verified != true { channelCaptions[channel] = .checking }
+        // Independent of SwiftUI's view-task cancellation and the updater's
+        // session flag. Each channel has at most one read-only lookup.
+        Task { @MainActor in
+            let version: ChannelReleaseVersion? = await withCheckedContinuation { continuation in
+                DispatchQueue.global(qos: .utility).async {
+                    continuation.resume(returning: ChannelReleaseVersion.load(channel: channel, helper: helper))
+                }
+            }
+            channelCaptionRequests.remove(channel)
+            channelCaptionCheckedAt[channel] = Date()
+            channelCaptions[channel] = version.map(ChannelCaptionState.available) ?? .unavailable
+        }
+    }
     @State private var importedIPA: URL?
     @State private var importedApplication: ImportedApplication?
     @State private var inspectingIPA = false
@@ -4184,11 +4215,12 @@ private struct InstallerView: View {
                         if releaseChannel == channel {
                             let state = channelCaptions[channel] ?? .checking
                             Text(state.caption(channel: channel))
-                                .font(.system(size: 10.5, weight: .medium))
-                                .foregroundStyle(state.verified ? ZagPalette.blue : muted)
+                                .font(.system(size: 10.5, weight: .thin))
+                                .foregroundStyle(ZagPalette.blue)
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.75)
                                 .monospacedDigit()
+                                .transition(reduceMotion ? .identity : .opacity)
                                 .help(state.verified ? "Verified release metadata" : "Signed release metadata is not yet available or could not be verified.")
                         }
                     }
@@ -4454,32 +4486,9 @@ private struct InstallerView: View {
         .frame(minWidth: 930, idealWidth: 1190, minHeight: 460, idealHeight: 800)
         .background { atmosphere.ignoresSafeArea() }
         .tint(ZagPalette.rgb(0x3a5ce8))
-        .task {
-            guard !fullUpdateTest, let helper = Bundle.main.resourceURL?.appendingPathComponent("DesktopEngine/helpers/release") else { return }
-            // One view-lifetime worker, independent of tab selection. Fetch the
-            // selected channel first, then warm the other channels. Never
-            // cancel/restart helpers just because the selected tab changed.
-            // Serial lookups also avoid concurrent display-helper Keychain writes.
-            while !Task.isCancelled {
-                var pending = ["stable", "beta", "nightly"]
-                while !pending.isEmpty && !Task.isCancelled {
-                    let channel = pending.contains(releaseChannel) ? releaseChannel : pending[0]
-                    pending.removeAll { $0 == channel }
-                    if installer.busy || updates.updateSessionActive { break }
-                    if channelCaptions[channel] == nil { channelCaptions[channel] = .checking }
-                    let version: ChannelReleaseVersion? = await withCheckedContinuation { continuation in
-                        DispatchQueue.global(qos: .utility).async {
-                            continuation.resume(returning: ChannelReleaseVersion.load(channel: channel, helper: helper))
-                        }
-                    }
-                    guard !Task.isCancelled else { return }
-                    let next = version.map(ChannelCaptionState.available) ?? .unavailable
-                    if channelCaptions[channel] != next { channelCaptions[channel] = next }
-                }
-                // Retry unavailable channels and revalidate published metadata
-                // periodically, rather than issuing a request on every click.
-                try? await Task.sleep(nanoseconds: 60_000_000_000)
-            }
+        .onAppear { requestChannelCaption(releaseChannel) }
+        .onChange(of: releaseChannel) { channel in
+            requestChannelCaption(channel)
         }
         .task(id: rememberedAppleIDs + "|" + String(installer.busy)) {
             guard !fullUpdateTest, !installer.busy else { return }
