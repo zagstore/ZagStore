@@ -3699,12 +3699,24 @@ private struct InstallerView: View {
     private var nativeUSBPreview: Bool { Self.engineBundled && !Self.nativeInstallEnabled }
     // Readiness is derived from existing verified state. No additional polling,
     // credential queries, or view-body side effects.
+    private static func osVersionPrecedes(_ actual: String, _ minimum: String) -> Bool {
+        let a = actual.split(separator: ".").compactMap { Int($0) }
+        let b = minimum.split(separator: ".").compactMap { Int($0) }
+        guard a.count == actual.split(separator: ".").count,
+              b.count == minimum.split(separator: ".").count else { return false }
+        for index in 0..<max(a.count, b.count) {
+            let lhs = index < a.count ? a[index] : 0
+            let rhs = index < b.count ? b[index] : 0
+            if lhs != rhs { return lhs < rhs }
+        }
+        return false
+    }
     private var importedCompatibilityIssue: String? {
         guard let app = importedApplication else { return nil }
         if let minimum = app.minimumOS, let actual = device.systemVersion,
            minimum.range(of: #"^[0-9]+(?:\.[0-9]+){0,3}$"#, options: .regularExpression) != nil,
            actual.range(of: #"^[0-9]+(?:\.[0-9]+){0,3}$"#, options: .regularExpression) != nil,
-           actual.compare(minimum, options: .numeric) == .orderedAscending {
+           Self.osVersionPrecedes(actual, minimum) {
             return "This IPA requires OS \(minimum) or later. The selected device runs \(actual)."
         }
         if let model = device.modelIdentifier, model.hasPrefix("iPhone"),
@@ -3847,7 +3859,7 @@ private struct InstallerView: View {
                     Button {
                         exportPairingFile(target, forZagStore: true)
                     } label: {
-                        accountActionLabel("Prepare Pairing File…", symbol: "link.badge.plus")
+                        accountActionLabel("Prepare Pairing File…", symbol: "link.badge.plus", horizontalPadding: 12)
                     }
                     .buttonStyle(.plain)
                     .modifier(RefractionHandCursor())
@@ -3944,7 +3956,9 @@ private struct InstallerView: View {
         // Never silently switch to a different physical device after a selection.
         if selectedDeviceID == nil {
             if !preferredDeviceHash.isEmpty {
-                selectedDeviceID = unique.first { devicePreferenceHash($0.stableID) == preferredDeviceHash }?.udid
+                if let remembered = unique.first(where: { devicePreferenceHash($0.stableID) == preferredDeviceHash })?.udid {
+                    selectedDeviceID = remembered
+                }
             } else if unique.count == 1 {
                 selectedDeviceID = unique[0].udid
             }
@@ -4033,7 +4047,7 @@ private struct InstallerView: View {
         installer.begin(upgrade: false, team: "", signInOnly: true)
     }
 
-    private func accountActionLabel(_ title: String, symbol: String) -> some View {
+    private func accountActionLabel(_ title: String, symbol: String, horizontalPadding: CGFloat = 0) -> some View {
         HStack(spacing: 7) {
             Image(systemName: symbol)
                 .foregroundStyle(ZagPalette.blue)
@@ -4042,6 +4056,7 @@ private struct InstallerView: View {
         }
         .font(.system(size: 14, weight: .semibold))
         .foregroundStyle(Color.primary)
+        .padding(.horizontal, horizontalPadding)
         .frame(maxWidth: .infinity, minHeight: 38)
         .background(accountPanelSurface, in: RoundedRectangle(cornerRadius: RefractionPalette.radius, style: .continuous))
         .overlay { RoundedRectangle(cornerRadius: RefractionPalette.radius, style: .continuous).strokeBorder(border, lineWidth: 1) }
