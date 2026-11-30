@@ -46,6 +46,119 @@ category Performance) so the physical test can confirm.
 - Unsupported on iOS 16, with an explanation: on-device pairing creation,
   House Arrest diagnostics, SideStore pairing transfer.
 
+## Compatibility and performance audit (second pass)
+
+| Area | Finding | Change |
+| --- | --- | --- |
+| Settings, Certificates | `ZagNativeAppleIDs.catalog()` (1 + 2 × accounts keychain reads, possibly a write) ran during rendering, twice per certificate card | Account state is read once with the certificate list (`ZagCertificateAccountSnapshot`) |
+| Library update decorations | Four `TimelineView`s at 30 fps run whenever updates exist; the update progress surface ran at full display rate | `ZagUpdateDecorationPolicy`: 12 fps ambient and 30 fps progress on iOS 16; iOS 17+ unchanged |
+| Mobile Data Fix readiness | Probed RemotePairing (49152), so on iOS 16 it always reported "RemotePairing did not become reachable" | Probes the selected transport's port and names it |
+| Diagnostics entry points | Settings (three links and a route) and Library opened RemotePairing diagnostics on iOS 16 | `ZagDeviceDiagnosticsView` selects lockdown diagnostics on iOS 16 |
+| Navigation | One sheet-root `NavigationView`, one value `navigationDestination` at a stack root, no destinations inside lazy containers | No change needed |
+| iOS 17+ APIs | Availability is compiler-checked against the 16.4 minimum; the build has no availability errors | No change needed |
+| Polling and animations | Remaining loops are bounded or user-initiated; `repeatForever` animations run in the render server | No change needed |
+| Transport | No feature calls the Rust RPPairing core outside the gateway; every native worker branches by `ZagDeviceTransport.current` | — |
+
+Not measured on hardware: frame times and CPU. The stall log (Settings ›
+View Logs, Performance) is the evidence to collect.
+
+## Desktop pairing delivery and Signing Setup (Phases 2–3)
+
+- Protocol and contract: docs/PAIRING-HANDOFF-PROTOCOL.md.
+- After the identity step, Signing Setup offers "Use Pairing from This Mac"
+  when the bootstrap advertises `pairingTransfer`. Nothing is requested before
+  the user agrees. A different existing pairing is replaced only after a
+  second confirmation and a successful live check. Otherwise it is restored,
+  including after an interrupted run at the next launch.
+- Pairing and installation are reported separately:
+  - Pairing is `staged` (record valid, not yet confirmed) or `activated`
+    (confirmed by a session with the exact UDID).
+  - Installation ownership is verified separately. On the Installation
+    screen this is the new **Self-Renewal** row: Ready, or Not Verified when
+    only pairing exists.
+- Desktop Apple ID transfer now works when Apple IDs are already signed in:
+  - A different Apple ID is added without changing the others or the active
+    selection.
+  - An expired session of the same Apple ID is renewed in place, keeping its
+    saved session.
+  - Usable sessions are never overwritten, and signed-out Apple IDs are never
+    resurrected.
+- Unchanged:
+  - Signing method selection: a completed desktop identity transfer selects
+    Apple ID signing, as before.
+  - Original signing ownership and certificate binding.
+  - Refresh All concurrency.
+  - Certificate-signed copies (`app.zagstore.ios`): they never receive a
+    bootstrap.
+
+## Physical acceptance checklist
+
+Record the device, OS build, Zag Store build and result for every line.
+Nothing in this list has been run yet.
+
+Devices:
+
+| Device | OS | Role |
+| --- | --- | --- |
+| iPad6,4 | iPadOS 16.7.x | Legacy transport |
+| iPhone | iOS 16.4–16.7 | Legacy transport; any model that runs it |
+| iPhone 15 Pro Max or iPhone 12 Pro Max | Current iOS | RPPairing, regression |
+
+### A. Fresh free Apple ID installation via zLoader (iOS 16 iPhone, iPad)
+
+1. Trust the Mac, sign in to zLoader, install Zag Store, and open it.
+   - Signing Setup appears.
+   - The Apple ID transfers.
+   - The identity is imported.
+2. "Use Pairing from This Mac" → with LocalDevVPN off: `staged`, and zLoader
+   says to turn on LocalDevVPN. Turn it on, tap Check Again: `activated`.
+3. Settings › Installation:
+   - Pairing is Verified, with the device name and model.
+   - Self-Renewal is Ready, or Not Verified until verification completes.
+4. Quit zLoader and disconnect the cable. Install an app from a source, then
+   refresh it.
+5. Refresh All with two or more apps. Then renew Zag Store itself (profile
+   only).
+
+### B. Existing configurations
+
+1. A device with an AppTesters or manually imported pairing, then zLoader
+   setup:
+   - Replace is offered, with a second confirmation.
+   - Keep Current Pairing leaves everything unchanged (`kept`).
+2. Same pairing as the Mac's: `unchanged`, and no prompt.
+3. Replace with LocalDevVPN off: the old pairing is kept (`rejected`,
+   reason `busy`).
+4. Force-quit during "Confirming pairing…" while replacing, then relaunch:
+   the previous pairing is restored.
+5. Certificate-signed Zag Store copy: no Signing Setup, and installation
+   works as before.
+
+### C. Apple IDs
+
+1. Two Apple IDs signed in, then zLoader setup with a third. It is added,
+   and the other two and their apps keep their owners.
+2. Let the original Apple ID's session expire, then run zLoader setup again:
+   the session is renewed in place, and its apps renew.
+3. Sign out of an Apple ID, then run zLoader setup with it: it is not
+   restored silently. Sign in manually instead.
+
+### D. Interruptions
+
+Unplug USB:
+
+- during the Apple ID transfer
+- while waiting for the pairing
+- during the response
+
+Each time, setup ends cleanly, the app stays usable, and setup can be
+repeated from the Mac.
+
+### E. Modern iOS
+
+- Signing Setup reports `unsupported` for pairing; no pairing prompt.
+- RPPairing pairing, install, Refresh All and self-update are unchanged.
+
 ## Physical test plan
 
 Use a fresh Beta 6 build. Do not revoke certificates, delete device pairing

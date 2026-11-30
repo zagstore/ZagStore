@@ -356,5 +356,9 @@ import Foundation
 		expect(t(true, false, true, false, nil).contains("Reconnect"), "with the tunnel the user is told to reconnect")
 		expect(t(true, false, true, true, false).contains("Developer Mode"), "Developer Mode off is explained")
 		expect(t(true, false, true, true, true).hasPrefix("Ready"), "a verified setup is ready")
+		let renewal = ZagLegacyInstallationText.selfRenewal
+		expect(renewal(true, false) == .pairingOnly, "a free Apple ID copy with pairing alone is not reported as renewable")
+		expect(renewal(true, true) == .verified, "verified ownership makes the copy renewable")
+		expect(renewal(false, false) == .notApplicable, "certificate-signed copies do not need self-renewal")
 	}
 }

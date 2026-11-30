@@ -202,23 +202,39 @@ struct ZagNativeAppleIDs {
 		return id
 	}
 
-	/// Accept only an already live-validated, expiring developer token into
-	/// an empty catalog. No raw GrandSlam session is imported, and existing
-	/// accounts or signed-out identities are never overwritten or resurrected.
+	/// Accept only an already live-validated, expiring developer token. No
+	/// raw GrandSlam session is imported, and nothing usable is overwritten:
+	/// - a new Apple ID is added beside existing ones, without changing the
+	///   active selection unless the library was empty;
+	/// - the same Apple ID is updated only when its stored token can no
+	///   longer be used (expired session recovery); its session is kept;
+	/// - a usable token for the same Apple ID is left untouched;
+	/// - signed-out identities are never resurrected.
 	func importValidatedDesktopToken(_ token: ZagPersistedDeveloperToken, email: String?,
 									 teams: [ZagDeveloperTeam]) throws -> UUID {
 		var catalog = try catalog()
 		let id = token.nativeAccountID
 		let destination = Self.scope(id)
 		guard token.expiresAtMs > 0, token.isUsable(at: Date()),
-			  catalog.accounts.isEmpty,
 			  catalog.signedOutAccounts?.contains(where: { $0.id == id }) != true,
-			  catalog.pendingSignOuts?.isEmpty != false,
-			  try vault.token(destination) == nil, try vault.session(destination) == nil else { throw Failure.storage }
-		try copyCredentials(to: destination, token: token, session: nil, previous: (nil, nil)) {
-			catalog.register(id: id, email: email)
-			catalog.accounts[0].teams = teams
-			catalog.activeID = id
+			  catalog.pendingSignOuts?.isEmpty != false else { throw Failure.storage }
+		let previousToken = try vault.token(destination)
+		let previousSession = try vault.session(destination)
+		let listed = catalog.accounts.contains { $0.id == id }
+		if listed {
+			if try usableToken(id) != nil { return id }
+			guard previousToken == nil || previousToken?.nativeAccountID == id else { throw Failure.storage }
+		} else {
+			guard previousToken == nil, previousSession == nil else { throw Failure.storage }
+		}
+		let wasEmpty = catalog.accounts.isEmpty
+		try copyCredentials(to: destination, token: token, session: previousSession,
+							previous: (previousToken, previousSession)) {
+			if !listed { catalog.register(id: id, email: email) }
+			if let index = catalog.accounts.firstIndex(where: { $0.id == id }) {
+				catalog.accounts[index].teams = teams
+			}
+			if wasEmpty { catalog.activeID = id }
 			catalog.migratedLegacy = true
 			try vault.saveCatalog(catalog)
 		}

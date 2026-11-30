@@ -15,6 +15,7 @@ struct ZagLegacyInstallationView: View {
 	@ObservedObject private var core = ZagRPPairingCore.shared
 	@ObservedObject private var vpn = ZagLocalVPNMonitor.shared
 	@StateObject private var heartbeat = ZagLegacyHeartbeatObserver()
+	@ObservedObject private var running = ZagRunningInstallation.shared
 	@State private var importing = false
 	@State private var confirmingRemoval = false
 	@State private var notice: Notice?
@@ -85,6 +86,8 @@ struct ZagLegacyInstallationView: View {
 			                         value: heartbeatState.text, indicator: heartbeatState.icon, color: heartbeatState.color)
 			ZagInstallationStatusRow(title: "Developer Mode", developerModeIcon: true,
 			                         value: developerMode.text, indicator: developerMode.icon, color: developerMode.color)
+			ZagInstallationStatusRow(title: "Self-Renewal", systemImage: "arrow.triangle.2.circlepath",
+			                         value: selfRenewal.text, indicator: selfRenewal.icon, color: selfRenewal.color)
 		} header: {
 			Text("Status")
 		} footer: {
@@ -304,6 +307,16 @@ struct ZagLegacyInstallationView: View {
 		case .invalidPairing: return ("Pairing Rejected", "xmark.octagon", .red)
 		case .failed: return ("Retrying", "arrow.clockwise", .orange)
 		case .idle, .disabled: return ("Stopped", "stop.circle", .secondary)
+		}
+	}
+
+	private var selfRenewal: RowState {
+		let state = ZagLegacyInstallationText.selfRenewal(freeAppleIDCopy: running.method == .personal,
+		                                                   ownershipVerified: running.nativeUUID != nil)
+		switch state {
+		case .verified: return (state.text, "checkmark.circle.fill", .green)
+		case .pairingOnly: return (state.text, "exclamationmark.circle", .orange)
+		case .notApplicable: return (state.text, "minus.circle", .secondary)
 		}
 	}
 

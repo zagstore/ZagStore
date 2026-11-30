@@ -6,6 +6,7 @@ extension Tests {
 		await testNativeAccountLibrary()
 		await testMixedRefreshBatch()
 		await testProfileOnlyRenewal()
+		await testDesktopAccountImport()
 		testSigningPresentation()
 		let clock = TestClock()
 		let secrets = MemorySecrets()
@@ -314,6 +315,52 @@ private final class HostedAppleIDVault: ZagNativeAppleIDVault {
 }
 
 extension Tests {
+	/// Desktop Signing Setup: a new Apple ID is added beside existing ones,
+	/// an expired session of the same Apple ID is renewed, and nothing usable
+	/// or signed out is overwritten.
+	@MainActor
+	static func testDesktopAccountImport() async {
+		let future = Int64((Date().timeIntervalSince1970 + 3_600) * 1000)
+		let vault = HostedAppleIDVault()
+		let directory = ZagNativeAppleIDs(vault: vault)
+		let first = ZagPersistedDeveloperToken(accountID: "501", token: "desktop-first", expiresAtMs: future)
+		let firstID = try? directory.importValidatedDesktopToken(first, email: "a@example.com", teams: [])
+		check(firstID == first.nativeAccountID && (try? directory.catalog().activeID) == firstID,
+			"desktop import into an empty library activates the transferred Apple ID")
+
+		let session = Data("first-session".utf8)
+		vault.sessions[ZagNativeAppleIDs.scope(first.nativeAccountID)] = session
+		let second = ZagPersistedDeveloperToken(accountID: "502", token: "desktop-second", expiresAtMs: future)
+		let secondID = try? directory.importValidatedDesktopToken(second, email: nil, teams: [])
+		let library = try? directory.catalog()
+		check(secondID == second.nativeAccountID && library?.accounts.count == 2 && library?.activeID == firstID
+			&& directory.connectedToken(first.nativeAccountID) == first,
+			"a second Apple ID is added without changing the first account or the active selection")
+
+		let replacement = ZagPersistedDeveloperToken(accountID: "501", token: "desktop-other", expiresAtMs: future)
+		check((try? directory.importValidatedDesktopToken(replacement, email: nil, teams: [])) == firstID
+			&& directory.connectedToken(first.nativeAccountID) == first,
+			"a usable session is never overwritten by a desktop transfer")
+
+		let stale = ZagPersistedDeveloperToken(accountID: "501", token: "stale", expiresAtMs: 1)
+		vault.tokens[ZagNativeAppleIDs.scope(first.nativeAccountID)] = stale
+		check(directory.connectedToken(first.nativeAccountID) == nil, "fixture: the first session has expired")
+		let renewed = try? directory.importValidatedDesktopToken(replacement, email: nil, teams: [])
+		check(renewed == firstID && directory.connectedToken(first.nativeAccountID) == replacement
+			&& vault.sessions[ZagNativeAppleIDs.scope(first.nativeAccountID)] == session
+			&& (try? directory.catalog().accounts.count) == 2,
+			"an expired session of the same Apple ID is renewed in place, keeping its saved session")
+
+		try? directory.signOut(second.nativeAccountID)
+		let resurrect = try? directory.importValidatedDesktopToken(second, email: nil, teams: [])
+		check(resurrect == nil && directory.connectedToken(second.nativeAccountID) == nil,
+			"a signed-out Apple ID is never resurrected by a desktop transfer")
+
+		let expiredDesktop = ZagPersistedDeveloperToken(accountID: "503", token: "old", expiresAtMs: 1)
+		check((try? directory.importValidatedDesktopToken(expiredDesktop, email: nil, teams: [])) == nil,
+			"an expired desktop token is refused")
+	}
+
 	@MainActor
 	static func testProfileOnlyRenewal() async {
 		let now = Date(timeIntervalSince1970: 1_000)

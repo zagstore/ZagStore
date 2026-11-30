@@ -162,8 +162,10 @@ final class ZagIdentityHandoff: ObservableObject {
                 return nil
             }
             stage = "Account library eligibility"
-            guard (try ZagNativeAppleIDs.shared.catalog()).accounts.isEmpty else {
-                accountTransferFailure = "AT02: An existing Apple ID library must not be overwritten."
+            // Other Apple IDs stay as they are; a signed-out identity is
+            // never resurrected (enforced again by the import itself).
+            guard (try ZagNativeAppleIDs.shared.catalog()).pendingSignOuts?.isEmpty != false else {
+                accountTransferFailure = "AT02: Finish signing out of the Apple ID being removed, then retry setup."
                 return nil
             }
             stage = "Installed bundle and profile availability"
@@ -484,6 +486,19 @@ private struct ZagAutomaticIdentitySetupView: View {
     @State private var checkingExisting = true
     @State private var verifiedExisting = false
     @State private var notice: String?
+    /// Pairing delivery runs after the identity step: the bootstrap identity
+    /// import is only valid while no pairing is installed.
+    @StateObject private var pairingReceiver: ZagPairingHandoffReceiver
+
+    init(bootstrap: Envelope.Bootstrap) {
+        self.bootstrap = bootstrap
+        _pairingReceiver = StateObject(wrappedValue: ZagPairingHandoffReceiver(bootstrap: bootstrap))
+    }
+
+    private var identityStepFinished: Bool { verifiedExisting || handoff.message != nil }
+    private var offersPairing: Bool {
+        ZagPairingHandoffReceiver.isOffered(by: bootstrap) && ZagDeviceTransport.current.isLegacy
+    }
 
     private func matchingAccount(_ id: UUID) -> Bool {
         guard let token = ZagNativeAppleIDs.shared.connectedToken(id) else { return false }
@@ -531,7 +546,11 @@ private struct ZagAutomaticIdentitySetupView: View {
                     ProgressView("Verifying signing setup…")
                 }
                 if let notice = notice ?? handoff.message { Text(notice) }
-                if !pairing.hasSavedPairing && (verifiedExisting || handoff.message != nil) {
+                if offersPairing && identityStepFinished {
+                    ZagPairingHandoffSection(receiver: pairingReceiver)
+                }
+                // Manual import stays available whatever the Mac offers.
+                if !pairing.hasSavedPairing && identityStepFinished {
                     NavigationLink("Set Up Installation Pairing") { InstallationView() }
                 }
             }
@@ -552,6 +571,7 @@ private struct ZagAutomaticIdentitySetupView: View {
             }
         }
         .onAppear {
+            if ZagPairingHandoffReceiver.isOffered(by: bootstrap) { pairingReceiver.start() }
             if let account = try? ZagNativeAppleIDs.shared.catalog().accounts.first(where: { matchingAccount($0.id) }) {
                 selectAccount(account.id)
             }
@@ -586,7 +606,10 @@ private struct ZagAutomaticIdentitySetupView: View {
             handoff.cancel()
             notice = "Signing Setup expired. Reconnect the iPhone and retry setup on the Mac."
         }
-        .onDisappear { handoff.cancel() }
+        .onDisappear {
+            handoff.cancel()
+            pairingReceiver.dismissed()
+        }
     }
 }
 
