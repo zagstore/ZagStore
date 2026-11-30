@@ -1595,6 +1595,7 @@ final class InstallerController: ObservableObject {
     @Published var identityImported = false
     @Published private(set) var importedInstallation = false
     private var installingImported = false
+    private var pendingImportedArtwork: String?
     @Published var setupVerified = false
     @Published private(set) var pairingTransferStatus: String?
     @Published private(set) var independentRenewalVerified = false
@@ -1835,6 +1836,7 @@ final class InstallerController: ObservableObject {
         appIDMaximum = nil
         appIDAvailable = nil
         installingImported = importedURL != nil
+        pendingImportedArtwork = installingImported ? importedMetadata?.icon : nil
         automaticSessionAccount = !appIDsOnly && signOut == nil && !resumeSetup && reuseSession?.isSigned == true
             ? reuseSession?.account : nil
         // Keep a verified installation bound to its original physical device.
@@ -2169,6 +2171,13 @@ final class InstallerController: ObservableObject {
                     installedBundle = result["installed_bundle"] as? String ?? ""
                     if !installedBundle.isEmpty { progressFraction = 1 }
                     importedInstallation = installingImported && (result["imported_application"] as? Bool == true) && !installedBundle.isEmpty
+                    if importedInstallation, let artwork = pendingImportedArtwork,
+                       let deviceID = installationTargetID,
+                       let version = result["version"] as? String, let build = result["build"] as? String {
+                        DesktopImportedArtwork.store(artwork, deviceID: deviceID, bundle: installedBundle,
+                                                     version: version, build: build)
+                    }
+                    pendingImportedArtwork = nil
                     setupVerified = result["signing_setup"] as? String == "verified"
                     identityImported = setupVerified || result["signing_identity"] as? String == "imported"
                     let pairing = result["pairing_transfer"] as? String
@@ -2445,6 +2454,7 @@ final class InstallerController: ObservableObject {
         checkingAppIDs = false
         checkingCertificates = false
         automaticSessionAccount = nil
+        pendingImportedArtwork = nil
         recoveryBundle = nil
         busy = false
         prompt = nil
@@ -3335,6 +3345,67 @@ private struct InstallerDiagnosticsWindow: View {
     }
 }
 
+// Artwork is a local preview from a user-selected IPA, not a remote lookup
+// or a claim that the icon was fetched from the installed device. Cache
+// entries are scoped to the exact device, installed bundle, version and build.
+@MainActor
+private enum DesktopImportedArtwork {
+    private static let limit = 256 * 1024
+    private static let countLimit = 64
+    private static func directory() -> URL? {
+        guard let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else { return nil }
+        let dir = caches.appendingPathComponent("app.zagstore.zloader-imported-artwork-v1", isDirectory: true)
+        do {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true,
+                attributes: [.posixPermissions: 0o700])
+            let values = try dir.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+            guard values.isDirectory == true, values.isSymbolicLink == false else { return nil }
+            return dir
+        } catch { return nil }
+    }
+    private static func key(_ deviceID: String, _ bundle: String, _ version: String, _ build: String) -> String {
+        SHA256.hash(data: Data([deviceID.lowercased(), bundle, version, build].joined(separator: "|").utf8))
+            .map { String(format: "%02x", $0) }.joined() + ".png"
+    }
+    private static func valid(_ data: Data) -> Bool {
+        guard (24...limit).contains(data.count) else { return false }
+        let bytes = Array(data.prefix(24))
+        guard Array(bytes.prefix(8)) == [137, 80, 78, 71, 13, 10, 26, 10],
+              Array(bytes[12..<16]) == [73, 72, 68, 82] else { return false }
+        let width = bytes[16..<20].reduce(0) { ($0 << 8) | Int($1) }
+        let height = bytes[20..<24].reduce(0) { ($0 << 8) | Int($1) }
+        return (1...512).contains(width) && (1...512).contains(height)
+    }
+    static func store(_ encoded: String, deviceID: String, bundle: String, version: String, build: String) {
+        guard bundle.hasPrefix("app.zloader.imported."), !deviceID.isEmpty,
+              encoded.utf8.count <= 350_000, let data = Data(base64Encoded: encoded), valid(data),
+              let dir = directory() else { return }
+        let url = dir.appendingPathComponent(key(deviceID, bundle, version, build))
+        do {
+            try data.write(to: url, options: .atomic)
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+            let entries = try FileManager.default.contentsOfDirectory(at: dir,
+                includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey, .contentModificationDateKey])
+                .compactMap { item -> (URL, Date)? in
+                    guard item.lastPathComponent.range(of: #"^[a-f0-9]{64}\.png$"#, options: .regularExpression) != nil,
+                          let values = try? item.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .contentModificationDateKey]),
+                          values.isRegularFile == true, values.isSymbolicLink == false else { return nil }
+                    return (item, values.contentModificationDate ?? .distantPast)
+                }.sorted { $0.1 > $1.1 }
+            for entry in entries.dropFirst(countLimit) { try? FileManager.default.removeItem(at: entry.0) }
+        } catch { /* Artwork must never affect installation success. */ }
+    }
+    static func image(deviceID: String, app: DesktopInstalledApp) -> NSImage? {
+        guard app.id.hasPrefix("app.zloader.imported."), let dir = directory() else { return nil }
+        let url = dir.appendingPathComponent(key(deviceID, app.id, app.version, app.build))
+        guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
+              values.isRegularFile == true, values.isSymbolicLink == false,
+              let size = values.fileSize, (24...limit).contains(size),
+              let data = try? Data(contentsOf: url), valid(data) else { return nil }
+        return NSImage(data: data)
+    }
+}
+
 private struct DesktopInstalledApp: Identifiable, Sendable {
     let id: String
     let name: String
@@ -3536,6 +3607,7 @@ private struct DesktopInstalledAppsView: View {
     @ObservedObject var updates: InstallerUpdates
     @Environment(\.dismiss) private var dismiss
     @State private var apps: [DesktopInstalledApp]?
+    @State private var artwork: [String: NSImage] = [:]
     @State private var loading = true
     @State private var renewing = false
     @State private var search = ""
@@ -3598,6 +3670,13 @@ private struct DesktopInstalledAppsView: View {
             let evidence = rows != nil && includeEvidence ? DeviceManagement.expiryInventory(device, includeOwner: true) : nil
             return (rows, evidence)
         }.value
+        var icons: [String: NSImage] = [:]
+        for app in (snapshot.0 ?? []).filter({ $0.id.hasPrefix("app.zloader.imported.") }).prefix(64) {
+            if let image = DesktopImportedArtwork.image(deviceID: device.stableID, app: app) {
+                icons[app.id] = image
+            }
+        }
+        artwork = icons
         apps = snapshot.0
         expiryAvailable = snapshot.1 != nil
         expiryEvidence = Dictionary(uniqueKeysWithValues: (snapshot.1?.apps ?? []).map { ($0.bundle, $0) })
@@ -3651,7 +3730,15 @@ private struct DesktopInstalledAppsView: View {
                     LazyVStack(alignment: .leading, spacing: 8) {
                         ForEach(filtered) { app in
                             HStack {
-                                Image(systemName: "app.fill").font(.title2).foregroundStyle(ZagPalette.blue)
+                                if let image = artwork[app.id] {
+                                    Image(nsImage: image).resizable().scaledToFit()
+                                        .frame(width: 36, height: 36)
+                                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                                        .help("Cached artwork from the selected IPA")
+                                } else {
+                                    Image(systemName: "app.fill").font(.title2).foregroundStyle(ZagPalette.blue)
+                                        .frame(width: 36, height: 36)
+                                }
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(app.name).font(.headline)
                                     Text(app.id).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
@@ -3737,6 +3824,7 @@ private struct InstallerView: View {
     // localized bundle resource resolution during SwiftUI body evaluation.
     private static let engineBundled = Bundle.main.object(forInfoDictionaryKey: "ZagEngineBundled") as? Bool == true
     private static let nativeInstallEnabled = Bundle.main.object(forInfoDictionaryKey: "ZagNativeInstallDevelopment") as? Bool == true
+    private static let pairingHandoffEnabled = Bundle.main.object(forInfoDictionaryKey: "ZagPairingHandoffDevelopment") as? Bool == true
     private var nativeDevelopment: Bool { Self.engineBundled && Self.nativeInstallEnabled }
     private var nativeUSBPreview: Bool { Self.engineBundled && !Self.nativeInstallEnabled }
     // Readiness is derived from existing verified state. No additional polling,
@@ -3767,9 +3855,13 @@ private struct InstallerView: View {
            Self.osVersionPrecedes(actual, minimum) {
             return "This IPA requires OS \(minimum) or later. The selected device runs \(actual)."
         }
-        if let model = device.modelIdentifier, model.hasPrefix("iPhone"),
-           let families = app.deviceFamilies, !families.isEmpty, !families.contains(1) {
-            return "This IPA does not declare iPhone support. Select a compatible device."
+        if let model = device.modelIdentifier, let families = app.deviceFamilies, !families.isEmpty {
+            if model.hasPrefix("iPhone") && !families.contains(1) {
+                return "This IPA does not declare iPhone support. Select a compatible device."
+            }
+            if model.hasPrefix("iPad") && !families.contains(2) {
+                return "This IPA does not declare iPad support. Select a compatible device."
+            }
         }
         return nil
     }
@@ -3903,7 +3995,7 @@ private struct InstallerView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Label("iOS 16 Signing & Pairing", systemImage: "link.circle")
                         .font(.system(size: 18, weight: .semibold))
-                    Text(Bundle.main.object(forInfoDictionaryKey: "ZagPairingHandoffDevelopment") as? Bool == true && target.usb
+                    Text(Self.pairingHandoffEnabled && target.usb
                          ? "Install Zag Store, then choose Use Pairing from This Mac during Signing Setup. Manual import remains available."
                          : "Install Zag Store with a free Apple ID, then import a verified pairing file for this same device in its Installation settings.")
                         .font(.system(size: 12)).foregroundStyle(muted)
