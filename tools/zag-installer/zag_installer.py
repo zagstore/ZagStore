@@ -856,7 +856,8 @@ def native_gui_helper(args):
     return helper
 
 
-def list_account_app_ids(cache, approve, *, authentication_only=False, certificates_only=False):
+def list_account_app_ids(cache, approve, *, authentication_only=False, certificates_only=False,
+                         certificate_import_scope=None):
     """Read-only inventory, independent of any attached device or IPA."""
     def choose_team(teams):
         teams = [row for row in teams if isinstance(row.get("id"), str) and artifact.TEAM.fullmatch(row["id"])]
@@ -869,7 +870,8 @@ def list_account_app_ids(cache, approve, *, authentication_only=False, certifica
         return teams[int(choice) - 1]["id"]
     auth, signer, openssl, anisette = cache.installer_tools(ROOT, native=True)
     portal = desktop.AppIDInventory(desktop.Keychain(signer), openssl, choose_team, approve, anisette,
-                                    authentication_only=authentication_only, certificates_only=certificates_only)
+                                    authentication_only=authentication_only, certificates_only=certificates_only,
+                                    certificate_import_scope=certificate_import_scope)
     inventory = portal.run(auth)
     return inventory, portal.email, portal.team
 
@@ -889,7 +891,9 @@ def main():
     parser.add_argument("--target-transport", choices=("usb", "network"), help=argparse.SUPPRESS)
     modes = parser.add_subparsers(dest="mode", required=True)
     modes.add_parser("app-ids", help="Read-only Apple Personal Team App ID inventory")
-    modes.add_parser("certificates", help="Read-only Apple Personal Team development certificate inventory")
+    certificates = modes.add_parser("certificates", help="Apple Personal Team development certificate inventory")
+    certificates.add_argument("--import-account")
+    certificates.add_argument("--import-team")
     modes.add_parser("sign-in", help="Authenticate an Apple ID without inventory or installation")
     signout = modes.add_parser("sign-out", help="Remove the locally stored developer session only")
     signout.add_argument("--account", required=True)
@@ -989,7 +993,15 @@ def main():
                 session, account, team = list_account_app_ids(cache, approve, authentication_only=True)
                 result = {"account_sign_in": True, "session": session}
             elif args.mode == "certificates":
-                rows, account, team = list_account_app_ids(cache, approve, certificates_only=True)
+                scope = None
+                if args.import_account is not None or args.import_team is not None:
+                    artifact.require(args.ui_pipe and isinstance(args.import_account, str)
+                                     and 0 < len(args.import_account) <= 320
+                                     and args.import_team is not None and artifact.TEAM.fullmatch(args.import_team),
+                                     "Certificate import requires an explicit authenticated account and team")
+                    scope = (args.import_account, args.import_team)
+                rows, account, team = list_account_app_ids(cache, approve, certificates_only=True,
+                                                           certificate_import_scope=scope)
                 result = {"certificate_inventory": True, "rows": rows, "account": account, "team": team}
             elif args.mode == "app-ids":
                 inventory, account, team = list_account_app_ids(cache, approve)

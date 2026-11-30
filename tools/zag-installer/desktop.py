@@ -936,13 +936,16 @@ def read_only_certificate_rows(store, openssl, account, team, rows):
 class AppIDInventory(Provisioning):
     """Authenticate and list App IDs, without constructing a signing identity."""
 
-    def __init__(self, store, openssl, choose_team, approve, native_helper, *, authentication_only=False, certificates_only=False):
+    def __init__(self, store, openssl, choose_team, approve, native_helper, *, authentication_only=False, certificates_only=False,
+                 certificate_import_scope=None):
         super().__init__(None, "inventory-only", store, openssl, choose_team, approve,
                          native_helper=native_helper, upgrade=True)
         require(self.native is not None, "App ID inventory requires native authentication")
         require(not (authentication_only and certificates_only), "Conflicting read-only inventory modes")
         self.authentication_only = authentication_only
         self.certificates_only = certificates_only
+        require(certificate_import_scope is None or certificates_only, "Certificate import requires certificate inventory")
+        self.certificate_import_scope = certificate_import_scope
         self.inventory = None
 
     def handle(self, message):
@@ -966,7 +969,16 @@ class AppIDInventory(Provisioning):
         if event == "read_only_certificates":
             require(self.certificates_only and not self.authentication_only and self.team is not None
                     and self.inventory is None, "Unexpected certificate inventory")
-            self.inventory = read_only_certificate_rows(self.store, self.openssl, self.account_id, self.team, message["rows"])
+            rows = message["rows"]
+            self.inventory = read_only_certificate_rows(self.store, self.openssl, self.account_id, self.team, rows)
+            if self.certificate_import_scope is not None:
+                email, team = self.certificate_import_scope
+                require(self.email.casefold() == email.casefold() and self.team == team,
+                        "Authenticated account or team does not match the selected certificate inventory")
+                require(bool(rows), "No eligible development certificates to import")
+                identity = Identity(self.store, self.account_id, self.team, self.openssl, self.approve, upgrade=True)
+                identity.import_existing([row["der"] for row in rows])
+                self.inventory = read_only_certificate_rows(self.store, self.openssl, self.account_id, self.team, rows)
             return True
         if event == "read_only_app_ids":
             require(not self.certificates_only and not self.authentication_only and self.team is not None and self.inventory is None,

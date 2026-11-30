@@ -1445,7 +1445,7 @@ final class InstallerController: ObservableObject {
     private var receivedError = false
     private var cancellationRequested = false
 
-    fileprivate func begin(upgrade: Bool, team: String, resumeSetup: Bool = false, channel: String = "beta", targetID: String? = nil, targetTransport: String? = nil, importedURL: URL? = nil, importedMetadata: ImportedApplication? = nil, appIDsOnly: Bool = false, signOut: String? = nil, signInOnly: Bool = false, certificatesOnly: Bool = false) {
+    fileprivate func begin(upgrade: Bool, team: String, resumeSetup: Bool = false, channel: String = "beta", targetID: String? = nil, targetTransport: String? = nil, importedURL: URL? = nil, importedMetadata: ImportedApplication? = nil, appIDsOnly: Bool = false, signOut: String? = nil, signInOnly: Bool = false, certificatesOnly: Bool = false, certificateImport: PortalCertificateSnapshot? = nil) {
         guard !busy, !fullUpdateTest else { return }
         guard updateOperationBlocked?() != true else {
             postNotice(.init(id: "update-in-progress", scope: .operation, kind: .information,
@@ -1545,6 +1545,10 @@ final class InstallerController: ObservableObject {
                     ["python3", script, "--ui-pipe", "install", "--channel", channel]
                     + (upgrade ? ["--upgrade", selectedTeam] : [])
             }
+        }
+        if let certificateImport {
+            guard certificatesOnly, !signInOnly, signOut == nil else { return }
+            process.arguments = (process.arguments ?? []) + ["--import-account", certificateImport.account, "--import-team", certificateImport.team]
         }
         process.currentDirectoryURL = URL(fileURLWithPath: root, isDirectory: true)
         var env = environment
@@ -2558,6 +2562,7 @@ fileprivate struct PortalCertificateSnapshot {
 
 private struct PortalCertificateManager: View {
     let snapshot: PortalCertificateSnapshot
+    let importIdentity: () -> Void
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var scheme
 
@@ -2590,9 +2595,10 @@ private struct PortalCertificateManager: View {
                     }
                 }.frame(maxHeight: 320)
             }
-            Text("This is a read-only snapshot of eligible development certificates. No certificate has been issued or revoked.")
+            Text("Import a password-protected identity matching a certificate on this Personal Team. No certificate is issued or revoked.")
                 .font(.caption).foregroundStyle(palette.secondary)
             HStack {
+                Button("Import Certificate…") { importIdentity() }.disabled(snapshot.rows.isEmpty)
                 Spacer()
                 Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
             }
@@ -2946,6 +2952,7 @@ private struct InstallerView: View {
     @State private var showCertificates = false
     @State private var requestPortalCertificates = false
     @State private var showPortalCertificates = false
+    @State private var pendingCertificateImport: PortalCertificateSnapshot?
     @State private var showDeviceDetails = false
     @State private var showInstalledApps = false
     @State private var inventoryDevice: WiredDevice?
@@ -3931,9 +3938,17 @@ private struct InstallerView: View {
         .onChange(of: installer.certificateInventoryReady) { _, ready in
             if ready { showPortalCertificates = true }
         }
-        .sheet(isPresented: $showPortalCertificates) {
+        .sheet(isPresented: $showPortalCertificates, onDismiss: {
+            guard let snapshot = pendingCertificateImport else { return }
+            pendingCertificateImport = nil
+            selectAccount(snapshot.account)
+            installer.begin(upgrade: false, team: "", certificatesOnly: true, certificateImport: snapshot)
+        }) {
             if let snapshot = installer.portalCertificateSnapshot {
-                PortalCertificateManager(snapshot: snapshot)
+                PortalCertificateManager(snapshot: snapshot, importIdentity: {
+                    pendingCertificateImport = snapshot
+                    showPortalCertificates = false
+                })
             }
         }
         .sheet(isPresented: $showInstalledApps) {
