@@ -2522,6 +2522,10 @@ private struct WiredDevice: Sendable, Equatable {
     var udid: String? = nil
     var usb = false
     var wifi = false
+    var systemVersion: String? = nil
+    var requiresLegacyPairing: Bool {
+        trusted && systemVersion?.split(separator: ".").first == "16"
+    }
     var stableID: String { udid?.lowercased() ?? "" }
 
     static func friendlyModel(_ identifier: String) -> String {
@@ -2562,7 +2566,7 @@ private struct WiredDevice: Sendable, Equatable {
             let connection = trusted ? "Trusted connection" : "Trust not verified"
             let platform = isPad ? "iPadOS" : (isPhone ? "iOS" : "OS")
             let support = trusted && !supported ? "Installation not supported" : nil
-            result.append(WiredDevice(title: name, detail: [model.map { friendlyModel($0) }, version.map { platform + " " + $0 }, connection, support].compactMap { $0 }.joined(separator: " · "), ready: ready, developerModeRequired: developerMode == false, trusted: trusted, modelIdentifier: model, udid: id, usb: usb, wifi: wifi))
+            result.append(WiredDevice(title: name, detail: [model.map { friendlyModel($0) }, version.map { platform + " " + $0 }, connection, support].compactMap { $0 }.joined(separator: " · "), ready: ready, developerModeRequired: developerMode == false, trusted: trusted, modelIdentifier: model, udid: id, usb: usb, wifi: wifi, systemVersion: trusted ? version : nil))
         }
         return result
     }
@@ -2630,7 +2634,7 @@ private struct WiredDevice: Sendable, Equatable {
                                detail: ((modelAlreadyInName ? [] : [modelName]) + ["\(kind == "iPad" ? "iPadOS" : "iOS") \(version)",
                                         "Trusted connection"])
                                    .joined(separator: " · "),
-                               ready: ready, developerModeRequired: developerMode == false, trusted: true, modelIdentifier: model, udid: root["udid"] as? String, usb: true)
+                               ready: ready, developerModeRequired: developerMode == false, trusted: true, modelIdentifier: model, udid: root["udid"] as? String, usb: true, systemVersion: version)
         } catch {
             return WiredDevice(title: "No trusted wired device",
                                detail: "Connect and unlock one iPhone or iPad; confirm Trust and Developer Mode.",
@@ -3639,6 +3643,84 @@ private struct InstallerView: View {
         }
     }
 
+    @MainActor private func exportPairingFile(_ item: WiredDevice, forZagStore: Bool = false) {
+        guard !fullUpdateTest, !discoveryFailed, !installer.busy, !installer.externalDeviceOperation,
+              !updates.blocksInstallerOperation, !exportingPairing,
+              let target = devices.first(where: { $0.stableID == item.stableID }),
+              target.trusted, !target.stableID.isEmpty,
+              !forZagStore || (target.usb && target.requiresLegacyPairing) else { return }
+        let alert = NSAlert()
+        alert.messageText = forZagStore ? "Prepare Zag Store pairing file?" : "Export sensitive pairing credentials?"
+        alert.informativeText = "This file contains private keys that allow trusted access to the selected device. Save it privately and import it only into the intended app. Existing pairing records will not be changed."
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Export")
+        guard alert.runModal() == .alertSecondButtonReturn else { return }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = forZagStore ? "ZagStore.mobiledevicepairing" : "device.mobiledevicepairing"
+        panel.allowedContentTypes = [.init(filenameExtension: "mobiledevicepairing") ?? .data]
+        panel.message = "Choose a private local folder; avoid shared or cloud-synced locations."
+        guard panel.runModal() == .OK, let url = panel.url,
+              !FileManager.default.fileExists(atPath: url.path),
+              !installer.busy, !installer.externalDeviceOperation, !updates.blocksInstallerOperation else { return }
+        exportingPairing = true
+        installer.externalDeviceOperation = true
+        installer.busy = true
+        updates.setInstallerBusy(true)
+        Task {
+            defer {
+                exportingPairing = false
+                installer.externalDeviceOperation = false
+                installer.busy = false
+                updates.setInstallerBusy(false)
+            }
+            let ok = await Task.detached(priority: .userInitiated) {
+                DeviceManagement.exportPairing(target, to: url)
+            }.value
+            if ok && forZagStore {
+                pairingExportResult = "Pairing file saved and verified against this device. Transfer it privately to the same iPhone or iPad, then open Zag Store → Settings → Installation and import the file in the iOS 16 pairing screen. A compatible Zag Store build is required. Delete unnecessary copies after import."
+            } else {
+                pairingExportResult = ok ? "Pairing file saved. Keep it private." : "Could not export the existing pairing record. Unlock and reconnect the original device, then retry."
+            }
+        }
+    }
+
+    private var legacySetupDevice: WiredDevice? {
+        if completed {
+            guard !installer.importedInstallation, let original = installer.installationTargetID else { return nil }
+            return devices.first { $0.stableID == original && $0.requiresLegacyPairing }
+        }
+        return device.requiresLegacyPairing && importedIPA == nil ? device : nil
+    }
+
+    private var legacySetupGuide: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let target = legacySetupDevice {
+                HStack {
+                    Label("iOS 16 Signing & Pairing", systemImage: "link.circle")
+                        .font(.system(size: 14, weight: .semibold))
+                    Spacer()
+                    Button("Prepare Pairing File…") { exportPairingFile(target, forZagStore: true) }
+                        .disabled(!target.usb || installer.busy || installer.externalDeviceOperation ||
+                                  updates.blocksInstallerOperation || discoveryFailed || exportingPairing)
+                }
+                Text("Install Zag Store with a free Apple ID, then import a verified pairing file for this same device in its Installation settings. Use a compatible iOS 16 build.")
+                    .font(.caption).foregroundStyle(muted)
+                if !target.usb {
+                    Text("Connect by USB to prepare the pairing file.").font(.caption).foregroundStyle(attention)
+                }
+                if completed && !installer.identityImported {
+                    Button("Resume Signing Setup") { resumeInstalledSigningSetup() }
+                        .disabled(installer.busy || installer.externalDeviceOperation || updates.blocksInstallerOperation || !target.ready)
+                }
+                Text("Pairing import and signing setup must be confirmed in Zag Store. zLoader does not replace existing device trust.")
+                    .font(.caption2).foregroundStyle(muted)
+            }
+        }
+        .padding(12)
+        .background(surface, in: RoundedRectangle(cornerRadius: RefractionPalette.radius))
+        .overlay { RoundedRectangle(cornerRadius: RefractionPalette.radius).strokeBorder(border, lineWidth: 1) }
+    }
+
     private func deviceMenuLink(_ title: String, systemImage: String, action: @escaping () -> Void) -> some View {
         RefractionDeviceMenuLink(title: title, systemImage: systemImage) {
             menuDeviceID = nil
@@ -4373,26 +4455,8 @@ private struct InstallerView: View {
                                     }
                                 }.disabled(!item.usb || discoveryFailed || installer.busy || exportingPairing || updates.updateSessionActive)
                                 deviceMenuLink("Export Pairing File…", systemImage: "square.and.arrow.up") {
-                                    guard !installer.busy, !updates.updateSessionActive, !exportingPairing else { return }
-                                    let alert = NSAlert()
-                                    alert.messageText = "Export sensitive pairing credentials?"
-                                    alert.informativeText = "A pairing file contains private keys and can allow trusted access to this device. Only share it with an app you trust. It is not encrypted. zLoader will not change the existing pairing."
-                                    alert.addButton(withTitle: "Cancel")
-                                    alert.addButton(withTitle: "Export")
-                                    guard alert.runModal() == .alertSecondButtonReturn else { return }
-                                    let panel = NSSavePanel()
-                                    panel.nameFieldStringValue = "device.mobiledevicepairing"
-                                    panel.allowedContentTypes = [.init(filenameExtension: "mobiledevicepairing") ?? .data]
-                                    guard panel.runModal() == .OK, let url = panel.url, !FileManager.default.fileExists(atPath: url.path) else { return }
-                                    exportingPairing = true
-                                    installer.externalDeviceOperation = true
-                                    Task {
-                                        let ok = await Task.detached(priority: .userInitiated) { DeviceManagement.exportPairing(item, to: url) }.value
-                                        exportingPairing = false
-                                        installer.externalDeviceOperation = false
-                                        pairingExportResult = ok ? "Pairing file saved. Keep it private." : "Could not export the existing pairing record."
-                                    }
-                                }.disabled(!item.trusted || discoveryFailed || installer.busy || exportingPairing)
+                                    exportPairingFile(item)
+                                }.disabled(!item.trusted || discoveryFailed || installer.busy || installer.externalDeviceOperation || exportingPairing || updates.blocksInstallerOperation)
                                 Divider()
                                 deviceMenuLink("Check Connection", systemImage: "arrow.clockwise") {
                                     inspectedDeviceID = item.stableID
@@ -4529,6 +4593,9 @@ private struct InstallerView: View {
             if !installer.noticeLedger.notices.isEmpty {
                 fullWidthNotices
                     .transition(reduceMotion ? .identity : .move(edge: .top).combined(with: .opacity))
+            }
+            if nativeDevelopment && !fullUpdateTest && legacySetupDevice != nil {
+                legacySetupGuide
             }
             Divider()
             HStack(spacing: 12) {
