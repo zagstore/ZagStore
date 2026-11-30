@@ -2726,7 +2726,7 @@ fileprivate struct ImportedCustomization {
 
     func arguments(for app: ImportedApplication) -> [String] {
         var result: [String] = []
-        if name != app.name { result += ["--display-name", name] }
+        if name != app.name { result += ["--display-name=" + name] }
         if version != app.version { result += ["--custom-version", version] }
         if build != app.build { result += ["--custom-build", build] }
         if fileSharing != (app.fileSharing ?? false) {
@@ -3525,7 +3525,7 @@ private struct InstallerView: View {
     private var actionTitle: String {
         if completed { return "Done" }
         if inspectingIPA { return "Reading IPA…" }
-        if let importedApplication { return "Install \(importedApplication.name)" }
+        if let importedApplication { return "Install \(importedCustomization.name.isEmpty ? importedApplication.name : importedCustomization.name)" }
         if importedIPA != nil { return "Install IPA" }
         return upgrade ? "Upgrade Zag Store" : "Install Zag Store"
     }
@@ -4568,8 +4568,14 @@ private struct InstallerView: View {
                         }
                         if let extensions = app.extensions {
                             Text("Extensions: \(extensions.count) · Preserved when compatible").font(.caption)
-                            ForEach(Array(extensions.enumerated()), id: \.offset) { entry in
-                                Text(entry.element).font(.caption2).foregroundStyle(.secondary).textSelection(.enabled)
+                            if !extensions.isEmpty {
+                                ScrollView {
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        ForEach(extensions.indices, id: \.self) { index in
+                                            Text(extensions[index]).font(.caption2).foregroundStyle(.secondary).textSelection(.enabled)
+                                        }
+                                    }.frame(maxWidth: .infinity, alignment: .leading)
+                                }.frame(maxHeight: 100)
                             }
                         }
                         Text("Installs separately using a protected, team-specific bundle identifier.").font(.caption).foregroundStyle(.secondary)
