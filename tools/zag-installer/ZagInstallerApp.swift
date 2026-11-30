@@ -4214,18 +4214,19 @@ private struct InstallerView: View {
                     ZStack {
                         if releaseChannel == channel {
                             let state = channelCaptions[channel] ?? .checking
+                            // All channel caption states intentionally share identical typography and colour.
                             Text(state.caption(channel: channel))
-                                .font(.system(size: 10.5, weight: .thin))
-                                .foregroundStyle(ZagPalette.blue)
+                                .font(.system(size: 12.5, weight: .thin))
+                                .foregroundColor(ZagPalette.blue)
                                 .lineLimit(1)
-                                .minimumScaleFactor(0.75)
+                                .minimumScaleFactor(0.9)
                                 .monospacedDigit()
                                 .transition(reduceMotion ? .identity : .opacity)
                                 .help(state.verified ? "Verified release metadata" : "Signed release metadata is not yet available or could not be verified.")
                         }
                     }
                     .frame(maxWidth: .infinity)
-                    .frame(height: 15)
+                    .frame(height: 18)
                 }
             }
             .padding(.horizontal, 4)
