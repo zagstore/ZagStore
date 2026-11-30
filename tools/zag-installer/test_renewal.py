@@ -1,5 +1,6 @@
 import datetime as dt
 import unittest
+from unittest.mock import Mock, patch
 import renewal
 
 
@@ -97,6 +98,37 @@ class AutomaticRefreshPolicyTests(unittest.TestCase):
         self.assertTrue(renewal.managed_bundle("app.zloader.imported." + "a" * 32 + ".ABCDEFGHIJ"))
         self.assertFalse(renewal.managed_bundle("com.cwd43.gu29"))
         self.assertFalse(renewal.managed_bundle("app.zagstore.ios.ABCDEFGHIJ.Share"))
+
+
+class InspectionPrivacyTests(unittest.TestCase):
+    def test_owner_only_on_explicit_verified_foreground_request(self):
+        bundle = "app.zagstore.ios.ABCDEFGHIJ"
+        account = "test@example.invalid"
+        receipt = {"account": account, "account_id": "123", "components": [
+            {"profile_expires": "2030-01-02T00:00:00+00:00",
+             "certificate_expires": "2030-02-01T00:00:00+00:00"}]}
+        cache = Mock()
+        cache.signer_tools.return_value = ("signer", "openssl")
+        store = Mock()
+        store.read_session.return_value = b"{}"
+        with patch.object(renewal.desktop, "Keychain", return_value=store), \
+             patch.object(renewal, "inventory", return_value={bundle: {}}), \
+             patch.object(renewal, "profiles", return_value={}), \
+             patch.object(renewal, "read_receipt", return_value=receipt), \
+             patch.object(renewal, "check_live") as live, \
+             patch.object(renewal.desktop, "validate_saved_session", return_value={"accountID": "123"}), \
+             patch.object(renewal, "now", return_value=dt.datetime(2030, 1, 1, tzinfo=dt.timezone.utc)):
+            automatic = renewal.inspect_expirations(cache, "device", "usb")["apps"][0]
+            self.assertTrue(automatic["verified"])
+            self.assertTrue(automatic["can_refresh"])
+            self.assertNotIn("owner", automatic)
+            foreground = renewal.inspect_expirations(cache, "device", "usb", include_owner=True)["apps"][0]
+            self.assertEqual(foreground["owner"], account)
+            live.side_effect = ValueError("Code identity changed")
+            invalid = renewal.inspect_expirations(cache, "device", "usb", include_owner=True)["apps"][0]
+            self.assertFalse(invalid["verified"])
+            self.assertFalse(invalid["can_refresh"])
+            self.assertNotIn("owner", invalid)
 
 
 if __name__ == "__main__":

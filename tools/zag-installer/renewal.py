@@ -299,7 +299,7 @@ def managed_bundle(bundle):
     return re.fullmatch(r"(?:app\.zagstore\.ios|app\.zloader\.imported\.[a-f0-9]{32})\.[A-Z0-9]{10}", bundle) is not None
 
 
-def inspect_expirations(cache, udid, transport):
+def inspect_expirations(cache, udid, transport, *, include_owner=False):
     """Read-only exact receipt/profile/code matching. No portal calls or credentials."""
     helper = cache.executable("zag-usb")
     signer, _ = cache.signer_tools(ROOT)
@@ -326,8 +326,13 @@ def inspect_expirations(cache, udid, transport):
                                              for row in receipt["components"]))
                 except (ValueError, TypeError, KeyError, OSError, subprocess.SubprocessError):
                     pass
-            results.append({"bundle": bundle, "expires": int(expiry.timestamp()),
-                            "can_refresh": session_ready, "verified": True})
+            row = {"bundle": bundle, "expires": int(expiry.timestamp()),
+                   "can_refresh": session_ready, "verified": True}
+            # Only the explicitly opened foreground app inventory requests the
+            # original account label. Background maintenance stays identity-free.
+            if include_owner:
+                row["owner"] = receipt["account"]
+            results.append(row)
         except (ValueError, TypeError, KeyError, OSError, subprocess.SubprocessError):
             results.append({"bundle": bundle, "expires": None, "can_refresh": False, "verified": False})
     require(len(results) <= 256, "Oversized managed app inventory")
@@ -392,10 +397,12 @@ def main():
     parser.add_argument("--bundle", action="append", default=[])
     parser.add_argument("--confirm")
     parser.add_argument("--inspect", action="store_true")
+    parser.add_argument("--include-owner", action="store_true")
     parser.add_argument("--due-within-hours", type=int, choices=(12, 24, 48))
     args = parser.parse_args()
     try:
         require(sys.platform == "darwin" and UDID.fullmatch(args.udid), "Explicit device required")
+        require(not args.include_owner or args.inspect, "Owner labels require read-only inspection")
         if args.inspect:
             require(args.confirm is None and not args.bundle and args.due_within_hours is None,
                     "Inspection must remain read-only")
@@ -404,7 +411,7 @@ def main():
                     and all(managed_bundle(bundle) for bundle in args.bundle),
                     "Explicit device and renewal confirmation required")
         with desktop.locked_cache(precompiled=args.helpers) as cache:
-            result = (inspect_expirations(cache, args.udid, args.transport) if args.inspect else
+            result = (inspect_expirations(cache, args.udid, args.transport, include_owner=args.include_owner) if args.inspect else
                       run(cache, args.udid, args.transport, args.bundle, args.due_within_hours))
         print(json.dumps(result, separators=(",", ":")))
         return 0

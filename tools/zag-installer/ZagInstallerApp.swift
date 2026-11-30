@@ -3321,7 +3321,7 @@ private enum DeviceManagement {
         } catch { return nil }
     }
 
-    static func expiryInventory(_ device: WiredDevice) -> DesktopExpiryResponse? {
+    static func expiryInventory(_ device: WiredDevice, includeOwner: Bool = false) -> DesktopExpiryResponse? {
         guard !fullUpdateTest, device.trusted, let id = device.udid, device.usb || device.wifi,
               Bundle.main.object(forInfoDictionaryKey: "ZagEngineBundled") as? Bool == true,
               Bundle.main.object(forInfoDictionaryKey: "ZagNativeInstallDevelopment") as? Bool == true,
@@ -3335,6 +3335,7 @@ private enum DeviceManagement {
         process.executableURL = python
         process.arguments = [script.path, "--helpers", root.appendingPathComponent("helpers").path,
                              "--udid", id, "--transport", device.usb ? "usb" : "network", "--inspect"]
+            + (includeOwner ? ["--include-owner"] : [])
         process.standardOutput = pipe
         process.standardError = FileHandle.nullDevice
         do {
@@ -3385,12 +3386,14 @@ private struct DesktopInstalledAppsView: View {
     @State private var renewing = false
     @State private var search = ""
     @State private var results: [String: DesktopRenewalResult] = [:]
+    @State private var expiryEvidence: [String: DesktopExpiryApp] = [:]
+    @State private var expiryAvailable = false
     @State private var summary: String?
     private var renewalAvailable: Bool {
         !fullUpdateTest && Bundle.main.object(forInfoDictionaryKey: "ZagNativeInstallDevelopment") as? Bool == true
     }
     private var candidates: [String] {
-        (apps ?? []).filter(\.renewalCandidate).map(\.id)
+        (apps ?? []).filter { $0.renewalCandidate && expiryEvidence[$0.id]?.verified == true && expiryEvidence[$0.id]?.can_refresh == true }.map(\.id)
     }
     private var blocked: Bool {
         loading || renewing || installer.busy || installer.externalDeviceOperation || updates.blocksInstallerOperation
@@ -3424,7 +3427,7 @@ private struct DesktopInstalledAppsView: View {
                 summary = "Refresh not confirmed. Check the connection and current profiles before retrying."
                 DesktopActivityLog.record(title: "Refresh", detail: "Unconfirmed")
             }
-            apps = await Task.detached(priority: .userInitiated) { DeviceManagement.apps(device) }.value
+            await readInventory()
             renewing = false
             installer.externalDeviceOperation = false
             installer.busy = false
@@ -3434,14 +3437,45 @@ private struct DesktopInstalledAppsView: View {
     private var filtered: [DesktopInstalledApp] {
         (apps ?? []).filter { search.isEmpty || $0.name.localizedCaseInsensitiveContains(search) || $0.id.localizedCaseInsensitiveContains(search) }
     }
-    private func reload() {
-        loading = true
-        Task {
-            let rows = await Task.detached(priority: .userInitiated) { DeviceManagement.apps(device) }.value
-            apps = rows
+    @MainActor private func readInventory() async {
+        let includeEvidence = renewalAvailable
+        let snapshot = await Task.detached(priority: .userInitiated) {
+            let rows = DeviceManagement.apps(device)
+            let evidence = rows != nil && includeEvidence ? DeviceManagement.expiryInventory(device, includeOwner: true) : nil
+            return (rows, evidence)
+        }.value
+        apps = snapshot.0
+        expiryAvailable = snapshot.1 != nil
+        expiryEvidence = Dictionary(uniqueKeysWithValues: (snapshot.1?.apps ?? []).map { ($0.bundle, $0) })
+    }
+
+    @MainActor private func reload() {
+        guard !renewing, !installer.busy, !installer.externalDeviceOperation, !updates.blocksInstallerOperation else {
             loading = false
+            return
+        }
+        loading = true
+        installer.externalDeviceOperation = true
+        installer.busy = true
+        updates.setInstallerBusy(true)
+        Task {
+            defer {
+                loading = false
+                installer.externalDeviceOperation = false
+                installer.busy = false
+                updates.setInstallerBusy(false)
+            }
+            await readInventory()
         }
     }
+
+    private func expiryCaption(_ expiry: Date) -> some View {
+        let days = expiry.timeIntervalSinceNow / 86400
+        let color: Color = days <= 2 ? .red : days <= 4 ? .orange : .secondary
+        return Text("Verified expiry: " + expiry.formatted(date: .abbreviated, time: .shortened))
+            .font(.caption2).foregroundStyle(color)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             RefractionDialogHeader(title: "Installed Apps", detail: device.title + " · User apps", symbol: "square.grid.2x2")
@@ -3467,7 +3501,18 @@ private struct DesktopInstalledAppsView: View {
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(app.name).font(.headline)
                                     Text(app.id).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
-                                    if let team = app.reportedSigningTeam {
+                                    if let evidence = expiryEvidence[app.id], evidence.verified {
+                                        if let owner = evidence.owner, !owner.isEmpty {
+                                            Text("Original Apple ID: " + owner)
+                                                .font(.caption2).foregroundStyle(.secondary).textSelection(.enabled)
+                                        }
+                                        if let team = app.reportedSigningTeam {
+                                            Text("Verified team: " + team).font(.caption2.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
+                                        }
+                                        if let expiry = evidence.expiry { expiryCaption(expiry) }
+                                        Text(evidence.can_refresh ? "Ready for profile refresh" : "Refresh unavailable · Check original account and certificate")
+                                            .font(.caption2).foregroundStyle(evidence.can_refresh ? Color.green : Color.secondary)
+                                    } else if let team = app.reportedSigningTeam {
                                         Text("Reported team: \(team)").font(.caption2.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
                                         if app.matchingProfileExpiries.count == 1, let expiry = app.matchingProfileExpiries.first {
                                             Text("Matching profile expires \(expiry.formatted(date: .abbreviated, time: .shortened))")
@@ -3477,6 +3522,10 @@ private struct DesktopInstalledAppsView: View {
                                         } else {
                                             Text("Matching profile expiry unavailable").font(.caption2).foregroundStyle(.secondary)
                                         }
+                                    }
+                                    if renewalAvailable && app.renewalCandidate && expiryEvidence[app.id]?.verified != true {
+                                        Text(expiryAvailable ? "Signing ownership not verified" : "Verified inventory unavailable")
+                                            .font(.caption2).foregroundStyle(.secondary)
                                     }
                                     if let result = results[app.id] {
                                         Text(result.reason).font(.caption2)
@@ -3489,8 +3538,8 @@ private struct DesktopInstalledAppsView: View {
                                         .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                                     if renewalAvailable && app.renewalCandidate {
                                         Button("Refresh") { renew([app.id]) }
-                                            .disabled(blocked)
-                                            .help(app.reportedCodeHash == nil ? "Installed code identity is not reported; refresh may be skipped." : "Verify the original signing identity and refresh profiles.")
+                                            .disabled(blocked || !candidates.contains(app.id))
+                                            .help(candidates.contains(app.id) ? "Refresh profiles using the verified original signing identity." : "Refresh requires verified ownership and an available original account and certificate.")
                                     }
                                 }
                             }
@@ -3500,7 +3549,7 @@ private struct DesktopInstalledAppsView: View {
                     }
                 }.frame(height: 330)
             }
-            Text("Matching profile expiry is informational. Refresh requires an original signing receipt, exact live code identity and a valid session for the original Apple ID. Unsupported apps are skipped.")
+            Text("Verified expiry includes the original certificate and every retained component. Reported profile dates are informational. Refresh All includes only currently verified, eligible apps.")
                 .font(.caption).foregroundStyle(.secondary)
             HStack {
                 Button("Reload") { reload() }.disabled(blocked)
@@ -3509,10 +3558,10 @@ private struct DesktopInstalledAppsView: View {
                         .disabled(blocked || candidates.isEmpty || candidates.count > 256)
                 }
                 Spacer()
-                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).disabled(renewing)
+                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).disabled(renewing || loading)
             }
         }.padding(24).frame(width: 620)
-        .interactiveDismissDisabled(renewing)
+        .interactiveDismissDisabled(renewing || loading)
         .task { reload() }
     }
 }
@@ -5037,6 +5086,7 @@ private struct DesktopExpiryApp: Decodable, Sendable {
     let expires: Int?
     let can_refresh: Bool
     let verified: Bool
+    let owner: String?
     var expiry: Date? { expires.map { Date(timeIntervalSince1970: Double($0)) } }
 }
 
