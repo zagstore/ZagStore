@@ -29,6 +29,21 @@ PAIRING_RESPONSE = "Library/Caches/ZagPairingResponse.json"
 PAIRING_ACK = "Library/Caches/ZagPairingAcknowledgement.json"
 PAIRING_WIRE = 98_304
 PAIRING_PAYLOAD = 65_536
+PAIRING_FAILURE_CAPABILITY = "pairing-failure-v1"
+
+
+def pairing_failure_wire(secret, bootstrap, request, raw):
+    """Negotiated terminal error, authenticated and bound to the exact request.
+
+    No raw native exception, pairing record, key, device identifier or path
+    crosses the boundary. Older receivers never see this envelope.
+    """
+    desktop.require(PAIRING_FAILURE_CAPABILITY in request["accepts"],
+                    "Receiver does not support pairing failures")
+    payload = json.dumps({"protocolVersion": 1, "transaction": request["transaction"],
+                          "requestSHA256": hashlib.sha256(raw).hexdigest(),
+                          "reason": "preparation-failed"}, separators=(",", ":")).encode()
+    return wrap(secret, bootstrap, "pairing-failure", payload)
 
 
 def private_write(path, content, *, limit=MAX_WIRE_SIZE):
@@ -326,7 +341,26 @@ def pairing_exchange(repo, cache, scratch, device, target, udid, bundle, secret,
                                     "Pairing request expired before dedicated trust")
                     phase_changed("preparing_pairing")
                     notify("Preparing a separate Zag Store pairing. Approve Trust on the device if requested.")
-                    device.prepare_zag_pairing(target, record_file)
+                    try:
+                        device.prepare_zag_pairing(target, record_file)
+                    except (ValueError, OSError, subprocess.SubprocessError):
+                        if PAIRING_FAILURE_CAPABILITY not in request["accepts"]:
+                            raise
+                        # No pairing response has been sent. Deliver a small,
+                        # authenticated failure using the existing whitelisted
+                        # response path. Retry identical bytes only.
+                        private_write(response_file,
+                                      pairing_failure_wire(secret, bootstrap, request, request_raw),
+                                      limit=PAIRING_WIRE)
+                        while time.monotonic() < deadline and time.time() < request["expires"]:
+                            try:
+                                check_target()
+                                device.copy_to_app(target, bundle, response_file, PAIRING_RESPONSE)
+                                notify("Dedicated pairing could not be prepared. The device can continue with manual pairing.")
+                                break
+                            except (ValueError, OSError, subprocess.SubprocessError):
+                                time.sleep(2)
+                        return {"pairing_transfer": "unconfirmed", "installation_verified": False}
                     check_target()
                     desktop.require(time.monotonic() < deadline and time.time() < request["expires"],
                                     "Pairing request expired during trust confirmation")

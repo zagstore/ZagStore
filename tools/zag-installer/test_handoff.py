@@ -84,6 +84,23 @@ class HandoffTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             handoff.pairing_ack(json.dumps(declined).encode(), transaction, digest)
 
+    def test_pairing_failure_is_negotiated_and_bound_to_exact_request(self):
+        secret = b"s" * 32
+        bootstrap = "bootstrap"
+        request = {"transaction": "transaction", "accepts": ["lockdown-pair-record-v1"]}
+        raw = b"exact authenticated request"
+        with self.assertRaises(ValueError):
+            handoff.pairing_failure_wire(secret, bootstrap, request, raw)
+        request["accepts"].append(handoff.PAIRING_FAILURE_CAPABILITY)
+        wire = handoff.pairing_failure_wire(secret, bootstrap, request, raw)
+        payload = json.loads(handoff.unwrap(secret, bootstrap, "pairing-failure", wire,
+            wire_limit=handoff.PAIRING_WIRE, payload_limit=handoff.PAIRING_PAYLOAD))
+        self.assertEqual(payload, {"protocolVersion": 1, "transaction": "transaction",
+            "requestSHA256": hashlib.sha256(raw).hexdigest(), "reason": "preparation-failed"})
+        with self.assertRaises(ValueError):
+            handoff.unwrap(secret, bootstrap, "pairing-response", wire,
+                wire_limit=handoff.PAIRING_WIRE, payload_limit=handoff.PAIRING_PAYLOAD)
+
     def test_dedicated_record_requires_complete_native_shape(self):
         import plistlib
         record = {"HostID": "dedicated", "SystemBUID": "system", "UDID": UDID,
