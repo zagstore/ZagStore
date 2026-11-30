@@ -107,6 +107,10 @@ final class InstallerUpdates: NSObject, ObservableObject, SPUUpdaterDelegate {
     private var controller: SPUStandardUpdaterController?
     private var launchedCheck = false
     private var installerBusy = false
+    private var launchCheckRequested = false
+    // The old development candidate explicitly disabled automatic checks under
+    // this same bundle ID. Don't inherit that stale Sparkle preference.
+    private static let automaticChecksPreference = "zLoader.automaticUpdateChecks.v1"
 
     override init() {
         let info = Bundle.main.infoDictionary ?? [:]
@@ -185,7 +189,15 @@ final class InstallerUpdates: NSObject, ObservableObject, SPUUpdaterDelegate {
                 .assign(to: &$automaticChecks)
             updater.updater.publisher(for: \.automaticallyDownloadsUpdates)
                 .assign(to: &$automaticDownloads)
+            // Use an app-owned preference so a development build's old
+            // Sparkle defaults cannot silently disable the new launch channel.
+            // A choice made in the current Settings UI remains authoritative.
+            let preference = UserDefaults.standard.object(forKey: Self.automaticChecksPreference) as? Bool ?? true
+            updater.updater.automaticallyChecksForUpdates = preference
             updater.startUpdater()
+            if preference {
+                checkOnLaunchIfAllowed(installerBusy: false)
+            }
         }
     }
 
@@ -195,7 +207,10 @@ final class InstallerUpdates: NSObject, ObservableObject, SPUUpdaterDelegate {
     var blocksInstallerOperation: Bool { updater?.sessionInProgress == true }
 
     func setAutomaticChecks(_ enabled: Bool) {
-        updater?.automaticallyChecksForUpdates = enabled
+        guard let updater else { return }
+        UserDefaults.standard.set(enabled, forKey: Self.automaticChecksPreference)
+        updater.automaticallyChecksForUpdates = enabled
+        if enabled { checkOnLaunchIfAllowed(installerBusy: installerBusy) }
     }
 
     func setAutomaticDownloads(_ enabled: Bool) {
@@ -268,13 +283,10 @@ final class InstallerUpdates: NSObject, ObservableObject, SPUUpdaterDelegate {
         self.installerBusy = installerBusy
         guard !launchedCheck, !installerBusy, let updater = controller?.updater,
               updater.automaticallyChecksForUpdates else { return }
-        // Sparkle may have started a scheduled check before the view appears.
-        if updater.sessionInProgress {
-            launchedCheck = true
-            return
-        }
-        guard updater.canCheckForUpdates else { return }
-        launchedCheck = true
+        // An active Sparkle session alone does not prove a feed check occurred.
+        // Its delegate will mark the launch check when the real check begins.
+        guard !launchCheckRequested, !updater.sessionInProgress else { return }
+        launchCheckRequested = true
         status = .checking
         // Native standard driver presents an available update; no "up to date"
         // modal on an automatic check. Install & Relaunch stays in Sparkle.
@@ -286,6 +298,8 @@ final class InstallerUpdates: NSObject, ObservableObject, SPUUpdaterDelegate {
             throw NSError(domain: "app.zagstore.desktop-installer-ui.updates", code: 1,
                           userInfo: [NSLocalizedDescriptionKey: "Finish the active installer operation before checking for updates."])
         }
+        launchedCheck = true
+        launchCheckRequested = false
         status = .checking
         availableVersion = nil
     }
@@ -304,6 +318,7 @@ final class InstallerUpdates: NSObject, ObservableObject, SPUUpdaterDelegate {
     }
 
     func updater(_ updater: SPUUpdater, didFinishUpdateCycleFor updateCheck: SPUUpdateCheck, error: Error?) {
+        launchCheckRequested = false
         if let failure = error as NSError? {
             // No-update and user-cancelled installation are normal outcomes.
             if failure.domain == "app.zagstore.desktop-installer-ui.updates" && failure.code == 1 {

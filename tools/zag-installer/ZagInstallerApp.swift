@@ -403,7 +403,7 @@ private struct RefractionDonateButton: View {
                     .foregroundStyle(.white)
                     .accessibilityHidden(true)
                 Text("Donate")
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(.white)
             }
             .padding(.horizontal, 14)
@@ -3245,7 +3245,7 @@ private struct InstallerView: View {
                         .font(.system(size: 16, weight: .medium)).foregroundStyle(muted)
                 }.frame(height: 64, alignment: .center)
                 Spacer(minLength: 12)
-                HStack(spacing: 8) {
+                HStack(spacing: 12) {
                     RefractionVersionPill()
                     RefractionDonateButton()
                 }
@@ -4179,7 +4179,10 @@ struct ZagInstallerApp: App {
                     if ready { updates.checkOnLaunchIfAllowed(installerBusy: installer.busy) }
                 }
                 .onChange(of: updates.updateSessionActive) { _, active in
-                    if !active { installer.clearNotice("update-in-progress") }
+                    if !active {
+                        installer.clearNotice("update-in-progress")
+                        updates.checkOnLaunchIfAllowed(installerBusy: installer.busy)
+                    }
                 }
                 .alert("Desktop updates coming soon", isPresented: $updates.showingUnavailable) {
                     Button("OK", role: .cancel) {}
