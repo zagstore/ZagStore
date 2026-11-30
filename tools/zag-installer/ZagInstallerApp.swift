@@ -3768,7 +3768,13 @@ struct ZagInstallerApp: App {
                     installer.updateOperationBlocked = { [weak updates] in updates?.blocksInstallerOperation == true }
                     updates.checkOnLaunchIfAllowed(installerBusy: installer.busy)
                 }
-                .onChange(of: installer.busy) { _, busy in updates.setInstallerBusy(busy) }
+                .onChange(of: installer.busy) { _, busy in
+                    updates.setInstallerBusy(busy)
+                    if !busy { updates.checkOnLaunchIfAllowed(installerBusy: false) }
+                }
+                .onChange(of: updates.canCheckForUpdates) { _, ready in
+                    if ready { updates.checkOnLaunchIfAllowed(installerBusy: installer.busy) }
+                }
                 .onChange(of: updates.updateSessionActive) { _, active in
                     if !active { installer.clearNotice("update-in-progress") }
                 }

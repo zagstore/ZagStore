@@ -62,8 +62,14 @@ fi
 LAUNCH_CANDIDATE="${ZAG_LAUNCH_CANDIDATE:-0}"
 if [[ "$LAUNCH_CANDIDATE" == 1 ]]; then
     [[ "$BUILD_DEFINE" == ZLOADER_NORMAL_BUILD && "${ZAG_INSTALLER_NATIVE_GUI_DEV:-0}" == 1 && -n "${ZAG_INSTALLER_APP_OUTPUT:-}" && -n "${ZAG_INSTALLER_ENGINE_STAGE:-}" ]] || {
-        echo "Launch candidate requires a separate bundled app without private or isolated update flags." >&2; exit 1;
+        echo "Launch candidate requires a separate bundled app without legacy private or isolated update flags." >&2; exit 1;
     }
+    BUILD_DEFINE=ZLOADER_LAUNCH_CANDIDATE
+    LAUNCH_PUBLIC_KEY="$("$SPARKLE_ROOT/bin/generate_keys" --account zloader-launch-preview-v1 -p)"
+    python3 - "$LAUNCH_PUBLIC_KEY" <<'PY'
+import base64, sys
+assert len(base64.b64decode(sys.argv[1], validate=True)) == 32
+PY
 elif [[ "$LAUNCH_CANDIDATE" != 0 ]]; then
     echo "Invalid launch candidate flag." >&2; exit 1
 fi
@@ -228,7 +234,7 @@ path.write_bytes(plistlib.dumps(info))
 PY
 fi
 if [[ "$LAUNCH_CANDIDATE" == 1 ]]; then
-    python3 - "$APP/Contents/Info.plist" <<'PY'
+    python3 - "$APP/Contents/Info.plist" "$LAUNCH_PUBLIC_KEY" <<'PY'
 import plistlib, sys
 from pathlib import Path
 path = Path(sys.argv[1])
@@ -238,7 +244,10 @@ assert info["ZagEngineBundled"] is True and info["ZagNativeInstallDevelopment"] 
 assert info["ZagUpdatesReady"] is False and "SUFeedURL" not in info
 assert not info.get("ZagPrivateDesktopUpdates")
 info.update(CFBundleShortVersionString="1.0.0", CFBundleVersion="1",
-    LSMinimumSystemVersion="26.0", SUEnableAutomaticChecks=False, SUAutomaticallyUpdate=False)
+    LSMinimumSystemVersion="26.0", ZagLaunchPreview=True, ZagUpdatesReady=True,
+    SUFeedURL="https://zloader.zagstore.app/updates/private-test/launch-appcast.xml",
+    SUPublicEDKey=sys.argv[2], SURequireSignedFeed=True, SUVerifyUpdateBeforeExtraction=True,
+    SUEnableAutomaticChecks=True, SUAutomaticallyUpdate=False)
 path.write_bytes(plistlib.dumps(info))
 PY
 fi

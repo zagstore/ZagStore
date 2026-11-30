@@ -27,7 +27,7 @@ def asset(path, signature):
 
 
 def create_feed(mode, channel, version, build, archive, archive_sig, notes, notes_sig, inline_notes=None):
-    if mode not in HOSTS or (channel not in ("beta", "stable") if mode != "private" else channel != "private-test"):
+    if mode not in HOSTS or (channel not in ("beta", "stable") if mode != "private" else channel not in ("private-test", "private-launch")):
         raise ValueError("Invalid release mode or channel")
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version) or not re.fullmatch(r"[1-9][0-9]*", build):
         raise ValueError("Invalid version/build")
@@ -35,7 +35,7 @@ def create_feed(mode, channel, version, build, archive, archive_sig, notes, note
     if Path(archive).name != expected or Path(notes).name != expected.removesuffix(".zip") + ".html":
         raise ValueError("Assets must match the exact version and channel")
     a, n = asset(archive, archive_sig), asset(notes, notes_sig)
-    base = HOSTS[mode] + channel + "/"
+    base = HOSTS[mode] + ("private-test" if channel == "private-launch" else channel) + "/"
     rss = ET.Element("rss", version="2.0")
     ch = ET.SubElement(rss, "channel")
     ET.SubElement(ch, "title").text = f"zLoader {channel} updates"
@@ -62,7 +62,7 @@ def create_feed(mode, channel, version, build, archive, archive_sig, notes, note
             f"{{{SPARKLE}}}edSignature": n["signature"],
             f"{{{SPARKLE}}}length": str(n["size"])}).text = base + n["name"]
     manifest = {"mode": mode, "channel": channel, "version": version, "build": build,
-                "feed_url": base + ("installer-appcast.xml" if mode == "private" else "appcast.xml"), "archive": a, "release_notes": n}
+                "feed_url": base + ("launch-appcast.xml" if channel == "private-launch" else "installer-appcast.xml" if mode == "private" else "appcast.xml"), "archive": a, "release_notes": n}
     manifest["notes_delivery"] = "inline" if mode == "private" else "external"
     return ET.tostring(rss, encoding="utf-8", xml_declaration=True), manifest
 

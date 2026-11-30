@@ -74,6 +74,12 @@ enum DesktopUpdatePolicy {
         return feed.absoluteString == "https://zloader.zagstore.app/updates/private-test/installer-appcast.xml"
     }
 
+    static func permitsLaunchPreview(enabled: Bool, validKey: Bool, signedFeed: Bool,
+                                     verifyBeforeExtraction: Bool, feed: URL?) -> Bool {
+        enabled && validKey && signedFeed && verifyBeforeExtraction &&
+        feed?.absoluteString == "https://zloader.zagstore.app/updates/private-test/launch-appcast.xml"
+    }
+
     static func permitsRelease(enabled: Bool, validKey: Bool, signedFeed: Bool,
                                verifyBeforeExtraction: Bool, feed: URL?) -> Bool {
         enabled && validKey && signedFeed && verifyBeforeExtraction && releaseChannel(feed: feed) != nil
@@ -135,6 +141,12 @@ final class InstallerUpdates: NSObject, ObservableObject, SPUUpdaterDelegate {
             && feed?.query == nil && feed?.fragment == nil
             && signedFeed && verifyBeforeExtraction
         let ready = enabled && validKey && (isolatedLoopback || isolatedHTTPS)
+        #elseif ZLOADER_LAUNCH_CANDIDATE
+        let ready = DesktopUpdatePolicy.permitsLaunchPreview(enabled: enabled, validKey: validKey,
+            signedFeed: signedFeed, verifyBeforeExtraction: verifyBeforeExtraction, feed: feed)
+            && Bundle.main.bundleIdentifier == "app.zagstore.installer"
+            && info["ZagLaunchPreview"] as? Bool == true
+            && info["ZagNativeInstallDevelopment"] as? Bool == true
         #elseif ZLOADER_PRIVATE_UPDATES
         let ready = DesktopUpdatePolicy.permitsPrivate(enabled: enabled, validKey: validKey,
             signedFeed: signedFeed, verifyBeforeExtraction: verifyBeforeExtraction, feed: feed)
@@ -147,7 +159,9 @@ final class InstallerUpdates: NSObject, ObservableObject, SPUUpdaterDelegate {
             && Bundle.main.bundleIdentifier == "app.zagstore.installer"
         #endif
         configured = ready
-        #if ZLOADER_PRIVATE_UPDATES
+        #if ZLOADER_LAUNCH_CANDIDATE
+        channelTitle = ready ? "Launch Preview" : "Development"
+        #elseif ZLOADER_PRIVATE_UPDATES
         channelTitle = ready ? "Private Beta" : "Development"
         #else
         channelTitle = ready ? (DesktopUpdatePolicy.releaseChannel(feed: feed)
@@ -252,12 +266,18 @@ final class InstallerUpdates: NSObject, ObservableObject, SPUUpdaterDelegate {
 
     func checkOnLaunchIfAllowed(installerBusy: Bool) {
         self.installerBusy = installerBusy
-        guard !launchedCheck else { return }
+        guard !launchedCheck, !installerBusy, let updater = controller?.updater,
+              updater.automaticallyChecksForUpdates else { return }
+        // Sparkle may have started a scheduled check before the view appears.
+        if updater.sessionInProgress {
+            launchedCheck = true
+            return
+        }
+        guard updater.canCheckForUpdates else { return }
         launchedCheck = true
-        guard !installerBusy, let updater = controller?.updater,
-              updater.automaticallyChecksForUpdates, updater.canCheckForUpdates,
-              !updater.sessionInProgress else { return }
         status = .checking
+        // Native standard driver presents an available update; no "up to date"
+        // modal on an automatic check. Install & Relaunch stays in Sparkle.
         updater.checkForUpdatesInBackground()
     }
 

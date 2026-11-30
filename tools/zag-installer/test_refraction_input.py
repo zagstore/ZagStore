@@ -44,6 +44,13 @@ precondition(DesktopUpdatePolicy.permitsPrivate(enabled: true, validKey: true, s
 precondition(!DesktopUpdatePolicy.permitsRelease(enabled: true, validKey: true, signedFeed: true, verifyBeforeExtraction: true, feed: privateFeed))
 precondition(!DesktopUpdatePolicy.permitsPrivate(enabled: true, validKey: true, signedFeed: true, verifyBeforeExtraction: true, feed: beta))
 precondition(!DesktopUpdatePolicy.permitsPrivate(enabled: true, validKey: true, signedFeed: false, verifyBeforeExtraction: true, feed: privateFeed))
+let launchFeed = URL(string: "https://zloader.zagstore.app/updates/private-test/launch-appcast.xml")
+precondition(DesktopUpdatePolicy.permitsLaunchPreview(enabled: true, validKey: true, signedFeed: true, verifyBeforeExtraction: true, feed: launchFeed))
+precondition(!DesktopUpdatePolicy.permitsPrivate(enabled: true, validKey: true, signedFeed: true, verifyBeforeExtraction: true, feed: launchFeed))
+precondition(!DesktopUpdatePolicy.permitsRelease(enabled: true, validKey: true, signedFeed: true, verifyBeforeExtraction: true, feed: launchFeed))
+precondition(!DesktopUpdatePolicy.permitsLaunchPreview(enabled: true, validKey: true, signedFeed: true, verifyBeforeExtraction: true, feed: privateFeed))
+precondition(!DesktopUpdatePolicy.permitsLaunchPreview(enabled: true, validKey: true, signedFeed: false, verifyBeforeExtraction: true, feed: launchFeed))
+precondition(!DesktopUpdatePolicy.permitsLaunchPreview(enabled: true, validKey: false, signedFeed: true, verifyBeforeExtraction: true, feed: launchFeed))
 print("PASS: Desktop update status model")
 """
         with tempfile.TemporaryDirectory() as directory:

@@ -8,13 +8,16 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 }
 MODE="$1"; CHANNEL="$2"; APP="$3"; NOTES="$4"; OUT="$5"
 if [[ "$MODE" == private ]]; then
-    [[ "$CHANNEL" == private-test ]]
+    [[ "$CHANNEL" == private-test || "$CHANNEL" == private-launch ]]
 else
     [[ "$MODE" == rehearsal || "$MODE" == release ]]
     [[ "$CHANNEL" == beta || "$CHANNEL" == stable ]]
 fi
 FEED=appcast.xml
-if [[ "$MODE" == private ]]; then FEED=installer-appcast.xml; fi
+if [[ "$MODE" == private ]]; then
+    FEED=installer-appcast.xml
+    if [[ "$CHANNEL" == private-launch ]]; then FEED=launch-appcast.xml; fi
+fi
 [[ "$APP" == /*.app && -d "$APP" && ! -L "$APP" ]]
 [[ -f "$NOTES" && ! -L "$NOTES" && -s "$NOTES" ]]
 [[ "$OUT" == /* && ! -e "$OUT" && ! -L "$OUT" ]]
@@ -36,12 +39,17 @@ if [[ "$MODE" == rehearsal ]]; then
     [[ "$PUBLIC" != "$("$PB" -c 'Print :SUPublicEDKey' "$PLIST")" ]]
 elif [[ "$MODE" == private ]]; then
     ACCOUNT=zloader-private-installer-v1
+    PREVIEW_FLAG=ZagPrivateDesktopUpdates
+    if [[ "$CHANNEL" == private-launch ]]; then
+        ACCOUNT=zloader-launch-preview-v1
+        PREVIEW_FLAG=ZagLaunchPreview
+    fi
     PUBLIC="$("$SPARKLE/generate_keys" --account "$ACCOUNT" -p)"
     [[ "$PUBLIC" == "$("$PB" -c 'Print :SUPublicEDKey' "$PLIST")" ]]
-    for flag in ZagUpdatesReady ZagPrivateDesktopUpdates ZagNativeInstallDevelopment SURequireSignedFeed SUVerifyUpdateBeforeExtraction; do
+    for flag in ZagUpdatesReady "$PREVIEW_FLAG" ZagNativeInstallDevelopment SURequireSignedFeed SUVerifyUpdateBeforeExtraction; do
         [[ "$("$PB" -c "Print :$flag" "$PLIST")" == true ]]
     done
-    [[ "$("$PB" -c 'Print :SUFeedURL' "$PLIST")" == "https://zloader.zagstore.app/updates/private-test/installer-appcast.xml" ]]
+    [[ "$("$PB" -c 'Print :SUFeedURL' "$PLIST")" == "https://zloader.zagstore.app/updates/private-test/$FEED" ]]
     python3 "$ROOT/audit-desktop-architectures.py" "$APP" --require "$(uname -m)"
 else
     ACCOUNT=zloader-release-v1

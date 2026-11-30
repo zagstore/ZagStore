@@ -28,6 +28,24 @@ class ReleaseFeedTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     create_feed("rehearsal", channel, "0.2.0", "8", a, sig, n, "invalid")
 
+    def test_launch_preview_feed_is_separate(self):
+        sig = base64.b64encode(bytes(64)).decode()
+        with tempfile.TemporaryDirectory() as tmp:
+            a = Path(tmp) / "zLoader-1.0.0-build.1-private-launch.zip"
+            n = a.with_suffix(".html")
+            a.write_bytes(b"archive")
+            n.write_bytes(b"notes")
+            xml, manifest = create_feed("private", "private-launch", "1.0.0", "1", a, sig, n, sig,
+                                        inline_notes="Launch preview")
+            base = "https://zloader.zagstore.app/updates/private-test/"
+            self.assertEqual(manifest["feed_url"], base + "launch-appcast.xml")
+            self.assertEqual(manifest["build"], "1")
+            item = ET.fromstring(xml).find("./channel/item")
+            self.assertEqual(item.find("enclosure").attrib["url"], base + a.name)
+            for mode in ("release", "rehearsal"):
+                with self.assertRaises(ValueError):
+                    create_feed(mode, "private-launch", "1.0.0", "1", a, sig, n, sig)
+
     def test_private_feed_is_separate(self):
         sig = base64.b64encode(bytes(64)).decode()
         with tempfile.TemporaryDirectory() as tmp:
