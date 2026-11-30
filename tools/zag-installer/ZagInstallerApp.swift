@@ -3688,11 +3688,11 @@ private struct InstallerView: View {
     @AppStorage("zLoader.hideGettingStarted.v1") private var hideGettingStarted = false
 
     private func gettingStartedStep(_ title: String, symbol: String, done: Bool) -> some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 6) {
             Image(systemName: done ? "checkmark.circle.fill" : symbol)
-                .font(.system(size: 26, weight: .medium))
+                .font(.system(size: 23, weight: .medium))
                 .foregroundStyle(done ? success : ZagPalette.blue)
-                .frame(width: 48, height: 48)
+                .frame(width: 42, height: 42)
                 .background((done ? success : ZagPalette.blue).opacity(0.10), in: Circle())
                 .accessibilityHidden(true)
             Text(title)
@@ -3707,28 +3707,17 @@ private struct InstallerView: View {
     }
 
     private var gettingStartedConnector: some View {
-        Image(systemName: "chevron.right")
-            .font(.system(size: 15, weight: .semibold))
-            .foregroundStyle(muted.opacity(0.65))
-            .frame(width: 18, height: 48)
-            .accessibilityHidden(true)
+        HStack(spacing: 4) {
+            Capsule().fill(muted.opacity(0.25)).frame(width: 9, height: 2)
+            Circle().fill(ZagPalette.blue.opacity(0.5)).frame(width: 4, height: 4)
+            Capsule().fill(muted.opacity(0.25)).frame(width: 9, height: 2)
+        }
+        .frame(height: 42)
+        .accessibilityHidden(true)
     }
 
     private var gettingStartedGuide: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("Getting Started").font(.system(size: 18, weight: .semibold))
-                Spacer()
-                Button {
-                    if !hideGettingStarted { hideGettingStarted = true }
-                } label: {
-                    Image(systemName: "xmark.circle.fill").foregroundStyle(muted)
-                }
-                .buttonStyle(.plain)
-                .modifier(RefractionHandCursor())
-                .accessibilityLabel("Dismiss getting started guide")
-                .help("Hide this guide")
-            }
+        HStack(alignment: .top, spacing: 8) {
             HStack(alignment: .top, spacing: 8) {
                 gettingStartedStep("Connect & Trust", symbol: "iphone", done: device.trusted && device.udid != nil)
                 gettingStartedConnector
@@ -3739,6 +3728,15 @@ private struct InstallerView: View {
                 gettingStartedStep("Install", symbol: "arrow.down.circle", done: firstInstallationCompleted)
             }
             .padding(.vertical, 4)
+            Button {
+                if !hideGettingStarted { hideGettingStarted = true }
+            } label: {
+                Image(systemName: "xmark.circle.fill").foregroundStyle(muted)
+            }
+            .buttonStyle(.plain)
+            .modifier(RefractionHandCursor())
+            .accessibilityLabel("Dismiss getting started guide")
+            .help("Hide this guide")
         }
         .padding(12)
         .background(surface, in: RoundedRectangle(cornerRadius: RefractionPalette.radius))

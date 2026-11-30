@@ -387,6 +387,31 @@ class StandaloneUSB:
                              "Encrypted signing response did not match native delivery")
         return receipt
 
+    def prepare_zag_pairing(self, identifier, destination):
+        artifact.require(self.native_install_dev and self.target_transport == "usb"
+                         and self.target_udid is not None and self.identity is not None
+                         and identifier.casefold() == self.identity.casefold(),
+                         "Dedicated pairing requires the original explicit USB device")
+        _, info, _ = self._run("status")
+        version = version_number(info["ProductVersion"])
+        artifact.require(version >= version_number("16.4") and version < version_number("17"),
+                         "Dedicated pairing is only available on iOS 16.4–16.x")
+        # The authenticated on-device request is the user's explicit consent.
+        import uuid
+        command = self._command("prepare-zag-pairing", str(Path(destination).absolute()),
+                                str(uuid.uuid4()).upper(), str(uuid.uuid4()).upper(),
+                                "CREATE-DEDICATED-ZAG-PAIRING")
+        try:
+            result = subprocess.run(command, capture_output=True, timeout=95, check=False)
+        except subprocess.TimeoutExpired:
+            raise ValueError("Dedicated pairing was not confirmed. Use manual pairing or retry.") from None
+        artifact.require(result.returncode == 0 and result.stdout.strip() == b'{"prepared":true}',
+                         "Dedicated pairing was not confirmed. Unlock the original device and retry.")
+        info = Path(destination).lstat()
+        artifact.require(stat.S_ISREG(info.st_mode) and info.st_mode & 0o077 == 0
+                         and info.st_uid == os.getuid() and 0 < info.st_size <= 32768,
+                         "Invalid dedicated pairing record")
+
     def copy_from_app(self, identifier, bundle, remote, destination):
         return self._handoff("handoff-read", identifier, bundle, remote, destination)
 

@@ -24,13 +24,13 @@ ACKNOWLEDGEMENT = "Library/Caches/ZagSetupAcknowledgement.json"
 MAX_WIRE_SIZE = 24 * 1024
 
 
-def private_write(path, content):
+def private_write(path, content, *, limit=MAX_WIRE_SIZE):
     """Create an exclusive mode-0600 message file before invoking native AFC.
 
     The automatic bootstrap contains a 32-byte transaction secret. It must
     never be staged with default 0644 file permissions.
     """
-    if not isinstance(content, bytes) or not 0 < len(content) <= MAX_WIRE_SIZE:
+    if not isinstance(content, bytes) or not 0 < len(content) <= limit:
         raise ValueError("Invalid private setup message size")
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
     try:
@@ -147,12 +147,12 @@ def wrap(secret, transaction, label, payload):
                        "tag": base64.b64encode(mac(secret, transaction, label, payload)).decode()}).encode()
 
 
-def unwrap(secret, transaction, label, wire):
-    desktop.require(len(wire) <= MAX_WIRE_SIZE, "Setup message exceeds size limit")
+def unwrap(secret, transaction, label, wire, *, wire_limit=MAX_WIRE_SIZE, payload_limit=MAX_SIZE):
+    desktop.require(0 < len(wire) <= wire_limit, "Setup message exceeds size limit")
     message = json.loads(wire)
     payload = base64.b64decode(message["payload"], validate=True)
     tag = base64.b64decode(message["tag"], validate=True)
-    desktop.require(len(payload) <= MAX_SIZE and hmac.compare_digest(tag, mac(secret, transaction, label, payload)),
+    desktop.require(0 < len(payload) <= payload_limit and hmac.compare_digest(tag, mac(secret, transaction, label, payload)),
                     "Setup message authentication failed")
     return payload
 
