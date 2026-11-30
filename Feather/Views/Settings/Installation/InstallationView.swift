@@ -12,24 +12,19 @@ import UniformTypeIdentifiers
 // MARK: - View
 struct InstallationView: View {
     @AppStorage("Feather.userTintColor") private var themeColorHex = "#0090FF"
-    // The legacy transport remains available for older iOS versions.
-    // The installation dispatcher must use the same platform rule.
-    private var usesLegacyTransport: Bool {
-        if #available(iOS 17.0, *) { return false }
-        return true
-    }
 
+    // The same transport the device gateway uses for every operation.
     var body: some View {
-        NBList(.localized("Installation")) {
-            if usesLegacyTransport {
-                TunnelView()
-            } else {
+        if ZagDeviceTransport.current.isLegacy {
+            ZagLegacyInstallationView()
+        } else {
+            NBList(.localized("Installation")) {
                 RPPairingView()
             }
-        }
-        .tint(Color(hex: themeColorHex))
-        .safeAreaInset(edge: .bottom) {
-            Color.clear.frame(height: 48)
+            .tint(Color(hex: themeColorHex))
+            .safeAreaInset(edge: .bottom) {
+                Color.clear.frame(height: 48)
+            }
         }
     }
 }
