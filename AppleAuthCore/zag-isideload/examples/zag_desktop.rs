@@ -736,6 +736,11 @@ async fn run(stage: &mut &'static str) -> Result<(), Report> {
     let config = relay(json!({"event":"configuration"}))?;
     let inventory_only = config["inventory_only"] == true;
     let authentication_only = config["authentication_only"] == true;
+    let profile_refresh = config["profile_refresh"] == true;
+    if profile_refresh && (!inventory_only || authentication_only || config["certificates_only"] == true
+        || config["persistent_session"] != true || config["provider"] != "native") {
+        bail!("Invalid profile refresh configuration");
+    }
     let certificates_only = config["certificates_only"] == true;
     if config["certificate_revoke"] == true && !certificates_only {
         bail!("Explicit revocation requires certificate management mode");
@@ -961,6 +966,56 @@ async fn run(stage: &mut &'static str) -> Result<(), Report> {
             }
         }
         bail!("Certificate revocation has not been confirmed");
+    }
+
+    if profile_refresh {
+        // Only existing identifiers and an existing authenticated certificate.
+        // Never register devices/IDs, issue or revoke certificates in this mode.
+        *stage = "Refresh certificate inventory";
+        check_session()?;
+        let available = development_inventory(&mut session, &team).await?;
+        if relay(json!({"event":"refresh_certificates","certificates":available.iter()
+            .map(|der| BASE64_STANDARD.encode(der)).collect::<Vec<_>>()}))? != true {
+            bail!("Original development certificate unavailable");
+        }
+        *stage = "Refresh device registration";
+        check_session()?;
+        let devices = session.list_devices(&team, Ios).await?;
+        if !devices.iter().any(|device| device.device_number.eq_ignore_ascii_case(udid)
+            && !device.status.as_deref().is_some_and(|status| ["disabled","inactive"].contains(&status.to_ascii_lowercase().as_str()))) {
+            bail!("Original device registration unavailable");
+        }
+        let ids = config["refresh_identifiers"].as_array().filter(|rows| !rows.is_empty() && rows.len() <= 32)
+            .ok_or_else(|| report!("Invalid refresh identifiers"))?;
+        *stage = "Refresh App ID inventory";
+        check_session()?;
+        let response = session.send_dev_request_no_response(
+            &dev_url("listAppIds", Ios), plist!(dict {"teamId": team_id})).await?;
+        let rows = response.get("appIds").and_then(Plist::as_array).ok_or_else(|| report!("Missing App ID inventory"))?;
+        let mut seen = std::collections::HashSet::new();
+        for id in ids {
+            let identifier = id.as_str().filter(|id| !id.is_empty() && id.len() <= 255
+                && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-'))
+                .ok_or_else(|| report!("Invalid refresh identifier"))?;
+            if !seen.insert(identifier) { bail!("Duplicate refresh identifier"); }
+            let matches: Vec<_> = rows.iter().filter_map(Plist::as_dictionary)
+                .filter(|row| row.get("identifier").and_then(Plist::as_string) == Some(identifier)).collect();
+            if matches.len() != 1 { bail!("Original App ID unavailable"); }
+            let app_id = matches[0].get("appIdId").or_else(|| matches[0].get("appIdentifierId"))
+                .and_then(Plist::as_string).ok_or_else(|| report!("Missing registered App ID"))?;
+            *stage = "Refresh provisioning profile";
+            check_session()?;
+            let result = session.send_dev_request_no_response(
+                &dev_url("downloadTeamProvisioningProfile", Ios),
+                plist!(dict {"teamId": team_id, "appIdId": app_id})).await?;
+            let profile = result.get("provisioningProfile").and_then(Plist::as_dictionary)
+                .ok_or_else(|| report!("Missing refreshed profile"))?;
+            let profile = plist_blob(profile, "encodedProfile").ok_or_else(|| report!("Missing profile data"))?;
+            if relay(json!({"event":"refresh_profile","identifier":identifier,"data":BASE64_STANDARD.encode(profile)}))? != true {
+                bail!("Refreshed profile rejected");
+            }
+        }
+        return Ok(());
     }
 
     if inventory_only {

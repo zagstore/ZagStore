@@ -295,8 +295,15 @@ def validate(ipa, team, udid, root, probe=False, expected_signer=None, *,
             profile_expiry = validate_profile(profile, entitlements, signer, team, identifier, udid, now)
             expiry.append(min(certificate_expiry, profile_expiry))
             if renewal_evidence:
+                # An unavailable code hash must not prevent ordinary installation.
+                # It does prevent later profile-only renewal based on this receipt.
+                display = subprocess.run(["codesign", "--display", "--verbose=4", "--arch", "arm64", str(component)],
+                                         capture_output=True, check=False, timeout=120)
+                hashes = re.findall(rb"(?m)^CDHash=([a-fA-F0-9]{40})$", display.stderr)
+                code_hash = hashes[0].decode("ascii").lower() if display.returncode == 0 and len(hashes) == 1 else None
                 renewal_components.append({
                     "identifier": identifier,
+                    "cdhash": code_hash,
                     "profile_uuid": profile.get("UUID"),
                     "profile_sha256": sha(component / "embedded.mobileprovision"),
                     "profile_expires": profile_expiry.isoformat(),

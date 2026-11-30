@@ -47,6 +47,16 @@ async fn developer_mode_status(lockdown: &mut LockdownClient, provider: &Usbmuxd
 // Installation Proxy evidence is not proof of an Apple ID, certificate,
 // profile expiry or renewal eligibility. Only report an exact bundle-bound
 // application identifier when the team entitlement independently agrees.
+fn reported_cdhash(info: &plist::Dictionary) -> Option<String> {
+    match info.get("CDHash")? {
+        plist::Value::Data(bytes) if bytes.len() == 20 =>
+            Some(bytes.iter().map(|byte| format!("{byte:02x}")).collect::<Vec<_>>().join("")),
+        plist::Value::String(value) if value.len() == 40 && value.bytes().all(|b| b.is_ascii_hexdigit()) =>
+            Some(value.to_ascii_lowercase()),
+        _ => None,
+    }
+}
+
 fn reported_signing_team(bundle: &str, info: &plist::Dictionary) -> Option<String> {
     let entitlements = info.get("Entitlements")?.as_dictionary()?;
     let team = entitlements.get("com.apple.developer.team-identifier")?.as_string()?;
@@ -160,7 +170,8 @@ async fn inspect(mode: &str, team: Option<&str>, target: Target<'_>) -> Result<s
             let name = if name.is_empty() { text("CFBundleName", 128) } else { name };
             rows.push(json!({"bundle":bundle,"name":name,
                 "version":text("CFBundleShortVersionString", 64),"build":text("CFBundleVersion", 64),
-                "reported_signing_team":reported_signing_team(&bundle, dict)}));
+                "reported_signing_team":reported_signing_team(&bundle, dict),
+                "reported_cdhash":reported_cdhash(dict)}));
         }
         result = json!({"udid":d.udid,"apps":rows});
     } else if mode == "inspect" {
@@ -190,6 +201,75 @@ async fn inspect(mode: &str, team: Option<&str>, target: Target<'_>) -> Result<s
     Ok(result)
 }
 
+
+/// Developer-only profile handoff. The frontend verifies Apple CMS, original
+/// signing owner, certificate and entitlement grants. Recheck exact old bytes
+/// on-device before writing and exact new bytes after writing. Never delete.
+#[cfg(feature = "native-install-dev")]
+async fn install_renewal_profiles(target: Target<'_>, input: &str) -> Result<serde_json::Value, Box<dyn std::error::Error>> {
+    use base64::{Engine as _, engine::general_purpose::STANDARD};
+    use idevice::misagent::MisagentClient;
+    use sha2::{Digest, Sha256};
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Component { identifier: String, cdhash: String, old_sha256: String, profile: String }
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Plan { udid: String, team: String, components: Vec<Component> }
+    let plan: Plan = serde_json::from_str(input)?;
+    let (id, transport) = target.ok_or("Explicit device required")?;
+    if !plan.udid.eq_ignore_ascii_case(id) || plan.components.is_empty() || plan.components.len() > 32 ||
+        plan.team.len() != 10 || !plan.team.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit()) {
+        return Err("Invalid renewal target".into());
+    }
+    let addr = UsbmuxdAddr::default();
+    let mut mux = addr.connect(1).await?;
+    let rows: Vec<_> = mux.get_devices().await?.into_iter()
+        .filter(|d| matches_target(&d.udid, connection_kind(&d.connection_type), Some((id, transport)))).collect();
+    if rows.len() != 1 { return Err("Exactly one matching device required".into()); }
+    let d = &rows[0];
+    let provider = UsbmuxdProvider { addr, tag: 2, udid: d.udid.clone(), device_id: d.device_id, label: "zLoader renewal".into() };
+    let mut proxy = InstallationProxyClient::connect(&provider).await?;
+    let inventory = proxy.get_apps(Some("User"), None).await?;
+    let mut seen = std::collections::HashSet::new();
+    let mut new_profiles = Vec::new();
+    for component in &plan.components {
+        if !seen.insert(&component.identifier) || component.old_sha256.len() != 64 ||
+            !component.old_sha256.bytes().all(|b| b.is_ascii_hexdigit()) ||
+            component.cdhash.len() != 40 || !component.cdhash.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err("Invalid renewal component".into());
+        }
+        let info = inventory.get(&component.identifier).and_then(plist::Value::as_dictionary).ok_or("Component identity unavailable")?;
+        if reported_signing_team(&component.identifier, info).as_deref() != Some(plan.team.as_str()) ||
+            reported_cdhash(info).as_deref() != Some(component.cdhash.as_str()) {
+            return Err("Installed component code identity changed or unavailable".into());
+        }
+        let profile = STANDARD.decode(&component.profile)?;
+        if profile.is_empty() || profile.len() > 512 * 1024 { return Err("Invalid profile size".into()); }
+        new_profiles.push(profile);
+    }
+    let mut client = MisagentClient::connect(&provider).await?;
+    let old = client.copy_all().await?;
+    let old_hashes: std::collections::HashSet<String> = old.iter().map(|data| format!("{:x}", Sha256::digest(data))).collect();
+    if !plan.components.iter().all(|component| old_hashes.contains(&component.old_sha256)) {
+        return Err("Original profile evidence no longer present".into());
+    }
+    for profile in &new_profiles { client.install(profile.clone()).await?; }
+    let current = client.copy_all().await?;
+    if !new_profiles.iter().all(|profile| current.contains(profile)) {
+        return Err("Profile installation readback not confirmed".into());
+    }
+    let mut proxy = InstallationProxyClient::connect(&provider).await?;
+    let inventory = proxy.get_apps(Some("User"), None).await?;
+    for component in &plan.components {
+        let info = inventory.get(&component.identifier).and_then(plist::Value::as_dictionary).ok_or("Component identity unavailable after handoff")?;
+        if reported_signing_team(&component.identifier, info).as_deref() != Some(plan.team.as_str()) ||
+            reported_cdhash(info).as_deref() != Some(component.cdhash.as_str()) {
+            return Err("Component identity changed during handoff".into());
+        }
+    }
+    Ok(json!({"udid":d.udid,"verified":true}))
+}
 
 /// Export only an existing pairing record for an explicitly selected and
 /// authenticated device. No new pairing, unpairing, stdout secrets or overwrite.
@@ -638,6 +718,19 @@ async fn main() {
             Ok(Ok(result)) => println!("{}", result),
             _ => { eprintln!("Native signing handoff failed; verify USB trust and the exact Personal Team app");
                    std::process::exit(1); }
+        }
+        return;
+    }
+    #[cfg(feature = "native-install-dev")]
+    if args.len() == 2 && args[0] == "install-renewal-profiles" && args[1] == "INSTALL-VERIFIED-PROFILES" && target.is_some() {
+        use std::io::Read;
+        let mut input = String::new();
+        if std::io::stdin().take(24 * 1024 * 1024 + 1).read_to_string(&mut input).is_err() || input.len() > 24 * 1024 * 1024 {
+            eprintln!("Invalid renewal request"); std::process::exit(2);
+        }
+        match tokio::time::timeout(Duration::from_secs(120), install_renewal_profiles(target, &input)).await {
+            Ok(Ok(result)) => println!("{}", result),
+            _ => { eprintln!("Profile handoff not confirmed; device readback required before retry"); std::process::exit(1); }
         }
         return;
     }

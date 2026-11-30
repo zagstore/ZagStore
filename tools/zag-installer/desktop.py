@@ -69,6 +69,8 @@ def save_renewal_receipt(store, portal, result, evidence):
         require(isinstance(identifier, str) and (identifier == bundle or identifier.startswith(bundle + "."))
                 and identifier not in seen, "Invalid renewal component identifier")
         seen.add(identifier)
+        require(row.get("cdhash") is None or (isinstance(row["cdhash"], str)
+                and re.fullmatch(r"[a-f0-9]{40}", row["cdhash"])), "Invalid code identity")
         require(isinstance(row.get("profile_uuid"), str) and
                 re.fullmatch(r"[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}", row["profile_uuid"])
                 and re.fullmatch(r"[a-f0-9]{64}", row.get("profile_sha256", "")), "Invalid renewal profile evidence")
