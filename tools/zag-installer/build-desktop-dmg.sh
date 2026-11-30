@@ -5,11 +5,15 @@ umask 077
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 PREMIUM=0
 MANUAL=0
+PRIVATE_LAUNCH=0
+if [[ "${1:-}" == --private-launch ]]; then
+    PRIVATE_LAUNCH=1; shift
+fi
 case "${1:-}" in
     --premium) PREMIUM=1; shift ;;
     --premium-manual) PREMIUM=1; MANUAL=1; shift ;;
 esac
-[[ "$(uname -s)" == Darwin && $# == 2 ]] || { echo "Usage: $0 [--premium|--premium-manual] CANDIDATE_APP NEW_DMG_PATH" >&2; exit 1; }
+[[ "$(uname -s)" == Darwin && $# == 2 ]] || { echo "Usage: $0 [--private-launch] [--premium|--premium-manual] CANDIDATE_APP NEW_DMG_PATH" >&2; exit 1; }
 bounded() {
     python3 "$ROOT/run-dmg-step.py" "$@"
 }
@@ -18,7 +22,24 @@ APP="$1"; OUT="$2"
 [[ "$OUT" == /*.dmg && ! -e "$OUT" && ! -L "$OUT" ]]
 PB=/usr/libexec/PlistBuddy
 [[ "$("$PB" -c 'Print :CFBundleIdentifier' "$APP/Contents/Info.plist")" == app.zagstore.installer ]]
-[[ "$("$PB" -c 'Print :ZagUpdatesReady' "$APP/Contents/Info.plist")" == false ]]
+PLIST="$APP/Contents/Info.plist"
+if [[ "$PRIVATE_LAUNCH" == 1 ]]; then
+    # Only the existing isolated launch-preview identity is eligible.
+    # Never change the embedded updater trust root or the source app.
+    for flag in ZagLaunchPreview ZagUpdatesReady ZagEngineBundled ZagNativeInstallDevelopment SURequireSignedFeed SUVerifyUpdateBeforeExtraction; do
+        [[ "$("$PB" -c "Print :$flag" "$PLIST")" == true ]]
+    done
+    [[ "$("$PB" -c 'Print :SUFeedURL' "$PLIST")" == https://zloader.zagstore.app/updates/private-test/launch-appcast.xml ]]
+    [[ "$("$PB" -c 'Print :LSMinimumSystemVersion' "$PLIST")" == 13.0 ]]
+    [[ "$("$PB" -c 'Print :ZagPrivateDesktopUpdates' "$PLIST" 2>/dev/null || true)" != true ]]
+    SPARKLE="$HOME/Library/Caches/app.zagstore.desktop-installer-ui/sparkle/2.10.1/bin"
+    test -x "$SPARKLE/generate_keys"
+    PUBLIC="$("$SPARKLE/generate_keys" --account zloader-launch-preview-v1 -p)"
+    [[ -n "$PUBLIC" && "$PUBLIC" == "$("$PB" -c 'Print :SUPublicEDKey' "$PLIST")" ]]
+    python3 "$ROOT/audit-desktop-architectures.py" "$APP" --require "$(uname -m)" --deployment 13.0 --strict-deployment
+else
+    [[ "$("$PB" -c 'Print :ZagUpdatesReady' "$PLIST")" == false ]]
+fi
 codesign --verify --deep --strict "$APP"
 WORK="$(mktemp -d /tmp/zloader-dmg.XXXXXXXX)"
 MOUNT="$WORK/mount"
@@ -45,8 +66,8 @@ zLoader — Your Device. Your Apps.
 
 Private development candidate. Not notarised; not for public distribution.
 
-Drag zLoader.app into Applications to install a release build.
-For this rehearsal, do not replace your existing installation.
+This image contains a private rehearsal candidate, not a production release.
+Do not replace your existing installation. Copy to a separate test location.
 README
 if [[ "$PREMIUM" == 1 ]]; then
     # Finder layout will be scoped to the actual mount path returned by hdiutil.
@@ -119,6 +140,7 @@ hdiutil verify "$OUT"
 hdiutil attach "$OUT" -readonly -nobrowse -mountpoint "$MOUNT" -quiet
 ATTACHED=1
 codesign --verify --deep --strict "$MOUNT/zLoader.app"
+cmp "$PLIST" "$MOUNT/zLoader.app/Contents/Info.plist"
 [[ "$(readlink "$MOUNT/Applications")" == /Applications ]]
 if [[ "$PREMIUM" == 1 ]]; then
     test -s "$MOUNT/.DS_Store"

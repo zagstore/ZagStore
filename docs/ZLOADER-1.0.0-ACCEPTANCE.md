@@ -49,3 +49,22 @@ runtime/embedded helper verification. Developer ID signing, notarization,
 stapling, Gatekeeper checks, signed Sparkle artifacts and an independently
 verified release manifest are separate release steps. Do not claim public
 readiness from a locally ad-hoc signed candidate.
+
+## Private distribution rehearsal
+
+After the candidate has built successfully, run:
+
+```sh
+bash tools/zag-installer/rehearse-1.0.0-distribution.sh VERIFIED_RC_APP NEW_PRIVATE_OUTPUT_DIRECTORY
+```
+
+This verifies the existing launch-preview trust configuration, produces and
+checks the signed ZIP, notes and appcast, performs tamper rejection tests,
+and creates a read-only verified DMG and checksums for the current CPU.
+It never changes the source bundle, publishes the feed, or replaces an app.
+Optional branded Finder layout remains available separately through
+`build-desktop-dmg.sh --private-launch --premium`.
+The private archive is not suitable for the shared public feed. Build and
+validate on each native architecture independently; do not label an Intel
+candidate universal. A public release requires a separate authorized
+production configuration and signing/notarization acceptance.
