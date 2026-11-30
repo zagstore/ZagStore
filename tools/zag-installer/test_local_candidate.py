@@ -1,4 +1,6 @@
+import base64
 import hashlib
+import json
 from pathlib import Path
 import plistlib
 import tempfile
@@ -21,7 +23,7 @@ class LocalCandidateTests(unittest.TestCase):
         self.scratch = Path(directory.name)
         self.source = self.scratch / "source.ipa"
         self.device = Mock()
-        self.device.usb_device.return_value = ("usb-device", "device-udid")
+        self.device.usb_device.return_value = ("usb-device", "a" * 40)
         self.cache = Mock()
 
     def make_ipa(self, path, bundle="app.zagstore.ios", version="1.0.0", build="5", profile=False, setup=False):
@@ -91,7 +93,10 @@ class LocalCandidateTests(unittest.TestCase):
     def test_setup_capable_candidate_runs_automatic_setup_without_flag(self):
         self.assert_install_uses_existing_identity(replace_same_build=True, setup=True)
 
-    def assert_install_uses_existing_identity(self, *, replace_same_build, setup=False):
+    def test_receipt_readback_failure_preserves_verified_install_result(self):
+        self.assert_install_uses_existing_identity(replace_same_build=False, receipt_failure=True)
+
+    def assert_install_uses_existing_identity(self, *, replace_same_build, setup=False, receipt_failure=False):
         digest = self.make_ipa(self.source, setup=setup)
         signed = self.scratch / "signed.ipa"
         self.make_ipa(signed, bundle=BUNDLE)
@@ -109,8 +114,42 @@ class LocalCandidateTests(unittest.TestCase):
                 {"id": TEAM, "name": "Experimental"},
             ]), TEAM)
             portal.receipt_item = "receipt"
+            portal.team = TEAM
+            portal.account_id = "original-owner"
+            portal.email = "owner@example.com"
+            portal.identity = identity
             return TEAM, identity, {"": b"profile"}
 
+        evidence = {
+            "bundle_identifier": BUNDLE, "build": "5",
+            "sha256": hashlib.sha256(signed.read_bytes()).hexdigest(),
+            "signer_sha256": hashlib.sha256(identity.certificate).hexdigest(),
+            "components": 1,
+            "renewal_components": [{
+                "identifier": BUNDLE, "cdhash": "b" * 40,
+                "profile_uuid": "12345678-1234-1234-1234-123456789abc",
+                "profile_sha256": "c" * 64,
+                "profile_expires": "2030-01-01T00:00:00+00:00",
+                "certificate_expires": "2030-06-01T00:00:00+00:00",
+                "signed_entitlements": base64.b64encode(plistlib.dumps({
+                    "application-identifier": TEAM + "." + BUNDLE,
+                    "com.apple.developer.team-identifier": TEAM,
+                    "get-task-allow": True,
+                })).decode("ascii"),
+            }],
+        }
+        stored = {}
+        store = Mock()
+        receipt_key = installer.desktop.renewal_receipt_scope("a" * 40, BUNDLE)
+
+        def write(key, value):
+            if key == receipt_key:
+                self.device.install.assert_called_once()
+                self.assertGreaterEqual(self.device.apps.call_count, 4)
+            stored[key] = value
+
+        store.write.side_effect = write
+        store.read.side_effect = lambda key: None if receipt_failure and key == receipt_key else stored.get(key)
         action = "REPLACE" if replace_same_build else "UPGRADE"
         # Filtering to the exact requested team leaves one eligible team.
         # Production selects it automatically, without a numeric prompt.
@@ -121,10 +160,10 @@ class LocalCandidateTests(unittest.TestCase):
             response = next(steps)
             self.assertTrue(message.endswith(f"Type {response}: "), message)
             return response
-        with patch.object(installer.desktop, "Keychain"), \
+        with patch.object(installer.desktop, "Keychain", return_value=store), \
              patch.object(installer.desktop.Provisioning, "run", provision), \
              patch.object(installer.desktop, "sign", return_value=signed), \
-             patch.object(installer.artifact, "validate", return_value={"bundle_identifier": BUNDLE, "build": "5"}) as verify, \
+             patch.object(installer.artifact, "validate", return_value=evidence) as verify, \
              patch.object(installer.releases, "acquire") as download, \
              patch.object(installer.releases, "check_fresh") as production_check, \
              patch.object(installer.handoff, "automatic", return_value={"signing_setup": "verified"}) as automatic:
@@ -132,6 +171,8 @@ class LocalCandidateTests(unittest.TestCase):
         self.assertEqual(len(prompts), 2)
         self.assertEqual(list(steps), [])
         expected = {"installed_bundle": BUNDLE, "version": "1.0.0", "build": "5"}
+        if receipt_failure:
+            expected["renewal_receipt_saved"] = False
         if replace_same_build:
             expected["replaced_same_build"] = True
         if setup:
@@ -143,6 +184,14 @@ class LocalCandidateTests(unittest.TestCase):
             automatic.assert_not_called()
         self.assertEqual(result, expected)
         self.assertEqual(verify.call_args.kwargs["expected_signer"], b"existing-leaf")
+        self.assertTrue(verify.call_args.kwargs["renewal_evidence"])
+        receipt = json.loads(stored[receipt_key])
+        self.assertEqual(receipt["account_id"], "original-owner")
+        self.assertEqual(receipt["account"], "owner@example.com")
+        self.assertEqual(receipt["device"], "a" * 40)
+        self.assertEqual(receipt["team"], TEAM)
+        self.assertEqual(receipt["signer_sha256"], evidence["signer_sha256"])
+        self.assertEqual(receipt["components"], evidence["renewal_components"])
         self.device.install.assert_called_once_with("usb-device", self.scratch / "staged/Payload/Zag.app")
         download.assert_not_called()
         production_check.assert_not_called()
