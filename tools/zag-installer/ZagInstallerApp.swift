@@ -1758,7 +1758,7 @@ final class InstallerController: ObservableObject {
                     return
                 }
             case "app_id_row":
-                guard checkingAppIDs, !inventoryResponseComplete, appIDRows.count < 1000,
+                guard checkingAppIDs, !checkingCertificates, !inventoryResponseComplete, appIDRows.count < 1000,
                       let row = object["row"] as? [String: Any],
                       let identifier = row["identifier"] as? String,
                       !identifier.isEmpty, identifier.utf8.count <= 255,
@@ -1972,7 +1972,7 @@ final class InstallerController: ObservableObject {
         } else {
             task?.terminate()
         }
-        status = signingInAppleID ? "Cancelling sign-in." : (checkingAppIDs ? "Cancelling App ID inventory check." : "Cancelling. Certificate requests may require reconciliation.")
+        status = signingInAppleID ? "Cancelling sign-in." : checkingCertificates ? "Cancelling certificate check." : (checkingAppIDs ? "Cancelling App ID inventory check." : "Cancelling. Certificate requests may require reconciliation.")
         DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in
             guard let self, self.sessionID == session, self.busy, let process = self.task, process.isRunning else { return }
             process.terminate()

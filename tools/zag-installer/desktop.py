@@ -1013,7 +1013,7 @@ class AppIDInventory(Provisioning):
                         require(self.session_finalized and self.session_display is not None,
                                 "Apple sign-in did not return a verified session result")
                     else:
-                        require(self.inventory is not None, "Apple App ID inventory did not complete")
+                        require(self.inventory is not None, "Apple certificate inventory did not complete" if self.certificates_only else "Apple App ID inventory did not complete")
                 finally:
                     if child.poll() is None:
                         child.kill()

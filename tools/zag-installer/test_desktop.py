@@ -19,6 +19,42 @@ TEAM = "FTB8PRW638"
 BUNDLE = installer.artifact.mapped_bundle(TEAM)
 
 
+class CertificateInventoryTests(unittest.TestCase):
+    def test_display_metadata_and_matching_key_only(self):
+        store = Mock()
+        store.read.side_effect = lambda item: b"private-key" if item == desktop.scope("signing-key", "123", TEAM) else None
+        row = {"serial": "00AB", "name": "Test Mac", "der": base64.b64encode(b"test-leaf").decode()}
+        with patch.object(desktop, "command", side_effect=[
+            b"public-key", b"serial=AB\nnotAfter=Dec  1 12:00:00 2027 GMT\n", b"public-key"
+        ]):
+            result = desktop.read_only_certificate_rows(store, "openssl", "123", TEAM, [row])
+        self.assertEqual(set(result[0]), {"fingerprint", "serial", "name", "expires", "key_available"})
+        self.assertTrue(result[0]["key_available"])
+        self.assertNotIn("private-key", json.dumps(result))
+        store.write.assert_not_called()
+
+    def test_rejects_serial_mismatch_and_unexpected_fields(self):
+        store = Mock()
+        store.read.return_value = None
+        row = {"serial": "AB", "name": "Test Mac", "der": base64.b64encode(b"test-leaf").decode()}
+        with patch.object(desktop, "command", return_value=b"serial=CD\nnotAfter=Dec  1 12:00:00 2027 GMT\n"):
+            with self.assertRaisesRegex(ValueError, "serial mismatch"):
+                desktop.read_only_certificate_rows(store, "openssl", "123", TEAM, [row])
+        with self.assertRaises(ValueError):
+            desktop.read_only_certificate_rows(store, "openssl", "123", TEAM, [dict(row, key="unexpected")])
+        store.write.assert_not_called()
+
+    def test_certificate_mode_rejects_other_inventory_and_provisioning_events(self):
+        store = Mock()
+        portal = desktop.AppIDInventory(store, "openssl", lambda _: TEAM, lambda _: "", "native", certificates_only=True)
+        portal.team = TEAM
+        portal.account_id = "123"
+        for event in ("read_only_app_ids", "certificate", "certificate_replacement", "profile"):
+            with self.assertRaises(ValueError):
+                portal.handle({"event": event})
+        store.write.assert_not_called()
+
+
 class PersistentSessionTests(unittest.TestCase):
     def portal(self, keep=True, saved=None, email="test@example.com"):
         from ui_protocol import Channel
