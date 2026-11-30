@@ -88,7 +88,24 @@ async fn inspect(mode: &str, team: Option<&str>, target: Target<'_>) -> Result<s
     // Lightweight authenticated status for the GUI poller. No app enumeration.
     if mode == "status" { return Ok(result); }
     let mut proxy = InstallationProxyClient::connect(&provider).await?;
-    if mode == "inspect" {
+    if mode == "user-apps" {
+        let apps = proxy.get_apps(Some("User"), None).await?;
+        if apps.len() > 2000 { return Err("Oversized user app inventory".into()); }
+        let mut rows = Vec::new();
+        for (bundle, info) in apps {
+            if bundle.is_empty() || bundle.len() > 255 || !bundle.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-' || b == b'_') { continue; }
+            let Some(dict) = info.as_dictionary() else { continue; };
+            let text = |key: &str, limit: usize| -> String {
+                dict.get(key).and_then(plist::Value::as_string).unwrap_or("")
+                    .chars().filter(|c| !c.is_control()).take(limit).collect()
+            };
+            let name = text("CFBundleDisplayName", 128);
+            let name = if name.is_empty() { text("CFBundleName", 128) } else { name };
+            rows.push(json!({"bundle":bundle,"name":name,
+                "version":text("CFBundleShortVersionString", 64),"build":text("CFBundleVersion", 64)}));
+        }
+        result = json!({"udid":d.udid,"apps":rows});
+    } else if mode == "inspect" {
         // Keep the original low-cost inspection contract.
         let apps = proxy.get_apps(Some("User"), None).await?;
         result["user_app_count"] = json!(apps.len());
@@ -115,6 +132,39 @@ async fn inspect(mode: &str, team: Option<&str>, target: Target<'_>) -> Result<s
     Ok(result)
 }
 
+
+/// Export only an existing pairing record for an explicitly selected and
+/// authenticated device. No new pairing, unpairing, stdout secrets or overwrite.
+async fn export_pairing(target: Target<'_>, destination: &std::path::Path) -> Result<(), Box<dyn std::error::Error>> {
+    use std::{fs::OpenOptions, io::Write, os::unix::fs::OpenOptionsExt};
+    let (id, transport) = target.ok_or("Explicit device required")?;
+    if !destination.is_absolute() || destination.extension().and_then(|v| v.to_str()) != Some("mobiledevicepairing") {
+        return Err("Invalid pairing export destination".into());
+    }
+    let addr = UsbmuxdAddr::default();
+    let mut mux = addr.connect(1).await?;
+    let rows: Vec<_> = mux.get_devices().await?.into_iter()
+        .filter(|d| matches_target(&d.udid, connection_kind(&d.connection_type), Some((id, transport)))).collect();
+    if rows.len() != 1 { return Err("Exactly one matching device required".into()); }
+    let d = &rows[0];
+    let provider = UsbmuxdProvider { addr, tag: 2, udid: d.udid.clone(), device_id: d.device_id, label: "zLoader pairing export".into() };
+    let mut pairing = provider.get_pairing_file().await?;
+    let mut lockdown = LockdownClient::connect(&provider).await?;
+    lockdown.start_session(&pairing).await?;
+    if pairing.udid.as_ref().is_some_and(|value| !value.eq_ignore_ascii_case(id)) {
+        return Err("Pairing record identity mismatch".into());
+    }
+    pairing.udid = Some(d.udid.clone());
+    let payload = pairing.serialize()?;
+    if payload.is_empty() || payload.len() > 1024 * 1024 { return Err("Invalid pairing record".into()); }
+    let mut output = OpenOptions::new().write(true).create_new(true).mode(0o600).open(destination)?;
+    if let Err(error) = output.write_all(&payload).and_then(|_| output.sync_all()) {
+        drop(output);
+        let _ = std::fs::remove_file(destination);
+        return Err(error.into());
+    }
+    Ok(())
+}
 
 /// Handle only the existing, explicitly requested encrypted signing-setup
 /// transport. No app installation, arbitrary file path, or other bundle access.
@@ -442,6 +492,23 @@ async fn main() {
             Ok(Ok(result)) => println!("{}", result),
             _ => { eprintln!("Native signing handoff failed; verify USB trust and the exact Personal Team app");
                    std::process::exit(1); }
+        }
+        return;
+    }
+    if args.len() == 1 && args[0] == "user-apps" && target.is_some() {
+        match tokio::time::timeout(Duration::from_secs(45), inspect("user-apps", None, target)).await {
+            Ok(Ok(result)) => println!("{}", result),
+            _ => { eprintln!("User app inventory unavailable"); std::process::exit(1); }
+        }
+        return;
+    }
+    if args.len() == 3 && args[0] == "export-pairing" {
+        if target.is_none() || args[2] != "EXPORT-PAIRING" {
+            eprintln!("Explicit pairing export confirmation required"); std::process::exit(2);
+        }
+        match tokio::time::timeout(Duration::from_secs(30), export_pairing(target, std::path::Path::new(&args[1]))).await {
+            Ok(Ok(())) => println!("{}", json!({"exported":true})),
+            _ => { eprintln!("Pairing export failed; no pairing changes performed"); std::process::exit(1); }
         }
         return;
     }

@@ -2743,6 +2743,117 @@ private struct InstallerDiagnosticsWindow: View {
     }
 }
 
+private struct DesktopInstalledApp: Identifiable, Sendable {
+    let id: String
+    let name: String
+    let version: String
+    let build: String
+}
+
+private enum DeviceManagement {
+    static func request(_ device: WiredDevice, _ arguments: [String]) -> Data? {
+        guard device.trusted, let id = device.udid, device.usb || device.wifi,
+              let helper = Bundle.main.resourceURL?.appendingPathComponent("DesktopEngine/helpers/zag-usb"),
+              FileManager.default.isExecutableFile(atPath: helper.path) else { return nil }
+        let process = Process()
+        let output = Pipe()
+        process.executableURL = helper
+        process.arguments = ["--target", id, device.usb ? "usb" : "network"] + arguments
+        process.standardOutput = output
+        process.standardError = FileHandle.nullDevice
+        do {
+            try process.run()
+            let data = output.fileHandleForReading.readDataToEndOfFile()
+            process.waitUntilExit()
+            guard process.terminationStatus == 0, data.count <= 2_000_000 else { return nil }
+            return data
+        } catch { return nil }
+    }
+
+    static func apps(_ device: WiredDevice) -> [DesktopInstalledApp]? {
+        guard let data = request(device, ["user-apps"]),
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let id = object["udid"] as? String, id.lowercased() == device.stableID,
+              let rows = object["apps"] as? [[String: Any]], rows.count <= 2000 else { return nil }
+        var seen = Set<String>()
+        var result: [DesktopInstalledApp] = []
+        for row in rows {
+            guard let bundle = row["bundle"] as? String, !bundle.isEmpty, bundle.count <= 255,
+                  seen.insert(bundle).inserted,
+                  let name = row["name"] as? String, name.count <= 128,
+                  let version = row["version"] as? String, version.count <= 64,
+                  let build = row["build"] as? String, build.count <= 64 else { return nil }
+            result.append(.init(id: bundle, name: name.isEmpty ? bundle : name, version: version, build: build))
+        }
+        return result.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    static func exportPairing(_ device: WiredDevice, to url: URL) -> Bool {
+        guard let data = request(device, ["export-pairing", url.path, "EXPORT-PAIRING"]),
+              let result = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return false }
+        return result["exported"] as? Bool == true
+    }
+}
+
+private struct DesktopInstalledAppsView: View {
+    let device: WiredDevice
+    @Environment(\.dismiss) private var dismiss
+    @State private var apps: [DesktopInstalledApp]?
+    @State private var loading = true
+    @State private var search = ""
+    private var filtered: [DesktopInstalledApp] {
+        (apps ?? []).filter { search.isEmpty || $0.name.localizedCaseInsensitiveContains(search) || $0.id.localizedCaseInsensitiveContains(search) }
+    }
+    private func reload() {
+        loading = true
+        Task {
+            let rows = await Task.detached(priority: .userInitiated) { DeviceManagement.apps(device) }.value
+            apps = rows
+            loading = false
+        }
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            RefractionDialogHeader(title: "Installed Apps", detail: device.title + " · User apps", symbol: "square.grid.2x2")
+            TextField("Search apps", text: $search).textFieldStyle(.roundedBorder)
+            if loading {
+                ProgressView("Reading device inventory…").frame(maxWidth: .infinity, minHeight: 140)
+            } else if apps == nil {
+                Text("Could not read the device inventory. Unlock the iPhone and check the connection.").foregroundStyle(.secondary)
+            } else if filtered.isEmpty {
+                ContentUnavailableView("No matching apps", systemImage: "square.grid.2x2")
+            } else {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 8) {
+                        ForEach(filtered) { app in
+                            HStack {
+                                Image(systemName: "app.fill").font(.title2).foregroundStyle(ZagPalette.blue)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(app.name).font(.headline)
+                                    Text(app.id).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                                }
+                                Spacer()
+                                Text([app.version, app.build.isEmpty ? "" : "(\(app.build))"].filter { !$0.isEmpty }.joined(separator: " "))
+                                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                            }
+                            .padding(10)
+                            .background(.quaternary, in: RoundedRectangle(cornerRadius: RefractionPalette.radius))
+                        }
+                    }
+                }.frame(height: 330)
+            }
+            Text("Read-only device inventory. Signing ownership, expiry and refresh eligibility are not yet verified.")
+                .font(.caption).foregroundStyle(.secondary)
+            HStack {
+                Button("Refresh") { reload() }.disabled(loading)
+                Spacer()
+                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+            }
+        }.padding(24).frame(width: 620)
+        .task { reload() }
+    }
+}
+
 private struct InstallerView: View {
     @ObservedObject var updates: InstallerUpdates
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -2836,6 +2947,10 @@ private struct InstallerView: View {
     @State private var requestPortalCertificates = false
     @State private var showPortalCertificates = false
     @State private var showDeviceDetails = false
+    @State private var showInstalledApps = false
+    @State private var inventoryDevice: WiredDevice?
+    @State private var exportingPairing = false
+    @State private var pairingExportResult: String?
     @State private var inspectedDeviceID: String?
     @State private var showAdvanced = false
 
@@ -3351,6 +3466,29 @@ private struct InstallerView: View {
                                     NSPasteboard.general.clearContents()
                                     NSPasteboard.general.setString(id, forType: .string)
                                 }.disabled(item.udid == nil)
+                                Button("Installed Apps…", systemImage: "square.grid.2x2") {
+                                    inventoryDevice = item
+                                    showInstalledApps = true
+                                }.disabled(!item.trusted || discoveryFailed || installer.busy || exportingPairing)
+                                Button("Export Pairing File…", systemImage: "square.and.arrow.up") {
+                                    guard !installer.busy, !updates.updateSessionActive, !exportingPairing else { return }
+                                    let alert = NSAlert()
+                                    alert.messageText = "Export sensitive pairing credentials?"
+                                    alert.informativeText = "A pairing file contains private keys and can allow trusted access to this iPhone. Only share it with an app you trust. It is not encrypted. zLoader will not change the existing pairing."
+                                    alert.addButton(withTitle: "Cancel")
+                                    alert.addButton(withTitle: "Export")
+                                    guard alert.runModal() == .alertSecondButtonReturn else { return }
+                                    let panel = NSSavePanel()
+                                    panel.nameFieldStringValue = "device.mobiledevicepairing"
+                                    panel.allowedContentTypes = [.init(filenameExtension: "mobiledevicepairing") ?? .data]
+                                    guard panel.runModal() == .OK, let url = panel.url, !FileManager.default.fileExists(atPath: url.path) else { return }
+                                    exportingPairing = true
+                                    Task {
+                                        let ok = await Task.detached(priority: .userInitiated) { DeviceManagement.exportPairing(item, to: url) }.value
+                                        exportingPairing = false
+                                        pairingExportResult = ok ? "Pairing file saved. Keep it private." : "Could not export the existing pairing record."
+                                    }
+                                }.disabled(!item.trusted || discoveryFailed || installer.busy || exportingPairing)
                                 Divider()
                                 Button("Check Connection", systemImage: "arrow.clockwise") {
                                     inspectedDeviceID = item.stableID
@@ -3797,6 +3935,14 @@ private struct InstallerView: View {
             if let snapshot = installer.portalCertificateSnapshot {
                 PortalCertificateManager(snapshot: snapshot)
             }
+        }
+        .sheet(isPresented: $showInstalledApps) {
+            if let inventoryDevice { DesktopInstalledAppsView(device: inventoryDevice) }
+        }
+        .alert("Pairing Export", isPresented: Binding(get: { pairingExportResult != nil }, set: { if !$0 { pairingExportResult = nil } })) {
+            Button("OK", role: .cancel) { pairingExportResult = nil }
+        } message: {
+            Text(pairingExportResult ?? "")
         }
         .sheet(isPresented: $showDeviceDetails) {
             VStack(alignment: .leading, spacing: 16) {
