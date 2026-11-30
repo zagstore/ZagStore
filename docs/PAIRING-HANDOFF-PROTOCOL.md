@@ -6,11 +6,12 @@ Status: implemented on both sides.
   implementation of the Mac side is `seal` in
   `Feather/Utilities/ZagPairingHandoff.swift`, exercised by
   `scripts/ZagPairingHandoffTests.swift`.
-- **zLoader:** branch `claude-apple-auth-phase-c` at `a5566639`, opt-in only
+- **Zag Loader** (formerly zLoader): branch `claude-apple-auth-phase-c`,
+  reviewed at `a5566639` and `fffdd811` (sender unchanged between them), opt-in only
   (`ZAG_PAIRING_HANDOFF_DEV=1` and the `native-install-dev` helper). It
   pairs a dedicated host and never exports the Mac's own record.
 - **Cross-check:** `scripts/test-zag-pairing-zloader-interop.sh [REVISION]`
-  runs zLoader's real `pairing_exchange` and sealing helper against Zag
+  runs Zag Loader's real `pairing_exchange` and sealing helper against Zag
   Store's receiver code on a simulated device.
 
 This document is the contract.
@@ -281,7 +282,7 @@ be written). After any answer, the user starts setup again on the Mac.
 
 **Dedicated hosts.** Each request makes the Mac pair a new host, so the
 device gains one trusted host per run, and `unchanged` cannot occur when a
-zLoader pairing is already installed: the app asks the user to replace it.
+Zag Loader pairing is already installed: the app asks the user to replace it.
 Recommended for the Mac (not required by this version):
 
 - After `kept`, `declined` (following a request) or `rejected`, the host the

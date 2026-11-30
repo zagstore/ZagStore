@@ -6,7 +6,7 @@
 # Usage: scripts/test-zag-pairing-zloader-interop.sh [ZLOADER_REVISION]
 set -u
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-REVISION=${1:-a55666393cd02ec88d919fa5265cdf2ca7ff4b42}
+REVISION=${1:-fffdd811d2f19b4a38457cf8ba53111e62360daa}
 WORK=$(mktemp -d "${TMPDIR:-/tmp/}zag-pairing-interop.XXXXXX")
 trap 'rm -rf "$WORK"' EXIT
 

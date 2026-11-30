@@ -91,11 +91,21 @@ View Logs, Performance) is the evidence to collect.
   - Certificate-signed copies (`app.zagstore.ios`): they never receive a
     bootstrap.
 
-## Integration review: zLoader `a5566639`
+## Integration review: Zag Loader `a5566639` / `fffdd811`
 
-zLoader's sender (branch `claude-apple-auth-phase-c`, `a5566639`) was
+Zag Loader's sender (formerly zLoader; branch `claude-apple-auth-phase-c`,
+`a5566639`) was
 reviewed against the contract and run against Zag Store's receiver code by
 `scripts/test-zag-pairing-zloader-interop.sh` (simulated device).
+
+The later head `fffdd811` adds ARM64 CI, pinned native-usb dependencies,
+the "Zag Loader" display name and the contribution URL
+`https://zagstore.app/contribute`. It does not touch `handoff.py`,
+`DesktopHandoff.swift`, `zag_installer.py` or `native-usb/src`, so the
+results below apply to it. Zag Store never names the desktop app in its
+interface (it says "the Mac"), so the rename needs no app change. The
+bundle is still `zLoader.app` while its display name is "Zag Loader". That is
+harmless, but keep it in mind for install paths and support instructions.
 
 **Matches the contract:**
 
@@ -124,13 +134,13 @@ reviewed against the contract and run against Zag Store's receiver code by
 | Finding | Resolution |
 |---|---|
 | The Mac answers one request per setup; the app offered Try Again after the Mac had answered, which could only time out | App: Try Again only when the request never reached the Mac |
-| Each run pairs a new host, so a rerun always asks to replace and `unchanged` cannot occur | App copy explains it; contract recommends the Mac keep host digests and warn first (zLoader, not required for 1.0.0) |
-| After `kept`/`rejected` the new host stays trusted on the device, unused | Contract recommends the Mac unpair it (zLoader, not required) |
+| Each run pairs a new host, so a rerun always asks to replace and `unchanged` cannot occur | App copy explains it; contract recommends the Mac keep host digests and warn first (Zag Loader, not required for 1.0.0) |
+| After `kept`/`rejected` the new host stays trusted on the device, unused | Contract recommends the Mac unpair it (Zag Loader, not required) |
 | The dedicated host raises a Trust prompt that the app did not mention | App: hint under "Waiting for the Mac…" |
 | The app's library also needs `RootPrivateKey` and `WiFiMACAddress` | Documented; lockdown `Pair` records include both |
 | The Mac gives the app no failure signal if dedicated pairing fails (for example Trust denied); the app waits until setup expires | Left as is for v1: no protocol change without agreement. The app then says to start setup again |
 
-zLoader's own `test_handoff.py` (16 tests) passes, and its
+Zag Loader's own `test_handoff.py` (16 tests) passes, and its
 `DesktopPairingInteropTests` passes with the helper built from this branch's
 envelope file.
 
@@ -147,32 +157,32 @@ Devices:
 | iPhone | iOS 16.4–16.7 | Legacy transport; any model that runs it |
 | iPhone 15 Pro Max or iPhone 12 Pro Max | Current iOS | RPPairing, regression |
 
-### A. Fresh free Apple ID installation via zLoader (iOS 16 iPhone, iPad)
+### A. Fresh free Apple ID installation via Zag Loader (iOS 16 iPhone, iPad)
 
-1. Trust the Mac, sign in to zLoader, install Zag Store, and open it.
+1. Trust the Mac, sign in to Zag Loader, install Zag Store, and open it.
    - Signing Setup appears.
    - The Apple ID transfers.
    - The identity is imported.
-2. With zLoader started with `ZAG_PAIRING_HANDOFF_DEV=1`: "Use Pairing from
+2. With Zag Loader started with `ZAG_PAIRING_HANDOFF_DEV=1`: "Use Pairing from
    This Mac". The device asks to trust the computer; tap Trust and enter the
-   passcode. With LocalDevVPN off: `staged`, and zLoader says to turn on
+   passcode. With LocalDevVPN off: `staged`, and Zag Loader says to turn on
    LocalDevVPN. Turn it on, tap Check Again: `activated`. The Mac still sees
-   the device as trusted (Finder, zLoader device list).
+   the device as trusted (Finder, Zag Loader device list).
 3. Settings › Installation:
    - Pairing is Verified, with the device name and model.
    - Self-Renewal is Ready, or Not Verified until verification completes.
-4. Quit zLoader and disconnect the cable. Install an app from a source, then
+4. Quit Zag Loader and disconnect the cable. Install an app from a source, then
    refresh it.
 5. Refresh All with two or more apps. Then renew Zag Store itself (profile
    only).
 
 ### B. Existing configurations
 
-1. A device with an AppTesters or manually imported pairing, then zLoader
+1. A device with an AppTesters or manually imported pairing, then Zag Loader
    setup:
    - Replace is offered, with a second confirmation.
    - Keep Current Pairing leaves everything unchanged (`kept`).
-2. Run zLoader setup again on a device that already has a zLoader pairing:
+2. Run Zag Loader setup again on a device that already has a Zag Loader pairing:
    a new host is paired (Trust prompt) and Replace is asked; Keep leaves the
    working pairing in place. "Not Now" creates no host and no prompt.
 3. Replace with LocalDevVPN off: the old pairing is kept (`rejected`,
@@ -184,11 +194,11 @@ Devices:
 
 ### C. Apple IDs
 
-1. Two Apple IDs signed in, then zLoader setup with a third. It is added,
+1. Two Apple IDs signed in, then Zag Loader setup with a third. It is added,
    and the other two and their apps keep their owners.
-2. Let the original Apple ID's session expire, then run zLoader setup again:
+2. Let the original Apple ID's session expire, then run Zag Loader setup again:
    the session is renewed in place, and its apps renew.
-3. Sign out of an Apple ID, then run zLoader setup with it: it is not
+3. Sign out of an Apple ID, then run Zag Loader setup with it: it is not
    restored silently. Sign in manually instead.
 
 ### D. Interruptions
@@ -204,7 +214,7 @@ repeated from the Mac.
 
 ### E. Modern iOS
 
-- Signing Setup shows no pairing step (zLoader does not offer it on
+- Signing Setup shows no pairing step (Zag Loader does not offer it on
   iOS 17 and later).
 - RPPairing pairing, install, Refresh All and self-update are unchanged.
 
@@ -215,7 +225,7 @@ records or remove apps beyond what each step states.
 
 ### iPad6,4, iPadOS 16.7.x
 
-1. Install Beta 6 with zLoader. Launch. Expect no freeze at splash or
+1. Install Beta 6 with Zag Loader. Launch. Expect no freeze at splash or
    welcome. Settings → View Logs: note any `Main thread stalled` lines.
 2. Settings → Installation. Tap every row in turn with no pairing file and
    LocalDevVPN off. Each must respond within one second.
@@ -231,7 +241,7 @@ records or remove apps beyond what each step states.
    Expect upload and install progress, completion, app launches.
 8. Sign and install with a free Apple ID. Then Refresh All / profile-only
    renewal: expect the same Apple ID and certificate, new profile expiry.
-9. Signing Setup from zLoader on first launch (no pairing): completes key
+9. Signing Setup from Zag Loader on first launch (no pairing): completes key
    import; then with pairing: verifies the existing identity.
 10. Self-update path (if a newer signed build exists): expect upgrade in
     place; a missing installed copy must be refused.
