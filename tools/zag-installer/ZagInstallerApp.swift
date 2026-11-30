@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 import UserNotifications
 import ServiceManagement
 import Security
+import LocalAuthentication
 import CryptoKit
 import Darwin
 
@@ -2613,11 +2614,15 @@ private enum LocalCertificateInventory {
     // Read certificate and identity references only. Never export a private key.
     static func load() -> [LocalDevelopmentCertificate]? {
         func query(_ itemClass: CFString) -> (OSStatus, [AnyObject]) {
+            // Keep the read-only inventory silent even when Keychain access
+            // requires authentication. Use a fresh context for each query.
+            let context = LAContext()
+            context.interactionNotAllowed = true
             let request: [String: Any] = [
                 kSecClass as String: itemClass,
                 kSecMatchLimit as String: kSecMatchLimitAll,
                 kSecReturnRef as String: true,
-                kSecUseAuthenticationUI as String: kSecUseAuthenticationUIFail
+                kSecUseAuthenticationContext as String: context
             ]
             var result: CFTypeRef?
             let status = SecItemCopyMatching(request as CFDictionary, &result)

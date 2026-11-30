@@ -57,6 +57,7 @@ if [[ "$PRIVATE_UPDATES" == 1 ]]; then
         echo "Private updates require a separate bundled functional candidate." >&2; exit 1;
     }
     BUILD_DEFINE=ZLOADER_PRIVATE_UPDATES
+    echo "=== READ SPARKLE PRIVATE-CHANNEL PUBLIC KEY ==="
     PRIVATE_KEY="$("$SPARKLE_ROOT/bin/generate_keys" --account zloader-private-installer-v1 -p)"
     python3 - "$PRIVATE_KEY" <<'PY'
 import base64, sys
@@ -73,6 +74,7 @@ if [[ "$LAUNCH_CANDIDATE" == 1 ]]; then
         echo "Launch candidate requires a separate bundled app without legacy private or isolated update flags." >&2; exit 1;
     }
     BUILD_DEFINE=ZLOADER_LAUNCH_CANDIDATE
+    echo "=== READ SPARKLE LAUNCH PUBLIC KEY ==="
     LAUNCH_PUBLIC_KEY="$("$SPARKLE_ROOT/bin/generate_keys" --account zloader-launch-preview-v1 -p)"
     python3 - "$LAUNCH_PUBLIC_KEY" <<'PY'
 import base64, sys
@@ -81,9 +83,11 @@ PY
 elif [[ "$LAUNCH_CANDIDATE" != 0 ]]; then
     echo "Invalid launch candidate flag." >&2; exit 1
 fi
+echo "=== PARSE SWIFT SOURCE ==="
 xcrun swiftc -D "$BUILD_DEFINE" -parse "$SOURCE" "$UPDATE_SOURCE" "$SPECTRUM_SOURCE" "$PROGRESS_SOURCE" "$PALETTE_SOURCE" "$CMS_SOURCE" "$DER_SOURCE"
 export MACOSX_DEPLOYMENT_TARGET=13.0
-xcrun swiftc -target "$(uname -m)-apple-macosx13.0" -D "$BUILD_DEFINE" -parse-as-library -O -framework SwiftUI -framework AppKit -framework UserNotifications -framework ServiceManagement \
+echo "=== COMPILE OPTIMISED GUI (macOS $MACOSX_DEPLOYMENT_TARGET) ==="
+xcrun swiftc -target "$(uname -m)-apple-macosx13.0" -D "$BUILD_DEFINE" -parse-as-library -O -framework SwiftUI -framework AppKit -framework UserNotifications -framework ServiceManagement -framework LocalAuthentication \
     -F "$SPARKLE_ROOT" -framework Sparkle \
     -Xlinker -rpath -Xlinker "@executable_path/../Frameworks" \
     "$SOURCE" "$UPDATE_SOURCE" "$SPECTRUM_SOURCE" "$PROGRESS_SOURCE" "$PALETTE_SOURCE" "$CMS_SOURCE" "$DER_SOURCE" -o "$CACHE/ZagInstaller"
@@ -127,6 +131,7 @@ printf '%s\n' 'GitHub and Discord brand silhouettes: Simple Icons. https://simpl
 ICON_OUTPUT="$(mktemp -d "$CACHE/native-icon.XXXXXXXX")"
 trap 'rm -rf "$ICON_OUTPUT"' EXIT
 
+echo "=== COMPILE APPLICATION ICONS ==="
 xcrun actool "$ROOT/tools/zag-installer/icons/ZagInstaller.icon" \
     --compile "$ICON_OUTPUT" \
     --platform macosx \
@@ -176,12 +181,14 @@ if [[ -n "$ENGINE_STAGE" ]]; then
     ENGINE_NEXT="$APP/Contents/Resources/.DesktopEngine.next"
     rm -rf "$ENGINE_NEXT"
     [[ -x "$ENGINE_STAGE/helpers/zag-usb" ]] || { echo "Native USB helper is not executable." >&2; exit 1; }
+    echo "=== COPY BUNDLED ENGINE ==="
     /usr/bin/ditto "$ENGINE_STAGE" "$ENGINE_NEXT"
     PYTHON_STAGE="${ZAG_INSTALLER_PYTHON_STAGE:-}"
     [[ -d "$PYTHON_STAGE" && ! -L "$PYTHON_STAGE" && -x "$PYTHON_STAGE/bin/python3" ]] || {
         echo "Bundled engine requires a verified private Python runtime via ZAG_INSTALLER_PYTHON_STAGE." >&2
         exit 1
     }
+    echo "=== COPY AND VERIFY PRIVATE PYTHON RUNTIME ==="
     /usr/bin/ditto "$PYTHON_STAGE" "$ENGINE_NEXT/python"
     env -i HOME="$HOME" PATH=/usr/bin:/bin \
         "$ENGINE_NEXT/python/bin/python3" -I -B -c \
@@ -271,6 +278,7 @@ path.write_bytes(plistlib.dumps(info))
 PY
 fi
 plutil -lint "$APP/Contents/Info.plist"
+echo "=== SIGN AND VERIFY APPLICATION ==="
 codesign --force --sign - "$APP"
 codesign --verify --deep --strict "$APP"
 otool -L "$APP/Contents/MacOS/ZagInstaller" | grep "Sparkle.framework"
