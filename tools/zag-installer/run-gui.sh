@@ -90,7 +90,7 @@ elif [[ "$LAUNCH_CANDIDATE" != 0 ]]; then
 fi
 # Companion remains a separately testable candidate until GUI responsiveness
 # and physical-device renewal have been verified.
-COMPANION_FLAGS=()
+COMPANION_FLAGS=(-D ZLOADER_COMPANION_DISABLED)
 if [[ "${ZAG_EXPERIMENTAL_COMPANION:-0}" == 1 ]]; then
     [[ "$BUILD_DEFINE" == ZLOADER_LAUNCH_CANDIDATE ]] || {
         echo "Companion testing requires a separate launch candidate." >&2; exit 1;

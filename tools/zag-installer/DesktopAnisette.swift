@@ -43,20 +43,48 @@ final class ProvisioningTransport: NSObject, URLSessionTaskDelegate, @unchecked 
         request.httpMethod = method
         request.allHTTPHeaderFields = headers
         request.httpBody = method == "GET" ? nil : body
-        let pending = Response()
-        let semaphore = DispatchSemaphore(value: 0)
-        session.dataTask(with: request) { data, response, error in
-            defer { semaphore.signal() }
-            if let error { pending.failure = DesktopNetworkError.transportMessage(error); return }
-            guard let response = response as? HTTPURLResponse, let data,
-                  data.count <= 1024 * 1024 else { return }
-            if response.statusCode != 200 { pending.failure = DesktopNetworkError.httpMessage(response.statusCode, release: false) }
-            let headers = response.allHeaderFields.map { [String(describing: $0.key), String(describing: $0.value)] }
-            pending.value = (response.statusCode, data, headers)
-        }.resume()
-        semaphore.wait()
-        networkHint = pending.failure
-        return pending.value
+        // Only the read-only discovery GET can be retried. Never replay an
+        // uncertain provisioning POST or change providers/account identity.
+        let maximumAttempts = method == "GET" ? 2 : 1
+        for attempt in 0..<maximumAttempts {
+            let pending = Response()
+            let semaphore = DispatchSemaphore(value: 0)
+            let task = session.dataTask(with: request) { data, response, error in
+                defer { semaphore.signal() }
+                if let error {
+                    pending.failure = DesktopNetworkError.transportMessage(error)
+                    if let urlError = error as? URLError {
+                        pending.retryable = [.timedOut, .networkConnectionLost, .cannotConnectToHost].contains(urlError.code)
+                    }
+                    return
+                }
+                guard let response = response as? HTTPURLResponse, let data,
+                      data.count <= 1024 * 1024 else {
+                    pending.failure = "Apple returned an invalid provisioning response."
+                    return
+                }
+                if response.statusCode != 200 {
+                    pending.failure = DesktopNetworkError.httpMessage(response.statusCode, release: false)
+                    pending.retryable = [502, 503, 504].contains(response.statusCode)
+                }
+                let headers = response.allHeaderFields.map { [String(describing: $0.key), String(describing: $0.value)] }
+                pending.value = (response.statusCode, data, headers)
+            }
+            task.resume()
+            guard semaphore.wait(timeout: .now() + 28) == .success else {
+                task.cancel()
+                networkHint = "Apple provisioning timed out. Reconnect and retry."
+                // Cancellation does not establish whether a request reached Apple.
+                return nil
+            }
+            networkHint = pending.failure
+            if pending.retryable && attempt + 1 < maximumAttempts {
+                Thread.sleep(forTimeInterval: 1)
+                continue
+            }
+            return pending.value
+        }
+        return nil
     }
 }
 
@@ -64,6 +92,7 @@ private final class Response: @unchecked Sendable {
     // Written by the completion handler and read only after the semaphore is signaled.
     var value: (Int, Data, [[String]])?
     var failure: String?
+    var retryable = false
 }
 
 func copy(_ data: Data, into buffer: inout aauth_client_buffer) -> Bool {
