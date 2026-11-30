@@ -1,0 +1,150 @@
+name: zLoader ARM64 1.0.0 candidate
+
+# Start when the Intel build's exact dependency lockfile is supplied.
+# No source or production release is changed by this workflow.
+on:
+  push:
+    branches:
+      - claude-apple-auth-phase-c
+    paths:
+      - 'tools/zag-installer/native-usb/Cargo.lock'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zloader-arm64-1-0-0-candidate
+  cancel-in-progress: false
+
+jobs:
+  arm64-candidate:
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      ZLOADER_SOURCE_REVISION: a55666393cd02ec88d919fa5265cdf2ca7ff4b42
+      ZAG_LAUNCH_PUBLIC_KEY: mmrUMaubenBt8Glyy3kp0+Cku33hlZuMlXPh2ki/ij4=
+      ZAG_PAIRING_HANDOFF_DEV: '1'
+      MACOSX_DEPLOYMENT_TARGET: '13.0'
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - name: Check out exact Intel candidate revision and pinned submodules
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: a55666393cd02ec88d919fa5265cdf2ca7ff4b42
+          submodules: recursive
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Check runner and source identity
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          test "$(uname -m)" = arm64
+          test "$(sysctl -n sysctl.proc_translated 2>/dev/null || true)" != 1
+          test "$(git rev-parse HEAD)" = "$ZLOADER_SOURCE_REVISION"
+          git submodule status --recursive
+          if git submodule status --recursive | grep -Eq '^[-+U]'; then
+            echo "Submodule checkout does not match the pinned source" >&2
+            exit 1
+          fi
+          git diff --exit-code
+          sw_vers
+          xcodebuild -version
+          rustc --version
+          cargo --version
+          python3 --version
+          df -h .
+
+      - name: Restore the exact Intel dependency lockfile from the triggering commit
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          LOCK=tools/zag-installer/native-usb/Cargo.lock
+          # Only the lockfile is read from the trigger revision. All executable
+          # source and submodules remain at the already-verified Intel revision.
+          git fetch --no-tags --depth=1 origin "$GITHUB_SHA"
+          git show "$GITHUB_SHA:$LOCK" > "$LOCK"
+          test -s "$LOCK"
+          /usr/bin/shasum -a 256 "$LOCK"
+          git diff --exit-code
+          cargo metadata --locked --manifest-path tools/zag-installer/native-usb/Cargo.toml --format-version 1 --no-deps >/dev/null
+
+      - name: Bootstrap pinned Sparkle and ARM64 Python
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          bash tools/zag-installer/bootstrap-sparkle.sh
+          bash tools/zag-installer/bootstrap-python.sh
+          PYTHON_STAGE="$HOME/Library/Caches/app.zagstore.desktop-installer-ui/python-3.14.10-aarch64"
+          test -x "$PYTHON_STAGE/bin/python3"
+          echo "ZLOADER_PYTHON_STAGE=$PYTHON_STAGE" >> "$GITHUB_ENV"
+          echo "$PYTHON_STAGE/bin" >> "$GITHUB_PATH"
+
+      - name: Build and validate native ARM64 candidate
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          mkdir -p "$RUNNER_TEMP/zloader-ci"
+          APP="$RUNNER_TEMP/zLoader ARM64 RC.app"
+          bash tools/zag-installer/build-1.0.0-candidate.sh "$ZLOADER_PYTHON_STAGE" "$APP" \
+            2>&1 | tee "$RUNNER_TEMP/zloader-ci/build.log"
+
+      - name: Verify exact candidate and package without publishing
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          APP="$RUNNER_TEMP/zLoader ARM64 RC.app"
+          OUT="$RUNNER_TEMP/zloader-ci"
+          /usr/bin/codesign --verify --deep --strict "$APP"
+          python3 tools/zag-installer/audit-desktop-architectures.py "$APP" \
+            --require arm64 --deployment 13.0 --strict-deployment
+          python3 - "$APP" <<'PY'
+          import os, pathlib, plistlib, sys
+          app = pathlib.Path(sys.argv[1])
+          p = plistlib.loads((app / "Contents/Info.plist").read_bytes())
+          assert p["SUPublicEDKey"] == os.environ["ZAG_LAUNCH_PUBLIC_KEY"]
+          assert p["CFBundleShortVersionString"] == "1.0.0"
+          assert p["CFBundleVersion"] == "1"
+          assert p["ZagLaunchPreview"] is True
+          assert p["ZagPairingHandoffDevelopment"] is True
+          revision = (app / "Contents/Resources/ThirdPartyNotices/SourceRevision.txt").read_text().strip()
+          assert revision == os.environ["ZLOADER_SOURCE_REVISION"]
+          print("PASS: exact ARM64 candidate source, version and public update key")
+          PY
+          # The inner ditto ZIP preserves executable modes and framework links
+          # when transported through the outer GitHub Actions artifact.
+          /usr/bin/ditto -c -k --sequesterRsrc --keepParent "$APP" "$OUT/zLoader-1.0.0-build.1-arm64.zip"
+          (
+            cd "$OUT"
+            /usr/bin/shasum -a 256 zLoader-1.0.0-build.1-arm64.zip > SHA256SUMS
+            /usr/bin/shasum -a 256 -c SHA256SUMS
+          )
+          printf '%s\n' "$ZLOADER_SOURCE_REVISION" > "$OUT/source-revision.txt"
+          git submodule status --recursive > "$OUT/submodules.txt"
+          /usr/bin/shasum -a 256 tools/zag-installer/native-usb/Cargo.lock > "$OUT/native-usb-lock.sha256"
+          printf '%s\n' 'Ad-hoc signed private launch-preview candidate; not a notarized release.' > "$OUT/README.txt"
+
+      - name: Upload ARM64 build artifact (no release or feed publication)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: zLoader-1.0.0-arm64-candidate
+          path: |
+            ${{ runner.temp }}/zloader-ci/zLoader-1.0.0-build.1-arm64.zip
+            ${{ runner.temp }}/zloader-ci/SHA256SUMS
+            ${{ runner.temp }}/zloader-ci/source-revision.txt
+            ${{ runner.temp }}/zloader-ci/submodules.txt
+            ${{ runner.temp }}/zloader-ci/native-usb-lock.sha256
+            ${{ runner.temp }}/zloader-ci/README.txt
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+
+      - name: Retain diagnostic build log
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: zLoader-arm64-build-log
+          path: ${{ runner.temp }}/zloader-ci/build.log
+          if-no-files-found: ignore
+          retention-days: 3

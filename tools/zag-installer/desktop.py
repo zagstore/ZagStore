@@ -1,0 +1,1415 @@
+"""Interactive desktop provisioning orchestration and macOS adapters."""
+
+import base64
+from contextlib import contextmanager
+import datetime as dt
+from getpass import GetPassWarning, getpass
+import hashlib
+import json
+import os
+from pathlib import Path
+import plistlib
+import re
+import shutil
+import ssl
+import stat
+import subprocess
+import tempfile
+from urllib.parse import urlsplit
+import warnings
+import uuid
+import zipfile
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def provider_origin(value):
+    url = urlsplit(value)
+    require(url.scheme == "https" and url.hostname and url.netloc == url.hostname
+            and re.fullmatch(r"[a-z0-9.-]+", url.hostname)
+            and url.path in ("", "/") and not url.query and not url.fragment,
+            "Set ZAG_ANISETTE_URL to the HTTPS origin of the authorized anisette v3 service")
+    return f"https://{url.hostname}"
+
+
+def scope(*parts):
+    return hashlib.sha256(json.dumps(parts, separators=(",", ":")).encode()).hexdigest()
+
+
+def renewal_receipt_scope(udid, bundle):
+    return scope("desktop-renewal-receipt-v1", udid.casefold(), bundle)
+
+
+def save_renewal_receipt(store, portal, result, evidence):
+    """Persist locally after successful installed bundle/version readback only.
+
+    This is historical installation evidence, NOT current executable identity.
+    Never use it alone to authorize profile installation or report renewal.
+    """
+    bundle, build = result["installed_bundle"], result["build"]
+    team, udid = portal.team, portal.udid
+    require(re.fullmatch(r"[A-Z0-9]{10}", team) and
+            re.fullmatch(r"(?:[a-fA-F0-9]{40}|[a-fA-F0-9]{8}-[a-fA-F0-9]{16})", udid),
+            "Invalid renewal receipt device or team")
+    require(isinstance(portal.account_id, str) and 0 < len(portal.account_id) <= 128
+            and isinstance(portal.email, str) and 0 < len(portal.email) <= 320,
+            "Invalid renewal receipt owner")
+    leaf = hashlib.sha256(portal.identity.certificate).hexdigest()
+    require(evidence.get("bundle_identifier") == bundle and evidence.get("build") == build
+            and evidence.get("signer_sha256") == leaf, "Renewal receipt signing evidence mismatch")
+    rows = evidence.get("renewal_components")
+    require(isinstance(rows, list) and 1 <= len(rows) <= 32 and len(rows) == evidence.get("components"),
+            "Missing verified renewal components")
+    seen = set()
+    for row in rows:
+        identifier = row.get("identifier")
+        require(isinstance(identifier, str) and (identifier == bundle or identifier.startswith(bundle + "."))
+                and identifier not in seen, "Invalid renewal component identifier")
+        seen.add(identifier)
+        require(row.get("cdhash") is None or (isinstance(row["cdhash"], str)
+                and re.fullmatch(r"[a-f0-9]{40}", row["cdhash"])), "Invalid code identity")
+        require(isinstance(row.get("profile_uuid"), str) and
+                re.fullmatch(r"[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}", row["profile_uuid"])
+                and re.fullmatch(r"[a-f0-9]{64}", row.get("profile_sha256", "")), "Invalid renewal profile evidence")
+        entitlements = plistlib.loads(base64.b64decode(row["signed_entitlements"], validate=True))
+        require(entitlements.get("application-identifier") == team + "." + identifier and
+                entitlements.get("com.apple.developer.team-identifier") == team,
+                "Renewal component signing entitlements mismatch")
+        for field in ("profile_expires", "certificate_expires"):
+            expiry = dt.datetime.fromisoformat(row[field])
+            require(expiry.tzinfo is not None, "Invalid renewal expiration")
+    require(bundle in seen, "Missing main application evidence")
+    payload = json.dumps({"schema": 1, "device": udid.casefold(), "bundle": bundle,
+                          "version": result["version"], "build": build,
+                          "team": team, "account_id": portal.account_id, "account": portal.email.casefold(),
+                          "signer_sha256": leaf, "components": rows,
+                          "artifact_sha256": evidence["sha256"]},
+                         separators=(",", ":")).encode()
+    require(len(payload) <= 64 * 1024, "Renewal receipt exceeds storage limit")
+    key = renewal_receipt_scope(udid, bundle)
+    store.write(key, payload)
+    require(store.read(key) == payload, "Renewal receipt Keychain readback failed")
+
+
+def command(args, data=None, stage="Desktop helper"):
+    result = subprocess.run(args, input=data, capture_output=True, timeout=120)
+    require(result.returncode == 0, f"{stage} failed (exit {result.returncode})")
+    return result.stdout
+
+
+class Keychain:
+    def __init__(self, helper):
+        self.helper = helper
+
+    def read(self, item):
+        result = subprocess.run([self.helper, "read", item], capture_output=True, timeout=120)
+        if result.returncode == 3:
+            return None
+        require(result.returncode == 0, "Could not read desktop installer Keychain item")
+        return result.stdout
+
+    def write(self, item, value):
+        command([self.helper, "write", item], value, "Keychain write")
+
+    def read_session(self, item):
+        result = subprocess.run([self.helper, "read-session", item], capture_output=True, timeout=120)
+        if result.returncode == 3:
+            return None
+        require(result.returncode == 0, "Could not read saved Apple ID session")
+        return result.stdout
+
+    def write_session(self, item, value):
+        command([self.helper, "write-session", item], value, "Keychain session write")
+
+    def delete_session(self, item):
+        command([self.helper, "delete-session", item], stage="Keychain session deletion")
+
+    def recover_key(self, certificate):
+        result = subprocess.run([self.helper, "recover-key"], input=certificate, capture_output=True, timeout=120)
+        if result.returncode == 3:
+            return None
+        require(result.returncode == 0 and 0 < len(result.stdout) <= 32768,
+                "Could not recover the local signing identity")
+        return result.stdout
+
+
+def session_scope(email):
+    require(isinstance(email, str) and 0 < len(email) <= 320
+            and email == email.strip() and all(ord(c) >= 32 and ord(c) != 127 for c in email),
+            "Invalid Apple ID session account")
+    return scope("native-xcode-auth-v1", email.casefold())
+
+
+def validate_saved_session(value, email, now=None):
+    if now is None:
+        now = int(dt.datetime.now(dt.timezone.utc).timestamp())
+    require(type(value) is dict and set(value) in ({"account", "accountID", "token", "expires"},
+                                                   {"account", "accountID", "token", "expires", "teamName"}),
+            "Invalid saved Apple ID session")
+    require(value["account"] == email.casefold(), "Saved Apple ID session account mismatch")
+    # The authenticated developer service accepts opaque account identifiers
+    # and token strings, not just decimal ADSIDs or ASCII-only tokens.
+    # Match the already-supported portable credential contract, rejecting
+    # control characters and surrogate code points before storing/replaying.
+    # Identity is independently bound to the authenticated team in handle().
+    def valid_opaque(text, maximum):
+        return (isinstance(text, str) and 0 < len(text) <= maximum
+                and all(ord(c) >= 32 and ord(c) != 127
+                        and not 0xD800 <= ord(c) <= 0xDFFF for c in text))
+    require(valid_opaque(value["accountID"], 128), "Invalid saved Apple ID session identifier")
+    require(valid_opaque(value["token"], 3500), "Invalid saved Apple ID session token format")
+    require(type(value["expires"]) is int and now + 60 < value["expires"] <= 253402300799,
+            "Invalid or expired saved Apple ID session lifetime")
+    if "teamName" in value:
+        require(isinstance(value["teamName"], str) and len(value["teamName"]) <= 120
+                and all(ord(c) >= 32 and ord(c) != 127 for c in value["teamName"]),
+                "Invalid saved Apple ID session")
+    return value
+
+
+def local_session_status(store, email):
+    """Only local, non-secret metadata; no Apple requests or Keychain writes."""
+    raw = store.read_session(session_scope(email))
+    if raw is None:
+        return {"account": email, "expires": None, "name": ""}
+    try:
+        require(len(raw) <= 8192, "Invalid saved Apple ID session")
+        value = validate_saved_session(json.loads(raw), email)
+    except (ValueError, TypeError, UnicodeError):
+        return {"account": email, "expires": None, "name": ""}
+    return {"account": email, "expires": value["expires"], "name": value.get("teamName", "")}
+
+
+class Identity:
+    def __init__(self, store, account, team, openssl, approve, upgrade=False, expected_leaf=None):
+        self.store = store
+        self.account = account
+        self.team = team
+        self.upgrade = upgrade
+        self.expected_leaf = expected_leaf
+        self.primary_key_item = scope("signing-key", account, team)
+        self.key_item = self.primary_key_item
+        self.retrying_pending = False
+        self.replacement_authorized = False
+        self.pending_item = scope("pending-csr", account, team)
+        self.machine_item = scope("certificate-machine", account, team)
+        self.openssl = openssl
+        self.approve = approve
+        self.key = store.read(self.key_item)
+        self.public = (command([openssl, "pkey", "-pubout"], self.key, "Read local signing key")
+                       if self.key is not None else None)
+        self.certificate = None
+
+    def matches(self, der):
+        return self.matches_public(der, self.public)
+
+    def matches_public(self, der, public):
+        if public is None:
+            return False
+        leaf_public = command([self.openssl, "x509", "-inform", "DER", "-pubkey", "-noout"],
+                              der, "Read Apple certificate public key")
+        if leaf_public != public:
+            return False
+        result = subprocess.run([self.openssl, "x509", "-inform", "DER", "-checkend", "0", "-noout"],
+                                input=der, capture_output=True, timeout=120)
+        return result.returncode == 0
+
+    def imported_item(self, leaf):
+        return scope("imported-signing-key", self.account, self.team, hashlib.sha256(leaf).hexdigest())
+
+    def reconcile_issued(self, certificates):
+        # The CSR was made using the primary account/team key. An imported
+        # identity, even if valid, cannot establish the outcome of that CSR.
+        require(self.key_item == self.primary_key_item and self.key is not None,
+                "Missing original certificate request key")
+        matches = {}
+        for index, encoded in enumerate(certificates):
+            leaf = base64.b64decode(encoded, validate=True)
+            fingerprint = hashlib.sha256(leaf).hexdigest()
+            if self.matches(leaf):
+                matches[fingerprint] = index
+        require(len(matches) <= 1, "Several certificates match the pending request key")
+        if matches:
+            return {"index": next(iter(matches.values()))}
+        return None
+
+    def existing(self, certificates):
+        matches = {}
+        for index, encoded in enumerate(certificates):
+            leaf = base64.b64decode(encoded, validate=True)
+            fingerprint = hashlib.sha256(leaf).hexdigest()
+            if self.expected_leaf is not None and fingerprint != self.expected_leaf:
+                continue
+            if self.matches(leaf):
+                if not self.upgrade:
+                    return {"index": index}
+                matches[fingerprint] = (index, self.key, self.public, self.key_item)
+                continue
+            # A separate, verified identity may be used while the original CSR
+            # remains pending. Binding it must not clear the original record.
+            key = self.store.read(self.imported_item(leaf))
+            if key:
+                public = command([self.openssl, "pkey", "-pubout"], key, "Read imported signing key")
+                if self.matches_public(leaf, public):
+                    matches[fingerprint] = (index, key, public, self.imported_item(leaf))
+        require(not self.upgrade or len(matches) <= 1,
+                "Several certificates match the existing key and the installed leaf is unknown")
+        if matches:
+            index, self.key, self.public, self.key_item = next(iter(matches.values()))
+            return {"index": index}
+        return None
+
+    def recover_local(self, certificates):
+        for index, encoded in enumerate(certificates):
+            leaf = base64.b64decode(encoded, validate=True)
+            if self.expected_leaf is not None and hashlib.sha256(leaf).hexdigest() != self.expected_leaf:
+                continue
+            der_key = self.store.recover_key(leaf)
+            if der_key is None:
+                continue
+            key = command([self.openssl, "rsa", "-inform", "DER"], der_key, "Read recovered RSA key")
+            public = command([self.openssl, "pkey", "-pubout"], key, "Read recovered public key")
+            if not self.matches_public(leaf, public):
+                continue
+            self.key_item = self.imported_item(leaf)
+            self.store.write(self.key_item, key)
+            self.key, self.public = key, public
+            return {"index": index}
+        return None
+
+    def certificate_choice(self, message, certificates):
+        from ui_protocol import Channel
+        channel = getattr(self.approve, "__self__", None)
+        if certificates and isinstance(channel, Channel):
+            choice = self.approve(message)
+            if choice == "mac":
+                recovered = self.recover_local(certificates)
+                if recovered is not None:
+                    return recovered, None
+                # Offer the same allowed actions once more, with a clear explanation.
+                choice = self.approve(message + "No matching exportable key on this Mac.")
+                require(choice != "mac", "No matching exportable signing identity on this Mac")
+            return None, choice
+        return None, self.approve(message)
+
+    def import_existing(self, certificates):
+        # The file is explicitly selected by the user. Never export Keychain
+        # identities, send the P12 to Apple, or replace the account's primary key.
+        from ui_protocol import Channel
+        channel = getattr(self.approve, "__self__", None)
+        filename = self.approve("Existing development certificate (.p12): ")
+        path = Path(filename).expanduser()
+        require(path.suffix.lower() in (".p12", ".pfx"), "Select a PKCS#12 certificate file")
+        try:
+            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+            with os.fdopen(fd, "rb") as source:
+                info = os.fstat(source.fileno())
+                require(stat.S_ISREG(info.st_mode) and 0 < info.st_size <= 4 * 1024 * 1024,
+                        "Invalid PKCS#12 certificate file")
+                payload = source.read(4 * 1024 * 1024 + 1)
+                require(0 < len(payload) <= 4 * 1024 * 1024, "Invalid PKCS#12 certificate file")
+        except OSError:
+            raise ValueError("Could not open the selected PKCS#12 certificate") from None
+        password = channel.ask("PKCS#12 password: ", secret=True) if isinstance(channel, Channel) else secret("PKCS#12 password: ")
+        require(0 < len(password.encode("utf-8")) <= 1024 and not any(c in password for c in "\r\n\0"),
+                "Use a password-protected PKCS#12 certificate")
+        # Keep the password off argv and out of environment variables and logs.
+        reader, writer = os.pipe()
+        try:
+            os.write(writer, password.encode("utf-8") + b"\n")
+        finally:
+            os.close(writer)
+        try:
+            result = subprocess.run([self.openssl, "pkcs12", "-nodes", "-passin", f"fd:{reader}"],
+                                    input=payload, pass_fds=(reader,), capture_output=True, timeout=120)
+        finally:
+            os.close(reader)
+        require(result.returncode == 0, "Could not unlock the PKCS#12 certificate")
+        keys = re.findall(rb"-----BEGIN (?:RSA |EC |DSA )?PRIVATE KEY-----[\s\S]*?-----END (?:RSA |EC |DSA )?PRIVATE KEY-----", result.stdout)
+        leaves = re.findall(rb"-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----", result.stdout)
+        require(len(keys) == 1 and 0 < len(leaves) <= 16, "PKCS#12 must contain exactly one signing identity")
+        key = command([self.openssl, "rsa"], keys[0], "Read imported RSA private key")
+        public = command([self.openssl, "pkey", "-pubout"], key, "Read imported signing key")
+        included = {command([self.openssl, "x509", "-outform", "DER"], leaf, "Read imported certificate")
+                    for leaf in leaves}
+        for index, encoded in enumerate(certificates):
+            leaf = base64.b64decode(encoded, validate=True)
+            if (leaf in included and
+                    (self.expected_leaf is None or hashlib.sha256(leaf).hexdigest() == self.expected_leaf)
+                    and self.matches_public(leaf, public)):
+                self.key_item = self.imported_item(leaf)
+                self.store.write(self.key_item, key)
+                self.key, self.public = key, public
+                return {"index": index}
+        raise ValueError("PKCS#12 identity does not match an active certificate for this Apple ID and Personal Team")
+
+    def select(self, certificates, recovery=False, allow_replacement=False):
+        existing = self.existing(certificates)
+        if existing is not None:
+            return existing
+        pending = self.store.read(self.pending_item) not in (None, b"")
+        if allow_replacement and not recovery and not self.upgrade and pending and certificates:
+            # An unresolved request with a nonmatching certificate inventory
+            # must not force a blind retry. Offer a separately authorized replacement.
+            return {"replacement": True}
+        if pending and not recovery and not self.upgrade:
+            # The inventory was already refreshed by the authenticated child.
+            # An absent match is not proof that the earlier request failed.
+            # Never retry automatically; preserve the original key and machine ID.
+            machine = self.store.read(self.machine_item)
+            can_retry = self.key is not None and machine is not None
+            if can_retry:
+                try:
+                    uuid.UUID(machine.decode("ascii"))
+                except (ValueError, UnicodeError, AttributeError):
+                    can_retry = False
+            if can_retry:
+                from ui_protocol import Channel
+                channel = getattr(self.approve, "__self__", None)
+                message = ("Apple pending certificate recovery: " if certificates
+                           else "Apple pending certificate retry: ")
+                if not isinstance(channel, Channel):
+                    message += ("Enter import to reuse an existing .p12, " if certificates else "")
+                    message += "retry to explicitly retry using the same key, or stop to cancel: "
+                recovered, choice = self.certificate_choice(message, certificates)
+                if recovered is not None:
+                    return recovered
+                if choice == "import" and certificates:
+                    return self.import_existing(certificates)
+                if choice == "retry":
+                    require(confirm_action(self.approve,
+                        "Apple has not confirmed the earlier request. Retry using the same private key and machine ID? "
+                        "Apple may still issue another certificate if the first request succeeded. No existing certificate will be revoked.",
+                        "RETRY-CERTIFICATE", "Create Certificate") == "RETRY-CERTIFICATE",
+                        "Certificate creation cancelled")
+                    self.retrying_pending = True
+                else:
+                    raise ValueError("Previous certificate issuance is unresolved. Check Apple certificate inventory before retrying.")
+            elif not certificates:
+                raise ValueError("Previous certificate issuance is unresolved. Check Apple certificate inventory before retrying.")
+        if certificates and (recovery or not self.retrying_pending) and not (allow_replacement and not recovery and not self.upgrade and not pending):
+            from ui_protocol import Channel
+            channel = getattr(self.approve, "__self__", None)
+            message = "Apple development certificate recovery: " if recovery or self.upgrade or pending else "Apple development certificate choice: "
+            if not isinstance(channel, Channel):
+                message += "Enter import to use a .p12, or " + ("stop to cancel: " if recovery or self.upgrade or pending else "create to request a new certificate: ")
+            recovered, choice = self.certificate_choice(message, certificates)
+            if recovered is not None:
+                return recovered
+            if choice == "import":
+                return self.import_existing(certificates)
+            if recovery or self.upgrade or pending:
+                require(choice == "stop", "Invalid certificate recovery option")
+                if recovery:
+                    return None
+                if pending:
+                    raise ValueError("Previous certificate issuance is unresolved. Check Apple certificate inventory before retrying.")
+                raise ValueError("Upgrade requires an active Apple certificate for the existing local signing key")
+            require(choice == "create", "Certificate creation cancelled")
+        if recovery:
+            return None
+        require(not self.upgrade, "Upgrade requires an active Apple certificate for the existing local signing key")
+        require(not pending or self.retrying_pending, "Previous certificate issuance is unresolved. Check Apple certificate inventory before retrying.")
+        if not self.retrying_pending:
+            require(confirm_action(self.approve, "Create an Apple Development certificate if Apple has capacity?", "CREATE", "Create Certificate") == "CREATE",
+                    "Certificate creation cancelled")
+        return self.prepare_csr()
+
+    def prepare_csr(self):
+        require(not self.upgrade and self.key_item == self.primary_key_item,
+                "Certificate creation requires a fresh installation")
+        if self.key is None:
+            self.key = command([self.openssl, "genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048"],
+                               stage="Generate signing key")
+            self.public = command([self.openssl, "pkey", "-pubout"], self.key, "Read generated public key")
+            self.store.write(self.key_item, self.key)
+        # All CSR fields are explicit. Do not depend on a build-machine
+        # openssl.cnf or load a user-supplied request configuration.
+        csr = command([self.openssl, "req", "-config", "/dev/null", "-new", "-key", "/dev/stdin",
+                       "-subj", "/CN=Zag Installer"],
+                      self.key, "Create certificate request")
+        # Save before returning the CSR. A failed response can hide successful issuance.
+        machine_id = self.store.read(self.machine_item)
+        if machine_id is None:
+            machine_id = str(uuid.uuid4()).upper().encode("ascii")
+            self.store.write(self.machine_item, machine_id)
+        self.store.write(self.pending_item, b"pending")
+        return {"csr": csr.decode("ascii"), "machine_id": machine_id.decode("ascii")}
+
+    def authorize_replacement(self, rows):
+        require(not self.upgrade and self.expected_leaf is None and not self.replacement_authorized,
+                "Certificate replacement is unavailable for this installation")
+        require(isinstance(rows, list) and 0 < len(rows) <= 16, "Invalid replacement certificate inventory")
+        # The server serial must match the actual DER leaf. Display only bounded,
+        # single-line metadata, never raw server text in diagnostics.
+        options = []
+        seen = set()
+        for index, row in enumerate(rows):
+            require(isinstance(row, dict) and set(row) == {"serial", "der", "name"},
+                    "Invalid replacement certificate inventory")
+            serial = row["serial"]
+            require(isinstance(serial, str) and re.fullmatch(r"[0-9a-fA-F]{1,128}", serial),
+                    "Invalid replacement certificate serial")
+            serial = serial.upper().lstrip("0") or "0"
+            require(serial not in seen, "Duplicate replacement certificate serial")
+            seen.add(serial)
+            leaf = base64.b64decode(row["der"], validate=True)
+            require(0 < len(leaf) <= 32768, "Invalid replacement certificate inventory")
+            # Never offer to revoke a usable account-scoped key.
+            require(self.existing([row["der"]]) is None,
+                    "A usable signing identity is already available")
+            actual = command([self.openssl, "x509", "-inform", "DER", "-noout", "-serial"],
+                             leaf, "Read replacement certificate serial").decode("ascii").strip()
+            require(actual.startswith("serial=") and (actual[7:].upper().lstrip("0") or "0") == serial,
+                    "Replacement certificate serial does not match the certificate")
+            expires = command([self.openssl, "x509", "-inform", "DER", "-noout", "-enddate"],
+                              leaf, "Read replacement certificate expiration").decode("ascii").strip()
+            require(expires.startswith("notAfter=") and 0 < len(expires[9:]) <= 40,
+                    "Invalid replacement certificate expiration")
+            name = row["name"]
+            require(isinstance(name, str), "Invalid replacement certificate inventory")
+            name = "".join(c if c.isprintable() and c not in "\t\r\n" else " " for c in name)[:32].strip()
+            options.append(f"{index}\t{name or 'Apple Development'}\t{expires[9:]}\t{serial[-12:]}")
+        from ui_protocol import Channel
+        channel = getattr(self.approve, "__self__", None)
+        message = "Apple certificate replacement:\n" + "\n".join(options)
+        if not isinstance(channel, Channel):
+            message += "\nRevoking a certificate may stop all apps signed by it. Type revoke:<number> to revoke exactly one, or stop: "
+        choice = self.approve(message)
+        if choice == "stop":
+            return None
+        require(isinstance(choice, str) and re.fullmatch(r"revoke:(0|[1-9][0-9]?)", choice),
+                "Invalid certificate replacement choice")
+        index = int(choice.split(":")[1])
+        require(index < len(rows), "Invalid certificate replacement choice")
+        # Prepare locally before authorizing any remote mutation. Preserve the
+        # old key and uncertainty marker; never destroy a local signing key.
+        self.retrying_pending = self.store.read(self.pending_item) not in (None, b"")
+        request = self.prepare_csr()
+        self.replacement_authorized = True
+        return {"revoke": index, **request}
+
+    def bind(self, encoded):
+        certificate = base64.b64decode(encoded, validate=True)
+        require(self.matches(certificate), "Apple certificate does not match the account-scoped desktop key")
+        require(self.expected_leaf is None or hashlib.sha256(certificate).hexdigest() == self.expected_leaf,
+                "Apple certificate differs from the verified installation's signing identity")
+        if self.key_item == self.primary_key_item:
+            self.clear_request()
+        self.certificate = certificate
+        return True
+
+    def clear_request(self):
+        if self.store.read(self.pending_item):
+            self.store.write(self.pending_item, b"")
+
+
+def secret(prompt):
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", GetPassWarning)
+        try:
+            return getpass(prompt)
+        except GetPassWarning as error:
+            raise ValueError("Secure Terminal input is unavailable") from error
+
+
+def two_factor(event, approve):
+    numbers = [number for number in event["numbers"]
+               if re.fullmatch(r"[0-9]{2}", number["last_two"])][:20]
+    choices = ["d — Send to trusted Apple devices", "q — Cancel"]
+    if not event["unknown"]:
+        method = "SMS" if event["sms"] else "trusted device"
+        choices[:0] = [f"c — Enter the current {method} code", f"r — Resend {method} code"]
+    choices += [f"{index} — SMS to number ending in {number['last_two']}"
+                for index, number in enumerate(numbers, 1)]
+    heading = "Apple verification options:"
+    delivery = event.get("delivery")
+    guidance = {
+        "sms_not_resent": "Apple did not send another SMS code. Do not keep resending. Use an earlier code only if still valid, or choose a different verification method.",
+        "sms_already_active": "Apple reports an existing SMS challenge; a new text message is not confirmed.",
+        "method_required": "The previous verification method is unavailable. Choose another supported method.",
+        "challenge_active": "A verification challenge is active. Apple has not confirmed that a new code reached your device.",
+        "retry": "Apple requested another verification attempt. Use the latest code for the selected method.",
+    }
+    if isinstance(delivery, str) and delivery in guidance:
+        heading += "\n" + guidance[delivery]
+    elif event["retry"]:
+        heading += "\nApple requested another verification attempt. Use the latest code for the selected method."
+    if not event["unknown"]:
+        heading += "\nPaste your six-digit code directly, or choose an option below."
+    else:
+        heading += "\nChoose a delivery method before entering a code."
+    prompt = heading + "\n" + "\n".join(choices) + "\nEnter your choice: "
+    from ui_protocol import Channel
+    channel = getattr(approve, "__self__", None)
+    # The GUI may receive a verification code in this dialog, so use a secure
+    # input field and never include the reply in logs or error messages.
+    choice = (channel.ask(prompt, secret=True) if isinstance(channel, Channel)
+              else approve(prompt)).strip().lower()
+    direct_code = re.sub(r"[\s-]", "", choice)
+    if not event["unknown"] and re.fullmatch(r"[0-9]{6}", direct_code):
+        return {"action": "code", "code": direct_code}
+    if choice == "c" and not event["unknown"]:
+        code = secret("Apple verification code: ").strip()
+        require(re.fullmatch(r"[0-9]{6}", code), "Expected a six-digit Apple verification code")
+        return {"action": "code", "code": code}
+    if choice == "d":
+        return {"action": "devices"}
+    if choice == "r" and not event["unknown"]:
+        return {"action": "resend"}
+    if re.fullmatch(r"[0-9]{1,5}", choice) and 1 <= int(choice) <= len(numbers):
+        return {"action": "sms", "id": numbers[int(choice) - 1]["id"]}
+    if choice == "q" or (event["unknown"] and choice == "c"):
+        return {"action": "abort"}
+    raise ValueError("Choose a valid Apple verification option or enter the current six-digit code")
+
+
+class NativeAnisette:
+    def __init__(self, helper, store, approve):
+        self.helper = helper
+        self.store = store
+        self.approve = approve
+        self.item = None
+        self.state = None
+
+    def identity(self):
+        result = json.loads(command([self.helper, "identity"], b"", "Load clean-room Apple ADI provider"))
+        return result["identity"]
+
+    def headers(self, prepare):
+        require(self.item is not None, "Missing local anisette account scope")
+        if prepare:
+            self.state = self.store.read(self.item)
+        if self.state is None:
+            require(prepare and confirm_action(self.approve, "Allow a new local ADI profile to provision with Apple?", "ANISETTE", "Continue")
+                    == "ANISETTE", "Apple ADI provisioning cancelled")
+            mode = "provision"
+        else:
+            mode = "headers"
+        result = json.loads(command([self.helper, mode], self.state or b"", "Derive local anisette"))
+        if "status" in result:
+            status, count = result["status"], result["requests"]
+            require(type(status) is int and type(count) is int, "Invalid local ADI status")
+            hint = result.get("network_hint")
+            detail = f" {hint}" if isinstance(hint, str) else ""
+            raise ValueError(f"Apple ADI failed with status {status} after {count} Apple requests.{detail}")
+        if mode == "provision":
+            state = base64.b64decode(result["state"], validate=True)
+            require(state and len(state) <= 1024 * 1024, "Invalid local ADI state")
+            self.store.write(self.item, state)
+            self.state = state
+        return result["headers"]
+
+
+class Provisioning:
+    def __init__(self, endpoint, udid, store, openssl, choose_team, approve, native_helper=None,
+                 upgrade=False, components=None, *, imported_bundle=None, imported_name=None):
+        self.endpoint = endpoint
+        self.native = NativeAnisette(native_helper, store, approve) if native_helper else None
+        self.udid = udid
+        self.store = store
+        self.openssl = openssl
+        self.choose_team = choose_team
+        self.approve = approve
+        self.anisette_scope = None
+        self.identity = None
+        self.team = None
+        self.upgrade = upgrade
+        self.components = components if components is not None else {"": ""}
+        self.imported_bundle = imported_bundle
+        self.imported_name = imported_name
+        if imported_bundle is not None:
+            from ipa_preview import mapped_import_bundle, validate_imported_components
+            mapped_import_bundle(imported_bundle, "AAAAAAAAAA")
+            validate_imported_components(self.components)
+            require(not upgrade, "Imported provisioning currently supports fresh installs only")
+            require(self.native is not None and endpoint is None,
+                    "Imported provisioning requires native anisette")
+        self.profiles = {}
+        self.account_bootstrap = False
+        self.account_credential = None
+        self.account_id = None
+        self.email = None
+        self._pending_password = None
+        self.session_enabled = False
+        self.keep_session = False
+        self.saved_session = None
+        self.session_checked = False
+        self.session_finalized = False
+        self.session_team_name = ""
+        self.session_display = None
+
+    def capture_session_team_name(self, teams):
+        for row in teams:
+            if row.get("id") == self.team:
+                name = row.get("name")
+                if isinstance(name, str):
+                    self.session_team_name = "".join(c for c in name if ord(c) >= 32 and ord(c) != 127)[:120].strip()
+                break
+
+    def handle(self, message):
+        event = message["event"]
+        if event == "configuration":
+            self._pending_password = None
+            from ui_protocol import Channel
+            channel = getattr(self.approve, "__self__", None)
+            self.session_enabled = bool(self.native and isinstance(channel, Channel)
+                                        and getattr(channel, "persistent_sessions", False))
+            self.keep_session = False
+            self.saved_session = None
+            self.session_checked = False
+            self.session_finalized = False
+            self.session_team_name = ""
+            self.session_display = None
+            if self.session_enabled:
+                email, self._pending_password, self.keep_session = channel.session_credentials()
+                channel.send({"type": "session_diagnostic", "phase": "credentials_keep" if self.keep_session else "credentials_no_keep"})
+            elif self.native and isinstance(channel, Channel):
+                email, self._pending_password = channel.credentials()
+            else:
+                email = self.approve("Apple ID: ").strip()
+            require(email, "Apple ID is required")
+            self.email = email
+            if self.native:
+                self.native.item = scope("anisette", "clean-room-mac-legacy-v1", email.casefold())
+                config = {"provider": "native", "email": email, "udid": self.udid, "suffixes": list(self.components.values()),
+                          "allow_certificate_replacement": not self.upgrade}
+                if self.imported_bundle is not None:
+                    from ipa_preview import mapped_import_bundle
+                    require(not self.account_bootstrap, "Imported apps cannot receive account bootstrap")
+                    config["imported_prefix"] = mapped_import_bundle(self.imported_bundle, "AAAAAAAAAA").rsplit(".", 1)[0]
+                    if self.imported_name is not None:
+                        require(isinstance(self.imported_name, str), "Invalid imported App ID name")
+                        label = " ".join(re.sub(r"[^A-Za-z0-9 ]", " ", self.imported_name).split())[:36].strip()
+                        if label:
+                            config["imported_name"] = label
+                if self.account_bootstrap:
+                    config["account_bootstrap"] = True
+                if self.session_enabled:
+                    config["persistent_session"] = True
+                    item = session_scope(email)
+                    if self.keep_session:
+                        raw = self.store.read_session(item)
+                        channel.send({"type": "session_diagnostic", "phase": "keychain_found" if raw is not None else "keychain_missing"})
+                        if raw is not None:
+                            try:
+                                require(len(raw) <= 8192, "Invalid saved Apple ID session")
+                                stored = validate_saved_session(json.loads(raw), email)
+                                self.saved_session = {key: stored[key] for key in ("account", "accountID", "token", "expires")}
+                                self.session_team_name = stored.get("teamName", "")
+                            except (ValueError, TypeError, UnicodeError):
+                                channel.send({"type": "session_diagnostic", "phase": "keychain_invalid"})
+                                self.store.delete_session(item)
+                                channel.send({"type": "session_cleared", "account": email})
+                    else:
+                        # Explicit opt-out also removes any previous cached token.
+                        self.store.delete_session(item)
+                        channel.send({"type": "session_cleared", "account": email})
+                return config
+            require(self.endpoint and confirm_action(self.approve, f"Use approved anisette service {self.endpoint}?", "ANISETTE", "Continue")
+                    == "ANISETTE", "Remote anisette cancelled")
+            self.anisette_scope = scope("anisette", self.endpoint, email.casefold())
+            return {"provider": "remote", "endpoint": self.endpoint, "email": email, "udid": self.udid,
+                    "suffixes": list(self.components.values())}
+        if event == "saved_session":
+            require(self.session_enabled and not self.session_checked, "Unexpected saved session request")
+            self.session_checked = True
+            return self.saved_session
+        if event == "session_rejected":
+            require(self.session_enabled and self.session_checked and self.saved_session is not None,
+                    "Unexpected saved session rejection")
+            self.store.delete_session(session_scope(self.email))
+            channel = getattr(self.approve, "__self__", None)
+            from ui_protocol import Channel
+            if isinstance(channel, Channel):
+                channel.send({"type": "session_cleared", "account": self.email})
+            self.saved_session = None
+            self.session_team_name = ""
+            return True
+        if event == "session_validated":
+            require(self.session_enabled and self.session_checked and not self.session_finalized,
+                    "Unexpected validated session")
+            from ui_protocol import Channel
+            channel = getattr(self.approve, "__self__", None)
+            if isinstance(channel, Channel):
+                channel.send({"type": "session_diagnostic", "phase": "developer_authenticated"})
+            value = validate_saved_session(message["session"], self.email)
+            require(self.team is not None and value["accountID"] == self.account_id,
+                    "Validated session does not match authenticated account")
+            self.session_finalized = True
+            if self.saved_session is not None:
+                require(value == self.saved_session, "Saved Apple ID session identity changed")
+            if self.keep_session:
+                if self.session_team_name:
+                    value = dict(value, teamName=self.session_team_name)
+                item = session_scope(self.email)
+                if isinstance(channel, Channel):
+                    channel.send({"type": "session_diagnostic", "phase": "keychain_write"})
+                payload = json.dumps(value, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+                require(len(payload) <= 8192, "Saved Apple ID session exceeds storage limit")
+                self.store.write_session(item, payload)
+                # Read back the exact account's stored session before reporting
+                # success, rather than guessing from successful Apple authentication.
+                if isinstance(channel, Channel):
+                    channel.send({"type": "session_diagnostic", "phase": "keychain_readback"})
+                persisted = self.store.read_session(item)
+                require(persisted is not None and len(persisted) <= 8192,
+                        "Apple ID authenticated, but the saved Keychain session could not be read back")
+                try:
+                    restored = validate_saved_session(json.loads(persisted), self.email)
+                except (ValueError, TypeError, UnicodeError):
+                    raise ValueError("Apple ID authenticated, but the saved Keychain session is invalid") from None
+                require(restored == value, "Apple ID authenticated, but the saved Keychain session does not match")
+                # The private event carries only non-secret display metadata.
+                channel = getattr(self.approve, "__self__", None)
+                from ui_protocol import Channel
+                self.session_display = {"account": self.email, "expires": restored["expires"],
+                                        "name": restored.get("teamName", "")}
+                if isinstance(channel, Channel):
+                    channel.send({"type": "session_saved", "session": self.session_display})
+                    channel.send({"type": "session_diagnostic", "phase": "session_saved"})
+            else:
+                if isinstance(channel, Channel):
+                    channel.send({"type": "session_diagnostic", "phase": "session_not_saved"})
+                self.session_display = {"account": self.email, "expires": None, "name": ""}
+            self.saved_session = None
+            self._pending_password = None
+            return True
+        if event in ("native_identity", "native_headers"):
+            require(self.native is not None, "Local anisette is not configured")
+            if event == "native_identity":
+                return self.native.identity()
+            return self.native.headers(message["prepare"])
+        if event == "password":
+            if self._pending_password is not None:
+                password, self._pending_password = self._pending_password, None
+                return password
+            from ui_protocol import Channel
+            channel = getattr(self.approve, "__self__", None)
+            if isinstance(channel, Channel):
+                return channel.ask("Apple ID password: ", secret=True)
+            return secret("Apple ID password: ")
+        if event in ("state_read", "state_write"):
+            require(self.anisette_scope is not None, "Missing anisette account scope")
+            item = scope(self.anisette_scope, message["key"])
+            if event == "state_read":
+                data = self.store.read(item)
+                return None if data is None else data.decode("utf-8")
+            self.store.write(item, message["value"].encode())
+            return True
+        if event == "two_factor":
+            return two_factor(message, self.approve)
+        if event == "team":
+            account = message["account"]
+            require(isinstance(account, str) and account, "Missing authenticated Apple account ID")
+            self.account_id = account
+            self.team = self.choose_team(message["teams"])
+            self.capture_session_team_name(message["teams"])
+            if self.imported_bundle is None:
+                self.receipt_item = scope("installed-leaf", self.udid.casefold(), self.team)
+            else:
+                from ipa_preview import mapped_import_bundle
+                self.receipt_item = scope("imported-installed-leaf", self.udid.casefold(),
+                                          mapped_import_bundle(self.imported_bundle, self.team))
+            stored_leaf = self.store.read(self.receipt_item) if self.upgrade else None
+            expected = None
+            if stored_leaf is not None:
+                expected = stored_leaf.decode("ascii")
+                require(re.fullmatch(r"[0-9a-f]{64}", expected), "Installed signing receipt is unreadable")
+            self.identity = Identity(self.store, account, self.team, self.openssl, self.approve, self.upgrade, expected)
+            return self.team
+        if event == "app_id_inventory":
+            require(self.imported_bundle is not None and self.identity is not None,
+                    "Unexpected imported App ID inventory")
+            registered, reused, needed = (message.get(key) for key in ("registered", "reused", "needed"))
+            require(all(type(value) is int and 0 <= value <= 1000
+                        for value in (registered, reused, needed))
+                    and reused <= registered and reused + needed == len(self.components),
+                    "Invalid App ID inventory counts")
+            maximum, available = (message.get(key) for key in ("maximum", "available"))
+            require(maximum is None or (type(maximum) is int and 0 <= maximum <= 1000),
+                    "Invalid App ID quota maximum")
+            require(available is None or (type(available) is int and -1000 <= available <= 1000),
+                    "Invalid App ID quota balance")
+            # Negative or inconsistent quota fields are not a reliable balance.
+            known = (available is not None and available >= 0
+                     and (maximum is None or available <= maximum))
+            summary = (f"Apple reports {registered} registered App IDs. "
+                       f"This app uses {len(self.components)} IDs: {reused} reusable, {needed} new. ")
+            if maximum is not None and maximum > 0:
+                summary += f"Apple reports a maximum of {maximum} App IDs. "
+            else:
+                summary += "Personal Teams allow up to 10 IDs per 7 days. "
+            if known:
+                summary += f"Apple reports {available} available App ID slots. "
+                if needed > available:
+                    from ui_protocol import AppIDCapacityFailure
+                    raise AppIDCapacityFailure(registered, reused, needed, available)
+            else:
+                summary += "Apple did not report a usable quota balance; inventory count is not a guaranteed quota balance. "
+                if needed and registered + needed > 10:
+                    summary += ("The reported inventory suggests insufficient capacity. "
+                                "Cancel and select another eligible Apple ID or wait for IDs to expire "
+                                "unless you know capacity is available. ")
+            summary += "Continue with provisioning? No existing certificates or IDs will be revoked."
+            require(confirm_action(self.approve, summary, "IMPORT-APP-IDS", "Continue")
+                    == "IMPORT-APP-IDS", "Installation cancelled")
+            return True
+        if event == "account_bootstrap":
+            # This event arrives over the private child pipe, never the GUI
+            # event stream, and is retained in memory only for this install.
+            require(self.account_bootstrap and self.native is not None and self.identity is not None
+                    and self.account_credential is None, "Unexpected account bootstrap event")
+            token = message.get("credential")
+            require(isinstance(token, dict) and set(token) == {"accountID", "token", "expiresAtMs"}
+                    and token["accountID"] == self.account_id
+                    and isinstance(token["accountID"], str) and 0 < len(token["accountID"]) <= 128
+                    and isinstance(token["token"], str) and 0 < len(token["token"]) <= 3500
+                    and all(ord(c) >= 32 for c in token["token"])
+                    and type(token["expiresAtMs"]) is int
+                    and token["expiresAtMs"] > int(dt.datetime.now(dt.timezone.utc).timestamp() * 1000),
+                    "Invalid portable developer credential")
+            require(isinstance(self.email, str) and 0 < len(self.email) <= 320, "Invalid account label")
+            payload = json.dumps({"token": token, "email": self.email}, separators=(",", ":")).encode()
+            require(len(payload) <= 4096, "Portable developer credential exceeds handoff limit")
+            self.account_credential = payload
+            return True
+        if event == "failure":
+            code = message.get("code")
+            from ui_protocol import AppleFailure
+            raise AppleFailure(message.get("stage"), code, message.get("network_hint"))
+        require(self.identity is not None, "Missing authenticated signing identity")
+        if event in ("certificate", "certificate_recovery", "certificate_reconcile"):
+            certificates = message["certificates"]
+            require(isinstance(certificates, list) and len(certificates) <= 64,
+                    "Invalid development certificate inventory")
+            phase = {"certificate": "initial inventory", "certificate_recovery": "after Apple refusal",
+                     "certificate_reconcile": "after accepted request"}[event]
+            primary = self.store.read(self.identity.primary_key_item) is not None
+            pending = self.store.read(self.identity.pending_item) not in (None, b"")
+            from ui_protocol import Channel
+            channel = getattr(self.approve, "__self__", None)
+            if isinstance(channel, Channel):
+                channel.certificate_diagnostic(phase, len(certificates), primary, pending)
+            else:
+                print(f"Certificate check ({phase}): {len(certificates)} listed; "
+                      f"original local key {'present' if primary else 'absent'}; "
+                      f"pending request {'present' if pending else 'absent'}.",
+                      file=__import__("sys").stderr, flush=True)
+            if event == "certificate_reconcile":
+                return self.identity.reconcile_issued(certificates)
+            return self.identity.select(certificates, recovery=event == "certificate_recovery",
+                                        allow_replacement=self.native is not None and not self.upgrade)
+        if event == "certificate_reuse":
+            require(self.native is not None and not self.upgrade, "Certificate replacement is unavailable for this installation")
+            certificates = message["certificates"]
+            require(isinstance(certificates, list) and len(certificates) <= 64,
+                    "Invalid development certificate inventory")
+            return self.identity.existing(certificates)
+        if event == "certificate_replacement":
+            require(self.native is not None and not self.upgrade, "Certificate replacement is unavailable for this installation")
+            return self.identity.authorize_replacement(message["candidates"])
+        if event == "certificate_revoked":
+            require(self.identity.replacement_authorized and not self.upgrade,
+                    "Unexpected certificate revocation acknowledgement")
+            from ui_protocol import Channel
+            channel = getattr(self.approve, "__self__", None)
+            if isinstance(channel, Channel):
+                channel.certificate_revoked()
+            return True
+        if event == "certificate_refused":
+            # A refusal of a retry does not prove the earlier submission failed.
+            if not self.identity.retrying_pending:
+                self.identity.clear_request()
+            return True
+        if event == "certificate_selected":
+            return self.identity.bind(message["der"])
+        if event == "profile":
+            require(self.identity.certificate is not None, "Missing verified certificate binding")
+            suffix = message["suffix"]
+            require(suffix in self.components.values() and suffix not in self.profiles, "Unexpected provisioned component")
+            self.profiles[suffix] = base64.b64decode(message["data"], validate=True)
+            return True
+        raise ValueError("Unknown desktop provisioning event")
+
+    def run(self, binary):
+        self._pending_password = None
+        try:
+            with subprocess.Popen([binary], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                  stderr=subprocess.DEVNULL, text=True, encoding="utf-8") as child:
+                try:
+                    for line in child.stdout:
+                        response = self.handle(json.loads(line))
+                        child.stdin.write(json.dumps(response) + "\n")
+                        child.stdin.flush()
+                    require(child.wait(timeout=10) == 0 and self.profiles.keys() == set(self.components.values()),
+                            "Desktop Apple provisioning did not complete")
+                finally:
+                    if child.poll() is None:
+                        child.kill()
+                        child.wait()
+            return self.team, self.identity, self.profiles
+        finally:
+            self._pending_password = None
+            self.saved_session = None
+
+
+def read_only_certificate_rows(store, openssl, account, team, rows):
+    """Return bounded display metadata; keys remain in the private process."""
+    require(isinstance(rows, list) and len(rows) <= 16, "Invalid certificate inventory size")
+    primary = store.read(scope("signing-key", account, team))
+    primary_public = command([openssl, "pkey", "-pubout"], primary, "Read local signing public key") if primary else None
+    seen = set()
+    output = []
+    for row in rows:
+        require(isinstance(row, dict) and set(row) == {"serial", "name", "der"}, "Invalid certificate inventory row")
+        serial, name, encoded = (row[key] for key in ("serial", "name", "der"))
+        require(isinstance(serial, str) and re.fullmatch(r"[0-9a-fA-F]{1,128}", serial)
+                and isinstance(name, str) and len(name) <= 48 and all(ord(c) >= 32 and ord(c) != 127 for c in name)
+                and isinstance(encoded, str) and len(encoded) <= 44000, "Invalid certificate metadata")
+        der = base64.b64decode(encoded, validate=True)
+        require(0 < len(der) <= 32768, "Invalid certificate length")
+        fingerprint = hashlib.sha256(der).hexdigest()
+        require(fingerprint not in seen, "Duplicate certificate")
+        seen.add(fingerprint)
+        metadata = command([openssl, "x509", "-inform", "DER", "-noout", "-serial", "-enddate"],
+                           der, "Read certificate metadata").decode("ascii").splitlines()
+        require(len(metadata) == 2 and metadata[0].startswith("serial=") and metadata[1].startswith("notAfter=")
+                and metadata[0][7:].lstrip("0").upper() == serial.lstrip("0").upper(), "Certificate serial mismatch")
+        expires = int(ssl.cert_time_to_seconds(metadata[1][9:]))
+        require(0 <= expires <= 253402300799, "Invalid certificate expiry")
+        leaf_public = command([openssl, "x509", "-inform", "DER", "-pubkey", "-noout"], der, "Read certificate public key")
+        matched = primary_public is not None and leaf_public == primary_public
+        if not matched:
+            imported = store.read(scope("imported-signing-key", account, team, fingerprint))
+            if imported:
+                matched = leaf_public == command([openssl, "pkey", "-pubout"], imported, "Read imported signing public key")
+        output.append({"fingerprint": fingerprint, "serial": serial.upper(), "name": name or "Apple Development",
+                       "expires": expires, "key_available": matched})
+    return output
+
+
+def export_development_identity(identity, encoded, destination):
+    """Export one matching identity as encrypted PKCS#12, without a plaintext key file."""
+    path = Path(destination)
+    require(path.is_absolute() and path.suffix.lower() in (".p12", ".pfx") and not path.exists(),
+            "Choose a new PKCS#12 export destination")
+    require(identity.existing([encoded]) is not None, "No matching active local signing identity")
+    from ui_protocol import Channel
+    channel = getattr(identity.approve, "__self__", None)
+    require(isinstance(channel, Channel), "Certificate export requires private graphical transport")
+    password = channel.ask("New PKCS#12 export password: ", secret=True)
+    confirm = channel.ask("Confirm PKCS#12 export password: ", secret=True)
+    require(password == confirm and 8 <= len(password.encode("utf-8")) <= 1024
+            and not any(c in password for c in "\r\n\0"), "Export passwords must match and contain at least eight bytes")
+    der = base64.b64decode(encoded, validate=True)
+    pem = command([identity.openssl, "x509", "-inform", "DER"], der, "Read public certificate")
+    with tempfile.TemporaryDirectory(prefix="zag-cert-export-") as folder:
+        cert = Path(folder) / "certificate.pem"
+        cert.write_bytes(pem)
+        reader, writer = os.pipe()
+        try:
+            try:
+                os.write(writer, password.encode("utf-8") + b"\n")
+            finally:
+                os.close(writer)
+            result = subprocess.run([identity.openssl, "pkcs12", "-export", "-inkey", "/dev/stdin",
+                                     "-in", str(cert), "-passout", f"fd:{reader}"],
+                                    input=identity.key, pass_fds=(reader,), capture_output=True, timeout=120)
+        finally:
+            os.close(reader)
+    require(result.returncode == 0 and 0 < len(result.stdout) <= 4 * 1024 * 1024,
+            "Could not create encrypted PKCS#12 export")
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    try:
+        with os.fdopen(fd, "wb") as output:
+            output.write(result.stdout)
+            output.flush()
+            os.fsync(output.fileno())
+    except BaseException:
+        path.unlink(missing_ok=True)
+        raise
+
+
+class AppIDInventory(Provisioning):
+    """Authenticate and list App IDs, without constructing a signing identity."""
+
+    def __init__(self, store, openssl, choose_team, approve, native_helper, *, authentication_only=False, certificates_only=False,
+                 certificate_import_scope=None, certificate_export=None, certificate_revoke=None):
+        super().__init__(None, "inventory-only", store, openssl, choose_team, approve,
+                         native_helper=native_helper, upgrade=True)
+        require(self.native is not None, "App ID inventory requires native authentication")
+        require(not (authentication_only and certificates_only), "Conflicting read-only inventory modes")
+        self.authentication_only = authentication_only
+        self.certificates_only = certificates_only
+        require(certificate_import_scope is None or certificates_only, "Certificate import requires certificate inventory")
+        self.certificate_import_scope = certificate_import_scope
+        require(certificate_export is None or certificate_import_scope is not None, "Certificate export requires authenticated scope")
+        self.certificate_export = certificate_export
+        require(certificate_revoke is None or (certificate_import_scope is not None and certificate_export is None),
+                "Revocation requires an exclusive authenticated certificate operation")
+        self.certificate_revoke = certificate_revoke
+        self.revocation_requested = False
+        self.inventory = None
+
+    def handle(self, message):
+        event = message["event"]
+        if event == "configuration":
+            config = super().handle(message)
+            config["inventory_only"] = True
+            if self.authentication_only:
+                require(self.session_enabled, "Account sign-in requires persistent-session UI support")
+                config["authentication_only"] = True
+            config["allow_certificate_replacement"] = False
+            if self.certificates_only:
+                config["certificates_only"] = True
+                if self.certificate_revoke is not None:
+                    config["certificate_revoke"] = True
+            return config
+        if event == "team":
+            require(self.team is None, "Duplicate App ID inventory team")
+            self.account_id = message["account"]
+            self.team = self.choose_team(message["teams"])
+            self.capture_session_team_name(message["teams"])
+            return self.team
+        if event == "read_only_certificates":
+            require(self.certificates_only and not self.authentication_only and self.team is not None
+                    and self.inventory is None and not self.revocation_requested, "Unexpected certificate inventory")
+            rows = message["rows"]
+            self.inventory = read_only_certificate_rows(self.store, self.openssl, self.account_id, self.team, rows)
+            if self.certificate_import_scope is not None:
+                email, team = self.certificate_import_scope
+                require(self.email.casefold() == email.casefold() and self.team == team,
+                        "Authenticated account or team does not match the selected certificate inventory")
+                require(bool(rows), "No eligible development certificates to import")
+                if self.certificate_revoke is not None:
+                    selected = [i for i, row in enumerate(self.inventory) if row["fingerprint"] == self.certificate_revoke]
+                    require(len(selected) == 1, "Selected certificate is no longer available")
+                    index = selected[0]
+                    serial = self.inventory[index]["serial"]
+                    require(confirm_action(self.approve,
+                        f"Revoke development certificate SN {serial} for Personal Team {self.team}? "
+                        "Every app signed with this certificate may stop working on all devices. "
+                        "No replacement will be issued and local keys will be retained.",
+                        "REVOKE-CERTIFICATE", "Revoke Certificate") == "REVOKE-CERTIFICATE",
+                        "Certificate revocation cancelled")
+                    self.revocation_requested = True
+                    self.inventory = None
+                    return {"revoke": index}
+                identity = Identity(self.store, self.account_id, self.team, self.openssl, self.approve, upgrade=True)
+                if self.certificate_export is None:
+                    identity.import_existing([row["der"] for row in rows])
+                else:
+                    fingerprint, destination = self.certificate_export
+                    selected = [row for row in rows if hashlib.sha256(base64.b64decode(row["der"], validate=True)).hexdigest() == fingerprint]
+                    require(len(selected) == 1, "Selected certificate is no longer available")
+                    export_development_identity(identity, selected[0]["der"], destination)
+                self.inventory = read_only_certificate_rows(self.store, self.openssl, self.account_id, self.team, rows)
+            return True
+        if event == "certificate_revocation_result":
+            require(self.certificates_only and self.revocation_requested and self.inventory is None
+                    and self.certificate_revoke is not None, "Unexpected certificate revocation result")
+            rows = read_only_certificate_rows(self.store, self.openssl, self.account_id, self.team, message["rows"])
+            require(not any(row["fingerprint"] == self.certificate_revoke for row in rows),
+                    "Certificate revocation has not been confirmed")
+            self.inventory = rows
+            return True
+        if event == "read_only_app_ids":
+            require(not self.certificates_only and not self.authentication_only and self.team is not None and self.inventory is None,
+                    "Unexpected App ID inventory")
+            inventory = message["inventory"]
+            require(isinstance(inventory, dict) and set(inventory) == {"maximum", "available", "rows"},
+                    "Invalid App ID inventory")
+            maximum, available, rows = (inventory[key] for key in ("maximum", "available", "rows"))
+            require(maximum is None or (type(maximum) is int and 0 <= maximum <= 1000), "Invalid App ID maximum")
+            require(available is None or (type(available) is int and -1000 <= available <= 1000), "Invalid App ID balance")
+            require(isinstance(rows, list) and len(rows) <= 1000, "Invalid App ID inventory size")
+            seen = set()
+            for row in rows:
+                require(isinstance(row, dict) and set(row) == {"identifier", "name", "expires"}, "Invalid App ID row")
+                identifier, name, expires = (row[key] for key in ("identifier", "name", "expires"))
+                require(isinstance(identifier, str) and re.fullmatch(r"[A-Za-z0-9.*-]{1,255}", identifier)
+                        and identifier not in seen, "Invalid or duplicate App ID")
+                require(isinstance(name, str) and len(name) <= 120 and all(ord(c) >= 32 and ord(c) != 127 for c in name),
+                        "Invalid App ID label")
+                require(expires is None or (type(expires) is int and 0 <= expires <= 253402300799), "Invalid App ID expiry")
+                seen.add(identifier)
+            if available is not None and (available < 0 or (maximum is not None and available > maximum)):
+                available = None
+            self.inventory = {"maximum": maximum, "available": available, "rows": rows}
+            return True
+        require(event in ("native_identity", "native_headers", "password", "two_factor", "failure",
+                          "saved_session", "session_rejected", "session_validated"),
+                "Read-only App ID inventory refused a provisioning event")
+        return super().handle(message)
+
+    def run(self, binary):
+        self._pending_password = None
+        try:
+            with subprocess.Popen([binary], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                  stderr=subprocess.DEVNULL, text=True, encoding="utf-8") as child:
+                try:
+                    for line in child.stdout:
+                        require(len(line) <= 2_000_000, "Oversized inventory response")
+                        response = self.handle(json.loads(line))
+                        child.stdin.write(json.dumps(response) + "\n")
+                        child.stdin.flush()
+                    require(child.wait(timeout=10) == 0, "Apple authentication or inventory did not complete")
+                    if self.authentication_only:
+                        require(self.session_finalized and self.session_display is not None,
+                                "Apple sign-in did not return a verified session result")
+                    else:
+                        require(self.inventory is not None, "Apple certificate inventory did not complete" if self.certificates_only else "Apple App ID inventory did not complete")
+                finally:
+                    if child.poll() is None:
+                        child.kill()
+                        child.wait()
+            return self.session_display if self.authentication_only else self.inventory
+        finally:
+            self._pending_password = None
+            self.saved_session = None
+
+def personal_entitlements(artifact, profile, certificate, team, udid, suffix="", *, imported_bundle=None):
+    if imported_bundle is not None:
+        from ipa_preview import mapped_import_bundle
+        require(not suffix or (isinstance(suffix, str) and len(suffix) <= 180
+                               and re.fullmatch(r"(?:\\.[A-Za-z0-9-]+)+", suffix)),
+                "Invalid imported extension identifier")
+        identifier = mapped_import_bundle(imported_bundle, team) + suffix
+    else:
+        identifier = artifact.mapped_bundle(team) + suffix
+    qualified = f"{team}.{identifier}"
+    require(profile.get("LocalProvision") is True, "Apple did not issue a Personal Team profile")
+    entitlements = {
+        "application-identifier": qualified,
+        "com.apple.developer.team-identifier": team,
+        "get-task-allow": True,
+        "keychain-access-groups": [qualified],
+    }
+    artifact.validate_profile(profile, entitlements, certificate, team, identifier, udid,
+                              dt.datetime.now(dt.timezone.utc))
+    return entitlements
+
+
+def prepare_profile_root(artifact, repo, root, supplied=None):
+    if supplied is None:
+        pinned = (repo / "AppleAuthCore/zag-isideload/src/assets/apple_root.cer").read_bytes()
+    else:
+        require(supplied.is_file() and 0 < supplied.stat().st_size < 65536, "Invalid Apple root PEM")
+        pinned = artifact.command("openssl", "x509", "-in", str(supplied), "-outform", "DER")
+    require(hashlib.sha256(pinned).hexdigest() == artifact.APPLE_ROOT, "Unexpected profile trust anchor")
+    root.write_text("-----BEGIN CERTIFICATE-----\n" + base64.encodebytes(pinned).decode("ascii")
+                    + "-----END CERTIFICATE-----\n", encoding="ascii")
+
+
+def signing_components(app, original):
+    components = {"": ""}
+    for path in sorted(app.rglob("*")):
+        if not path.is_dir() or path.suffix not in (".app", ".appex", ".xpc"):
+            continue
+        relative = path.relative_to(app)
+        require(path.suffix == ".appex" and len(relative.parts) == 2 and relative.parts[0] == "PlugIns",
+                "Unsupported nested application or extension layout")
+        info = plistlib.loads((path / "Info.plist").read_bytes())
+        identifier = info.get("CFBundleIdentifier", "")
+        require(identifier.startswith(original + "."), "Extension identifier does not belong to Zag Store")
+        suffix = identifier[len(original):]
+        require(re.fullmatch(r"(?:\.[A-Za-z0-9-]+)+", suffix) and suffix not in components.values(),
+                "Invalid or repeated extension identifier")
+        components[str(relative)] = suffix
+    return components
+
+
+def sign(artifact, app, relative, team, udid, identity, profiles, components, root, helper, scratch, *, imported_bundle=None):
+    if imported_bundle is not None:
+        from ipa_preview import mapped_import_bundle, imported_components
+        require(components == imported_components(app, imported_bundle)
+                and set(profiles) == set(components.values()), "Unexpected imported components")
+        require(plistlib.loads((app / "Info.plist").read_bytes()).get("CFBundleIdentifier") == imported_bundle,
+                "Imported source identity mismatch")
+        destination = mapped_import_bundle(imported_bundle, team)
+    else:
+        destination = artifact.mapped_bundle(team)
+    manifest = {}
+    for index, (path, suffix) in enumerate(components.items()):
+        profile = scratch / f"component-{index}.mobileprovision"
+        raw = profiles[suffix]
+        profile.write_bytes(raw)
+        trusted = plistlib.loads(artifact.command("openssl", "smime", "-verify", "-inform", "DER",
+                                                 "-purpose", "any", "-CAfile", str(root), "-no-CApath", "-no-CAstore",
+                                                 "-in", str(profile)))
+        entitlements = personal_entitlements(artifact, trusted, identity.certificate, team, udid, suffix, imported_bundle=imported_bundle)
+        manifest[path] = {"provision": raw, "entitlements": plistlib.dumps(entitlements)}
+    leaf = scratch / "leaf.der"
+    leaf.write_bytes(identity.certificate)
+    component_file = scratch / "components.plist"
+    component_file.write_bytes(plistlib.dumps(manifest))
+    command([helper, "sign", app, destination, leaf, component_file],
+            identity.key, "Strict desktop Zsign signing")
+    signed = scratch / "signed.ipa"
+    with zipfile.ZipFile(signed, "x", compression=zipfile.ZIP_DEFLATED, compresslevel=3) as archive:
+        for path in sorted(app.rglob("*")):
+            require(not path.is_symlink(), "Unexpected symbolic link after signing")
+            archive.write(path, relative / path.relative_to(app))
+    return signed
+
+
+@contextmanager
+def locked_cache(precompiled=None):
+    import fcntl  # macOS adapter
+    cache = Path.home() / "Library/Caches/app.zagstore.desktop-installer"
+    cache.mkdir(mode=0o700, parents=True, exist_ok=True)
+    info = cache.lstat()
+    require(stat.S_ISDIR(info.st_mode) and info.st_uid == os.getuid() and info.st_mode & 0o077 == 0,
+            "Installer cache must be a user-owned private directory")
+    descriptor = os.open(cache / "install.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    try:
+        try:
+            fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as error:
+            raise ValueError("Another desktop installer session is active") from error
+        yield PrecompiledCache(precompiled) if precompiled is not None else BuildCache(cache)
+    finally:
+        os.close(descriptor)
+
+
+class PrecompiledCache:
+    """Explicit prebuilt helper adapter; never falls back to compilation."""
+
+    def __init__(self, directory):
+        original = Path(directory)
+        require(original.is_dir() and not original.is_symlink(), "Precompiled helper directory is missing")
+        self.directory = original.resolve(strict=True)
+        info = self.directory.lstat()
+        require(stat.S_ISDIR(info.st_mode) and info.st_uid == os.getuid()
+                and info.st_mode & 0o022 == 0,
+                "Precompiled helper directory must be user-owned and not writable by others")
+        self._validate_inventory()
+
+    def _validate_inventory(self):
+        # Reject incomplete packages before starting release discovery or Apple sign-in.
+        for name in ("release", "handoff", "zag_desktop", "zag-desktop-signer",
+                     "zag-desktop-anisette", "openssl"):
+            self.executable(name)
+        lib = self.directory / "lib"
+        require(lib.is_dir() and not lib.is_symlink(),
+                "Packaged OpenSSL dependency directory is missing")
+        for name in ("libssl.3.dylib", "libcrypto.3.dylib"):
+            path = lib / name
+            require(path.is_file() and not path.is_symlink(),
+                    f"Missing packaged OpenSSL dependency: {name}")
+            info = path.stat()
+            require(stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid()
+                    and info.st_mode & 0o022 == 0,
+                    f"Packaged OpenSSL dependency has insecure permissions: {name}")
+
+    def executable(self, name):
+        path = self.directory / name
+        require(path.is_file() and not path.is_symlink() and os.access(path, os.X_OK),
+                f"Required precompiled helper is unavailable: {name}")
+        info = path.stat()
+        require(stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid()
+                and info.st_mode & 0o022 == 0,
+                f"Packaged helper has insecure ownership or permissions: {name}")
+        return path
+
+    def build_swift(self, name, sources):
+        require(name in ("release", "handoff"), "Unknown precompiled Swift helper")
+        return self.executable(name)
+
+    def signer_tools(self, repo):
+        return self.executable("zag-desktop-signer"), self.executable("openssl")
+
+    def installer_tools(self, repo, native):
+        signer, openssl = self.signer_tools(repo)
+        return (self.executable("zag_desktop"), signer, openssl,
+                self.executable("zag-desktop-anisette") if native else None)
+
+
+class BuildCache:
+    def __init__(self, path):
+        self.path = path
+
+    def build_swift(self, name, sources, *, parse_as_library=False):
+        deployment = os.environ.get("MACOSX_DEPLOYMENT_TARGET", "default").encode()
+        flags = ["-parse-as-library"] if parse_as_library else []
+        # Keep the existing helper cache keys, but distinguish the explicitly
+        # requested compilation mode for a standalone @main test executable.
+        mode = b"\0-parse-as-library" if parse_as_library else b""
+        tag = hashlib.sha256(b"".join(path.read_bytes() for path in sources) + b"\0" + deployment + mode).hexdigest()
+        folder = self.path / tag
+        binary = folder / name
+        if not binary.is_file():
+            folder.mkdir(mode=0o700, exist_ok=True)
+            pending = folder / (name + ".pending")
+            target = [] if deployment == b"default" else ["-target", os.uname().machine + "-apple-macosx" + deployment.decode()]
+            subprocess.run(["swiftc", *target, *flags, "-module-cache-path", folder / "module-cache", *sources, "-o", pending],
+                           check=True, timeout=120)
+            pending.replace(binary)
+        return binary
+
+    def signer_tools(self, repo):
+        cache = self.path
+        configured = os.environ.get("ZAG_OPENSSL_PREFIX")
+        executable = str(Path(configured) / "bin/openssl") if configured else shutil.which("openssl")
+        require(executable and Path(executable).is_file() and command([executable, "version"]).startswith(b"OpenSSL 3"),
+                "Set ZAG_OPENSSL_PREFIX or put OpenSSL 3 on PATH before starting")
+        prefix = Path(configured).resolve(strict=True) if configured else Path(executable).resolve(strict=True).parent.parent
+        crypto = prefix / "lib/libcrypto.a"
+        require(crypto.is_file(), "The selected OpenSSL 3 prefix lacks static libcrypto")
+        openssl = str(prefix / "bin/openssl")
+        crypto_digest = hashlib.sha256(crypto.read_bytes()).digest()
+        signer_sources = [repo / "tools/zag-installer" / name for name in ("DesktopSigner.swift", "build-signer.sh")]
+        signer_sources.append(repo / "scripts/zag-build-zsign-macos.sh")
+        revision = command(["git", "-C", repo / "Zsign", "rev-parse", "HEAD"]).strip()
+        deployment = os.environ.get("MACOSX_DEPLOYMENT_TARGET", "default").encode()
+        helper_tag = hashlib.sha256(b"".join(path.read_bytes() for path in signer_sources)
+                                    + revision + b"\0" + deployment + b"\0"
+                                    + os.uname().machine.encode() + b"\0"
+                                    + crypto_digest + command([openssl, "version"])).hexdigest()
+        signer_dir = cache / helper_tag
+        signer = signer_dir / "zag-desktop-signer"
+        if not signer.is_file():
+            signer_dir.mkdir(mode=0o700, exist_ok=True)
+            subprocess.run(["bash", repo / "tools/zag-installer/build-signer.sh", signer_dir],
+                           env={**os.environ, "ZAG_OPENSSL_PREFIX": str(prefix)},
+                           check=True, timeout=300)
+        return signer, openssl
+
+    def installer_tools(self, repo, native):
+        cache = self.path
+        print("Building the desktop helpers if needed.", flush=True)
+        auth = repo / "AppleAuthCore/zag-isideload/Cargo.toml"
+        deployment = os.environ.get("MACOSX_DEPLOYMENT_TARGET", "default")
+        require(deployment == "default" or re.fullmatch(r"[0-9]+(?:\.[0-9]+){0,2}", deployment), "Invalid deployment target")
+        cargo_target = cache / ("cargo-" + deployment)
+        subprocess.run(["cargo", "build", "--locked", "--manifest-path", auth, "--features",
+                        "live-network", "--example", "zag_desktop", "--target-dir", cargo_target],
+                       check=True, timeout=600)
+        signer, openssl = self.signer_tools(repo)
+        anisette = None
+        if native:
+            anisette_sources = [repo / "tools/zag-installer" / name
+                                for name in ("DesktopAnisette.swift", "DesktopNetwork.swift", "build-anisette.sh")]
+            anisette_dir = repo / "AppleAuthCore/apple-auth"
+            anisette_sources += [anisette_dir / "build-apple-auth.sh", *sorted((anisette_dir / "patches").glob("*.patch"))]
+            tag = hashlib.sha256(b"".join(path.read_bytes() for path in anisette_sources) + b"\0" + deployment.encode()).hexdigest()
+            build_dir = cache / tag
+            anisette = build_dir / "zag-desktop-anisette"
+            if not anisette.is_file():
+                build_dir.mkdir(mode=0o700, exist_ok=True)
+                subprocess.run(["bash", repo / "tools/zag-installer/build-anisette.sh", build_dir],
+                               check=True, timeout=600)
+        return cargo_target / "debug/examples/zag_desktop", signer, openssl, anisette
+
+
+# Keep Terminal confirmation phrases while using explicit GUI button contracts.
+def confirm_action(approve, message, expected, action):
+    from ui_protocol import Channel
+    channel = getattr(approve, "__self__", None)
+    if isinstance(channel, Channel):
+        return channel.confirm(message, expected, action)
+    return approve(f"{message} Type {expected}: ")

@@ -2,7 +2,8 @@
 # Builds the app's own Zsign sources (the same files Zsign/Package.swift
 # compiles for the app) as a macOS library, so tests can sign with the real
 # signer. Builds into the directory given; never writes inside Zsign/.
-# Needs Homebrew OpenSSL 3 (static libcrypto for this Mac's architecture).
+# Needs OpenSSL 3 (static libcrypto for this Mac's architecture). Packaged
+# builds select the verified private prefix via ZAG_OPENSSL_PREFIX.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="$1"
@@ -10,9 +11,9 @@ OUT="$1"
 # git archive), for testing it without moving the submodule.
 Z="${ZAG_ZSIGN_SRC:-$ROOT/Zsign/src}"
 SSL="${ZAG_OPENSSL_PREFIX:-$(brew --prefix openssl@3 2>/dev/null || true)}"
-[ -f "$SSL/lib/libcrypto.a" ] || { echo "SKIP: Homebrew openssl@3 (static libcrypto) is required" >&2; exit 3; }
+[ -f "$SSL/lib/libcrypto.a" ] || { echo "SKIP: OpenSSL 3 (static libcrypto) is required" >&2; exit 3; }
 mkdir -p "$OUT/obj" "$OUT/include"
-TARGET="$(uname -m)-apple-macos$(sw_vers -productVersion | cut -d. -f1)"
+TARGET="$(uname -m)-apple-macos${MACOSX_DEPLOYMENT_TARGET:-$(sw_vers -productVersion | cut -d. -f1)}"
 FLAGS=(-target "$TARGET" -std=c++17 -w -O1 -I"$Z" -I"$Z/common" -I"$SSL/include")
 EXTRA=()
 [ -f "$Z/zag_components.cpp" ] && EXTRA+=(zag_components.cpp)

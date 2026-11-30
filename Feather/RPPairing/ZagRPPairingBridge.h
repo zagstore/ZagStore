@@ -17,6 +17,7 @@ bool zag_rppairing_start(
 bool zag_gate2_probe(
     const char *device_ip,
     const char *lockdown_output_path,
+    const char *running_bundle,
     ZagRPPairingCallback callback
 );
 
@@ -48,6 +49,7 @@ bool zag_installed_app_icons(
     ZagRPPairingCallback callback
 );
 
+bool zag_install_profiles(const char *device_ip, const char *pairing_path, const char *output_dir, const char *input_dir, ZagRPPairingCallback callback);
 bool zag_installed_profiles(
     const char *device_ip,
     const char *pairing_path,

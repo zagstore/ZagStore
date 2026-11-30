@@ -1,0 +1,457 @@
+import base64
+import hashlib
+import json
+from pathlib import Path
+import tempfile
+import time
+import unittest
+from unittest.mock import Mock, patch
+
+import desktop
+import handoff
+
+TEAM = "FTB8PRW638"
+UDID = "00008020-0123456789ABCDEF"
+BUNDLE = f"app.zagstore.ios.{TEAM}"
+
+
+class HandoffTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.scratch = Path(temporary.name)
+        self.request = self.scratch / "request.json"
+        self.leaf = b"running-certificate"
+        self.scope = desktop.scope("signing-key", "12345", TEAM)
+        self.device = Mock()
+        self.device.usb_device.return_value = ("target", UDID)
+        self.device.apps.return_value = [{"bundleIdentifier": "com.cwd43.gu29"}, {"bundleIdentifier": BUNDLE}]
+        self.cache = Mock()
+        self.cache.signer_tools.return_value = ("signer", "openssl")
+        self.cache.build_swift.return_value = "crypto"
+        self.store = Mock()
+        self.store.read.side_effect = lambda key: (
+            b"desktop-key" if key == self.scope else hashlib.sha256(self.leaf).hexdigest().encode()
+        )
+
+    def request_bytes(self, **changes):
+        return json.dumps({
+            "protocolVersion": 1, "bundle": BUNDLE, "team": TEAM, "udid": UDID,
+            "keyScope": self.scope, "expires": time.time() + 300,
+            "certificate": base64.b64encode(self.leaf).decode(), **changes,
+        }).encode()
+
+    def send(self, raw, replies=None, commands=None):
+        self.device.copy_from_app.side_effect = lambda *args: args[-1].write_bytes(raw)
+        answers = iter(replies or [hashlib.sha256(raw).hexdigest()[:24], "HANDOFF"])
+        with patch.object(desktop, "Keychain", return_value=self.store), \
+             patch.object(desktop, "command", side_effect=commands or [b"same-public", b"same-public", b"DER", b"ciphertext"]):
+            return handoff.send(Path("."), self.cache, self.scratch, self.device, TEAM, lambda _: next(answers))
+
+
+    def test_pairing_request_binds_bootstrap_device_bundle_and_expiry(self):
+        import uuid
+        bootstrap = str(uuid.uuid4())
+        transaction = str(uuid.uuid4())
+        expiry = time.time() + 120
+        data = {"protocolVersion": 1, "bootstrap": bootstrap, "transaction": transaction,
+                "bundle": BUNDLE, "udid": UDID, "transport": "lockdown",
+                "accepts": ["lockdown-pair-record-v1"], "expires": expiry,
+                "recipient": base64.b64encode(b"x" * 32).decode()}
+        self.assertEqual(handoff.pairing_request(json.dumps(data).encode(), bootstrap, UDID, BUNDLE, expiry), data)
+        for changes in ({"bootstrap": "wrong"}, {"udid": "wrong"}, {"bundle": "wrong"},
+                        {"protocolVersion": True}, {"transport": "network"}, {"expires": time.time() - 1},
+                        {"expires": time.time() + 601}, {"recipient": "bad"}, {"transaction": "bad"}):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                handoff.pairing_request(json.dumps({**data, **changes}).encode(), bootstrap, UDID, BUNDLE, expiry)
+
+    def test_pairing_ack_does_not_confuse_staged_and_verified(self):
+        transaction = "transaction"
+        digest = "a" * 64
+        ack = {"protocolVersion": 1, "transaction": transaction, "status": "staged",
+               "reason": None, "hostIDDigest": digest, "installationVerified": False}
+        self.assertEqual(handoff.pairing_ack(json.dumps(ack).encode(), transaction, digest),
+                         {"pairing_transfer": "staged", "installation_verified": False})
+        for changes in ({"transaction": "wrong"}, {"hostIDDigest": "b" * 64},
+                        {"installationVerified": "true"}, {"status": "invented"}):
+            with self.assertRaises(ValueError):
+                handoff.pairing_ack(json.dumps({**ack, **changes}).encode(), transaction, digest)
+        declined = {**ack, "transaction": None, "status": "declined", "hostIDDigest": None}
+        self.assertEqual(handoff.pairing_ack(json.dumps(declined).encode(), None, None)["pairing_transfer"], "declined")
+        # Swift's synthesized Codable omits nil optional properties.
+        del declined["transaction"]
+        self.assertEqual(handoff.pairing_ack(json.dumps(declined).encode(), None, None)["pairing_transfer"], "declined")
+        with self.assertRaises(ValueError):
+            handoff.pairing_ack(json.dumps(declined).encode(), transaction, digest)
+
+    def test_pairing_failure_is_negotiated_and_bound_to_exact_request(self):
+        secret = b"s" * 32
+        bootstrap = "bootstrap"
+        request = {"transaction": "transaction", "accepts": ["lockdown-pair-record-v1"]}
+        raw = b"exact authenticated request"
+        with self.assertRaises(ValueError):
+            handoff.pairing_failure_wire(secret, bootstrap, request, raw)
+        request["accepts"].append(handoff.PAIRING_FAILURE_CAPABILITY)
+        wire = handoff.pairing_failure_wire(secret, bootstrap, request, raw)
+        payload = json.loads(handoff.unwrap(secret, bootstrap, "pairing-failure", wire,
+            wire_limit=handoff.PAIRING_WIRE, payload_limit=handoff.PAIRING_PAYLOAD))
+        self.assertEqual(payload, {"protocolVersion": 1, "transaction": "transaction",
+            "requestSHA256": hashlib.sha256(raw).hexdigest(), "reason": "preparation-failed"})
+        with self.assertRaises(ValueError):
+            handoff.unwrap(secret, bootstrap, "pairing-response", wire,
+                wire_limit=handoff.PAIRING_WIRE, payload_limit=handoff.PAIRING_PAYLOAD)
+
+    def test_negotiated_preparation_failure_retries_same_wire_without_second_host(self):
+        import uuid
+        secret = b"s" * 32
+        bootstrap, transaction = str(uuid.uuid4()), str(uuid.uuid4())
+        expiry = time.time() + 120
+        for negotiated in (False, True):
+            with self.subTest(negotiated=negotiated):
+                self.device.reset_mock()
+                accepts = ["lockdown-pair-record-v1"]
+                if negotiated:
+                    accepts.append(handoff.PAIRING_FAILURE_CAPABILITY)
+                raw = json.dumps({"protocolVersion": 1, "bootstrap": bootstrap,
+                    "transaction": transaction, "bundle": BUNDLE, "udid": UDID,
+                    "transport": "lockdown", "accepts": accepts, "expires": expiry,
+                    "recipient": base64.b64encode(b"x" * 32).decode()}).encode()
+                writes = []
+                def read(target, bundle, remote, local):
+                    if remote != handoff.PAIRING_REQUEST:
+                        raise ValueError("no acknowledgement")
+                    local.write_bytes(handoff.wrap(secret, bootstrap, "pairing-request", raw))
+                def write(target, bundle, local, remote):
+                    self.assertEqual(remote, handoff.PAIRING_RESPONSE)
+                    writes.append(local.read_bytes())
+                    if len(writes) == 1:
+                        raise ValueError("USB interrupted")
+                self.device.copy_from_app.side_effect = read
+                self.device.copy_to_app.side_effect = write
+                self.device.prepare_zag_pairing.side_effect = ValueError("private native error")
+                args = (Path("."), self.cache, self.scratch, self.device, "target",
+                        UDID, BUNDLE, secret, bootstrap, expiry, time.monotonic() + 120,
+                        lambda: None, lambda _: None)
+                with patch.object(time, "sleep"):
+                    if negotiated:
+                        self.assertEqual(handoff.pairing_exchange(*args),
+                            {"pairing_transfer": "unconfirmed", "installation_verified": False})
+                        self.assertEqual(len(writes), 2)
+                        self.assertEqual(writes[0], writes[1])
+                        payload = handoff.unwrap(secret, bootstrap, "pairing-failure", writes[0])
+                        self.assertNotIn(b"private native error", payload)
+                        self.assertEqual(json.loads(payload)["requestSHA256"], hashlib.sha256(raw).hexdigest())
+                    else:
+                        with self.assertRaises(ValueError):
+                            handoff.pairing_exchange(*args)
+                        self.assertEqual(writes, [])
+                self.device.prepare_zag_pairing.assert_called_once()
+                self.assertFalse(list(self.scratch.iterdir()))
+
+    def test_dedicated_record_requires_complete_native_shape(self):
+        import plistlib
+        record = {"HostID": "dedicated", "SystemBUID": "system", "UDID": UDID,
+                  "HostCertificate": b"host", "HostPrivateKey": b"private",
+                  "RootCertificate": b"root", "RootPrivateKey": b"root-private",
+                  "DeviceCertificate": b"device", "WiFiMACAddress": "00:11:22:33:44:55"}
+        self.assertEqual(handoff.dedicated_record_host_digest(plistlib.dumps(record), UDID),
+                         hashlib.sha256(b"dedicated").hexdigest())
+        for field in record:
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                handoff.dedicated_record_host_digest(
+                    plistlib.dumps({k: v for k, v in record.items() if k != field}), UDID)
+        for changes in ({"RootPrivateKey": "not data"}, {"WiFiMACAddress": b"not text"},
+                        {"UDID": "different"}, {"EscrowBag": "not data"}):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                handoff.dedicated_record_host_digest(plistlib.dumps({**record, **changes}), UDID)
+
+    def test_pairing_exchange_retries_identical_ciphertext_and_waits_for_activation(self):
+        import plistlib
+        import uuid
+        secret = b"s" * 32
+        bootstrap = str(uuid.uuid4())
+        transaction = str(uuid.uuid4())
+        expiry = time.time() + 120
+        request = json.dumps({"protocolVersion": 1, "bootstrap": bootstrap,
+            "transaction": transaction, "bundle": BUNDLE, "udid": UDID,
+            "transport": "lockdown", "accepts": ["lockdown-pair-record-v1"],
+            "expires": expiry, "recipient": base64.b64encode(b"x" * 32).decode()}).encode()
+        host = str(uuid.uuid4())
+        record = plistlib.dumps({"HostID": host, "SystemBUID": str(uuid.uuid4()),
+            "HostCertificate": b"host", "HostPrivateKey": b"private",
+            "RootCertificate": b"root", "RootPrivateKey": b"root-private",
+            "WiFiMACAddress": "00:11:22:33:44:55", "DeviceCertificate": b"device", "UDID": UDID})
+        digest = hashlib.sha256(host.encode()).hexdigest()
+        writes, phases = [], []
+        reads = 0
+        def copy_from(target, bundle, remote, local):
+            nonlocal reads
+            self.assertEqual((target, bundle), ("target", BUNDLE))
+            if remote == handoff.PAIRING_REQUEST:
+                payload = handoff.wrap(secret, bootstrap, "pairing-request", request)
+            elif len(writes) >= 2:
+                reads += 1
+                ack = {"protocolVersion": 1, "transaction": transaction,
+                       "status": "staged" if reads == 1 else "activated",
+                       "hostIDDigest": digest, "installationVerified": reads > 1}
+                payload = handoff.wrap(secret, bootstrap, "pairing-ack", json.dumps(ack).encode())
+            else:
+                raise ValueError("no acknowledgement yet")
+            local.write_bytes(payload)
+        def copy_to(target, bundle, local, remote):
+            self.assertEqual((target, bundle, remote), ("target", BUNDLE, handoff.PAIRING_RESPONSE))
+            writes.append(local.read_bytes())
+            if len(writes) == 1:
+                raise ValueError("USB disconnected")
+        self.device.copy_from_app.side_effect = copy_from
+        self.device.copy_to_app.side_effect = copy_to
+        self.device.prepare_zag_pairing.side_effect = lambda target, path: path.write_bytes(record)
+        with patch.object(desktop, "command", return_value=b'{"sender":"test","box":"sealed"}') as seal, \
+             patch.object(time, "sleep"):
+            result = handoff.pairing_exchange(Path("."), self.cache, self.scratch, self.device,
+                "target", UDID, BUNDLE, secret, bootstrap, expiry, time.monotonic() + 120,
+                lambda: None, lambda _: None, phases.append)
+        self.assertEqual(result, {"pairing_transfer": "activated", "installation_verified": True})
+        self.assertEqual(len(writes), 2)
+        self.assertEqual(writes[0], writes[1])
+        self.device.prepare_zag_pairing.assert_called_once()
+        seal.assert_called_once()
+        self.assertIn("pairing_staged", phases)
+        self.assertFalse(list(self.scratch.iterdir()))
+
+
+    def test_private_handoff_files_are_exclusive_mode_0600(self):
+        target = self.scratch / "private-bootstrap.json"
+        handoff.private_write(target, b"transaction-secret")
+        self.assertEqual(target.read_bytes(), b"transaction-secret")
+        self.assertEqual(target.stat().st_mode & 0o777, 0o600)
+        with self.assertRaises(FileExistsError):
+            handoff.private_write(target, b"second")
+        self.assertEqual(target.read_bytes(), b"transaction-secret")
+        for invalid in (b"", b"x" * (handoff.MAX_WIRE_SIZE + 1)):
+            with self.assertRaises(ValueError):
+                handoff.private_write(self.scratch / "invalid.json", invalid)
+
+    def test_private_handoff_refuses_symlinks(self):
+        original = self.scratch / "original"
+        original.write_bytes(b"keep")
+        target = self.scratch / "link"
+        target.symlink_to(original)
+        with self.assertRaises(FileExistsError):
+            handoff.private_write(target, b"secret")
+        self.assertEqual(original.read_bytes(), b"keep")
+
+    def test_same_scoped_identity_goes_only_to_the_experimental_app_as_ciphertext(self):
+        result = self.send(self.request_bytes())
+        self.assertEqual(result["handoff_delivered"], BUNDLE)
+        sent = self.scratch / "handoff-response.json"
+        self.assertEqual(sent.read_bytes(), b"ciphertext")
+        self.device.copy_to_app.assert_called_once_with("target", BUNDLE, sent, handoff.RESPONSE)
+        self.assertEqual(self.store.read.call_args.args, (self.scope,))
+        self.store.write.assert_not_called()
+
+    def test_refuses_wrong_device_team_bundle_and_expired_request(self):
+        for fields in ({"udid": "0" * 40}, {"team": "WRONGTEAM1"}, {"bundle": "com.cwd43.gu29"},
+                       {"expires": time.time() - 1}):
+            with self.subTest(fields=fields):
+                with self.assertRaises(ValueError):
+                    self.send(self.request_bytes(**fields))
+        self.cache.signer_tools.assert_not_called()
+        self.device.copy_to_app.assert_not_called()
+
+    def test_code_mismatch_never_reads_a_key(self):
+        with self.assertRaisesRegex(ValueError, "does not match"):
+            self.send(self.request_bytes(), replies=["0" * 24])
+        self.store.read.assert_not_called()
+        self.device.copy_to_app.assert_not_called()
+
+    def test_mismatched_key_and_unavailable_scope_never_send(self):
+        with self.assertRaisesRegex(ValueError, "private key does not match"):
+            self.send(self.request_bytes(), commands=[b"key-public", b"wrong-public"])
+        self.store.read.side_effect = lambda _: None
+        with self.assertRaisesRegex(ValueError, "unavailable"):
+            self.send(self.request_bytes(keyScope=desktop.scope("signing-key", "other-account", TEAM)))
+        self.device.copy_to_app.assert_not_called()
+
+    def test_cancel_or_interrupted_read_never_exports_key(self):
+        raw = self.request_bytes()
+        with self.assertRaisesRegex(ValueError, "cancelled"):
+            self.send(raw, replies=[hashlib.sha256(raw).hexdigest()[:24], "cancel"])
+        self.assertNotIn(self.scope, [call.args[0] for call in self.store.read.call_args_list])
+        self.device.copy_to_app.assert_not_called()
+
+
+    def test_automatic_setup_authenticates_request_response_and_completion(self):
+        from types import SimpleNamespace
+        state = SimpleNamespace(sent=False, delivery_attempts=0)
+
+        def copy_to(target, bundle, local, remote):
+            self.assertEqual((target, bundle), ("target", BUNDLE))
+            if remote == handoff.BOOTSTRAP:
+                state.bootstrap = json.loads(local.read_bytes())
+                state.secret = base64.b64decode(state.bootstrap["secret"])
+                state.request = self.request_bytes(expires=state.bootstrap["expires"] - 10)
+            elif remote == handoff.SETUP_RESPONSE:
+                state.delivery_attempts += 1
+                if state.delivery_attempts == 1:
+                    raise ValueError("USB disconnected")
+                self.assertEqual(handoff.unwrap(state.secret, state.bootstrap["id"], "response", local.read_bytes()),
+                                 b"ciphertext")
+                state.sent = True
+
+        def copy_from(target, bundle, remote, local):
+            self.assertEqual((target, bundle), ("target", BUNDLE))
+            if remote == handoff.SETUP_REQUEST:
+                local.write_bytes(handoff.wrap(state.secret, state.bootstrap["id"], "request", state.request))
+            elif remote == handoff.ACKNOWLEDGEMENT:
+                self.assertTrue(state.sent)
+                digest = hashlib.sha256(state.request).digest()
+                local.write_bytes(handoff.wrap(state.secret, state.bootstrap["id"], "verified", digest))
+
+        self.device.copy_to_app.side_effect = copy_to
+        self.device.copy_from_app.side_effect = copy_from
+        with patch.object(handoff, "encrypt", return_value=b"ciphertext") as encrypt, \
+             patch.object(handoff.time, "sleep") as wait:
+            result = handoff.automatic(Path("."), self.cache, self.scratch, self.device, "target", UDID, TEAM,
+                                       self.scope, self.leaf, b"existing-key", "openssl",
+                                       {"bundleIdentifier": BUNDLE}, notify=Mock())
+        self.assertEqual(result, {"signing_setup": "verified"})
+        self.device.launch_app.assert_called_once_with("target", BUNDLE)
+        self.assertFalse((self.scratch / "setup-bootstrap.json").exists())
+        encrypt.assert_called_once()
+        wait.assert_called_once_with(2)
+        self.assertEqual(state.delivery_attempts, 2)
+
+    def test_imported_identity_does_not_claim_renewal_verification(self):
+        state = {}
+        def copy_to(target, bundle, local, remote):
+            self.assertEqual((target, bundle), ("target", BUNDLE))
+            if remote == handoff.BOOTSTRAP:
+                bootstrap = json.loads(local.read_bytes())
+                state["id"] = bootstrap["id"]
+                state["secret"] = base64.b64decode(bootstrap["secret"])
+                state["request"] = self.request_bytes(expires=bootstrap["expires"] - 10)
+            else:
+                self.assertEqual(remote, handoff.SETUP_RESPONSE)
+        def copy_from(target, bundle, remote, local):
+            self.assertEqual((target, bundle), ("target", BUNDLE))
+            if remote == handoff.SETUP_REQUEST:
+                label, payload = "request", state["request"]
+            else:
+                self.assertEqual(remote, handoff.ACKNOWLEDGEMENT)
+                label, payload = "imported", hashlib.sha256(state["request"]).digest()
+            local.write_bytes(handoff.wrap(state["secret"], state["id"], label, payload))
+        self.device.copy_to_app.side_effect = copy_to
+        self.device.copy_from_app.side_effect = copy_from
+        with patch.object(handoff, "encrypt", return_value=b"ciphertext"):
+            result = handoff.automatic(Path("."), self.cache, self.scratch, self.device,
+                                       "target", UDID, TEAM, self.scope, self.leaf,
+                                       b"existing-key", "openssl", {"bundleIdentifier": BUNDLE}, notify=Mock())
+        self.assertEqual(result, {"signing_setup": "incomplete", "signing_identity": "imported"})
+
+    def test_account_candidate_has_a_separate_authenticated_exchange(self):
+        state = {"phase": "account-request"}
+        credential = json.dumps({"token": {"accountID": "12345", "token": "synthetic",
+                                            "expiresAtMs": int((time.time() + 300) * 1000)}}).encode()
+        def copy_to(target, bundle, local, remote):
+            self.assertEqual((target, bundle), ("target", BUNDLE))
+            if remote == handoff.BOOTSTRAP:
+                bootstrap = json.loads(local.read_bytes())
+                self.assertTrue(bootstrap["accountTransfer"])
+                self.assertNotIn(credential, local.read_bytes())
+                state["id"] = bootstrap["id"]
+                state["secret"] = base64.b64decode(bootstrap["secret"])
+                state["account"] = self.request_bytes(expires=bootstrap["expires"] - 10)
+                state["signing"] = self.request_bytes(expires=bootstrap["expires"] - 10, nonce="new")
+            elif state["phase"] == "account-request":
+                self.assertEqual(remote, handoff.SETUP_RESPONSE)
+                self.assertEqual(handoff.unwrap(state["secret"], state["id"], "account-response",
+                                                local.read_bytes()), b"encrypted-account")
+                state["phase"] = "request"
+            else:
+                self.assertEqual(remote, handoff.SETUP_RESPONSE)
+                self.assertEqual(handoff.unwrap(state["secret"], state["id"], "response",
+                                                local.read_bytes()), b"encrypted-key")
+                state["phase"] = "imported"
+        def copy_from(target, bundle, remote, local):
+            self.assertEqual((target, bundle), ("target", BUNDLE))
+            phase = state["phase"]
+            if phase == "imported":
+                self.assertEqual(remote, handoff.ACKNOWLEDGEMENT)
+                payload = hashlib.sha256(state["signing"]).digest()
+            else:
+                self.assertEqual(remote, handoff.SETUP_REQUEST)
+                payload = state["account" if phase == "account-request" else "signing"]
+            local.write_bytes(handoff.wrap(state["secret"], state["id"], phase, payload))
+        self.device.copy_to_app.side_effect = copy_to
+        self.device.copy_from_app.side_effect = copy_from
+        with patch.object(handoff, "encrypt_payload", return_value=b"encrypted-account") as seal, \
+             patch.object(handoff, "encrypt", return_value=b"encrypted-key"):
+            result = handoff.automatic(Path("."), self.cache, self.scratch, self.device,
+                                       "target", UDID, TEAM, self.scope, self.leaf, b"existing-key",
+                                       "openssl", {"bundleIdentifier": BUNDLE}, notify=Mock(),
+                                       account_credential=credential)
+        self.assertEqual(result, {"signing_setup": "incomplete", "signing_identity": "imported"})
+        seal.assert_called_once()
+        self.assertEqual(seal.call_args.args[-1], credential)
+        self.assertFalse((self.scratch / "account-setup-request.json").exists())
+        self.assertFalse((self.scratch / "account-setup-response.json").exists())
+
+    def test_wrong_account_candidate_is_never_delivered(self):
+        credential = json.dumps({"token": {"accountID": "99999", "token": "synthetic",
+                                            "expiresAtMs": int((time.time() + 300) * 1000)}}).encode()
+        with self.assertRaisesRegex(ValueError, "portable developer credential"):
+            handoff.automatic(Path("."), self.cache, self.scratch, self.device,
+                              "target", UDID, TEAM, self.scope, self.leaf, b"key",
+                              "openssl", {"bundleIdentifier": BUNDLE}, notify=Mock(),
+                              account_credential=credential)
+        self.device.copy_to_app.assert_not_called()
+
+    def test_automatic_wire_rejects_tampering_replay_and_unrelated_phase(self):
+        secret = b"1" * 32
+        wire = handoff.wrap(secret, "original", "request", b"payload")
+        changed = json.loads(wire)
+        changed["payload"] = base64.b64encode(b"changed").decode()
+        for transaction, phase, candidate in (
+            ("original", "request", json.dumps(changed).encode()),
+            ("different", "request", wire),
+            ("original", "verified", wire),
+        ):
+            with self.subTest(transaction=transaction, phase=phase), self.assertRaisesRegex(ValueError, "authentication"):
+                handoff.unwrap(secret, transaction, phase, candidate)
+
+    def test_existing_and_cancelled_setup_skip_private_key_delivery(self):
+        from types import SimpleNamespace
+        for label in ("existing", "cancelled"):
+            with self.subTest(label=label):
+                state = SimpleNamespace()
+
+                def copy_to(_target, _bundle, local, remote):
+                    self.assertEqual(remote, handoff.BOOTSTRAP)
+                    state.bootstrap = json.loads(local.read_bytes())
+                    state.secret = base64.b64decode(state.bootstrap["secret"])
+
+                def copy_from(_target, _bundle, remote, local):
+                    if remote == handoff.SETUP_REQUEST:
+                        raise ValueError("No new request")
+                    self.assertEqual(remote, handoff.ACKNOWLEDGEMENT)
+                    digest = hashlib.sha256(self.leaf).digest() if label == "existing" else b""
+                    local.write_bytes(handoff.wrap(state.secret, state.bootstrap["id"], label, digest))
+
+                self.device.copy_to_app.side_effect = copy_to
+                self.device.copy_from_app.side_effect = copy_from
+
+                phases = []
+                def setup():
+                    return handoff.automatic(Path("."), self.cache, self.scratch, self.device, "target", UDID, TEAM,
+                                             self.scope, self.leaf, b"existing-key", "openssl",
+                                             {"bundleIdentifier": BUNDLE}, notify=Mock(), phase_changed=phases.append)
+
+                with patch.object(handoff, "encrypt") as encrypt:
+                    if label == "existing":
+                        self.assertEqual(setup(), {"signing_setup": "verified"})
+                    else:
+                        with self.assertRaisesRegex(ValueError, "cancelled on the iPhone"):
+                            setup()
+                    encrypt.assert_not_called()
+                    self.assertEqual(phases, ["delivering", "awaiting_app"])
