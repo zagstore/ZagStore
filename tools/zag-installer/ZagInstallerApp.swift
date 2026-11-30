@@ -3,6 +3,7 @@ import SwiftUI
 import AppKit
 import UniformTypeIdentifiers
 import UserNotifications
+import ServiceManagement
 import Security
 import CryptoKit
 
@@ -1359,6 +1360,7 @@ final class InstallerController: ObservableObject {
     private var signOutConfirmed = false
     private var inventoryResponseComplete = false
     @Published var busy = false
+    @Published fileprivate var externalDeviceOperation = false
     @Published var prompt: InstallerPrompt?
     @Published var log = "Connect and unlock your iPhone, trust this Mac and enable Developer Mode.\n"
     @Published fileprivate var diagnosticErrors: [String] = []
@@ -1448,7 +1450,7 @@ final class InstallerController: ObservableObject {
     private var cancellationRequested = false
 
     fileprivate func begin(upgrade: Bool, team: String, resumeSetup: Bool = false, channel: String = "beta", targetID: String? = nil, targetTransport: String? = nil, importedURL: URL? = nil, importedMetadata: ImportedApplication? = nil, appIDsOnly: Bool = false, signOut: String? = nil, signInOnly: Bool = false, certificatesOnly: Bool = false, certificateImport: PortalCertificateSnapshot? = nil, certificateExport: (String, URL)? = nil, certificateRevoke: String? = nil) {
-        guard !busy, !fullUpdateTest else { return }
+        guard !busy, !externalDeviceOperation, !fullUpdateTest else { return }
         guard updateOperationBlocked?() != true else {
             postNotice(.init(id: "update-in-progress", scope: .operation, kind: .information,
                              title: "zLoader update in progress",
@@ -1992,7 +1994,7 @@ final class InstallerController: ObservableObject {
     }
 
     func cancel() {
-        guard busy, !cancellationRequested else { return }
+        guard busy, !externalDeviceOperation, !cancellationRequested else { return }
         cancellationRequested = true
         let session = sessionID
         if prompt != nil, let input,
@@ -2911,7 +2913,7 @@ private enum DeviceManagement {
         return result.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
-    static func renew(_ device: WiredDevice, bundles: [String]) -> DesktopRenewalResponse? {
+    static func renew(_ device: WiredDevice, bundles: [String], dueHours: Int? = nil) -> DesktopRenewalResponse? {
         guard !fullUpdateTest, device.trusted, let id = device.udid, device.usb || device.wifi,
               Bundle.main.object(forInfoDictionaryKey: "ZagEngineBundled") as? Bool == true,
               Bundle.main.object(forInfoDictionaryKey: "ZagNativeInstallDevelopment") as? Bool == true,
@@ -2929,6 +2931,7 @@ private enum DeviceManagement {
         process.arguments = [script.path, "--helpers", helpers.path, "--udid", id,
                              "--transport", device.usb ? "usb" : "network", "--confirm", "RENEW-PROFILES"]
             + bundles.flatMap { ["--bundle", $0] }
+            + (dueHours.map { ["--due-within-hours", String($0)] } ?? [])
         process.standardOutput = output
         process.standardError = FileHandle.nullDevice
         do {
@@ -2942,6 +2945,35 @@ private enum DeviceManagement {
                   Set(response.results.map(\.bundle)) == Set(bundles),
                   response.results.allSatisfy({ ["renewed", "skipped", "unconfirmed"].contains($0.status) && $0.reason.count <= 300 })
             else { return nil }
+            return response
+        } catch { return nil }
+    }
+
+    static func expiryInventory(_ device: WiredDevice) -> DesktopExpiryResponse? {
+        guard !fullUpdateTest, device.trusted, let id = device.udid, device.usb || device.wifi,
+              Bundle.main.object(forInfoDictionaryKey: "ZagEngineBundled") as? Bool == true,
+              Bundle.main.object(forInfoDictionaryKey: "ZagNativeInstallDevelopment") as? Bool == true,
+              let root = Bundle.main.resourceURL?.appendingPathComponent("DesktopEngine") else { return nil }
+        let python = root.appendingPathComponent("python/bin/python3")
+        let script = root.appendingPathComponent("tools/zag-installer/renewal.py")
+        guard FileManager.default.isExecutableFile(atPath: python.path),
+              FileManager.default.fileExists(atPath: script.path) else { return nil }
+        let process = Process()
+        let pipe = Pipe()
+        process.executableURL = python
+        process.arguments = [script.path, "--helpers", root.appendingPathComponent("helpers").path,
+                             "--udid", id, "--transport", device.usb ? "usb" : "network", "--inspect"]
+        process.standardOutput = pipe
+        process.standardError = FileHandle.nullDevice
+        do {
+            try process.run()
+            let data = pipe.fileHandleForReading.readDataToEndOfFile()
+            process.waitUntilExit()
+            guard process.terminationStatus == 0, data.count <= 2_000_000,
+                  let response = try? JSONDecoder().decode(DesktopExpiryResponse.self, from: data),
+                  response.udid.lowercased() == device.stableID,
+                  response.apps.count <= 256,
+                  Set(response.apps.map(\.bundle)).count == response.apps.count else { return nil }
             return response
         } catch { return nil }
     }
@@ -2989,7 +3021,7 @@ private struct DesktopInstalledAppsView: View {
         (apps ?? []).filter(\.renewalCandidate).map(\.id)
     }
     private var blocked: Bool {
-        loading || renewing || installer.busy || updates.blocksInstallerOperation
+        loading || renewing || installer.busy || installer.externalDeviceOperation || updates.blocksInstallerOperation
     }
     @MainActor private func renew(_ bundles: [String]) {
         guard renewalAvailable, !blocked, !bundles.isEmpty, bundles.count <= 256 else { return }
@@ -3000,6 +3032,7 @@ private struct DesktopInstalledAppsView: View {
         alert.addButton(withTitle: "Cancel")
         guard alert.runModal() == .alertFirstButtonReturn, !blocked else { return }
         renewing = true
+        installer.externalDeviceOperation = true
         installer.busy = true
         updates.setInstallerBusy(true)
         summary = nil
@@ -3019,6 +3052,7 @@ private struct DesktopInstalledAppsView: View {
             }
             apps = await Task.detached(priority: .userInitiated) { DeviceManagement.apps(device) }.value
             renewing = false
+            installer.externalDeviceOperation = false
             installer.busy = false
             updates.setInstallerBusy(false)
         }
@@ -3150,7 +3184,7 @@ private struct InstallerView: View {
     @State private var discoveringDevices = false
 
     @MainActor private func beginPairing(_ device: WiredDevice, importing: Bool) {
-        guard !fullUpdateTest, nativeDevelopment, device.usb, !device.trusted, !installer.busy, !updates.updateSessionActive, !exportingPairing, !discoveryFailed else { return }
+        guard !fullUpdateTest, nativeDevelopment, device.usb, !device.trusted, !installer.busy, !installer.externalDeviceOperation, !updates.updateSessionActive, !exportingPairing, !discoveryFailed else { return }
         let alert = NSAlert()
         alert.messageText = importing ? "Import a pairing file?" : "Pair this iPhone?"
         alert.informativeText = importing
@@ -3170,10 +3204,12 @@ private struct InstallerView: View {
         }
         let selectedSource = source
         exportingPairing = true
+                                    installer.externalDeviceOperation = true
         Task {
             let status = await Task.detached(priority: .userInitiated) { DeviceManagement.managePairing(device, source: selectedSource) }.value
             await refreshDevices()
             exportingPairing = false
+            installer.externalDeviceOperation = false
             pairingExportResult = status == "already_trusted" ? "Existing device trust verified. No replacement was needed." :
                 status == "trusted" ? "Pairing saved and verified." : "Pairing could not be confirmed. Check device trust before retrying."
         }
@@ -3773,9 +3809,11 @@ private struct InstallerView: View {
                                     panel.message = "Choose a pairing file to verify against this USB-connected iPhone. Existing pairing records will not be changed."
                                     guard panel.runModal() == .OK, let url = panel.url else { return }
                                     exportingPairing = true
+                                    installer.externalDeviceOperation = true
                                     Task {
                                         let ok = await Task.detached(priority: .userInitiated) { DeviceManagement.validatePairing(item, from: url) }.value
                                         exportingPairing = false
+                                        installer.externalDeviceOperation = false
                                         pairingExportResult = ok ? "Pairing file verified against this iPhone. Existing pairing is unchanged." : "Could not verify this file against the selected iPhone. Unlock the device and check the file. Existing pairing is unchanged."
                                     }
                                 }.disabled(!item.usb || discoveryFailed || installer.busy || exportingPairing || updates.updateSessionActive)
@@ -3792,9 +3830,11 @@ private struct InstallerView: View {
                                     panel.allowedContentTypes = [.init(filenameExtension: "mobiledevicepairing") ?? .data]
                                     guard panel.runModal() == .OK, let url = panel.url, !FileManager.default.fileExists(atPath: url.path) else { return }
                                     exportingPairing = true
+                                    installer.externalDeviceOperation = true
                                     Task {
                                         let ok = await Task.detached(priority: .userInitiated) { DeviceManagement.exportPairing(item, to: url) }.value
                                         exportingPairing = false
+                                        installer.externalDeviceOperation = false
                                         pairingExportResult = ok ? "Pairing file saved. Keep it private." : "Could not export the existing pairing record."
                                     }
                                 }.disabled(!item.trusted || discoveryFailed || installer.busy || exportingPairing)
@@ -4461,6 +4501,309 @@ private struct InstallerView: View {
     }
 }
 
+private struct DesktopExpiryApp: Decodable, Sendable {
+    let bundle: String
+    let expires: Int?
+    let can_refresh: Bool
+    let verified: Bool
+    var expiry: Date? { expires.map { Date(timeIntervalSince1970: Double($0)) } }
+}
+
+private struct DesktopExpiryResponse: Decodable, Sendable {
+    let udid: String
+    let apps: [DesktopExpiryApp]
+}
+
+private struct DesktopMaintenanceDevice: Identifiable, Sendable {
+    let device: WiredDevice
+    let apps: [DesktopExpiryApp]
+    let available: Bool
+    var id: String { device.stableID }
+    var renewable: [String] { apps.filter { $0.verified && $0.can_refresh }.map(\.bundle) }
+    var expiring: Int { apps.filter { $0.verified && ($0.expiry.map { $0.timeIntervalSinceNow <= 172800 } ?? false) }.count }
+}
+
+@MainActor
+private final class DesktopMaintenance: ObservableObject {
+    @Published private(set) var devices: [DesktopMaintenanceDevice] = []
+    @Published private(set) var running = false
+    @Published private(set) var status = "Not checked yet"
+    private weak var installer: InstallerController?
+    private weak var updates: InstallerUpdates?
+    private var timer: Timer?
+    private let defaults = UserDefaults.standard
+    private var attempts: [String: Double] = [:]
+
+    static var supported: Bool {
+        !fullUpdateTest && Bundle.main.object(forInfoDictionaryKey: "ZagEngineBundled") as? Bool == true &&
+        Bundle.main.object(forInfoDictionaryKey: "ZagNativeInstallDevelopment") as? Bool == true
+    }
+
+    var blocked: Bool {
+        running || installer?.busy != false || installer?.externalDeviceOperation != false ||
+        updates?.blocksInstallerOperation != false || NSApp.modalWindow != nil
+    }
+
+    func start(installer: InstallerController, updates: InstallerUpdates) {
+        self.installer = installer
+        self.updates = updates
+        guard Self.supported, timer == nil else { return }
+        // The app-level coordinator survives closing the main window.
+        let timer = Timer(timeInterval: 900, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.check(automatic: true) }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
+        check(automatic: true)
+    }
+
+    private func acquire() -> Bool {
+        guard Self.supported, !blocked, let installer, let updates else { return false }
+        running = true
+        installer.externalDeviceOperation = true
+        installer.busy = true
+        updates.setInstallerBusy(true)
+        return true
+    }
+
+    private func release() {
+        running = false
+        installer?.externalDeviceOperation = false
+        installer?.busy = false
+        updates?.setInstallerBusy(false)
+    }
+
+    func check(automatic: Bool) {
+        let refreshEnabled = defaults.bool(forKey: "zLoader.automaticRefresh")
+        let notifyEnabled = defaults.bool(forKey: "zLoader.expiryNotifications")
+        // No unattended device inspection or Keychain reads until opted in.
+        guard !automatic || ((refreshEnabled || notifyEnabled) && !NSApp.isActive) else { return }
+        guard acquire() else { return }
+        status = "Checking devices…"
+        Task {
+            defer { release() }
+            guard let found = await Task.detached(priority: .utility, operation: { WiredDevice.discover() }).value else {
+                devices = []
+                status = "Device discovery unavailable"
+                return
+            }
+            var next: [DesktopMaintenanceDevice] = []
+            var seen = Set<String>()
+            let hours = defaults.integer(forKey: "zLoader.refreshHours")
+            let threshold = [12, 24, 48].contains(hours) ? hours : 24
+            let timestamp = Date().timeIntervalSince1970
+            attempts = attempts.filter { timestamp - $0.value < 86400 }
+            var renewedCount = 0
+            var unconfirmedCount = 0
+            for device in found where device.trusted && !device.stableID.isEmpty {
+                guard seen.insert(device.stableID).inserted else { continue }
+                guard var inventory = await Task.detached(priority: .utility, operation: {
+                    DeviceManagement.expiryInventory(device)
+                }).value else {
+                    next.append(.init(device: device, apps: [], available: false))
+                    continue
+                }
+                if automatic && defaults.bool(forKey: "zLoader.automaticRefresh") && !NSApp.isActive {
+                    let due = inventory.apps.filter { app in
+                        let key = device.stableID + "|" + app.bundle
+                        return app.verified && app.can_refresh &&
+                            (app.expiry.map { $0.timeIntervalSinceNow <= Double(threshold * 3600) } ?? false) &&
+                            timestamp - (attempts[key] ?? 0) >= 21600
+                    }.map(\.bundle)
+                    if !due.isEmpty {
+                        for bundle in due { attempts[device.stableID + "|" + bundle] = timestamp }
+                        status = "Refreshing expiring apps…"
+                        let response = await Task.detached(priority: .utility) {
+                            DeviceManagement.renew(device, bundles: due, dueHours: threshold)
+                        }.value
+                        renewedCount += response?.results.filter { $0.status == "renewed" }.count ?? 0
+                        unconfirmedCount += response?.results.filter { $0.status == "unconfirmed" }.count ?? due.count
+                        guard let updated = await Task.detached(priority: .utility, operation: {
+                            DeviceManagement.expiryInventory(device)
+                        }).value else {
+                            next.append(.init(device: device, apps: [], available: false))
+                            continue
+                        }
+                        inventory = updated
+                    }
+                }
+                next.append(.init(device: device, apps: inventory.apps, available: true))
+            }
+            devices = next
+            status = renewedCount > 0 || unconfirmedCount > 0 ?
+                "\(renewedCount) refreshed · \(unconfirmedCount) unconfirmed" :
+                "Checked " + Date().formatted(date: .omitted, time: .shortened)
+            if defaults.bool(forKey: "zLoader.expiryNotifications") {
+                await notifyExpirations(next)
+            }
+        }
+    }
+
+    func refresh(_ item: DesktopMaintenanceDevice) {
+        guard !blocked, !item.renewable.isEmpty else { return }
+        let alert = NSAlert()
+        alert.messageText = "Refresh apps on \(item.device.title)?"
+        alert.informativeText = "Only verified apps with a saved original Apple ID session will be attempted. Applications will not be reinstalled."
+        alert.addButton(withTitle: "Refresh All")
+        alert.addButton(withTitle: "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn, acquire() else { return }
+        status = "Refreshing apps…"
+        let device = item.device
+        let bundles = item.renewable
+        Task {
+            defer { release() }
+            let response = await Task.detached(priority: .userInitiated) {
+                DeviceManagement.renew(device, bundles: bundles)
+            }.value
+            if let response {
+                let renewed = response.results.filter { $0.status == "renewed" }.count
+                let skipped = response.results.filter { $0.status == "skipped" }.count
+                status = "\(renewed) refreshed · \(skipped) skipped · \(response.results.count - renewed - skipped) unconfirmed"
+            } else { status = "Refresh unconfirmed; inspect device before retrying" }
+            let updated = await Task.detached(priority: .utility) { DeviceManagement.expiryInventory(device) }.value
+            devices = devices.map { $0.id == item.id ? .init(device: device, apps: updated?.apps ?? [], available: updated != nil) : $0 }
+        }
+    }
+
+    private func notifyExpirations(_ rows: [DesktopMaintenanceDevice]) async {
+        let center = UNUserNotificationCenter.current()
+        let settings = await center.notificationSettings()
+        guard defaults.bool(forKey: "zLoader.expiryNotifications"),
+              settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else { return }
+        var ledger = defaults.dictionary(forKey: "zLoader.expiryNoticeLedger") as? [String: Double] ?? [:]
+        let timestamp = Date().timeIntervalSince1970
+        ledger = ledger.filter { timestamp - $0.value < 14 * 86400 }
+        var keys: [String] = []
+        var expired = false
+        for item in rows {
+            for app in item.apps where app.verified {
+                guard let expiry = app.expiry else { continue }
+                let remaining = expiry.timeIntervalSinceNow
+                guard remaining <= 172800 else { continue }
+                let stage = remaining <= 0 ? "expired" : remaining <= 86400 ? "24h" : "48h"
+                let identity = item.id + "|" + app.bundle + "|" + String(app.expires ?? 0) + "|" + stage
+                let key = SHA256.hash(data: Data(identity.utf8)).map { String(format: "%02x", $0) }.joined()
+                if ledger[key] == nil { keys.append(key); expired = expired || remaining <= 0 }
+            }
+        }
+        guard !keys.isEmpty else { return }
+        let content = UNMutableNotificationContent()
+        content.title = "zLoader · App expiration"
+        content.body = expired ? "One or more verified apps have expired. Open zLoader to review refresh options." :
+            "\(keys.count) verified app expiration warning(s). Open zLoader to review and refresh."
+        // A standard notification click activates zLoader; never perform a
+        // device write directly from a notification without rechecking identity.
+        let request = UNNotificationRequest(identifier: "zloader-expiry-" + UUID().uuidString,
+                                            content: content, trigger: nil)
+        do {
+            try await center.add(request)
+            for key in keys { ledger[key] = timestamp }
+            let retained = ledger.sorted { $0.value > $1.value }.prefix(512)
+            defaults.set(Dictionary(uniqueKeysWithValues: retained.map { ($0.key, $0.value) }), forKey: "zLoader.expiryNoticeLedger")
+        } catch { /* No successful delivery request: leave warnings eligible. */ }
+    }
+}
+
+private struct DesktopMaintenanceMenu: View {
+    @ObservedObject var maintenance: DesktopMaintenance
+    @ObservedObject var installer: InstallerController
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Button("Open zLoader") {
+            NSApp.activate(ignoringOtherApps: true)
+            openWindow(id: "zloader-main")
+        }
+        Divider()
+        Text(maintenance.status)
+        if maintenance.devices.isEmpty {
+            Text("No checked devices")
+        }
+        ForEach(maintenance.devices) { item in
+            Menu(item.device.title) {
+                Text(item.available ? "\(item.expiring) expiring within 48 hours" : "Expiry inventory unavailable")
+                Button("Refresh All (\(item.renewable.count))") { maintenance.refresh(item) }
+                    .disabled(maintenance.blocked || item.renewable.isEmpty)
+            }
+        }
+        Button("Check Devices Now") { maintenance.check(automatic: false) }
+            .disabled(maintenance.blocked || !DesktopMaintenance.supported)
+        Divider()
+        SettingsLink { Text("Settings…") }
+        Button("Quit zLoader") { NSApp.terminate(nil) }.disabled(installer.busy || installer.externalDeviceOperation)
+    }
+}
+
+private struct InstallerBackgroundSettingsView: View {
+    @AppStorage("zLoader.automaticRefresh") private var automaticRefresh = false
+    @AppStorage("zLoader.expiryNotifications") private var expiryNotifications = false
+    @AppStorage("zLoader.refreshHours") private var refreshHours = 24
+    @AppStorage("zLoader.menuBar") private var menuBar = true
+    @State private var loginMessage: String?
+    @State private var loginStatus = SMAppService.Status.notRegistered
+    @State private var loginChanging = false
+    private var installed: Bool {
+        !fullUpdateTest && Bundle.main.bundleURL.standardizedFileURL.path == "/Applications/zLoader.app"
+    }
+
+    @MainActor private func changeLogin() async {
+        guard installed, !loginChanging else { return }
+        loginChanging = true
+        defer { loginChanging = false; loginStatus = SMAppService.mainApp.status }
+        do {
+            if loginStatus == .enabled || loginStatus == .requiresApproval {
+                try await SMAppService.mainApp.unregister()
+            } else {
+                try SMAppService.mainApp.register()
+            }
+            loginMessage = nil
+        } catch {
+            loginMessage = "Could not change login item (code \((error as NSError).code))."
+        }
+    }
+
+    var body: some View {
+        Form {
+            Section("App Refresh") {
+                Toggle("Automatically refresh expiring apps", isOn: $automaticRefresh)
+                    .disabled(!DesktopMaintenance.supported)
+                Picker("Refresh before expiry", selection: $refreshHours) {
+                    Text("12 hours").tag(12)
+                    Text("24 hours").tag(24)
+                    Text("48 hours").tag(48)
+                }.disabled(!automaticRefresh || !DesktopMaintenance.supported)
+                Text("Checks every 15 minutes while zLoader is running in the background. Only verified apps with their original saved Apple ID session are eligible. No password prompts or reinstallations.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Toggle("Notify before apps expire", isOn: $expiryNotifications)
+                    .disabled(!DesktopMaintenance.supported)
+                    .onChange(of: expiryNotifications) { _, enabled in
+                        guard enabled, DesktopMaintenance.supported else { return }
+                        Task { _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert]) }
+                    }
+            }
+            Section("System Integration") {
+                Toggle("Show zLoader in the menu bar", isOn: $menuBar).disabled(fullUpdateTest)
+                LabeledContent("Launch at Login", value: loginStatus == .enabled ? "Enabled" : loginStatus == .requiresApproval ? "Approval required" : "Disabled")
+                Button(loginStatus == .enabled || loginStatus == .requiresApproval ? "Remove Login Item" : "Enable Launch at Login") {
+                    Task { await changeLogin() }
+                }.disabled(!installed || loginChanging)
+                if !installed {
+                    Text("Install zLoader at /Applications/zLoader.app to enable its login item. Temporary candidates are not registered.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                if loginStatus == .requiresApproval {
+                    Button("Open Login Items Settings") { SMAppService.openSystemSettingsLoginItems() }
+                }
+                if let loginMessage { Text(loginMessage).font(.caption).foregroundStyle(.secondary) }
+            }
+        }.formStyle(.grouped)
+        .onAppear { if installed { loginStatus = SMAppService.mainApp.status } }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            if installed { loginStatus = SMAppService.mainApp.status }
+        }
+    }
+}
+
 private struct InstallerGeneralSettingsView: View {
     @AppStorage("zLoader.completionNotifications") private var notifications = false
     @State private var requesting = false
@@ -4633,18 +4976,21 @@ private struct InstallerAdvancedSettingsView: View {
 struct ZagInstallerApp: App {
     @StateObject private var installer = InstallerController()
     @StateObject private var updates = InstallerUpdates()
+    @StateObject private var maintenance = DesktopMaintenance()
+    @AppStorage("zLoader.menuBar") private var menuBar = true
     @AppStorage("zLoader.appearance") private var appearance = DesktopAppearance.system.rawValue
     @MainActor private func applyAppearance() {
         (DesktopAppearance(rawValue: appearance) ?? .system).apply()
     }
 
     var body: some Scene {
-        WindowGroup {
+        Window("zLoader", id: "zloader-main") {
             InstallerView(updates: updates, installer: installer)
                 .onChange(of: appearance, initial: true) { _, _ in applyAppearance() }
                 .onAppear {
                     installer.updateOperationBlocked = { [weak updates] in updates?.blocksInstallerOperation == true }
                     updates.checkOnLaunchIfAllowed(installerBusy: installer.busy)
+                    maintenance.start(installer: installer, updates: updates)
                 }
                 .onChange(of: installer.busy) { _, busy in
                     updates.setInstallerBusy(busy)
@@ -4694,6 +5040,11 @@ struct ZagInstallerApp: App {
             }
         }
 
+        MenuBarExtra("zLoader", systemImage: "iphone.and.arrow.forward", isInserted: Binding(
+            get: { menuBar && !fullUpdateTest }, set: { menuBar = $0 })) {
+            DesktopMaintenanceMenu(maintenance: maintenance, installer: installer)
+        }
+
         Window("zLoader Diagnostics", id: "installer-diagnostics") {
             InstallerDiagnosticsWindow(installer: installer)
         }
@@ -4705,6 +5056,8 @@ struct ZagInstallerApp: App {
                     .tabItem { Label("General", systemImage: "gearshape") }
                 InstallerAppearanceSettingsView()
                     .tabItem { Label("Appearance", systemImage: "circle.lefthalf.filled") }
+                InstallerBackgroundSettingsView()
+                    .tabItem { Label("Background", systemImage: "clock.arrow.circlepath") }
                 InstallerAccountSettingsView()
                     .tabItem { Label("Apple IDs", systemImage: "person.crop.circle") }
                 InstallerUpdateSettingsView(updates: updates, installer: installer)
@@ -4712,7 +5065,7 @@ struct ZagInstallerApp: App {
                 InstallerAdvancedSettingsView()
                     .tabItem { Label("Advanced", systemImage: "slider.horizontal.3") }
             }
-            .frame(width: 540, height: 390)
+            .frame(width: 600, height: 460)
             .onChange(of: appearance, initial: true) { _, _ in applyAppearance() }
         }
     }
