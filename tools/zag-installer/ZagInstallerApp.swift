@@ -322,9 +322,10 @@ private struct RefractionHandCursor: ViewModifier {
     }
 }
 
-// NSMenu owns its cursor while tracking. Use a local native right-click
-// bridge to open a SwiftUI popover instead; ordinary tile clicks still pass
-// through to the existing button. No new app-level scenes or global monitors.
+// A secondary-click receiver belongs to the tile's own hit-test hierarchy.
+// Never install an application-wide NSEvent monitor for each device: those
+// monitors compete for the same events and can report the first device when
+// the native backing view covers more than the SwiftUI row.
 private struct RefractionDeviceContextTrigger: NSViewRepresentable {
     var enabled: Bool
     let action: () -> Void
@@ -332,28 +333,38 @@ private struct RefractionDeviceContextTrigger: NSViewRepresentable {
     final class TriggerView: NSView {
         var enabled = false
         var action: (() -> Void)?
-        private var monitor: Any?
 
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
-
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            stop()
-            guard window != nil else { return }
-            monitor = NSEvent.addLocalMonitorForEvents(matching: [.rightMouseDown, .leftMouseDown]) { [weak self] event in
-                guard let self, self.enabled, let window = self.window, event.window === window,
-                      event.type == .rightMouseDown ||
-                        (event.type == .leftMouseDown && event.modifierFlags.contains(.control)),
-                      !self.isHiddenOrHasHiddenAncestor,
-                      self.visibleRect.contains(self.convert(event.locationInWindow, from: nil)) else { return event }
-                self.action?()
-                return nil
-            }
+        private func isSecondaryClick(_ event: NSEvent) -> Bool {
+            event.type == .rightMouseDown ||
+                (event.type == .leftMouseDown && event.modifierFlags.contains(.control))
         }
 
-        func stop() {
-            if let monitor { NSEvent.removeMonitor(monitor) }
-            monitor = nil
+        private func containsClick(_ event: NSEvent) -> Bool {
+            guard enabled, let window, event.window === window,
+                  !isHiddenOrHasHiddenAncestor else { return false }
+            let point = convert(event.locationInWindow, from: nil)
+            return bounds.contains(point) && visibleRect.contains(point)
+        }
+
+        override func hitTest(_ point: NSPoint) -> NSView? {
+            // Pass ordinary left clicks, hovering and scrolling through to
+            // the existing SwiftUI device button.
+            guard let event = NSApp.currentEvent, isSecondaryClick(event),
+                  containsClick(event), super.hitTest(point) != nil else { return nil }
+            return self
+        }
+
+        override func rightMouseDown(with event: NSEvent) {
+            guard containsClick(event) else { return }
+            action?()
+        }
+
+        override func mouseDown(with event: NSEvent) {
+            guard isSecondaryClick(event), containsClick(event) else {
+                super.mouseDown(with: event)
+                return
+            }
+            action?()
         }
     }
 
@@ -365,7 +376,7 @@ private struct RefractionDeviceContextTrigger: NSViewRepresentable {
     }
 
     static func dismantleNSView(_ view: TriggerView, coordinator: ()) {
-        view.stop()
+        view.enabled = false
         view.action = nil
     }
 }
@@ -389,10 +400,14 @@ private struct RefractionDeviceMenuAnchor<MenuContent: View>: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .background {
+            .overlay {
+                // Frontmost only for secondary clicks; the native hit-test
+                // receiver returns nil for every ordinary pointer event.
                 GeometryReader { geometry in
                     RefractionDeviceContextTrigger(enabled: enabled, action: open)
                         .frame(width: geometry.size.width, height: geometry.size.height)
+                        .clipped()
+                        .accessibilityHidden(true)
                 }
             }
             .background(alignment: .trailing) {
