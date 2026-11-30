@@ -14,6 +14,7 @@ import shutil
 import ssl
 import stat
 import subprocess
+import tempfile
 from urllib.parse import urlsplit
 import warnings
 import uuid
@@ -933,11 +934,53 @@ def read_only_certificate_rows(store, openssl, account, team, rows):
     return output
 
 
+def export_development_identity(identity, encoded, destination):
+    """Export one matching identity as encrypted PKCS#12, without a plaintext key file."""
+    path = Path(destination)
+    require(path.is_absolute() and path.suffix.lower() in (".p12", ".pfx") and not path.exists(),
+            "Choose a new PKCS#12 export destination")
+    require(identity.existing([encoded]) is not None, "No matching active local signing identity")
+    from ui_protocol import Channel
+    channel = getattr(identity.approve, "__self__", None)
+    require(isinstance(channel, Channel), "Certificate export requires private graphical transport")
+    password = channel.ask("New PKCS#12 export password: ", secret=True)
+    confirm = channel.ask("Confirm PKCS#12 export password: ", secret=True)
+    require(password == confirm and 8 <= len(password.encode("utf-8")) <= 1024
+            and not any(c in password for c in "\r\n\0"), "Export passwords must match and contain at least eight bytes")
+    der = base64.b64decode(encoded, validate=True)
+    pem = command([identity.openssl, "x509", "-inform", "DER"], der, "Read public certificate")
+    with tempfile.TemporaryDirectory(prefix="zag-cert-export-") as folder:
+        cert = Path(folder) / "certificate.pem"
+        cert.write_bytes(pem)
+        reader, writer = os.pipe()
+        try:
+            try:
+                os.write(writer, password.encode("utf-8") + b"\n")
+            finally:
+                os.close(writer)
+            result = subprocess.run([identity.openssl, "pkcs12", "-export", "-inkey", "/dev/stdin",
+                                     "-in", str(cert), "-passout", f"fd:{reader}"],
+                                    input=identity.key, pass_fds=(reader,), capture_output=True, timeout=120)
+        finally:
+            os.close(reader)
+    require(result.returncode == 0 and 0 < len(result.stdout) <= 4 * 1024 * 1024,
+            "Could not create encrypted PKCS#12 export")
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    try:
+        with os.fdopen(fd, "wb") as output:
+            output.write(result.stdout)
+            output.flush()
+            os.fsync(output.fileno())
+    except BaseException:
+        path.unlink(missing_ok=True)
+        raise
+
+
 class AppIDInventory(Provisioning):
     """Authenticate and list App IDs, without constructing a signing identity."""
 
     def __init__(self, store, openssl, choose_team, approve, native_helper, *, authentication_only=False, certificates_only=False,
-                 certificate_import_scope=None):
+                 certificate_import_scope=None, certificate_export=None):
         super().__init__(None, "inventory-only", store, openssl, choose_team, approve,
                          native_helper=native_helper, upgrade=True)
         require(self.native is not None, "App ID inventory requires native authentication")
@@ -946,6 +989,8 @@ class AppIDInventory(Provisioning):
         self.certificates_only = certificates_only
         require(certificate_import_scope is None or certificates_only, "Certificate import requires certificate inventory")
         self.certificate_import_scope = certificate_import_scope
+        require(certificate_export is None or certificate_import_scope is not None, "Certificate export requires authenticated scope")
+        self.certificate_export = certificate_export
         self.inventory = None
 
     def handle(self, message):
@@ -977,7 +1022,13 @@ class AppIDInventory(Provisioning):
                         "Authenticated account or team does not match the selected certificate inventory")
                 require(bool(rows), "No eligible development certificates to import")
                 identity = Identity(self.store, self.account_id, self.team, self.openssl, self.approve, upgrade=True)
-                identity.import_existing([row["der"] for row in rows])
+                if self.certificate_export is None:
+                    identity.import_existing([row["der"] for row in rows])
+                else:
+                    fingerprint, destination = self.certificate_export
+                    selected = [row for row in rows if hashlib.sha256(base64.b64decode(row["der"], validate=True)).hexdigest() == fingerprint]
+                    require(len(selected) == 1, "Selected certificate is no longer available")
+                    export_development_identity(identity, selected[0]["der"], destination)
                 self.inventory = read_only_certificate_rows(self.store, self.openssl, self.account_id, self.team, rows)
             return True
         if event == "read_only_app_ids":

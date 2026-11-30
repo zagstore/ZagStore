@@ -857,7 +857,7 @@ def native_gui_helper(args):
 
 
 def list_account_app_ids(cache, approve, *, authentication_only=False, certificates_only=False,
-                         certificate_import_scope=None):
+                         certificate_import_scope=None, certificate_export=None):
     """Read-only inventory, independent of any attached device or IPA."""
     def choose_team(teams):
         teams = [row for row in teams if isinstance(row.get("id"), str) and artifact.TEAM.fullmatch(row["id"])]
@@ -871,7 +871,7 @@ def list_account_app_ids(cache, approve, *, authentication_only=False, certifica
     auth, signer, openssl, anisette = cache.installer_tools(ROOT, native=True)
     portal = desktop.AppIDInventory(desktop.Keychain(signer), openssl, choose_team, approve, anisette,
                                     authentication_only=authentication_only, certificates_only=certificates_only,
-                                    certificate_import_scope=certificate_import_scope)
+                                    certificate_import_scope=certificate_import_scope, certificate_export=certificate_export)
     inventory = portal.run(auth)
     return inventory, portal.email, portal.team
 
@@ -894,6 +894,8 @@ def main():
     certificates = modes.add_parser("certificates", help="Apple Personal Team development certificate inventory")
     certificates.add_argument("--import-account")
     certificates.add_argument("--import-team")
+    certificates.add_argument("--export-fingerprint")
+    certificates.add_argument("--export-path")
     modes.add_parser("sign-in", help="Authenticate an Apple ID without inventory or installation")
     signout = modes.add_parser("sign-out", help="Remove the locally stored developer session only")
     signout.add_argument("--account", required=True)
@@ -1000,8 +1002,15 @@ def main():
                                      and args.import_team is not None and artifact.TEAM.fullmatch(args.import_team),
                                      "Certificate import requires an explicit authenticated account and team")
                     scope = (args.import_account, args.import_team)
+                export = None
+                if args.export_fingerprint is not None or args.export_path is not None:
+                    artifact.require(scope is not None and isinstance(args.export_fingerprint, str)
+                                     and re.fullmatch(r"[0-9a-f]{64}", args.export_fingerprint)
+                                     and isinstance(args.export_path, str) and Path(args.export_path).is_absolute(),
+                                     "Certificate export requires a selected certificate and new destination")
+                    export = (args.export_fingerprint, args.export_path)
                 rows, account, team = list_account_app_ids(cache, approve, certificates_only=True,
-                                                           certificate_import_scope=scope)
+                                                           certificate_import_scope=scope, certificate_export=export)
                 result = {"certificate_inventory": True, "rows": rows, "account": account, "team": team}
             elif args.mode == "app-ids":
                 inventory, account, team = list_account_app_ids(cache, approve)

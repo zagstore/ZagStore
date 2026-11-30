@@ -1445,7 +1445,7 @@ final class InstallerController: ObservableObject {
     private var receivedError = false
     private var cancellationRequested = false
 
-    fileprivate func begin(upgrade: Bool, team: String, resumeSetup: Bool = false, channel: String = "beta", targetID: String? = nil, targetTransport: String? = nil, importedURL: URL? = nil, importedMetadata: ImportedApplication? = nil, appIDsOnly: Bool = false, signOut: String? = nil, signInOnly: Bool = false, certificatesOnly: Bool = false, certificateImport: PortalCertificateSnapshot? = nil) {
+    fileprivate func begin(upgrade: Bool, team: String, resumeSetup: Bool = false, channel: String = "beta", targetID: String? = nil, targetTransport: String? = nil, importedURL: URL? = nil, importedMetadata: ImportedApplication? = nil, appIDsOnly: Bool = false, signOut: String? = nil, signInOnly: Bool = false, certificatesOnly: Bool = false, certificateImport: PortalCertificateSnapshot? = nil, certificateExport: (String, URL)? = nil) {
         guard !busy, !fullUpdateTest else { return }
         guard updateOperationBlocked?() != true else {
             postNotice(.init(id: "update-in-progress", scope: .operation, kind: .information,
@@ -1549,6 +1549,9 @@ final class InstallerController: ObservableObject {
         if let certificateImport {
             guard certificatesOnly, !signInOnly, signOut == nil else { return }
             process.arguments = (process.arguments ?? []) + ["--import-account", certificateImport.account, "--import-team", certificateImport.team]
+            if let (fingerprint, destination) = certificateExport {
+                process.arguments = (process.arguments ?? []) + ["--export-fingerprint", fingerprint, "--export-path", destination.path]
+            }
         }
         process.currentDirectoryURL = URL(fileURLWithPath: root, isDirectory: true)
         var env = environment
@@ -2563,6 +2566,7 @@ fileprivate struct PortalCertificateSnapshot {
 private struct PortalCertificateManager: View {
     let snapshot: PortalCertificateSnapshot
     let importIdentity: () -> Void
+    let exportIdentity: (PortalCertificateRow, URL) -> Void
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var scheme
 
@@ -2586,6 +2590,16 @@ private struct PortalCertificateManager: View {
                                 Label(row.keyAvailable ? "Matching zLoader signing key found" : "No matching zLoader key found",
                                       systemImage: row.keyAvailable ? "checkmark.circle.fill" : "info.circle")
                                     .foregroundStyle(row.keyAvailable ? palette.live : palette.secondary)
+                                if row.keyAvailable && row.expires > Date() {
+                                    Button("Export PKCS#12…", systemImage: "square.and.arrow.up") {
+                                        let panel = NSSavePanel()
+                                        panel.allowedContentTypes = [UTType(filenameExtension: "p12") ?? .data]
+                                        panel.nameFieldStringValue = "development-certificate.p12"
+                                        guard panel.runModal() == .OK, let url = panel.url,
+                                              !FileManager.default.fileExists(atPath: url.path) else { return }
+                                        exportIdentity(row, url)
+                                    }.font(.caption)
+                                }
                             }
                             .font(.caption)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -2953,6 +2967,7 @@ private struct InstallerView: View {
     @State private var requestPortalCertificates = false
     @State private var showPortalCertificates = false
     @State private var pendingCertificateImport: PortalCertificateSnapshot?
+    @State private var pendingCertificateExport: (String, URL)?
     @State private var showDeviceDetails = false
     @State private var showInstalledApps = false
     @State private var inventoryDevice: WiredDevice?
@@ -3941,12 +3956,18 @@ private struct InstallerView: View {
         .sheet(isPresented: $showPortalCertificates, onDismiss: {
             guard let snapshot = pendingCertificateImport else { return }
             pendingCertificateImport = nil
+            let export = pendingCertificateExport
+            pendingCertificateExport = nil
             selectAccount(snapshot.account)
-            installer.begin(upgrade: false, team: "", certificatesOnly: true, certificateImport: snapshot)
+            installer.begin(upgrade: false, team: "", certificatesOnly: true, certificateImport: snapshot, certificateExport: export)
         }) {
             if let snapshot = installer.portalCertificateSnapshot {
                 PortalCertificateManager(snapshot: snapshot, importIdentity: {
                     pendingCertificateImport = snapshot
+                    showPortalCertificates = false
+                }, exportIdentity: { row, destination in
+                    pendingCertificateImport = snapshot
+                    pendingCertificateExport = (row.id, destination)
                     showPortalCertificates = false
                 })
             }
@@ -4003,7 +4024,7 @@ private struct InstallerView: View {
             let canReuseSession = (installer.confirmedAppleSessions[candidateKey] ?? localAppleSessions[candidateKey])?.isSigned == true
             let accountPrompt = prompt.message == "Apple ID: " || combinedPrompt || sessionPrompt
             let passwordPrompt = prompt.message == "Apple ID password: "
-            let certificatePassword = prompt.message == "PKCS#12 password: " && prompt.secure
+            let certificatePassword = ["PKCS#12 password: ", "New PKCS#12 export password: ", "Confirm PKCS#12 export password: "].contains(prompt.message) && prompt.secure
             let verificationPrompt = prompt.secure && prompt.message == "Apple verification code: "
             let verificationOptions = prompt.secure && prompt.message.hasPrefix("Apple verification options:")
             if !prompt.secure && prompt.message.hasPrefix("Apple certificate replacement:\n") {
@@ -4028,7 +4049,7 @@ private struct InstallerView: View {
                     Label("Update existing installation", systemImage: "arrow.up.circle")
                         .font(.headline)
                 }
-                Text(certificatePassword ? "Certificate password" : (accountPrompt ? "Apple ID" : (passwordPrompt ? "Password" : prompt.message)))
+                Text(certificatePassword ? prompt.message.trimmingCharacters(in: .whitespacesAndNewlines) : (accountPrompt ? "Apple ID" : (passwordPrompt ? "Password" : prompt.message)))
                     .font(.system(size: 15, weight: .semibold))
                     .fixedSize(horizontal: false, vertical: true)
                 if prompt.secure && !combinedPrompt {
