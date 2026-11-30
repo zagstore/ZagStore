@@ -2805,6 +2805,24 @@ private struct DesktopInstalledApp: Identifiable, Sendable {
     let build: String
     let reportedSigningTeam: String?
     let matchingProfileExpiries: [Date]
+    let reportedCodeHash: String?
+
+    var renewalCandidate: Bool {
+        id.range(of: #"^app\.zagstore\.ios\.[A-Z0-9]{10}$|^app\.zloader\.imported\.[a-f0-9]{32}\.[A-Z0-9]{10}$"#,
+                 options: .regularExpression) != nil
+    }
+}
+
+private struct DesktopRenewalResult: Decodable, Sendable, Identifiable {
+    let bundle: String
+    let status: String
+    let reason: String
+    var id: String { bundle }
+}
+
+private struct DesktopRenewalResponse: Decodable, Sendable {
+    let udid: String
+    let results: [DesktopRenewalResult]
 }
 
 private struct DesktopProfileEvidence {
@@ -2885,9 +2903,47 @@ private enum DeviceManagement {
                 }.map(\.expiration))).sorted()
             } ?? []
             result.append(.init(id: bundle, name: name.isEmpty ? bundle : name, version: version, build: build,
-                                reportedSigningTeam: team, matchingProfileExpiries: expiries))
+                                reportedSigningTeam: team, matchingProfileExpiries: expiries,
+                                reportedCodeHash: (row["reported_cdhash"] as? String).flatMap { hash in
+                                    hash.range(of: #"^[a-f0-9]{40}$"#, options: .regularExpression) != nil ? hash : nil
+                                }))
         }
         return result.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    static func renew(_ device: WiredDevice, bundles: [String]) -> DesktopRenewalResponse? {
+        guard !fullUpdateTest, device.trusted, let id = device.udid, device.usb || device.wifi,
+              Bundle.main.object(forInfoDictionaryKey: "ZagEngineBundled") as? Bool == true,
+              Bundle.main.object(forInfoDictionaryKey: "ZagNativeInstallDevelopment") as? Bool == true,
+              !bundles.isEmpty, bundles.count <= 256, Set(bundles).count == bundles.count,
+              bundles.allSatisfy({ $0.range(of: #"^[A-Za-z0-9.-]{1,255}$"#, options: .regularExpression) != nil }),
+              let root = Bundle.main.resourceURL?.appendingPathComponent("DesktopEngine") else { return nil }
+        let python = root.appendingPathComponent("python/bin/python3")
+        let script = root.appendingPathComponent("tools/zag-installer/renewal.py")
+        let helpers = root.appendingPathComponent("helpers")
+        guard FileManager.default.isExecutableFile(atPath: python.path),
+              FileManager.default.fileExists(atPath: script.path) else { return nil }
+        let process = Process()
+        let output = Pipe()
+        process.executableURL = python
+        process.arguments = [script.path, "--helpers", helpers.path, "--udid", id,
+                             "--transport", device.usb ? "usb" : "network", "--confirm", "RENEW-PROFILES"]
+            + bundles.flatMap { ["--bundle", $0] }
+        process.standardOutput = output
+        process.standardError = FileHandle.nullDevice
+        do {
+            try process.run()
+            let data = output.fileHandleForReading.readDataToEndOfFile()
+            process.waitUntilExit()
+            guard process.terminationStatus == 0, data.count <= 2_000_000,
+                  let response = try? JSONDecoder().decode(DesktopRenewalResponse.self, from: data),
+                  response.udid.lowercased() == device.stableID,
+                  response.results.count == bundles.count,
+                  Set(response.results.map(\.bundle)) == Set(bundles),
+                  response.results.allSatisfy({ ["renewed", "skipped", "unconfirmed"].contains($0.status) && $0.reason.count <= 300 })
+            else { return nil }
+            return response
+        } catch { return nil }
     }
 
     static func validatePairing(_ device: WiredDevice, from url: URL) -> Bool {
@@ -2917,10 +2973,56 @@ private enum DeviceManagement {
 
 private struct DesktopInstalledAppsView: View {
     let device: WiredDevice
+    @ObservedObject var installer: InstallerController
+    @ObservedObject var updates: InstallerUpdates
     @Environment(\.dismiss) private var dismiss
     @State private var apps: [DesktopInstalledApp]?
     @State private var loading = true
+    @State private var renewing = false
     @State private var search = ""
+    @State private var results: [String: DesktopRenewalResult] = [:]
+    @State private var summary: String?
+    private var renewalAvailable: Bool {
+        !fullUpdateTest && Bundle.main.object(forInfoDictionaryKey: "ZagNativeInstallDevelopment") as? Bool == true
+    }
+    private var candidates: [String] {
+        (apps ?? []).filter(\.renewalCandidate).map(\.id)
+    }
+    private var blocked: Bool {
+        loading || renewing || installer.busy || updates.blocksInstallerOperation
+    }
+    @MainActor private func renew(_ bundles: [String]) {
+        guard renewalAvailable, !blocked, !bundles.isEmpty, bundles.count <= 256 else { return }
+        let alert = NSAlert()
+        alert.messageText = bundles.count == 1 ? "Refresh this app?" : "Refresh \(bundles.count) apps?"
+        alert.informativeText = "Only apps with a verified original signing receipt and matching installed code identity can be refreshed. Missing or expired Apple ID sessions will be skipped. No app will be reinstalled."
+        alert.addButton(withTitle: "Refresh")
+        alert.addButton(withTitle: "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn, !blocked else { return }
+        renewing = true
+        installer.busy = true
+        updates.setInstallerBusy(true)
+        summary = nil
+        results = [:]
+        Task {
+            let response = await Task.detached(priority: .userInitiated) {
+                DeviceManagement.renew(device, bundles: bundles)
+            }.value
+            if let response {
+                results = Dictionary(uniqueKeysWithValues: response.results.map { ($0.bundle, $0) })
+                let renewed = response.results.filter { $0.status == "renewed" }.count
+                let skipped = response.results.filter { $0.status == "skipped" }.count
+                let unconfirmed = response.results.count - renewed - skipped
+                summary = "\(renewed) refreshed · \(skipped) skipped · \(unconfirmed) unconfirmed"
+            } else {
+                summary = "Refresh not confirmed. Check the connection and current profiles before retrying."
+            }
+            apps = await Task.detached(priority: .userInitiated) { DeviceManagement.apps(device) }.value
+            renewing = false
+            installer.busy = false
+            updates.setInstallerBusy(false)
+        }
+    }
     private var filtered: [DesktopInstalledApp] {
         (apps ?? []).filter { search.isEmpty || $0.name.localizedCaseInsensitiveContains(search) || $0.id.localizedCaseInsensitiveContains(search) }
     }
@@ -2936,6 +3038,12 @@ private struct DesktopInstalledAppsView: View {
         VStack(alignment: .leading, spacing: 14) {
             RefractionDialogHeader(title: "Installed Apps", detail: device.title + " · User apps", symbol: "square.grid.2x2")
             TextField("Search apps", text: $search).textFieldStyle(.roundedBorder)
+            if renewing {
+                ProgressView("Refreshing provisioning profiles…").frame(maxWidth: .infinity)
+            }
+            if let summary {
+                Text(summary).font(.caption.weight(.medium)).foregroundStyle(.secondary)
+            }
             if loading {
                 ProgressView("Reading device inventory…").frame(maxWidth: .infinity, minHeight: 140)
             } else if apps == nil {
@@ -2962,10 +3070,21 @@ private struct DesktopInstalledAppsView: View {
                                             Text("Matching profile expiry unavailable").font(.caption2).foregroundStyle(.secondary)
                                         }
                                     }
+                                    if let result = results[app.id] {
+                                        Text(result.reason).font(.caption2)
+                                            .foregroundStyle(result.status == "renewed" ? Color.green : Color.secondary)
+                                    }
                                 }
                                 Spacer()
-                                Text([app.version, app.build.isEmpty ? "" : "(\(app.build))"].filter { !$0.isEmpty }.joined(separator: " "))
-                                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                                VStack(alignment: .trailing, spacing: 5) {
+                                    Text([app.version, app.build.isEmpty ? "" : "(\(app.build))"].filter { !$0.isEmpty }.joined(separator: " "))
+                                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                                    if renewalAvailable && app.renewalCandidate {
+                                        Button("Refresh") { renew([app.id]) }
+                                            .disabled(blocked)
+                                            .help(app.reportedCodeHash == nil ? "Installed code identity is not reported; refresh may be skipped." : "Verify the original signing identity and refresh profiles.")
+                                    }
+                                }
                             }
                             .padding(10)
                             .background(.quaternary, in: RoundedRectangle(cornerRadius: RefractionPalette.radius))
@@ -2973,14 +3092,19 @@ private struct DesktopInstalledAppsView: View {
                     }
                 }.frame(height: 330)
             }
-            Text("Matching profiles are Apple-CMS-verified and bound to this device and reported app identifier. They do not prove which profile or signing certificate the installed executable uses. Renewal is not enabled.")
+            Text("Matching profile expiry is informational. Refresh requires an original signing receipt, exact live code identity and a valid session for the original Apple ID. Unsupported apps are skipped.")
                 .font(.caption).foregroundStyle(.secondary)
             HStack {
-                Button("Refresh") { reload() }.disabled(loading)
+                Button("Reload") { reload() }.disabled(blocked)
+                if renewalAvailable {
+                    Button("Refresh All") { renew(candidates) }
+                        .disabled(blocked || candidates.isEmpty || candidates.count > 256)
+                }
                 Spacer()
-                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).disabled(renewing)
             }
         }.padding(24).frame(width: 620)
+        .interactiveDismissDisabled(renewing)
         .task { reload() }
     }
 }
@@ -3633,7 +3757,7 @@ private struct InstallerView: View {
                                 Button("Installed Apps…", systemImage: "square.grid.2x2") {
                                     inventoryDevice = item
                                     showInstalledApps = true
-                                }.disabled(!item.trusted || discoveryFailed || installer.busy || exportingPairing)
+                                }.disabled(!item.trusted || discoveryFailed || installer.busy || exportingPairing || updates.blocksInstallerOperation)
                                 Button("Pair Device…", systemImage: "link") {
                                     beginPairing(item, importing: false)
                                 }.disabled(!item.usb || item.trusted || discoveryFailed || installer.busy || exportingPairing || updates.updateSessionActive)
@@ -4142,7 +4266,7 @@ private struct InstallerView: View {
             }
         }
         .sheet(isPresented: $showInstalledApps) {
-            if let inventoryDevice { DesktopInstalledAppsView(device: inventoryDevice) }
+            if let inventoryDevice { DesktopInstalledAppsView(device: inventoryDevice, installer: installer, updates: updates) }
         }
         .alert("Pairing File", isPresented: Binding(get: { pairingExportResult != nil }, set: { if !$0 { pairingExportResult = nil } })) {
             Button("OK", role: .cancel) { pairingExportResult = nil }

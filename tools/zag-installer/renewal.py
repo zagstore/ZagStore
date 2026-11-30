@@ -276,7 +276,7 @@ def run(cache, udid, transport, selected):
     apps = inventory(helper, udid, transport)
     installed = profiles(helper, udid, transport)
     targets = selected or sorted(apps)
-    require(len(targets) <= 2000 and len(set(targets)) == len(targets), "Invalid refresh selection")
+    require(0 < len(targets) <= 256 and len(set(targets)) == len(targets), "Invalid refresh selection")
     rows, groups = {}, {}
     for bundle in targets:
         try:
@@ -323,7 +323,8 @@ def main():
     args = parser.parse_args()
     try:
         require(sys.platform == "darwin" and args.confirm == "RENEW-PROFILES"
-                and UDID.fullmatch(args.udid) and all(BUNDLE.fullmatch(bundle) for bundle in args.bundle),
+                and UDID.fullmatch(args.udid) and 0 < len(args.bundle) <= 256
+                and all(BUNDLE.fullmatch(bundle) for bundle in args.bundle),
                 "Explicit device and renewal confirmation required")
         with desktop.locked_cache(precompiled=args.helpers) as cache:
             result = run(cache, args.udid, args.transport, args.bundle)
