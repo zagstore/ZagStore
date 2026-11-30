@@ -57,6 +57,16 @@ PY
 elif [[ "$PRIVATE_UPDATES" != 0 ]]; then
     echo "Invalid private updates flag." >&2; exit 1
 fi
+# The launch candidate starts a new version sequence, not a private-feed downgrade.
+# Keep the proven private and isolated update fixtures on their existing build numbers.
+LAUNCH_CANDIDATE="${ZAG_LAUNCH_CANDIDATE:-0}"
+if [[ "$LAUNCH_CANDIDATE" == 1 ]]; then
+    [[ "$BUILD_DEFINE" == ZLOADER_NORMAL_BUILD && "${ZAG_INSTALLER_NATIVE_GUI_DEV:-0}" == 1 && -n "${ZAG_INSTALLER_APP_OUTPUT:-}" && -n "${ZAG_INSTALLER_ENGINE_STAGE:-}" ]] || {
+        echo "Launch candidate requires a separate bundled app without private or isolated update flags." >&2; exit 1;
+    }
+elif [[ "$LAUNCH_CANDIDATE" != 0 ]]; then
+    echo "Invalid launch candidate flag." >&2; exit 1
+fi
 xcrun swiftc -D "$BUILD_DEFINE" -parse "$SOURCE" "$UPDATE_SOURCE" "$SPECTRUM_SOURCE" "$PROGRESS_SOURCE" "$PALETTE_SOURCE"
 xcrun swiftc -D "$BUILD_DEFINE" -parse-as-library -O -framework SwiftUI -framework AppKit -framework UserNotifications \
     -F "$SPARKLE_ROOT" -framework Sparkle \
@@ -214,6 +224,21 @@ info.update(CFBundleShortVersionString="0.2.1", CFBundleVersion="9",
     SUPublicEDKey=sys.argv[2], SURequireSignedFeed=True,
     SUVerifyUpdateBeforeExtraction=True, SUEnableAutomaticChecks=True,
     SUAutomaticallyUpdate=False, LSMinimumSystemVersion="26.0")
+path.write_bytes(plistlib.dumps(info))
+PY
+fi
+if [[ "$LAUNCH_CANDIDATE" == 1 ]]; then
+    python3 - "$APP/Contents/Info.plist" <<'PY'
+import plistlib, sys
+from pathlib import Path
+path = Path(sys.argv[1])
+info = plistlib.loads(path.read_bytes())
+assert info["CFBundleIdentifier"] == "app.zagstore.installer"
+assert info["ZagEngineBundled"] is True and info["ZagNativeInstallDevelopment"] is True
+assert info["ZagUpdatesReady"] is False and "SUFeedURL" not in info
+assert not info.get("ZagPrivateDesktopUpdates")
+info.update(CFBundleShortVersionString="1.0.0", CFBundleVersion="1",
+    LSMinimumSystemVersion="26.0", SUEnableAutomaticChecks=False, SUAutomaticallyUpdate=False)
 path.write_bytes(plistlib.dumps(info))
 PY
 fi
