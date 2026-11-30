@@ -3,6 +3,8 @@ import SwiftUI
 import AppKit
 import UniformTypeIdentifiers
 import UserNotifications
+import Security
+import CryptoKit
 
 // Compile-time guard: full-app update tests cannot operate on devices or credentials.
 private let fullUpdateTest: Bool = {
@@ -1356,6 +1358,26 @@ final class InstallerController: ObservableObject {
     @Published var prompt: InstallerPrompt?
     @Published var log = "Connect and unlock your iPhone, trust this Mac and enable Developer Mode.\n"
     @Published var status = "Ready"
+    @Published fileprivate var diagnosticDeviceCounts = "Not yet checked"
+
+    fileprivate var safeDiagnosticSummary: String {
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "Unknown"
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "Unknown"
+        let allowedStages = ["preflight", "authentication", "provisioning", "signing", "installation", "handoff"]
+        let safeStage = stage.flatMap { allowedStages.contains($0) ? $0 : nil } ?? "none"
+        return ([
+            "zLoader \(version) (\(build))",
+            "macOS \(ProcessInfo.processInfo.operatingSystemVersionString)",
+            "Operation active: \(busy)",
+            "Stage: \(safeStage)",
+            "Failure: \(safeFailure.isEmpty ? "none" : safeFailure)",
+            "Installation reported: \(!installedBundle.isEmpty)",
+            "Signing identity ready: \(identityImported)",
+            "Signing Setup verified: \(setupVerified)",
+            "Discovered devices: \(diagnosticDeviceCounts)",
+            "Verified local sessions: \(confirmedAppleSessions.values.filter { $0.isSigned }.count)"
+        ] + certificateDiagnostics).joined(separator: "\n")
+    }
     @Published private(set) var safeFailure = ""
     @Published private(set) var certificateDiagnostics: [String] = []
     @Published private(set) var setupSupported: Bool?
@@ -2395,6 +2417,197 @@ private struct RefractionRefreshButton: View {
     }
 }
 
+
+private struct LocalDevelopmentCertificate: Identifiable, Sendable {
+    let id: String
+    let name: String
+    let expires: Date?
+    let keyAvailable: Bool?
+}
+
+private enum LocalCertificateInventory {
+    // Read certificate and identity references only. Never export a private key.
+    static func load() -> [LocalDevelopmentCertificate]? {
+        func query(_ itemClass: CFString) -> (OSStatus, [AnyObject]) {
+            let request = [kSecClass: itemClass, kSecMatchLimit: kSecMatchLimitAll,
+                           kSecReturnRef: true, kSecUseAuthenticationUI: kSecUseAuthenticationUIFail] as [CFString: Any]
+            var result: CFTypeRef?
+            let status = SecItemCopyMatching(request as CFDictionary, &result)
+            return (status, result as? [AnyObject] ?? [])
+        }
+        func fingerprint(_ certificate: SecCertificate) -> String {
+            SHA256.hash(data: SecCertificateCopyData(certificate) as Data)
+                .map { String(format: "%02x", $0) }.joined()
+        }
+        let (certStatus, certs) = query(kSecClassCertificate)
+        guard certStatus == errSecSuccess || certStatus == errSecItemNotFound else { return nil }
+        let (identityStatus, identities) = query(kSecClassIdentity)
+        let identityKnown = identityStatus == errSecSuccess || identityStatus == errSecItemNotFound
+        var matched = Set<String>()
+        for item in identities where CFGetTypeID(item) == SecIdentityGetTypeID() {
+            let identity = item as! SecIdentity
+            var certificate: SecCertificate?
+            if SecIdentityCopyCertificate(identity, &certificate) == errSecSuccess, let certificate {
+                matched.insert(fingerprint(certificate))
+            }
+        }
+        var rows: [String: LocalDevelopmentCertificate] = [:]
+        for item in certs where CFGetTypeID(item) == SecCertificateGetTypeID() {
+            let certificate = item as! SecCertificate
+            let name = SecCertificateCopySubjectSummary(certificate) as String? ?? ""
+            guard name.hasPrefix("Apple Development:") || name.hasPrefix("iPhone Developer:") ||
+                  name.hasPrefix("iOS Development:") || name.hasPrefix("Mac Developer:") else { continue }
+            let id = fingerprint(certificate)
+            let values = SecCertificateCopyValues(certificate, [kSecOIDX509V1ValidityNotAfter] as CFArray, nil) as? [String: Any]
+            let expiryProperty = values?[kSecOIDX509V1ValidityNotAfter as String] as? [String: Any]
+            let value = expiryProperty?[kSecPropertyKeyValue as String]
+            let expires = (value as? Date) ?? (value as? NSNumber).map { Date(timeIntervalSinceReferenceDate: $0.doubleValue) }
+            rows[id] = .init(id: id, name: name, expires: expires,
+                             keyAvailable: identityKnown ? matched.contains(id) : nil)
+        }
+        return rows.values.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+}
+
+private struct LocalCertificateManager: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var scheme
+    @State private var rows: [LocalDevelopmentCertificate]?
+    @State private var loading = true
+    @State private var request = UUID()
+
+    private func refresh() {
+        let id = UUID()
+        request = id
+        loading = true
+        Task {
+            let result = await Task.detached(priority: .userInitiated) { LocalCertificateInventory.load() }.value
+            guard request == id else { return }
+            rows = result
+            loading = false
+        }
+    }
+
+    var body: some View {
+        let palette = RefractionPalette(dark: scheme == .dark)
+        VStack(alignment: .leading, spacing: 16) {
+            RefractionDialogHeader(title: "Manage Certificates", detail: "Local macOS Keychain · Read-only", symbol: "checkmark.shield")
+            Text("Development certificates visible to macOS. Apple portal certificates and zLoader’s separately stored signing keys are not included.")
+                .font(.subheadline).foregroundStyle(palette.secondary).fixedSize(horizontal: false, vertical: true)
+            if loading {
+                ProgressView("Reading local certificates…").frame(maxWidth: .infinity, minHeight: 120)
+            } else if let rows {
+                if rows.isEmpty {
+                    ContentUnavailableView("No local development certificates", systemImage: "checkmark.shield",
+                                           description: Text("A signing identity stored privately by zLoader may still be available."))
+                        .frame(minHeight: 120)
+                } else {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 8) {
+                            ForEach(rows) { row in
+                                VStack(alignment: .leading, spacing: 5) {
+                                    Text(row.name).font(.system(size: 14, weight: .semibold)).textSelection(.enabled)
+                                    if let expires = row.expires {
+                                        Text("Expires \(expires.formatted(date: .abbreviated, time: .omitted))")
+                                            .foregroundStyle(expires <= Date() ? Color.orange : palette.secondary)
+                                    } else {
+                                        Text("Expiry unavailable").foregroundStyle(palette.secondary)
+                                    }
+                                    Label(row.keyAvailable == true ? "Matching local identity found" :
+                                          row.keyAvailable == false ? "No matching local identity found" : "Identity status unavailable",
+                                          systemImage: row.keyAvailable == true ? "checkmark.circle.fill" : "info.circle")
+                                        .foregroundStyle(row.keyAvailable == true ? palette.live : palette.secondary)
+                                    Text("SHA-256: " + row.id).font(.system(size: 10, design: .monospaced))
+                                        .foregroundStyle(palette.tertiary).textSelection(.enabled)
+                                }
+                                .font(.caption)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(12)
+                                .background(palette.elevated, in: RoundedRectangle(cornerRadius: RefractionPalette.radius, style: .continuous))
+                                .overlay { RoundedRectangle(cornerRadius: RefractionPalette.radius, style: .continuous).strokeBorder(palette.border) }
+                            }
+                        }
+                    }.frame(maxHeight: 300)
+                }
+            } else {
+                Text("Keychain inventory unavailable. Check Keychain access and try again.")
+                    .foregroundStyle(palette.secondary)
+            }
+            Text("A matching identity does not establish Apple portal validity. No certificate is issued, exported or revoked here.")
+                .font(.caption).foregroundStyle(palette.secondary)
+            HStack {
+                Button("Refresh") { refresh() }.disabled(loading)
+                Spacer()
+                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(24)
+        .frame(width: 560)
+        .background { palette.atmosphere.ignoresSafeArea() }
+        .task { refresh() }
+    }
+}
+
+private struct InstallerDiagnosticsWindow: View {
+    @ObservedObject var installer: InstallerController
+    @State private var search = ""
+    @State private var follow = true
+    @State private var copied = false
+
+    private var filtered: String {
+        guard !search.isEmpty else { return installer.log }
+        return installer.log.components(separatedBy: .newlines)
+            .filter { $0.localizedCaseInsensitiveContains(search) }.joined(separator: "\n")
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Image(systemName: "terminal").foregroundStyle(ZagPalette.blue)
+                Text("Diagnostics").font(.title2.bold())
+                Spacer()
+                Toggle("Follow latest", isOn: $follow).toggleStyle(.checkbox)
+            }
+            Text("Local diagnostic output may contain device or account information. Only the safe summary is copied by the export action.")
+                .font(.caption).foregroundStyle(.secondary)
+            TextField("Search diagnostic output", text: $search)
+                .textFieldStyle(.roundedBorder)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(filtered.isEmpty ? "No matching diagnostic output." : filtered)
+                            .font(.system(.caption, design: .monospaced))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .textSelection(.enabled)
+                        Color.clear.frame(height: 1).id("diagnostics-end")
+                    }
+                    .padding(12)
+                }
+                .background(.quaternary, in: RoundedRectangle(cornerRadius: 12))
+                .onChange(of: installer.log) { _, _ in
+                    if follow && search.isEmpty { proxy.scrollTo("diagnostics-end", anchor: .bottom) }
+                }
+                .onChange(of: follow) { _, enabled in
+                    if enabled && search.isEmpty { proxy.scrollTo("diagnostics-end", anchor: .bottom) }
+                }
+                .onAppear { if follow { proxy.scrollTo("diagnostics-end", anchor: .bottom) } }
+            }
+            HStack {
+                Text(installer.busy ? "Operation active" : "Idle").font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                Button(copied ? "Copied" : "Copy safe diagnostic summary") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(installer.safeDiagnosticSummary, forType: .string)
+                    copied = true
+                }
+            }
+        }
+        .padding(20)
+        .frame(minWidth: 600, minHeight: 380)
+        .onChange(of: installer.safeDiagnosticSummary) { _, _ in copied = false }
+    }
+}
+
 private struct InstallerView: View {
     @ObservedObject var updates: InstallerUpdates
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -2483,7 +2696,10 @@ private struct InstallerView: View {
     }
 
     @State private var device = WiredDevice(title: "Checking USB connection…", detail: "", ready: false)
-    @State private var showDiagnostics = false
+    @Environment(\.openWindow) private var openWindow
+    @State private var showCertificates = false
+    @State private var showDeviceDetails = false
+    @State private var inspectedDeviceID: String?
     @State private var showAdvanced = false
 
     private static let brandImages: [String: NSImage] = {
@@ -2845,6 +3061,14 @@ private struct InstallerView: View {
             .buttonStyle(.plain)
             .modifier(RefractionHandCursor())
             .disabled(installer.busy || completed)
+            Button {
+                showCertificates = true
+            } label: {
+                accountActionLabel("Manage Certificates", symbol: "checkmark.shield")
+            }
+            .buttonStyle(.plain)
+            .modifier(RefractionHandCursor())
+            .disabled(installer.busy || completed)
             HStack(alignment: .top, spacing: 6) {
                 Image(systemName: "info.circle")
                     .font(.system(size: 12, weight: .medium))
@@ -2980,6 +3204,24 @@ private struct InstallerView: View {
                             }
                             .buttonStyle(.plain)
                             .accessibilityAddTraits(selected ? .isSelected : [])
+                            .contextMenu {
+                                Button("Device Information", systemImage: "info.circle") {
+                                    inspectedDeviceID = item.stableID
+                                    showDeviceDetails = true
+                                }
+                                Button("Copy UDID", systemImage: "doc.on.doc") {
+                                    guard let id = item.udid else { return }
+                                    NSPasteboard.general.clearContents()
+                                    NSPasteboard.general.setString(id, forType: .string)
+                                }.disabled(item.udid == nil)
+                                Divider()
+                                Button("Check Connection", systemImage: "arrow.clockwise") {
+                                    inspectedDeviceID = item.stableID
+                                    showDeviceDetails = true
+                                    Task { await refreshDevices() }
+                                }
+                                .disabled(discoveringDevices || installer.busy)
+                            }
                             .modifier(RefractionHandCursor(actionable: !discoveryFailed))
                             .disabled(installer.busy || completed)
                             .transition(reduceMotion ? .identity : .asymmetric(insertion: .move(edge: .bottom), removal: .opacity))
@@ -3226,49 +3468,13 @@ private struct InstallerView: View {
                 }
                 .disclosureGroupStyle(RefractionDisclosureStyle())
             }
-            DisclosureGroup("Diagnostics", isExpanded: $showDiagnostics) {
-            Button("Copy safe diagnostic summary") {
-                let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "Unknown"
-                let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "Unknown"
-                let allowedStages = ["preflight", "authentication", "provisioning", "signing", "installation", "handoff"]
-                let stage = installer.stage.flatMap { allowedStages.contains($0) ? $0 : nil } ?? "none"
-                let report = [
-                    "zLoader \(version) (\(build))",
-                    "macOS \(ProcessInfo.processInfo.operatingSystemVersionString)",
-                    "USB trust verified: \(device.trusted)",
-                    "Developer Mode verified: \(device.ready)",
-                    "Operation active: \(installer.busy)",
-                    "Stage: \(stage)",
-                    "Failure: \(installer.safeFailure.isEmpty ? "none" : installer.safeFailure)",
-                    "Installation reported: \(!installer.installedBundle.isEmpty)",
-                    "Signing identity ready: \(installer.identityImported)",
-                    "Signing Setup verified: \(installer.setupVerified)",
-                    "IPA Signing Setup supported: \(installer.setupSupported.map { String($0) } ?? "unknown")",
-                    "IPA Apple ID transfer supported: \(installer.accountTransferSupported.map { String($0) } ?? "unknown")",
-                    "Discovered devices: \(devices.count) (USB: \(devices.filter { $0.usb }.count), Wi-Fi: \(devices.filter { $0.wifi }.count))",
-                    "Apple ID sign-in result: \(installer.appleSignInOutcome ?? "not completed")",
-                    "Apple ID session stages: \(installer.appleSessionDiagnostics.isEmpty ? "none" : installer.appleSessionDiagnostics.joined(separator: " → "))",
-                    "Verified local sessions: \(installer.confirmedAppleSessions.values.filter { $0.isSigned }.count)",
-                    "Session status readback: \(sessionStatusUnavailable ? "unavailable" : "available")",
-                    "Saved sessions from status read: \(localAppleSessions.values.filter { $0.isSigned }.count)"
-                ] + installer.certificateDiagnostics
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(report.joined(separator: "\n"), forType: .string)
+            Button {
+                openWindow(id: "installer-diagnostics")
+            } label: {
+                Label("Open Diagnostics", systemImage: "terminal")
             }
-            Text("Copies status flags, software versions and safe error guidance, not raw logs or account identifiers.")
-                .font(.caption).foregroundStyle(muted)
-            ScrollView {
-                Text(installer.log.isEmpty ? "Installer diagnostics appear here." : installer.log)
-                    .font(.system(.caption, design: .monospaced))
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .textSelection(.enabled)
-            }
-            .frame(maxWidth: .infinity, minHeight: 100, maxHeight: 180)
-            .padding(12)
-            .background(surface, in: RoundedRectangle(cornerRadius: RefractionPalette.radius, style: .continuous))
-            .overlay { RoundedRectangle(cornerRadius: RefractionPalette.radius, style: .continuous).strokeBorder(border, lineWidth: 1) }
-            }
-            .disclosureGroupStyle(RefractionDisclosureStyle())
+            .buttonStyle(.plain)
+            .modifier(RefractionHandCursor())
             }
             .disclosureGroupStyle(RefractionDisclosureStyle(prominent: true))
         }
@@ -3427,6 +3633,45 @@ private struct InstallerView: View {
         }
         .onChange(of: installer.appIDInventoryReady) { ready in
             if ready { showAppIDInventory = true }
+        }
+        .onChange(of: devices, initial: true) { _, rows in
+            installer.diagnosticDeviceCounts = "\(rows.count) (USB: \(rows.filter { $0.usb }.count), Wi-Fi: \(rows.filter { $0.wifi }.count))"
+        }
+        .sheet(isPresented: $showCertificates) {
+            LocalCertificateManager()
+        }
+        .sheet(isPresented: $showDeviceDetails) {
+            VStack(alignment: .leading, spacing: 16) {
+                RefractionDialogHeader(title: "Device Information", detail: "Connection diagnostics", symbol: "iphone")
+                if let item = devices.first(where: { $0.stableID == inspectedDeviceID }), !discoveryFailed {
+                    Text(item.title).font(.title2.bold())
+                    Text(item.detail).foregroundStyle(.secondary)
+                    LabeledContent("USB", value: item.usb ? "Available" : "Not detected")
+                    LabeledContent("Wi-Fi", value: item.wifi ? "Available" : "Not detected")
+                    LabeledContent("Trust", value: item.trusted ? "Verified" : "Not verified")
+                    LabeledContent("Developer Mode", value: item.developerModeRequired ? "Required" : item.ready ? "Verified" : "Not verified")
+                    if let id = item.udid {
+                        Text("UDID: " + id).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
+                    }
+                    if item.developerModeRequired {
+                        Text("Enable Developer Mode in Settings → Privacy & Security on your iPhone, then restart and confirm.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    } else if !item.trusted {
+                        Text("Unlock the device, connect by USB and accept Trust This Computer if prompted.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                } else {
+                    Text("Device not currently verified. Reconnect it and check again.")
+                        .foregroundStyle(.secondary)
+                }
+                HStack {
+                    Button("Check Again") { Task { await refreshDevices() } }
+                        .disabled(discoveringDevices || installer.busy || updates.updateSessionActive)
+                    Spacer()
+                    Button("Done") { showDeviceDetails = false }.keyboardShortcut(.defaultAction)
+                }
+            }
+            .padding(24).frame(width: 490)
         }
         .sheet(isPresented: $showAppIDInventory) {
             appIDInventorySheet
@@ -3812,6 +4057,11 @@ struct ZagInstallerApp: App {
                 .disabled(!updates.canRequestCheck(installerBusy: installer.busy))
             }
         }
+
+        Window("zLoader Diagnostics", id: "installer-diagnostics") {
+            InstallerDiagnosticsWindow(installer: installer)
+        }
+        .defaultSize(width: 760, height: 500)
 
         Settings {
             TabView {
