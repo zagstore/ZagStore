@@ -2524,7 +2524,7 @@ private struct WiredDevice: Sendable, Equatable {
     var wifi = false
     var systemVersion: String? = nil
     var requiresLegacyPairing: Bool {
-        trusted && systemVersion?.split(separator: ".").first == "16"
+        DesktopLegacySetupPolicy.supportsIOS16Setup(version: systemVersion, trusted: trusted)
     }
     var stableID: String { udid?.lowercased() ?? "" }
 

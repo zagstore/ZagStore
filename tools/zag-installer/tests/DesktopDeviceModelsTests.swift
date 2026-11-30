@@ -24,6 +24,14 @@ enum DesktopDeviceModelsTests {
         precondition(lookup("iPad99,9").name == "iPad99,9")
         precondition(lookup("iPad99,9").face == .neutral)
         precondition(lookup(nil).name == "Device")
-        print("PASS: device names, artwork classes, size variants and unknown fallback")
+        let legacy = DesktopLegacySetupPolicy.supportsIOS16Setup
+        for version in ["16.4", "16.7.6", "16.7.12"] {
+            precondition(legacy(version, true))
+            precondition(!legacy(version, false))
+        }
+        for version in [nil, "", "15.7", "16", "16.3.1", "17.0", "26.0", "16.x", "16.7.fake", "16..7"] as [String?] {
+            precondition(!legacy(version, true))
+        }
+        print("PASS: device names, artwork classes, size variants, unknown fallback and legacy setup guidance")
     }
 }

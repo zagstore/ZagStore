@@ -135,3 +135,15 @@ enum DesktopDeviceModels {
             width: identifier.hasPrefix("iPad") ? 36 : 27, height: 49)
     }
 }
+
+/// UI guidance only. Installation eligibility remains bound to signed release
+/// metadata and the authenticated native device session.
+enum DesktopLegacySetupPolicy {
+    static func supportsIOS16Setup(version: String?, trusted: Bool) -> Bool {
+        guard trusted, let version else { return false }
+        let fields = version.split(separator: ".", omittingEmptySubsequences: false)
+        guard (2...3).contains(fields.count), fields.allSatisfy({ !$0.isEmpty && $0.utf8.allSatisfy { (48...57).contains($0) } }),
+              let major = Int(fields[0]), let minor = Int(fields[1]) else { return false }
+        return major == 16 && minor >= 4
+    }
+}
