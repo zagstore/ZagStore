@@ -4,14 +4,18 @@ import CryptoKit
 
 /// Receives the installation pairing offered by the trusted Mac during
 /// Signing Setup (ZagPairingHandoff). Nothing is requested before the user
-/// agrees, a different existing pairing is replaced only after a second
-/// explicit confirmation, and the Mac is told exactly what happened.
+/// agrees. When a pairing is already installed it is checked first; a
+/// working one is kept by default, and asking the Mac for a new one (which
+/// creates a new trusted host) needs explicit consent before the request.
+/// The Mac is told exactly what happened.
 @MainActor
 final class ZagPairingHandoffReceiver: ObservableObject {
 	typealias Handoff = ZagPairingHandoff
 	typealias Bootstrap = ZagIdentityHandoffEnvelope.Bootstrap
 
 	enum Phase: Equatable {
+		/// A pairing is installed; a live session is confirming it.
+		case checkingExisting
 		case offer
 		case waiting
 		case confirmReplace
@@ -27,13 +31,25 @@ final class ZagPairingHandoffReceiver: ObservableObject {
 
 	@Published private(set) var phase: Phase
 	@Published private(set) var installationVerified = false
+	/// The installed pairing as checked when the offer was shown.
+	@Published private(set) var existing: Existing = .none
 	let bootstrap: Bootstrap
+
+	enum Existing: Equatable {
+		case none
+		/// A lockdown session just confirmed it with this exact device.
+		case verified(String)
+		/// Installed, but not confirmed now (unreachable, busy, refused).
+		case unverified
+	}
 
 	private var key: Curve25519.KeyAgreement.PrivateKey?
 	private var requestBytes: Data?
 	private var transaction: UUID?
 	/// Held in memory only while the user decides on a replacement.
 	private var received: Handoff.Payload?
+	/// The user agreed, before the request, to replace the installed pairing.
+	private var replacementConsented = false
 	private var generation = UUID()
 
 	static func isOffered(by bootstrap: Bootstrap) -> Bool {
@@ -49,7 +65,36 @@ final class ZagPairingHandoffReceiver: ObservableObject {
 	/// device cannot use a desktop pair record.
 	func start() {
 		removeTransferFiles(includingAcknowledgement: true)
-		if phase == .unsupported { acknowledge(.unsupported, reason: nil) }
+		if phase == .unsupported { acknowledge(.unsupported, reason: nil); return }
+		// Checking from the first frame, so no offer is shown that ignores
+		// the installed pairing.
+		if ZagRPPairingCore.shared.legacyRecord != nil {
+			phase = .checkingExisting
+			Task { await checkExisting() }
+		}
+	}
+
+	/// Confirms the installed pairing with this exact device before anything
+	/// is offered, so a working pairing can simply be kept.
+	func checkExisting() async {
+		guard phase == .offer || phase == .checkingExisting, ZagRPPairingCore.shared.legacyRecord != nil else { return }
+		let attempt = generation
+		phase = .checkingExisting
+		let result = await ZagRPPairingCore.shared.verifyLegacyPairing(expectedUDID: bootstrap.udid)
+		guard generation == attempt, phase == .checkingExisting else { return }
+		if case .verified(let device) = result { existing = .verified(device.name) } else { existing = .unverified }
+		phase = .offer
+	}
+
+	/// Keeps the working pairing without asking the Mac for anything, so no
+	/// new trusted host is created. Sent as `declined` without a transaction:
+	/// the only request-less answers every Mac version accepts are declined
+	/// and unsupported.
+	func keepCurrent() {
+		guard phase == .offer, case .verified = existing else { return }
+		cancel()
+		phase = .kept
+		acknowledge(.declined, reason: nil)
 	}
 
 	func decline() {
@@ -63,7 +108,7 @@ final class ZagPairingHandoffReceiver: ObservableObject {
 	func dismissed() {
 		guard Self.isOffered(by: bootstrap) else { return }
 		switch phase {
-		case .offer: decline()
+		case .offer, .checkingExisting: decline()
 		case .confirmReplace:
 			wipeReceived()
 			phase = .kept
@@ -78,6 +123,7 @@ final class ZagPairingHandoffReceiver: ObservableObject {
 
 	func cancel() {
 		generation = UUID()
+		replacementConsented = false
 		wipeReceived()
 		discardKey()
 		removeTransferFiles(includingAcknowledgement: false)
@@ -89,9 +135,15 @@ final class ZagPairingHandoffReceiver: ObservableObject {
 		requestBytes = nil
 	}
 
-	/// The user agreed: ask the Mac for the pairing and wait for it.
-	func accept() async {
+	/// The user agreed: ask the Mac for the pairing and wait for it. With a
+	/// pairing installed, only an explicit replacement consent may ask,
+	/// because the request makes the Mac create a new trusted host.
+	func accept(replacingCurrent: Bool = false) async {
 		guard phase == .offer || isRetryable else { return }
+		// A retry (no request reached the Mac) keeps the consent already given.
+		let consented = replacingCurrent || (isRetryable && replacementConsented)
+		guard ZagRPPairingCore.shared.legacyRecord == nil || consented else { return }
+		replacementConsented = consented
 		let attempt = UUID()
 		generation = attempt
 		removeTransferFiles(includingAcknowledgement: true)
@@ -106,7 +158,7 @@ final class ZagPairingHandoffReceiver: ObservableObject {
 			udid: bootstrap.udid,
 			bundle: bootstrap.bundle,
 			transport: .lockdown,
-			accepts: [.lockdownPairRecordV1],
+			accepts: Handoff.accepted,
 			current: core.legacyRecord.map { Handoff.Current(hostIDDigest: Handoff.digest(hostID: $0.hostID),
 			                                                    verified: core.pairedIdentity != nil) })
 		do {
@@ -138,9 +190,19 @@ final class ZagPairingHandoffReceiver: ObservableObject {
 		      (try? bootstrap.validate()) != nil {
 			// The Mac writes in place, so a file that does not authenticate
 			// yet may still be arriving; only an authenticated one is used.
-			if let wire = try? ZagIdentityHandoff.read(Handoff.responsePath, limit: Handoff.maxWireSize),
-			   let sealed = try? bootstrap.unwrap(wire, label: Handoff.responseLabel,
-			                                      limit: Handoff.maxPayloadSize, wireLimit: Handoff.maxWireSize) {
+			let wire = try? ZagIdentityHandoff.read(Handoff.responsePath, limit: Handoff.maxWireSize)
+			if let wire, let notice = try? bootstrap.unwrap(wire, label: Handoff.failureLabel,
+			                                                 limit: Handoff.maxFailureSize, wireLimit: Handoff.maxWireSize) {
+				if let url = try? ZagIdentityHandoff.file(Handoff.responsePath) { try? FileManager.default.removeItem(at: url) }
+				// Only a notice for exactly this pending request ends it; any
+				// other authenticated notice is dropped and waiting goes on.
+				if let requestBytes, key != nil, (try? Handoff.verifyFailure(notice, request: requestBytes)) != nil {
+					preparationFailed()
+					return
+				}
+				ZagLogger.shared.warning("Pairing Handoff", "Ignored a failure notice that does not match this request")
+			} else if let wire, let sealed = try? bootstrap.unwrap(wire, label: Handoff.responseLabel,
+			                                                      limit: Handoff.maxPayloadSize, wireLimit: Handoff.maxWireSize) {
 				// One response per request, whatever its content.
 				if let url = try? ZagIdentityHandoff.file(Handoff.responsePath) { try? FileManager.default.removeItem(at: url) }
 				// The key opens exactly one response; drop it whatever the outcome.
@@ -174,8 +236,12 @@ final class ZagPairingHandoffReceiver: ObservableObject {
 		}
 		let installed = ZagRPPairingCore.shared.legacyRecord?.hostID
 		if Handoff.decide(installedHostID: installed, deliveredHostID: delivered.hostID) == .needsReplaceConsent {
-			received = payload
-			phase = .confirmReplace
+			guard replacementConsented else {
+				received = payload
+				phase = .confirmReplace
+				return
+			}
+			await activate(payload, replacing: true)
 			return
 		}
 		await activate(payload, replacing: false)
@@ -245,6 +311,20 @@ final class ZagPairingHandoffReceiver: ObservableObject {
 		installationVerified = (try? await ZagNativeAccountInstall.verifyRunningInstallation()) != nil
 	}
 
+	/// The Mac's authenticated "could not prepare" for this request. Terminal:
+	/// the Mac creates no further host for this setup, so there is nothing to
+	/// retry or acknowledge (version 1). Nothing on the device changed, and
+	/// it never counts as a verified installation.
+	private func preparationFailed() {
+		generation = UUID()
+		wipeReceived()
+		discardKey()
+		removeTransferFiles(includingAcknowledgement: false)
+		installationVerified = false
+		phase = .failed("The Mac could not set up a pairing for this device, so nothing was changed. Reconnect the device to the Mac, tap Trust if asked, and start setup again, or import a pairing file in Settings › Installation.")
+		ZagLogger.shared.info("Pairing Handoff", "Outcome: the Mac could not prepare a pairing")
+	}
+
 	private func fail(_ message: String, reason: Handoff.RejectReason) {
 		wipeReceived()
 		discardKey()
@@ -304,16 +384,29 @@ struct ZagPairingHandoffSection: View {
 	@ObservedObject var receiver: ZagPairingHandoffReceiver
 	@ObservedObject private var pairing = ZagRPPairingCore.shared
 	@State private var confirmingReplacement = false
+	@State private var confirmingNewRequest = false
 
 	var body: some View {
 		Section {
 			switch receiver.phase {
+			case .checkingExisting:
+				ProgressView("Checking the current pairing…")
 			case .offer:
-				Text(pairing.legacyRecord == nil
-					? "The Mac can also set up installation pairing, so Zag Store can install and renew apps without a computer."
-					: "This device already has an installation pairing. The Mac can create a separate one for Zag Store; you will be asked before the current pairing is replaced.")
-				Button("Use Pairing from This Mac") { Task { await receiver.accept() } }
-				Button("Not Now", role: .cancel) { receiver.decline() }
+				switch receiver.existing {
+				case .verified(let name):
+					Text("Installation pairing with \(name) is already working. Keep it, and the Mac creates nothing new.")
+					Button("Keep Current Pairing") { receiver.keepCurrent() }
+					Button("Request a New Pairing…") { confirmingNewRequest = true }
+				case .unverified:
+					Text("This device has an installation pairing that could not be confirmed now. Connect LocalDevVPN and check again, or ask the Mac for a new one.")
+					Button("Check Again") { Task { await receiver.checkExisting() } }
+					Button("Request a New Pairing…") { confirmingNewRequest = true }
+					Button("Not Now", role: .cancel) { receiver.decline() }
+				case .none:
+					Text("The Mac can also set up installation pairing, so Zag Store can install and renew apps without a computer.")
+					Button("Use Pairing from This Mac") { Task { await receiver.accept() } }
+					Button("Not Now", role: .cancel) { receiver.decline() }
+				}
 			case .waiting:
 				ProgressView("Waiting for the Mac…")
 				Text("If this device asks whether to trust the computer, tap Trust and enter the passcode.")
@@ -350,6 +443,12 @@ struct ZagPairingHandoffSection: View {
 			}
 		} header: {
 			Text("Installation Pairing")
+		}
+		.confirmationDialog("Request a new pairing?", isPresented: $confirmingNewRequest, titleVisibility: .visible) {
+			Button("Request New Pairing", role: .destructive) { Task { await receiver.accept(replacingCurrent: true) } }
+			Button("Keep Current Pairing", role: .cancel) { if case .verified = receiver.existing { receiver.keepCurrent() } }
+		} message: {
+			Text("The Mac creates a new trusted host for this device. It replaces the current pairing only after this device confirms it; otherwise the current pairing is kept. Installed apps stay installed.")
 		}
 		.confirmationDialog("Replace the current pairing?", isPresented: $confirmingReplacement, titleVisibility: .visible) {
 			Button("Replace", role: .destructive) { Task { await receiver.confirmReplacement(true) } }

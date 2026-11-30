@@ -7,7 +7,11 @@ import CryptoKit
 /// sender is tested against the real receiver contract.
 ///
 ///   request BOOTSTRAP STATE [current-digest]   -> request wire on stdout
+///   request-legacy BOOTSTRAP STATE             -> as an older app: no pairing-failure-v1
 ///   open BOOTSTRAP STATE RESPONSE              -> "HostID UDID" on stdout
+///   failure BOOTSTRAP STATE WIRE               -> "preparation-failed"; the state
+///                                                 (one-time key, request) is then
+///                                                 deleted, as the app discards it
 ///   ack BOOTSTRAP STATE STATUS [digest] [reason] [verified]  -> ack wire
 ///   ack-null BOOTSTRAP STATUS                  -> ack wire, no transaction
 @main struct ZagPairingInteropPeer {
@@ -34,13 +38,13 @@ import CryptoKit
 	static func run(_ args: [String]) throws {
 		guard let mode = args.first else { throw H.Failure.invalid }
 		switch mode {
-		case "request":
+		case "request", "request-legacy":
 			let boot = try bootstrap(args[1])
 			let key = Curve25519.KeyAgreement.PrivateKey()
 			let request = H.Request(protocolVersion: H.protocolVersion, transaction: UUID(), bootstrap: boot.id,
 				expires: min(boot.expires, Date().timeIntervalSince1970 + H.lifetime),
 				recipient: key.publicKey.rawRepresentation, udid: boot.udid, bundle: boot.bundle,
-				transport: .lockdown, accepts: [.lockdownPairRecordV1],
+				transport: .lockdown, accepts: mode == "request" ? H.accepted : [.lockdownPairRecordV1],
 				current: args.count > 3 ? H.Current(hostIDDigest: args[3], verified: true) : nil)
 			try request.validate()
 			let bytes = try H.encode(request)
@@ -58,6 +62,17 @@ import CryptoKit
 			let record = try ZagLegacyPairingRecord.parse(payload.record)
 			if let claimed = record.claimedUDID, !H.sameDevice(claimed, boot.udid) { throw H.Failure.binding }
 			print(record.hostID, record.claimedUDID ?? "-")
+		case "failure":
+			// Exactly ZagPairingHandoffReceiver: authenticate under the failure
+			// label, verify against the pending request, then drop the key.
+			let boot = try bootstrap(args[1])
+			let stateURL = URL(fileURLWithPath: args[2])
+			let state = try JSONDecoder().decode(State.self, from: Data(contentsOf: stateURL))
+			let wire = try Data(contentsOf: URL(fileURLWithPath: args[3]))
+			let notice = try boot.unwrap(wire, label: H.failureLabel, limit: H.maxFailureSize, wireLimit: H.maxWireSize)
+			let verified = try H.verifyFailure(notice, request: state.request)
+			try FileManager.default.removeItem(at: stateURL)
+			print(verified.reason)
 		case "ack":
 			let boot = try bootstrap(args[1])
 			let state = try JSONDecoder().decode(State.self, from: Data(contentsOf: URL(fileURLWithPath: args[2])))

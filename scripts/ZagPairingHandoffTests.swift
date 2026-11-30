@@ -17,6 +17,7 @@ import CryptoKit
 		envelope()
 		protocolChecks()
 		decisions()
+		failureNotices()
 		replacement()
 		if failures > 0 { print("\(failures) pairing handoff test(s) failed"); exit(1) }
 		print("All pairing handoff tests passed")
@@ -46,12 +47,12 @@ import CryptoKit
 
 	/// What the app writes after consent.
 	static func appRequest(_ boot: Bootstrap, current: H.Current? = nil, expires: TimeInterval? = nil,
-	                       udid: String = udid) -> (key: Curve25519.KeyAgreement.PrivateKey, bytes: Data, wire: Data) {
+	                       udid: String = udid, accepts: [H.Format] = H.accepted) -> (key: Curve25519.KeyAgreement.PrivateKey, bytes: Data, wire: Data) {
 		let key = Curve25519.KeyAgreement.PrivateKey()
 		let request = H.Request(protocolVersion: 1, transaction: UUID(), bootstrap: boot.id,
 			expires: expires ?? min(boot.expires, Date().timeIntervalSince1970 + H.lifetime),
 			recipient: key.publicKey.rawRepresentation, udid: udid, bundle: boot.bundle, transport: .lockdown,
-			accepts: [.lockdownPairRecordV1], current: current)
+			accepts: accepts, current: current)
 		let bytes = try! H.encode(request)
 		return (key, bytes, try! boot.wrap(bytes, label: H.requestLabel, limit: H.maxPayloadSize))
 	}
@@ -64,6 +65,23 @@ import CryptoKit
 		guard request.bootstrap == boot.id, H.sameDevice(request.udid, boot.udid) else { throw H.Failure.binding }
 		let sealed = try H.seal(.init(protocolVersion: 1, format: format, udid: udid, record: record), for: requestBytes)
 		return try boot.wrap(sealed, label: H.responseLabel, limit: H.maxPayloadSize)
+	}
+
+	/// The Mac's failure notice, as zLoader's pairing_failure_wire builds it:
+	/// the exact transaction string and SHA-256 of the exact request bytes.
+	static func failureJSON(requestBytes: Data, transaction: String? = nil, digest: String? = nil,
+	                        reason: String = "preparation-failed", version: Any = 1, extra: [String: Any] = [:]) -> Data {
+		let sent = (try! JSONSerialization.jsonObject(with: requestBytes) as! [String: Any])["transaction"] as! String
+		var json: [String: Any] = ["protocolVersion": version, "transaction": transaction ?? sent,
+			"requestSHA256": digest ?? SHA256.hash(data: requestBytes).map { String(format: "%02x", $0) }.joined(), "reason": reason]
+		json.merge(extra) { $1 }
+		return try! JSONSerialization.data(withJSONObject: json, options: [.sortedKeys])
+	}
+
+	/// The app's side: authenticate under the failure label, then verify.
+	static func appFailure(_ boot: Bootstrap, wire: Data, requestBytes: Data, now: Date = .now) -> H.FailureNotice? {
+		guard let notice = try? boot.unwrap(wire, label: H.failureLabel, limit: H.maxFailureSize, wireLimit: H.maxWireSize) else { return nil }
+		return try? H.verifyFailure(notice, request: requestBytes, now: now)
 	}
 
 	static func appOpen(_ boot: Bootstrap, wire: Data, request: (key: Curve25519.KeyAgreement.PrivateKey, bytes: Data, wire: Data)) throws -> H.Payload {
@@ -132,6 +150,68 @@ import CryptoKit
 		expect(read == ack, "the Mac can authenticate and decode the acknowledgement")
 		let json = String(data: try! JSONEncoder().encode(ack), encoding: .utf8) ?? ""
 		expect(json.contains("\"status\":\"staged\""), "statuses use the documented strings")
+	}
+
+	static func failureNotices() {
+		let boot = bootstrap()
+		let request = appRequest(boot)
+		let wrap = { (json: Data) in try! boot.wrap(json, label: H.failureLabel) }
+		expect(H.accepted == [.lockdownPairRecordV1, .pairingFailureV1], "requests advertise pairing-failure-v1 next to the record format")
+		expect(String(data: request.bytes, encoding: .utf8)?.contains("\"accepts\":[\"lockdown-pair-record-v1\",\"pairing-failure-v1\"]") == true,
+		       "the capability is spelled exactly as the Mac expects")
+
+		let good = wrap(failureJSON(requestBytes: request.bytes))
+		expect(appFailure(boot, wire: good, requestBytes: request.bytes)?.reason == "preparation-failed", "an exact failure notice for the pending request is accepted")
+
+		// Label binding: a failure is never a response and vice versa.
+		expect((try? boot.unwrap(good, label: H.responseLabel)) == nil, "a failure notice cannot be read as a pairing response")
+		let asResponse = try! boot.wrap(failureJSON(requestBytes: request.bytes), label: H.responseLabel)
+		expect(appFailure(boot, wire: asResponse, requestBytes: request.bytes) == nil, "a notice under the response label is refused (wrong label)")
+		if let response = try? macResponse(boot, requestWire: request.wire, record: record()) {
+			expect(appFailure(boot, wire: response, requestBytes: request.bytes) == nil, "a sealed response is never taken for a failure")
+		}
+		expect(appFailure(bootstrap(), wire: good, requestBytes: request.bytes) == nil, "another setup's secret cannot authenticate a failure (HMAC)")
+
+		// Binding to the exact request.
+		let other = appRequest(boot)
+		expect(appFailure(boot, wire: good, requestBytes: other.bytes) == nil, "a failure for one request cannot end another (replay)")
+		let sent = (try! JSONSerialization.jsonObject(with: request.bytes) as! [String: Any])["transaction"] as! String
+		expect(appFailure(boot, wire: wrap(failureJSON(requestBytes: request.bytes, transaction: sent.lowercased())), requestBytes: request.bytes) == nil,
+		       "the transaction must be the request's exact string, not an equivalent spelling")
+		expect(appFailure(boot, wire: wrap(failureJSON(requestBytes: request.bytes, transaction: UUID().uuidString)), requestBytes: request.bytes) == nil,
+		       "a different transaction is refused")
+		let digest = SHA256.hash(data: request.bytes).map { String(format: "%02x", $0) }.joined()
+		expect(appFailure(boot, wire: wrap(failureJSON(requestBytes: request.bytes, digest: digest.uppercased())), requestBytes: request.bytes) == nil,
+		       "the request digest must be lowercase hex, exactly")
+		var tampered = request.bytes; tampered[tampered.count - 2] ^= 1
+		let tamperedDigest = SHA256.hash(data: tampered).map { String(format: "%02x", $0) }.joined()
+		expect(appFailure(boot, wire: wrap(failureJSON(requestBytes: request.bytes, digest: tamperedDigest)), requestBytes: request.bytes) == nil,
+		       "a digest of different request bytes is refused")
+
+		// Shape and allowlist.
+		expect(appFailure(boot, wire: wrap(failureJSON(requestBytes: request.bytes, reason: "Error: lockdownd said no")), requestBytes: request.bytes) == nil,
+		       "only allowlisted reasons are accepted (no raw errors)")
+		expect(appFailure(boot, wire: wrap(failureJSON(requestBytes: request.bytes, extra: ["record": "AAAA"])), requestBytes: request.bytes) == nil,
+		       "extra fields are refused")
+		expect(appFailure(boot, wire: wrap(failureJSON(requestBytes: request.bytes, version: 2)), requestBytes: request.bytes) == nil, "protocol version 2 is refused")
+		expect(appFailure(boot, wire: wrap(failureJSON(requestBytes: request.bytes, version: true)), requestBytes: request.bytes) == nil, "a boolean version is refused")
+		var missing = try! JSONSerialization.jsonObject(with: failureJSON(requestBytes: request.bytes)) as! [String: Any]
+		missing["reason"] = nil
+		expect(appFailure(boot, wire: wrap(try! JSONSerialization.data(withJSONObject: missing)), requestBytes: request.bytes) == nil, "a missing field is refused")
+		expect((try? boot.wrap(Data(count: H.maxFailureSize + 1), label: H.failureLabel)).flatMap { appFailure(boot, wire: $0, requestBytes: request.bytes) } == nil,
+		       "an oversized notice is refused")
+
+		// Expiry and capability.
+		let expired = appRequest(boot, expires: Date().timeIntervalSince1970 + 5)
+		let late = wrap(failureJSON(requestBytes: expired.bytes))
+		expect(appFailure(boot, wire: late, requestBytes: expired.bytes, now: Date().addingTimeInterval(10)) == nil, "a failure after the request expired is refused")
+		let older = appRequest(boot, accepts: [.lockdownPairRecordV1])
+		expect(appFailure(boot, wire: wrap(failureJSON(requestBytes: older.bytes)), requestBytes: older.bytes) == nil,
+		       "without the advertised capability a failure is never accepted")
+
+		// The capability is not a record format.
+		let fake = try? H.seal(.init(protocolVersion: 1, format: .pairingFailureV1, udid: udid, record: record()), for: request.bytes)
+		expect(fake == nil, "nothing can be sealed as a pairing-failure record")
 	}
 
 	static func decisions() {

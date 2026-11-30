@@ -55,6 +55,7 @@ three exact paths.
 |---|---|---|---|
 | `ZagPairingRequest.json` | Zag Store | `pairing-request` | Request (§4) |
 | `ZagPairingResponse.json` | Mac | `pairing-response` | Sealed response (§5) |
+| `ZagPairingResponse.json` | Mac | `pairing-failure` | Failure notice (§5a), only if the request advertises `pairing-failure-v1` |
 | `ZagPairingAcknowledgement.json` | Zag Store | `pairing-ack` | Acknowledgement (§6) |
 
 Every file uses the existing wire wrapper with the bootstrap `secret` and
@@ -90,22 +91,37 @@ therefore acceptable.
    - On iOS 17 or later, Zag Store writes an acknowledgement `unsupported`
      with `transaction: null`.
    - Otherwise, after the identity step finishes (`imported`, `verified`,
-     `existing`, or the identity step failed), Zag Store shows "Use Pairing
-     from This Mac" and "Not Now".
+     `existing`, or the identity step failed), Zag Store offers the pairing.
+     If a pairing is already installed, it is first confirmed with one live
+     lockdown session for the bootstrap UDID.
 3. On iOS 16 the user chooses:
+   - **No pairing installed:** "Use Pairing from This Mac" or "Not Now".
+   - **A working (just confirmed) pairing is installed:** "Keep Current
+     Pairing" is the default. It writes acknowledgement `declined` with
+     `transaction: null` and no request, so the Mac creates no host. (Every
+     Mac version accepts only `declined` and `unsupported` without a
+     transaction, so `kept` cannot be used here.) "Request a New Pairing…"
+     needs an explicit confirmation that the Mac will create a new trusted
+     host, before the request is written.
+   - **A pairing is installed but not confirmed now:** "Check Again",
+     "Request a New Pairing…" (same confirmation) or "Not Now".
    - **Not Now**, or closing setup: acknowledgement `declined`, `transaction: null`.
-   - **Use Pairing from This Mac:** Zag Store writes a request and waits until
+   - Requesting writes a request and waits until
      `min(bootstrap.expires, now + 600)`.
-4. The Mac reads and validates the request (§4), then writes the response (§5).
+4. The Mac reads and validates the request (§4), then writes the response
+   (§5), or, if it could not prepare a pairing and the request advertises
+   `pairing-failure-v1`, a failure notice (§5a).
 5. Zag Store opens and validates the response.
    - **No pairing installed:** it installs the record, then confirms it with a
      live lockdown session.
    - **The same pairing (same HostID) is installed:** nothing is changed.
    - **A different pairing is installed** (for example from AppTesters or a
-     manual import): Zag Store asks the user to **Replace** (with a second
-     confirmation) or **Keep Current Pairing**. A replacement is kept only if
-     the device confirms it with a live session. Otherwise the previous record
-     and its verified identity are restored.
+     manual import): the user already consented to the replacement before
+     the request. A replacement is kept only if the device confirms it with
+     a live session. Otherwise the previous record and its verified identity
+     are restored. (If a pairing appeared after the request was written,
+     Zag Store asks **Replace**, with a second confirmation, or **Keep
+     Current Pairing**.)
 6. Zag Store writes the acknowledgement (§6).
 7. If the status is `staged`, the Mac keeps polling. Zag Store may replace the
    acknowledgement with `activated` once the device answers, for as long as
@@ -124,7 +140,7 @@ base64 with padding.
 
 ```json
 {
-  "accepts": ["lockdown-pair-record-v1"],
+  "accepts": ["lockdown-pair-record-v1", "pairing-failure-v1"],
   "bootstrap": "<bootstrap id>",
   "bundle": "app.zagstore.ios.<TEAM>",
   "current": {"hostIDDigest": "<hex sha256(HostID)>", "verified": true},
@@ -149,7 +165,8 @@ lockdown session has already confirmed that pairing.
    the device connected over USB right now.
 5. `bundle ==` the bootstrap `bundle`.
 6. `transport == "lockdown"` and `accepts` contains
-   `"lockdown-pair-record-v1"`.
+   `"lockdown-pair-record-v1"`. Other entries are capabilities; a Mac ignores
+   those it does not know.
 7. `0 < expires − now ≤ 600`.
 8. `recipient` decodes to 32 bytes.
 
@@ -211,6 +228,42 @@ Write `wire` to `Library/Caches/ZagPairingResponse.json`. Retrying delivery
 of the **same** wire after a USB interruption is allowed. Never answer a
 request more than once with different content.
 
+## 5a. Failure notice (Mac → app, capability `pairing-failure-v1`)
+
+Zag Store advertises `"pairing-failure-v1"` in `accepts` (since the receiver
+in this branch; older builds do not). A Mac must never send a notice to a
+request that does not advertise it. Contract: zLoader
+docs/ZAG-PAIRING-FAILURE-NEGOTIATION.md (d9b0fe8b).
+
+When the Mac could not prepare a pairing before any response was written, it
+writes to `ZagPairingResponse.json`:
+
+```text
+payload = {"protocolVersion":1,"transaction":"<exact request transaction string>",
+           "requestSHA256":"<lowercase hex SHA-256 of requestBytes>","reason":"preparation-failed"}
+wire    = wrap(secret, id, "pairing-failure", payload)
+```
+
+Zag Store accepts it only if all of these hold, and otherwise deletes it and
+keeps waiting:
+
+1. The HMAC is valid under label `pairing-failure` (never `pairing-response`).
+2. Exactly the four fields above; `protocolVersion` is the integer 1.
+3. `reason` is in the allow-list (`preparation-failed`).
+4. `transaction` is the exact string from `requestBytes` (no re-spelling).
+5. `requestSHA256` is the lowercase SHA-256 of the exact `requestBytes`.
+6. The request advertised the capability and has not expired.
+7. A request is pending: the one-time key and `requestBytes` are still held.
+
+An accepted notice is terminal for the setup. Zag Store discards the key and
+`requestBytes` and deletes the request and response files. It shows "The Mac
+could not set up a pairing for this device, so nothing was changed",
+with the steps to retry from the Mac or import a pairing file manually. It
+does not offer Try Again (the Mac creates no second host for this setup).
+Nothing on the device changes, `installationVerified` stays false, and no
+acknowledgement is written (version 1 has none). The Mac reports
+`unconfirmed`. A replayed notice finds no pending request and is refused.
+
 ## 6. Acknowledgement (app → Mac)
 
 ```json
@@ -264,6 +317,9 @@ self-renewal can run without the Mac. A pairing can be `activated` while
   again.
 - **Request written, no response delivered:** the request expires with the
   bootstrap. Zag Store asks for setup to be started again on the Mac.
+- **The Mac could not prepare a pairing:** with `pairing-failure-v1` the app
+  shows the failure at once (§5a). With an older Mac it waits for expiry, as
+  before.
 - **Request could not be written:** Zag Store shows "Try Again" while the
   bootstrap is valid.
 - **Response delivered, app stopped before confirming:**
@@ -283,11 +339,14 @@ be written). After any answer, the user starts setup again on the Mac.
 **Dedicated hosts.** Each request makes the Mac pair a new host, so the
 device gains one trusted host per run, and `unchanged` cannot occur when a
 Zag Loader pairing is already installed: the app asks the user to replace it.
-Recommended for the Mac (not required by this version):
+A working pairing is therefore kept by default without a request (§3).
 
-- After `kept`, `declined` (following a request) or `rejected`, the host the
-  Mac just created is not used. Remove it from the device (lockdown
-  `Unpair` with that record) before deleting the record.
+An acknowledgement alone is not proof that the new host is unused. Removing
+it from the device needs the authenticated evidence proposed in
+docs/PAIRING-CLEANUP-EVIDENCE-PROPOSAL.md, which is not implemented and needs
+agreement first. Until then:
+
+- Never remove a delivered host automatically, after any outcome.
 - Do not remove it after `staged`, `activated` or an unconfirmed outcome:
   the app may be using it.
 - Keep the SHA-256 digests (never the records) of hosts made for each UDID.

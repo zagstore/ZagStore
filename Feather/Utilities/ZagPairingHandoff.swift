@@ -14,6 +14,9 @@ import CryptoKit
 /// - Every file is wrapped with the bootstrap HMAC under its own label.
 /// - The app reports the outcome in an `Acknowledgement`. `staged` is not
 ///   final: a valid record that the device has not yet confirmed.
+/// - When the request advertises `pairing-failure-v1`, the Mac may instead
+///   answer on the response path with a `FailureNotice` (label
+///   "pairing-failure"): a terminal, request-bound "could not prepare".
 enum ZagPairingHandoff {
 	static let protocolVersion = 1
 
@@ -23,7 +26,10 @@ enum ZagPairingHandoff {
 
 	static let requestLabel = "pairing-request"
 	static let responseLabel = "pairing-response"
+	static let failureLabel = "pairing-failure"
 	static let acknowledgementLabel = "pairing-ack"
+	/// A failure notice is a few short fields.
+	static let maxFailureSize = 1024
 
 	/// Lockdown pair records are a few kilobytes; this leaves room for
 	/// escrow bags and certificate chains without accepting arbitrary data.
@@ -32,10 +38,17 @@ enum ZagPairingHandoff {
 	static let maxWireSize = 96 * 1024
 	static let lifetime: TimeInterval = 600
 
+	/// What a request accepts: the record format, plus capabilities. A Mac
+	/// checks only that its format is listed, so older Macs ignore extras.
 	enum Format: String, Codable, Sendable {
 		/// The plist a computer stores for a paired device (lockdownd).
 		case lockdownPairRecordV1 = "lockdown-pair-record-v1"
+		/// Capability, not a record format: the app understands `FailureNotice`.
+		case pairingFailureV1 = "pairing-failure-v1"
 	}
+
+	/// What every request from this version of the app accepts.
+	static let accepted: [Format] = [.lockdownPairRecordV1, .pairingFailureV1]
 
 	enum Transport: String, Codable, Sendable {
 		case lockdown
@@ -151,6 +164,38 @@ enum ZagPairingHandoff {
 		case expired = "expired"
 	}
 
+	/// The Mac could not prepare a pairing for this request (for example the
+	/// device refused Trust). Terminal for the setup: the Mac creates no
+	/// second host, and nothing on the device changes. Carries no error
+	/// detail, record or identifier. Version 1 has no acknowledgement.
+	struct FailureNotice: Equatable, Sendable {
+		static let reasons: Set<String> = ["preparation-failed"]
+		let reason: String
+	}
+
+	/// Checks an authenticated failure notice against the exact pending
+	/// request: version, field set, reason, the request's own transaction
+	/// string, the SHA-256 of its exact bytes, capability and expiry.
+	static func verifyFailure(_ bytes: Data, request requestBytes: Data, now: Date = .now) throws -> FailureNotice {
+		let request = try decodeRequest(requestBytes, now: now)
+		guard request.accepts.contains(.pairingFailureV1) else { throw Failure.unsupportedFormat }
+		guard bytes.count <= maxFailureSize,
+		      let notice = try? JSONSerialization.jsonObject(with: bytes) as? [String: Any],
+		      Set(notice.keys) == ["protocolVersion", "transaction", "requestSHA256", "reason"],
+		      let version = notice["protocolVersion"] as? NSNumber, CFGetTypeID(version) == CFNumberGetTypeID(),
+		      version.intValue == protocolVersion, version.doubleValue == Double(protocolVersion),
+		      let transaction = notice["transaction"] as? String,
+		      let digest = notice["requestSHA256"] as? String,
+		      let reason = notice["reason"] as? String, FailureNotice.reasons.contains(reason) else { throw Failure.invalid }
+		// The transaction exactly as this request spelled it, not a re-encoding.
+		guard let sent = (try? JSONSerialization.jsonObject(with: requestBytes) as? [String: Any])?["transaction"] as? String,
+		      transaction == sent,
+		      digest == SHA256.hash(data: requestBytes).map({ String(format: "%02x", $0) }).joined() else {
+			throw Failure.binding
+		}
+		return FailureNotice(reason: reason)
+	}
+
 	/// What to do with a validated record, given what is installed.
 	enum Decision: Equatable, Sendable {
 		case install
@@ -199,7 +244,7 @@ enum ZagPairingHandoff {
 	/// tests; the app itself never seals.
 	static func seal(_ payload: Payload, for requestBytes: Data, now: Date = .now) throws -> Data {
 		let request = try decodeRequest(requestBytes, now: now)
-		guard request.accepts.contains(payload.format) else { throw Failure.unsupportedFormat }
+		guard payload.format == .lockdownPairRecordV1, request.accepts.contains(payload.format) else { throw Failure.unsupportedFormat }
 		guard payload.record.count <= maxRecordSize else { throw Failure.recordTooLarge }
 		let clear = try JSONEncoder().encode(payload)
 		let ephemeral = Curve25519.KeyAgreement.PrivateKey()
@@ -226,7 +271,7 @@ enum ZagPairingHandoff {
 		defer { clear.resetBytes(in: clear.startIndex..<clear.endIndex) }
 		guard let payload = try? JSONDecoder().decode(Payload.self, from: clear),
 		      payload.protocolVersion == protocolVersion else { throw Failure.invalid }
-		guard request.accepts.contains(payload.format) else { throw Failure.unsupportedFormat }
+		guard payload.format == .lockdownPairRecordV1, request.accepts.contains(payload.format) else { throw Failure.unsupportedFormat }
 		guard !payload.record.isEmpty, payload.record.count <= maxRecordSize else { throw Failure.recordTooLarge }
 		guard sameDevice(payload.udid, request.udid) else { throw Failure.binding }
 		return payload
