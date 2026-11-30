@@ -3893,18 +3893,36 @@ private struct InstallerView: View {
                     Text("Z").font(.largeTitle.bold()).frame(width: 64, height: 64)
                 }
                 VStack(alignment: .leading, spacing: 2) {
-                    HStack(alignment: .center, spacing: 18) {
-                        Text("Loader").font(.system(size: 35, weight: .bold))
-                            .foregroundStyle(dark ? Color.white : Color.primary)
-                            .accessibilityLabel("zLoader")
-                        RefractionVersionPill()
-                    }
+                    Text("Loader").font(.system(size: 35, weight: .bold))
+                        .foregroundStyle(dark ? Color.white : Color.primary)
+                        .accessibilityLabel("zLoader")
                     Text("Your Device. Your Apps.")
                         .font(.system(size: 16, weight: .medium)).foregroundStyle(muted)
                 }.frame(height: 64, alignment: .center)
                 Spacer(minLength: 12)
                 RefractionDonateButton()
                     .fixedSize(horizontal: true, vertical: false)
+            }
+            .frame(maxWidth: .infinity)
+            // Beta occupies the middle third of this same full-width column.
+            // Mirror the title/subtitle line metrics without measuring or
+            // writing layout state, and bottom-align the pill to the title.
+            .overlay(alignment: .center) {
+                VStack(spacing: 2) {
+                    Text("Loader")
+                        .font(.system(size: 35, weight: .bold))
+                        .hidden()
+                        .overlay(alignment: .bottom) {
+                            RefractionVersionPill()
+                                .fixedSize(horizontal: true, vertical: false)
+                        }
+                    Text("Your Device. Your Apps.")
+                        .font(.system(size: 16, weight: .medium))
+                        .hidden()
+                        .accessibilityHidden(true)
+                }
+                .frame(height: 64, alignment: .center)
+                .allowsHitTesting(false)
             }
 
             VStack(alignment: .leading, spacing: 16) {
