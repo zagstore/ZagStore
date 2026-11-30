@@ -239,7 +239,8 @@ class ProtocolTests(unittest.TestCase):
                 archive.writestr("Payload/Example.app/PlugIns/Extension.appex/Info.plist", b"ignored")
             self.assertEqual(ipa_preview.inspect(path), {
                 "name": "Example", "bundle": "com.example.app", "version": "2.1", "build": "3",
-                "minimumOS": "", "deviceFamilies": [], "extensions": [],
+                "minimumOS": "", "deviceFamilies": [], "platforms": [],
+                "entitlements": None, "extensions": [],
                 "unreadableExtensions": 1, "fileSharing": False
             })
 
