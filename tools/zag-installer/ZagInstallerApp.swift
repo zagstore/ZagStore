@@ -6015,18 +6015,6 @@ private struct DesktopManualMenu: View {
     }
 }
 
-private struct DesktopManualMenuSettings: View {
-    @AppStorage("zLoader.menuBar.manualPreview") private var showMenu = true
-    var body: some View {
-        Form {
-            Section("Menu Bar") {
-                Toggle("Show zLoader in the menu bar", isOn: $showMenu)
-                Text("Manual device inventory only. Automatic renewal and notifications are disabled in this preview.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-        }.formStyle(.grouped)
-    }
-}
 #endif
 
 private struct DesktopIsolatedMenu: View {
@@ -6050,9 +6038,6 @@ private struct DesktopIsolatedMenu: View {
 struct ZagInstallerApp: App {
     @StateObject private var installer = InstallerController()
     @StateObject private var updates = InstallerUpdates()
-    #if ZLOADER_SWIFTUI_MENU_MANUAL
-    @AppStorage("zLoader.menuBar.manualPreview") private var menuBar = true
-    #endif
     @AppStorage("zLoader.appearance") private var appearance = DesktopAppearance.system.rawValue
     @MainActor private func applyAppearance() {
         (DesktopAppearance(rawValue: appearance) ?? .system).apply()
@@ -6118,7 +6103,9 @@ struct ZagInstallerApp: App {
         }
 
         #if ZLOADER_SWIFTUI_MENU_MANUAL
-        MenuBarExtra("zLoader", systemImage: "iphone", isInserted: $menuBar) {
+        // Keep the same static insertion used in the responsive isolation
+        // candidate. Test the observer independently of AppStorage/scene updates.
+        MenuBarExtra("zLoader", systemImage: "iphone") {
             DesktopManualMenu(maintenance: DesktopMaintenance.manualPreview)
         }
         .menuBarExtraStyle(.menu)
@@ -6140,10 +6127,6 @@ struct ZagInstallerApp: App {
                     .tabItem { Label("General", systemImage: "gearshape") }
                 InstallerAppearanceSettingsView()
                     .tabItem { Label("Appearance", systemImage: "circle.lefthalf.filled") }
-                #if ZLOADER_SWIFTUI_MENU_MANUAL
-                DesktopManualMenuSettings()
-                    .tabItem { Label("Background", systemImage: "clock.arrow.circlepath") }
-                #endif
                 InstallerAccountSettingsView()
                     .tabItem { Label("Apple IDs", systemImage: "person.crop.circle") }
                 InstallerUpdateSettingsView(updates: updates, installer: installer)
