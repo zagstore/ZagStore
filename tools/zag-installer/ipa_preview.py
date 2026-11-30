@@ -28,6 +28,73 @@ def bounded_read(archive, info, limit):
         raise ValueError("Invalid archive member length")
     return data
 
+# Read the XML entitlement slot of a thin 64-bit Mach-O signature, without
+# executing or extracting code. Unsupported formats are explicitly unknown.
+# Bound decompression as well as the load-command and signature allocations.
+MAX_SIGNATURE_OFFSET = 64 * 1024 * 1024
+MAX_SIGNATURE = 4 * 1024 * 1024
+
+def inspect_entitlements(archive, entries, prefix, info):
+    executable = info.get("CFBundleExecutable")
+    if not isinstance(executable, str) or not re.fullmatch(r"[A-Za-z0-9_.@+ -]{1,128}", executable):
+        return None
+    matches = [entry for entry in entries if entry.filename == prefix + executable]
+    if len(matches) != 1 or matches[0].flag_bits & 1:
+        return None
+    member = matches[0]
+    try:
+        with archive.open(member) as stream:
+            header = stream.read(32)
+            if len(header) != 32 or header[:4] != b"\xcf\xfa\xed\xfe":
+                return None
+            count, size = struct.unpack_from("<II", header, 16)
+            if not 0 < count <= 4096 or not 0 < size <= 1024 * 1024:
+                return None
+            commands = stream.read(size)
+            if len(commands) != size:
+                return None
+            offset = 0
+            signatures = []
+            for _ in range(count):
+                cmd, length = struct.unpack_from("<II", commands, offset)
+                if length < 8 or length % 4 or offset + length > size:
+                    return None
+                if cmd == 0x1d:
+                    if length != 16:
+                        return None
+                    signatures.append(struct.unpack_from("<II", commands, offset + 8))
+                offset += length
+            if offset != size or len(signatures) != 1:
+                return None
+            start, length = signatures[0]
+            if not (32 + size <= start <= MAX_SIGNATURE_OFFSET and 12 <= length <= MAX_SIGNATURE
+                    and start + length <= member.file_size):
+                return None
+            stream.seek(start)
+            blob = stream.read(length)
+        magic, total, count = struct.unpack_from(">III", blob)
+        if magic != 0xfade0cc0 or not 12 <= total <= len(blob) or count > 4096 or 12 + count * 8 > total:
+            return None
+        offsets = [pos for slot, pos in struct.iter_unpack(">II", blob[12:12 + count * 8]) if slot == 5]
+        if len(offsets) != 1:
+            return None
+        pos = offsets[0]
+        if not 12 + count * 8 <= pos <= total - 8:
+            return None
+        magic, size = struct.unpack_from(">II", blob, pos)
+        if magic != 0xfade7171 or not 8 < size <= MAX_PLIST or pos + size > total:
+            return None
+        values = plistlib.loads(blob[pos + 8:pos + size])
+        if not isinstance(values, dict) or len(values) > 256:
+            return None
+        # Show keys only. Values can include identifiers or sensitive data.
+        if any(not isinstance(key, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,160}", key) for key in values):
+            return None
+        return sorted(values)
+    except (ValueError, TypeError, OSError, RuntimeError, OverflowError, struct.error,
+            plistlib.InvalidFileException, zipfile.BadZipFile):
+        return None
+
 def inspect(path):
     path = Path(path)
     meta = path.stat()
@@ -51,7 +118,11 @@ def inspect(path):
                   "build": clean(info.get("CFBundleVersion"), 64)}
         result["minimumOS"] = clean(info.get("MinimumOSVersion"), 64)
         families = info.get("UIDeviceFamily", [])
-        result["deviceFamilies"] = [v for v in families if type(v) is int and v in (1, 2)] if isinstance(families, list) else []
+        result["deviceFamilies"] = [v for v in families if type(v) is int and v in (1, 2, 3)] if isinstance(families, list) else []
+        platforms = info.get("CFBundleSupportedPlatforms")
+        result["platforms"] = [p for p in platforms if isinstance(p, str) and re.fullmatch(r"[A-Za-z0-9]{1,32}", p)] if isinstance(platforms, list) else []
+        prefix = plists[0].filename.rsplit("/", 1)[0] + "/"
+        result["entitlements"] = inspect_entitlements(archive, entries, prefix, info)
         component_plists = [e for e in entries if re.fullmatch(
             re.escape(plists[0].filename.rsplit("/", 1)[0]) + r"/PlugIns/[^/]+\.appex/Info\.plist", e.filename)]
         if len(component_plists) > 31:

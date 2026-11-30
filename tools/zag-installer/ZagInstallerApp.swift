@@ -2781,6 +2781,8 @@ fileprivate struct ImportedApplication: Decodable, Sendable {
     let icon: String?
     let minimumOS: String?
     let deviceFamilies: [Int]?
+    let platforms: [String]?
+    let entitlements: [String]?
     let extensions: [String]?
     let unreadableExtensions: Int?
     let fileSharing: Bool?
@@ -3753,6 +3755,12 @@ private struct InstallerView: View {
     }
     private var importedCompatibilityIssue: String? {
         guard let app = importedApplication else { return nil }
+        if let platforms = app.platforms, !platforms.isEmpty, platforms != ["iPhoneOS"] {
+            return "This IPA targets a different Apple platform. This build installs iOS and iPadOS applications only."
+        }
+        if let families = app.deviceFamilies, !families.isEmpty, !families.contains(1), !families.contains(2) {
+            return "This IPA is not an iPhone or iPad application."
+        }
         if let minimum = app.minimumOS, let actual = device.systemVersion,
            minimum.range(of: #"^[0-9]+(?:\.[0-9]+){0,3}$"#, options: .regularExpression) != nil,
            actual.range(of: #"^[0-9]+(?:\.[0-9]+){0,3}$"#, options: .regularExpression) != nil,
@@ -4977,10 +4985,27 @@ private struct InstallerView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Original bundle: " + app.bundle).font(.caption).textSelection(.enabled)
                         if let minimum = app.minimumOS, !minimum.isEmpty {
-                            Text("Minimum iOS: " + minimum).font(.caption)
+                            Text("Minimum OS: " + minimum).font(.caption)
                         }
                         if let families = app.deviceFamilies, !families.isEmpty {
-                            Text("Devices: " + families.map { $0 == 1 ? "iPhone" : "iPad" }.joined(separator: ", ")).font(.caption)
+                            Text("Devices: " + families.map { $0 == 1 ? "iPhone" : $0 == 2 ? "iPad" : "Apple TV" }.joined(separator: ", ")).font(.caption)
+                        }
+                        if let platforms = app.platforms, !platforms.isEmpty {
+                            Text("Platform: " + platforms.joined(separator: ", ")).font(.caption)
+                        }
+                        if let entitlements = app.entitlements {
+                            DisclosureGroup("Original entitlements (\(entitlements.count))") {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text("Read from the original executable; availability after signing depends on the new provisioning profile.")
+                                        .font(.caption).foregroundStyle(muted)
+                                    ForEach(entitlements, id: \.self) { key in
+                                        Text(key).font(.caption2).foregroundStyle(.secondary).textSelection(.enabled)
+                                    }
+                                }.frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                        } else {
+                            Text("Original entitlements could not be inspected. Signing compatibility is not guaranteed.")
+                                .font(.caption).foregroundStyle(muted)
                         }
                         if let extensions = app.extensions {
                             Text("Extensions: \(extensions.count) · Preserved when compatible").font(.caption)

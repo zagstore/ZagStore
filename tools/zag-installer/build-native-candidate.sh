@@ -43,6 +43,13 @@ cd "$ROOT"
 bash tools/zag-installer/package-helpers.sh "$WORK/helpers"
 bash tools/zag-installer/relocate-helpers.sh "$WORK/helpers" "$WORK/relocated"
 ZAG_INSTALLER_USB_HELPER="$USB_HELPER" bash tools/zag-installer/package-engine.sh "$WORK/relocated" "$WORK/engine"
+# Default to the user-verified native SwiftUI companion architecture for
+# normal launch candidates. Explicit isolation/rollback flags still win.
+if [[ "${ZAG_LAUNCH_CANDIDATE:-1}" == 1 && "${ZAG_EXPERIMENTAL_COMPANION:-0}" == 0 &&
+      -z "${ZAG_SWIFTUI_MENU_TEST+x}${ZAG_SWIFTUI_MENU_MANUAL+x}${ZAG_SWIFTUI_MENU_BACKGROUND+x}${ZAG_SWIFTUI_MENU_VISIBILITY+x}" ]]; then
+    export ZAG_SWIFTUI_MENU_TEST=1 ZAG_SWIFTUI_MENU_MANUAL=1
+    export ZAG_SWIFTUI_MENU_BACKGROUND=1 ZAG_SWIFTUI_MENU_VISIBILITY=1
+fi
 ZAG_INSTALLER_ENGINE_STAGE="$WORK/engine" ZAG_INSTALLER_PYTHON_STAGE="$PYTHON_STAGE" \
     ZAG_LAUNCH_CANDIDATE="${ZAG_LAUNCH_CANDIDATE:-1}" ZAG_INSTALLER_NATIVE_GUI_DEV=1 ZAG_INSTALLER_APP_OUTPUT="$APP" bash tools/zag-installer/run-gui.sh
 codesign --verify --deep --strict "$APP"
