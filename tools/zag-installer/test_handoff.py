@@ -101,6 +101,53 @@ class HandoffTests(unittest.TestCase):
             handoff.unwrap(secret, bootstrap, "pairing-response", wire,
                 wire_limit=handoff.PAIRING_WIRE, payload_limit=handoff.PAIRING_PAYLOAD)
 
+    def test_negotiated_preparation_failure_retries_same_wire_without_second_host(self):
+        import uuid
+        secret = b"s" * 32
+        bootstrap, transaction = str(uuid.uuid4()), str(uuid.uuid4())
+        expiry = time.time() + 120
+        for negotiated in (False, True):
+            with self.subTest(negotiated=negotiated):
+                self.device.reset_mock()
+                accepts = ["lockdown-pair-record-v1"]
+                if negotiated:
+                    accepts.append(handoff.PAIRING_FAILURE_CAPABILITY)
+                raw = json.dumps({"protocolVersion": 1, "bootstrap": bootstrap,
+                    "transaction": transaction, "bundle": BUNDLE, "udid": UDID,
+                    "transport": "lockdown", "accepts": accepts, "expires": expiry,
+                    "recipient": base64.b64encode(b"x" * 32).decode()}).encode()
+                writes = []
+                def read(target, bundle, remote, local):
+                    if remote != handoff.PAIRING_REQUEST:
+                        raise ValueError("no acknowledgement")
+                    local.write_bytes(handoff.wrap(secret, bootstrap, "pairing-request", raw))
+                def write(target, bundle, local, remote):
+                    self.assertEqual(remote, handoff.PAIRING_RESPONSE)
+                    writes.append(local.read_bytes())
+                    if len(writes) == 1:
+                        raise ValueError("USB interrupted")
+                self.device.copy_from_app.side_effect = read
+                self.device.copy_to_app.side_effect = write
+                self.device.prepare_zag_pairing.side_effect = ValueError("private native error")
+                args = (Path("."), self.cache, self.scratch, self.device, "target",
+                        UDID, BUNDLE, secret, bootstrap, expiry, time.monotonic() + 120,
+                        lambda: None, lambda _: None)
+                with patch.object(time, "sleep"):
+                    if negotiated:
+                        self.assertEqual(handoff.pairing_exchange(*args),
+                            {"pairing_transfer": "unconfirmed", "installation_verified": False})
+                        self.assertEqual(len(writes), 2)
+                        self.assertEqual(writes[0], writes[1])
+                        payload = handoff.unwrap(secret, bootstrap, "pairing-failure", writes[0])
+                        self.assertNotIn(b"private native error", payload)
+                        self.assertEqual(json.loads(payload)["requestSHA256"], hashlib.sha256(raw).hexdigest())
+                    else:
+                        with self.assertRaises(ValueError):
+                            handoff.pairing_exchange(*args)
+                        self.assertEqual(writes, [])
+                self.device.prepare_zag_pairing.assert_called_once()
+                self.assertFalse(list(self.scratch.iterdir()))
+
     def test_dedicated_record_requires_complete_native_shape(self):
         import plistlib
         record = {"HostID": "dedicated", "SystemBUID": "system", "UDID": UDID,

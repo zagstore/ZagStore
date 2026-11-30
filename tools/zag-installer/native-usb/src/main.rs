@@ -458,8 +458,9 @@ async fn prepare_zag_pairing(target: Target<'_>, destination: &std::path::Path,
     // Pair response is not authority to revoke anything.
     let mut candidate = pairing_client.pair(host_id, buid.to_owned(), Some("Zag Store")).await?;
     candidate.udid = Some(provider.udid.clone());
+    let confirmed_identity = candidate.host_id == host_id && candidate.system_buid == buid;
     let result: Result<(), Box<dyn std::error::Error>> = async {
-        if candidate.host_id != host_id || candidate.system_buid != buid {
+        if !confirmed_identity {
             return Err("Dedicated pairing identity mismatch".into());
         }
         verify_pairing_session(&provider, &candidate).await?;
@@ -486,7 +487,8 @@ async fn prepare_zag_pairing(target: Target<'_>, destination: &std::path::Path,
     // explicit USB target, before any successful record export. Never
     // touch usbmuxd's saved record, a prior host, or an uncertain transfer.
     // Leave this opt-in alongside physical-device validation.
-    if result.is_err() && std::env::var("ZAG_PAIRING_CLEANUP_DEV").ok().as_deref() == Some("1") {
+    if result.is_err() && confirmed_identity
+        && std::env::var("ZAG_PAIRING_CLEANUP_DEV").ok().as_deref() == Some("1") {
         let cleanup = async {
             let current = provider.get_pairing_file().await?;
             if !current.host_id.eq_ignore_ascii_case(&existing.host_id)
