@@ -132,7 +132,7 @@ def stage_for_signing(source, destination, artifact):
     if preview["unreadableExtensions"]:
         raise ValueError("Invalid imported extension metadata")
     original = preview["bundle"]
-    protected = ("app.zagstore.ios", "com.cwd43.gu29")
+    protected = ("app.zagstore.ios", "com.cwd43.gu29", "app.zloader.instance", "app.zloader.imported")
     if any(original.casefold() == value or original.casefold().startswith(value + ".") for value in protected):
         raise ValueError("Protected Zag Store identity")
     with zipfile.ZipFile(destination) as archive:
@@ -196,6 +196,9 @@ def configure_instance(staged, *, instance=None, remove_extensions=False):
     import shutil
     original = staged["info"]["CFBundleIdentifier"]
     mapped_import_bundle(original, "AAAAAAAAAA")
+    if any(original.casefold() == prefix or original.casefold().startswith(prefix + ".")
+           for prefix in ("app.zloader.instance", "app.zloader.imported")):
+        raise ValueError("Reserved zLoader identity")
     if type(remove_extensions) is not bool:
         raise ValueError("Invalid extension option")
     if instance is not None:

@@ -60,6 +60,12 @@ class CustomizationTests(unittest.TestCase):
         self.assertFalse(self.extension.exists())
         self.assertEqual(self.staged["components"], {"": ""})
 
+    def test_reserved_source_namespace_is_refused(self):
+        self.staged["info"]["CFBundleIdentifier"] = "app.zloader.instance.example"
+        with self.assertRaisesRegex(ValueError, "Reserved zLoader identity"):
+            ipa_preview.configure_instance(self.staged, instance="Second")
+        self.assertTrue(self.extension.exists())
+
     def test_invalid_instance_does_not_remove_extensions(self):
         with self.assertRaises(ValueError):
             ipa_preview.configure_instance(self.staged, instance="../invalid", remove_extensions=True)
