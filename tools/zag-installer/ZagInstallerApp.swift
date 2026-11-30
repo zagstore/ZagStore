@@ -2609,32 +2609,46 @@ private struct LocalAppleSessionStatus: Decodable, Sendable, Equatable {
     }
 }
 
-private struct ChannelReleaseVersion: Decodable, Sendable {
+private struct ChannelReleaseVersion: Decodable, Sendable, Equatable {
     let version: String
     let build: String
+    let expires: String
+
+    var isCurrent: Bool {
+        guard let expiry = ISO8601DateFormatter().date(from: expires) else { return false }
+        return expiry > Date()
+    }
 
     func caption(channel: String) -> String { "\(version) \(channel.capitalized) (Build \(build))" }
 
     static func load(channel: String, helper: URL) -> Self? {
         guard ["stable", "beta", "nightly"].contains(channel),
-              FileManager.default.isExecutableFile(atPath: helper.path) else { return nil }
-        let process = Process()
-        let pipe = Pipe()
-        process.executableURL = helper
-        process.arguments = ["channel", channel]
-        process.standardOutput = pipe
-        process.standardError = FileHandle.nullDevice
-        process.standardInput = FileHandle.nullDevice
-        do {
-            try process.run()
-            let data = pipe.fileHandleForReading.readDataToEndOfFile()
-            process.waitUntilExit()
-            guard process.terminationStatus == 0, data.count <= 65536,
-                  let release = try? JSONDecoder().decode(Self.self, from: data),
-                  release.version.range(of: #"^[0-9]+(?:\.[0-9]+){0,3}$"#, options: .regularExpression) != nil,
-                  release.build.range(of: #"^[0-9]+(?:\.[0-9]+){0,3}$"#, options: .regularExpression) != nil else { return nil }
-            return release
-        } catch { return nil }
+              FileManager.default.isExecutableFile(atPath: helper.path),
+              let data = DesktopReadCommand.run(helper, ["channel", channel], timeout: 25),
+              let release = try? JSONDecoder().decode(Self.self, from: data),
+              release.version.range(of: #"^[0-9]+(?:\.[0-9]+){0,3}$"#, options: .regularExpression) != nil,
+              release.build.range(of: #"^[0-9]+(?:\.[0-9]+){0,3}$"#, options: .regularExpression) != nil,
+              release.isCurrent else { return nil }
+        return release
+    }
+}
+
+// These results are display-only. Installation still performs its own
+// independent signed release discovery and rollback/expiry validation.
+private enum ChannelCaptionState: Equatable {
+    case checking, available(ChannelReleaseVersion), unavailable
+
+    func caption(channel: String) -> String {
+        switch self {
+        case .checking: return "Checking…"
+        case .available(let release) where release.isCurrent: return release.caption(channel: channel)
+        default: return "Release unavailable"
+        }
+    }
+
+    var verified: Bool {
+        if case .available(let release) = self { return release.isCurrent }
+        return false
     }
 }
 
@@ -3554,8 +3568,7 @@ private struct InstallerView: View {
     @State private var forgetAfterSignOut: String?
     @State private var showAppIDInventory = false
     @State private var releaseChannel = "beta"
-    @State private var channelVersion: ChannelReleaseVersion?
-    @State private var versionChannel: String?
+    @State private var channelCaptions: [String: ChannelCaptionState] = [:]
     @State private var importedIPA: URL?
     @State private var importedApplication: ImportedApplication?
     @State private var inspectingIPA = false
@@ -4168,14 +4181,15 @@ private struct InstallerView: View {
             HStack(spacing: 4) {
                 ForEach(["stable", "beta", "nightly"], id: \.self) { channel in
                     ZStack {
-                        if releaseChannel == channel && versionChannel == channel, let channelVersion {
-                            Text(channelVersion.caption(channel: channel))
-                                .font(.system(size: 10.5, weight: .thin))
-                                .foregroundStyle(ZagPalette.blue)
+                        if releaseChannel == channel {
+                            let state = channelCaptions[channel] ?? .checking
+                            Text(state.caption(channel: channel))
+                                .font(.system(size: 10.5, weight: .medium))
+                                .foregroundStyle(state.verified ? ZagPalette.blue : muted)
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.75)
                                 .monospacedDigit()
-                                .transition(reduceMotion ? .identity : .opacity)
+                                .help(state.verified ? "Verified release metadata" : "Signed release metadata is not yet available or could not be verified.")
                         }
                     }
                     .frame(maxWidth: .infinity)
@@ -4440,21 +4454,31 @@ private struct InstallerView: View {
         .frame(minWidth: 930, idealWidth: 1190, minHeight: 460, idealHeight: 800)
         .background { atmosphere.ignoresSafeArea() }
         .tint(ZagPalette.rgb(0x3a5ce8))
-        .task(id: releaseChannel) {
-            guard !fullUpdateTest else { return }
-            let channel = releaseChannel
-            withAnimation(selectionAnimation) {
-                channelVersion = nil
-                versionChannel = nil
-            }
-            guard let helper = Bundle.main.resourceURL?.appendingPathComponent("DesktopEngine/helpers/release") else { return }
-            let version = await Task.detached(priority: .utility) {
-                ChannelReleaseVersion.load(channel: channel, helper: helper)
-            }.value
-            guard !Task.isCancelled, releaseChannel == channel else { return }
-            withAnimation(selectionAnimation) {
-                channelVersion = version
-                versionChannel = channel
+        .task {
+            guard !fullUpdateTest, let helper = Bundle.main.resourceURL?.appendingPathComponent("DesktopEngine/helpers/release") else { return }
+            // One view-lifetime worker, independent of tab selection. Fetch the
+            // selected channel first, then warm the other channels. Never
+            // cancel/restart helpers just because the selected tab changed.
+            // Serial lookups also avoid concurrent display-helper Keychain writes.
+            while !Task.isCancelled {
+                var pending = ["stable", "beta", "nightly"]
+                while !pending.isEmpty && !Task.isCancelled {
+                    let channel = pending.contains(releaseChannel) ? releaseChannel : pending[0]
+                    pending.removeAll { $0 == channel }
+                    if installer.busy || updates.updateSessionActive { break }
+                    if channelCaptions[channel] == nil { channelCaptions[channel] = .checking }
+                    let version: ChannelReleaseVersion? = await withCheckedContinuation { continuation in
+                        DispatchQueue.global(qos: .utility).async {
+                            continuation.resume(returning: ChannelReleaseVersion.load(channel: channel, helper: helper))
+                        }
+                    }
+                    guard !Task.isCancelled else { return }
+                    let next = version.map(ChannelCaptionState.available) ?? .unavailable
+                    if channelCaptions[channel] != next { channelCaptions[channel] = next }
+                }
+                // Retry unavailable channels and revalidate published metadata
+                // periodically, rather than issuing a request on every click.
+                try? await Task.sleep(nanoseconds: 60_000_000_000)
             }
         }
         .task(id: rememberedAppleIDs + "|" + String(installer.busy)) {
