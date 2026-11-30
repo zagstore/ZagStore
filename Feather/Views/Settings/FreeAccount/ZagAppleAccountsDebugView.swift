@@ -914,7 +914,9 @@ struct ZagAppleAccountsDebugDemo {
 		let personal = ZagSigningScope(accountID: free, teamID: "SIMTEAM001")
 		let kinds = await lab.interruptCertificateRequest(personal)
 		let sent = await lab.certificateSubmissions()
-		check(kinds == [.network, .certificateRequestUnresolved] && sent == 1 && lab.unresolved == [personal],
+		// A lost response is never reported as retryable: both attempts stop as
+		// unresolved, and only the first request ever reached the team.
+		check(kinds == [.certificateRequestUnresolved, .certificateRequestUnresolved] && sent == 1 && lab.unresolved == [personal],
 			  "a lost certificate response leaves the request unresolved; signing again stops and sends nothing")
 		lab.openRecovery(personal)
 		guard let recovery = lab.recovery else {

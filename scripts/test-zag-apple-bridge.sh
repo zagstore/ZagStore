@@ -8,8 +8,8 @@
 #   3. Swift: the authenticator, account directory and portal interface
 #      against the bridge built with `mock` (2FA, cancellation, deadlines,
 #      expired sessions, network failures, account switching, redaction).
-#   4. Gates: no Xcode configuration compiles or links the bridge, and the
-#      live switches stay off.
+#   4. Gates: free Apple ID signing is compiled into device builds only, the
+#      G5 experiment is never committed, and its live switches stay off.
 # Nothing contacts Apple or an anisette server.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -42,21 +42,33 @@ swiftc -warnings-as-errors -parse-as-library -D DEBUG -D ZAG_APPLE_BRIDGE -targe
 "$WORK/tests"
 
 PROJECT="$ROOT/Feather.xcodeproj/project.pbxproj"
-# The native bridge is linked in the standard device build (the standalone
-# architecture keeps the capability present). The invariant is no longer "the
-# bridge is not linked"; it is the distinction between LINKED CAPABILITY and
-# AUTHORISED LIVE EXECUTION: the live-execution conditions are command-line
-# only, so a committed project must never enable them — otherwise a shipping
-# build would turn live authentication and strict signing on by default. The
-# gate check below independently confirms the live switches stay off.
-if grep -qE 'ZAG_LIVE_EXPERIMENT|ZAG_ZSIGN_STRICT' "$PROJECT"; then
-	echo "FAIL: the Xcode project commits a live-execution condition (ZAG_LIVE_EXPERIMENT/ZAG_ZSIGN_STRICT)"; exit 1
+# Production architecture: free Apple ID signing ships. Device builds link
+# the bridge and compile strict component signing (ZAG_APPLE_BRIDGE,
+# ZAG_ZSIGN_STRICT, ZAG_APPLE_AUTH_ADI), and nothing else may. The G5
+# experiment switch (ZAG_LIVE_EXPERIMENT) is command-line only and must never
+# be committed: with it, a shipping build would run the supervised campaign.
+if grep -q 'ZAG_LIVE_EXPERIMENT' "$PROJECT"; then
+	echo "FAIL: the Xcode project commits the G5 experiment condition (ZAG_LIVE_EXPERIMENT)"; exit 1
 fi
-echo "PASS: the bridge may be linked, but no committed configuration enables live execution"
+echo "PASS: no committed configuration enables the G5 experiment"
+python3 -I - "$PROJECT" <<'PY' || { echo "FAIL: production signing conditions are missing or not limited to device builds"; exit 1; }
+import re, sys
+project = open(sys.argv[1]).read()
+lines = [l for l in project.splitlines() if re.search(r"\bZAG_(ZSIGN_STRICT|APPLE_BRIDGE)\b", l)]
+assert lines, "free Apple ID signing is not compiled into device builds"
+for line in lines:
+    assert '[sdk=iphoneos*]' in line, line
+    assert all(flag in line for flag in ("ZAG_APPLE_BRIDGE", "ZAG_ZSIGN_STRICT", "ZAG_APPLE_AUTH_ADI")), line
+PY
+echo "PASS: device builds compile free Apple ID signing; no other SDK or configuration does"
+# The experiment's live services open only with ZAG_LIVE_EXPERIMENT, and stay
+# closed in every committed build, including production.
 for gate in "ZagFreeAccountAuthentication.swift:enum ZagLiveAuthentication" "ZagDeveloperPortal.swift:enum ZagLivePortal" "ZagAnisetteProvider.swift:enum ZagAnisetteLive"; do
 	file=${gate%%:*}; name=${gate#*:}
-	sed -n "/$name {/,/^}/p" "$ROOT/Feather/Utilities/FreeAccount/$file" | grep -qE '^\s*static let isEnabled = false$' \
-		|| { echo "FAIL: ${name#enum } is not off"; exit 1; }
+	body=$(sed -n "/$name {/,/^}/p" "$ROOT/Feather/Utilities/FreeAccount/$file")
+	grep -qE '^\s*static let isEnabled = false$' <<< "$body" && grep -qE '^\s*#if ZAG_LIVE_EXPERIMENT &&' <<< "$body" \
+		&& [ "$(grep -c 'static let isEnabled = true' <<< "$body")" -le 1 ] \
+		|| { echo "FAIL: ${name#enum } can open outside the G5 experiment"; exit 1; }
 done
 echo "PASS: live authentication, the live portal and live anisette stay off"
 echo "SUCCESS: Apple bridge checks passed"

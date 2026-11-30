@@ -146,7 +146,7 @@ envelope file.
 
 ## Regression failure classification (candidate `83a0b8fc`)
 
-43 of 63 suites pass. Every failure below also fails on the untouched
+43 of 63 suites passed at `83a0b8fc` (46 with the corrections below). Every failure below also fails on the untouched
 baseline `bad80a72` or comes from the environment, and none involves the
 iOS 16 work. Logs are kept with the candidate IPA in
 `~/Documents/ZagStore-Experimental-Builds/Beta6-1.0.0-build6-83a0b8fc/`.
@@ -175,14 +175,30 @@ its pin or file list updated, not an app change.
 | `v2-vector-conformance` | Python `cryptography` package |
 | `free-account-e2e` | Aggregate: its failing stages are the suites above |
 
-**Possible application defect (needs investigation, not iOS 16
-specific).** `apple-accounts-ui` runs the in-app simulator self-check. Its
-scenario "a lost certificate response leaves the request unresolved; signing
-again stops and sends nothing" fails, and fails on the baseline too. Until
-it is explained, treat it as a possible defect in certificate-request
-recovery, which guards against duplicate certificate creation. It must be
-resolved, or shown to be a simulator artefact, before final release
-approval.
+**Resolved after classification (`apple-accounts-ui`, `apple-bridge`,
+`free-account-release-binary`):**
+
+- **`apple-accounts-ui`: not a defect.** Since `abe851c6` (25 Nov) the
+  provisioner reports a lost certificate response as
+  `certificateRequestUnresolved` immediately, never as a retryable network
+  error. The request is journalled as unconfirmed before it is sent, and the
+  next attempt only reads the team's certificate listing. The unit test
+  (`ZagAppleAccountsTests`) was updated then, but the in-app simulator
+  self-check still expected `.network` first. Its expectation now matches,
+  and it still asserts exactly one submission across both attempts. The
+  suite passes. A lost response cannot cause repeat issuance.
+- **`apple-bridge` and `free-account-release-binary`: updated to the
+  intended architecture.** Free Apple ID signing ships in production. The
+  tests now require:
+  - `ZAG_ZSIGN_STRICT`/`ZAG_APPLE_BRIDGE`/`ZAG_APPLE_AUTH_ADI` only in
+    device (`[sdk=iphoneos*]`) conditions;
+  - `ZAG_LIVE_EXPERIMENT` never committed;
+  - the three live gates opening only under it;
+  - the signing gate bound to strict signing and the native engine.
+
+  They still reject simulation, test credentials, the debug lab and the G5
+  experiment in the binary. Both pass, and both fail as expected on mutated
+  copies.
 
 ## Physical acceptance checklist
 

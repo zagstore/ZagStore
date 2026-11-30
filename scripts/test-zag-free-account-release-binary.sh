@@ -20,19 +20,16 @@ found=0
 for marker in "${DEBUG_ONLY[@]}"; do
 	if grep -qF -- "$marker" "$WORK/symbols.txt"; then found=$((found + 1)); [ "$MODE" = release ] && echo "FOUND: $marker"; fi
 done
-# Phase 3 portal simulation, the open (simulation-only) signing gate and the
-# synthetic accounts (not in builds made before they existed, so release mode
-# only). The signing adapter and lifecycle are production code behind the
-# closed gate (`ZagFreeAccountSigning.isEnabled`), checked in the source below.
-# Zsign itself exposes `signComponents` from f34e51a on, so the library name
-# is in every build; Zag Store's caller (ZagStrictComponentSigning, compiled
-# only with ZAG_ZSIGN_STRICT) is what must be absent. The G4 bridge to
-# zag-isideload (compiled only with ZAG_APPLE_BRIDGE, its library never
-# linked by the Xcode project) must be absent too.
-for marker in ZagSecuritySigningKeyFactory ZagIsideloadAuthenticationService ZagIsideloadDeveloperPortal ZagBridgeAnisetteSource zag_bridge_open_slot \
-	ZagStore.anisette.bridge ZagSimulatedDeveloperPortal ZagSimulatedSigningKeyFactory SIMULATED-PROFILE SIMULATED-CERTIFICATE \
+# Phase 3 portal simulation, the simulation-only signing paths, synthetic
+# accounts and the debug lab (release mode only). Free Apple ID signing is
+# production: the native engine, strict component signing
+# (ZagStrictComponentSigning, ZAG_ZSIGN_STRICT), the zag-isideload bridge
+# (ZAG_APPLE_BRIDGE, a fallback for builds without the native engine) and the
+# Security-framework key factory may all be present; their gates are checked
+# in the source below.
+for marker in ZagSimulatedDeveloperPortal ZagSimulatedSigningKeyFactory SIMULATED-PROFILE SIMULATED-CERTIFICATE \
 	simulationOnly SIMULATED0002 SIMPAID001 ZagSimulatedAnisetteSource ZagAppleAccountsDebugView ZagAppleAccountsLab \
-	"Apple Accounts (Simulated)" ZagStrictComponentSigning "Installed Profiles (Read Only)" ZagInstalledProfilesProbe \
+	"Apple Accounts (Simulated)" "Installed Profiles (Read Only)" ZagInstalledProfilesProbe \
 	"Lose a Certificate Response" "Leave Items From an Earlier Installation"; do
 	if [ "$MODE" = release ] && grep -qF -- "$marker" "$WORK/symbols.txt"; then found=$((found + 1)); echo "FOUND: $marker"; fi
 done
@@ -52,8 +49,12 @@ for marker in ZagLiveExperimentCampaign ZagExperimentLogger ZagExperimentReport 
 	if [ "$MODE" = release ] && grep -qF -- "$marker" "$WORK/symbols.txt"; then found=$((found + 1)); echo "FOUND: $marker"; fi
 done
 if [ "$MODE" = release ]; then
-	grep -qE '^\s*static let isEnabled = false$' "$ROOT/Feather/Utilities/FreeAccount/ZagFreeAccountSigningAdapter.swift" \
-		|| { echo "FAIL: the free-account signing gate is not closed in the source"; exit 1; }
+	# Free Apple ID signing opens only with strict component signing and the
+	# native engine (or the experiment), never unconditionally.
+	gate=$(sed -n '/^enum ZagFreeAccountSigning {/,/^}/p' "$ROOT/Feather/Utilities/FreeAccount/ZagFreeAccountSigningAdapter.swift")
+	grep -qE '^\s*#if ZAG_ZSIGN_STRICT && \(canImport\(ZagAppleAuth\) \|\| ZAG_LIVE_EXPERIMENT\)$' <<< "$gate" \
+		&& grep -qE '^\s*static let isEnabled = false$' <<< "$gate" \
+		|| { echo "FAIL: the free-account signing gate is not bound to strict signing and the native engine"; exit 1; }
 	# The Apple Accounts recovery screens (Stored Account Data, unresolved
 	# certificate request) are Release code, reachable only through the closed
 	# Apple Accounts feature gate.
@@ -72,7 +73,7 @@ for use in uses:
     assert any(start < use < end for start, end in gates), use
 PY
 	[ "$found" -eq 0 ] || { echo "FAIL: $found debug-only marker(s) in $EXE"; exit 1; }
-	echo "SUCCESS: no simulation UI or test credentials in $EXE"
+	echo "SUCCESS: free Apple ID signing is present; no simulation UI, test credentials or G5 experiment in $EXE"
 else
 	[ "$found" -eq "${#DEBUG_ONLY[@]}" ] || { echo "FAIL: only $found of ${#DEBUG_ONLY[@]} markers in the debug build; the scan would miss them"; exit 1; }
 	echo "SUCCESS: the debug build contains all ${#DEBUG_ONLY[@]} markers (the scan detects them)"
