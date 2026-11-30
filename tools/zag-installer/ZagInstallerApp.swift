@@ -3752,18 +3752,19 @@ private struct InstallerView: View {
     }
 
     private var legacySetupGuide: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 3) {
             if let target = legacySetupDevice {
                 HStack {
                     Label("iOS 16 Signing & Pairing", systemImage: "link.circle")
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.system(size: 18, weight: .semibold))
                     Spacer()
                     Button("Prepare Pairing File…") { exportPairingFile(target, forZagStore: true) }
                         .disabled(!target.usb || installer.busy || installer.externalDeviceOperation ||
                                   updates.blocksInstallerOperation || discoveryFailed || exportingPairing)
                 }
-                Text("Install Zag Store with a free Apple ID, then import a verified pairing file for this same device in its Installation settings. Use a compatible iOS 16 build.")
-                    .font(.caption).foregroundStyle(muted)
+                Text("Install Zag Store with a free Apple ID, then import a verified pairing file for this same device in its Installation settings.")
+                    .font(.system(size: 12)).foregroundStyle(muted)
+                    .lineSpacing(0)
                 if !target.usb {
                     Text("Connect by USB to prepare the pairing file.").font(.caption).foregroundStyle(attention)
                 }
@@ -3772,7 +3773,8 @@ private struct InstallerView: View {
                         .disabled(installer.busy || installer.externalDeviceOperation || updates.blocksInstallerOperation || !target.ready)
                 }
                 Text("Pairing import and signing setup must be confirmed in Zag Store. zLoader does not replace existing device trust.")
-                    .font(.caption2).foregroundStyle(muted)
+                    .font(.system(size: 12)).foregroundStyle(muted)
+                    .lineSpacing(0)
             }
         }
         .padding(12)
