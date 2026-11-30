@@ -2609,27 +2609,39 @@ private struct LocalAppleSessionStatus: Decodable, Sendable, Equatable {
     }
 }
 
-private struct ChannelReleaseVersion: Decodable, Sendable, Equatable {
+private struct ChannelReleaseVersion: Sendable, Equatable {
     let version: String
     let build: String
     let expires: String
+    let prereleaseNumber: String?
+    let sequence: Int
 
     var isCurrent: Bool {
         guard let expiry = ISO8601DateFormatter().date(from: expires) else { return false }
         return expiry > Date()
     }
 
-    func caption(channel: String) -> String { "\(version) \(channel.capitalized) (Build \(build))" }
+    func caption(channel: String) -> String {
+        let label = prereleaseNumber.map { channel.capitalized + " " + $0 } ?? channel.capitalized
+        return "\(version) \(label) (Build \(build))"
+    }
 
-    static func load(channel: String, helper: URL) -> Self? {
-        guard ["stable", "beta", "nightly"].contains(channel),
-              FileManager.default.isExecutableFile(atPath: helper.path),
-              let data = DesktopReadCommand.run(helper, ["channel", channel], timeout: 25),
-              let release = try? JSONDecoder().decode(Self.self, from: data),
-              release.version.range(of: #"^[0-9]+(?:\.[0-9]+){0,3}$"#, options: .regularExpression) != nil,
-              release.build.range(of: #"^[0-9]+(?:\.[0-9]+){0,3}$"#, options: .regularExpression) != nil,
-              release.isCurrent else { return nil }
-        return release
+    static func load(channel: String) async -> Self? {
+        guard let payload = try? await ZagUpdateV2Discovery.fetchVerifiedForDisplay(channel: channel) else { return nil }
+        // The signed IPA URL identifies the actual release tag. Build numbers
+        // and prerelease ordinals are distinct and need not match.
+        var ordinal: String?
+        if channel != "stable",
+           let url = URL(string: payload.ipaURL),
+           let tag = url.pathComponents.dropLast().last {
+            let prefix = "v" + payload.version + "-" + channel + "."
+            if tag.hasPrefix(prefix) {
+                let suffix = String(tag.dropFirst(prefix.count))
+                if suffix.range(of: #"^[0-9]+$"#, options: .regularExpression) != nil { ordinal = suffix }
+            }
+        }
+        return Self(version: payload.version, build: payload.build,
+                    expires: payload.expiresAt, prereleaseNumber: ordinal, sequence: payload.sequence)
     }
 }
 
@@ -3569,35 +3581,42 @@ private struct InstallerView: View {
     @State private var showAppIDInventory = false
     @State private var releaseChannel = "beta"
     @State private var channelCaptions: [String: ChannelCaptionState] = [:]
-    @State private var channelCaptionRequests: Set<String> = []
+    @State private var channelCaptionRequests: [String: UUID] = [:]
     @State private var channelCaptionCheckedAt: [String: Date] = [:]
+    @State private var channelHighestSequence: [String: Int] = [:]
 
     @MainActor private func requestChannelCaption(_ channel: String) {
         guard !fullUpdateTest, ["stable", "beta", "nightly"].contains(channel),
-              !channelCaptionRequests.contains(channel) else { return }
+              channelCaptionRequests[channel] == nil else { return }
         if let checked = channelCaptionCheckedAt[channel], let state = channelCaptions[channel] {
             let age = Date().timeIntervalSince(checked)
             if state.verified && age >= 0 && age < 60 { return }
-            if !state.verified && age >= 0 && age < 5 { return }
+            if !state.verified && age >= 0 && age < 15 { return }
         }
-        guard let helper = Bundle.main.resourceURL?.appendingPathComponent("DesktopEngine/helpers/release"),
-              FileManager.default.isExecutableFile(atPath: helper.path) else {
-            channelCaptions[channel] = .unavailable
-            return
-        }
-        channelCaptionRequests.insert(channel)
+        let token = UUID()
+        channelCaptionRequests[channel] = token
         if channelCaptions[channel]?.verified != true { channelCaptions[channel] = .checking }
-        // Independent of SwiftUI's view-task cancellation and the updater's
-        // session flag. Each channel has at most one read-only lookup.
+        // UI deadline is independent of the network delegate. Late results
+        // cannot overwrite a newer request or leave Checking indefinitely.
         Task { @MainActor in
-            let version: ChannelReleaseVersion? = await withCheckedContinuation { continuation in
-                DispatchQueue.global(qos: .utility).async {
-                    continuation.resume(returning: ChannelReleaseVersion.load(channel: channel, helper: helper))
-                }
-            }
-            channelCaptionRequests.remove(channel)
+            try? await Task.sleep(nanoseconds: 7_000_000_000)
+            guard channelCaptionRequests[channel] == token else { return }
+            channelCaptionRequests.removeValue(forKey: channel)
             channelCaptionCheckedAt[channel] = Date()
-            channelCaptions[channel] = version.map(ChannelCaptionState.available) ?? .unavailable
+            if channelCaptions[channel]?.verified != true { channelCaptions[channel] = .unavailable }
+        }
+        Task { @MainActor in
+            let version = await ChannelReleaseVersion.load(channel: channel)
+            guard channelCaptionRequests[channel] == token else { return }
+            channelCaptionRequests.removeValue(forKey: channel)
+            channelCaptionCheckedAt[channel] = Date()
+            if let version, version.isCurrent,
+               version.sequence >= (channelHighestSequence[channel] ?? 0) {
+                channelHighestSequence[channel] = version.sequence
+                channelCaptions[channel] = .available(version)
+            } else if channelCaptions[channel]?.verified != true {
+                channelCaptions[channel] = .unavailable
+            }
         }
     }
     @State private var importedIPA: URL?
@@ -4213,7 +4232,7 @@ private struct InstallerView: View {
                 ForEach(["stable", "beta", "nightly"], id: \.self) { channel in
                     ZStack {
                         if releaseChannel == channel {
-                            let state = channelCaptions[channel] ?? .checking
+                            let state = channelCaptions[channel] ?? .unavailable
                             // All channel caption states intentionally share identical typography and colour.
                             Text(state.caption(channel: channel))
                                 .font(.system(size: 12.5, weight: .thin))
@@ -4487,7 +4506,12 @@ private struct InstallerView: View {
         .frame(minWidth: 930, idealWidth: 1190, minHeight: 460, idealHeight: 800)
         .background { atmosphere.ignoresSafeArea() }
         .tint(ZagPalette.rgb(0x3a5ce8))
-        .onAppear { requestChannelCaption(releaseChannel) }
+        .onAppear {
+            requestChannelCaption(releaseChannel)
+            for channel in ["stable", "beta", "nightly"] where channel != releaseChannel {
+                requestChannelCaption(channel)
+            }
+        }
         .onChange(of: releaseChannel) { channel in
             requestChannelCaption(channel)
         }

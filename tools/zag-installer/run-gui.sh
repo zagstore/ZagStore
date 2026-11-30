@@ -42,6 +42,10 @@ DER_SOURCE="$CACHE/ZagInstallerDER.swift"
     sed -n '/^enum ZagDER {$/,/^}$/p' "$ROOT/Feather/Utilities/FreeAccount/ZagSigningKey.swift"
 } > "$DER_SOURCE"
 grep -q '^enum ZagDER {' "$DER_SOURCE"
+RELEASE_METADATA_SOURCES=()
+for name in MetadataV2 TrustStore RollbackStore VerifiedPipeline V2Discovery; do
+    RELEASE_METADATA_SOURCES+=("$ROOT/Feather/Utilities/ZagUpdate${name}.swift")
+done
 BUILD_DEFINE=ZLOADER_NORMAL_BUILD
 if [[ "${ZAG_FULL_UPDATE_TEST:-0}" == 1 ]]; then
     [[ "${ZAG_INSTALLER_NATIVE_GUI_DEV:-0}" == 1 && -n "${ZAG_INSTALLER_APP_OUTPUT:-}" && -n "${ZAG_INSTALLER_ENGINE_STAGE:-}" ]] || {
@@ -84,13 +88,13 @@ elif [[ "$LAUNCH_CANDIDATE" != 0 ]]; then
     echo "Invalid launch candidate flag." >&2; exit 1
 fi
 echo "=== PARSE SWIFT SOURCE ==="
-xcrun swiftc -D "$BUILD_DEFINE" -parse "$SOURCE" "$UPDATE_SOURCE" "$SPECTRUM_SOURCE" "$PROGRESS_SOURCE" "$PALETTE_SOURCE" "$CMS_SOURCE" "$DER_SOURCE"
+xcrun swiftc -D "$BUILD_DEFINE" -parse "$SOURCE" "$UPDATE_SOURCE" "$SPECTRUM_SOURCE" "$PROGRESS_SOURCE" "$PALETTE_SOURCE" "$CMS_SOURCE" "$DER_SOURCE" "${RELEASE_METADATA_SOURCES[@]}"
 export MACOSX_DEPLOYMENT_TARGET=13.0
 echo "=== COMPILE OPTIMISED GUI (macOS $MACOSX_DEPLOYMENT_TARGET) ==="
 xcrun swiftc -target "$(uname -m)-apple-macosx13.0" -D "$BUILD_DEFINE" -parse-as-library -O -framework SwiftUI -framework AppKit -framework UserNotifications -framework ServiceManagement -framework LocalAuthentication \
     -F "$SPARKLE_ROOT" -framework Sparkle \
     -Xlinker -rpath -Xlinker "@executable_path/../Frameworks" \
-    "$SOURCE" "$UPDATE_SOURCE" "$SPECTRUM_SOURCE" "$PROGRESS_SOURCE" "$PALETTE_SOURCE" "$CMS_SOURCE" "$DER_SOURCE" -o "$CACHE/ZagInstaller"
+    "$SOURCE" "$UPDATE_SOURCE" "$SPECTRUM_SOURCE" "$PROGRESS_SOURCE" "$PALETTE_SOURCE" "$CMS_SOURCE" "$DER_SOURCE" "${RELEASE_METADATA_SOURCES[@]}" -o "$CACHE/ZagInstaller"
 
 APP="$HOME/Applications/zLoader.app"
 NATIVE_DEV="${ZAG_INSTALLER_NATIVE_GUI_DEV:-0}"
