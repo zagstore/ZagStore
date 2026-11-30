@@ -370,6 +370,53 @@ private struct RefractionDeviceContextTrigger: NSViewRepresentable {
     }
 }
 
+// Give every device its own concrete presentation host. A computed binding
+// on a Button inside ForEach can resolve to the first native popover anchor
+// when SwiftUI flattens the rows. The shared ID only arbitrates which menu
+// may be open; the presentation state and anchor belong to the individual row.
+private struct RefractionDeviceMenuAnchor<MenuContent: View>: ViewModifier {
+    let deviceID: String
+    let enabled: Bool
+    @Binding var activeID: String?
+    @State private var presented = false
+    @ViewBuilder let menuContent: () -> MenuContent
+
+    private func open() {
+        guard enabled, !presented else { return }
+        if activeID != deviceID { activeID = deviceID }
+        presented = true
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .background {
+                GeometryReader { geometry in
+                    RefractionDeviceContextTrigger(enabled: enabled, action: open)
+                        .frame(width: geometry.size.width, height: geometry.size.height)
+                }
+            }
+            .background(alignment: .trailing) {
+                // A stable, row-local anchor at the vertical centre of the
+                // trailing edge, independent of the button's native host.
+                Color.clear
+                    .frame(width: 1, height: 1)
+                    .popover(isPresented: $presented, attachmentAnchor: .rect(.bounds), arrowEdge: .trailing) {
+                        menuContent()
+                    }
+            }
+            .accessibilityAction(named: Text("Device options")) { open() }
+            .onChange(of: activeID) { id in
+                if id != deviceID && presented { presented = false }
+            }
+            .onChange(of: presented) { visible in
+                if !visible && activeID == deviceID { activeID = nil }
+            }
+            .onChange(of: enabled) { allowed in
+                if !allowed && presented { presented = false }
+            }
+    }
+}
+
 private struct RefractionDeviceMenuLink: View {
     let title: String
     let systemImage: String
@@ -4457,19 +4504,11 @@ private struct InstallerView: View {
                             }
                             .buttonStyle(.plain)
                             .accessibilityAddTraits(selected ? .isSelected : [])
-                            .background {
-                                RefractionDeviceContextTrigger(enabled: !installer.busy && !completed && !updates.updateSessionActive && !fullUpdateTest) {
-                                    menuDeviceID = item.stableID
-                                }
-                            }
-                            .accessibilityAction(named: Text("Device options")) {
-                                guard !installer.busy, !completed, !updates.updateSessionActive, !fullUpdateTest else { return }
-                                menuDeviceID = item.stableID
-                            }
-                            .popover(isPresented: Binding(
-                                get: { menuDeviceID == item.stableID },
-                                set: { if !$0 && menuDeviceID == item.stableID { menuDeviceID = nil } }
-                            ), arrowEdge: .trailing) {
+                            .modifier(RefractionDeviceMenuAnchor(
+                                deviceID: item.stableID,
+                                enabled: !installer.busy && !completed && !updates.updateSessionActive && !fullUpdateTest,
+                                activeID: $menuDeviceID
+                            ) {
                                 VStack(alignment: .leading, spacing: 1) {
                                 deviceMenuLink("Device Information", systemImage: "info.circle") {
                                     inspectedDeviceID = item.stableID
@@ -4520,7 +4559,7 @@ private struct InstallerView: View {
                                 }
                                 .padding(6)
                                 .frame(width: 230)
-                            }
+                            })
                             .modifier(RefractionHandCursor(actionable: !discoveryFailed))
                             .disabled(installer.busy || completed)
                             .transition(reduceMotion ? .identity : .asymmetric(insertion: .move(edge: .bottom), removal: .opacity))
