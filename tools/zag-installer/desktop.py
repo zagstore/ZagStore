@@ -426,7 +426,10 @@ class Identity:
                                stage="Generate signing key")
             self.public = command([self.openssl, "pkey", "-pubout"], self.key, "Read generated public key")
             self.store.write(self.key_item, self.key)
-        csr = command([self.openssl, "req", "-new", "-key", "/dev/stdin", "-subj", "/CN=Zag Installer"],
+        # All CSR fields are explicit. Do not depend on a build-machine
+        # openssl.cnf or load a user-supplied request configuration.
+        csr = command([self.openssl, "req", "-config", "/dev/null", "-new", "-key", "/dev/stdin",
+                       "-subj", "/CN=Zag Installer"],
                       self.key, "Create certificate request")
         # Save before returning the CSR. A failed response can hide successful issuance.
         machine_id = self.store.read(self.machine_item)

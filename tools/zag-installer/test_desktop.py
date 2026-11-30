@@ -291,6 +291,22 @@ class ReadOnlyAppIDInventoryTests(unittest.TestCase):
 
 class IdentityTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which("openssl"), "OpenSSL is required")
+    def test_csr_without_installed_openssl_configuration(self):
+        values = {}
+        store = Mock()
+        store.read.side_effect = values.get
+        store.write.side_effect = values.__setitem__
+        with tempfile.TemporaryDirectory() as directory:
+            missing = str(Path(directory) / "missing-openssl.cnf")
+            with patch.dict("os.environ", {"OPENSSL_CONF": missing}):
+                identity = desktop.Identity(store, "test-account", TEAM, "openssl",
+                                            Mock(return_value="CREATE"))
+                request = identity.select([])
+                subprocess.run(["openssl", "req", "-config", "/dev/null", "-verify", "-noout"],
+                               input=request["csr"].encode("ascii"), capture_output=True, check=True)
+        self.assertEqual(store.read(identity.pending_item), b"pending")
+
+    @unittest.skipUnless(shutil.which("openssl"), "OpenSSL is required")
     def test_only_matching_inventory_resolves_an_uncertain_request(self):
         def der(key):
             # macOS OpenSSL 3 cannot reliably reopen /dev/stdin while loading
@@ -300,7 +316,7 @@ class IdentityTests(unittest.TestCase):
                 key_file.write(key)
                 key_file.flush()
                 return subprocess.check_output(
-                    ["openssl", "req", "-new", "-x509", "-key", key_file.name,
+                    ["openssl", "req", "-config", "/dev/null", "-new", "-x509", "-key", key_file.name,
                      "-subj", "/CN=Test", "-days", "1", "-outform", "DER"],
                     stderr=subprocess.DEVNULL)
 
@@ -354,7 +370,7 @@ class IdentityTests(unittest.TestCase):
             key = path / "key.pem"
             cert = path / "cert.pem"
             p12 = path / "identity.p12"
-            subprocess.run(["openssl", "req", "-new", "-x509", "-newkey", "rsa:2048", "-nodes",
+            subprocess.run(["openssl", "req", "-config", "/dev/null", "-new", "-x509", "-newkey", "rsa:2048", "-nodes",
                             "-keyout", str(key), "-out", str(cert), "-subj", "/CN=Recovery",
                             "-days", "1"], check=True, capture_output=True)
             subprocess.run(["openssl", "pkcs12", "-export", "-inkey", str(key), "-in", str(cert),
@@ -427,7 +443,7 @@ class IdentityTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             key = Path(directory) / "key.pem"
             cert = Path(directory) / "cert.der"
-            subprocess.run(["openssl", "req", "-new", "-x509", "-newkey", "rsa:2048",
+            subprocess.run(["openssl", "req", "-config", "/dev/null", "-new", "-x509", "-newkey", "rsa:2048",
                             "-nodes", "-keyout", str(key), "-subj", "/CN=Local Recovery",
                             "-days", "1", "-outform", "DER", "-out", str(cert)],
                            check=True, capture_output=True)
@@ -477,7 +493,7 @@ class IdentityTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             cert = Path(directory) / "cert.der"
             key = Path(directory) / "key.pem"
-            subprocess.run(["openssl", "req", "-new", "-x509", "-newkey", "rsa:2048", "-nodes",
+            subprocess.run(["openssl", "req", "-config", "/dev/null", "-new", "-x509", "-newkey", "rsa:2048", "-nodes",
                             "-keyout", str(key), "-subj", "/CN=Other Signing Identity",
                             "-set_serial", "0xA123", "-days", "1", "-outform", "DER",
                             "-out", str(cert)], check=True, capture_output=True)
