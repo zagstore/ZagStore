@@ -108,11 +108,16 @@ pub fn device_binding(plan: &PreflightPlan, status: &Value) -> Result<Value, Box
     if status.get("transport").and_then(Value::as_str) != Some("system-usbmuxd")
         || status.get("trust_verified").and_then(Value::as_bool) != Some(true)
         || status.get("developer_mode").and_then(Value::as_bool) != Some(true) {
-        return Err("Trusted developer-mode iPhone is unavailable".into());
+        return Err("Trusted developer-mode device is unavailable".into());
     }
     let udid = status.get("udid").and_then(Value::as_str).ok_or("Missing USB identity")?;
     if udid.to_ascii_lowercase() != plan.device_udid.to_ascii_lowercase() {
-        return Err("Signed IPA plan targets a different iPhone".into());
+        return Err("Signed IPA plan targets a different device".into());
+    }
+    let device = status.get("device").ok_or("Missing device metadata")?;
+    if !crate::supported_mobile_device(device.get("DeviceClass").and_then(Value::as_str),
+                                       device.get("ProductType").and_then(Value::as_str)) {
+        return Err("Unsupported device family".into());
     }
     let os = status.get("device").and_then(|v|v.get("ProductVersion"))
         .and_then(Value::as_str).ok_or("Missing iOS version")?;
@@ -125,7 +130,7 @@ pub fn device_binding(plan: &PreflightPlan, status: &Value) -> Result<Value, Box
         out
     }
     if parts(os) < parts(&plan.minimum_os) {
-        return Err("Connected iPhone is below the signed IPA minimum iOS".into());
+        return Err("Connected device is below the signed IPA minimum iOS".into());
     }
     Ok(json!({
         "preflight":"validated_local_digest_and_device",
@@ -203,7 +208,7 @@ mod tests {
         let valid = json!({
             "transport":"system-usbmuxd","trust_verified":true,
             "developer_mode":true,"udid":"00000000-0000000000000000",
-            "device":{"ProductVersion":"27.2.1"}
+            "device":{"ProductVersion":"27.2.1","DeviceClass":"iPhone","ProductType":"iPhone16,2"}
         });
         let output = device_binding(&request,&valid).unwrap();
         assert_eq!(output["writes_performed"],false);
@@ -211,6 +216,12 @@ mod tests {
         let mut changed = valid.clone();
         changed["udid"] = json!("11111111-1111111111111111");
         assert!(device_binding(&request,&changed).is_err());
+        let mut ipad = valid.clone();
+        ipad["device"]["DeviceClass"] = json!("iPad");
+        ipad["device"]["ProductType"] = json!("iPad6,7");
+        assert!(device_binding(&request,&ipad).is_ok());
+        ipad["device"]["DeviceClass"] = json!("AppleTV");
+        assert!(device_binding(&request,&ipad).is_err());
         let mut old_os = valid;
         old_os["device"]["ProductVersion"] = json!("15.7");
         assert!(device_binding(&request,&old_os).is_err());

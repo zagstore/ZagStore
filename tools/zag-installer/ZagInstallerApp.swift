@@ -1487,7 +1487,7 @@ final class InstallerController: ObservableObject {
     @Published var busy = false
     @Published fileprivate var externalDeviceOperation = false
     @Published var prompt: InstallerPrompt?
-    @Published var log = "Connect and unlock your iPhone, trust this Mac and enable Developer Mode.\n"
+    @Published var log = "Connect and unlock your device, trust this Mac and enable Developer Mode.\n"
     @Published fileprivate var diagnosticErrors: [String] = []
     @Published var status = "Ready"
     @Published fileprivate var diagnosticDeviceCounts = "Not yet checked"
@@ -1533,7 +1533,7 @@ final class InstallerController: ObservableObject {
     @Published private(set) var milestone = "Checking release and device"
     private static let milestones = ["preflight", "authentication", "provisioning", "signing", "installation", "handoff"]
     private static let milestoneLabels = ["Checking release and device", "Authenticating Apple ID",
-        "Preparing signing credentials", "Signing application", "Installing on iPhone", "Transferring signing identity"]
+        "Preparing signing credentials", "Signing application", "Installing on device", "Transferring signing identity"]
 
     private func updateProgress(_ object: [String: Any]) -> Bool {
         guard let next = object["stage"] as? String,
@@ -1547,7 +1547,7 @@ final class InstallerController: ObservableObject {
                   let phase = object["phase"] as? String,
                   let percent = object["percent"] as? Int, (0...100).contains(percent) else { return false }
             let phases = ["transfer", "verification", "installing", "readback"]
-            let labels = ["Transferring IPA to iPhone", "Verifying transferred IPA", "Installing on iPhone", "Verifying installation"]
+            let labels = ["Transferring IPA to device", "Verifying transferred IPA", "Installing on device", "Verifying installation"]
             guard let phaseIndex = phases.firstIndex(of: phase) else { return false }
             label = labels[phaseIndex]
             measured = phase == "readback" ? nil : percent
@@ -1765,7 +1765,7 @@ final class InstallerController: ObservableObject {
         progressFraction = resumeSetup ? 5.0 / 6.0 : 0
         measuredPercent = nil
         milestone = resumeSetup ? "Checking signing receipt" : (installingImported ? "Checking IPA and device" : "Checking release and device")
-        status = resumeSetup ? "Checking the existing installation and signing receipt" : (installingImported ? "Verifying selected IPA and connected iPhone" : "Verifying the signed release and connected iPhone")
+        status = resumeSetup ? "Checking the existing installation and signing receipt" : (installingImported ? "Verifying selected IPA and connected device" : "Verifying the signed release and connected device")
         if signOut != nil {
             milestone = "Signing out locally"
             status = milestone
@@ -2464,11 +2464,13 @@ private struct WiredDevice: Sendable, Equatable {
             let version = info?["ProductVersion"] as? String
             let developerMode = report?["developer_mode"] as? Bool
             let deviceClass = info?["DeviceClass"] as? String
-            let isPad = deviceClass == "iPad" || model?.hasPrefix("iPad") == true
-            let ready = trusted && developerMode == true && deviceClass == "iPhone"
+            let isPad = deviceClass == "iPad" && model?.hasPrefix("iPad") == true
+            let isPhone = deviceClass == "iPhone" && model?.hasPrefix("iPhone") == true
+            let supported = isPad || isPhone
+            let ready = trusted && developerMode == true && supported
             let connection = trusted ? "Trusted connection" : "Trust not verified"
-            let platform = isPad ? "iPadOS" : "iOS"
-            let support = isPad ? "Installation not yet supported" : nil
+            let platform = isPad ? "iPadOS" : (isPhone ? "iOS" : "OS")
+            let support = trusted && !supported ? "Installation not supported" : nil
             result.append(WiredDevice(title: name, detail: [model.map { friendlyModel($0) }, version.map { platform + " " + $0 }, connection, support].compactMap { $0 }.joined(separator: " · "), ready: ready, developerModeRequired: developerMode == false, trusted: trusted, modelIdentifier: model, udid: id, usb: usb, wifi: wifi))
         }
         return result
@@ -2505,15 +2507,15 @@ private struct WiredDevice: Sendable, Equatable {
                let code = report["diagnostic"] as? String {
                 switch code {
                 case "no_device":
-                    return WiredDevice(title: "No wired device", detail: "Connect your iPhone using a data-capable USB cable.", ready: false)
+                    return WiredDevice(title: "No wired device", detail: "Connect your device using a data-capable USB cable.", ready: false)
                 case "multiple_devices":
                     return WiredDevice(title: "Multiple wired devices", detail: "Disconnect other devices and leave only the intended iPhone connected.", ready: false)
                 case "pairing_unavailable":
-                    return WiredDevice(title: "USB trust unavailable", detail: "Unlock your iPhone and confirm Trust if prompted. Existing pairing is not reset.", ready: false)
+                    return WiredDevice(title: "USB trust unavailable", detail: "Unlock your device and confirm Trust if prompted. Existing pairing is not reset.", ready: false)
                 case "session_failed", "connection_failed":
-                    return WiredDevice(title: "USB session unavailable", detail: "Unlock your iPhone, reconnect the cable and check Trust if prompted.", ready: false)
+                    return WiredDevice(title: "USB session unavailable", detail: "Unlock your device, reconnect the cable and check Trust if prompted.", ready: false)
                 case "unsupported_device":
-                    return WiredDevice(title: "Unsupported device", detail: "This installer currently requires an iPhone.", ready: false)
+                    return WiredDevice(title: "Unsupported device", detail: "This installer currently requires an iPhone or iPad.", ready: false)
                 default: break
                 }
             }
@@ -2522,9 +2524,10 @@ private struct WiredDevice: Sendable, Equatable {
                   root["transport"] as? String == "system-usbmuxd",
                   root["trust_verified"] as? Bool == true,
                   let info = root["device"] as? [String: Any],
-                  info["DeviceClass"] as? String == "iPhone",
+                  let kind = info["DeviceClass"] as? String,
                   let version = info["ProductVersion"] as? String,
                   let model = info["ProductType"] as? String,
+                  (kind == "iPhone" && model.hasPrefix("iPhone")) || (kind == "iPad" && model.hasPrefix("iPad")),
                   let name = info["DeviceName"] as? String else {
                 throw CocoaError(.fileReadCorruptFile)
             }
@@ -2533,13 +2536,13 @@ private struct WiredDevice: Sendable, Equatable {
             let modelName = friendlyModel(model)
             let modelAlreadyInName = name.range(of: modelName, options: [.caseInsensitive, .diacriticInsensitive]) != nil
             return WiredDevice(title: name,
-                               detail: ((modelAlreadyInName ? [] : [modelName]) + ["iOS \(version)",
+                               detail: ((modelAlreadyInName ? [] : [modelName]) + ["\(kind == "iPad" ? "iPadOS" : "iOS") \(version)",
                                         "Trusted connection"])
                                    .joined(separator: " · "),
                                ready: ready, developerModeRequired: developerMode == false, trusted: true, modelIdentifier: model, udid: root["udid"] as? String, usb: true)
         } catch {
-            return WiredDevice(title: "No trusted wired iPhone",
-                               detail: "Connect and unlock one iPhone; confirm Trust and Developer Mode.",
+            return WiredDevice(title: "No trusted wired device",
+                               detail: "Connect and unlock one iPhone or iPad; confirm Trust and Developer Mode.",
                                ready: false)
         }
     }
@@ -3427,10 +3430,10 @@ private struct InstallerView: View {
     @MainActor private func beginPairing(_ device: WiredDevice, importing: Bool) {
         guard !fullUpdateTest, nativeDevelopment, device.usb, !device.trusted, !installer.busy, !installer.externalDeviceOperation, !updates.updateSessionActive, !exportingPairing, !discoveryFailed else { return }
         let alert = NSAlert()
-        alert.messageText = importing ? "Import a pairing file?" : "Pair this iPhone?"
+        alert.messageText = importing ? "Import a pairing file?" : "Pair this device?"
         alert.informativeText = importing
-            ? "Only import a pairing file you trust. zLoader verifies it against the connected iPhone before saving it to macOS. A working existing pairing is preserved; an unusable local record may be replaced."
-            : "Unlock the selected iPhone and approve Trust on its screen if prompted. A working pairing is preserved; an unusable local record may be replaced."
+            ? "Only import a pairing file you trust. zLoader verifies it against the connected device before saving it to macOS. A working existing pairing is preserved; an unusable local record may be replaced."
+            : "Unlock the selected device and approve Trust on its screen if prompted. A working pairing is preserved; an unusable local record may be replaced."
         alert.addButton(withTitle: "Cancel")
         alert.addButton(withTitle: importing ? "Import" : "Pair")
         guard alert.runModal() == .alertSecondButtonReturn else { return }
@@ -4071,12 +4074,12 @@ private struct InstallerView: View {
                                             .accessibilityLabel("USB available")
                                     }
                                     if item.wifi {
-                                        // The native transport reports availability, not the iPhone's RSSI.
+                                        // The native transport reports availability, not the device's RSSI.
                                         // Never render guessed signal bars from Mac Wi-Fi or connection latency.
                                         Image(systemName: "wifi")
                                             .font(.system(size: 17, weight: .medium))
                                             .foregroundStyle(muted)
-                                            .help("Wi-Fi available · iPhone signal strength unavailable")
+                                            .help("Wi-Fi available · Device signal strength unavailable")
                                             .accessibilityLabel("Wi-Fi available; signal strength unavailable")
                                     }
                                     ZStack {
@@ -4145,7 +4148,7 @@ private struct InstallerView: View {
                                     panel.canChooseDirectories = false
                                     panel.allowsMultipleSelection = false
                                     panel.allowedContentTypes = [.init(filenameExtension: "mobiledevicepairing") ?? .data, .propertyList]
-                                    panel.message = "Choose a pairing file to verify against this USB-connected iPhone. Existing pairing records will not be changed."
+                                    panel.message = "Choose a pairing file to verify against this USB-connected device. Existing pairing records will not be changed."
                                     guard panel.runModal() == .OK, let url = panel.url else { return }
                                     exportingPairing = true
                                     installer.externalDeviceOperation = true
@@ -4153,14 +4156,14 @@ private struct InstallerView: View {
                                         let ok = await Task.detached(priority: .userInitiated) { DeviceManagement.validatePairing(item, from: url) }.value
                                         exportingPairing = false
                                         installer.externalDeviceOperation = false
-                                        pairingExportResult = ok ? "Pairing file verified against this iPhone. Existing pairing is unchanged." : "Could not verify this file against the selected iPhone. Unlock the device and check the file. Existing pairing is unchanged."
+                                        pairingExportResult = ok ? "Pairing file verified against this device. Existing pairing is unchanged." : "Could not verify this file against the selected device. Unlock the device and check the file. Existing pairing is unchanged."
                                     }
                                 }.disabled(!item.usb || discoveryFailed || installer.busy || exportingPairing || updates.updateSessionActive)
                                 deviceMenuLink("Export Pairing File…", systemImage: "square.and.arrow.up") {
                                     guard !installer.busy, !updates.updateSessionActive, !exportingPairing else { return }
                                     let alert = NSAlert()
                                     alert.messageText = "Export sensitive pairing credentials?"
-                                    alert.informativeText = "A pairing file contains private keys and can allow trusted access to this iPhone. Only share it with an app you trust. It is not encrypted. zLoader will not change the existing pairing."
+                                    alert.informativeText = "A pairing file contains private keys and can allow trusted access to this device. Only share it with an app you trust. It is not encrypted. zLoader will not change the existing pairing."
                                     alert.addButton(withTitle: "Cancel")
                                     alert.addButton(withTitle: "Export")
                                     guard alert.runModal() == .alertSecondButtonReturn else { return }
@@ -4198,7 +4201,7 @@ private struct InstallerView: View {
                 if device.developerModeRequired {
                     RefractionNoticeCard(notice: .init(id: "developer-mode", scope: .devices, kind: .warning,
                         title: "Enable Developer Mode",
-                        detail: "On your iPhone, open Settings → Privacy & Security → Developer Mode. Enable it, restart and confirm when prompted. Keep the iPhone unlocked and connected. If Developer Mode is missing, reconnect to Xcode.",
+                        detail: "On your device, open Settings → Privacy & Security → Developer Mode. Enable it, restart and confirm when prompted. Keep the device unlocked and connected. If Developer Mode is missing, reconnect to Xcode.",
                         dismissible: false), dismiss: {})
                 }
                 if nativeUSBPreview {
@@ -4396,7 +4399,7 @@ private struct InstallerView: View {
                         .font(.system(size: 48, weight: .light)).foregroundStyle(success)
                         .accessibilityHidden(true)
                     Text(installer.importedInstallation || installer.identityImported ? "You're all set!" : "Signing Setup pending").font(.title2.bold())
-                    Text(installer.importedInstallation ? "\(importedApplication?.name ?? "Application") installed on your iPhone." : "Zag Store installed on your iPhone.").foregroundStyle(muted)
+                    Text(installer.importedInstallation ? "\(importedApplication?.name ?? "Application") installed on your device." : "Zag Store installed on your device.").foregroundStyle(muted)
                 }.frame(maxWidth: .infinity)
                 Label(installer.importedInstallation ? "\(importedApplication?.name ?? "Application") installed" : "Zag Store installed", systemImage: "checkmark.circle.fill").foregroundStyle(success).font(.headline)
                 if installer.importedInstallation {
@@ -4414,7 +4417,7 @@ private struct InstallerView: View {
                             installer.begin(upgrade: false, team: recoveryTeam, resumeSetup: true, targetID: device.udid, targetTransport: device.usb ? "usb" : "network")
                         }
                         .disabled(!device.ready)
-                        Text("Uses the saved signing identity for this installation. No reinstall is required. Apple ID sign-in may still be needed on your iPhone.")
+                        Text("Uses the saved signing identity for this installation. No reinstall is required. Apple ID sign-in may still be needed on your device.")
                             .font(.caption).foregroundStyle(muted)
                     }
                 }
@@ -4668,7 +4671,7 @@ private struct InstallerView: View {
                         Text("UDID: " + id).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
                     }
                     if item.developerModeRequired {
-                        Text("Enable Developer Mode in Settings → Privacy & Security on your iPhone, then restart and confirm.")
+                        Text("Enable Developer Mode in Settings → Privacy & Security on your device, then restart and confirm.")
                             .font(.caption).foregroundStyle(.secondary)
                     } else if !item.trusted {
                         Text("Unlock the device, connect by USB and accept Trust This Computer if prompted.")

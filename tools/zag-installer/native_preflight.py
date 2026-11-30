@@ -19,7 +19,7 @@ def create(signed, release, team, udid, certificate, root, artifact,
     if not stat.S_ISREG(info.st_mode) or not 0 < info.st_size <= 512 * 1024 * 1024:
         raise ValueError("Invalid signed IPA file")
     if not re.fullmatch(r"(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{8}-[0-9a-fA-F]{16})", udid):
-        raise ValueError("Unexpected trusted iPhone identifier")
+        raise ValueError("Unexpected trusted device identifier")
     options = {}
     if imported_bundle is not None:
         from ipa_preview import mapped_import_bundle

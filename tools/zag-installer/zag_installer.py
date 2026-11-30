@@ -29,6 +29,21 @@ artifact = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(artifact)
 
 
+def mobile_device_family(info):
+    """Only accept a consistent authenticated iPhone or iPad identity."""
+    if not isinstance(info, dict):
+        return None
+    product = info.get("ProductType")
+    if not isinstance(product, str):
+        return None
+    kind = info.get("DeviceClass")
+    if kind == "iPhone" and product.startswith("iPhone"):
+        return 1
+    if kind == "iPad" and product.startswith("iPad"):
+        return 2
+    return None
+
+
 class StandaloneUSB:
     """Native USB adapter; installation is disabled in ordinary builds.
 
@@ -78,7 +93,7 @@ class StandaloneUSB:
         except subprocess.TimeoutExpired as error:
             raise ValueError("Native USB inspection timed out") from error
         artifact.require(result.returncode == 0 and len(result.stdout) <= 65536,
-                         "Trusted USB inspection failed. Unlock the iPhone and confirm trust.")
+                         "Trusted USB inspection failed. Unlock the device and confirm trust.")
         try:
             record = json.loads(result.stdout)
         except (ValueError, UnicodeError) as error:
@@ -95,14 +110,16 @@ class StandaloneUSB:
                          re.fullmatch(r"(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{8}-[0-9a-fA-F]{16})", udid),
                          "Native USB identity is invalid")
         info = record.get("device")
-        artifact.require(isinstance(info, dict) and info.get("DeviceClass") == "iPhone"
-                         and isinstance(info.get("ProductType"), str)
-                         and info["ProductType"].startswith("iPhone")
+        artifact.require(mobile_device_family(info) is not None
                          and isinstance(info.get("ProductVersion"), str),
                          "Native USB device metadata is invalid")
         if self.identity is not None:
             artifact.require(udid.casefold() == self.identity.casefold(),
                              "The trusted USB device changed")
+        if self.device_info is not None:
+            artifact.require(mobile_device_family(info) == mobile_device_family(self.device_info)
+                             and info["ProductType"] == self.device_info["ProductType"],
+                             "The trusted USB device family changed")
         return udid, info, record
 
     def usb_device(self):
@@ -117,10 +134,12 @@ class StandaloneUSB:
         artifact.require(version_number(self.device_info["ProductVersion"]) >=
                          version_number(info["MinimumOSVersion"]),
                          "Device iOS version is below the release minimum")
+        family = mobile_device_family(self.device_info)
+        artifact.require(family is not None, "Unsupported connected device family")
         families = info.get("UIDeviceFamily")
-        if families is not None:
-            artifact.require(isinstance(families, list) and 1 in families,
-                             "Release does not support the connected iPhone")
+        if families is not None or family == 2:
+            artifact.require(isinstance(families, list) and family in families,
+                             "Release does not support the connected device family")
 
     def apps(self, identifier):
         artifact.require(self.identity is not None and identifier.casefold() == self.identity.casefold(),
@@ -209,7 +228,7 @@ class StandaloneUSB:
         This method performs ONLY local reads and native USB inventory.
         Its returned report is explicitly not an installation authorization.
         """
-        artifact.require(self.identity is not None, "Discover the trusted USB iPhone first")
+        artifact.require(self.identity is not None, "Discover the trusted USB device first")
         self._run("status")
         intent = native_preflight.create(signed, release, team, self.identity,
                                          certificate, root, artifact,
@@ -601,6 +620,7 @@ def install_imported(source, expected_bundle, expected_version, expected_build, 
     artifact.require(confirm_action(approve, f"Install {metadata['name']} as a separate application?",
                                      "IMPORT-INSTALL", "Install") == "IMPORT-INSTALL", "Installation cancelled")
     artifact.require(device.usb_device() == (target, udid), "The trusted USB device changed")
+    device.check_compatibility(info)
     artifact.require(installed_app(device, target, destination) is None, "Imported destination already installed")
     device.install_signed_developer(target, signed, release, team, root, identity.certificate,
                                    check_authorization=check_snapshot, earlier=earlier, imported_bundle=original)

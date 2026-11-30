@@ -280,6 +280,33 @@ class NativeUSBAdapterTests(unittest.TestCase):
             self.assertEqual([call.args[0][-1] for call in run.call_args_list],
                              ["status", "inventory"])
 
+    def test_ipad_requires_compatible_family_and_os(self):
+        dev = self.make_adapter()
+        doc = __import__("json").loads(self.reply().stdout)
+        doc["device"] = {"DeviceClass": "iPad", "ProductType": "iPad6,7",
+                         "ProductVersion": "16.7", "DeviceName": "Test iPad"}
+        result = subprocess.CompletedProcess([], 0, __import__("json").dumps(doc).encode(), b"")
+        with patch.object(installer.subprocess, "run", return_value=result):
+            self.assertEqual(dev.usb_device(), (self.UDID, self.UDID))
+            dev.check_compatibility({"MinimumOSVersion": "16.4", "UIDeviceFamily": [1, 2]})
+            dev.check_compatibility({"MinimumOSVersion": "16.4", "UIDeviceFamily": [2]})
+            for families in ([1], [3], None):
+                with self.assertRaisesRegex(ValueError, "device family"):
+                    dev.check_compatibility({"MinimumOSVersion": "16.4", "UIDeviceFamily": families})
+            with self.assertRaisesRegex(ValueError, "below"):
+                dev.check_compatibility({"MinimumOSVersion": "17.0", "UIDeviceFamily": [2]})
+
+    def test_ipad_identity_and_unsupported_platforms_fail_closed(self):
+        for kind, product in (("iPhone", "iPad6,7"), ("iPad", "iPhone16,2"),
+                              ("AppleTV", "AppleTV11,1"), ("iPad", "AppleTV11,1")):
+            dev = self.make_adapter()
+            doc = __import__("json").loads(self.reply().stdout)
+            doc["device"].update(DeviceClass=kind, ProductType=product)
+            result = subprocess.CompletedProcess([], 0, __import__("json").dumps(doc).encode(), b"")
+            with patch.object(installer.subprocess, "run", return_value=result):
+                with self.assertRaisesRegex(ValueError, "metadata"):
+                    dev.usb_device()
+
     def test_disconnected_or_untrusted_device_fails(self):
         dev = self.make_adapter()
         with patch.object(installer.subprocess, "run", return_value=self.reply(developer=False)):

@@ -30,6 +30,34 @@ fn matches_target(udid: &str, connection: Option<&str>, target: Target<'_>) -> b
     }
 }
 
+fn supported_mobile_device(class: Option<&str>, product: Option<&str>) -> bool {
+    match (class, product) {
+        (Some("iPhone"), Some(model)) => model.starts_with("iPhone"),
+        (Some("iPad"), Some(model)) => model.starts_with("iPad"),
+        _ => false,
+    }
+}
+
+async fn verify_mobile_device(lockdown: &mut LockdownClient) -> Result<(), Box<dyn std::error::Error>> {
+    let class = lockdown.get_value(Some("DeviceClass"), None).await?;
+    let product = lockdown.get_value(Some("ProductType"), None).await?;
+    if !supported_mobile_device(class.as_string(), product.as_string()) {
+        return Err("Expected a supported iPhone or iPad".into());
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+#[test]
+fn mobile_device_class_must_match_product() {
+    assert!(supported_mobile_device(Some("iPhone"), Some("iPhone16,2")));
+    assert!(supported_mobile_device(Some("iPad"), Some("iPad6,7")));
+    assert!(!supported_mobile_device(Some("iPhone"), Some("iPad6,7")));
+    assert!(!supported_mobile_device(Some("iPad"), Some("iPhone16,2")));
+    assert!(!supported_mobile_device(Some("AppleTV"), Some("AppleTV11,1")));
+    assert!(!supported_mobile_device(None, Some("iPad6,7")));
+}
+
 // Query the authenticated Lockdown domain first: the AMFI service may
 // be unavailable over network transport. Never interpret absence as enabled.
 async fn developer_mode_status(lockdown: &mut LockdownClient, provider: &UsbmuxdProvider) -> Option<bool> {
@@ -125,9 +153,10 @@ async fn inspect(mode: &str, team: Option<&str>, target: Target<'_>) -> Result<s
         let value = value.as_string().ok_or("Unexpected device metadata")?;
         info.insert(key.into(), json!(value));
     }
-    if info.get("DeviceClass").and_then(|v| v.as_str()) != Some("iPhone") {
+    if !supported_mobile_device(info.get("DeviceClass").and_then(|v| v.as_str()),
+                                info.get("ProductType").and_then(|v| v.as_str())) {
         if mode == "status" { return Ok(diagnostic("unsupported_device")); }
-        return Err("Expected iPhone".into());
+        return Err("Expected a supported iPhone or iPad".into());
     }
     let developer_mode = developer_mode_status(&mut lockdown, &provider).await;
     let mut result = json!({"transport":"system-usbmuxd","trust_verified":true,
@@ -435,9 +464,7 @@ async fn handoff_command(args: &[String], target: Target<'_>) -> Result<serde_js
     let pairing = provider.get_pairing_file().await?;
     let mut lockdown = LockdownClient::connect(&provider).await?;
     lockdown.start_session(&pairing).await?;
-    if lockdown.get_value(Some("DeviceClass"),None).await?.as_string() != Some("iPhone") {
-        return Err("Signing handoff requires a trusted iPhone".into());
-    }
+    verify_mobile_device(&mut lockdown).await?;
     if developer_mode_status(&mut lockdown, &provider).await != Some(true) {
         return Err("Developer Mode is disabled".into());
     }
@@ -533,9 +560,7 @@ async fn install_developer(args: &[String], target: Target<'_>) -> Result<serde_
     let pairing = provider.get_pairing_file().await?;
     let mut lockdown = LockdownClient::connect(&provider).await?;
     lockdown.start_session(&pairing).await?;
-    if lockdown.get_value(Some("DeviceClass"), None).await?.as_string() != Some("iPhone") {
-        return Err("Refusing to install on a non-iPhone device".into());
-    }
+    verify_mobile_device(&mut lockdown).await?;
     if developer_mode_status(&mut lockdown, &provider).await != Some(true) {
         return Err("Refusing to install without Developer Mode".into());
     }
