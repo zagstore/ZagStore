@@ -5414,7 +5414,11 @@ private final class DesktopMaintenance: ObservableObject {
     }
 
     func refresh(_ item: DesktopMaintenanceDevice) {
-        guard !blocked, !item.renewable.isEmpty else { return }
+        // A menu can outlive its inventory snapshot. Recheck the selection
+        // against the coordinator before allowing any renewal.
+        guard !blocked, let current = devices.first(where: { $0.id == item.id }),
+              current.available, current.device == item.device,
+              current.renewable == item.renewable, !current.renewable.isEmpty else { return }
         let alert = NSAlert()
         alert.messageText = "Refresh apps on \(item.device.title)?"
         alert.informativeText = "Only verified apps with a saved original Apple ID session will be attempted. Applications will not be reinstalled."
@@ -6008,6 +6012,14 @@ private struct DesktopManualMenu: View {
             Menu(item.device.title) {
                 Text(item.available ? "\(item.expiring) expiring within 48 hours" : "Expiry inventory unavailable")
                 Text("\(item.renewable.count) eligible for renewal")
+                Button("Refresh All (\(item.renewable.count))") {
+                    // Leave AppKit menu tracking before presenting confirmation.
+                    DispatchQueue.main.async {
+                        NSApp.activate(ignoringOtherApps: true)
+                        maintenance.refresh(item)
+                    }
+                }
+                .disabled(maintenance.running || !item.available || item.renewable.isEmpty)
             }
         }
         Button("Check Devices Now") {
@@ -6016,6 +6028,12 @@ private struct DesktopManualMenu: View {
         }
         .disabled(maintenance.running || !DesktopMaintenance.supported)
         Divider()
+        Button("Activity…") {
+            DispatchQueue.main.async {
+                NSApp.activate(ignoringOtherApps: true)
+                openWindow(id: "zloader-activity")
+            }
+        }
         Button("Diagnostics…") {
             NSApp.activate(ignoringOtherApps: true)
             openWindow(id: "installer-diagnostics")
@@ -6122,6 +6140,13 @@ struct ZagInstallerApp: App {
             DesktopIsolatedMenu()
         }
         .menuBarExtraStyle(.menu)
+        #endif
+
+        #if ZLOADER_SWIFTUI_MENU_MANUAL
+        Window("zLoader Activity", id: "zloader-activity") {
+            DesktopActivityWindow()
+        }
+        .defaultSize(width: 560, height: 460)
         #endif
 
         Window("zLoader Diagnostics", id: "installer-diagnostics") {
