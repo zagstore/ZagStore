@@ -5268,6 +5268,9 @@ private struct DesktopMaintenanceDevice: Identifiable, Sendable {
 
 @MainActor
 private final class DesktopMaintenance: ObservableObject {
+    #if ZLOADER_SWIFTUI_MENU_MANUAL
+    static let manualPreview = DesktopMaintenance()
+    #endif
     @Published private(set) var devices: [DesktopMaintenanceDevice] = []
     @Published private(set) var running = false
     @Published private(set) var status = "Not checked yet"
@@ -5291,9 +5294,13 @@ private final class DesktopMaintenance: ObservableObject {
         updates?.blocksInstallerOperation != false || NSApp.modalWindow != nil
     }
 
-    func start(installer: InstallerController, updates: InstallerUpdates) {
+    func connect(installer: InstallerController, updates: InstallerUpdates) {
         self.installer = installer
         self.updates = updates
+    }
+
+    func start(installer: InstallerController, updates: InstallerUpdates) {
+        connect(installer: installer, updates: updates)
         guard Self.supported, timer == nil else { return }
         attempts = defaults.dictionary(forKey: "zLoader.automaticRefreshAttempts") as? [String: Double] ?? [:]
         // The app-level coordinator survives closing the main window.
@@ -5392,7 +5399,7 @@ private final class DesktopMaintenance: ObservableObject {
             status = renewedCount > 0 || unconfirmedCount > 0 ?
                 "\(renewedCount) refreshed · \(unconfirmedCount) unconfirmed" :
                 "Checked " + Date().formatted(date: .omitted, time: .shortened)
-            if defaults.bool(forKey: "zLoader.expiryNotifications") {
+            if timer != nil && defaults.bool(forKey: "zLoader.expiryNotifications") {
                 await notifyExpirations(next)
             }
         }
@@ -5971,9 +5978,57 @@ struct ZagInstallerApp: App {
 
 #else
 #if ZLOADER_SWIFTUI_MENU_TEST
-// No observed installer or updater, dynamic insertion binding, router, timer,
-// or additional window graph. First prove native SwiftUI MenuBarExtra itself
-// can coexist with the known responsive launch window.
+// The manual preview adds only a local menu observer. Do not observe the
+// installer or updater from the scene graph, start timers, or use modal alerts
+// from a tracking menu.
+#if ZLOADER_SWIFTUI_MENU_MANUAL
+private struct DesktopManualMenu: View {
+    @ObservedObject var maintenance: DesktopMaintenance
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Button("Open zLoader") {
+            NSApp.activate(ignoringOtherApps: true)
+            openWindow(id: "zloader-main")
+        }
+        Divider()
+        Text(maintenance.status)
+        if maintenance.devices.isEmpty {
+            Text("No checked devices")
+        }
+        ForEach(maintenance.devices) { item in
+            Menu(item.device.title) {
+                Text(item.available ? "\(item.expiring) expiring within 48 hours" : "Expiry inventory unavailable")
+                Text("\(item.renewable.count) eligible for renewal")
+            }
+        }
+        Button("Check Devices Now") {
+            // Return from menu tracking before publishing operation state.
+            DispatchQueue.main.async { maintenance.check(automatic: false) }
+        }
+        .disabled(maintenance.running || !DesktopMaintenance.supported)
+        Divider()
+        Button("Diagnostics…") {
+            NSApp.activate(ignoringOtherApps: true)
+            openWindow(id: "installer-diagnostics")
+        }
+    }
+}
+
+private struct DesktopManualMenuSettings: View {
+    @AppStorage("zLoader.menuBar.manualPreview") private var showMenu = true
+    var body: some View {
+        Form {
+            Section("Menu Bar") {
+                Toggle("Show zLoader in the menu bar", isOn: $showMenu)
+                Text("Manual device inventory only. Automatic renewal and notifications are disabled in this preview.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }.formStyle(.grouped)
+    }
+}
+#endif
+
 private struct DesktopIsolatedMenu: View {
     @Environment(\.openWindow) private var openWindow
 
@@ -5995,6 +6050,9 @@ private struct DesktopIsolatedMenu: View {
 struct ZagInstallerApp: App {
     @StateObject private var installer = InstallerController()
     @StateObject private var updates = InstallerUpdates()
+    #if ZLOADER_SWIFTUI_MENU_MANUAL
+    @AppStorage("zLoader.menuBar.manualPreview") private var menuBar = true
+    #endif
     @AppStorage("zLoader.appearance") private var appearance = DesktopAppearance.system.rawValue
     @MainActor private func applyAppearance() {
         (DesktopAppearance(rawValue: appearance) ?? .system).apply()
@@ -6006,6 +6064,9 @@ struct ZagInstallerApp: App {
                 .desktopInitialChange(of: appearance) { _ in applyAppearance() }
                 .onAppear {
                     installer.updateOperationBlocked = { [weak updates] in updates?.blocksInstallerOperation == true }
+                    #if ZLOADER_SWIFTUI_MENU_MANUAL
+                    DesktopMaintenance.manualPreview.connect(installer: installer, updates: updates)
+                    #endif
                     updates.checkOnLaunchIfAllowed(installerBusy: installer.busy)
                 }
                 .onChange(of: installer.busy) { busy in
@@ -6056,7 +6117,12 @@ struct ZagInstallerApp: App {
             }
         }
 
-        #if ZLOADER_SWIFTUI_MENU_TEST
+        #if ZLOADER_SWIFTUI_MENU_MANUAL
+        MenuBarExtra("zLoader", systemImage: "iphone", isInserted: $menuBar) {
+            DesktopManualMenu(maintenance: DesktopMaintenance.manualPreview)
+        }
+        .menuBarExtraStyle(.menu)
+        #elseif ZLOADER_SWIFTUI_MENU_TEST
         MenuBarExtra("zLoader", systemImage: "iphone") {
             DesktopIsolatedMenu()
         }
@@ -6074,6 +6140,10 @@ struct ZagInstallerApp: App {
                     .tabItem { Label("General", systemImage: "gearshape") }
                 InstallerAppearanceSettingsView()
                     .tabItem { Label("Appearance", systemImage: "circle.lefthalf.filled") }
+                #if ZLOADER_SWIFTUI_MENU_MANUAL
+                DesktopManualMenuSettings()
+                    .tabItem { Label("Background", systemImage: "clock.arrow.circlepath") }
+                #endif
                 InstallerAccountSettingsView()
                     .tabItem { Label("Apple IDs", systemImage: "person.crop.circle") }
                 InstallerUpdateSettingsView(updates: updates, installer: installer)

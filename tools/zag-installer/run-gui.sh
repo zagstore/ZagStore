@@ -108,6 +108,15 @@ if [[ "${ZAG_SWIFTUI_MENU_TEST:-0}" == 1 ]]; then
 elif [[ "${ZAG_SWIFTUI_MENU_TEST:-0}" != 0 ]]; then
     echo "Invalid SwiftUI menu test flag." >&2; exit 1
 fi
+if [[ "${ZAG_SWIFTUI_MENU_MANUAL:-0}" == 1 ]]; then
+    [[ "${ZAG_SWIFTUI_MENU_TEST:-0}" == 1 ]] || {
+        echo "Manual menu requires SwiftUI menu isolation." >&2; exit 1;
+    }
+    COMPANION_FLAGS+=(-D ZLOADER_SWIFTUI_MENU_MANUAL)
+    echo "=== MANUAL MENU INVENTORY (NO AUTOMATIC RENEWAL) ==="
+elif [[ "${ZAG_SWIFTUI_MENU_MANUAL:-0}" != 0 ]]; then
+    echo "Invalid manual menu flag." >&2; exit 1
+fi
 echo "=== DEVICE MODEL REGRESSION TESTS ==="
 xcrun swiftc -target "$(uname -m)-apple-macosx13.0" -parse-as-library \
     "$DEVICE_MODELS_SOURCE" "$ROOT/tools/zag-installer/tests/DesktopDeviceModelsTests.swift" \
@@ -272,6 +281,9 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 PLIST
 if [[ "${ZAG_SWIFTUI_MENU_TEST:-0}" == 1 ]]; then
     /usr/libexec/PlistBuddy -c "Add :ZagSwiftUIMenuIsolation bool true" "$APP/Contents/Info.plist"
+    if [[ "${ZAG_SWIFTUI_MENU_MANUAL:-0}" == 1 ]]; then
+        /usr/libexec/PlistBuddy -c "Add :ZagSwiftUIMenuManual bool true" "$APP/Contents/Info.plist"
+    fi
 fi
 if [[ -n "$ENGINE_STAGE" ]]; then
     /usr/libexec/PlistBuddy -c "Set :ZagEngineBundled true" "$APP/Contents/Info.plist"
