@@ -44,6 +44,35 @@ class CertificateInventoryTests(unittest.TestCase):
             desktop.read_only_certificate_rows(store, "openssl", "123", TEAM, [dict(row, key="unexpected")])
         store.write.assert_not_called()
 
+    def test_revocation_requires_explicit_matching_scope_and_confirmation(self):
+        store = Mock()
+        portal = desktop.AppIDInventory(store, "openssl", lambda _: TEAM, lambda _: "",
+            "native", certificates_only=True, certificate_import_scope=("test@example.com", TEAM),
+            certificate_revoke="a" * 64)
+        portal.team = TEAM
+        portal.account_id = "123"
+        portal.email = "other@example.com"
+        rows = [{"fingerprint": "a" * 64, "serial": "AB"}]
+        with patch.object(desktop, "read_only_certificate_rows", return_value=rows):
+            with self.assertRaisesRegex(ValueError, "account or team"):
+                portal.handle({"event": "read_only_certificates", "rows": [{}]})
+        portal.inventory = None
+        portal.email = "test@example.com"
+        with patch.object(desktop, "read_only_certificate_rows", return_value=rows), \
+                patch.object(desktop, "confirm_action", return_value="cancel"):
+            with self.assertRaisesRegex(ValueError, "cancelled"):
+                portal.handle({"event": "read_only_certificates", "rows": [{}]})
+        self.assertFalse(portal.revocation_requested)
+        portal.inventory = None
+        with patch.object(desktop, "read_only_certificate_rows", return_value=rows), \
+                patch.object(desktop, "confirm_action", return_value="REVOKE-CERTIFICATE"):
+            self.assertEqual(portal.handle({"event": "read_only_certificates", "rows": [{}]}), {"revoke": 0})
+            with self.assertRaisesRegex(ValueError, "not been confirmed"):
+                portal.handle({"event": "certificate_revocation_result", "rows": [{}]})
+        with patch.object(desktop, "read_only_certificate_rows", return_value=[]):
+            self.assertTrue(portal.handle({"event": "certificate_revocation_result", "rows": []}))
+        store.write.assert_not_called()
+
     def test_certificate_mode_rejects_other_inventory_and_provisioning_events(self):
         store = Mock()
         portal = desktop.AppIDInventory(store, "openssl", lambda _: TEAM, lambda _: "", "native", certificates_only=True)
