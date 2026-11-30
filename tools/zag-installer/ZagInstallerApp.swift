@@ -5463,7 +5463,7 @@ private struct InstallerView: View {
     }
 }
 
-private struct DesktopExpiryApp: Decodable, Sendable {
+private struct DesktopExpiryApp: Decodable, Sendable, Equatable {
     let bundle: String
     let expires: Int?
     let can_refresh: Bool
@@ -5477,13 +5477,16 @@ private struct DesktopExpiryResponse: Decodable, Sendable {
     let apps: [DesktopExpiryApp]
 }
 
-private struct DesktopMaintenanceDevice: Identifiable, Sendable {
+private struct DesktopMaintenanceDevice: Identifiable, Sendable, Equatable {
     let device: WiredDevice
     let apps: [DesktopExpiryApp]
     let available: Bool
     var id: String { device.stableID }
     var renewable: [String] { apps.filter { $0.verified && $0.can_refresh }.map(\.bundle) }
     var expiring: Int { apps.filter { $0.verified && ($0.expiry.map { $0.timeIntervalSinceNow <= 172800 } ?? false) }.count }
+    var verifiedCount: Int { apps.filter(\.verified).count }
+    var nextExpiry: Date? { apps.filter(\.verified).compactMap(\.expiry).min() }
+    var eligible: Bool { available && !renewable.isEmpty && renewable.count <= 256 && Set(renewable).count == renewable.count }
 }
 
 @MainActor
@@ -5551,11 +5554,15 @@ private final class DesktopMaintenance: ObservableObject {
         updates?.setInstallerBusy(false)
     }
 
+    private var backgroundEnabled: Bool {
+        defaults.bool(forKey: "zLoader.automaticRefresh.v2") ||
+        defaults.bool(forKey: "zLoader.expiryNotifications.v2") ||
+        defaults.bool(forKey: "zLoader.backgroundInventory.v1")
+    }
+
     func check(automatic: Bool) {
-        let refreshEnabled = defaults.bool(forKey: "zLoader.automaticRefresh.v2")
-        let notifyEnabled = defaults.bool(forKey: "zLoader.expiryNotifications.v2")
-        // No unattended device inspection or Keychain reads until opted in.
-        guard !automatic || ((refreshEnabled || notifyEnabled) && !NSApp.isActive) else { return }
+        // Inventory-only opt-in does not authorize renewal or notifications.
+        guard !automatic || (backgroundEnabled && !NSApp.isActive) else { return }
         guard acquire() else { return }
         status = "Checking devices…"
         Task {
@@ -5575,9 +5582,8 @@ private final class DesktopMaintenance: ObservableObject {
             var unconfirmedCount = 0
             for device in found where device.trusted && !device.stableID.isEmpty {
                 // Stop starting new unattended operations as soon as the user
-                // returns or disables both background features.
-                if automatic && (NSApp.isActive || (!defaults.bool(forKey: "zLoader.automaticRefresh.v2") &&
-                    !defaults.bool(forKey: "zLoader.expiryNotifications.v2"))) { break }
+                // returns or disables all background features.
+                if automatic && (NSApp.isActive || !backgroundEnabled) { break }
                 guard seen.insert(device.stableID).inserted else { continue }
                 guard var inventory = await Task.detached(priority: .utility, operation: {
                     DeviceManagement.expiryInventory(device)
@@ -5617,7 +5623,7 @@ private final class DesktopMaintenance: ObservableObject {
                 }
                 next.append(.init(device: device, apps: inventory.apps, available: true))
             }
-            devices = next
+            if devices != next { devices = next }
             status = renewedCount > 0 || unconfirmedCount > 0 ?
                 "\(renewedCount) refreshed · \(unconfirmedCount) unconfirmed" :
                 "Checked " + Date().formatted(date: .omitted, time: .shortened)
@@ -5627,34 +5633,52 @@ private final class DesktopMaintenance: ObservableObject {
         }
     }
 
-    func refresh(_ item: DesktopMaintenanceDevice) {
-        // A menu can outlive its inventory snapshot. Recheck the selection
-        // against the coordinator before allowing any renewal.
-        guard !blocked, let current = devices.first(where: { $0.id == item.id }),
-              current.available, current.device == item.device,
-              current.renewable == item.renewable, !current.renewable.isEmpty else { return }
+    func refresh(_ item: DesktopMaintenanceDevice) { refreshSelected([item]) }
+
+    func refreshAll() { refreshSelected(devices.filter(\.eligible)) }
+
+    private func refreshSelected(_ snapshot: [DesktopMaintenanceDevice]) {
+        guard !blocked, !snapshot.isEmpty, Set(snapshot.map(\.id)).count == snapshot.count,
+              snapshot.allSatisfy({ item in
+                  item.eligible && devices.contains(where: { $0 == item })
+              }) else { return }
+        let count = snapshot.reduce(0) { $0 + $1.renewable.count }
         let alert = NSAlert()
-        alert.messageText = "Refresh apps on \(item.device.title)?"
-        alert.informativeText = "Only verified apps with a saved original Apple ID session will be attempted. Applications will not be reinstalled."
+        alert.messageText = snapshot.count == 1
+            ? "Refresh apps on \(snapshot[0].device.title)?"
+            : "Refresh apps on \(snapshot.count) devices?"
+        alert.informativeText = "Up to \(count) verified apps with saved original Apple ID sessions will be attempted. Applications will not be reinstalled."
         alert.addButton(withTitle: "Refresh All")
         alert.addButton(withTitle: "Cancel")
-        guard alert.runModal() == .alertFirstButtonReturn, acquire() else { return }
+        guard alert.runModal() == .alertFirstButtonReturn,
+              snapshot.allSatisfy({ devices.contains($0) }), acquire() else { return }
         status = "Refreshing apps…"
-        let device = item.device
-        let bundles = item.renewable
         Task {
             defer { release() }
-            let response = await Task.detached(priority: .userInitiated) {
-                DeviceManagement.renew(device, bundles: bundles)
-            }.value
-            if let response {
-                let renewed = response.results.filter { $0.status == "renewed" }.count
-                let skipped = response.results.filter { $0.status == "skipped" }.count
-                status = "\(renewed) refreshed · \(skipped) skipped · \(response.results.count - renewed - skipped) unconfirmed"
-            } else { status = "Refresh unconfirmed; inspect device before retrying" }
+            var renewed = 0, skipped = 0, unconfirmed = 0
+            var next = devices
+            for item in snapshot {
+                let device = item.device
+                let bundles = item.renewable
+                // Reuse exact-device, original-owner renewal validation.
+                let response = await Task.detached(priority: .userInitiated) {
+                    DeviceManagement.renew(device, bundles: bundles)
+                }.value
+                if let response {
+                    renewed += response.results.filter { $0.status == "renewed" }.count
+                    skipped += response.results.filter { $0.status == "skipped" }.count
+                    unconfirmed += response.results.filter { $0.status == "unconfirmed" }.count
+                } else {
+                    unconfirmed += bundles.count
+                }
+                let updated = await Task.detached(priority: .utility) {
+                    DeviceManagement.expiryInventory(device)
+                }.value
+                next = next.map { $0.id == item.id ? .init(device: device, apps: updated?.apps ?? [], available: updated != nil) : $0 }
+            }
+            if devices != next { devices = next }
+            status = "\(renewed) refreshed · \(skipped) skipped · \(unconfirmed) unconfirmed"
             DesktopActivityLog.record(title: "Refresh All · menu bar", detail: status)
-            let updated = await Task.detached(priority: .utility) { DeviceManagement.expiryInventory(device) }.value
-            devices = devices.map { $0.id == item.id ? .init(device: device, apps: updated?.apps ?? [], available: updated != nil) : $0 }
         }
     }
 
@@ -5853,6 +5877,7 @@ private struct InstallerBackgroundSettingsView: View {
     // Share the scene's one visibility binding; do not independently observe
     // UserDefaults from both the scene and its Settings view.
     var menuVisibility: Binding<Bool>? = nil
+    @AppStorage("zLoader.backgroundInventory.v1") private var backgroundInventory = false
     @AppStorage("zLoader.automaticRefresh.v2") private var automaticRefresh = false
     @AppStorage("zLoader.expiryNotifications.v2") private var expiryNotifications = false
     @AppStorage("zLoader.refreshHours.v2") private var refreshHours = 24
@@ -5883,6 +5908,8 @@ private struct InstallerBackgroundSettingsView: View {
     var body: some View {
         Form {
             Section("App Refresh") {
+                Toggle("Keep menu-bar app inventory up to date", isOn: $backgroundInventory)
+                    .disabled(!DesktopMaintenance.supported)
                 Toggle("Automatically refresh expiring apps", isOn: $automaticRefresh)
                     .disabled(!DesktopMaintenance.supported)
                 Picker("Refresh before expiry", selection: $refreshHours) {
@@ -6237,8 +6264,11 @@ private struct DesktopManualMenu: View {
             Text("No checked devices")
         }
         ForEach(maintenance.devices) { item in
-            Menu(item.device.title) {
-                Text(item.available ? "\(item.expiring) expiring within 48 hours" : "Expiry inventory unavailable")
+            Menu {
+                Text(item.available ? "\(item.verifiedCount) verified apps · \(item.expiring) expiring within 48 hours" : "Expiry inventory unavailable")
+                if let expiry = item.nextExpiry {
+                    Text("Next expiry: " + expiry.formatted(date: .abbreviated, time: .shortened))
+                }
                 Text("\(item.renewable.count) eligible for renewal")
                 Button("Refresh All (\(item.renewable.count))") {
                     // Leave AppKit menu tracking before presenting confirmation.
@@ -6247,9 +6277,21 @@ private struct DesktopManualMenu: View {
                         maintenance.refresh(item)
                     }
                 }
-                .disabled(maintenance.running || !item.available || item.renewable.isEmpty)
+                .disabled(maintenance.running || !item.eligible)
+            } label: {
+                Label(item.device.title + (item.available ? " · \(item.verifiedCount) apps" : ""),
+                      systemImage: item.device.modelIdentifier?.hasPrefix("iPad") == true ? "ipad" : "iphone")
             }
         }
+        Button {
+            DispatchQueue.main.async {
+                NSApp.activate(ignoringOtherApps: true)
+                maintenance.refreshAll()
+            }
+        } label: {
+            Label("Refresh All Devices", systemImage: "arrow.clockwise")
+        }
+        .disabled(maintenance.running || !maintenance.devices.contains(where: \.eligible))
         Button("Check Devices Now") {
             // Return from menu tracking before publishing operation state.
             DispatchQueue.main.async { maintenance.check(automatic: false) }
