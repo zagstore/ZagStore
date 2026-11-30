@@ -238,8 +238,43 @@ class ProtocolTests(unittest.TestCase):
                 }))
                 archive.writestr("Payload/Example.app/PlugIns/Extension.appex/Info.plist", b"ignored")
             self.assertEqual(ipa_preview.inspect(path), {
-                "name": "Example", "bundle": "com.example.app", "version": "2.1", "build": "3"
+                "name": "Example", "bundle": "com.example.app", "version": "2.1", "build": "3",
+                "minimumOS": "", "deviceFamilies": [], "extensions": [],
+                "unreadableExtensions": 1, "fileSharing": False
             })
+
+    def test_ipa_metadata_lists_valid_extensions_and_compatibility(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "example.ipa"
+            with zipfile.ZipFile(path, "w") as archive:
+                archive.writestr("Payload/Example.app/Info.plist", plistlib.dumps({
+                    "CFBundleIdentifier": "com.example.app",
+                    "CFBundleShortVersionString": "2.1", "CFBundleVersion": "3",
+                    "MinimumOSVersion": "16.0", "UIDeviceFamily": [1, 2],
+                    "UIFileSharingEnabled": True
+                }))
+                archive.writestr("Payload/Example.app/PlugIns/Widget.appex/Info.plist",
+                                 plistlib.dumps({"CFBundleIdentifier": "com.example.app.widget"}))
+            metadata = ipa_preview.inspect(path)
+            self.assertEqual(metadata["minimumOS"], "16.0")
+            self.assertEqual(metadata["deviceFamilies"], [1, 2])
+            self.assertEqual(metadata["extensions"], ["com.example.app.widget"])
+            self.assertEqual(metadata["unreadableExtensions"], 0)
+            self.assertTrue(metadata["fileSharing"])
+
+    def test_ipa_staging_rejects_unreadable_extension_before_extraction(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "example.ipa"
+            snapshot = Path(directory) / "snapshot.ipa"
+            with zipfile.ZipFile(source, "w") as archive:
+                archive.writestr("Payload/Example.app/Info.plist", plistlib.dumps({
+                    "CFBundleIdentifier": "com.example.app",
+                    "CFBundleShortVersionString": "2.1", "CFBundleVersion": "3"
+                }))
+                archive.writestr("Payload/Example.app/PlugIns/Widget.appex/Info.plist", b"broken")
+            with self.assertRaisesRegex(ValueError, "Invalid imported extension metadata"):
+                ipa_preview.stage_for_signing(source, snapshot, None)
+            self.assertFalse((Path(directory) / "imported-unsigned").exists())
 
     def test_ipa_metadata_rejects_ambiguous_and_oversized_plists(self):
         with tempfile.TemporaryDirectory() as directory:

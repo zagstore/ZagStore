@@ -57,11 +57,24 @@ def inspect(path):
         if len(component_plists) > 31:
             raise ValueError("Too many application extensions")
         result["extensions"] = []
+        result["unreadableExtensions"] = 0
+        seen_paths = set()
+        seen_ids = set()
         for member in sorted(component_plists, key=lambda e: e.filename):
-            extension = plistlib.loads(bounded_read(archive, member, MAX_PLIST))
-            if not isinstance(extension, dict):
-                raise ValueError("Invalid extension metadata")
-            result["extensions"].append(clean(extension.get("CFBundleIdentifier"), 255))
+            try:
+                extension = plistlib.loads(bounded_read(archive, member, MAX_PLIST))
+                identifier = extension.get("CFBundleIdentifier") if isinstance(extension, dict) else None
+                if (not isinstance(identifier, str) or len(identifier) > 255
+                        or not identifier.startswith(bundle + ".")
+                        or not re.fullmatch(r"(?:\.[A-Za-z0-9-]+)+", identifier[len(bundle):])
+                        or member.filename in seen_paths or identifier.casefold() in seen_ids):
+                    raise ValueError("Invalid extension metadata")
+                seen_paths.add(member.filename)
+                seen_ids.add(identifier.casefold())
+                result["extensions"].append(identifier)
+            except (ValueError, TypeError, OSError, RuntimeError, OverflowError, plistlib.InvalidFileException, zipfile.BadZipFile):
+                # The preview must remain useful even when signing is not possible.
+                result["unreadableExtensions"] += 1
         result["fileSharing"] = info.get("UIFileSharingEnabled") is True
         icons = info.get("CFBundleIcons")
         primary = icons.get("CFBundlePrimaryIcon") if isinstance(icons, dict) else None
@@ -116,6 +129,8 @@ def stage_for_signing(source, destination, artifact):
                 output.write(chunk)
     destination.chmod(0o600)
     preview = inspect(destination)
+    if preview["unreadableExtensions"]:
+        raise ValueError("Invalid imported extension metadata")
     original = preview["bundle"]
     protected = ("app.zagstore.ios", "com.cwd43.gu29")
     if any(original.casefold() == value or original.casefold().startswith(value + ".") for value in protected):

@@ -2674,6 +2674,7 @@ fileprivate struct ImportedApplication: Decodable, Sendable {
     let minimumOS: String?
     let deviceFamilies: [Int]?
     let extensions: [String]?
+    let unreadableExtensions: Int?
     let fileSharing: Bool?
 
     static func inspect(_ url: URL) -> ImportedApplication? {
@@ -4450,7 +4451,7 @@ private struct InstallerView: View {
                                      progress: installer.externalDeviceOperation ? 0 : installer.progressFraction,
                                      measuredPercent: installer.externalDeviceOperation || installer.prompt != nil ? nil : installer.measuredPercent,
                                      busy: installer.busy,
-                                     enabled: completed || (device.ready && !nativeUSBPreview && (importedIPA == nil || (nativeDevelopment && importedApplication != nil && !inspectingIPA && importedCustomization.valid))),
+                                     enabled: completed || (device.ready && !nativeUSBPreview && (importedIPA == nil || (nativeDevelopment && importedApplication != nil && (importedApplication?.unreadableExtensions ?? 0) == 0 && !inspectingIPA && importedCustomization.valid))),
                                      success: completed,
                                      failed: !installer.busy && !installer.safeFailure.isEmpty && !completed,
                                      cancellable: !installer.externalDeviceOperation,
@@ -4508,7 +4509,8 @@ private struct InstallerView: View {
                                 Text([app.version.isEmpty ? nil : "Version " + app.version,
                                       app.bundle].compactMap { $0 }.joined(separator: " · "))
                                     .font(.system(size: 12)).foregroundStyle(muted).lineLimit(1)
-                                Text(nativeDevelopment ? "Selected · Ready for Apple ID signing" : "Selected · Installation not enabled in this build")
+                                Text((app.unreadableExtensions ?? 0) > 0 ? "Invalid extension metadata · Signing unavailable" :
+                                     nativeDevelopment ? "Selected · Ready for Apple ID signing" : "Selected · Installation not enabled in this build")
                                     .font(.caption).foregroundStyle(muted)
                             } else {
                                 Text(inspectingIPA ? "Reading application metadata…" :
@@ -4577,6 +4579,10 @@ private struct InstallerView: View {
                                     }.frame(maxWidth: .infinity, alignment: .leading)
                                 }.frame(maxHeight: 100)
                             }
+                        }
+                        if let unreadable = app.unreadableExtensions, unreadable > 0 {
+                            Text("\(unreadable) invalid or unreadable extension(s). Choose a valid IPA before signing.")
+                                .font(.caption).foregroundStyle(.secondary)
                         }
                         Text("Installs separately using a protected, team-specific bundle identifier.").font(.caption).foregroundStyle(.secondary)
                         if nativeDevelopment {
