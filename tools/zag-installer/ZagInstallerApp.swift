@@ -2770,7 +2770,7 @@ fileprivate struct ImportedApplication: Decodable, Sendable {
     }
 }
 
-fileprivate struct ImportedCustomization {
+fileprivate struct ImportedCustomization: Codable, Equatable {
     var name = ""
     var version = ""
     var build = ""
@@ -2807,6 +2807,40 @@ fileprivate struct ImportedCustomization {
             result += ["--file-sharing", fileSharing ? "enabled" : "disabled"]
         }
         return result
+    }
+}
+
+// Presets are explicitly applied and scoped to the exact source version.
+private enum DesktopSigningPresets {
+    private static let storageKey = "zLoader.signingPresets.v1"
+    private static func key(_ app: ImportedApplication) -> String {
+        let identity = [app.bundle.lowercased(), app.version, app.build].joined(separator: "|")
+        return SHA256.hash(data: Data(identity.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+    private static func entries() -> [String: ImportedCustomization] {
+        guard let data = UserDefaults.standard.data(forKey: storageKey), data.count <= 256 * 1024,
+              let decoded = try? JSONDecoder().decode([String: ImportedCustomization].self, from: data)
+        else { return [:] }
+        return decoded
+    }
+    static func load(_ app: ImportedApplication) -> ImportedCustomization? {
+        guard let value = entries()[key(app)], value.valid else { return nil }
+        return value
+    }
+    static func save(_ value: ImportedCustomization, for app: ImportedApplication) -> Bool {
+        guard value.valid else { return false }
+        var saved = entries()
+        let id = key(app)
+        guard saved[id] != nil || saved.count < 100 else { return false }
+        saved[id] = value
+        guard let data = try? JSONEncoder().encode(saved), data.count <= 256 * 1024 else { return false }
+        UserDefaults.standard.set(data, forKey: storageKey)
+        return true
+    }
+    static func remove(_ app: ImportedApplication) {
+        var saved = entries()
+        saved.removeValue(forKey: key(app))
+        if let data = try? JSONEncoder().encode(saved) { UserDefaults.standard.set(data, forKey: storageKey) }
     }
 }
 
@@ -3237,6 +3271,20 @@ private struct InstallerDiagnosticsWindow: View {
                     NSPasteboard.general.setString(installer.safeDiagnosticSummary, forType: .string)
                     copied = true
                 }
+                Button("Export Safe Summary…") {
+                    let panel = NSSavePanel()
+                    panel.allowedContentTypes = [.plainText]
+                    panel.nameFieldStringValue = "zLoader-diagnostics.txt"
+                    guard panel.runModal() == .OK, let url = panel.url else { return }
+                    do {
+                        try installer.safeDiagnosticSummary.write(to: url, atomically: true, encoding: .utf8)
+                    } catch {
+                        let alert = NSAlert()
+                        alert.messageText = "Could not export diagnostic summary"
+                        alert.informativeText = "Choose a writable location and try again."
+                        alert.runModal()
+                    }
+                }
             }
         }
         .padding(20)
@@ -3649,6 +3697,40 @@ private struct InstallerView: View {
     private static let nativeInstallEnabled = Bundle.main.object(forInfoDictionaryKey: "ZagNativeInstallDevelopment") as? Bool == true
     private var nativeDevelopment: Bool { Self.engineBundled && Self.nativeInstallEnabled }
     private var nativeUSBPreview: Bool { Self.engineBundled && !Self.nativeInstallEnabled }
+    // Readiness is derived from existing verified state. No additional polling,
+    // credential queries, or view-body side effects.
+    private var importedCompatibilityIssue: String? {
+        guard let app = importedApplication else { return nil }
+        if let minimum = app.minimumOS, let actual = device.systemVersion,
+           minimum.range(of: #"^[0-9]+(?:\.[0-9]+){0,3}$"#, options: .regularExpression) != nil,
+           actual.range(of: #"^[0-9]+(?:\.[0-9]+){0,3}$"#, options: .regularExpression) != nil,
+           actual.compare(minimum, options: .numeric) == .orderedAscending {
+            return "This IPA requires OS \(minimum) or later. The selected device runs \(actual)."
+        }
+        if let model = device.modelIdentifier, model.hasPrefix("iPhone"),
+           let families = app.deviceFamilies, !families.isEmpty, !families.contains(1) {
+            return "This IPA does not declare iPhone support. Select a compatible device."
+        }
+        return nil
+    }
+    private var readinessIssue: (title: String, detail: String)? {
+        if discoveryFailed { return ("Discovery unavailable", "Check the connection and use Refresh devices.") }
+        if discoveringDevices && devices.isEmpty { return nil }
+        if device.udid == nil {
+            return ("Select a device", devices.isEmpty ? "Connect and unlock an iPhone or iPad." : "Select the device you want to install on.")
+        }
+        if !device.trusted { return ("Trust required", "Unlock the device and approve Trust. Connect by USB if pairing is needed.") }
+        if device.developerModeRequired { return ("Developer Mode required", "Enable Developer Mode on the device and refresh its connection.") }
+        if !device.ready { return ("Device not ready", "Check Device Information and verify installation compatibility.") }
+        if nativeUSBPreview { return ("Installation unavailable", "This build supports device discovery only.") }
+        if let issue = importedCompatibilityIssue { return ("Incompatible IPA", issue) }
+        if importedIPA != nil && !inspectingIPA {
+            if importedApplication == nil { return ("IPA unavailable", "Import a valid application package.") }
+            if (importedApplication?.unreadableExtensions ?? 0) > 0 { return ("Invalid extension metadata", "Choose a valid IPA before signing.") }
+            if !importedCustomization.valid { return ("Review IPA options", "Correct the custom name, version, build or instance identifier.") }
+        }
+        return nil
+    }
     private var surface: Color { ZagPalette.rgb(dark ? 0x141e33 : 0xffffff) }
     private var accountPanelSurface: Color { ZagPalette.rgb(dark ? 0x111a2c : 0xf5f7fb) }
     private var selectionTileSurface: Color { ZagPalette.rgb(dark ? 0x1c2940 : 0xffffff) }
@@ -3666,6 +3748,10 @@ private struct InstallerView: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var devices: [WiredDevice] = []
     @State private var selectedDeviceID: String?
+    @AppStorage("zLoader.preferredDeviceHash") private var preferredDeviceHash = ""
+    private func devicePreferenceHash(_ id: String) -> String {
+        SHA256.hash(data: Data(id.lowercased().utf8)).map { String(format: "%02x", $0) }.joined()
+    }
     @State private var discoveryFailed = false
     @State private var discoveringDevices = false
     @State private var menuDeviceID: String?
@@ -3856,7 +3942,13 @@ private struct InstallerView: View {
             }
         }
         // Never silently switch to a different physical device after a selection.
-        if selectedDeviceID == nil, unique.count == 1 { selectedDeviceID = unique[0].udid }
+        if selectedDeviceID == nil {
+            if !preferredDeviceHash.isEmpty {
+                selectedDeviceID = unique.first { devicePreferenceHash($0.stableID) == preferredDeviceHash }?.udid
+            } else if unique.count == 1 {
+                selectedDeviceID = unique[0].udid
+            }
+        }
         let nextDevice: WiredDevice
         if let selectedDeviceID, let selected = unique.first(where: { $0.udid?.lowercased() == selectedDeviceID.lowercased() }) {
             nextDevice = selected
@@ -3957,7 +4049,7 @@ private struct InstallerView: View {
     }
     @State private var forgetAfterSignOut: String?
     @State private var showAppIDInventory = false
-    @State private var releaseChannel = "beta"
+    @AppStorage("zLoader.preferredReleaseChannel") private var releaseChannel = "beta"
     @State private var channelCaptions: [String: ChannelCaptionState] = [:]
     @State private var channelCaptionRequests: [String: UUID] = [:]
     @State private var channelCaptionCheckedAt: [String: Date] = [:]
@@ -4001,6 +4093,8 @@ private struct InstallerView: View {
     @State private var importedApplication: ImportedApplication?
     @State private var importedCustomization = ImportedCustomization()
     @State private var showImportedOptions = false
+    @State private var savedPreset: ImportedCustomization?
+    @State private var presetMessage: String?
     @State private var inspectingIPA = false
     @State private var importError = false
     @State private var importRequest = UUID()
@@ -4025,6 +4119,8 @@ private struct InstallerView: View {
             guard importRequest == request else { return }
             importedApplication = result
             importedCustomization = result.map { ImportedCustomization($0) } ?? ImportedCustomization()
+            savedPreset = result.flatMap { DesktopSigningPresets.load($0) }
+            presetMessage = nil
             showImportedOptions = false
             inspectingIPA = false
             importError = result == nil
@@ -4042,6 +4138,8 @@ private struct InstallerView: View {
         importedIPA = nil
         importedApplication = nil
         importedCustomization = ImportedCustomization()
+        savedPreset = nil
+        presetMessage = nil
         showImportedOptions = false
         inspectingIPA = false
         importError = false
@@ -4472,6 +4570,8 @@ private struct InstallerView: View {
                                 withAnimation(selectionAnimation) {
                                     selectedDeviceID = item.udid
                                     device = item
+                                    let hash = devicePreferenceHash(item.stableID)
+                                    if preferredDeviceHash != hash { preferredDeviceHash = hash }
                                 }
                             } label: {
                                 HStack(spacing: 12) {
@@ -4677,12 +4777,26 @@ private struct InstallerView: View {
             }
             }
             Spacer(minLength: 0)
+            if !fullUpdateTest && !installer.busy && !completed, let issue = readinessIssue {
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "exclamationmark.circle").foregroundStyle(attention)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(issue.title).font(.system(size: 13, weight: .semibold))
+                        Text(issue.detail).font(.system(size: 12)).foregroundStyle(muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(10)
+                .background(surface, in: RoundedRectangle(cornerRadius: RefractionPalette.radius))
+                .overlay { RoundedRectangle(cornerRadius: RefractionPalette.radius).strokeBorder(border, lineWidth: 1) }
+            }
             InstallerProgressControl(title: actionTitle,
                                      milestone: installer.externalDeviceOperation ? "Device maintenance" : installer.prompt == nil ? installer.milestone : "Awaiting your confirmation",
                                      progress: installer.externalDeviceOperation ? 0 : installer.progressFraction,
                                      measuredPercent: installer.externalDeviceOperation || installer.prompt != nil ? nil : installer.measuredPercent,
                                      busy: installer.busy,
-                                     enabled: completed || (device.ready && !nativeUSBPreview && (importedIPA == nil || (nativeDevelopment && importedApplication != nil && (importedApplication?.unreadableExtensions ?? 0) == 0 && !inspectingIPA && importedCustomization.valid))),
+                                     enabled: completed || (device.ready && !discoveryFailed && !nativeUSBPreview && importedCompatibilityIssue == nil && (importedIPA == nil || (nativeDevelopment && importedApplication != nil && (importedApplication?.unreadableExtensions ?? 0) == 0 && !inspectingIPA && importedCustomization.valid))),
                                      success: completed,
                                      failed: !installer.busy && !installer.safeFailure.isEmpty && !completed,
                                      cancellable: !installer.externalDeviceOperation,
@@ -4691,6 +4805,7 @@ private struct InstallerView: View {
                     installer.dismissCompletion()
                     clearIPA()
                 } else if let importedIPA, let importedApplication, nativeDevelopment {
+                    guard device.ready, !discoveryFailed, importedCompatibilityIssue == nil else { return }
                     installer.begin(upgrade: false, team: "", targetID: device.udid,
                                     targetTransport: device.usb ? "usb" : "network", importedURL: importedIPA,
                                     importedMetadata: importedApplication, customization: importedCustomization, reuseSession: activeReusableSession)
@@ -4838,7 +4953,35 @@ private struct InstallerView: View {
                             if !importedCustomization.valid {
                                 Text("Enter a valid name, numeric version and build, and an optional instance identifier using letters, digits or hyphens.").font(.caption).foregroundStyle(.secondary)
                             }
-                            Button("Reset to Original") { importedCustomization = ImportedCustomization(app) }
+                            HStack {
+                                Button("Reset to Original") {
+                                    importedCustomization = ImportedCustomization(app)
+                                    presetMessage = nil
+                                }
+                                Spacer()
+                                if let savedPreset {
+                                    Button("Apply Preset") {
+                                        importedCustomization = savedPreset
+                                        presetMessage = "Saved preset applied. Review the options before installing."
+                                    }
+                                    Button("Forget Preset") {
+                                        DesktopSigningPresets.remove(app)
+                                        self.savedPreset = nil
+                                        presetMessage = "Preset removed."
+                                    }
+                                }
+                                Button("Save Preset") {
+                                    if DesktopSigningPresets.save(importedCustomization, for: app) {
+                                        savedPreset = importedCustomization
+                                        presetMessage = "Preset saved for this app version."
+                                    } else {
+                                        presetMessage = "Preset could not be saved. Remove an old preset or review the options."
+                                    }
+                                }.disabled(!importedCustomization.valid)
+                            }
+                            if let presetMessage {
+                                Text(presetMessage).font(.caption).foregroundStyle(muted)
+                            }
                         }
                     }
                     .textFieldStyle(.roundedBorder)
@@ -4993,6 +5136,7 @@ private struct InstallerView: View {
                 }
             })
             #endif
+            if !["stable", "beta", "nightly"].contains(releaseChannel) { releaseChannel = "beta" }
             requestChannelCaption(releaseChannel)
             for channel in ["stable", "beta", "nightly"] where channel != releaseChannel {
                 requestChannelCaption(channel)
