@@ -91,6 +91,49 @@ View Logs, Performance) is the evidence to collect.
   - Certificate-signed copies (`app.zagstore.ios`): they never receive a
     bootstrap.
 
+## Integration review: zLoader `a5566639`
+
+zLoader's sender (branch `claude-apple-auth-phase-c`, `a5566639`) was
+reviewed against the contract and run against Zag Store's receiver code by
+`scripts/test-zag-pairing-zloader-interop.sh` (simulated device).
+
+**Matches the contract:**
+
+- Wire wrapper, labels, size limits (32 KB record, 64 KB payload, 96 KB wire).
+- Request checks: HMAC, version, bootstrap, device (bootstrap and USB
+  target), bundle, transport, accepted format, expiry window, recipient,
+  transaction.
+- Sealing: X25519, HKDF salt SHA-256(exact request bytes), info string,
+  AES-GCM with the request bytes as AAD, sorted-key response.
+- Acknowledgements: transaction binding, the null transaction only for
+  `declined`/`unsupported`, Swift's omitted nil keys, the HostID digest
+  checked for `activated`/`staged`/`unchanged`, and `staged` kept distinct
+  from `activated`.
+- Interrupted delivery resends the identical wire. The app ignores the
+  partial file until it authenticates.
+- A dedicated host is paired (new HostID and BUID, Trust prompt on the
+  device). The Mac's own usbmuxd record is never exported, and the Mac's
+  trust is checked again afterwards.
+- Opt-in only: `ZAG_PAIRING_HANDOFF_DEV=1` with the `native-install-dev`
+  helper, iPhone/iPad on 16.4–16.x over USB. With the 1.0.0 default (`0`)
+  there is no `pairingTransfer` and Zag Store shows no pairing step; manual
+  import is the path.
+
+**Discrepancies and how they were resolved:**
+
+| Finding | Resolution |
+|---|---|
+| The Mac answers one request per setup; the app offered Try Again after the Mac had answered, which could only time out | App: Try Again only when the request never reached the Mac |
+| Each run pairs a new host, so a rerun always asks to replace and `unchanged` cannot occur | App copy explains it; contract recommends the Mac keep host digests and warn first (zLoader, not required for 1.0.0) |
+| After `kept`/`rejected` the new host stays trusted on the device, unused | Contract recommends the Mac unpair it (zLoader, not required) |
+| The dedicated host raises a Trust prompt that the app did not mention | App: hint under "Waiting for the Mac…" |
+| The app's library also needs `RootPrivateKey` and `WiFiMACAddress` | Documented; lockdown `Pair` records include both |
+| The Mac gives the app no failure signal if dedicated pairing fails (for example Trust denied); the app waits until setup expires | Left as is for v1: no protocol change without agreement. The app then says to start setup again |
+
+zLoader's own `test_handoff.py` (16 tests) passes, and its
+`DesktopPairingInteropTests` passes with the helper built from this branch's
+envelope file.
+
 ## Physical acceptance checklist
 
 Record the device, OS build, Zag Store build and result for every line.
@@ -110,8 +153,11 @@ Devices:
    - Signing Setup appears.
    - The Apple ID transfers.
    - The identity is imported.
-2. "Use Pairing from This Mac" → with LocalDevVPN off: `staged`, and zLoader
-   says to turn on LocalDevVPN. Turn it on, tap Check Again: `activated`.
+2. With zLoader started with `ZAG_PAIRING_HANDOFF_DEV=1`: "Use Pairing from
+   This Mac". The device asks to trust the computer; tap Trust and enter the
+   passcode. With LocalDevVPN off: `staged`, and zLoader says to turn on
+   LocalDevVPN. Turn it on, tap Check Again: `activated`. The Mac still sees
+   the device as trusted (Finder, zLoader device list).
 3. Settings › Installation:
    - Pairing is Verified, with the device name and model.
    - Self-Renewal is Ready, or Not Verified until verification completes.
@@ -126,7 +172,9 @@ Devices:
    setup:
    - Replace is offered, with a second confirmation.
    - Keep Current Pairing leaves everything unchanged (`kept`).
-2. Same pairing as the Mac's: `unchanged`, and no prompt.
+2. Run zLoader setup again on a device that already has a zLoader pairing:
+   a new host is paired (Trust prompt) and Replace is asked; Keep leaves the
+   working pairing in place. "Not Now" creates no host and no prompt.
 3. Replace with LocalDevVPN off: the old pairing is kept (`rejected`,
    reason `busy`).
 4. Force-quit during "Confirming pairing…" while replacing, then relaunch:
@@ -156,7 +204,8 @@ repeated from the Mac.
 
 ### E. Modern iOS
 
-- Signing Setup reports `unsupported` for pairing; no pairing prompt.
+- Signing Setup shows no pairing step (zLoader does not offer it on
+  iOS 17 and later).
 - RPPairing pairing, install, Refresh All and self-update are unchanged.
 
 ## Physical test plan
