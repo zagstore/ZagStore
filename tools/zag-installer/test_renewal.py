@@ -86,8 +86,11 @@ class AutomaticRefreshPolicyTests(unittest.TestCase):
         at = dt.datetime(2030, 1, 1, tzinfo=dt.timezone.utc)
         self.assertEqual(renewal.effective_expiry(receipt), at + dt.timedelta(days=1))
         self.assertFalse(renewal.due_for_refresh(receipt, 12, at))
-        self.assertTrue(renewal.due_for_refresh(receipt, 24, at))
+        self.assertFalse(renewal.due_for_refresh(receipt, 24, at))
         self.assertFalse(renewal.due_for_refresh(receipt, 48, at + dt.timedelta(days=1)))
+        receipt["components"][0]["certificate_expires"] = "2030-02-01T00:00:00+00:00"
+        self.assertFalse(renewal.due_for_refresh(receipt, 24, at))
+        self.assertTrue(renewal.due_for_refresh(receipt, 48, at))
 
     def test_only_managed_namespaces(self):
         self.assertTrue(renewal.managed_bundle("app.zagstore.ios.ABCDEFGHIJ"))

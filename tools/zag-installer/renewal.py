@@ -288,8 +288,11 @@ def effective_expiry(receipt):
 
 def due_for_refresh(receipt, hours, at=None):
     at = now() if at is None else at
-    certificate_expiry = min(date(row["certificate_expires"]) for row in receipt["components"])
-    return certificate_expiry > at and effective_expiry(receipt) <= at + dt.timedelta(hours=hours)
+    # A certificate-limited component cannot satisfy the existing strict
+    # extension check. Avoid pointless automatic requests for such apps.
+    return (all(date(row["profile_expires"]) < date(row["certificate_expires"])
+                and date(row["certificate_expires"]) > at for row in receipt["components"])
+            and effective_expiry(receipt) <= at + dt.timedelta(hours=hours))
 
 
 def managed_bundle(bundle):
@@ -318,7 +321,9 @@ def inspect_expirations(cache, udid, transport):
                     raw = store.read_session(desktop.session_scope(receipt["account"]))
                     require(raw is not None and len(raw) <= 8192, "Original session unavailable")
                     session = desktop.validate_saved_session(json.loads(raw), receipt["account"])
-                    session_ready = session["accountID"] == receipt["account_id"]
+                    session_ready = (session["accountID"] == receipt["account_id"]
+                                     and all(date(row["profile_expires"]) < date(row["certificate_expires"])
+                                             for row in receipt["components"]))
                 except (ValueError, TypeError, KeyError, OSError, subprocess.SubprocessError):
                     pass
             results.append({"bundle": bundle, "expires": int(expiry.timestamp()),

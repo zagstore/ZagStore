@@ -1025,6 +1025,7 @@ private struct InstallerProgressControl: View {
     let enabled: Bool
     let success: Bool
     let failed: Bool
+    var cancellable = true
     let action: () -> Void
     let cancel: () -> Void
 
@@ -1062,7 +1063,7 @@ private struct InstallerProgressControl: View {
                 }
             }
             .frame(height: RefractionPalette.sealHeight)
-            if busy {
+            if busy && cancellable {
                 RefractionCancelLink(title: "Cancel installation", action: cancel)
             }
         }
@@ -3943,13 +3944,14 @@ private struct InstallerView: View {
             }
             Spacer(minLength: 0)
             InstallerProgressControl(title: actionTitle,
-                                     milestone: installer.prompt == nil ? installer.milestone : "Awaiting your confirmation",
-                                     progress: installer.progressFraction,
-                                     measuredPercent: installer.prompt == nil ? installer.measuredPercent : nil,
+                                     milestone: installer.externalDeviceOperation ? "Device maintenance" : installer.prompt == nil ? installer.milestone : "Awaiting your confirmation",
+                                     progress: installer.externalDeviceOperation ? 0 : installer.progressFraction,
+                                     measuredPercent: installer.externalDeviceOperation || installer.prompt != nil ? nil : installer.measuredPercent,
                                      busy: installer.busy,
                                      enabled: completed || (device.ready && !nativeUSBPreview && (importedIPA == nil || (nativeDevelopment && importedApplication != nil && !inspectingIPA))),
                                      success: completed,
                                      failed: !installer.busy && !installer.safeFailure.isEmpty && !completed,
+                                     cancellable: !installer.externalDeviceOperation,
                                      action: {
                 if completed {
                     installer.dismissCompletion()
@@ -4181,6 +4183,12 @@ private struct InstallerView: View {
             }
             .padding(.horizontal, 24)
             .padding(.vertical, 10)
+        }
+        .onAppear {
+            let action = openWindow
+            DesktopNotificationRouter.shared.installActions(
+                review: { action(id: "zloader-main") },
+                activity: { action(id: "zloader-activity") })
         }
         .task {
             guard !fullUpdateTest else { return }
@@ -4781,8 +4789,23 @@ private struct DesktopActivityWindow: View {
 @MainActor
 private final class DesktopNotificationRouter {
     static let shared = DesktopNotificationRouter()
-    var openReview: (() -> Void)?
+    private var openReview: (() -> Void)?
+    var openActivity: (() -> Void)?
     var operationActive: (() -> Bool)?
+    private var reviewPending = false
+
+    func installActions(review: @escaping () -> Void, activity: @escaping () -> Void) {
+        openReview = review
+        openActivity = activity
+        if reviewPending {
+            reviewPending = false
+            review()
+        }
+    }
+
+    func review() {
+        if let openReview { openReview() } else { reviewPending = true }
+    }
 }
 
 @MainActor
@@ -4802,7 +4825,7 @@ private final class DesktopAppDelegate: NSObject, NSApplicationDelegate, UNUserN
         guard isExpiry, review else { return }
         await MainActor.run {
             NSApp.activate(ignoringOtherApps: true)
-            DesktopNotificationRouter.shared.openReview?()
+            DesktopNotificationRouter.shared.review()
         }
     }
 
@@ -5089,7 +5112,6 @@ struct ZagInstallerApp: App {
     @StateObject private var maintenance = DesktopMaintenance()
     @AppStorage("zLoader.menuBar") private var menuBar = true
     @AppStorage("zLoader.appearance") private var appearance = DesktopAppearance.system.rawValue
-    @Environment(\.openWindow) private var openWindow
     @MainActor private func applyAppearance() {
         (DesktopAppearance(rawValue: appearance) ?? .system).apply()
     }
@@ -5105,7 +5127,7 @@ struct ZagInstallerApp: App {
                     DesktopNotificationRouter.shared.operationActive = { [weak installer] in
                         installer?.externalDeviceOperation == true
                     }
-                    DesktopNotificationRouter.shared.openReview = { openWindow(id: "zloader-main") }
+
                 }
                 .onChange(of: installer.busy) { _, busy in
                     updates.setInstallerBusy(busy)
@@ -5148,7 +5170,7 @@ struct ZagInstallerApp: App {
                 }
             }
             CommandGroup(after: .appInfo) {
-                Button("Activity…") { openWindow(id: "zloader-activity") }
+                Button("Activity…") { DesktopNotificationRouter.shared.openActivity?() }
                 Button("Check for Updates…") {
                     updates.checkNow(installerBusy: installer.busy)
                 }

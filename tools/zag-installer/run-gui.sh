@@ -82,7 +82,7 @@ elif [[ "$LAUNCH_CANDIDATE" != 0 ]]; then
     echo "Invalid launch candidate flag." >&2; exit 1
 fi
 xcrun swiftc -D "$BUILD_DEFINE" -parse "$SOURCE" "$UPDATE_SOURCE" "$SPECTRUM_SOURCE" "$PROGRESS_SOURCE" "$PALETTE_SOURCE" "$CMS_SOURCE" "$DER_SOURCE"
-xcrun swiftc -D "$BUILD_DEFINE" -parse-as-library -O -framework SwiftUI -framework AppKit -framework UserNotifications \
+xcrun swiftc -D "$BUILD_DEFINE" -parse-as-library -O -framework SwiftUI -framework AppKit -framework UserNotifications -framework ServiceManagement \
     -F "$SPARKLE_ROOT" -framework Sparkle \
     -Xlinker -rpath -Xlinker "@executable_path/../Frameworks" \
     "$SOURCE" "$UPDATE_SOURCE" "$SPECTRUM_SOURCE" "$PROGRESS_SOURCE" "$PALETTE_SOURCE" "$CMS_SOURCE" "$DER_SOURCE" -o "$CACHE/ZagInstaller"
