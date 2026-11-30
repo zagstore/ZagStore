@@ -30,12 +30,11 @@ for binary in "$USB_HELPER" "$PYTHON_STAGE/bin/python3"; do
         echo "Missing native $ARCH slice: $binary" >&2; exit 1;
     }
 done
-if [[ "$ARCH" == arm64 ]]; then
-    export PATH="/opt/homebrew/opt/openssl@3/bin:$HOME/.cargo/bin:$PATH"
-else
-    export PATH="/usr/local/opt/openssl@3/bin:$HOME/.cargo/bin:$PATH"
-fi
 export MACOSX_DEPLOYMENT_TARGET=13.0
+echo "=== MACOS 13 OPENSSL ==="
+ZAG_OPENSSL_PREFIX="$(bash "$ROOT/tools/zag-installer/build-openssl-macos.sh")"
+export ZAG_OPENSSL_PREFIX
+export PATH="$ZAG_OPENSSL_PREFIX/bin:$HOME/.cargo/bin:$PATH"
 export PYTHONDONTWRITEBYTECODE=1
 WORK="$(mktemp -d /tmp/zag-candidate.XXXXXXXX)"
 trap 'rm -rf "$WORK"' EXIT
@@ -47,7 +46,7 @@ ZAG_INSTALLER_USB_HELPER="$USB_HELPER" bash tools/zag-installer/package-engine.s
 ZAG_INSTALLER_ENGINE_STAGE="$WORK/engine" ZAG_INSTALLER_PYTHON_STAGE="$PYTHON_STAGE" \
     ZAG_INSTALLER_NATIVE_GUI_DEV=1 ZAG_INSTALLER_APP_OUTPUT="$APP" bash tools/zag-installer/run-gui.sh
 codesign --verify --deep --strict "$APP"
-python3 tools/zag-installer/audit-desktop-architectures.py "$APP" --require "$ARCH" --deployment 13.0
+python3 tools/zag-installer/audit-desktop-architectures.py "$APP" --require "$ARCH" --deployment 13.0 --strict-deployment
 echo "=== CANDIDATE VERSION ==="
 /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$APP/Contents/Info.plist"

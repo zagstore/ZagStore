@@ -4,7 +4,12 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 [[ "$(uname -s)" == Darwin ]] || { echo "macOS required" >&2; exit 1; }
 [[ $# == 1 && ! -e "$1" ]] || { echo "Usage: $0 NEW_OUTPUT_DIRECTORY" >&2; exit 1; }
 DEST="$1"
-export PATH="/opt/homebrew/opt/openssl@3/bin:/usr/local/opt/openssl@3/bin:$HOME/.cargo/bin:$PATH"
+if [[ -n "${ZAG_OPENSSL_PREFIX:-}" ]]; then
+    [[ -x "$ZAG_OPENSSL_PREFIX/bin/openssl" && -f "$ZAG_OPENSSL_PREFIX/lib/libcrypto.a" ]]
+    export PATH="$ZAG_OPENSSL_PREFIX/bin:$HOME/.cargo/bin:$PATH"
+else
+    export PATH="/opt/homebrew/opt/openssl@3/bin:/usr/local/opt/openssl@3/bin:$HOME/.cargo/bin:$PATH"
+fi
 export PYTHONDONTWRITEBYTECODE=1
 cd "$ROOT"
 python3 - "$DEST" <<'PY'
@@ -37,6 +42,12 @@ with tempfile.TemporaryDirectory(prefix=".zag-helpers-", dir=dest.parent) as tmp
             shutil.copy2(binary, stage / name)
             subprocess.run(["/usr/bin/file", str(stage / name)], check=True)
             subprocess.run(["/usr/bin/otool", "-L", str(stage / name)], check=True)
+    import os
+    if os.environ.get("ZAG_OPENSSL_PREFIX"):
+        license_path = pathlib.Path(os.environ["ZAG_OPENSSL_PREFIX"]) / "share/zloader-openssl/LICENSE.txt"
+        if not license_path.is_file():
+            raise ValueError("Pinned OpenSSL license is missing")
+        shutil.copy2(license_path, stage / "OpenSSL-LICENSE.txt")
     # Raw staging precedes relocation; the complete PrecompiledCache
     # inventory is validated by package-engine.sh after relocation.
     for name in ("release", "handoff", "zag_desktop", "zag-desktop-signer",

@@ -1346,19 +1346,29 @@ class BuildCache:
 
     def signer_tools(self, repo):
         cache = self.path
-        openssl = shutil.which("openssl")
-        require(openssl and command([openssl, "version"]).startswith(b"OpenSSL 3"),
-                "Put Homebrew OpenSSL 3 on PATH before starting")
+        configured = os.environ.get("ZAG_OPENSSL_PREFIX")
+        executable = str(Path(configured) / "bin/openssl") if configured else shutil.which("openssl")
+        require(executable and Path(executable).is_file() and command([executable, "version"]).startswith(b"OpenSSL 3"),
+                "Set ZAG_OPENSSL_PREFIX or put OpenSSL 3 on PATH before starting")
+        prefix = Path(configured).resolve(strict=True) if configured else Path(executable).resolve(strict=True).parent.parent
+        crypto = prefix / "lib/libcrypto.a"
+        require(crypto.is_file(), "The selected OpenSSL 3 prefix lacks static libcrypto")
+        openssl = str(prefix / "bin/openssl")
+        crypto_digest = hashlib.sha256(crypto.read_bytes()).digest()
         signer_sources = [repo / "tools/zag-installer" / name for name in ("DesktopSigner.swift", "build-signer.sh")]
         signer_sources.append(repo / "scripts/zag-build-zsign-macos.sh")
         revision = command(["git", "-C", repo / "Zsign", "rev-parse", "HEAD"]).strip()
         deployment = os.environ.get("MACOSX_DEPLOYMENT_TARGET", "default").encode()
-        helper_tag = hashlib.sha256(b"".join(path.read_bytes() for path in signer_sources) + revision + b"\0" + deployment).hexdigest()
+        helper_tag = hashlib.sha256(b"".join(path.read_bytes() for path in signer_sources)
+                                    + revision + b"\0" + deployment + b"\0"
+                                    + os.uname().machine.encode() + b"\0"
+                                    + crypto_digest + command([openssl, "version"])).hexdigest()
         signer_dir = cache / helper_tag
         signer = signer_dir / "zag-desktop-signer"
         if not signer.is_file():
             signer_dir.mkdir(mode=0o700, exist_ok=True)
             subprocess.run(["bash", repo / "tools/zag-installer/build-signer.sh", signer_dir],
+                           env={**os.environ, "ZAG_OPENSSL_PREFIX": str(prefix)},
                            check=True, timeout=300)
         return signer, openssl
 
