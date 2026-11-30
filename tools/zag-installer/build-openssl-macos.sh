@@ -39,7 +39,8 @@ for relative in ("bin/openssl", "lib/libssl.3.dylib", "lib/libcrypto.3.dylib", "
     path = prefix / relative
     if not path.is_file() or path.is_symlink():
         raise SystemExit(f"Missing regular OpenSSL artifact: {relative}")
-    subprocess.run(["/usr/bin/lipo", "-verify_arch", arch, str(path)], check=True)
+    # -verify_arch consumes every following argument as an architecture.
+    subprocess.run(["/usr/bin/lipo", str(path), "-verify_arch", arch], check=True)
     versions = audit.minimum_versions(path, arch)
     if not versions or any(v + (0,) * (3-len(v)) > (13,0,0) for v in versions):
         raise SystemExit(f"Unsupported or unknown minimum macOS: {relative}: {versions[:8]}")
@@ -86,8 +87,9 @@ cp LICENSE.txt "$STAGED/share/zloader-openssl/LICENSE.txt"
 # Publish only a complete build; no global installation or sudo.
 mv "$STAGED" "$PREFIX"
 if ! (set -e; validate); then
-    rm -rf "$PREFIX"
-    echo "OpenSSL build failed deployment validation" >&2
+    QUARANTINE="$PREFIX.invalid.$(date +%Y%m%d-%H%M%S).$"
+    mv "$PREFIX" "$QUARANTINE"
+    echo "OpenSSL build failed deployment validation; artifacts preserved at $QUARANTINE" >&2
     exit 1
 fi
 printf '%s\n' "$PREFIX"
