@@ -47,7 +47,9 @@ users = [str(f.relative_to(root)) for f in (root / 'Feather').rglob('*.swift')
 assert sorted(users) == ['Feather/FeatherApp.swift', 'Feather/Utilities/ZagOnboardingPolicy.swift',
                          'Feather/Utilities/ZagPairingLaunchCoordinator.swift', 'Feather/Utilities/ZagRPPairingLaunchService.swift',
                          'Feather/Views/Settings/ZagWelcomeView.swift'], users
-assert 'var hasSavedPairing: Bool { !localPairingCleanupPending && Self.savedPairing.hasCredentials }' in (root / 'Feather/RPPairing/ZagRPPairingCore.swift').read_text()
+# RPPairing keeps its credential check; iOS 16 checks the lockdown record.
+assert 'return !localPairingCleanupPending && Self.savedPairing.hasCredentials' in (root / 'Feather/RPPairing/ZagRPPairingCore.swift').read_text()
+assert 'if transport.isLegacy { return legacyRecord != nil }' in (root / 'Feather/RPPairing/ZagRPPairingCore.swift').read_text()
 assert 'launch.setSceneActive(phase == .active)' in app
 assert 'guard sceneActive, pendingSetupSuccess else { return }' in coordinator
 core = (root / 'Feather/RPPairing/ZagRPPairingCore.swift').read_text()

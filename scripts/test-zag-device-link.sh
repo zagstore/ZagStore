@@ -24,7 +24,7 @@ SELFUPDATE="$ROOT/Feather/Utilities/ZagSelfUpdateCoordinator.swift"
 MONITOR="$ROOT/Feather/Utilities/ZagLocalVPNMonitor.swift"
 monitor=$(cat "$MONITOR")
 
-check "indicator checks the RemotePairing endpoint the transport uses" grep -q 'ZagEndpointProbe.connect()' <<< "$monitor"
+check "indicator checks the endpoint the selected transport uses" grep -q 'ZagEndpointProbe.connect(port: transport.isLegacy ? transport.servicePort : originalPort)' <<< "$monitor"
 check "legacy lockdown QueryType is only used for the report" test "$(grep -c 'ZagLockdownProbe.query()' <<< "$monitor")" = 1
 check "legacy lockdown result never reaches the status model" absent 'legacy' "$(sed -n '/private func finishProbe/,/^	}/p' "$MONITOR")"
 check "indicator serialises probes through the scheduler" grep -q 'scheduler.request()' <<< "$monitor"
@@ -168,7 +168,7 @@ check "ui: native signing and renewal wrap the shared job store" bash -c "grep -
 check "ui: rows read one shared job state, not view-local phases" bash -c "grep -q '@ObservedObject private var jobs = ZagInstallJobs.shared' '$JOBUI' && grep -q '@ObservedObject private var jobs = ZagInstallJobs.shared' '$CELLUI' && ! grep -qE '@State private var (zagPhase|installationProgress|isSigningImmediately|isInstallingImmediately)' '$JOBUI' '$CELLUI'"
 check "control: tap pauses a resumable download; Resume continues it" bash -c "grep -q 'if job.canPause { _pause(download) } else { _cancelJob(download) }' '$JOBUI' && grep -q '{ _resume(currentDownload) }' '$JOBUI'"
 check "control: no pause without genuine resume support" grep -q 'return job.canPause ? .pause : .stop' "$JOBUI"
-check "control: cancellation is unavailable once installation begins" bash -c "grep -q 'job.offersCancel && job.stage.allowsCancel && !job.cancelRequested' '$JOBUI' && grep -q 'job.offersCancel && job.stage.allowsCancel && !job.cancelRequested' '$CELLUI' && [ \$(grep -c 'try jobs.beginInstalling(key)' '$JOBUI') -eq 2 ] && [ \$(grep -c 'try jobs.beginInstalling(key)' '$CELLUI') -eq 1 ]"
+check "control: cancellation is unavailable once installation begins" bash -c "grep -q 'job.offersCancel && job.stage.allowsCancel && !job.cancelRequested' '$JOBUI' && grep -q 'job.offersCancel && job.stage.allowsCancel && !job.cancelRequested' '$CELLUI' && [ \$(grep -c 'try jobs.beginInstalling(key)' '$JOBUI') -eq 1 ] && [ \$(grep -c 'try jobs.beginInstalling(key)' '$CELLUI') -eq 1 ]"
 check "badge: VPN matches LOCAL width; LOCAL and status typography unchanged" bash -c "grep -q 'size: 13.34, weight: .bold, design: .rounded' '$TABBAR' && grep -q 'size: 8, weight: .semibold, design: .rounded' '$TABBAR' && grep -q 'size: 9, weight: .bold, design: .rounded' '$TABBAR'"
 check "ui: safe points keep committed Imported and Signed records" bash -c "[ \$(grep -c 'if jobs.isCancelRequested(_jobKey)' '$JOBUI') -eq 2 ] && grep -q 'Cancelled after signing' '$CELLUI' && ! grep -A12 'catch where Self._isCancellation' '$CELLUI' | grep -q 'deleteApp'"
 check "ui: install jobs are used only by the in-scope rows" bash -c "! grep -rlE 'ZagInstallJobs' '$ROOT/Feather/Views' | grep -vE 'DownloadButtonView.swift|LibraryCellView.swift|LibraryView.swift'"
