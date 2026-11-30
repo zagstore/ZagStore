@@ -422,6 +422,54 @@ async fn manage_pairing(target: Target<'_>, source: Option<&std::path::Path>, ho
     Ok(json!({"status":"trusted","udid":provider.udid}))
 }
 
+// Dedicated Zag Store identity: create a new trusted host without updating
+// or deleting the system usbmuxd pairing record. Never fall back to exporting
+// the existing Mac host. This command requires explicit user approval.
+#[cfg(feature = "native-install-dev")]
+async fn prepare_zag_pairing(target: Target<'_>, destination: &std::path::Path,
+    host_id: &str, buid: &str) -> Result<(), Box<dyn std::error::Error>> {
+    use std::{fs::OpenOptions, io::Write, os::unix::fs::OpenOptionsExt};
+    fn uuid_like(value: &str) -> bool {
+        value.len() == 36 && value.bytes().enumerate().all(|(i,b)|
+            if matches!(i,8|13|18|23) { b == b'-' } else { b.is_ascii_hexdigit() })
+    }
+    if !destination.is_absolute() || destination.extension().and_then(|v| v.to_str()) != Some("mobiledevicepairing")
+        || !uuid_like(host_id) || !uuid_like(buid) || host_id.eq_ignore_ascii_case(buid) {
+        return Err("Invalid dedicated pairing request".into());
+    }
+    let provider = usb_pairing_target(target).await?;
+    let existing = provider.get_pairing_file().await?;
+    verify_pairing_session(&provider, &existing).await?;
+    let mut lockdown = LockdownClient::connect(&provider).await?;
+    lockdown.start_session(&existing).await?;
+    verify_mobile_device(&mut lockdown).await?;
+    let version = lockdown.get_value(Some("ProductVersion"), None).await?;
+    let mut parts = version.as_string().ok_or("Missing OS version")?.split('.');
+    if parts.next() != Some("16") || parts.next().and_then(|s| s.parse::<u32>().ok()).map_or(true, |minor| minor < 4) {
+        return Err("Dedicated lockdown pairing is limited to iOS 16.4 or later in iOS 16".into());
+    }
+    lockdown.stop_session().await?;
+    // Separate connection and independently generated host identifiers.
+    let mut pairing_client = LockdownClient::connect(&provider).await?;
+    let mut candidate = pairing_client.pair(host_id, buid.to_owned(), Some("Zag Store")).await?;
+    candidate.udid = Some(provider.udid.clone());
+    verify_pairing_session(&provider, &candidate).await?;
+    // Confirm the Mac's original trust still works before delivering anything.
+    let original = provider.get_pairing_file().await?;
+    verify_pairing_session(&provider, &original).await?;
+    let payload = candidate.serialize()?;
+    if payload.is_empty() || payload.len() > 32_768 {
+        return Err("Invalid dedicated pairing record size".into());
+    }
+    let mut output = OpenOptions::new().write(true).create_new(true).mode(0o600).open(destination)?;
+    if let Err(error) = output.write_all(&payload).and_then(|_| output.sync_all()) {
+        drop(output);
+        let _ = std::fs::remove_file(destination);
+        return Err(error.into());
+    }
+    Ok(())
+}
+
 /// Handle only the existing, explicitly requested encrypted signing-setup
 /// transport. No app installation, arbitrary file path, or other bundle access.
 async fn handoff_command(args: &[String], target: Target<'_>) -> Result<serde_json::Value, Box<dyn std::error::Error>> {
@@ -443,11 +491,15 @@ async fn handoff_command(args: &[String], target: Target<'_>) -> Result<serde_js
     if !installation::is_personal_team_bundle(bundle) || !local.is_absolute() {
         return Err("Invalid signing destination or local file path".into());
     }
-    if args[0] == "handoff-read" {
-        app_container::Message::from_read_path(remote)?;
+    let message = if args[0] == "handoff-read" {
+        app_container::Message::from_read_path(remote)?
     } else {
-        app_container::Message::from_write_path(remote)?;
+        app_container::Message::from_write_path(remote)?
+    };
+    if message.is_pairing() && !matches!(target, Some((_, "usb"))) {
+        return Err("Pairing handoff requires an explicit USB target".into());
     }
+    let max_wire = message.max_wire();
 
     // The provider, pairing session and installed bundle are all bound to the
     // same explicitly selected device and transport (or legacy sole USB).
@@ -489,12 +541,12 @@ async fn handoff_command(args: &[String], target: Target<'_>) -> Result<serde_js
             "bytes":data.len(),"sha256":format!("{:x}",Sha256::digest(&data))}))
     } else {
         let meta = fs::symlink_metadata(local)?;
-        if !meta.is_file() || meta.len() == 0 || meta.len() > 24 * 1024 ||
+        if !meta.is_file() || meta.len() == 0 || meta.len() > max_wire as u64 ||
             meta.mode() & 0o077 != 0 {
             return Err("The encrypted handoff source must be a private regular file".into());
         }
         let data = fs::read(local)?;
-        if data.len() != meta.len() as usize || data.is_empty() || data.len() > 24 * 1024 {
+        if data.len() != meta.len() as usize || data.is_empty() || data.len() > max_wire {
             return Err("Encrypted handoff file changed during read".into());
         }
         let digest = app_container::write_envelope(&provider, bundle, remote, &data).await?;
@@ -778,6 +830,18 @@ async fn main() {
         match tokio::time::timeout(Duration::from_secs(90), manage_pairing(target, source, host_id)).await {
             Ok(Ok(result)) => println!("{}", result),
             _ => { eprintln!("Pairing not confirmed; check current device trust before retrying"); std::process::exit(1); }
+        }
+        return;
+    }
+    #[cfg(feature = "native-install-dev")]
+    if args.len() == 5 && args[0] == "prepare-zag-pairing" {
+        if !matches!(target, Some((_, "usb"))) || args[4] != "CREATE-DEDICATED-ZAG-PAIRING" {
+            eprintln!("Explicit dedicated USB pairing confirmation required"); std::process::exit(2);
+        }
+        match tokio::time::timeout(Duration::from_secs(90),
+            prepare_zag_pairing(target, std::path::Path::new(&args[1]), &args[2], &args[3])).await {
+            Ok(Ok(())) => println!("{}", json!({"prepared":true})),
+            _ => { eprintln!("Dedicated Zag Store pairing not confirmed; check USB trust on the device"); std::process::exit(1); }
         }
         return;
     }

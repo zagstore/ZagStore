@@ -348,6 +348,14 @@ class StandaloneUSB:
         artifact.require(re.fullmatch(re.escape(artifact.ORIGINAL) + r"\.[A-Z0-9]{10}", bundle),
                          "Only an exact Personal Team Zag Store bundle can receive signing setup")
         artifact.require(isinstance(path, (str, Path)), "Invalid local handoff path")
+        pairing_reads = ("Library/Caches/ZagPairingRequest.json", "Library/Caches/ZagPairingAcknowledgement.json")
+        pairing_write = "Library/Caches/ZagPairingResponse.json"
+        is_pairing = remote in pairing_reads or remote == pairing_write
+        if is_pairing:
+            artifact.require((operation == "handoff-read" and remote in pairing_reads)
+                             or (operation == "handoff-write" and remote == pairing_write),
+                             "Invalid pairing handoff direction")
+        max_wire = 96 * 1024 if is_pairing else 24 * 1024
         # Check the original trusted iPhone immediately before every I/O operation.
         self._run("status")
         command = self._command(operation, identifier, bundle,
@@ -365,7 +373,7 @@ class StandaloneUSB:
         artifact.require(isinstance(receipt, dict) and receipt.get("operation") == operation
                          and receipt.get("bundleIdentifier") == bundle
                          and isinstance(receipt.get("bytes"), int)
-                         and 0 < receipt["bytes"] <= 24 * 1024
+                         and 0 < receipt["bytes"] <= max_wire
                          and isinstance(receipt.get("sha256"), str)
                          and re.fullmatch(r"[a-f0-9]{64}", receipt["sha256"]),
                          "Invalid native handoff receipt")

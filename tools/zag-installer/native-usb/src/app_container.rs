@@ -19,6 +19,9 @@ pub enum Message {
     SetupRequest,
     SetupResponse,
     SetupAcknowledgement,
+    PairingRequest,
+    PairingResponse,
+    PairingAcknowledgement,
 }
 
 impl Message {
@@ -30,7 +33,18 @@ impl Message {
             Self::SetupRequest => "Library/Caches/ZagSetupRequest.json",
             Self::SetupResponse => "Library/Caches/ZagSetupResponse.json",
             Self::SetupAcknowledgement => "Library/Caches/ZagSetupAcknowledgement.json",
+            Self::PairingRequest => "Library/Caches/ZagPairingRequest.json",
+            Self::PairingResponse => "Library/Caches/ZagPairingResponse.json",
+            Self::PairingAcknowledgement => "Library/Caches/ZagPairingAcknowledgement.json",
         }
+    }
+
+    pub fn is_pairing(self) -> bool {
+        matches!(self, Self::PairingRequest | Self::PairingResponse | Self::PairingAcknowledgement)
+    }
+
+    pub fn max_wire(self) -> usize {
+        if self.is_pairing() { 96 * 1024 } else { MAX_WIRE }
     }
 
     pub fn from_read_path(path: &str) -> Result<Self, Box<dyn Error>> {
@@ -38,6 +52,8 @@ impl Message {
             "Documents/ZagIdentityHandoffRequest.json" => Ok(Self::ManualRequest),
             "Library/Caches/ZagSetupRequest.json" => Ok(Self::SetupRequest),
             "Library/Caches/ZagSetupAcknowledgement.json" => Ok(Self::SetupAcknowledgement),
+            "Library/Caches/ZagPairingRequest.json" => Ok(Self::PairingRequest),
+            "Library/Caches/ZagPairingAcknowledgement.json" => Ok(Self::PairingAcknowledgement),
             _ => Err("This file is not a permitted inbound signing handoff message".into()),
         }
     }
@@ -46,6 +62,7 @@ impl Message {
             "Documents/ZagIdentityHandoffResponse.json" => Ok(Self::ManualResponse),
             "Library/Caches/ZagSetupBootstrap.json" => Ok(Self::SetupBootstrap),
             "Library/Caches/ZagSetupResponse.json" => Ok(Self::SetupResponse),
+            "Library/Caches/ZagPairingResponse.json" => Ok(Self::PairingResponse),
             _ => Err("This file is not a permitted outbound signing handoff message".into()),
         }
     }
@@ -72,11 +89,13 @@ async fn container(
 pub async fn read_message(
     provider: &dyn IdeviceProvider, bundle: &str, remote: &str
 ) -> Result<Vec<u8>, Box<dyn Error>> {
-    let path = Message::from_read_path(remote)?.path();
+    let message = Message::from_read_path(remote)?;
+    let path = message.path();
+    let max_wire = message.max_wire();
     let mut afc = container(provider, bundle).await?;
     let metadata = afc.get_file_info(path).await?;
     if metadata.st_ifmt != "S_IFREG" || metadata.st_link_target.is_some()
-        || metadata.size == 0 || metadata.size > MAX_WIRE {
+        || metadata.size == 0 || metadata.size > max_wire {
         return Err("Invalid or oversized iPhone handoff file".into());
     }
     let mut file = afc.open(path, AfcFopenMode::RdOnly).await?;
@@ -84,7 +103,7 @@ pub async fn read_message(
     while result.len() < metadata.size {
         let bytes = file.read_n(metadata.size - result.len()).await?;
         if bytes.is_empty() { return Err("Truncated iPhone handoff message".into()); }
-        if result.len() + bytes.len() > MAX_WIRE {
+        if result.len() + bytes.len() > max_wire {
             return Err("Oversized iPhone handoff message".into());
         }
         result.extend_from_slice(&bytes);
@@ -102,8 +121,9 @@ pub async fn write_envelope(
     provider: &dyn IdeviceProvider, bundle: &str, remote: &str,
     ciphertext: &[u8],
 ) -> Result<[u8;32], Box<dyn Error>> {
-    let path = Message::from_write_path(remote)?.path();
-    if ciphertext.is_empty() || ciphertext.len() > MAX_WIRE {
+    let message = Message::from_write_path(remote)?;
+    let path = message.path();
+    if ciphertext.is_empty() || ciphertext.len() > message.max_wire() {
         return Err("Invalid encrypted handoff envelope size".into());
     }
     let mut afc = container(provider, bundle).await?;
@@ -153,6 +173,21 @@ mod tests {
             assert!(Message::from_write_path(name).is_ok());
             assert!(Message::from_read_path(name).is_err());
         }
+    }
+    #[test]
+    fn pairing_paths_are_directional_and_have_separate_limits() {
+        for path in ["Library/Caches/ZagPairingRequest.json",
+                     "Library/Caches/ZagPairingAcknowledgement.json"] {
+            let msg = Message::from_read_path(path).unwrap();
+            assert!(msg.is_pairing());
+            assert_eq!(msg.max_wire(), 98_304);
+            assert!(Message::from_write_path(path).is_err());
+        }
+        let path = "Library/Caches/ZagPairingResponse.json";
+        assert_eq!(Message::from_write_path(path).unwrap().max_wire(), 98_304);
+        assert!(Message::from_read_path(path).is_err());
+        assert_eq!(Message::SetupBootstrap.max_wire(), 24_576);
+        assert!(Message::from_write_path("Library/Caches/ZagPairingRecord.plist").is_err());
     }
     #[test]
     fn traversal_other_app_and_plaintext_key_paths_are_blocked() {
