@@ -463,9 +463,11 @@ def confirm_action(approve, message, expected, action):
 
 
 def validate_and_install(signed, release, team, apple_root, scratch, device, target, udid, approve, certificate,
-                         installed=None, check_authorization=releases.check_fresh, *, replace_same_build=False):
+                         installed=None, check_authorization=releases.check_fresh, *, replace_same_build=False,
+                         renewal_receipt=None):
     expected = artifact.mapped_bundle(team)
-    evidence = artifact.validate(signed, team, udid, apple_root, expected_signer=certificate)
+    evidence = artifact.validate(signed, team, udid, apple_root, expected_signer=certificate,
+                                 **({"renewal_evidence": True} if renewal_receipt is not None else {}))
     artifact.require(evidence["bundle_identifier"] == expected and evidence["build"] == release["build"],
                      "Signed artifact differs from the authorized bundle or build")
     staged = scratch / "staged"
@@ -520,6 +522,11 @@ def validate_and_install(signed, release, team, apple_root, scratch, device, tar
     result = {"installed_bundle": expected, "version": release["version"], "build": release["build"]}
     if replace_same_build:
         result["replaced_same_build"] = True
+    if renewal_receipt is not None:
+        try:
+            renewal_receipt(result, evidence)
+        except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError):
+            result["renewal_receipt_saved"] = False
     return result
 
 
@@ -584,7 +591,7 @@ def install_imported(source, expected_bundle, expected_version, expected_build, 
     signed = desktop.sign(artifact, staged["app"], staged["relative"], team, udid, identity,
                           profiles, components, root, helper, scratch, imported_bundle=original)
     evidence = artifact.validate(signed, team, udid, root, expected_signer=identity.certificate,
-                                 imported_destination=destination, imported_components=components)
+                                 imported_destination=destination, imported_components=components, renewal_evidence=True)
     artifact.require(evidence["bundle_identifier"] == destination and evidence["build"] == release["build"],
                      "Signed imported identity mismatch")
     channel.progress("installation")
@@ -600,8 +607,13 @@ def install_imported(source, expected_bundle, expected_version, expected_build, 
     observed = installed_app(device, target, destination)
     artifact.require(observed and observed["version"] == release["version"]
                      and observed["bundleVersion"] == release["build"], "Imported installation readback failed")
-    return {"installed_bundle": destination, "version": release["version"], "build": release["build"],
-            "imported_application": True}
+    result = {"installed_bundle": destination, "version": release["version"], "build": release["build"],
+              "imported_application": True}
+    try:
+        desktop.save_renewal_receipt(store, portal, result, evidence)
+    except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError):
+        result["renewal_receipt_saved"] = False
+    return result
 
 
 def install_release(release, release_helper, apple_root, endpoint, upgrade_team, scratch, device, cache, approve=input,
@@ -748,7 +760,8 @@ def install_verified(release, local_source, apple_root, endpoint, upgrade_team, 
     progress("installation")
     result = validate_and_install(signed, release, team, root, scratch, device, target, udid,
                                   approve, identity.certificate, installed, check_authorization,
-                                  replace_same_build=replace_same_build)
+                                  replace_same_build=replace_same_build,
+                                  renewal_receipt=lambda result, evidence: desktop.save_renewal_receipt(store, portal, result, evidence))
     try:
         store.write(portal.receipt_item, hashlib.sha256(identity.certificate).hexdigest().encode("ascii"))
         if info.get("ZagAutomaticSigningSetup") is True:

@@ -2,6 +2,7 @@
 """Operator-only Personal Team OTA preflight and preview publication."""
 
 import argparse
+import base64
 import datetime as dt
 import hashlib
 import json
@@ -204,7 +205,7 @@ def validate_profile(profile, entitlements, signer, team, identifier, udid, now)
 
 
 def validate(ipa, team, udid, root, probe=False, expected_signer=None, *,
-             imported_destination=None, imported_components=None):
+             imported_destination=None, imported_components=None, renewal_evidence=False):
     if imported_destination is not None:
         require(not probe and expected_signer is not None and TEAM.fullmatch(team)
                 and re.fullmatch(r"app\.zloader\.imported\.[a-f0-9]{32}\." + team, imported_destination),
@@ -236,6 +237,7 @@ def validate(ipa, team, udid, root, probe=False, expected_signer=None, *,
                 command("codesign", "--verify", "--strict", str(file),
                         stage="Verify Mach-O executable", component=file.relative_to(directory))
         expiry = []
+        renewal_components = []
         components = [app] + sorted(p for p in app.rglob("*") if p.is_dir() and p.suffix in (".appex", ".app"))
         if imported_destination is not None:
             require(1 <= len(components) <= 32 and not any(app.rglob("*.xpc")),
@@ -290,10 +292,24 @@ def validate(ipa, team, udid, root, probe=False, expected_signer=None, *,
                                               "-CAfile", str(root), "-no-CApath",
                                               "-in", str(component / "embedded.mobileprovision")))
             entitlements = read_signed_entitlements(component, component_path)
-            expiry.append(min(certificate_expiry, validate_profile(profile, entitlements, signer, team, identifier, udid, now)))
+            profile_expiry = validate_profile(profile, entitlements, signer, team, identifier, udid, now)
+            expiry.append(min(certificate_expiry, profile_expiry))
+            if renewal_evidence:
+                renewal_components.append({
+                    "identifier": identifier,
+                    "profile_uuid": profile.get("UUID"),
+                    "profile_sha256": sha(component / "embedded.mobileprovision"),
+                    "profile_expires": profile_expiry.isoformat(),
+                    "certificate_expires": certificate_expiry.isoformat(),
+                    "signed_entitlements": base64.b64encode(plistlib.dumps(entitlements)).decode("ascii"),
+                })
         require(sha(ipa) == original_digest, "IPA changed during verification")
-    return {"sha256": original_digest, "bundle_identifier": bundle, "build": build,
-            "effective_expiration": min(expiry).isoformat(), "components": len(components)}
+    result = {"sha256": original_digest, "bundle_identifier": bundle, "build": build,
+              "effective_expiration": min(expiry).isoformat(), "components": len(components)}
+    if renewal_evidence:
+        result["renewal_components"] = renewal_components
+        result["signer_sha256"] = hashlib.sha256(primary_signer).hexdigest()
+    return result
 
 
 def check_manifest(data, job, bundle, build):

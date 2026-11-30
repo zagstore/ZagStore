@@ -39,6 +39,59 @@ def scope(*parts):
     return hashlib.sha256(json.dumps(parts, separators=(",", ":")).encode()).hexdigest()
 
 
+def renewal_receipt_scope(udid, bundle):
+    return scope("desktop-renewal-receipt-v1", udid.casefold(), bundle)
+
+
+def save_renewal_receipt(store, portal, result, evidence):
+    """Persist locally after successful installed bundle/version readback only.
+
+    This is historical installation evidence, NOT current executable identity.
+    Never use it alone to authorize profile installation or report renewal.
+    """
+    bundle, build = result["installed_bundle"], result["build"]
+    team, udid = portal.team, portal.udid
+    require(re.fullmatch(r"[A-Z0-9]{10}", team) and
+            re.fullmatch(r"(?:[a-fA-F0-9]{40}|[a-fA-F0-9]{8}-[a-fA-F0-9]{16})", udid),
+            "Invalid renewal receipt device or team")
+    require(isinstance(portal.account_id, str) and 0 < len(portal.account_id) <= 128
+            and isinstance(portal.email, str) and 0 < len(portal.email) <= 320,
+            "Invalid renewal receipt owner")
+    leaf = hashlib.sha256(portal.identity.certificate).hexdigest()
+    require(evidence.get("bundle_identifier") == bundle and evidence.get("build") == build
+            and evidence.get("signer_sha256") == leaf, "Renewal receipt signing evidence mismatch")
+    rows = evidence.get("renewal_components")
+    require(isinstance(rows, list) and 1 <= len(rows) <= 32 and len(rows) == evidence.get("components"),
+            "Missing verified renewal components")
+    seen = set()
+    for row in rows:
+        identifier = row.get("identifier")
+        require(isinstance(identifier, str) and (identifier == bundle or identifier.startswith(bundle + "."))
+                and identifier not in seen, "Invalid renewal component identifier")
+        seen.add(identifier)
+        require(isinstance(row.get("profile_uuid"), str) and
+                re.fullmatch(r"[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}", row["profile_uuid"])
+                and re.fullmatch(r"[a-f0-9]{64}", row.get("profile_sha256", "")), "Invalid renewal profile evidence")
+        entitlements = plistlib.loads(base64.b64decode(row["signed_entitlements"], validate=True))
+        require(entitlements.get("application-identifier") == team + "." + identifier and
+                entitlements.get("com.apple.developer.team-identifier") == team,
+                "Renewal component signing entitlements mismatch")
+        for field in ("profile_expires", "certificate_expires"):
+            expiry = dt.datetime.fromisoformat(row[field])
+            require(expiry.tzinfo is not None, "Invalid renewal expiration")
+    require(bundle in seen, "Missing main application evidence")
+    payload = json.dumps({"schema": 1, "device": udid.casefold(), "bundle": bundle,
+                          "version": result["version"], "build": build,
+                          "team": team, "account_id": portal.account_id, "account": portal.email.casefold(),
+                          "signer_sha256": leaf, "components": rows,
+                          "artifact_sha256": evidence["sha256"]},
+                         separators=(",", ":")).encode()
+    require(len(payload) <= 64 * 1024, "Renewal receipt exceeds storage limit")
+    key = renewal_receipt_scope(udid, bundle)
+    store.write(key, payload)
+    require(store.read(key) == payload, "Renewal receipt Keychain readback failed")
+
+
 def command(args, data=None, stage="Desktop helper"):
     result = subprocess.run(args, input=data, capture_output=True, timeout=120)
     require(result.returncode == 0, f"{stage} failed (exit {result.returncode})")
