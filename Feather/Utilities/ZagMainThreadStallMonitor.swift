@@ -2,8 +2,9 @@ import Combine
 import Foundation
 
 /// Logs main-thread stalls of 200 ms or more while an install job is
-/// running, with the job stages at the time, so slow work on the main
-/// thread can be found from a device log. Logs timing and stage only.
+/// running (on iOS 16, at all times at a coarser probe rate), with the job
+/// stages at the time, so slow work on the main thread can be found from a
+/// device log. Logs timing and stage only.
 @MainActor
 final class ZagMainThreadStallMonitor {
 	static let shared = ZagMainThreadStallMonitor()
@@ -11,27 +12,37 @@ final class ZagMainThreadStallMonitor {
 	private static let threshold: TimeInterval = 0.2
 	private let queue = DispatchQueue(label: "zag.main-thread-stall-monitor", qos: .utility)
 	private var timer: DispatchSourceTimer?
+	private var currentInterval: TimeInterval = 0
 	private var watch: AnyCancellable?
 	/// Touched only on `queue`.
 	nonisolated(unsafe) private var pingPending = false
 
 	private init() {}
 
-	/// Idempotent; runs the probe only while jobs exist.
+	/// Idempotent; runs the probe only while jobs exist. On iOS 16 it also
+	/// runs, more coarsely, the rest of the time: freezes reported on older
+	/// devices need device-side evidence.
 	func start() {
 		guard watch == nil else { return }
 		watch = ZagInstallJobs.shared.$jobs
 			.map { !$0.isEmpty }
 			.removeDuplicates()
 			.sink { [weak self] active in
-				if active { self?._resume() } else { self?._pause() }
+				if active { self?._resume(interval: 0.05) } else { self?._idle() }
 			}
 	}
 
-	private func _resume() {
-		guard timer == nil else { return }
+	private func _idle() {
+		_pause()
+		if ZagDeviceTransport.current.isLegacy { _resume(interval: 0.25) }
+	}
+
+	private func _resume(interval: TimeInterval) {
+		if timer != nil, currentInterval == interval { return }
+		_pause()
+		currentInterval = interval
 		let timer = DispatchSource.makeTimerSource(queue: queue)
-		timer.schedule(deadline: .now() + 0.05, repeating: 0.05, leeway: .milliseconds(10))
+		timer.schedule(deadline: .now() + interval, repeating: interval, leeway: .milliseconds(10))
 		timer.setEventHandler { [weak self] in self?._ping() }
 		timer.resume()
 		self.timer = timer
