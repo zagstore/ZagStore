@@ -15,6 +15,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import threading
 
 import desktop
 from zag_installer import ROOT, artifact
@@ -79,6 +80,7 @@ def read_receipt(store, udid, bundle):
     raw = store.read(desktop.renewal_receipt_scope(udid, bundle))
     require(raw is not None and len(raw) <= 64 * 1024, "No verified desktop installation receipt")
     receipt = json.loads(raw)
+    require(isinstance(receipt, dict), "Invalid renewal receipt")
     require(receipt.get("schema") == 1 and receipt.get("device") == udid.casefold()
             and receipt.get("bundle") == bundle and BUNDLE.fullmatch(bundle)
             and artifact.TEAM.fullmatch(receipt.get("team", ""))
@@ -89,6 +91,7 @@ def read_receipt(store, udid, bundle):
     require(isinstance(rows, list) and 1 <= len(rows) <= 32, "Missing signing components")
     seen = set()
     for row in rows:
+        require(isinstance(row, dict), "Invalid renewal component")
         identifier = row.get("identifier", "")
         require(BUNDLE.fullmatch(identifier) and (identifier == bundle or identifier.startswith(bundle + "."))
                 and identifier not in seen, "Invalid component receipt")
@@ -121,7 +124,9 @@ def cms(artifact_root, openssl, data):
                              "-CAfile", str(artifact_root), "-no-CApath", "-no-CAstore"],
                             input=data, capture_output=True, timeout=30)
     require(result.returncode == 0 and len(result.stdout) <= 512 * 1024, "Apple profile signature could not be verified")
-    return plistlib.loads(result.stdout)
+    value = plistlib.loads(result.stdout)
+    require(isinstance(value, dict), "Invalid signed profile payload")
+    return value
 
 
 class Portal:
@@ -196,6 +201,12 @@ class Portal:
     def run(self, binary):
         with subprocess.Popen([binary], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                               stderr=subprocess.DEVNULL, text=True, encoding="utf-8") as child:
+            def terminate():
+                if child.poll() is None:
+                    child.kill()
+            deadline = threading.Timer(180, terminate)
+            deadline.daemon = True
+            deadline.start()
             try:
                 for line in iter(lambda: child.stdout.readline(2_000_001), ""):
                     require(len(line) <= 2_000_000 and line.endswith("\n"), "Oversized renewal response")
@@ -206,6 +217,8 @@ class Portal:
                         and set(self.downloaded) == {row["identifier"] for row in self.receipt["components"]},
                         "Apple renewal download incomplete")
             finally:
+                deadline.cancel()
+                deadline.join()
                 if child.poll() is None:
                     child.kill()
                     child.wait()
@@ -219,6 +232,7 @@ def prepare(receipt, old_profiles, root, openssl, auth, store, anisette):
         identifier = component["identifier"]
         old = cms(root, openssl, old_profiles[component["profile_sha256"]])
         entitlements = plistlib.loads(base64.b64decode(component["signed_entitlements"], validate=True))
+        require(isinstance(entitlements, dict), "Invalid signed entitlement evidence")
         require(old.get("UUID") == component["profile_uuid"]
                 and old.get("TeamIdentifier") == [receipt["team"]]
                 and certificate in old.get("DeveloperCertificates", [])

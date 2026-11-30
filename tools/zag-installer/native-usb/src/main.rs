@@ -353,6 +353,7 @@ async fn validate_pairing(target: Target<'_>, source: &std::path::Path) -> Resul
 /// Keep a working existing pairing, even if the user selects a different
 /// file. Never send Unpair or DeletePairRecord. Persist only a candidate
 /// which has already authenticated the exact USB device.
+#[cfg(feature = "native-install-dev")]
 async fn manage_pairing(target: Target<'_>, source: Option<&std::path::Path>, host_id: Option<&str>) -> Result<serde_json::Value, Box<dyn std::error::Error>> {
     let provider = usb_pairing_target(target).await?;
     let mut mux = UsbmuxdAddr::default().connect(1).await?;
@@ -741,6 +742,7 @@ async fn main() {
         }
         return;
     }
+    #[cfg(feature = "native-install-dev")]
     if args.len() == 3 && matches!(args[0].as_str(), "import-pairing" | "pair-device") {
         let importing = args[0] == "import-pairing";
         if !matches!(target, Some((_, "usb"))) || args[2] != (if importing { "IMPORT-PAIRING" } else { "PAIR-DEVICE" }) {

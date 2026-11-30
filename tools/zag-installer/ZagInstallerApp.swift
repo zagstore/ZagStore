@@ -3150,7 +3150,7 @@ private struct InstallerView: View {
     @State private var discoveringDevices = false
 
     @MainActor private func beginPairing(_ device: WiredDevice, importing: Bool) {
-        guard device.usb, !device.trusted, !installer.busy, !updates.updateSessionActive, !exportingPairing, !discoveryFailed else { return }
+        guard !fullUpdateTest, nativeDevelopment, device.usb, !device.trusted, !installer.busy, !updates.updateSessionActive, !exportingPairing, !discoveryFailed else { return }
         let alert = NSAlert()
         alert.messageText = importing ? "Import a pairing file?" : "Pair this iPhone?"
         alert.informativeText = importing
@@ -3760,10 +3760,10 @@ private struct InstallerView: View {
                                 }.disabled(!item.trusted || discoveryFailed || installer.busy || exportingPairing || updates.blocksInstallerOperation)
                                 Button("Pair Device…", systemImage: "link") {
                                     beginPairing(item, importing: false)
-                                }.disabled(!item.usb || item.trusted || discoveryFailed || installer.busy || exportingPairing || updates.updateSessionActive)
+                                }.disabled(!nativeDevelopment || !item.usb || item.trusted || discoveryFailed || installer.busy || exportingPairing || updates.updateSessionActive)
                                 Button("Import Pairing File…", systemImage: "square.and.arrow.down") {
                                     beginPairing(item, importing: true)
-                                }.disabled(!item.usb || item.trusted || discoveryFailed || installer.busy || exportingPairing || updates.updateSessionActive)
+                                }.disabled(!nativeDevelopment || !item.usb || item.trusted || discoveryFailed || installer.busy || exportingPairing || updates.updateSessionActive)
                                 Button("Validate Pairing File…", systemImage: "checkmark.shield") {
                                     guard item.usb, !installer.busy, !updates.updateSessionActive, !exportingPairing else { return }
                                     let panel = NSOpenPanel()

@@ -1,5 +1,4 @@
 import unittest
-from unittest.mock import patch
 import renewal
 
 
@@ -43,6 +42,38 @@ class LiveEvidenceTests(unittest.TestCase):
         self.apps[self.bundle]["reported_signing_team"] = "1234567890"
         with self.assertRaises(ValueError):
             renewal.check_live(self.receipt, self.apps, self.profiles)
+
+
+class PortalProtocolTests(unittest.TestCase):
+    def portal(self):
+        portal = renewal.Portal.__new__(renewal.Portal)
+        portal.receipt = {"account": "example@example.com", "account_id": "owner", "team": "ABCDEFGHIJ",
+                          "device": "a" * 40, "components": [{"identifier": "app.example"}]}
+        portal.team_checked = False
+        portal.authenticated = False
+        portal.session = {"account": "example@example.com", "accountID": "owner", "token": "test", "expires": 2000000000}
+        portal.certificate = None
+        portal.downloaded = {}
+        return portal
+
+    def test_never_falls_back_to_credentials(self):
+        for event in ("password", "two_factor", "session_rejected"):
+            with self.assertRaises(ValueError):
+                self.portal().handle({"event": event})
+
+    def test_original_owner_and_team_required(self):
+        portal = self.portal()
+        with self.assertRaises(ValueError):
+            portal.handle({"event": "team", "account": "different", "teams": [{"id": "ABCDEFGHIJ"}]})
+        with self.assertRaises(ValueError):
+            portal.handle({"event": "team", "account": "owner", "teams": [{"id": "1234567890"}]})
+        self.assertEqual(portal.handle({"event": "team", "account": "owner", "teams": [{"id": "ABCDEFGHIJ"}]}),
+                         "ABCDEFGHIJ")
+        self.assertTrue(portal.handle({"event": "session_validated", "session": portal.session}))
+
+    def test_no_profile_before_original_certificate(self):
+        with self.assertRaises(ValueError):
+            self.portal().handle({"event": "refresh_profile", "identifier": "app.example", "data": "YQ=="})
 
 
 if __name__ == "__main__":
