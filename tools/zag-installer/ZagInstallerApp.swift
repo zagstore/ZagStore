@@ -3724,64 +3724,6 @@ private struct InstallerView: View {
     private var dark: Bool { colorScheme == .dark }
     private var completed: Bool { !installer.busy && !installer.installedBundle.isEmpty }
     private var successfulSetup: Bool { completed && (installer.identityImported || installer.importedInstallation) }
-    @AppStorage("zLoader.firstInstallationCompleted.v1") private var firstInstallationCompleted = false
-    @AppStorage("zLoader.hideGettingStarted.v1") private var hideGettingStarted = false
-
-    private func gettingStartedStep(_ title: String, symbol: String, done: Bool) -> some View {
-        VStack(spacing: 6) {
-            Image(systemName: done ? "checkmark.circle.fill" : symbol)
-                .font(.system(size: 23, weight: .medium))
-                .foregroundStyle(done ? success : ZagPalette.blue)
-                .frame(width: 42, height: 42)
-                .background((done ? success : ZagPalette.blue).opacity(0.10), in: Circle())
-                .accessibilityHidden(true)
-            Text(title)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(Color.primary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.85)
-        }
-        .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .combine)
-        .accessibilityValue(done ? "Completed" : "Pending")
-    }
-
-    private var gettingStartedConnector: some View {
-        HStack(spacing: 4) {
-            Capsule().fill(muted.opacity(0.25)).frame(width: 9, height: 2)
-            Circle().fill(ZagPalette.blue.opacity(0.5)).frame(width: 4, height: 4)
-            Capsule().fill(muted.opacity(0.25)).frame(width: 9, height: 2)
-        }
-        .frame(height: 42)
-        .accessibilityHidden(true)
-    }
-
-    private var gettingStartedGuide: some View {
-        HStack(alignment: .top, spacing: 8) {
-            HStack(alignment: .top, spacing: 8) {
-                gettingStartedStep("Connect & Trust", symbol: "iphone", done: device.trusted && device.udid != nil)
-                gettingStartedConnector
-                gettingStartedStep("Developer Mode", symbol: "gearshape", done: device.ready)
-                gettingStartedConnector
-                gettingStartedStep("Apple ID", symbol: "person.crop.circle", done: activeReusableSession != nil)
-                gettingStartedConnector
-                gettingStartedStep("Install", symbol: "arrow.down.circle", done: firstInstallationCompleted)
-            }
-            .padding(.vertical, 4)
-            Button {
-                if !hideGettingStarted { hideGettingStarted = true }
-            } label: {
-                Image(systemName: "xmark.circle.fill").foregroundStyle(muted)
-            }
-            .buttonStyle(.plain)
-            .modifier(RefractionHandCursor())
-            .accessibilityLabel("Dismiss getting started guide")
-            .help("Hide this guide")
-        }
-        .padding(12)
-        .background(surface, in: RoundedRectangle(cornerRadius: RefractionPalette.radius))
-        .overlay { RoundedRectangle(cornerRadius: RefractionPalette.radius).strokeBorder(border, lineWidth: 1) }
-    }
     private var actionTitle: String {
         if completed { return "Done" }
         if inspectingIPA { return "Reading IPA…" }
@@ -4948,10 +4890,6 @@ private struct InstallerView: View {
             if nativeDevelopment && !fullUpdateTest && legacySetupDevice != nil {
                 legacySetupGuide
             }
-            if !fullUpdateTest && nativeDevelopment && !firstInstallationCompleted && !hideGettingStarted &&
-                !installer.busy && !completed && importedIPA == nil {
-                gettingStartedGuide
-            }
             Divider()
             HStack(spacing: 12) {
                 Button {
@@ -5277,11 +5215,6 @@ private struct InstallerView: View {
                 return
             }
             selectIPA(url)
-        }
-        .onChange(of: completed) { installed in
-            if installed && !fullUpdateTest && !firstInstallationCompleted {
-                firstInstallationCompleted = true
-            }
         }
         .onChange(of: device.stableID) { _ in
             recoveryCandidates = []
@@ -6093,8 +6026,6 @@ private struct InstallerBackgroundSettingsView: View {
 }
 
 private struct InstallerGeneralSettingsView: View {
-    @AppStorage("zLoader.hideGettingStarted.v1") private var hideGettingStarted = false
-    @AppStorage("zLoader.firstInstallationCompleted.v1") private var firstInstallationCompleted = false
     @AppStorage("zLoader.completionNotifications") private var notifications = false
     @State private var requesting = false
     @State private var authorization: UNAuthorizationStatus?
@@ -6189,15 +6120,6 @@ private struct InstallerGeneralSettingsView: View {
                     .font(.caption).foregroundStyle(.secondary)
                 if let notificationMessage {
                     Text(notificationMessage).font(.caption).foregroundStyle(.secondary)
-                }
-            }
-            if !firstInstallationCompleted && !fullUpdateTest {
-                Section("Getting Started") {
-                    Toggle("Show getting started guide", isOn: Binding(
-                        get: { !hideGettingStarted },
-                        set: { visible in
-                            if hideGettingStarted == visible { hideGettingStarted = !visible }
-                        }))
                 }
             }
             Section("Keyboard Shortcuts") {
