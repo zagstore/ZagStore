@@ -82,7 +82,8 @@ elif [[ "$LAUNCH_CANDIDATE" != 0 ]]; then
     echo "Invalid launch candidate flag." >&2; exit 1
 fi
 xcrun swiftc -D "$BUILD_DEFINE" -parse "$SOURCE" "$UPDATE_SOURCE" "$SPECTRUM_SOURCE" "$PROGRESS_SOURCE" "$PALETTE_SOURCE" "$CMS_SOURCE" "$DER_SOURCE"
-xcrun swiftc -D "$BUILD_DEFINE" -parse-as-library -O -framework SwiftUI -framework AppKit -framework UserNotifications -framework ServiceManagement \
+export MACOSX_DEPLOYMENT_TARGET=13.0
+xcrun swiftc -target "$(uname -m)-apple-macosx13.0" -D "$BUILD_DEFINE" -parse-as-library -O -framework SwiftUI -framework AppKit -framework UserNotifications -framework ServiceManagement \
     -F "$SPARKLE_ROOT" -framework Sparkle \
     -Xlinker -rpath -Xlinker "@executable_path/../Frameworks" \
     "$SOURCE" "$UPDATE_SOURCE" "$SPECTRUM_SOURCE" "$PROGRESS_SOURCE" "$PALETTE_SOURCE" "$CMS_SOURCE" "$DER_SOURCE" -o "$CACHE/ZagInstaller"
@@ -139,7 +140,16 @@ test -s "$ICON_OUTPUT/Assets.car"
 test -s "$ICON_OUTPUT/ZagInstaller.icns"
 
 cp "$ICON_OUTPUT/Assets.car" "$APP/Contents/Resources/"
-cp "$ICON_OUTPUT/ZagInstaller.icns" "$APP/Contents/Resources/"
+# The modern Icon Composer asset remains available on Tahoe; provide a
+# conventional ICNS from the approved artwork for earlier macOS versions.
+ICONSET="$ICON_OUTPUT/ZagInstaller.iconset"
+mkdir "$ICONSET"
+for size in 16 32 128 256 512; do
+    /usr/bin/sips -z "$size" "$size" "$ROOT/tools/zag-installer/icons/zagstore_installer.png" --out "$ICONSET/icon_${size}x${size}.png" >/dev/null
+    double=$((size * 2))
+    /usr/bin/sips -z "$double" "$double" "$ROOT/tools/zag-installer/icons/zagstore_installer.png" --out "$ICONSET/icon_${size}x${size}@2x.png" >/dev/null
+done
+/usr/bin/iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/ZagInstaller.icns"
 rm -f "$APP/Contents/Resources/ZagInstallerDark.icns"
 
 install -m 755 "$CACHE/ZagInstaller" "$APP/Contents/MacOS/ZagInstaller"
@@ -195,6 +205,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
     <key>CFBundleIdentifier</key><string>app.zagstore.installer</string>
     <key>CFBundleExecutable</key><string>ZagInstaller</string>
     <key>CFBundlePackageType</key><string>APPL</string>
+    <key>LSMinimumSystemVersion</key><string>13.0</string>
     <key>CFBundleIconFile</key><string>ZagInstaller</string>
     <key>CFBundleIconName</key><string>ZagInstaller</string>
     <key>CFBundleShortVersionString</key><string>0.2.0</string>
@@ -237,7 +248,7 @@ info.update(CFBundleShortVersionString="0.2.1", CFBundleVersion="9",
     SUFeedURL="https://zloader.zagstore.app/updates/private-test/installer-appcast.xml",
     SUPublicEDKey=sys.argv[2], SURequireSignedFeed=True,
     SUVerifyUpdateBeforeExtraction=True, SUEnableAutomaticChecks=True,
-    SUAutomaticallyUpdate=False, LSMinimumSystemVersion="26.0")
+    SUAutomaticallyUpdate=False, LSMinimumSystemVersion="13.0")
 path.write_bytes(plistlib.dumps(info))
 PY
 fi
@@ -252,7 +263,7 @@ assert info["ZagEngineBundled"] is True and info["ZagNativeInstallDevelopment"] 
 assert info["ZagUpdatesReady"] is False and "SUFeedURL" not in info
 assert not info.get("ZagPrivateDesktopUpdates")
 info.update(CFBundleShortVersionString="1.0.0", CFBundleVersion="1",
-    LSMinimumSystemVersion="26.0", ZagLaunchPreview=True, ZagUpdatesReady=True,
+    LSMinimumSystemVersion="13.0", ZagLaunchPreview=True, ZagUpdatesReady=True,
     SUFeedURL="https://zloader.zagstore.app/updates/private-test/launch-appcast.xml",
     SUPublicEDKey=sys.argv[2], SURequireSignedFeed=True, SUVerifyUpdateBeforeExtraction=True,
     SUEnableAutomaticChecks=True, SUAutomaticallyUpdate=False)

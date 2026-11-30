@@ -17,6 +17,40 @@ private let fullUpdateTest: Bool = {
     #endif
 }()
 
+// Ventura-compatible equivalents preserve the native Sonoma/Tahoe treatment
+// where the newer API is available.
+private func desktopAnimation(duration: Double) -> Animation {
+    if #available(macOS 14, *) { return .smooth(duration: duration) }
+    return .easeInOut(duration: duration)
+}
+
+private extension View {
+    func desktopInitialChange<Value: Equatable>(of value: Value, perform: @escaping (Value) -> Void) -> some View {
+        self.onAppear { perform(value) }.onChange(of: value, perform: perform)
+    }
+}
+
+@MainActor @ViewBuilder
+private func desktopEmptyState(_ title: String, systemImage: String, description: Text? = nil) -> some View {
+    if #available(macOS 14, *) {
+        ContentUnavailableView(title, systemImage: systemImage, description: description)
+    } else {
+        VStack(spacing: 8) {
+            Image(systemName: systemImage).font(.system(size: 32)).foregroundStyle(.secondary)
+            Text(title).font(.headline)
+            if let description { description.font(.caption).foregroundStyle(.secondary) }
+        }
+        .multilineTextAlignment(.center)
+        .padding(20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+@MainActor
+private func desktopIconButton(_ title: String, systemImage: String, action: @escaping () -> Void) -> some View {
+    Button(action: action) { Label(title, systemImage: systemImage) }
+}
+
 struct InstallerPrompt: Identifiable {
     let id = UUID()
     let message: String
@@ -500,7 +534,7 @@ private struct RefractionDisclosureStyle: DisclosureGroupStyle {
                     .transition(reduceMotion ? .identity : .opacity.combined(with: .offset(y: -4)))
             }
         }
-        .animation(reduceMotion ? nil : .smooth(duration: 0.26), value: configuration.isExpanded)
+        .animation(reduceMotion ? nil : desktopAnimation(duration: 0.26), value: configuration.isExpanded)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.15), value: hovered)
     }
 }
@@ -1300,7 +1334,7 @@ private struct RefractionNoticeStack: View {
                     .transition(reduceMotion ? .identity : .opacity.combined(with: .offset(y: -5)))
             }
         }
-        .animation(reduceMotion ? nil : .smooth(duration: 0.28), value: notices)
+        .animation(reduceMotion ? nil : desktopAnimation(duration: 0.28), value: notices)
     }
 }
 
@@ -2181,8 +2215,13 @@ private struct DeviceIllustration: View {
                 if island {
                     Capsule().fill(ZagPalette.spectrum).frame(width: 11, height: 4).padding(.top, 5)
                 } else if notch {
-                    UnevenRoundedRectangle(bottomLeadingRadius: 3, bottomTrailingRadius: 3)
-                        .fill(ZagPalette.spectrum).frame(width: 14, height: 5).padding(.top, 2)
+                    if #available(macOS 14, *) {
+                        UnevenRoundedRectangle(bottomLeadingRadius: 3, bottomTrailingRadius: 3)
+                            .fill(ZagPalette.spectrum).frame(width: 14, height: 5).padding(.top, 2)
+                    } else {
+                        RoundedRectangle(cornerRadius: 3)
+                            .fill(ZagPalette.spectrum).frame(width: 14, height: 5).padding(.top, 2)
+                    }
                 } else if homeButton {
                     Capsule().fill(ZagPalette.spectrum).frame(width: 8, height: 2).padding(.top, 5)
                 }
@@ -2541,7 +2580,7 @@ private struct RefractionRefreshButton: View {
             .background(surface.opacity(hovered ? 1 : 0.5), in: Capsule())
             .overlay { Capsule().strokeBorder(border, lineWidth: 1) }
             .contentShape(Capsule())
-            .animation(reduceMotion ? nil : .smooth(duration: 0.32), value: hovered)
+            .animation(reduceMotion ? nil : desktopAnimation(duration: 0.32), value: hovered)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Refresh all devices")
@@ -2657,7 +2696,7 @@ private struct PortalCertificateManager: View {
             RefractionDialogHeader(title: "Manage Certificates", detail: "Apple Personal Team", symbol: "checkmark.shield")
             Text(snapshot.account + " · " + snapshot.team).font(.subheadline).foregroundStyle(palette.secondary)
             if snapshot.rows.isEmpty {
-                ContentUnavailableView("No eligible development certificates", systemImage: "checkmark.shield",
+                desktopEmptyState("No eligible development certificates", systemImage: "checkmark.shield",
                     description: Text("Apple did not return any active development certificates with verified inventory metadata."))
             } else {
                 ScrollView {
@@ -2672,7 +2711,7 @@ private struct PortalCertificateManager: View {
                                       systemImage: row.keyAvailable ? "checkmark.circle.fill" : "info.circle")
                                     .foregroundStyle(row.keyAvailable ? palette.live : palette.secondary)
                                 if row.keyAvailable && row.expires > Date() {
-                                    Button("Export PKCS#12…", systemImage: "square.and.arrow.up") {
+                                    desktopIconButton("Export PKCS#12…", systemImage: "square.and.arrow.up") {
                                         let panel = NSSavePanel()
                                         panel.allowedContentTypes = [UTType(filenameExtension: "p12") ?? .data]
                                         panel.nameFieldStringValue = "development-certificate.p12"
@@ -2736,7 +2775,7 @@ private struct LocalCertificateManager: View {
                 ProgressView("Reading local certificates…").frame(maxWidth: .infinity, minHeight: 120)
             } else if let rows {
                 if rows.isEmpty {
-                    ContentUnavailableView("No local development certificates", systemImage: "checkmark.shield",
+                    desktopEmptyState("No local development certificates", systemImage: "checkmark.shield",
                                            description: Text("A signing identity stored privately by zLoader may still be available."))
                         .frame(minHeight: 120)
                 } else {
@@ -2831,10 +2870,10 @@ private struct InstallerDiagnosticsWindow: View {
                     .padding(12)
                 }
                 .background(.quaternary, in: RoundedRectangle(cornerRadius: 12))
-                .onChange(of: installer.log) { _, _ in
+                .onChange(of: installer.log) { _ in
                     if follow && search.isEmpty { proxy.scrollTo("diagnostics-end", anchor: .bottom) }
                 }
-                .onChange(of: follow) { _, enabled in
+                .onChange(of: follow) { enabled in
                     if enabled && search.isEmpty { proxy.scrollTo("diagnostics-end", anchor: .bottom) }
                 }
                 .onAppear { if follow { proxy.scrollTo("diagnostics-end", anchor: .bottom) } }
@@ -2851,7 +2890,7 @@ private struct InstallerDiagnosticsWindow: View {
         }
         .padding(20)
         .frame(minWidth: 600, minHeight: 380)
-        .onChange(of: installer.safeDiagnosticSummary) { _, _ in copied = false }
+        .onChange(of: installer.safeDiagnosticSummary) { _ in copied = false }
     }
 }
 
@@ -3140,7 +3179,7 @@ private struct DesktopInstalledAppsView: View {
             } else if apps == nil {
                 Text("Could not read the device inventory. Unlock the iPhone and check the connection.").foregroundStyle(.secondary)
             } else if filtered.isEmpty {
-                ContentUnavailableView("No matching apps", systemImage: "square.grid.2x2")
+                desktopEmptyState("No matching apps", systemImage: "square.grid.2x2")
             } else {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 8) {
@@ -3305,7 +3344,7 @@ private struct InstallerView: View {
         let nextIDs = unique.compactMap { $0.udid?.lowercased() }
         if devices != unique {
             if previousIDs != nextIDs && !reduceMotion {
-                withAnimation(.smooth(duration: 0.32)) { devices = unique }
+                withAnimation(desktopAnimation(duration: 0.32)) { devices = unique }
             } else {
                 devices = unique
             }
@@ -3838,26 +3877,26 @@ private struct InstallerView: View {
                             .buttonStyle(.plain)
                             .accessibilityAddTraits(selected ? .isSelected : [])
                             .contextMenu {
-                                Button("Device Information", systemImage: "info.circle") {
+                                desktopIconButton("Device Information", systemImage: "info.circle") {
                                     inspectedDeviceID = item.stableID
                                     showDeviceDetails = true
                                 }
-                                Button("Copy UDID", systemImage: "doc.on.doc") {
+                                desktopIconButton("Copy UDID", systemImage: "doc.on.doc") {
                                     guard let id = item.udid else { return }
                                     NSPasteboard.general.clearContents()
                                     NSPasteboard.general.setString(id, forType: .string)
                                 }.disabled(item.udid == nil)
-                                Button("Installed Apps…", systemImage: "square.grid.2x2") {
+                                desktopIconButton("Installed Apps…", systemImage: "square.grid.2x2") {
                                     inventoryDevice = item
                                     showInstalledApps = true
                                 }.disabled(!item.trusted || discoveryFailed || installer.busy || exportingPairing || updates.blocksInstallerOperation)
-                                Button("Pair Device…", systemImage: "link") {
+                                desktopIconButton("Pair Device…", systemImage: "link") {
                                     beginPairing(item, importing: false)
                                 }.disabled(!nativeDevelopment || !item.usb || item.trusted || discoveryFailed || installer.busy || exportingPairing || updates.updateSessionActive)
-                                Button("Import Pairing File…", systemImage: "square.and.arrow.down") {
+                                desktopIconButton("Import Pairing File…", systemImage: "square.and.arrow.down") {
                                     beginPairing(item, importing: true)
                                 }.disabled(!nativeDevelopment || !item.usb || item.trusted || discoveryFailed || installer.busy || exportingPairing || updates.updateSessionActive)
-                                Button("Validate Pairing File…", systemImage: "checkmark.shield") {
+                                desktopIconButton("Validate Pairing File…", systemImage: "checkmark.shield") {
                                     guard item.usb, !installer.busy, !updates.updateSessionActive, !exportingPairing else { return }
                                     let panel = NSOpenPanel()
                                     panel.canChooseDirectories = false
@@ -3874,7 +3913,7 @@ private struct InstallerView: View {
                                         pairingExportResult = ok ? "Pairing file verified against this iPhone. Existing pairing is unchanged." : "Could not verify this file against the selected iPhone. Unlock the device and check the file. Existing pairing is unchanged."
                                     }
                                 }.disabled(!item.usb || discoveryFailed || installer.busy || exportingPairing || updates.updateSessionActive)
-                                Button("Export Pairing File…", systemImage: "square.and.arrow.up") {
+                                desktopIconButton("Export Pairing File…", systemImage: "square.and.arrow.up") {
                                     guard !installer.busy, !updates.updateSessionActive, !exportingPairing else { return }
                                     let alert = NSAlert()
                                     alert.messageText = "Export sensitive pairing credentials?"
@@ -3896,7 +3935,7 @@ private struct InstallerView: View {
                                     }
                                 }.disabled(!item.trusted || discoveryFailed || installer.busy || exportingPairing)
                                 Divider()
-                                Button("Check Connection", systemImage: "arrow.clockwise") {
+                                desktopIconButton("Check Connection", systemImage: "arrow.clockwise") {
                                     inspectedDeviceID = item.stableID
                                     showDeviceDetails = true
                                     Task { await refreshDevices() }
@@ -4326,13 +4365,13 @@ private struct InstallerView: View {
         .onChange(of: installer.appIDInventoryReady) { ready in
             if ready { showAppIDInventory = true }
         }
-        .onChange(of: devices, initial: true) { _, rows in
+        .desktopInitialChange(of: devices) { rows in
             installer.diagnosticDeviceCounts = "\(rows.count) (USB: \(rows.filter { $0.usb }.count), Wi-Fi: \(rows.filter { $0.wifi }.count))"
         }
-        .onChange(of: device, initial: true) { _, selected in
+        .desktopInitialChange(of: device) { selected in
             installer.diagnosticConnectionSummary = "USB trust verified: \(selected.trusted)\nDeveloper Mode verified: \(selected.ready)"
         }
-        .onChange(of: sessionStatusUnavailable, initial: true) { _, unavailable in
+        .desktopInitialChange(of: sessionStatusUnavailable) { unavailable in
             installer.diagnosticSessionSummary = "Session status readback: \(unavailable ? "unavailable" : "available")"
         }
         .sheet(isPresented: $showCertificates, onDismiss: {
@@ -4345,7 +4384,7 @@ private struct InstallerView: View {
                 showCertificates = false
             })
         }
-        .onChange(of: installer.certificateInventoryReady) { _, ready in
+        .onChange(of: installer.certificateInventoryReady) { ready in
             if ready { showPortalCertificates = true }
         }
         .sheet(isPresented: $showPortalCertificates, onDismiss: {
@@ -4818,7 +4857,7 @@ private struct DesktopActivityWindow: View {
             RefractionDialogHeader(title: "Activity", detail: "Local installation and refresh history", symbol: "clock.arrow.circlepath")
             let entries = DesktopActivityLog.decode(data)
             if entries.isEmpty {
-                ContentUnavailableView("No activity yet", systemImage: "clock.arrow.circlepath")
+                desktopEmptyState("No activity yet", systemImage: "clock.arrow.circlepath")
             } else {
                 List(entries) { entry in
                     VStack(alignment: .leading, spacing: 4) {
@@ -4916,7 +4955,14 @@ private struct DesktopMaintenanceMenu: View {
             .disabled(maintenance.blocked || !DesktopMaintenance.supported)
         Divider()
         Button("Activity…") { NSApp.activate(ignoringOtherApps: true); openWindow(id: "zloader-activity") }
-        SettingsLink { Text("Settings…") }
+        if #available(macOS 14, *) {
+            SettingsLink { Text("Settings…") }
+        } else {
+            Button("Settings…") {
+                NSApp.activate(ignoringOtherApps: true)
+                NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+            }
+        }
         Button("Quit zLoader") { NSApp.terminate(nil) }.disabled(installer.busy || installer.externalDeviceOperation)
     }
 }
@@ -4963,7 +5009,7 @@ private struct InstallerBackgroundSettingsView: View {
                     .font(.caption).foregroundStyle(.secondary)
                 Toggle("Notify before apps expire", isOn: $expiryNotifications)
                     .disabled(!DesktopMaintenance.supported)
-                    .onChange(of: expiryNotifications) { _, enabled in
+                    .onChange(of: expiryNotifications) { enabled in
                         guard enabled, DesktopMaintenance.supported else { return }
                         Task { _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert]) }
                     }
@@ -5174,7 +5220,7 @@ struct ZagInstallerApp: App {
     var body: some Scene {
         WindowGroup("zLoader", id: "zloader-main") {
             InstallerView(updates: updates, installer: installer)
-                .onChange(of: appearance, initial: true) { _, _ in applyAppearance() }
+                .desktopInitialChange(of: appearance) { _ in applyAppearance() }
                 .onAppear {
                     installer.updateOperationBlocked = { [weak updates] in updates?.blocksInstallerOperation == true }
                     updates.checkOnLaunchIfAllowed(installerBusy: installer.busy)
@@ -5184,14 +5230,14 @@ struct ZagInstallerApp: App {
                     }
 
                 }
-                .onChange(of: installer.busy) { _, busy in
+                .onChange(of: installer.busy) { busy in
                     updates.setInstallerBusy(busy)
                     if !busy { updates.checkOnLaunchIfAllowed(installerBusy: false) }
                 }
-                .onChange(of: updates.canCheckForUpdates) { _, ready in
+                .onChange(of: updates.canCheckForUpdates) { ready in
                     if ready { updates.checkOnLaunchIfAllowed(installerBusy: installer.busy) }
                 }
-                .onChange(of: updates.updateSessionActive) { _, active in
+                .onChange(of: updates.updateSessionActive) { active in
                     if !active {
                         installer.clearNotice("update-in-progress")
                         updates.checkOnLaunchIfAllowed(installerBusy: installer.busy)
@@ -5265,7 +5311,7 @@ struct ZagInstallerApp: App {
                     .tabItem { Label("Advanced", systemImage: "slider.horizontal.3") }
             }
             .frame(width: 600, height: 460)
-            .onChange(of: appearance, initial: true) { _, _ in applyAppearance() }
+            .desktopInitialChange(of: appearance) { _ in applyAppearance() }
         }
     }
 }

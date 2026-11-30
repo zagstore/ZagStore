@@ -35,6 +35,7 @@ if [[ "$ARCH" == arm64 ]]; then
 else
     export PATH="/usr/local/opt/openssl@3/bin:$HOME/.cargo/bin:$PATH"
 fi
+export MACOSX_DEPLOYMENT_TARGET=13.0
 export PYTHONDONTWRITEBYTECODE=1
 WORK="$(mktemp -d /tmp/zag-candidate.XXXXXXXX)"
 trap 'rm -rf "$WORK"' EXIT

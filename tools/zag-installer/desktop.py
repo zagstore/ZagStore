@@ -1331,7 +1331,8 @@ class BuildCache:
         self.path = path
 
     def build_swift(self, name, sources):
-        tag = hashlib.sha256(b"".join(path.read_bytes() for path in sources)).hexdigest()
+        deployment = os.environ.get("MACOSX_DEPLOYMENT_TARGET", "default").encode()
+        tag = hashlib.sha256(b"".join(path.read_bytes() for path in sources) + b"\0" + deployment).hexdigest()
         folder = self.path / tag
         binary = folder / name
         if not binary.is_file():
@@ -1350,7 +1351,8 @@ class BuildCache:
         signer_sources = [repo / "tools/zag-installer" / name for name in ("DesktopSigner.swift", "build-signer.sh")]
         signer_sources.append(repo / "scripts/zag-build-zsign-macos.sh")
         revision = command(["git", "-C", repo / "Zsign", "rev-parse", "HEAD"]).strip()
-        helper_tag = hashlib.sha256(b"".join(path.read_bytes() for path in signer_sources) + revision).hexdigest()
+        deployment = os.environ.get("MACOSX_DEPLOYMENT_TARGET", "default").encode()
+        helper_tag = hashlib.sha256(b"".join(path.read_bytes() for path in signer_sources) + revision + b"\0" + deployment).hexdigest()
         signer_dir = cache / helper_tag
         signer = signer_dir / "zag-desktop-signer"
         if not signer.is_file():
@@ -1363,7 +1365,9 @@ class BuildCache:
         cache = self.path
         print("Building the desktop helpers if needed.", flush=True)
         auth = repo / "AppleAuthCore/zag-isideload/Cargo.toml"
-        cargo_target = cache / "cargo"
+        deployment = os.environ.get("MACOSX_DEPLOYMENT_TARGET", "default")
+        require(deployment == "default" or re.fullmatch(r"[0-9]+(?:\.[0-9]+){0,2}", deployment), "Invalid deployment target")
+        cargo_target = cache / ("cargo-" + deployment)
         subprocess.run(["cargo", "build", "--locked", "--manifest-path", auth, "--features",
                         "live-network", "--example", "zag_desktop", "--target-dir", cargo_target],
                        check=True, timeout=600)
@@ -1374,7 +1378,7 @@ class BuildCache:
                                 for name in ("DesktopAnisette.swift", "DesktopNetwork.swift", "build-anisette.sh")]
             anisette_dir = repo / "AppleAuthCore/apple-auth"
             anisette_sources += [anisette_dir / "build-apple-auth.sh", *sorted((anisette_dir / "patches").glob("*.patch"))]
-            tag = hashlib.sha256(b"".join(path.read_bytes() for path in anisette_sources)).hexdigest()
+            tag = hashlib.sha256(b"".join(path.read_bytes() for path in anisette_sources) + b"\0" + deployment.encode()).hexdigest()
             build_dir = cache / tag
             anisette = build_dir / "zag-desktop-anisette"
             if not anisette.is_file():
