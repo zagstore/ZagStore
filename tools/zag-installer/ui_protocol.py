@@ -92,7 +92,7 @@ class Channel:
             raise ValueError("Invalid installer prompt")
         payload = {"type": "prompt", "message": message, "secure": bool(secret)}
         if confirmation is not None:
-            if secret or not isinstance(confirmation, str) or not confirmation or len(confirmation) > 256 or action not in ("Install", "Upgrade", "Replace", "Continue", "Resume Setup", "Create Certificate"):
+            if secret or not isinstance(confirmation, str) or not confirmation or len(confirmation) > 256 or not (action in ("Install", "Upgrade", "Replace", "Continue", "Resume Setup", "Create Certificate") or (action == "Revoke Certificate" and confirmation == "REVOKE-CERTIFICATE")):
                 raise ValueError("Invalid confirmation contract")
             payload.update(confirmation=confirmation, action=action)
         self.send(payload)

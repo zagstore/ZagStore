@@ -192,12 +192,16 @@ final class InstallerUpdates: NSObject, ObservableObject, SPUUpdaterDelegate {
             // Use an app-owned preference so a development build's old
             // Sparkle defaults cannot silently disable the new launch channel.
             // A choice made in the current Settings UI remains authoritative.
+            #if ZLOADER_UPDATE_HARNESS || ZLOADER_FULL_UPDATE_TEST
+            updater.startUpdater()
+            #else
             let preference = UserDefaults.standard.object(forKey: Self.automaticChecksPreference) as? Bool ?? true
             updater.updater.automaticallyChecksForUpdates = preference
             updater.startUpdater()
             if preference {
                 checkOnLaunchIfAllowed(installerBusy: false)
             }
+            #endif
         }
     }
 

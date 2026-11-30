@@ -921,8 +921,9 @@ async fn run(stage: &mut &'static str) -> Result<(), Report> {
     if certificates_only {
         *stage = "development certificate inventory";
         check_session()?;
-        // The existing inventory function performs reads only. No replacement,
-        // issuance, device registration or provisioning is reached in this mode.
+        // Read inventory before any operation. Only the explicitly confirmed
+        // standalone revocation branch may mutate Apple certificate state;
+        // replacement, issuance, device registration and provisioning are excluded.
         let rows = revocable_inventory(&mut session, &team).await?;
         let certificates: Vec<_> = rows.iter().map(|row| json!({
             "serial": row.serial, "name": row.name, "der": BASE64_STANDARD.encode(&row.der)

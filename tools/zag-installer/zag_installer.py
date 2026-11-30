@@ -1017,7 +1017,12 @@ def main():
                 rows, account, team = list_account_app_ids(cache, approve, certificates_only=True,
                                                            certificate_import_scope=scope, certificate_export=export,
                                                            certificate_revoke=revoke)
-                result = {"certificate_inventory": True, "rows": rows, "account": account, "team": team}
+                if channel is not None:
+                    for row in rows:
+                        channel.send({"type": "certificate_inventory_row", "row": row})
+                    result = {"certificate_inventory": True, "registered": len(rows), "account": account, "team": team}
+                else:
+                    result = {"certificate_inventory": True, "rows": rows, "account": account, "team": team}
             elif args.mode == "app-ids":
                 inventory, account, team = list_account_app_ids(cache, approve)
                 if channel is not None:

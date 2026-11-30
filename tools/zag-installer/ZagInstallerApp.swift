@@ -1346,6 +1346,7 @@ final class InstallerController: ObservableObject {
     @Published fileprivate var portalCertificateSnapshot: PortalCertificateSnapshot?
     @Published private(set) var certificateInventoryReady = false
     private var checkingCertificates = false
+    private var pendingCertificateRows: [PortalCertificateRow] = []
     @Published private(set) var checkingAppIDs = false
     @Published private(set) var signingInAppleID = false
     @Published private(set) var appleSignInOutcome: String?
@@ -1360,6 +1361,7 @@ final class InstallerController: ObservableObject {
     @Published var busy = false
     @Published var prompt: InstallerPrompt?
     @Published var log = "Connect and unlock your iPhone, trust this Mac and enable Developer Mode.\n"
+    @Published fileprivate var diagnosticErrors: [String] = []
     @Published var status = "Ready"
     @Published fileprivate var diagnosticDeviceCounts = "Not yet checked"
     @Published fileprivate var diagnosticConnectionSummary = "Selected device status: not yet checked"
@@ -1602,6 +1604,7 @@ final class InstallerController: ObservableObject {
         cancellationRequested = false
         checkingAppIDs = appIDsOnly
         checkingCertificates = certificatesOnly
+        pendingCertificateRows.removeAll()
         certificateInventoryReady = false
         portalCertificateSnapshot = nil
         signingInAppleID = signInOnly
@@ -1631,6 +1634,7 @@ final class InstallerController: ObservableObject {
         observedStages.removeAll()
         prompt = nil
         log = ""
+        diagnosticErrors.removeAll()
         progressFraction = resumeSetup ? 5.0 / 6.0 : 0
         measuredPercent = nil
         milestone = resumeSetup ? "Checking signing receipt" : (installingImported ? "Checking IPA and device" : "Checking release and device")
@@ -1641,6 +1645,9 @@ final class InstallerController: ObservableObject {
         } else if signInOnly {
             milestone = "Signing in"
             status = "Sign in to your Apple ID"
+        } else if certificatesOnly {
+            milestone = "Checking development certificates"
+            status = "Sign in to manage your Personal Team certificates"
         } else if appIDsOnly {
             milestone = "Checking Apple ID inventory"
             status = "Sign in to view your registered App IDs"
@@ -1724,7 +1731,7 @@ final class InstallerController: ObservableObject {
                 }
                 let confirmation = object["confirmation"] as? String
                 let action = object["action"] as? String
-                guard (confirmation == nil && action == nil) || (!secure && confirmation?.isEmpty == false && ["Install", "Upgrade", "Replace", "Continue", "Resume Setup", "Create Certificate"].contains(action ?? "")) else {
+                guard (confirmation == nil && action == nil) || (!secure && confirmation?.isEmpty == false && (["Install", "Upgrade", "Replace", "Continue", "Resume Setup", "Create Certificate"].contains(action ?? "") || (checkingCertificates && action == "Revoke Certificate" && confirmation == "REVOKE-CERTIFICATE"))) else {
                     status = "Invalid installer confirmation"
                     task?.terminate()
                     return
@@ -1767,6 +1774,17 @@ final class InstallerController: ObservableObject {
                     task?.terminate()
                     return
                 }
+            case "certificate_inventory_row":
+                guard checkingCertificates, !inventoryResponseComplete, pendingCertificateRows.count < 16,
+                      let row = object["row"] as? [String: Any],
+                      let parsed = PortalCertificateRow.parse([row])?.first,
+                      !pendingCertificateRows.contains(where: { $0.id == parsed.id }) else {
+                    receivedError = true
+                    status = "Invalid certificate inventory row"
+                    task?.terminate()
+                    return
+                }
+                pendingCertificateRows.append(parsed)
             case "app_id_row":
                 guard checkingAppIDs, !checkingCertificates, !inventoryResponseComplete, appIDRows.count < 1000,
                       let row = object["row"] as? [String: Any],
@@ -1861,14 +1879,13 @@ final class InstallerController: ObservableObject {
                           result["certificate_inventory"] as? Bool == true, !inventoryResponseComplete,
                           let account = result["account"] as? String, !account.isEmpty, account.utf8.count <= 320,
                           let team = result["team"] as? String, team.range(of: #"^[A-Z0-9]{10}$"#, options: .regularExpression) != nil,
-                          let rows = result["rows"] as? [[String: Any]], rows.count <= 16,
-                          let parsed = PortalCertificateRow.parse(rows) else {
+                          result["registered"] as? Int == pendingCertificateRows.count else {
                         receivedError = true
                         status = "Invalid certificate inventory"
                         task?.terminate()
                         return
                     }
-                    portalCertificateSnapshot = .init(account: account, team: team, rows: parsed)
+                    portalCertificateSnapshot = .init(account: account, team: team, rows: pendingCertificateRows)
                     pendingInventoryAccount = account
                     pendingInventoryTeam = team
                     inventoryResponseComplete = true
@@ -1917,6 +1934,9 @@ final class InstallerController: ObservableObject {
                 status = (object["message"] as? String) ?? "Installation failed"
                 // Engine error events contain fixed local guidance, not raw child output.
                 safeFailure = String(status.prefix(512))
+                diagnosticErrors.append(safeFailure)
+                if diagnosticErrors.count > 40 { diagnosticErrors.removeFirst() }
+                append("Error: " + safeFailure + "\n")
             default:
                 status = "Unknown installer response"
                 task?.terminate()
@@ -2715,10 +2735,12 @@ private struct InstallerDiagnosticsWindow: View {
     @State private var search = ""
     @State private var follow = true
     @State private var copied = false
+    @State private var errorsOnly = false
 
     private var filtered: String {
-        guard !search.isEmpty else { return installer.log }
-        return installer.log.components(separatedBy: .newlines)
+        let source = errorsOnly ? installer.diagnosticErrors.joined(separator: "\n") : installer.log
+        guard !search.isEmpty else { return source }
+        return source.components(separatedBy: .newlines)
             .filter { $0.localizedCaseInsensitiveContains(search) }.joined(separator: "\n")
     }
 
@@ -2732,8 +2754,14 @@ private struct InstallerDiagnosticsWindow: View {
             }
             Text("Local diagnostic output may contain device or account information. Only the safe summary is copied by the export action.")
                 .font(.caption).foregroundStyle(.secondary)
-            TextField("Search diagnostic output", text: $search)
-                .textFieldStyle(.roundedBorder)
+            HStack {
+                TextField("Search diagnostic output", text: $search)
+                    .textFieldStyle(.roundedBorder)
+                Picker("Severity", selection: $errorsOnly) {
+                    Text("All").tag(false)
+                    Text("Errors").tag(true)
+                }.pickerStyle(.segmented).frame(width: 150)
+            }
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
