@@ -190,6 +190,48 @@ def apply_customization(staged, *, name=None, version=None, build=None, file_sha
     return info
 
 
+def configure_instance(staged, *, instance=None, remove_extensions=False):
+    """Customize only the validated private staging tree."""
+    import hashlib
+    import shutil
+    original = staged["info"]["CFBundleIdentifier"]
+    mapped_import_bundle(original, "AAAAAAAAAA")
+    if type(remove_extensions) is not bool:
+        raise ValueError("Invalid extension option")
+    if instance is not None:
+        if not isinstance(instance, str) or not re.fullmatch(r"[A-Za-z0-9-]{1,48}", instance):
+            raise ValueError("Invalid instance identifier")
+        digest = hashlib.sha256((original.casefold() + ":" + instance.casefold()).encode("ascii")).hexdigest()
+        logical = "app.zloader.instance." + digest
+    else:
+        logical = original
+    app = staged["app"]
+    components = imported_components(app, original)
+    if components != staged["components"]:
+        raise ValueError("Imported component inventory changed")
+    if remove_extensions:
+        for component in components:
+            if component:
+                shutil.rmtree(app / component)
+        components = {"": ""}
+    info = dict(staged["info"])
+    if logical != original:
+        info["CFBundleIdentifier"] = logical
+        (app / "Info.plist").write_bytes(plistlib.dumps(info))
+        for component, suffix in components.items():
+            if not component:
+                continue
+            path = app / component / "Info.plist"
+            child = plistlib.loads(path.read_bytes())
+            child["CFBundleIdentifier"] = logical + suffix
+            path.write_bytes(plistlib.dumps(child))
+    if imported_components(app, logical) != components:
+        raise ValueError("Customized component inventory changed")
+    staged["info"] = info
+    staged["components"] = components
+    return logical
+
+
 def imported_components(app, original):
     """Only direct PlugIns/*.appex with unique child identifiers; never strip code."""
     mapped_import_bundle(original, "AAAAAAAAAA")

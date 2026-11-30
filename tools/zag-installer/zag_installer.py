@@ -559,7 +559,7 @@ def validate_and_install(signed, release, team, apple_root, scratch, device, tar
     return result
 
 
-def install_imported(source, expected_bundle, expected_version, expected_build, scratch, device, cache, approve, *, name=None, version=None, build=None, file_sharing=None):
+def install_imported(source, expected_bundle, expected_version, expected_build, scratch, device, cache, approve, *, name=None, version=None, build=None, file_sharing=None, instance=None, remove_extensions=False):
     """Explicitly selected local IPA; never enters signed-channel or handoff paths."""
     artifact.require(isinstance(device, StandaloneUSB) and device.native_install_dev,
                      "Imported installation requires the native development GUI")
@@ -575,6 +575,9 @@ def install_imported(source, expected_bundle, expected_version, expected_build, 
     artifact.require((original, metadata["version"], metadata["build"]) ==
                      (expected_bundle, expected_version, expected_build),
                      "IPA metadata changed after selection")
+    source_bundle = original
+    original = ipa_preview.configure_instance(staged, instance=instance, remove_extensions=remove_extensions)
+    components = staged["components"]
     info = ipa_preview.apply_customization(staged, name=name, version=version, build=build, file_sharing=file_sharing)
     display_name = name if name is not None else metadata["name"]
     release = {"version": info.get("CFBundleShortVersionString"), "build": info.get("CFBundleVersion"),
@@ -586,8 +589,10 @@ def install_imported(source, expected_bundle, expected_version, expected_build, 
     root = scratch / "apple-root.pem"
     desktop.prepare_profile_root(artifact, ROOT, root)
     artifact.require(confirm_action(approve,
-        f"Sign {display_name} ({original}) version {release['version']} ({release['build']}) with your Apple ID? "
-        f"Up to {len(components)} app identifiers may be registered (including extensions). "
+        f"Sign {display_name} ({source_bundle}) version {release['version']} ({release['build']}) with your Apple ID? "
+        + (f"Separate instance: {instance}. " if instance is not None else "")
+        + ("All application extensions will be removed; related features may stop working. " if remove_extensions else "")
+        + f"Up to {len(components)} app identifiers may be registered (including extensions). "
         "The application name will be used for new App ID labels at Apple. "
         "Unsupported original capabilities may not work. "
         "Only install IPAs you trust.", "IMPORT-PROVISION", "Continue") == "IMPORT-PROVISION",
@@ -963,6 +968,8 @@ def main():
     imported.add_argument("--custom-version")
     imported.add_argument("--custom-build")
     imported.add_argument("--file-sharing", choices=("enabled", "disabled"))
+    imported.add_argument("--instance")
+    imported.add_argument("--remove-extensions", action="store_true")
     local = modes.add_parser("upgrade-local-candidate", help="Developer-only upgrade of the experimental Personal Team copy")
     local.add_argument("ipa", type=Path)
     local.add_argument("--sha256", required=True, help="Expected SHA-256 obtained independently of the IPA")
@@ -1118,7 +1125,8 @@ def main():
                     elif args.mode == "install-imported":
                         result = install_imported(args.ipa, args.bundle, args.version, args.build, scratch, device, cache, approve,
                                           name=args.display_name, version=args.custom_version, build=args.custom_build,
-                                          file_sharing=None if args.file_sharing is None else args.file_sharing == "enabled")
+                                          file_sharing=None if args.file_sharing is None else args.file_sharing == "enabled",
+                                          instance=args.instance, remove_extensions=args.remove_extensions)
                     else:
                         if args.mode == "upgrade-local-candidate":
                             result = upgrade_local_candidate(args.ipa, args.sha256, args.version, args.build,

@@ -44,6 +44,27 @@ class CustomizationTests(unittest.TestCase):
                 ipa_preview.apply_customization(self.staged, **options)
             self.assertEqual((self.app / "Info.plist").read_bytes(), original)
 
+    def test_instance_preserves_extension_suffix_and_is_distinct(self):
+        original = self.info["CFBundleIdentifier"]
+        logical = ipa_preview.configure_instance(self.staged, instance="Second")
+        self.assertNotEqual(ipa_preview.mapped_import_bundle(original, "ABCDEFGHIJ"),
+                            ipa_preview.mapped_import_bundle(logical, "ABCDEFGHIJ"))
+        self.assertEqual(plistlib.loads((self.app / "Info.plist").read_bytes())["CFBundleIdentifier"], logical)
+        self.assertEqual(plistlib.loads((self.extension / "Info.plist").read_bytes())["CFBundleIdentifier"], logical + ".widget")
+        self.assertEqual(ipa_preview.imported_components(self.app, logical), self.staged["components"])
+
+    def test_remove_extensions_only_when_requested(self):
+        ipa_preview.configure_instance(self.staged)
+        self.assertTrue(self.extension.exists())
+        ipa_preview.configure_instance(self.staged, remove_extensions=True)
+        self.assertFalse(self.extension.exists())
+        self.assertEqual(self.staged["components"], {"": ""})
+
+    def test_invalid_instance_does_not_remove_extensions(self):
+        with self.assertRaises(ValueError):
+            ipa_preview.configure_instance(self.staged, instance="../invalid", remove_extensions=True)
+        self.assertTrue(self.extension.exists())
+
 
 if __name__ == "__main__":
     unittest.main()

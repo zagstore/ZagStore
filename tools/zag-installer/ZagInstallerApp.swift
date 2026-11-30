@@ -2711,6 +2711,8 @@ fileprivate struct ImportedCustomization {
     var version = ""
     var build = ""
     var fileSharing = false
+    var instance = ""
+    var removeExtensions = false
 
     init() {}
     init(_ app: ImportedApplication) {
@@ -2726,11 +2728,14 @@ fileprivate struct ImportedCustomization {
             name == name.trimmingCharacters(in: .whitespacesAndNewlines) &&
             !name.unicodeScalars.contains { CharacterSet.controlCharacters.contains($0) } &&
             version.range(of: pattern, options: .regularExpression) != nil &&
-            build.range(of: pattern, options: .regularExpression) != nil
+            build.range(of: pattern, options: .regularExpression) != nil &&
+            (instance.isEmpty || instance.range(of: #"^[A-Za-z0-9-]{1,48}$"#, options: .regularExpression) != nil)
     }
 
     func arguments(for app: ImportedApplication) -> [String] {
         var result: [String] = []
+        if !instance.isEmpty { result += ["--instance=" + instance] }
+        if removeExtensions { result += ["--remove-extensions"] }
         if name != app.name { result += ["--display-name=" + name] }
         if version != app.version { result += ["--custom-version", version] }
         if build != app.build { result += ["--custom-build", build] }
@@ -4763,9 +4768,18 @@ private struct InstallerView: View {
                                 TextField("Version", text: $importedCustomization.version)
                                 TextField("Build", text: $importedCustomization.build)
                             }
+                            TextField("Instance identifier (optional)", text: $importedCustomization.instance)
+                            Text("Use a different identifier to install another copy of this app. zLoader generates a protected bundle ID for each instance.")
+                                .font(.caption2).foregroundStyle(.secondary)
+                            if !(app.extensions ?? []).isEmpty {
+                                Toggle("Remove all application extensions", isOn: $importedCustomization.removeExtensions)
+                                if importedCustomization.removeExtensions {
+                                    Text("Widgets, sharing and other extension features may stop working.").font(.caption).foregroundStyle(attention)
+                                }
+                            }
                             Toggle("Enable Finder file sharing", isOn: $importedCustomization.fileSharing)
                             if !importedCustomization.valid {
-                                Text("Enter a valid name, numeric version and build.").font(.caption).foregroundStyle(.secondary)
+                                Text("Enter a valid name, numeric version and build, and an optional instance identifier using letters, digits or hyphens.").font(.caption).foregroundStyle(.secondary)
                             }
                             Button("Reset to Original") { importedCustomization = ImportedCustomization(app) }
                         }
