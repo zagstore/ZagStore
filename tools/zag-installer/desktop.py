@@ -1338,7 +1338,8 @@ class BuildCache:
         if not binary.is_file():
             folder.mkdir(mode=0o700, exist_ok=True)
             pending = folder / (name + ".pending")
-            subprocess.run(["swiftc", "-module-cache-path", folder / "module-cache", *sources, "-o", pending],
+            target = [] if deployment == b"default" else ["-target", os.uname().machine + "-apple-macosx" + deployment.decode()]
+            subprocess.run(["swiftc", *target, "-module-cache-path", folder / "module-cache", *sources, "-o", pending],
                            check=True, timeout=120)
             pending.replace(binary)
         return binary

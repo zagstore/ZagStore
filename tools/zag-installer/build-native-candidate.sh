@@ -47,7 +47,7 @@ ZAG_INSTALLER_USB_HELPER="$USB_HELPER" bash tools/zag-installer/package-engine.s
 ZAG_INSTALLER_ENGINE_STAGE="$WORK/engine" ZAG_INSTALLER_PYTHON_STAGE="$PYTHON_STAGE" \
     ZAG_INSTALLER_NATIVE_GUI_DEV=1 ZAG_INSTALLER_APP_OUTPUT="$APP" bash tools/zag-installer/run-gui.sh
 codesign --verify --deep --strict "$APP"
-python3 tools/zag-installer/audit-desktop-architectures.py "$APP" --require "$ARCH"
+python3 tools/zag-installer/audit-desktop-architectures.py "$APP" --require "$ARCH" --deployment 13.0
 echo "=== CANDIDATE VERSION ==="
 /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$APP/Contents/Info.plist"

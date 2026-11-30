@@ -12,7 +12,7 @@ Z="${ZAG_ZSIGN_SRC:-$ROOT/Zsign/src}"
 SSL="${ZAG_OPENSSL_PREFIX:-$(brew --prefix openssl@3 2>/dev/null || true)}"
 [ -f "$SSL/lib/libcrypto.a" ] || { echo "SKIP: Homebrew openssl@3 (static libcrypto) is required" >&2; exit 3; }
 mkdir -p "$OUT/obj" "$OUT/include"
-TARGET="$(uname -m)-apple-macos$(sw_vers -productVersion | cut -d. -f1)"
+TARGET="$(uname -m)-apple-macos${MACOSX_DEPLOYMENT_TARGET:-$(sw_vers -productVersion | cut -d. -f1)}"
 FLAGS=(-target "$TARGET" -std=c++17 -w -O1 -I"$Z" -I"$Z/common" -I"$SSL/include")
 EXTRA=()
 [ -f "$Z/zag_components.cpp" ] && EXTRA+=(zag_components.cpp)
