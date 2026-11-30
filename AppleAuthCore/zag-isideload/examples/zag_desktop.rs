@@ -737,6 +737,9 @@ async fn run(stage: &mut &'static str) -> Result<(), Report> {
     let inventory_only = config["inventory_only"] == true;
     let authentication_only = config["authentication_only"] == true;
     let certificates_only = config["certificates_only"] == true;
+    if config["certificate_revoke"] == true && !certificates_only {
+        bail!("Explicit revocation requires certificate management mode");
+    }
     if certificates_only && (!inventory_only || authentication_only) {
         bail!("Invalid read-only certificate inventory configuration");
     }
@@ -924,10 +927,39 @@ async fn run(stage: &mut &'static str) -> Result<(), Report> {
         let certificates: Vec<_> = rows.iter().map(|row| json!({
             "serial": row.serial, "name": row.name, "der": BASE64_STANDARD.encode(&row.der)
         })).collect();
-        if relay(json!({"event":"read_only_certificates","rows":certificates}))? != true {
-            bail!("Certificate inventory was not accepted");
+        let answer = relay(json!({"event":"read_only_certificates","rows":certificates}))?;
+        if answer == true && config["certificate_revoke"] != true { return Ok(()); }
+        if config["certificate_revoke"] != true { bail!("Certificate inventory was not accepted"); }
+        let index = answer["revoke"].as_u64().and_then(|i| usize::try_from(i).ok())
+            .filter(|i| *i < rows.len()).ok_or_else(|| report!("Invalid explicit certificate revocation"))?;
+        let selected = &rows[index];
+        check_session()?;
+        let current = revocable_inventory(&mut session, &team).await?;
+        let matches: Vec<_> = current.iter().filter(|c|
+            normalized_serial(&c.serial) == normalized_serial(&selected.serial)).collect();
+        if matches.len() != 1 || matches[0].der != selected.der {
+            bail!("Selected certificate changed before revocation");
         }
-        return Ok(());
+        check_session()?;
+        *stage = "Apple certificate revocation";
+        session.revoke_development_cert(&team, &selected.serial, Ios).await?;
+        for attempt in 0..3 {
+            if attempt != 0 { tokio::time::sleep(std::time::Duration::from_secs(2)).await; }
+            check_session()?;
+            let current = revocable_inventory(&mut session, &team).await?;
+            let remaining = development_inventory(&mut session, &team).await?;
+            if !current.iter().any(|c| normalized_serial(&c.serial) == normalized_serial(&selected.serial))
+                && !remaining.iter().any(|der| der == &selected.der) {
+                let certificates: Vec<_> = current.iter().map(|row| json!({
+                    "serial": row.serial, "name": row.name, "der": BASE64_STANDARD.encode(&row.der)
+                })).collect();
+                if relay(json!({"event":"certificate_revocation_result","rows":certificates}))? != true {
+                    bail!("Certificate revocation result was not accepted");
+                }
+                return Ok(());
+            }
+        }
+        bail!("Certificate revocation has not been confirmed");
     }
 
     if inventory_only {

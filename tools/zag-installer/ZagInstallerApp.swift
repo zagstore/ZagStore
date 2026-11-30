@@ -1445,7 +1445,7 @@ final class InstallerController: ObservableObject {
     private var receivedError = false
     private var cancellationRequested = false
 
-    fileprivate func begin(upgrade: Bool, team: String, resumeSetup: Bool = false, channel: String = "beta", targetID: String? = nil, targetTransport: String? = nil, importedURL: URL? = nil, importedMetadata: ImportedApplication? = nil, appIDsOnly: Bool = false, signOut: String? = nil, signInOnly: Bool = false, certificatesOnly: Bool = false, certificateImport: PortalCertificateSnapshot? = nil, certificateExport: (String, URL)? = nil) {
+    fileprivate func begin(upgrade: Bool, team: String, resumeSetup: Bool = false, channel: String = "beta", targetID: String? = nil, targetTransport: String? = nil, importedURL: URL? = nil, importedMetadata: ImportedApplication? = nil, appIDsOnly: Bool = false, signOut: String? = nil, signInOnly: Bool = false, certificatesOnly: Bool = false, certificateImport: PortalCertificateSnapshot? = nil, certificateExport: (String, URL)? = nil, certificateRevoke: String? = nil) {
         guard !busy, !fullUpdateTest else { return }
         guard updateOperationBlocked?() != true else {
             postNotice(.init(id: "update-in-progress", scope: .operation, kind: .information,
@@ -1551,6 +1551,9 @@ final class InstallerController: ObservableObject {
             process.arguments = (process.arguments ?? []) + ["--import-account", certificateImport.account, "--import-team", certificateImport.team]
             if let (fingerprint, destination) = certificateExport {
                 process.arguments = (process.arguments ?? []) + ["--export-fingerprint", fingerprint, "--export-path", destination.path]
+            }
+            if let certificateRevoke {
+                process.arguments = (process.arguments ?? []) + ["--revoke-fingerprint", certificateRevoke]
             }
         }
         process.currentDirectoryURL = URL(fileURLWithPath: root, isDirectory: true)
@@ -2567,13 +2570,14 @@ private struct PortalCertificateManager: View {
     let snapshot: PortalCertificateSnapshot
     let importIdentity: () -> Void
     let exportIdentity: (PortalCertificateRow, URL) -> Void
+    let revokeIdentity: (PortalCertificateRow) -> Void
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         let palette = RefractionPalette(dark: scheme == .dark)
         VStack(alignment: .leading, spacing: 16) {
-            RefractionDialogHeader(title: "Manage Certificates", detail: "Apple Personal Team · Read-only", symbol: "checkmark.shield")
+            RefractionDialogHeader(title: "Manage Certificates", detail: "Apple Personal Team", symbol: "checkmark.shield")
             Text(snapshot.account + " · " + snapshot.team).font(.subheadline).foregroundStyle(palette.secondary)
             if snapshot.rows.isEmpty {
                 ContentUnavailableView("No eligible development certificates", systemImage: "checkmark.shield",
@@ -2600,6 +2604,9 @@ private struct PortalCertificateManager: View {
                                         exportIdentity(row, url)
                                     }.font(.caption)
                                 }
+                                Button("Revoke Certificate…", role: .destructive) {
+                                    revokeIdentity(row)
+                                }.font(.caption)
                             }
                             .font(.caption)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -2609,7 +2616,7 @@ private struct PortalCertificateManager: View {
                     }
                 }.frame(maxHeight: 320)
             }
-            Text("Import a password-protected identity matching a certificate on this Personal Team. No certificate is issued or revoked.")
+            Text("Import or export a matching signing identity. Revocation requires separate confirmation and may invalidate apps on all devices.")
                 .font(.caption).foregroundStyle(palette.secondary)
             HStack {
                 Button("Import Certificate…") { importIdentity() }.disabled(snapshot.rows.isEmpty)
@@ -2968,6 +2975,7 @@ private struct InstallerView: View {
     @State private var showPortalCertificates = false
     @State private var pendingCertificateImport: PortalCertificateSnapshot?
     @State private var pendingCertificateExport: (String, URL)?
+    @State private var pendingCertificateRevoke: String?
     @State private var showDeviceDetails = false
     @State private var showInstalledApps = false
     @State private var inventoryDevice: WiredDevice?
@@ -3958,8 +3966,10 @@ private struct InstallerView: View {
             pendingCertificateImport = nil
             let export = pendingCertificateExport
             pendingCertificateExport = nil
+            let revoke = pendingCertificateRevoke
+            pendingCertificateRevoke = nil
             selectAccount(snapshot.account)
-            installer.begin(upgrade: false, team: "", certificatesOnly: true, certificateImport: snapshot, certificateExport: export)
+            installer.begin(upgrade: false, team: "", certificatesOnly: true, certificateImport: snapshot, certificateExport: export, certificateRevoke: revoke)
         }) {
             if let snapshot = installer.portalCertificateSnapshot {
                 PortalCertificateManager(snapshot: snapshot, importIdentity: {
@@ -3968,6 +3978,10 @@ private struct InstallerView: View {
                 }, exportIdentity: { row, destination in
                     pendingCertificateImport = snapshot
                     pendingCertificateExport = (row.id, destination)
+                    showPortalCertificates = false
+                }, revokeIdentity: { row in
+                    pendingCertificateImport = snapshot
+                    pendingCertificateRevoke = row.id
                     showPortalCertificates = false
                 })
             }
@@ -4132,7 +4146,7 @@ private struct InstallerView: View {
                     }
                     .buttonStyle(RefractionSealButtonStyle())
                     .modifier(RefractionHandCursor())
-                    .keyboardShortcut(.defaultAction)
+                    .keyboardShortcut(prompt.confirmation == "REVOKE-CERTIFICATE" ? nil : .defaultAction)
                     .disabled(prompt.confirmation == nil && (reply.isEmpty || (combinedPrompt && combinedPassword.isEmpty && !(persistentCombined && canReuseSession && rememberAccount))))
                     RefractionCancelLink(title: "Cancel") {
                         reply = ""

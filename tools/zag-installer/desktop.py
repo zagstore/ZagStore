@@ -980,7 +980,7 @@ class AppIDInventory(Provisioning):
     """Authenticate and list App IDs, without constructing a signing identity."""
 
     def __init__(self, store, openssl, choose_team, approve, native_helper, *, authentication_only=False, certificates_only=False,
-                 certificate_import_scope=None, certificate_export=None):
+                 certificate_import_scope=None, certificate_export=None, certificate_revoke=None):
         super().__init__(None, "inventory-only", store, openssl, choose_team, approve,
                          native_helper=native_helper, upgrade=True)
         require(self.native is not None, "App ID inventory requires native authentication")
@@ -991,6 +991,10 @@ class AppIDInventory(Provisioning):
         self.certificate_import_scope = certificate_import_scope
         require(certificate_export is None or certificate_import_scope is not None, "Certificate export requires authenticated scope")
         self.certificate_export = certificate_export
+        require(certificate_revoke is None or (certificate_import_scope is not None and certificate_export is None),
+                "Revocation requires an exclusive authenticated certificate operation")
+        self.certificate_revoke = certificate_revoke
+        self.revocation_requested = False
         self.inventory = None
 
     def handle(self, message):
@@ -1004,6 +1008,8 @@ class AppIDInventory(Provisioning):
             config["allow_certificate_replacement"] = False
             if self.certificates_only:
                 config["certificates_only"] = True
+                if self.certificate_revoke is not None:
+                    config["certificate_revoke"] = True
             return config
         if event == "team":
             require(self.team is None, "Duplicate App ID inventory team")
@@ -1013,7 +1019,7 @@ class AppIDInventory(Provisioning):
             return self.team
         if event == "read_only_certificates":
             require(self.certificates_only and not self.authentication_only and self.team is not None
-                    and self.inventory is None, "Unexpected certificate inventory")
+                    and self.inventory is None and not self.revocation_requested, "Unexpected certificate inventory")
             rows = message["rows"]
             self.inventory = read_only_certificate_rows(self.store, self.openssl, self.account_id, self.team, rows)
             if self.certificate_import_scope is not None:
@@ -1021,6 +1027,20 @@ class AppIDInventory(Provisioning):
                 require(self.email.casefold() == email.casefold() and self.team == team,
                         "Authenticated account or team does not match the selected certificate inventory")
                 require(bool(rows), "No eligible development certificates to import")
+                if self.certificate_revoke is not None:
+                    selected = [i for i, row in enumerate(self.inventory) if row["fingerprint"] == self.certificate_revoke]
+                    require(len(selected) == 1, "Selected certificate is no longer available")
+                    index = selected[0]
+                    serial = self.inventory[index]["serial"]
+                    require(confirm_action(self.approve,
+                        f"Revoke development certificate SN {serial} for Personal Team {self.team}? "
+                        "Every app signed with this certificate may stop working on all devices. "
+                        "No replacement will be issued and local keys will be retained.",
+                        "REVOKE-CERTIFICATE", "Revoke Certificate") == "REVOKE-CERTIFICATE",
+                        "Certificate revocation cancelled")
+                    self.revocation_requested = True
+                    self.inventory = None
+                    return {"revoke": index}
                 identity = Identity(self.store, self.account_id, self.team, self.openssl, self.approve, upgrade=True)
                 if self.certificate_export is None:
                     identity.import_existing([row["der"] for row in rows])
@@ -1030,6 +1050,14 @@ class AppIDInventory(Provisioning):
                     require(len(selected) == 1, "Selected certificate is no longer available")
                     export_development_identity(identity, selected[0]["der"], destination)
                 self.inventory = read_only_certificate_rows(self.store, self.openssl, self.account_id, self.team, rows)
+            return True
+        if event == "certificate_revocation_result":
+            require(self.certificates_only and self.revocation_requested and self.inventory is None
+                    and self.certificate_revoke is not None, "Unexpected certificate revocation result")
+            rows = read_only_certificate_rows(self.store, self.openssl, self.account_id, self.team, message["rows"])
+            require(not any(row["fingerprint"] == self.certificate_revoke for row in rows),
+                    "Certificate revocation has not been confirmed")
+            self.inventory = rows
             return True
         if event == "read_only_app_ids":
             require(not self.certificates_only and not self.authentication_only and self.team is not None and self.inventory is None,
