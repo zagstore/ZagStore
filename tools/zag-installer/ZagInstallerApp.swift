@@ -2803,6 +2803,7 @@ private struct DesktopInstalledApp: Identifiable, Sendable {
     let name: String
     let version: String
     let build: String
+    let reportedSigningTeam: String?
 }
 
 private enum DeviceManagement {
@@ -2839,7 +2840,11 @@ private enum DeviceManagement {
                   let name = row["name"] as? String, name.count <= 128,
                   let version = row["version"] as? String, version.count <= 64,
                   let build = row["build"] as? String, build.count <= 64 else { return nil }
-            result.append(.init(id: bundle, name: name.isEmpty ? bundle : name, version: version, build: build))
+            let team = (row["reported_signing_team"] as? String).flatMap { value -> String? in
+                guard value.utf8.count == 10, value.utf8.allSatisfy({ (65...90).contains($0) || (48...57).contains($0) }) else { return nil }
+                return value
+            }
+            result.append(.init(id: bundle, name: name.isEmpty ? bundle : name, version: version, build: build, reportedSigningTeam: team))
         }
         return result.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
@@ -2895,6 +2900,9 @@ private struct DesktopInstalledAppsView: View {
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(app.name).font(.headline)
                                     Text(app.id).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                                    if let team = app.reportedSigningTeam {
+                                        Text("Reported team: \(team)").font(.caption2.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
+                                    }
                                 }
                                 Spacer()
                                 Text([app.version, app.build.isEmpty ? "" : "(\(app.build))"].filter { !$0.isEmpty }.joined(separator: " "))
@@ -2906,7 +2914,7 @@ private struct DesktopInstalledAppsView: View {
                     }
                 }.frame(height: 330)
             }
-            Text("Read-only device inventory. Signing ownership, expiry and refresh eligibility are not yet verified.")
+            Text("Read-only device inventory. Reported teams are device metadata, not verified Apple ID ownership. Expiry and renewal eligibility are not yet verified.")
                 .font(.caption).foregroundStyle(.secondary)
             HStack {
                 Button("Refresh") { reload() }.disabled(loading)

@@ -44,6 +44,44 @@ async fn developer_mode_status(lockdown: &mut LockdownClient, provider: &Usbmuxd
     }
 }
 
+// Installation Proxy evidence is not proof of an Apple ID, certificate,
+// profile expiry or renewal eligibility. Only report an exact bundle-bound
+// application identifier when the team entitlement independently agrees.
+fn reported_signing_team(bundle: &str, info: &plist::Dictionary) -> Option<String> {
+    let entitlements = info.get("Entitlements")?.as_dictionary()?;
+    let team = entitlements.get("com.apple.developer.team-identifier")?.as_string()?;
+    if team.len() != 10 || !team.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit()) {
+        return None;
+    }
+    let app = entitlements.get("application-identifier")?.as_string()?;
+    let (prefix, suffix) = app.split_once('.')?;
+    if prefix != team || suffix != bundle { return None; }
+    Some(team.to_owned())
+}
+
+#[cfg(test)]
+mod signing_metadata_tests {
+    use super::reported_signing_team;
+    use plist::{Dictionary, Value};
+    fn entry(team: &str, app: &str) -> Dictionary {
+        let mut entitlements = Dictionary::new();
+        entitlements.insert("com.apple.developer.team-identifier".into(), Value::String(team.into()));
+        entitlements.insert("application-identifier".into(), Value::String(app.into()));
+        let mut info = Dictionary::new();
+        info.insert("Entitlements".into(), Value::Dictionary(entitlements));
+        info
+    }
+    #[test]
+    fn requires_consistent_exact_bundle_entitlements() {
+        assert_eq!(reported_signing_team("app.example", &entry("ABCDEFGHIJ", "ABCDEFGHIJ.app.example")).as_deref(), Some("ABCDEFGHIJ"));
+        assert!(reported_signing_team("app.example", &entry("ABCDEFGHIJ", "1234567890.app.example")).is_none());
+        assert!(reported_signing_team("app.example", &entry("ABCDEFGHIJ", "ABCDEFGHIJ.app.other")).is_none());
+        assert!(reported_signing_team("app.example", &entry("ABCDEFGHIJ", "ABCDEFGHIJ.*")).is_none());
+        assert!(reported_signing_team("app.example", &entry("abcdefghij", "abcdefghij.app.example")).is_none());
+        assert!(reported_signing_team("app.example", &Dictionary::new()).is_none());
+    }
+}
+
 async fn inspect(mode: &str, team: Option<&str>, target: Target<'_>) -> Result<serde_json::Value, Box<dyn std::error::Error>> {
     let addr = UsbmuxdAddr::default();
     let mut mux = addr.connect(1).await?;
@@ -102,7 +140,8 @@ async fn inspect(mode: &str, team: Option<&str>, target: Target<'_>) -> Result<s
             let name = text("CFBundleDisplayName", 128);
             let name = if name.is_empty() { text("CFBundleName", 128) } else { name };
             rows.push(json!({"bundle":bundle,"name":name,
-                "version":text("CFBundleShortVersionString", 64),"build":text("CFBundleVersion", 64)}));
+                "version":text("CFBundleShortVersionString", 64),"build":text("CFBundleVersion", 64),
+                "reported_signing_team":reported_signing_team(&bundle, dict)}));
         }
         result = json!({"udid":d.udid,"apps":rows});
     } else if mode == "inspect" {
