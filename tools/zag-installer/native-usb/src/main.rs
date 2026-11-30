@@ -205,14 +205,9 @@ async fn export_pairing(target: Target<'_>, destination: &std::path::Path) -> Re
     Ok(())
 }
 
-/// Check an explicitly selected record against the live USB device without
-/// saving, deleting, or replacing any system pairing credentials.
-async fn validate_pairing(target: Target<'_>, source: &std::path::Path) -> Result<serde_json::Value, Box<dyn std::error::Error>> {
+fn read_pairing_file(source: &std::path::Path, id: &str) -> Result<idevice::pairing_file::PairingFile, Box<dyn std::error::Error>> {
     use std::io::Read;
-    let (id, transport) = target.ok_or("Explicit device required")?;
-    if transport != "usb" || !source.is_absolute() {
-        return Err("Explicit USB device and absolute file path required".into());
-    }
+    if !source.is_absolute() { return Err("Absolute file path required".into()); }
     let file = std::fs::File::open(source)?;
     if !file.metadata()?.is_file() { return Err("Expected regular file".into()); }
     let mut payload = Vec::new();
@@ -222,21 +217,80 @@ async fn validate_pairing(target: Target<'_>, source: &std::path::Path) -> Resul
     if pairing.udid.as_ref().is_some_and(|value| !value.eq_ignore_ascii_case(id)) {
         return Err("Pairing record identity mismatch".into());
     }
+    Ok(pairing)
+}
+
+async fn usb_pairing_target(target: Target<'_>) -> Result<UsbmuxdProvider, Box<dyn std::error::Error>> {
+    let (id, transport) = target.ok_or("Explicit device required")?;
+    if transport != "usb" { return Err("USB device required".into()); }
     let addr = UsbmuxdAddr::default();
     let mut mux = addr.connect(1).await?;
     let rows: Vec<_> = mux.get_devices().await?.into_iter()
         .filter(|d| matches_target(&d.udid, connection_kind(&d.connection_type), Some((id, transport)))).collect();
     if rows.len() != 1 { return Err("Exactly one matching USB device required".into()); }
     let d = &rows[0];
-    let provider = UsbmuxdProvider { addr, tag: 2, udid: d.udid.clone(), device_id: d.device_id, label: "zLoader pairing validation".into() };
-    let mut lockdown = LockdownClient::connect(&provider).await?;
-    lockdown.start_session(&pairing).await?;
+    Ok(UsbmuxdProvider { addr, tag: 2, udid: d.udid.clone(), device_id: d.device_id, label: "zLoader pairing".into() })
+}
+
+async fn verify_pairing_session(provider: &UsbmuxdProvider, pairing: &idevice::pairing_file::PairingFile) -> Result<(), Box<dyn std::error::Error>> {
+    let mut lockdown = LockdownClient::connect(provider).await?;
+    lockdown.start_session(pairing).await?;
     let identity = lockdown.get_value(Some("UniqueDeviceID"), None).await?;
-    if !identity.as_string().is_some_and(|value| value.eq_ignore_ascii_case(id)) {
+    if !identity.as_string().is_some_and(|value| value.eq_ignore_ascii_case(&provider.udid)) {
         return Err("Live device identity mismatch".into());
     }
     let _ = lockdown.stop_session().await;
-    Ok(json!({"validated":true,"udid":d.udid}))
+    Ok(())
+}
+
+/// Validate first, without touching stored system pairing records.
+async fn validate_pairing(target: Target<'_>, source: &std::path::Path) -> Result<serde_json::Value, Box<dyn std::error::Error>> {
+    let provider = usb_pairing_target(target).await?;
+    let pairing = read_pairing_file(source, &provider.udid)?;
+    verify_pairing_session(&provider, &pairing).await?;
+    Ok(json!({"validated":true,"udid":provider.udid}))
+}
+
+/// Keep a working existing pairing, even if the user selects a different
+/// file. Never send Unpair or DeletePairRecord. Persist only a candidate
+/// which has already authenticated the exact USB device.
+async fn manage_pairing(target: Target<'_>, source: Option<&std::path::Path>, host_id: Option<&str>) -> Result<serde_json::Value, Box<dyn std::error::Error>> {
+    let provider = usb_pairing_target(target).await?;
+    let mut mux = UsbmuxdAddr::default().connect(1).await?;
+    let existing = mux.get_pair_record(&provider.udid).await.ok();
+    if let Some(record) = &existing {
+        if verify_pairing_session(&provider, record).await.is_ok() {
+            return Ok(json!({"status":"already_trusted","udid":provider.udid}));
+        }
+    }
+    let mut candidate = if let Some(path) = source {
+        read_pairing_file(path, &provider.udid)?
+    } else {
+        let id = host_id.ok_or("Host identifier required")?;
+        if id.len() != 36 || !id.bytes().enumerate().all(|(i,b)| if matches!(i,8|13|18|23) { b == b'-' } else { b.is_ascii_hexdigit() }) {
+            return Err("Invalid host identifier".into());
+        }
+        let buid = UsbmuxdAddr::default().connect(1).await?.get_buid().await?;
+        let mut lockdown = LockdownClient::connect(&provider).await?;
+        lockdown.pair(id, buid, Some("zLoader")).await?
+    };
+    candidate.udid = Some(provider.udid.clone());
+    verify_pairing_session(&provider, &candidate).await?;
+    // Recheck the current record immediately before committing; a concurrent
+    // Finder trust flow must not be replaced if it has succeeded.
+    let mut mux = UsbmuxdAddr::default().connect(1).await?;
+    if let Ok(record) = mux.get_pair_record(&provider.udid).await {
+        if verify_pairing_session(&provider, &record).await.is_ok() {
+            return Ok(json!({"status":"already_trusted","udid":provider.udid}));
+        }
+    }
+    let payload = candidate.serialize()?;
+    if payload.is_empty() || payload.len() > 1024 * 1024 { return Err("Invalid pairing record size".into()); }
+    let mut mux = UsbmuxdAddr::default().connect(1).await?;
+    mux.save_pair_record(&provider.udid, payload).await?;
+    let saved = UsbmuxdAddr::default().connect(1).await?.get_pair_record(&provider.udid).await?;
+    verify_pairing_session(&provider, &saved).await?;
+    Ok(json!({"status":"trusted","udid":provider.udid}))
 }
 
 /// Handle only the existing, explicitly requested encrypted signing-setup
@@ -572,6 +626,19 @@ async fn main() {
         match tokio::time::timeout(Duration::from_secs(45), inspect("user-apps", None, target)).await {
             Ok(Ok(result)) => println!("{}", result),
             _ => { eprintln!("User app inventory unavailable"); std::process::exit(1); }
+        }
+        return;
+    }
+    if args.len() == 3 && matches!(args[0].as_str(), "import-pairing" | "pair-device") {
+        let importing = args[0] == "import-pairing";
+        if !matches!(target, Some((_, "usb"))) || args[2] != (if importing { "IMPORT-PAIRING" } else { "PAIR-DEVICE" }) {
+            eprintln!("Explicit USB pairing confirmation required"); std::process::exit(2);
+        }
+        let source = importing.then(|| std::path::Path::new(&args[1]));
+        let host_id = (!importing).then_some(args[1].as_str());
+        match tokio::time::timeout(Duration::from_secs(90), manage_pairing(target, source, host_id)).await {
+            Ok(Ok(result)) => println!("{}", result),
+            _ => { eprintln!("Pairing not confirmed; check current device trust before retrying"); std::process::exit(1); }
         }
         return;
     }

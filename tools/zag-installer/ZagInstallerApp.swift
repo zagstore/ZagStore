@@ -2808,7 +2808,7 @@ private struct DesktopInstalledApp: Identifiable, Sendable {
 
 private enum DeviceManagement {
     static func request(_ device: WiredDevice, _ arguments: [String], pairingValidation: Bool = false) -> Data? {
-        guard (pairingValidation ? device.usb && arguments.first == "validate-pairing" : device.trusted),
+        guard (pairingValidation ? device.usb && ["validate-pairing", "import-pairing", "pair-device"].contains(arguments.first ?? "") : device.trusted),
               let id = device.udid, device.usb || device.wifi,
               let helper = Bundle.main.resourceURL?.appendingPathComponent("DesktopEngine/helpers/zag-usb"),
               FileManager.default.isExecutableFile(atPath: helper.path) else { return nil }
@@ -2855,6 +2855,16 @@ private enum DeviceManagement {
               let result = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let id = result["udid"] as? String, id.lowercased() == device.stableID else { return false }
         return result["validated"] as? Bool == true
+    }
+
+    static func managePairing(_ device: WiredDevice, source: URL?) -> String? {
+        let arguments = source.map { ["import-pairing", $0.path, "IMPORT-PAIRING"] }
+            ?? ["pair-device", UUID().uuidString, "PAIR-DEVICE"]
+        guard let data = request(device, arguments, pairingValidation: true),
+              let result = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let id = result["udid"] as? String, id.lowercased() == device.stableID,
+              let status = result["status"] as? String, ["trusted", "already_trusted"].contains(status) else { return nil }
+        return status
     }
 
     static func exportPairing(_ device: WiredDevice, to url: URL) -> Bool {
@@ -2965,6 +2975,36 @@ private struct InstallerView: View {
     @State private var selectedDeviceID: String?
     @State private var discoveryFailed = false
     @State private var discoveringDevices = false
+
+    @MainActor private func beginPairing(_ device: WiredDevice, importing: Bool) {
+        guard device.usb, !device.trusted, !installer.busy, !updates.updateSessionActive, !exportingPairing, !discoveryFailed else { return }
+        let alert = NSAlert()
+        alert.messageText = importing ? "Import a pairing file?" : "Pair this iPhone?"
+        alert.informativeText = importing
+            ? "Only import a pairing file you trust. zLoader verifies it against the connected iPhone before saving it to macOS. A working existing pairing is preserved; an unusable local record may be replaced."
+            : "Unlock the selected iPhone and approve Trust on its screen if prompted. A working pairing is preserved; an unusable local record may be replaced."
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: importing ? "Import" : "Pair")
+        guard alert.runModal() == .alertSecondButtonReturn else { return }
+        var source: URL?
+        if importing {
+            let panel = NSOpenPanel()
+            panel.canChooseDirectories = false
+            panel.allowsMultipleSelection = false
+            panel.allowedContentTypes = [.init(filenameExtension: "mobiledevicepairing") ?? .data, .propertyList]
+            guard panel.runModal() == .OK, let url = panel.url else { return }
+            source = url
+        }
+        let selectedSource = source
+        exportingPairing = true
+        Task {
+            let status = await Task.detached(priority: .userInitiated) { DeviceManagement.managePairing(device, source: selectedSource) }.value
+            await refreshDevices()
+            exportingPairing = false
+            pairingExportResult = status == "already_trusted" ? "Existing device trust verified. No replacement was needed." :
+                status == "trusted" ? "Pairing saved and verified." : "Pairing could not be confirmed. Check device trust before retrying."
+        }
+    }
 
     @MainActor private func refreshDevices() async {
         guard !fullUpdateTest, !discoveringDevices, !installer.busy else { return }
@@ -3545,6 +3585,12 @@ private struct InstallerView: View {
                                     inventoryDevice = item
                                     showInstalledApps = true
                                 }.disabled(!item.trusted || discoveryFailed || installer.busy || exportingPairing)
+                                Button("Pair Device…", systemImage: "link") {
+                                    beginPairing(item, importing: false)
+                                }.disabled(!item.usb || item.trusted || discoveryFailed || installer.busy || exportingPairing || updates.updateSessionActive)
+                                Button("Import Pairing File…", systemImage: "square.and.arrow.down") {
+                                    beginPairing(item, importing: true)
+                                }.disabled(!item.usb || item.trusted || discoveryFailed || installer.busy || exportingPairing || updates.updateSessionActive)
                                 Button("Validate Pairing File…", systemImage: "checkmark.shield") {
                                     guard item.usb, !installer.busy, !updates.updateSessionActive, !exportingPairing else { return }
                                     let panel = NSOpenPanel()
