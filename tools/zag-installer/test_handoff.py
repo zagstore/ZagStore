@@ -78,6 +78,65 @@ class HandoffTests(unittest.TestCase):
                 handoff.pairing_ack(json.dumps({**ack, **changes}).encode(), transaction, digest)
         declined = {**ack, "transaction": None, "status": "declined", "hostIDDigest": None}
         self.assertEqual(handoff.pairing_ack(json.dumps(declined).encode(), None, None)["pairing_transfer"], "declined")
+        # Swift's synthesized Codable omits nil optional properties.
+        del declined["transaction"]
+        self.assertEqual(handoff.pairing_ack(json.dumps(declined).encode(), None, None)["pairing_transfer"], "declined")
+        with self.assertRaises(ValueError):
+            handoff.pairing_ack(json.dumps(declined).encode(), transaction, digest)
+
+    def test_pairing_exchange_retries_identical_ciphertext_and_waits_for_activation(self):
+        import plistlib
+        import uuid
+        secret = b"s" * 32
+        bootstrap = str(uuid.uuid4())
+        transaction = str(uuid.uuid4())
+        expiry = time.time() + 120
+        request = json.dumps({"protocolVersion": 1, "bootstrap": bootstrap,
+            "transaction": transaction, "bundle": BUNDLE, "udid": UDID,
+            "transport": "lockdown", "accepts": ["lockdown-pair-record-v1"],
+            "expires": expiry, "recipient": base64.b64encode(b"x" * 32).decode()}).encode()
+        host = str(uuid.uuid4())
+        record = plistlib.dumps({"HostID": host, "SystemBUID": str(uuid.uuid4()),
+            "HostCertificate": b"host", "HostPrivateKey": b"private",
+            "RootCertificate": b"root", "DeviceCertificate": b"device", "UDID": UDID})
+        digest = hashlib.sha256(host.encode()).hexdigest()
+        writes, phases = [], []
+        reads = 0
+        def copy_from(target, bundle, remote, local):
+            nonlocal reads
+            self.assertEqual((target, bundle), ("target", BUNDLE))
+            if remote == handoff.PAIRING_REQUEST:
+                payload = handoff.wrap(secret, bootstrap, "pairing-request", request)
+            elif len(writes) >= 2:
+                reads += 1
+                ack = {"protocolVersion": 1, "transaction": transaction,
+                       "status": "staged" if reads == 1 else "activated",
+                       "hostIDDigest": digest, "installationVerified": reads > 1}
+                payload = handoff.wrap(secret, bootstrap, "pairing-ack", json.dumps(ack).encode())
+            else:
+                raise ValueError("no acknowledgement yet")
+            local.write_bytes(payload)
+        def copy_to(target, bundle, local, remote):
+            self.assertEqual((target, bundle, remote), ("target", BUNDLE, handoff.PAIRING_RESPONSE))
+            writes.append(local.read_bytes())
+            if len(writes) == 1:
+                raise ValueError("USB disconnected")
+        self.device.copy_from_app.side_effect = copy_from
+        self.device.copy_to_app.side_effect = copy_to
+        self.device.prepare_zag_pairing.side_effect = lambda target, path: path.write_bytes(record)
+        with patch.object(desktop, "command", return_value=b'{"sender":"test","box":"sealed"}') as seal, \
+             patch.object(time, "sleep"):
+            result = handoff.pairing_exchange(Path("."), self.cache, self.scratch, self.device,
+                "target", UDID, BUNDLE, secret, bootstrap, expiry, time.monotonic() + 120,
+                lambda: None, lambda _: None, phases.append)
+        self.assertEqual(result, {"pairing_transfer": "activated", "installation_verified": True})
+        self.assertEqual(len(writes), 2)
+        self.assertEqual(writes[0], writes[1])
+        self.device.prepare_zag_pairing.assert_called_once()
+        seal.assert_called_once()
+        self.assertIn("pairing_staged", phases)
+        self.assertFalse(list(self.scratch.iterdir()))
+
 
     def test_private_handoff_files_are_exclusive_mode_0600(self):
         target = self.scratch / "private-bootstrap.json"

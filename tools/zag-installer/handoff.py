@@ -228,7 +228,7 @@ def pairing_ack(raw, transaction, expected_digest):
                         and type(ack["installationVerified"]) is bool
                         and status in ("activated", "staged", "unchanged", "kept", "declined", "rejected", "unsupported")
                         and (ack["transaction"] == transaction if transaction is not None
-                             else ack["transaction"] is None and status in ("declined", "unsupported"))
+                             else ack.get("transaction") is None and status in ("declined", "unsupported"))
                         and (digest is None or isinstance(digest, str) and re.fullmatch(r"[a-fA-F0-9]{64}", digest))
                         and (reason is None or status == "rejected" and reason in (
                             "device-mismatch", "invalid-record", "format", "library-rejected",
@@ -280,7 +280,7 @@ def pairing_exchange(repo, cache, scratch, device, target, udid, bundle, secret,
                     check_target()
                 except (ValueError, OSError, subprocess.SubprocessError):
                     outcome = None
-                if outcome is not None:
+                if outcome is not None and time.monotonic() < deadline:
                     status = outcome["pairing_transfer"]
                     if status == "staged":
                         if staged is None:
@@ -302,6 +302,8 @@ def pairing_exchange(repo, cache, scratch, device, target, udid, bundle, secret,
                     request = pairing_request(raw, bootstrap, udid, bundle, expires)
                     request_raw = raw
                     check_target()
+                    desktop.require(time.monotonic() < deadline and time.time() < request["expires"],
+                                    "Pairing request expired before dedicated trust")
                     phase_changed("preparing_pairing")
                     notify("Preparing a separate Zag Store pairing. Approve Trust on the device if requested.")
                     device.prepare_zag_pairing(target, record_file)
