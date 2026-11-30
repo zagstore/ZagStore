@@ -2804,6 +2804,29 @@ private struct DesktopInstalledApp: Identifiable, Sendable {
     let version: String
     let build: String
     let reportedSigningTeam: String?
+    let matchingProfileExpiries: [Date]
+}
+
+private struct DesktopProfileEvidence {
+    let team: String
+    let applicationIdentifier: String
+    let expiration: Date
+
+    static func verified(_ cms: Data, deviceID: String) -> Self? {
+        guard cms.count <= 512 * 1024,
+              let payload = try? ZagCMSVerifier.verify(cms).get(),
+              let plist = (try? PropertyListSerialization.propertyList(from: payload, format: nil)) as? [String: Any],
+              let teams = plist["TeamIdentifier"] as? [String], teams.count == 1, let team = teams.first,
+              team.utf8.count == 10, team.utf8.allSatisfy({ (65...90).contains($0) || (48...57).contains($0) }),
+              let entitlements = plist["Entitlements"] as? [String: Any],
+              entitlements["com.apple.developer.team-identifier"] as? String == team,
+              let application = entitlements["application-identifier"] as? String,
+              application.hasPrefix(team + "."), !application.contains("*"),
+              let devices = plist["ProvisionedDevices"] as? [String],
+              devices.contains(where: { $0.lowercased() == deviceID }),
+              let expiration = plist["ExpirationDate"] as? Date else { return nil }
+        return .init(team: team, applicationIdentifier: application, expiration: expiration)
+    }
 }
 
 private enum DeviceManagement {
@@ -2827,11 +2850,23 @@ private enum DeviceManagement {
         } catch { return nil }
     }
 
+    static func verifiedProfiles(_ device: WiredDevice) -> [DesktopProfileEvidence] {
+        guard let data = request(device, ["device-profiles"]),
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let id = object["udid"] as? String, id.lowercased() == device.stableID,
+              let rows = object["profiles"] as? [String], rows.count <= 256 else { return [] }
+        return rows.compactMap { encoded in
+            guard let cms = Data(base64Encoded: encoded) else { return nil }
+            return DesktopProfileEvidence.verified(cms, deviceID: device.stableID)
+        }
+    }
+
     static func apps(_ device: WiredDevice) -> [DesktopInstalledApp]? {
         guard let data = request(device, ["user-apps"]),
               let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let id = object["udid"] as? String, id.lowercased() == device.stableID,
               let rows = object["apps"] as? [[String: Any]], rows.count <= 2000 else { return nil }
+        let profiles = verifiedProfiles(device)
         var seen = Set<String>()
         var result: [DesktopInstalledApp] = []
         for row in rows {
@@ -2844,7 +2879,13 @@ private enum DeviceManagement {
                 guard value.utf8.count == 10, value.utf8.allSatisfy({ (65...90).contains($0) || (48...57).contains($0) }) else { return nil }
                 return value
             }
-            result.append(.init(id: bundle, name: name.isEmpty ? bundle : name, version: version, build: build, reportedSigningTeam: team))
+            let expiries = team.map { owner in
+                Array(Set(profiles.filter {
+                    $0.team == owner && $0.applicationIdentifier == owner + "." + bundle
+                }.map(\.expiration))).sorted()
+            } ?? []
+            result.append(.init(id: bundle, name: name.isEmpty ? bundle : name, version: version, build: build,
+                                reportedSigningTeam: team, matchingProfileExpiries: expiries))
         }
         return result.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
@@ -2912,6 +2953,14 @@ private struct DesktopInstalledAppsView: View {
                                     Text(app.id).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
                                     if let team = app.reportedSigningTeam {
                                         Text("Reported team: \(team)").font(.caption2.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
+                                        if app.matchingProfileExpiries.count == 1, let expiry = app.matchingProfileExpiries.first {
+                                            Text("Matching profile expires \(expiry.formatted(date: .abbreviated, time: .shortened))")
+                                                .font(.caption2).foregroundStyle(.secondary)
+                                        } else if app.matchingProfileExpiries.count > 1 {
+                                            Text("Multiple matching profile expiry dates").font(.caption2).foregroundStyle(.secondary)
+                                        } else {
+                                            Text("Matching profile expiry unavailable").font(.caption2).foregroundStyle(.secondary)
+                                        }
                                     }
                                 }
                                 Spacer()
@@ -2924,7 +2973,7 @@ private struct DesktopInstalledAppsView: View {
                     }
                 }.frame(height: 330)
             }
-            Text("Read-only device inventory. Reported teams are device metadata, not verified Apple ID ownership. Expiry and renewal eligibility are not yet verified.")
+            Text("Matching profiles are Apple-CMS-verified and bound to this device and reported app identifier. They do not prove which profile or signing certificate the installed executable uses. Renewal is not enabled.")
                 .font(.caption).foregroundStyle(.secondary)
             HStack {
                 Button("Refresh") { reload() }.disabled(loading)

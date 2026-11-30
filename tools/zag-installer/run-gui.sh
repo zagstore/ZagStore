@@ -34,6 +34,14 @@ PALETTE_SOURCE="$CACHE/ZagInstallerSpectrumPalette.swift"
     sed -n '/^enum ZagSelfUpdateSpectrum {$/,/^}$/p' "$ROOT/Feather/Views/TabView/Bars/ZagAppsTabIcon.swift"
 } > "$PALETTE_SOURCE"
 grep -q '^enum ZagSelfUpdateSpectrum {' "$PALETTE_SOURCE"
+# Reuse the original audited CMS verifier and its platform-neutral DER walker.
+CMS_SOURCE="$ROOT/Feather/Utilities/FreeAccount/ZagCMSVerifier.swift"
+DER_SOURCE="$CACHE/ZagInstallerDER.swift"
+{
+    echo 'import Foundation'
+    sed -n '/^enum ZagDER {$/,/^}$/p' "$ROOT/Feather/Utilities/FreeAccount/ZagSigningKey.swift"
+} > "$DER_SOURCE"
+grep -q '^enum ZagDER {' "$DER_SOURCE"
 BUILD_DEFINE=ZLOADER_NORMAL_BUILD
 if [[ "${ZAG_FULL_UPDATE_TEST:-0}" == 1 ]]; then
     [[ "${ZAG_INSTALLER_NATIVE_GUI_DEV:-0}" == 1 && -n "${ZAG_INSTALLER_APP_OUTPUT:-}" && -n "${ZAG_INSTALLER_ENGINE_STAGE:-}" ]] || {
@@ -73,11 +81,11 @@ PY
 elif [[ "$LAUNCH_CANDIDATE" != 0 ]]; then
     echo "Invalid launch candidate flag." >&2; exit 1
 fi
-xcrun swiftc -D "$BUILD_DEFINE" -parse "$SOURCE" "$UPDATE_SOURCE" "$SPECTRUM_SOURCE" "$PROGRESS_SOURCE" "$PALETTE_SOURCE"
+xcrun swiftc -D "$BUILD_DEFINE" -parse "$SOURCE" "$UPDATE_SOURCE" "$SPECTRUM_SOURCE" "$PROGRESS_SOURCE" "$PALETTE_SOURCE" "$CMS_SOURCE" "$DER_SOURCE"
 xcrun swiftc -D "$BUILD_DEFINE" -parse-as-library -O -framework SwiftUI -framework AppKit -framework UserNotifications \
     -F "$SPARKLE_ROOT" -framework Sparkle \
     -Xlinker -rpath -Xlinker "@executable_path/../Frameworks" \
-    "$SOURCE" "$UPDATE_SOURCE" "$SPECTRUM_SOURCE" "$PROGRESS_SOURCE" "$PALETTE_SOURCE" -o "$CACHE/ZagInstaller"
+    "$SOURCE" "$UPDATE_SOURCE" "$SPECTRUM_SOURCE" "$PROGRESS_SOURCE" "$PALETTE_SOURCE" "$CMS_SOURCE" "$DER_SOURCE" -o "$CACHE/ZagInstaller"
 
 APP="$HOME/Applications/zLoader.app"
 NATIVE_DEV="${ZAG_INSTALLER_NATIVE_GUI_DEV:-0}"

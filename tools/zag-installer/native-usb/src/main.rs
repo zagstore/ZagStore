@@ -125,6 +125,25 @@ async fn inspect(mode: &str, team: Option<&str>, target: Target<'_>) -> Result<s
         "connection":connection_kind(&d.connection_type).ok_or("Unknown device connection")?});
     // Lightweight authenticated status for the GUI poller. No app enumeration.
     if mode == "status" { return Ok(result); }
+    // Local GUI pipe only. Do not print profile details to diagnostic logs.
+    // CMS validation and metadata filtering are performed in the GUI before display.
+    if mode == "device-profiles" {
+        use base64::{Engine as _, engine::general_purpose::STANDARD};
+        use idevice::misagent::MisagentClient;
+        let mut client = MisagentClient::connect(&provider).await?;
+        let profiles = client.copy_all().await?;
+        let mut size = 0usize;
+        if profiles.len() > 256 { return Err("Oversized profile inventory".into()); }
+        let mut encoded = Vec::new();
+        for profile in profiles {
+            size = size.checked_add(profile.len()).ok_or("Profile inventory overflow")?;
+            if profile.is_empty() || profile.len() > 512 * 1024 || size > 1_200_000 {
+                return Err("Oversized profile inventory".into());
+            }
+            encoded.push(STANDARD.encode(profile));
+        }
+        return Ok(json!({"udid":d.udid,"profiles":encoded}));
+    }
     let mut proxy = InstallationProxyClient::connect(&provider).await?;
     if mode == "user-apps" {
         let apps = proxy.get_apps(Some("User"), None).await?;
@@ -622,8 +641,8 @@ async fn main() {
         }
         return;
     }
-    if args.len() == 1 && args[0] == "user-apps" && target.is_some() {
-        match tokio::time::timeout(Duration::from_secs(45), inspect("user-apps", None, target)).await {
+    if args.len() == 1 && matches!(args[0].as_str(), "user-apps" | "device-profiles") && target.is_some() {
+        match tokio::time::timeout(Duration::from_secs(45), inspect(&args[0], None, target)).await {
             Ok(Ok(result)) => println!("{}", result),
             _ => { eprintln!("User app inventory unavailable"); std::process::exit(1); }
         }
