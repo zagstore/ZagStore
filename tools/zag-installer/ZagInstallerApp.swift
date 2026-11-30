@@ -2455,7 +2455,7 @@ private struct DeviceIllustration: View {
 // Read-only discovery helpers have a wall-clock deadline independent of
 // tokio or a child keeping a pipe open. Output is captured to a private file.
 private enum DesktopReadCommand {
-    static func run(_ executable: URL, _ arguments: [String], timeout: TimeInterval) -> Data? {
+    static func run(_ executable: URL, _ arguments: [String], timeout: TimeInterval, maxBytes: Int = 65536) -> Data? {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("zloader-read-" + UUID().uuidString, isDirectory: true)
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false,
@@ -2484,7 +2484,7 @@ private enum DesktopReadCommand {
             }
             guard process.terminationStatus == 0,
                   let size = try FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber,
-                  size.intValue <= 65536 else { return nil }
+                  size.intValue <= maxBytes else { return nil }
             return try Data(contentsOf: url)
         } catch { return nil }
     }
@@ -3339,25 +3339,16 @@ private enum DeviceManagement {
         let script = root.appendingPathComponent("tools/zag-installer/renewal.py")
         guard FileManager.default.isExecutableFile(atPath: python.path),
               FileManager.default.fileExists(atPath: script.path) else { return nil }
-        let process = Process()
-        let pipe = Pipe()
-        process.executableURL = python
-        process.arguments = [script.path, "--helpers", root.appendingPathComponent("helpers").path,
-                             "--udid", id, "--transport", device.usb ? "usb" : "network", "--inspect"]
+        let arguments = [script.path, "--helpers", root.appendingPathComponent("helpers").path,
+                         "--udid", id, "--transport", device.usb ? "usb" : "network", "--inspect"]
             + (includeOwner ? ["--include-owner"] : [])
-        process.standardOutput = pipe
-        process.standardError = FileHandle.nullDevice
-        do {
-            try process.run()
-            let data = pipe.fileHandleForReading.readDataToEndOfFile()
-            process.waitUntilExit()
-            guard process.terminationStatus == 0, data.count <= 2_000_000,
-                  let response = try? JSONDecoder().decode(DesktopExpiryResponse.self, from: data),
-                  response.udid.lowercased() == device.stableID,
-                  response.apps.count <= 256,
-                  Set(response.apps.map(\.bundle)).count == response.apps.count else { return nil }
-            return response
-        } catch { return nil }
+        // Read-only inspection must not retain the operation lock indefinitely.
+        guard let data = DesktopReadCommand.run(python, arguments, timeout: 120, maxBytes: 2_000_000),
+              let response = try? JSONDecoder().decode(DesktopExpiryResponse.self, from: data),
+              response.udid.lowercased() == device.stableID,
+              response.apps.count <= 256,
+              Set(response.apps.map(\.bundle)).count == response.apps.count else { return nil }
+        return response
     }
 
     static func validatePairing(_ device: WiredDevice, from url: URL) -> Bool {
@@ -4922,6 +4913,15 @@ private struct InstallerView: View {
         .background { atmosphere.ignoresSafeArea() }
         .tint(ZagPalette.rgb(0x3a5ce8))
         .onAppear {
+            #if ZLOADER_EXPERIMENTAL_COMPANION
+            DesktopNotificationRouter.shared.installActions(review: {
+                NSApp.activate(ignoringOtherApps: true)
+                openWindow(id: "zloader-main")
+            }, activity: {
+                NSApp.activate(ignoringOtherApps: true)
+                openWindow(id: "zloader-activity")
+            })
+            #endif
             requestChannelCaption(releaseChannel)
             for channel in ["stable", "beta", "nightly"] where channel != releaseChannel {
                 requestChannelCaption(channel)
@@ -5345,6 +5345,10 @@ private final class DesktopMaintenance: ObservableObject {
             var renewedCount = 0
             var unconfirmedCount = 0
             for device in found where device.trusted && !device.stableID.isEmpty {
+                // Stop starting new unattended operations as soon as the user
+                // returns or disables both background features.
+                if automatic && (NSApp.isActive || (!defaults.bool(forKey: "zLoader.automaticRefresh") &&
+                    !defaults.bool(forKey: "zLoader.expiryNotifications"))) { break }
                 guard seen.insert(device.stableID).inserted else { continue }
                 guard var inventory = await Task.detached(priority: .utility, operation: {
                     DeviceManagement.expiryInventory(device)
@@ -5523,14 +5527,23 @@ private final class DesktopNotificationRouter {
     var openActivity: (() -> Void)?
     var operationActive: (() -> Bool)?
     private var reviewPending = false
+    private var activityPending = false
 
     func installActions(review: @escaping () -> Void, activity: @escaping () -> Void) {
         openReview = review
         openActivity = activity
         if reviewPending {
             reviewPending = false
-            review()
+            self.review()
         }
+        if activityPending {
+            activityPending = false
+            self.activity()
+        }
+    }
+
+    func activity() {
+        if let openActivity { openActivity() } else { activityPending = true }
     }
 
     func review() {
@@ -5866,7 +5879,7 @@ struct ZagInstallerApp: App {
                     updates.checkOnLaunchIfAllowed(installerBusy: installer.busy)
                     maintenance.start(installer: installer, updates: updates)
                     DesktopNotificationRouter.shared.operationActive = { [weak installer] in
-                        installer?.externalDeviceOperation == true
+                        installer?.busy == true || installer?.externalDeviceOperation == true
                     }
 
                 }
@@ -5912,7 +5925,7 @@ struct ZagInstallerApp: App {
                 }
             }
             CommandGroup(after: .appInfo) {
-                Button("Activity…") { DesktopNotificationRouter.shared.openActivity?() }
+                Button("Activity…") { DesktopNotificationRouter.shared.activity() }
                 Button("Check for Updates…") {
                     updates.checkNow(installerBusy: installer.busy)
                 }

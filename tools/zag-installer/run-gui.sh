@@ -88,16 +88,27 @@ PY
 elif [[ "$LAUNCH_CANDIDATE" != 0 ]]; then
     echo "Invalid launch candidate flag." >&2; exit 1
 fi
+# Companion remains a separately testable candidate until GUI responsiveness
+# and physical-device renewal have been verified.
+COMPANION_FLAGS=()
+if [[ "${ZAG_EXPERIMENTAL_COMPANION:-0}" == 1 ]]; then
+    [[ "$BUILD_DEFINE" == ZLOADER_LAUNCH_CANDIDATE ]] || {
+        echo "Companion testing requires a separate launch candidate." >&2; exit 1;
+    }
+    COMPANION_FLAGS=(-D ZLOADER_EXPERIMENTAL_COMPANION)
+elif [[ "${ZAG_EXPERIMENTAL_COMPANION:-0}" != 0 ]]; then
+    echo "Invalid companion flag." >&2; exit 1
+fi
 echo "=== DEVICE MODEL REGRESSION TESTS ==="
 xcrun swiftc -target "$(uname -m)-apple-macosx13.0" -parse-as-library \
     "$DEVICE_MODELS_SOURCE" "$ROOT/tools/zag-installer/tests/DesktopDeviceModelsTests.swift" \
     -o "$CACHE/zloader-device-model-tests"
 "$CACHE/zloader-device-model-tests"
 echo "=== PARSE SWIFT SOURCE ==="
-xcrun swiftc -D "$BUILD_DEFINE" -parse "$SOURCE" "$UPDATE_SOURCE" "$DEVICE_MODELS_SOURCE" "$SPECTRUM_SOURCE" "$PROGRESS_SOURCE" "$PALETTE_SOURCE" "$CMS_SOURCE" "$DER_SOURCE" "${RELEASE_METADATA_SOURCES[@]}"
+xcrun swiftc -D "$BUILD_DEFINE" "${COMPANION_FLAGS[@]}" -parse "$SOURCE" "$UPDATE_SOURCE" "$DEVICE_MODELS_SOURCE" "$SPECTRUM_SOURCE" "$PROGRESS_SOURCE" "$PALETTE_SOURCE" "$CMS_SOURCE" "$DER_SOURCE" "${RELEASE_METADATA_SOURCES[@]}"
 export MACOSX_DEPLOYMENT_TARGET=13.0
 echo "=== COMPILE OPTIMISED GUI (macOS $MACOSX_DEPLOYMENT_TARGET) ==="
-xcrun swiftc -target "$(uname -m)-apple-macosx13.0" -D "$BUILD_DEFINE" -parse-as-library -O -framework SwiftUI -framework AppKit -framework UserNotifications -framework ServiceManagement -framework LocalAuthentication \
+xcrun swiftc -target "$(uname -m)-apple-macosx13.0" -D "$BUILD_DEFINE" "${COMPANION_FLAGS[@]}" -parse-as-library -O -framework SwiftUI -framework AppKit -framework UserNotifications -framework ServiceManagement -framework LocalAuthentication \
     -F "$SPARKLE_ROOT" -framework Sparkle \
     -Xlinker -rpath -Xlinker "@executable_path/../Frameworks" \
     "$SOURCE" "$UPDATE_SOURCE" "$DEVICE_MODELS_SOURCE" "$SPECTRUM_SOURCE" "$PROGRESS_SOURCE" "$PALETTE_SOURCE" "$CMS_SOURCE" "$DER_SOURCE" "${RELEASE_METADATA_SOURCES[@]}" -o "$CACHE/ZagInstaller"
