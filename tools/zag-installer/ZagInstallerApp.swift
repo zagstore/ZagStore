@@ -3758,9 +3758,16 @@ private struct InstallerView: View {
                     Label("iOS 16 Signing & Pairing", systemImage: "link.circle")
                         .font(.system(size: 18, weight: .semibold))
                     Spacer()
-                    Button("Prepare Pairing File…") { exportPairingFile(target, forZagStore: true) }
-                        .disabled(!target.usb || installer.busy || installer.externalDeviceOperation ||
-                                  updates.blocksInstallerOperation || discoveryFailed || exportingPairing)
+                    Button {
+                        exportPairingFile(target, forZagStore: true)
+                    } label: {
+                        accountActionLabel("Prepare Pairing File…", symbol: "link.badge.plus")
+                    }
+                    .buttonStyle(.plain)
+                    .modifier(RefractionHandCursor())
+                    .fixedSize(horizontal: true, vertical: false)
+                    .disabled(!target.usb || installer.busy || installer.externalDeviceOperation ||
+                              updates.blocksInstallerOperation || discoveryFailed || exportingPairing)
                 }
                 Text("Install Zag Store with a free Apple ID, then import a verified pairing file for this same device in its Installation settings.")
                     .font(.system(size: 12)).foregroundStyle(muted)
