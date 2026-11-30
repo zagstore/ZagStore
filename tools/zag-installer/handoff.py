@@ -5,6 +5,8 @@ import hashlib
 import hmac
 import json
 import os
+import math
+import plistlib
 from pathlib import Path
 import re
 import secrets
@@ -22,6 +24,11 @@ SETUP_REQUEST = "Library/Caches/ZagSetupRequest.json"
 SETUP_RESPONSE = "Library/Caches/ZagSetupResponse.json"
 ACKNOWLEDGEMENT = "Library/Caches/ZagSetupAcknowledgement.json"
 MAX_WIRE_SIZE = 24 * 1024
+PAIRING_REQUEST = "Library/Caches/ZagPairingRequest.json"
+PAIRING_RESPONSE = "Library/Caches/ZagPairingResponse.json"
+PAIRING_ACK = "Library/Caches/ZagPairingAcknowledgement.json"
+PAIRING_WIRE = 98_304
+PAIRING_PAYLOAD = 65_536
 
 
 def private_write(path, content, *, limit=MAX_WIRE_SIZE):
@@ -152,7 +159,7 @@ def unwrap(secret, transaction, label, wire, *, wire_limit=MAX_WIRE_SIZE, payloa
     message = json.loads(wire)
     payload = base64.b64decode(message["payload"], validate=True)
     tag = base64.b64decode(message["tag"], validate=True)
-    desktop.require(0 < len(payload) <= payload_limit and hmac.compare_digest(tag, mac(secret, transaction, label, payload)),
+    desktop.require(len(payload) <= payload_limit and hmac.compare_digest(tag, mac(secret, transaction, label, payload)),
                     "Setup message authentication failed")
     return payload
 
@@ -190,6 +197,157 @@ def retry(repo, cache, scratch, device, team, *, phase_changed=lambda _: None):
                      phase_changed=phase_changed)
 
 
+def pairing_request(raw, bootstrap, udid, bundle, expires):
+    try:
+        request = json.loads(raw)
+        recipient = base64.b64decode(request["recipient"], validate=True)
+        expiry = request["expires"]
+        transaction = request["transaction"]
+        valid_transaction = isinstance(transaction, str) and str(uuid.UUID(transaction)).lower() == transaction.lower()
+        accepts = request["accepts"]
+        desktop.require(type(request["protocolVersion"]) is int and request["protocolVersion"] == 1
+                        and request["bootstrap"] == bootstrap and request["udid"].casefold() == udid.casefold()
+                        and request["bundle"] == bundle and request["transport"] == "lockdown"
+                        and isinstance(accepts, list) and "lockdown-pair-record-v1" in accepts
+                        and type(expiry) in (int, float) and math.isfinite(expiry)
+                        and 0 < expiry - time.time() <= 600 and expiry <= expires + 1
+                        and len(recipient) == 32 and valid_transaction,
+                        "Invalid pairing request")
+        return request
+    except (ValueError, TypeError, KeyError, AttributeError, OverflowError):
+        raise ValueError("Invalid authenticated pairing request") from None
+
+
+def pairing_ack(raw, transaction, expected_digest):
+    try:
+        ack = json.loads(raw)
+        status = ack["status"]
+        reason = ack.get("reason")
+        digest = ack.get("hostIDDigest")
+        desktop.require(type(ack["protocolVersion"]) is int and ack["protocolVersion"] == 1
+                        and type(ack["installationVerified"]) is bool
+                        and status in ("activated", "staged", "unchanged", "kept", "declined", "rejected", "unsupported")
+                        and (ack["transaction"] == transaction if transaction is not None
+                             else ack["transaction"] is None and status in ("declined", "unsupported"))
+                        and (digest is None or isinstance(digest, str) and re.fullmatch(r"[a-fA-F0-9]{64}", digest))
+                        and (reason is None or status == "rejected" and reason in (
+                            "device-mismatch", "invalid-record", "format", "library-rejected",
+                            "device-rejected-pairing", "storage", "busy", "expired")),
+                        "Invalid pairing acknowledgement")
+        if status in ("activated", "staged", "unchanged"):
+            desktop.require(expected_digest is not None and isinstance(digest, str)
+                            and hmac.compare_digest(digest.lower(), expected_digest),
+                            "Pairing acknowledgement host mismatch")
+        return {"pairing_transfer": status, "installation_verified": ack["installationVerified"]}
+    except (ValueError, TypeError, KeyError, AttributeError):
+        raise ValueError("Invalid authenticated pairing acknowledgement") from None
+
+
+def pairing_exchange(repo, cache, scratch, device, target, udid, bundle, secret,
+                     bootstrap, expires, deadline, check_target, notify):
+    """One dedicated host per authenticated request; never export Mac trust."""
+    inbound = scratch / "pairing-inbound"
+    request_file = scratch / "pairing-request.json"
+    response_file = scratch / "pairing-response.json"
+    record_file = scratch / "dedicated.mobiledevicepairing"
+    request_raw = None
+    request = None
+    expected_digest = None
+    delivered = False
+    staged = None
+
+    def read(remote, label):
+        inbound.unlink(missing_ok=True)
+        try:
+            device.copy_from_app(target, bundle, remote, inbound)
+            with inbound.open("rb") as stream:
+                wire = stream.read(PAIRING_WIRE + 1)
+            return unwrap(secret, bootstrap, label, wire,
+                          wire_limit=PAIRING_WIRE, payload_limit=PAIRING_PAYLOAD)
+        except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError):
+            return None
+        finally:
+            inbound.unlink(missing_ok=True)
+
+    try:
+        notify("On iOS 16, choose Use Pairing from This Mac in Signing Setup or Not Now.")
+        while time.monotonic() < deadline:
+            ack_raw = read(PAIRING_ACK, "pairing-ack")
+            if ack_raw is not None:
+                try:
+                    outcome = pairing_ack(ack_raw, request["transaction"] if request else None, expected_digest)
+                    check_target()
+                except (ValueError, OSError, subprocess.SubprocessError):
+                    outcome = None
+                if outcome is not None:
+                    status = outcome["pairing_transfer"]
+                    if status == "staged":
+                        if staged is None:
+                            notify("Pairing staged. Turn on LocalDevVPN to complete live validation.")
+                        staged = outcome
+                        delivered = True
+                    else:
+                        notify({"activated": "Dedicated pairing activated.",
+                                "unchanged": "Existing matching pairing retained.",
+                                "kept": "Existing pairing retained.",
+                                "declined": "Pairing transfer declined.",
+                                "unsupported": "Pairing is managed on the device.",
+                                "rejected": "Pairing rejected. Manual import remains available."}[status])
+                        return outcome
+            if request is None:
+                raw = read(PAIRING_REQUEST, "pairing-request")
+                if raw is not None:
+                    request = pairing_request(raw, bootstrap, udid, bundle, expires)
+                    request_raw = raw
+                    check_target()
+                    notify("Preparing a separate Zag Store pairing. Approve Trust on the device if requested.")
+                    device.prepare_zag_pairing(target, record_file)
+                    check_target()
+                    desktop.require(time.monotonic() < deadline and time.time() < request["expires"],
+                                    "Pairing request expired during trust confirmation")
+                    record = record_file.read_bytes()
+                    try:
+                        desktop.require(0 < len(record) <= 32768, "Invalid dedicated pairing record size")
+                        parsed = plistlib.loads(record)
+                        desktop.require(isinstance(parsed, dict)
+                                        and all(parsed.get(k) for k in ("HostID", "SystemBUID", "HostCertificate",
+                                            "HostPrivateKey", "RootCertificate", "DeviceCertificate"))
+                                        and isinstance(parsed["HostID"], str)
+                                        and isinstance(parsed.get("UDID"), str)
+                                        and parsed["UDID"].casefold() == udid.casefold(),
+                                        "Dedicated pairing record does not match the device")
+                        expected_digest = hashlib.sha256(parsed["HostID"].encode()).hexdigest()
+                        clear = json.dumps({"protocolVersion": 1, "format": "lockdown-pair-record-v1",
+                            "udid": udid, "record": base64.b64encode(record).decode()}, separators=(",", ":")).encode()
+                        private_write(request_file, request_raw, limit=PAIRING_PAYLOAD)
+                        helper = cache.build_swift("handoff", [
+                            Path(__file__).with_name("DesktopHandoff.swift"),
+                            repo / "Feather/Utilities/ZagIdentityHandoffEnvelope.swift"])
+                        sealed = desktop.command([helper, "--pairing-v1", request_file], clear, "Encrypt dedicated pairing")
+                        desktop.require(0 < len(sealed) <= PAIRING_PAYLOAD, "Invalid encrypted pairing response")
+                        private_write(response_file, wrap(secret, bootstrap, "pairing-response", sealed),
+                                      limit=PAIRING_WIRE)
+                    finally:
+                        record_file.unlink(missing_ok=True)
+                        record = parsed = clear = None
+            if request is not None and not delivered:
+                if time.time() >= request["expires"] or time.monotonic() >= deadline:
+                    break
+                try:
+                    check_target()
+                    device.copy_to_app(target, bundle, response_file, PAIRING_RESPONSE)
+                    delivered = True
+                    notify("Encrypted dedicated pairing delivered. Awaiting live validation.")
+                except (ValueError, OSError, subprocess.SubprocessError):
+                    pass  # retry the same wire, never create a second host
+            if time.monotonic() < deadline:
+                time.sleep(2)
+        return staged or {"pairing_transfer": "unconfirmed", "installation_verified": False}
+    finally:
+        for path in (inbound, request_file, response_file, record_file):
+            path.unlink(missing_ok=True)
+
+
 def automatic(repo, cache, scratch, device, target, udid, team, item, certificate, key, openssl,
               installed, notify=print, *, account_credential=None, phase_changed=lambda _: None):
     """Shared desktop rendezvous. The device adapter supplies paired USB I/O."""
@@ -199,6 +357,23 @@ def automatic(repo, cache, scratch, device, target, udid, team, item, certificat
         desktop.require(device.usb_device() == (target, udid), "Reconnect the original trusted device")
         matches = exact_destination(device, target, bundle)
         desktop.require(matches == [installed], "The installed Personal Team copy changed")
+
+    # Deliberately opt-in until the full native engine and real iOS 16 device
+    # acceptance tests pass. Legacy clients and non-USB targets are unaffected.
+    pairing_enabled = (os.environ.get("ZAG_PAIRING_HANDOFF_DEV") == "1"
+                       and getattr(device, "target_transport", None) == "usb"
+                       and getattr(device, "native_install_dev", False) is True
+                       and callable(getattr(device, "prepare_zag_pairing", None)))
+
+    def finish(result):
+        if pairing_enabled:
+            try:
+                result.update(pairing_exchange(repo, cache, scratch, device, target, udid, bundle,
+                                               secret, transaction, expires, deadline, check_target, notify))
+            except (ValueError, OSError, subprocess.SubprocessError):
+                notify("Dedicated pairing not confirmed. Retry Signing Setup or use manual pairing.")
+                result.update(pairing_transfer="unconfirmed", installation_verified=False)
+        return result
 
     def poll(paths):
         local = scratch / "setup-inbound"
@@ -253,15 +428,17 @@ def automatic(repo, cache, scratch, device, target, udid, team, item, certificat
         secret = secrets.token_bytes(32)
         transaction = str(uuid.uuid4())
         deadline = time.monotonic() + 600
+        expires = time.time() + 600
         bootstrap = scratch / "setup-bootstrap.json"
         phase_changed("delivering")
         try:
             check_target()
             private_write(bootstrap, json.dumps({
-                "id": transaction, "expires": time.time() + 600, "secret": base64.b64encode(secret).decode(),
+                "id": transaction, "expires": expires, "secret": base64.b64encode(secret).decode(),
                 "udid": udid, "bundle": bundle, "team": team, "keyScope": item,
                 "certificate": base64.b64encode(certificate).decode(),
                 "accountTransfer": account_credential is not None,
+                **({"pairingTransfer": 1} if pairing_enabled else {}),
             }).encode())
             device.copy_to_app(target, bundle, bootstrap, BOOTSTRAP)
             notify("Verified USB bootstrap delivery to the installed Personal Team app.")
@@ -307,7 +484,7 @@ def automatic(repo, cache, scratch, device, target, udid, team, item, certificat
             desktop.require(hmac.compare_digest(request_bytes, hashlib.sha256(certificate).digest()),
                             "Existing setup acknowledgement does not match the installed certificate")
             check_target()
-            return {"signing_setup": "verified"}
+            return finish({"signing_setup": "verified"})
         phase_changed("transferring_identity")
         scope, leaf = validate_request(request_bytes, udid, bundle, team)
         desktop.require(scope == item and leaf == certificate, "Setup request does not match the installed signing identity")
@@ -336,8 +513,8 @@ def automatic(repo, cache, scratch, device, target, udid, team, item, certificat
         check_target()
         if completion == "imported":
             notify("Signing identity imported. Local installation ownership verification is still pending.")
-            return {"signing_setup": "incomplete", "signing_identity": "imported"}
-        return {"signing_setup": "verified"}
+            return finish({"signing_setup": "incomplete", "signing_identity": "imported"})
+        return finish({"signing_setup": "verified"})
     finally:
         account_credential = None
         for name in ("setup-bootstrap.json", "setup-inbound", "account-setup-request.json",

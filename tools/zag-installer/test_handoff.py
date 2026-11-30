@@ -48,6 +48,37 @@ class HandoffTests(unittest.TestCase):
              patch.object(desktop, "command", side_effect=commands or [b"same-public", b"same-public", b"DER", b"ciphertext"]):
             return handoff.send(Path("."), self.cache, self.scratch, self.device, TEAM, lambda _: next(answers))
 
+
+    def test_pairing_request_binds_bootstrap_device_bundle_and_expiry(self):
+        import uuid
+        bootstrap = str(uuid.uuid4())
+        transaction = str(uuid.uuid4())
+        expiry = time.time() + 120
+        data = {"protocolVersion": 1, "bootstrap": bootstrap, "transaction": transaction,
+                "bundle": BUNDLE, "udid": UDID, "transport": "lockdown",
+                "accepts": ["lockdown-pair-record-v1"], "expires": expiry,
+                "recipient": base64.b64encode(b"x" * 32).decode()}
+        self.assertEqual(handoff.pairing_request(json.dumps(data).encode(), bootstrap, UDID, BUNDLE, expiry), data)
+        for changes in ({"bootstrap": "wrong"}, {"udid": "wrong"}, {"bundle": "wrong"},
+                        {"protocolVersion": True}, {"transport": "network"}, {"expires": time.time() - 1},
+                        {"expires": time.time() + 601}, {"recipient": "bad"}, {"transaction": "bad"}):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                handoff.pairing_request(json.dumps({**data, **changes}).encode(), bootstrap, UDID, BUNDLE, expiry)
+
+    def test_pairing_ack_does_not_confuse_staged_and_verified(self):
+        transaction = "transaction"
+        digest = "a" * 64
+        ack = {"protocolVersion": 1, "transaction": transaction, "status": "staged",
+               "reason": None, "hostIDDigest": digest, "installationVerified": False}
+        self.assertEqual(handoff.pairing_ack(json.dumps(ack).encode(), transaction, digest),
+                         {"pairing_transfer": "staged", "installation_verified": False})
+        for changes in ({"transaction": "wrong"}, {"hostIDDigest": "b" * 64},
+                        {"installationVerified": "true"}, {"status": "invented"}):
+            with self.assertRaises(ValueError):
+                handoff.pairing_ack(json.dumps({**ack, **changes}).encode(), transaction, digest)
+        declined = {**ack, "transaction": None, "status": "declined", "hostIDDigest": None}
+        self.assertEqual(handoff.pairing_ack(json.dumps(declined).encode(), None, None)["pairing_transfer"], "declined")
+
     def test_private_handoff_files_are_exclusive_mode_0600(self):
         target = self.scratch / "private-bootstrap.json"
         handoff.private_write(target, b"transaction-secret")
