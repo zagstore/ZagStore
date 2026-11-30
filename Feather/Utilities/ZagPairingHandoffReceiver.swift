@@ -79,9 +79,14 @@ final class ZagPairingHandoffReceiver: ObservableObject {
 	func cancel() {
 		generation = UUID()
 		wipeReceived()
+		discardKey()
+		removeTransferFiles(includingAcknowledgement: false)
+	}
+
+	/// CryptoKit zeroes the private key's storage when it is released.
+	private func discardKey() {
 		key = nil
 		requestBytes = nil
-		removeTransferFiles(includingAcknowledgement: false)
 	}
 
 	/// The user agreed: ask the Mac for the pairing and wait for it.
@@ -138,10 +143,11 @@ final class ZagPairingHandoffReceiver: ObservableObject {
 			                                      limit: Handoff.maxPayloadSize, wireLimit: Handoff.maxWireSize) {
 				// One response per request, whatever its content.
 				if let url = try? ZagIdentityHandoff.file(Handoff.responsePath) { try? FileManager.default.removeItem(at: url) }
+				// The key opens exactly one response; drop it whatever the outcome.
 				guard let key, let requestBytes else { return }
+				discardKey()
 				do {
 					let payload = try Handoff.open(sealed, request: requestBytes, recipient: key)
-					self.key = nil
 					await handle(payload)
 				} catch let failure as Handoff.Failure {
 					fail(failure.localizedDescription, reason: Self.reason(for: failure))
@@ -241,6 +247,7 @@ final class ZagPairingHandoffReceiver: ObservableObject {
 
 	private func fail(_ message: String, reason: Handoff.RejectReason) {
 		wipeReceived()
+		discardKey()
 		phase = .failed(message)
 		acknowledge(.rejected, reason: reason.rawValue)
 	}

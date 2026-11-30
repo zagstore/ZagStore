@@ -144,6 +144,46 @@ Zag Loader's own `test_handoff.py` (16 tests) passes, and its
 `DesktopPairingInteropTests` passes with the helper built from this branch's
 envelope file.
 
+## Regression failure classification (candidate `83a0b8fc`)
+
+43 of 63 suites pass. Every failure below also fails on the untouched
+baseline `bad80a72` or comes from the environment, and none involves the
+iOS 16 work. Logs are kept with the candidate IPA in
+`~/Documents/ZagStore-Experimental-Builds/Beta6-1.0.0-build6-83a0b8fc/`.
+
+**Obsolete tests.** The product changed and the check did not. Each needs
+its pin or file list updated, not an app change.
+
+| Suite | Why it fails |
+|---|---|
+| `update-morph` | Pins an older `RPPairingCore/build-rust.sh`. All 61 rendering checks pass |
+| `pairing-interface` | Compares Installation view sections with commit `4d1b426a` |
+| `self-update-recovery` | Counts `throw`s against completion clears: 2 guards before the completion is stored now (4 throws, 2 clears, all correct). The Rust check expects a bare `run_gate4_install(...).await`, which is now wrapped in a 30-minute `timeout` |
+| `import-integrity`, `on-device-anisette` | Their compile lists lack newer files (`ZagIPAArchiveSafety`, `ZagSigningScope`) |
+| `imported-identity` | Script defect: copies from `/scripts/...` (empty root variable) |
+| `apple-bridge`, `free-account-release-binary` | Assume native free-account signing (`ZAG_ZSIGN_STRICT`, `ZagIsideloadAuthenticationService`) is not in production builds. It now ships. **Owner to confirm** that this is the intended product state |
+| `free-account-signing` | Requires the signing handlers to equal the base branch |
+| `g5-experiment-link` | G5 experiment configuration, outside the product build |
+
+**Environment.**
+
+| Suite | Missing |
+|---|---|
+| `existing-account`, `g5-experiment`, `zsign-branch` | The `zag-free-account-signing` ref |
+| `g5-experiment-binary`, `package-guard`, `native-signing-readiness` | Required arguments (a built app or mode) |
+| `zsign-real-certificate` | `ZAG_REAL_APP` (skipped) |
+| `v2-vector-conformance` | Python `cryptography` package |
+| `free-account-e2e` | Aggregate: its failing stages are the suites above |
+
+**Possible application defect (needs investigation, not iOS 16
+specific).** `apple-accounts-ui` runs the in-app simulator self-check. Its
+scenario "a lost certificate response leaves the request unresolved; signing
+again stops and sends nothing" fails, and fails on the baseline too. Until
+it is explained, treat it as a possible defect in certificate-request
+recovery, which guards against duplicate certificate creation. It must be
+resolved, or shown to be a simulator artefact, before final release
+approval.
+
 ## Physical acceptance checklist
 
 Record the device, OS build, Zag Store build and result for every line.

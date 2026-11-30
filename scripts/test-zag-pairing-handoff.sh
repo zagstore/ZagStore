@@ -38,6 +38,7 @@ check "a replacement is kept only after the device confirms it" grep -q 'Self.le
 check "an unconfirmed replacement is rolled back at launch" grep -q 'rollBackReplacement()) == true' "$CORE"
 check "the device identity comes from the session and must be the bootstrap device" grep -q 'verifyLegacyPairing(expectedUDID: expectedUDID)' "$CORE"
 check "Try Again is offered only when no request reached the Mac" grep -q 'return transaction == nil && (try? bootstrap.validate()) != nil' "$RECEIVER"
+check "the one-time key is dropped once a response is consumed and on every failure" bash -c "[ \$(grep -c 'discardKey()' '$RECEIVER') -ge 4 ] && grep -B2 -A2 'private func fail' '$RECEIVER' | grep -q discardKey"
 check "pairing runs only after the identity step" grep -q 'if offersPairing && identityStepFinished' "$SETUP"
 check "manual pairing import stays available" grep -q 'NavigationLink("Set Up Installation Pairing") { InstallationView() }' "$SETUP"
 check "pairing credentials are never logged" bash -c "! grep -nE 'ZagLogger.*(record|payload|hostID)' '$RECEIVER'"
