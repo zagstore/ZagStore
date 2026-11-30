@@ -1313,6 +1313,10 @@ final class InstallerController: ObservableObject {
         if next != noticeLedger {
             noticeLedger = next
             notifyOperationCompletion(notice)
+            if notice.id == "operation-result", !fullUpdateTest {
+                // Only the fixed UI title and result category, never raw detail or diagnostics.
+                DesktopActivityLog.record(title: notice.title, detail: notice.kind.rawValue)
+            }
         }
     }
 
@@ -3047,8 +3051,10 @@ private struct DesktopInstalledAppsView: View {
                 let skipped = response.results.filter { $0.status == "skipped" }.count
                 let unconfirmed = response.results.count - renewed - skipped
                 summary = "\(renewed) refreshed · \(skipped) skipped · \(unconfirmed) unconfirmed"
+                DesktopActivityLog.record(title: bundles.count == 1 ? "Refresh app" : "Refresh All", detail: summary ?? "")
             } else {
                 summary = "Refresh not confirmed. Check the connection and current profiles before retrying."
+                DesktopActivityLog.record(title: "Refresh", detail: "Unconfirmed")
             }
             apps = await Task.detached(priority: .userInitiated) { DeviceManagement.apps(device) }.value
             renewing = false
@@ -4534,6 +4540,10 @@ private final class DesktopMaintenance: ObservableObject {
     private let defaults = UserDefaults.standard
     private var attempts: [String: Double] = [:]
 
+    private func attemptKey(device: String, bundle: String) -> String {
+        SHA256.hash(data: Data((device + "|" + bundle).utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+
     static var supported: Bool {
         !fullUpdateTest && Bundle.main.object(forInfoDictionaryKey: "ZagEngineBundled") as? Bool == true &&
         Bundle.main.object(forInfoDictionaryKey: "ZagNativeInstallDevelopment") as? Bool == true
@@ -4548,6 +4558,7 @@ private final class DesktopMaintenance: ObservableObject {
         self.installer = installer
         self.updates = updates
         guard Self.supported, timer == nil else { return }
+        attempts = defaults.dictionary(forKey: "zLoader.automaticRefreshAttempts") as? [String: Double] ?? [:]
         // The app-level coordinator survives closing the main window.
         let timer = Timer(timeInterval: 900, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.check(automatic: true) }
@@ -4605,19 +4616,25 @@ private final class DesktopMaintenance: ObservableObject {
                 }
                 if automatic && defaults.bool(forKey: "zLoader.automaticRefresh") && !NSApp.isActive {
                     let due = inventory.apps.filter { app in
-                        let key = device.stableID + "|" + app.bundle
+                        let key = attemptKey(device: device.stableID, bundle: app.bundle)
                         return app.verified && app.can_refresh &&
                             (app.expiry.map { $0.timeIntervalSinceNow <= Double(threshold * 3600) } ?? false) &&
                             timestamp - (attempts[key] ?? 0) >= 21600
                     }.map(\.bundle)
                     if !due.isEmpty {
-                        for bundle in due { attempts[device.stableID + "|" + bundle] = timestamp }
+                        for bundle in due { attempts[attemptKey(device: device.stableID, bundle: bundle)] = timestamp }
+                        let retained = attempts.sorted { $0.value > $1.value }.prefix(512)
+                        defaults.set(Dictionary(uniqueKeysWithValues: retained.map { ($0.key, $0.value) }), forKey: "zLoader.automaticRefreshAttempts")
                         status = "Refreshing expiring apps…"
                         let response = await Task.detached(priority: .utility) {
                             DeviceManagement.renew(device, bundles: due, dueHours: threshold)
                         }.value
-                        renewedCount += response?.results.filter { $0.status == "renewed" }.count ?? 0
-                        unconfirmedCount += response?.results.filter { $0.status == "unconfirmed" }.count ?? due.count
+                        let renewed = response?.results.filter { $0.status == "renewed" }.count ?? 0
+                        let skipped = response?.results.filter { $0.status == "skipped" }.count ?? 0
+                        let unconfirmed = response?.results.filter { $0.status == "unconfirmed" }.count ?? due.count
+                        renewedCount += renewed
+                        unconfirmedCount += unconfirmed
+                        DesktopActivityLog.record(title: "Automatic Refresh", detail: "\(renewed) refreshed · \(skipped) skipped · \(unconfirmed) unconfirmed")
                         guard let updated = await Task.detached(priority: .utility, operation: {
                             DeviceManagement.expiryInventory(device)
                         }).value else {
@@ -4660,6 +4677,7 @@ private final class DesktopMaintenance: ObservableObject {
                 let skipped = response.results.filter { $0.status == "skipped" }.count
                 status = "\(renewed) refreshed · \(skipped) skipped · \(response.results.count - renewed - skipped) unconfirmed"
             } else { status = "Refresh unconfirmed; inspect device before retrying" }
+            DesktopActivityLog.record(title: "Refresh All · menu bar", detail: status)
             let updated = await Task.detached(priority: .utility) { DeviceManagement.expiryInventory(device) }.value
             devices = devices.map { $0.id == item.id ? .init(device: device, apps: updated?.apps ?? [], available: updated != nil) : $0 }
         }
@@ -4691,8 +4709,8 @@ private final class DesktopMaintenance: ObservableObject {
         content.title = "zLoader · App expiration"
         content.body = expired ? "One or more verified apps have expired. Open zLoader to review refresh options." :
             "\(keys.count) verified app expiration warning(s). Open zLoader to review and refresh."
-        // A standard notification click activates zLoader; never perform a
-        // device write directly from a notification without rechecking identity.
+        content.categoryIdentifier = "ZLOADER_EXPIRY"
+        // The action opens the review window, never writes to a device directly.
         let request = UNNotificationRequest(identifier: "zloader-expiry-" + UUID().uuidString,
                                             content: content, trigger: nil)
         do {
@@ -4701,6 +4719,96 @@ private final class DesktopMaintenance: ObservableObject {
             let retained = ledger.sorted { $0.value > $1.value }.prefix(512)
             defaults.set(Dictionary(uniqueKeysWithValues: retained.map { ($0.key, $0.value) }), forKey: "zLoader.expiryNoticeLedger")
         } catch { /* No successful delivery request: leave warnings eligible. */ }
+    }
+}
+
+private struct DesktopActivityEntry: Codable, Identifiable {
+    let id: UUID
+    let date: Date
+    let title: String
+    let detail: String
+}
+
+@MainActor
+private enum DesktopActivityLog {
+    static let key = "zLoader.activityHistory.v1"
+    static func decode(_ data: Data) -> [DesktopActivityEntry] {
+        guard data.count <= 128 * 1024 else { return [] }
+        return (try? JSONDecoder().decode([DesktopActivityEntry].self, from: data)) ?? []
+    }
+    static func record(title: String, detail: String) {
+        guard !fullUpdateTest else { return }
+        let defaults = UserDefaults.standard
+        var rows = decode(defaults.data(forKey: key) ?? Data())
+        rows.insert(.init(id: UUID(), date: .now, title: String(title.prefix(120)), detail: String(detail.prefix(120))), at: 0)
+        if let data = try? JSONEncoder().encode(Array(rows.prefix(100))) {
+            defaults.set(data, forKey: key)
+        }
+    }
+}
+
+private struct DesktopActivityWindow: View {
+    @AppStorage("zLoader.activityHistory.v1") private var data = Data()
+    @State private var confirmClear = false
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            RefractionDialogHeader(title: "Activity", detail: "Local installation and refresh history", symbol: "clock.arrow.circlepath")
+            let entries = DesktopActivityLog.decode(data)
+            if entries.isEmpty {
+                ContentUnavailableView("No activity yet", systemImage: "clock.arrow.circlepath")
+            } else {
+                List(entries) { entry in
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(entry.title).font(.headline)
+                        Text(entry.detail.capitalized).font(.caption).foregroundStyle(.secondary)
+                        Text(entry.date.formatted(date: .abbreviated, time: .shortened))
+                            .font(.caption2).foregroundStyle(.secondary)
+                    }.padding(.vertical, 4)
+                }
+            }
+            HStack {
+                Text("Last 100 results · Stored only on this Mac").font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                Button("Clear History…", role: .destructive) { confirmClear = true }.disabled(entries.isEmpty)
+            }
+        }.padding(20).frame(minWidth: 460, minHeight: 360)
+        .confirmationDialog("Clear local activity history?", isPresented: $confirmClear) {
+            Button("Clear History", role: .destructive) { data = Data() }
+        }
+    }
+}
+
+@MainActor
+private final class DesktopNotificationRouter {
+    static let shared = DesktopNotificationRouter()
+    var openReview: (() -> Void)?
+    var operationActive: (() -> Bool)?
+}
+
+@MainActor
+private final class DesktopAppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        guard !fullUpdateTest else { return }
+        let center = UNUserNotificationCenter.current()
+        center.delegate = self
+        let review = UNNotificationAction(identifier: "REVIEW_EXPIRATIONS", title: "Review & Refresh", options: [.foreground])
+        center.setNotificationCategories([UNNotificationCategory(identifier: "ZLOADER_EXPIRY", actions: [review], intentIdentifiers: [])])
+    }
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
+                                           didReceive response: UNNotificationResponse) async {
+        let isExpiry = response.notification.request.content.categoryIdentifier == "ZLOADER_EXPIRY"
+        let review = response.actionIdentifier == "REVIEW_EXPIRATIONS" || response.actionIdentifier == UNNotificationDefaultActionIdentifier
+        guard isExpiry, review else { return }
+        await MainActor.run {
+            NSApp.activate(ignoringOtherApps: true)
+            DesktopNotificationRouter.shared.openReview?()
+        }
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        if DesktopNotificationRouter.shared.operationActive?() == true { return .terminateCancel }
+        return .terminateNow
     }
 }
 
@@ -4729,6 +4837,7 @@ private struct DesktopMaintenanceMenu: View {
         Button("Check Devices Now") { maintenance.check(automatic: false) }
             .disabled(maintenance.blocked || !DesktopMaintenance.supported)
         Divider()
+        Button("Activity…") { NSApp.activate(ignoringOtherApps: true); openWindow(id: "zloader-activity") }
         SettingsLink { Text("Settings…") }
         Button("Quit zLoader") { NSApp.terminate(nil) }.disabled(installer.busy || installer.externalDeviceOperation)
     }
@@ -4974,11 +5083,13 @@ private struct InstallerAdvancedSettingsView: View {
 
 @main
 struct ZagInstallerApp: App {
+    @NSApplicationDelegateAdaptor(DesktopAppDelegate.self) private var appDelegate
     @StateObject private var installer = InstallerController()
     @StateObject private var updates = InstallerUpdates()
     @StateObject private var maintenance = DesktopMaintenance()
     @AppStorage("zLoader.menuBar") private var menuBar = true
     @AppStorage("zLoader.appearance") private var appearance = DesktopAppearance.system.rawValue
+    @Environment(\.openWindow) private var openWindow
     @MainActor private func applyAppearance() {
         (DesktopAppearance(rawValue: appearance) ?? .system).apply()
     }
@@ -4991,6 +5102,10 @@ struct ZagInstallerApp: App {
                     installer.updateOperationBlocked = { [weak updates] in updates?.blocksInstallerOperation == true }
                     updates.checkOnLaunchIfAllowed(installerBusy: installer.busy)
                     maintenance.start(installer: installer, updates: updates)
+                    DesktopNotificationRouter.shared.operationActive = { [weak installer] in
+                        installer?.externalDeviceOperation == true
+                    }
+                    DesktopNotificationRouter.shared.openReview = { openWindow(id: "zloader-main") }
                 }
                 .onChange(of: installer.busy) { _, busy in
                     updates.setInstallerBusy(busy)
@@ -5033,6 +5148,7 @@ struct ZagInstallerApp: App {
                 }
             }
             CommandGroup(after: .appInfo) {
+                Button("Activity…") { openWindow(id: "zloader-activity") }
                 Button("Check for Updates…") {
                     updates.checkNow(installerBusy: installer.busy)
                 }
@@ -5044,6 +5160,11 @@ struct ZagInstallerApp: App {
             get: { menuBar && !fullUpdateTest }, set: { menuBar = $0 })) {
             DesktopMaintenanceMenu(maintenance: maintenance, installer: installer)
         }
+
+        Window("zLoader Activity", id: "zloader-activity") {
+            DesktopActivityWindow()
+        }
+        .defaultSize(width: 560, height: 460)
 
         Window("zLoader Diagnostics", id: "installer-diagnostics") {
             InstallerDiagnosticsWindow(installer: installer)
