@@ -23,6 +23,9 @@ enum ZagIdentityHandoffEnvelope {
         let keyScope: String
         let certificate: Data
         var accountTransfer: Bool? = nil
+        /// The highest pairing delivery protocol the Mac supports
+        /// (ZagPairingHandoff); absent when it offers none.
+        var pairingTransfer: Int? = nil
 
         func validate(now: Date = .now) throws {
             guard UUID(uuidString: id) != nil, secret.count == 32 else { throw Failure.invalid }
@@ -39,19 +42,20 @@ enum ZagIdentityHandoffEnvelope {
             Data("Zag Store USB setup v1\n\(id)\n\(label)\n".utf8) + payload
         }
 
-        func wrap(_ payload: Data, label: String) throws -> Data {
+        func wrap(_ payload: Data, label: String, limit: Int = ZagIdentityHandoffEnvelope.maxSize) throws -> Data {
             try validate()
-            guard payload.count <= maxSize else { throw Failure.invalid }
+            guard payload.count <= limit else { throw Failure.invalid }
             let tag = HMAC<SHA256>.authenticationCode(for: authenticationInput(payload, label: label),
                                                      using: SymmetricKey(data: secret))
             return try JSONEncoder().encode(Wire(payload: payload, tag: Data(tag)))
         }
 
-        func unwrap(_ bytes: Data, label: String) throws -> Data {
+        func unwrap(_ bytes: Data, label: String, limit: Int = ZagIdentityHandoffEnvelope.maxSize,
+                    wireLimit: Int = ZagIdentityHandoffEnvelope.maxWireSize) throws -> Data {
             try validate()
-            guard bytes.count <= maxWireSize else { throw Failure.invalid }
+            guard bytes.count <= wireLimit else { throw Failure.invalid }
             let wire = try JSONDecoder().decode(Wire.self, from: bytes)
-            guard wire.payload.count <= maxSize,
+            guard wire.payload.count <= limit,
                   HMAC<SHA256>.isValidAuthenticationCode(wire.tag, authenticating: authenticationInput(wire.payload, label: label),
                                                          using: SymmetricKey(data: secret)) else { throw Failure.binding }
             return wire.payload

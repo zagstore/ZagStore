@@ -108,6 +108,14 @@ struct ZagLegacyPairingStore {
 			throw ImportError.invalid(.tooLarge)
 		}
 		guard let data = try? Data(contentsOf: source) else { throw ImportError.unreadable }
+		return try install(data, keepPrevious: false, libraryAccepts: libraryAccepts)
+	}
+
+	/// Validates `data` and only then installs it. With `keepPrevious`, the
+	/// replaced file is kept until `commitReplacement()` or restored by
+	/// `rollBackReplacement()`, including after an interrupted run.
+	@discardableResult
+	func install(_ data: Data, keepPrevious: Bool, libraryAccepts: (URL) -> Bool) throws -> ZagLegacyPairingRecord {
 		let record: ZagLegacyPairingRecord
 		do { record = try ZagLegacyPairingRecord.parse(data) } catch let failure as ZagLegacyPairingRecord.Failure {
 			throw ImportError.invalid(failure)
@@ -126,6 +134,12 @@ struct ZagLegacyPairingStore {
 
 		let previousHost = self.record()?.hostID
 		do {
+			if keepPrevious, hasPairingFile, !hasPendingReplacement {
+				try FileManager.default.copyItem(at: pairingURL, to: previousURL)
+				if FileManager.default.fileExists(atPath: identityURL.path) {
+					try? FileManager.default.copyItem(at: identityURL, to: previousIdentityURL)
+				}
+			}
 			if hasPairingFile {
 				_ = try FileManager.default.replaceItemAt(pairingURL, withItemAt: staged)
 			} else {
@@ -136,6 +150,31 @@ struct ZagLegacyPairingStore {
 		}
 		if previousHost != record.hostID { try? FileManager.default.removeItem(at: identityURL) }
 		return record
+	}
+
+	private var previousURL: URL { pairingURL.appendingPathExtension("previous") }
+	private var previousIdentityURL: URL { identityURL.appendingPathExtension("previous") }
+
+	/// A replacement that has not been confirmed yet.
+	var hasPendingReplacement: Bool { FileManager.default.fileExists(atPath: previousURL.path) }
+
+	/// Keeps the new record and forgets the previous one.
+	func commitReplacement() {
+		try? FileManager.default.removeItem(at: previousURL)
+		try? FileManager.default.removeItem(at: previousIdentityURL)
+	}
+
+	/// Restores the record (and its identity) that a pending replacement
+	/// displaced. Returns false when there was nothing to restore.
+	@discardableResult
+	func rollBackReplacement() throws -> Bool {
+		guard hasPendingReplacement else { return false }
+		_ = try FileManager.default.replaceItemAt(pairingURL, withItemAt: previousURL)
+		try? FileManager.default.removeItem(at: identityURL)
+		if FileManager.default.fileExists(atPath: previousIdentityURL.path) {
+			try? FileManager.default.moveItem(at: previousIdentityURL, to: identityURL)
+		}
+		return true
 	}
 
 	/// The identity proven for the installed record, if any.
@@ -157,7 +196,7 @@ struct ZagLegacyPairingStore {
 	/// Removes this app's copy of the pairing and its identity. The device's
 	/// own trust record is not affected.
 	func remove() throws {
-		for url in [identityURL, pairingURL] where FileManager.default.fileExists(atPath: url.path) {
+		for url in [identityURL, pairingURL, previousURL, previousIdentityURL] where FileManager.default.fileExists(atPath: url.path) {
 			try FileManager.default.removeItem(at: url)
 		}
 	}

@@ -114,6 +114,11 @@ final class ZagRPPairingCore: ObservableObject {
 
 	private init() {
 		if transport.isLegacy {
+			// A desktop replacement that was never confirmed (the app was
+			// stopped mid-check) is undone: the previous pairing returns.
+			if (try? Self.legacyPairingStore.rollBackReplacement()) == true {
+				ZagLogger.shared.warning("Lockdown", "Unconfirmed pairing replacement rolled back")
+			}
 			pairedIdentity = Self.restoreLegacyIdentity()
 			HeartbeatManager.shared.isLegacyLockdownEnabled = true
 		} else {
@@ -1504,6 +1509,133 @@ final class ZagRPPairingCore: ObservableObject {
 		HeartbeatManager.shared.start(true)
 		// Establishes and binds the identity; a failure leaves the file in place.
 		try? refreshInstalledApps(joinExisting: true)
+	}
+
+	enum LegacyVerification: Equatable {
+		/// A session confirmed the exact device; its identity is now bound.
+		case verified(ZagPairedDeviceIdentity)
+		/// The device could not be reached (LocalDevVPN, device services).
+		case unreachable(String)
+		/// The device refused this pairing record.
+		case rejected(String)
+		/// The session reached a different device than expected.
+		case mismatch
+		case busy
+		case noPairing
+	}
+
+	/// Confirms the installed lockdown record with one bounded session.
+	/// With `expectedUDID`, any other device is a mismatch, and nothing is
+	/// bound. The identity always comes from the session, never the file.
+	func verifyLegacyPairing(expectedUDID: String?) async -> LegacyVerification {
+		guard transport.isLegacy else { return .noPairing }
+		guard let record = legacyRecord else { return .noPairing }
+		guard acquireTransport("Pairing verification") else { return .busy }
+		let result = await withCheckedContinuation { (continuation: CheckedContinuation<Result<ZagLegacyDeviceInfo, ZagLegacyDeviceFailure>, Never>) in
+			legacyWorker.verify { continuation.resume(returning: $0) }
+		}
+		releaseTransport("Pairing verification")
+		switch result {
+		case .failure(let failure):
+			switch failure.kind {
+			case .pairingRejected, .invalidPairing: return .rejected(failure.message)
+			default: return .unreachable(failure.message)
+			}
+		case .success(let info):
+			guard let device = ZagPairedDeviceIdentity(name: info.name, model: info.productType, udid: info.udid) else {
+				return .rejected("The device reported an invalid identifier.")
+			}
+			if let expectedUDID, !ZagPairingHandoff.sameDevice(expectedUDID, device.udid) { return .mismatch }
+			if let claimed = record.claimedUDID, !ZagPairingHandoff.sameDevice(claimed, device.udid) { return .mismatch }
+			// An identity bound to this host is never re-bound silently.
+			if let known = pairedIdentity, known.udid != device.udid { return .mismatch }
+			guard legacyRecord?.hostID == record.hostID else { return .busy }
+			do {
+				try Self.legacyPairingStore.saveIdentity(udid: device.udid, name: device.name, model: device.model, forHost: record.hostID)
+			} catch {
+				return .busy
+			}
+			legacyDeveloperMode = info.developerModeEnabled
+			pairedIdentity = device
+			legacyPairingChanged()
+			restorePairingStatus()
+			return .verified(device)
+		}
+	}
+
+	enum DesktopPairingOutcome: Equatable {
+		case activated(ZagPairedDeviceIdentity)
+		case staged
+		case unchanged(verified: Bool)
+		case rejected(ZagPairingHandoff.RejectReason)
+		/// A different pairing is installed and replacing was not authorised.
+		case needsReplaceConsent
+	}
+
+	/// Installs a lockdown record delivered by the trusted Mac for
+	/// `expectedUDID`. A replacement is confirmed with a live session before
+	/// it is kept; otherwise the previous pairing is restored. A first
+	/// pairing that cannot be confirmed yet is kept as staged.
+	func activateDesktopPairing(_ data: Data, expectedUDID: String, replacing: Bool) async -> DesktopPairingOutcome {
+		guard transport.isLegacy else { return .rejected(.format) }
+		guard !isTransportBusy, !isGate4Running, !isRunning else { return .rejected(.busy) }
+		let delivered: ZagLegacyPairingRecord
+		do { delivered = try ZagLegacyPairingRecord.parse(data) } catch { return .rejected(.record) }
+		if let claimed = delivered.claimedUDID, !ZagPairingHandoff.sameDevice(claimed, expectedUDID) {
+			return .rejected(.device)
+		}
+		switch ZagPairingHandoff.decide(installedHostID: legacyRecord?.hostID, deliveredHostID: delivered.hostID) {
+		case .unchanged:
+			if case .verified = await verifyLegacyPairing(expectedUDID: expectedUDID) { return .unchanged(verified: true) }
+			return .unchanged(verified: false)
+		case .needsReplaceConsent where !replacing:
+			return .needsReplaceConsent
+		case .install, .needsReplaceConsent:
+			break
+		}
+		let wasReplacement = legacyRecord != nil
+		do {
+			let directory = Self.legacyPairingStore.identityURL.deletingLastPathComponent()
+			try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+			try Self.legacyPairingStore.install(data, keepPrevious: wasReplacement) { LegacyLockdown.libraryAcceptsPairing(at: $0.path) }
+		} catch ZagLegacyPairingStore.ImportError.rejectedByLibrary {
+			return .rejected(.library)
+		} catch ZagLegacyPairingStore.ImportError.invalid {
+			return .rejected(.record)
+		} catch {
+			return .rejected(.storage)
+		}
+		legacyPairingChanged()
+		pairedIdentity = nil
+		ZagLogger.shared.info("Lockdown", "Desktop pairing installed; confirming with the device")
+		let verification = await verifyLegacyPairing(expectedUDID: expectedUDID)
+		let outcome: DesktopPairingOutcome
+		switch verification {
+		case .verified(let device):
+			Self.legacyPairingStore.commitReplacement()
+			outcome = .activated(device)
+		case .unreachable where !wasReplacement:
+			outcome = .staged
+		case .mismatch:
+			outcome = .rejected(.device)
+		case .rejected:
+			outcome = .rejected(.trust)
+		case .unreachable, .busy, .noPairing:
+			outcome = .rejected(.busy)
+		}
+		if case .rejected = outcome {
+			if wasReplacement {
+				_ = try? Self.legacyPairingStore.rollBackReplacement()
+			} else {
+				try? Self.legacyPairingStore.remove()
+			}
+			ZagLogger.shared.warning("Lockdown", "Desktop pairing not kept; previous state restored")
+		}
+		legacyPairingChanged()
+		pairedIdentity = Self.restoreLegacyIdentity()
+		restorePairingStatus()
+		HeartbeatManager.shared.start(true)
+		return outcome
 	}
 
 	private func legacyPairingChanged() {

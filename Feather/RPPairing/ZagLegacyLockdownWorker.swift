@@ -181,6 +181,27 @@ struct ZagLegacyLockdownWorker: Sendable {
 		return "Lockdown session failed: \(error.localizedDescription)"
 	}
 
+	/// One bounded lockdown session that reports the device it reached. Used
+	/// to confirm a pairing before it is trusted; nothing is changed.
+	@discardableResult
+	func verify(completion: @escaping @Sendable (Result<ZagLegacyDeviceInfo, ZagLegacyDeviceFailure>) -> Void) -> Bool {
+		spawn("verify") {
+			let reach = operations.reachable()
+			guard reach.reachable else {
+				completion(.failure(ZagLegacyDeviceFailure(.unreachable, reach.detail ?? "No response")))
+				return
+			}
+			do {
+				let info = try ZagBounded.run("Lockdown session", timeout: limits.session) { try operations.deviceInfo() }
+				completion(.success(info))
+			} catch let failure as ZagLegacyDeviceFailure {
+				completion(.failure(failure))
+			} catch {
+				completion(.failure(ZagLegacyDeviceFailure(.service, error.localizedDescription)))
+			}
+		}
+	}
+
 	/// Codes as zag_gate4_install: 201, 202, 205, 208, 209, 210, 206, 207; -4.
 	@discardableResult
 	func install(ipa: URL, emit: @escaping Emit) -> Bool {
