@@ -5970,6 +5970,27 @@ struct ZagInstallerApp: App {
 }
 
 #else
+#if ZLOADER_SWIFTUI_MENU_TEST
+// No observed installer or updater, dynamic insertion binding, router, timer,
+// or additional window graph. First prove native SwiftUI MenuBarExtra itself
+// can coexist with the known responsive launch window.
+private struct DesktopIsolatedMenu: View {
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Button("Open zLoader") {
+            NSApp.activate(ignoringOtherApps: true)
+            openWindow(id: "zloader-main")
+        }
+        Divider()
+        Button("Diagnostics…") {
+            NSApp.activate(ignoringOtherApps: true)
+            openWindow(id: "installer-diagnostics")
+        }
+        Text("Menu bar compatibility test")
+    }
+}
+#endif
 @main
 struct ZagInstallerApp: App {
     @StateObject private var installer = InstallerController()
@@ -5980,7 +6001,7 @@ struct ZagInstallerApp: App {
     }
 
     var body: some Scene {
-        WindowGroup {
+        WindowGroup("zLoader", id: "zloader-main") {
             InstallerView(updates: updates, installer: installer)
                 .desktopInitialChange(of: appearance) { _ in applyAppearance() }
                 .onAppear {
@@ -6034,6 +6055,13 @@ struct ZagInstallerApp: App {
                 .disabled(!updates.canRequestCheck(installerBusy: installer.busy))
             }
         }
+
+        #if ZLOADER_SWIFTUI_MENU_TEST
+        MenuBarExtra("zLoader", systemImage: "iphone") {
+            DesktopIsolatedMenu()
+        }
+        .menuBarExtraStyle(.menu)
+        #endif
 
         Window("zLoader Diagnostics", id: "installer-diagnostics") {
             InstallerDiagnosticsWindow(installer: installer)

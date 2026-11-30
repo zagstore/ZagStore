@@ -99,6 +99,15 @@ if [[ "${ZAG_EXPERIMENTAL_COMPANION:-0}" == 1 ]]; then
 elif [[ "${ZAG_EXPERIMENTAL_COMPANION:-0}" != 0 ]]; then
     echo "Invalid companion flag." >&2; exit 1
 fi
+if [[ "${ZAG_SWIFTUI_MENU_TEST:-0}" == 1 ]]; then
+    [[ "$BUILD_DEFINE" == ZLOADER_LAUNCH_CANDIDATE && "${ZAG_EXPERIMENTAL_COMPANION:-0}" == 0 ]] || {
+        echo "SwiftUI menu isolation requires a separate launch candidate without the full companion." >&2; exit 1;
+    }
+    COMPANION_FLAGS=(-D ZLOADER_SWIFTUI_MENU_TEST)
+    echo "=== SWIFTUI MENU ISOLATION (NO BACKGROUND SERVICE) ==="
+elif [[ "${ZAG_SWIFTUI_MENU_TEST:-0}" != 0 ]]; then
+    echo "Invalid SwiftUI menu test flag." >&2; exit 1
+fi
 echo "=== DEVICE MODEL REGRESSION TESTS ==="
 xcrun swiftc -target "$(uname -m)-apple-macosx13.0" -parse-as-library \
     "$DEVICE_MODELS_SOURCE" "$ROOT/tools/zag-installer/tests/DesktopDeviceModelsTests.swift" \
@@ -261,6 +270,9 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 </dict>
 </plist>
 PLIST
+if [[ "${ZAG_SWIFTUI_MENU_TEST:-0}" == 1 ]]; then
+    /usr/libexec/PlistBuddy -c "Add :ZagSwiftUIMenuIsolation bool true" "$APP/Contents/Info.plist"
+fi
 if [[ -n "$ENGINE_STAGE" ]]; then
     /usr/libexec/PlistBuddy -c "Set :ZagEngineBundled true" "$APP/Contents/Info.plist"
 fi
