@@ -290,11 +290,26 @@ class NativeUSBAdapterTests(unittest.TestCase):
             self.assertEqual(dev.usb_device(), (self.UDID, self.UDID))
             dev.check_compatibility({"MinimumOSVersion": "16.4", "UIDeviceFamily": [1, 2]})
             dev.check_compatibility({"MinimumOSVersion": "16.4", "UIDeviceFamily": [2]})
-            for families in ([1], [3], None):
+            for families in ([1], [3], [True, 2], None):
                 with self.assertRaisesRegex(ValueError, "device family"):
                     dev.check_compatibility({"MinimumOSVersion": "16.4", "UIDeviceFamily": families})
             with self.assertRaisesRegex(ValueError, "below"):
                 dev.check_compatibility({"MinimumOSVersion": "17.0", "UIDeviceFamily": [2]})
+            with self.assertRaisesRegex(ValueError, "not built"):
+                dev.check_compatibility({"MinimumOSVersion": "16.4", "UIDeviceFamily": [2],
+                                         "CFBundleSupportedPlatforms": ["AppleTVOS"]})
+            dev.check_compatibility({"MinimumOSVersion": "16.4", "UIDeviceFamily": [2],
+                                     "CFBundleSupportedPlatforms": ["iPhoneOS"]})
+
+    def test_bound_device_model_cannot_change_between_status_reads(self):
+        dev = self.make_adapter()
+        doc = __import__("json").loads(self.reply().stdout)
+        doc["device"].update(DeviceClass="iPad", ProductType="iPad6,7")
+        changed = subprocess.CompletedProcess([], 0, __import__("json").dumps(doc).encode(), b"")
+        with patch.object(installer.subprocess, "run", side_effect=[self.reply(), changed]):
+            dev.usb_device()
+            with self.assertRaisesRegex(ValueError, "device family changed"):
+                dev.usb_device()
 
     def test_ipad_identity_and_unsupported_platforms_fail_closed(self):
         for kind, product in (("iPhone", "iPad6,7"), ("iPad", "iPhone16,2"),
@@ -640,6 +655,18 @@ class NativeSignedIpaPreflightTests(unittest.TestCase):
         with patch.object(installer.artifact, "validate", side_effect=ValueError("bad profile")):
             with self.assertRaisesRegex(ValueError, "bad profile"):
                 self.create()
+
+    def test_final_signed_metadata_must_pass_device_compatibility(self):
+        with patch.object(installer.artifact, "validate", return_value={
+            "bundle_identifier": DESTINATION, "build": "4"
+        }):
+            def reject(info):
+                self.assertEqual(info["CFBundleIdentifier"], DESTINATION)
+                raise ValueError("Signed IPA incompatible with selected iPad")
+            with self.assertRaisesRegex(ValueError, "incompatible"):
+                installer.native_preflight.create(
+                    self.ipa, RELEASE, TEAM, self.udid, self.cert, self.root_pem,
+                    installer.artifact, lambda _: None, check_compatibility=reject)
 
     def test_release_expiry_never_generates_plan(self):
         with patch.object(installer.artifact, "validate", return_value={

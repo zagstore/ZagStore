@@ -2509,7 +2509,7 @@ private struct WiredDevice: Sendable, Equatable {
                 case "no_device":
                     return WiredDevice(title: "No wired device", detail: "Connect your device using a data-capable USB cable.", ready: false)
                 case "multiple_devices":
-                    return WiredDevice(title: "Multiple wired devices", detail: "Disconnect other devices and leave only the intended iPhone connected.", ready: false)
+                    return WiredDevice(title: "Multiple wired devices", detail: "Disconnect other devices and leave only the intended device connected.", ready: false)
                 case "pairing_unavailable":
                     return WiredDevice(title: "USB trust unavailable", detail: "Unlock your device and confirm Trust if prompted. Existing pairing is not reset.", ready: false)
                 case "session_failed", "connection_failed":
@@ -3324,7 +3324,7 @@ private struct DesktopInstalledAppsView: View {
             if loading {
                 ProgressView("Reading device inventory…").frame(maxWidth: .infinity, minHeight: 140)
             } else if apps == nil {
-                Text("Could not read the device inventory. Unlock the iPhone and check the connection.").foregroundStyle(.secondary)
+                Text("Could not read the device inventory. Unlock the device and check the connection.").foregroundStyle(.secondary)
             } else if filtered.isEmpty {
                 desktopEmptyState("No matching apps", systemImage: "square.grid.2x2")
             } else {

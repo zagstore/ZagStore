@@ -136,9 +136,15 @@ class StandaloneUSB:
                          "Device iOS version is below the release minimum")
         family = mobile_device_family(self.device_info)
         artifact.require(family is not None, "Unsupported connected device family")
+        platforms = info.get("CFBundleSupportedPlatforms")
+        if platforms is not None:
+            artifact.require(isinstance(platforms, list) and platforms == ["iPhoneOS"],
+                             "IPA is not built for iOS or iPadOS")
         families = info.get("UIDeviceFamily")
         if families is not None or family == 2:
-            artifact.require(isinstance(families, list) and family in families,
+            artifact.require(isinstance(families, list)
+                             and all(type(value) is int for value in families)
+                             and family in families,
                              "Release does not support the connected device family")
 
     def apps(self, identifier):
@@ -229,10 +235,12 @@ class StandaloneUSB:
         Its returned report is explicitly not an installation authorization.
         """
         artifact.require(self.identity is not None, "Discover the trusted USB device first")
-        self._run("status")
+        self.usb_device()
         intent = native_preflight.create(signed, release, team, self.identity,
                                          certificate, root, artifact,
-                                         check_authorization, previous=previous, **({"imported_bundle": imported_bundle} if imported_bundle is not None else {}))
+                                         check_authorization, previous=previous,
+                                         check_compatibility=self.check_compatibility,
+                                         **({"imported_bundle": imported_bundle} if imported_bundle is not None else {}))
         intent_file = native_preflight.write_private(intent, self.scratch)
         try:
             try:
@@ -279,10 +287,12 @@ class StandaloneUSB:
                          and identifier.casefold() == self.identity.casefold(),
                          "The trusted USB device changed")
         check_authorization(release)
-        self._run("status")
+        self.usb_device()
         plan = native_preflight.create(signed, release, team, self.identity,
                                        certificate, root, artifact,
-                                       check_authorization, previous=previous, **({"imported_bundle": imported_bundle} if imported_bundle is not None else {}))
+                                       check_authorization, previous=previous,
+                                       check_compatibility=self.check_compatibility,
+                                       **({"imported_bundle": imported_bundle} if imported_bundle is not None else {}))
         if earlier is not None:
             artifact.require(
                 isinstance(earlier, dict)

@@ -11,7 +11,8 @@ import stat
 import zipfile
 
 def create(signed, release, team, udid, certificate, root, artifact,
-           check_authorization, previous=None, *, imported_bundle=None):
+           check_authorization, previous=None, *, imported_bundle=None,
+           check_compatibility=None):
     signed = Path(signed)
     if signed.is_symlink():
         raise ValueError("Signed IPA symlink is prohibited")
@@ -41,6 +42,8 @@ def create(signed, release, team, udid, certificate, root, artifact,
         payload.get("CFBundleVersion") != release["build"] or
         payload.get("MinimumOSVersion") != release["minimum_os"]):
         raise ValueError("Signed IPA metadata differs from release authorization")
+    if check_compatibility is not None:
+        check_compatibility(payload)
     if previous is not None:
         if (not isinstance(previous, dict) or
             set(previous) != {"version", "build"} or
