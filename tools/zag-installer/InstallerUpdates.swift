@@ -9,7 +9,7 @@ enum DesktopUpdateStatus: Equatable {
     var title: String {
         switch self {
         case .unavailable: return "Update checks coming soon."
-        case .unchecked: return "Check for zLoader updates."
+        case .unchecked: return "Check for Zag Loader updates."
         case .checking: return "Checking for updates…"
         case .current: return "Up-to-date."
         case .available: return "Update available."
@@ -352,7 +352,7 @@ struct InstallerUpdateSettingsView: View {
 
     var body: some View {
         Form {
-            Section("zLoader Updates") {
+            Section("Zag Loader Updates") {
                 LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "Development")
                 LabeledContent("Channel", value: updates.channelTitle)
                 Toggle("Automatically check for updates", isOn: Binding(

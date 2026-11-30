@@ -2,7 +2,7 @@
 set -Eeuo pipefail
 
 if [[ "$(uname -s)" != Darwin ]]; then
-    echo "zLoader's native graphical interface currently requires macOS." >&2
+    echo "Zag Loader's native graphical interface currently requires macOS." >&2
     exit 1
 fi
 
@@ -16,7 +16,7 @@ mkdir -p "$CACHE"
 chmod 700 "$CACHE"
 
 command -v xcrun >/dev/null || {
-    echo "Install Xcode Command Line Tools before starting zLoader." >&2
+    echo "Install Xcode Command Line Tools before starting Zag Loader." >&2
     exit 1
 }
 
@@ -270,8 +270,8 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>CFBundleName</key><string>zLoader</string>
-    <key>CFBundleDisplayName</key><string>zLoader</string>
+    <key>CFBundleName</key><string>Zag Loader</string>
+    <key>CFBundleDisplayName</key><string>Zag Loader</string>
     <key>CFBundleIdentifier</key><string>app.zagstore.installer</string>
     <key>CFBundleExecutable</key><string>ZagInstaller</string>
     <key>CFBundlePackageType</key><string>APPL</string>
@@ -332,8 +332,8 @@ elif [[ "${ZAG_PAIRING_HANDOFF_DEV:-0}" != 0 ]]; then
 fi
 if [[ "$BUILD_DEFINE" == ZLOADER_FULL_UPDATE_TEST ]]; then
     /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier app.zagstore.zloader.full-update-test" "$APP/Contents/Info.plist"
-    /usr/libexec/PlistBuddy -c "Set :CFBundleName zLoader Full Update Test" "$APP/Contents/Info.plist"
-    /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName zLoader Full Update Test" "$APP/Contents/Info.plist"
+    /usr/libexec/PlistBuddy -c "Set :CFBundleName Zag Loader Full Update Test" "$APP/Contents/Info.plist"
+    /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName Zag Loader Full Update Test" "$APP/Contents/Info.plist"
 fi
 if [[ "$BUILD_DEFINE" == ZLOADER_PRIVATE_UPDATES ]]; then
     python3 - "$APP/Contents/Info.plist" "$PRIVATE_KEY" <<'PY'

@@ -527,11 +527,11 @@ private func notifyOperationCompletion(_ notice: RefractionNotice) {
           UserDefaults.standard.bool(forKey: "zLoader.completionNotifications"),
           notice.id == "operation-result" else { return }
     let content = UNMutableNotificationContent()
-    content.title = "zLoader"
+    content.title = "Zag Loader"
     switch notice.kind {
     case .success: content.body = "Your operation has completed."
-    case .warning: content.body = "Your operation needs attention. Open zLoader for details."
-    case .error: content.body = "Your operation did not complete. Open zLoader for details."
+    case .warning: content.body = "Your operation needs attention. Open Zag Loader for details."
+    case .error: content.body = "Your operation did not complete. Open Zag Loader for details."
     default: return
     }
     let request = UNNotificationRequest(identifier: "zloader-operation-" + notice.revision.uuidString,
@@ -610,18 +610,18 @@ private struct RefractionDonateButton: View {
         .modifier(RefractionHandCursor())
         .onHover { hovered = $0 }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: hovered)
-        .help("Support Zag Store and zLoader")
+        .help("Support Zag Store and Zag Loader")
         .popover(isPresented: $showingContribution, arrowEdge: .bottom) {
             VStack(alignment: .leading, spacing: 10) {
-                Label("Support zLoader", systemImage: "heart.fill")
+                Label("Support Zag Loader", systemImage: "heart.fill")
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(rose)
-                Text("Help support development, infrastructure and testing for Zag Store and zLoader. Contributions are entirely voluntary.")
+                Text("Help support development, infrastructure and testing for Zag Store and Zag Loader. Contributions are entirely voluntary.")
                     .font(.system(size: 13))
                     .foregroundStyle(palette.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Button {
-                    guard let url = URL(string: "https://zagstore.app/support/#contribute") else { return }
+                    guard let url = URL(string: "https://zagstore.app/contribute") else { return }
                     showingContribution = false
                     openURL(url)
                 } label: {
@@ -1071,7 +1071,7 @@ private struct CertificateRecoverySheet: View {
                             .buttonStyle(RefractionSealButtonStyle())
                             .modifier(RefractionHandCursor())
                             .keyboardShortcut(.defaultAction)
-                        Text("zLoader will check for a matching certificate and private key in your Keychain. macOS may ask permission to access the key.")
+                        Text("Zag Loader will check for a matching certificate and private key in your Keychain. macOS may ask permission to access the key.")
                             .font(.caption).foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
                     } else {
@@ -1567,7 +1567,7 @@ final class InstallerController: ObservableObject {
         let allowedStages = ["preflight", "authentication", "provisioning", "signing", "installation", "handoff"]
         let safeStage = stage.flatMap { allowedStages.contains($0) ? $0 : nil } ?? "none"
         return ([
-            "zLoader \(version) (\(build))",
+            "Zag Loader \(version) (\(build))",
             "macOS \(ProcessInfo.processInfo.operatingSystemVersionString)",
             "Operation active: \(busy)",
             "Stage: \(safeStage)",
@@ -1650,7 +1650,7 @@ final class InstallerController: ObservableObject {
         guard !busy, !externalDeviceOperation, !fullUpdateTest else { return }
         guard updateOperationBlocked?() != true else {
             postNotice(.init(id: "update-in-progress", scope: .operation, kind: .information,
-                             title: "zLoader update in progress",
+                             title: "Zag Loader update in progress",
                              detail: "Finish or dismiss the update before starting an installer operation."))
             return
         }
@@ -1683,7 +1683,7 @@ final class InstallerController: ObservableObject {
                   fileManager.fileExists(atPath: resource.appendingPathComponent("helpers/zag_desktop").path) else {
                 status = "Bundled installer engine is unavailable"
                 reportOperationFailure(scope: noticeScope, title: status)
-                append("The signed installer bundle is incomplete. Reinstall zLoader from the official source.")
+                append("The signed installer bundle is incomplete. Reinstall Zag Loader from the official source.")
                 return
             }
             root = resource.path
@@ -1719,7 +1719,7 @@ final class InstallerController: ObservableObject {
                   fileManager.isExecutableFile(atPath: localOpenSSL) else {
                 status = "Private installer runtime is missing"
                 reportOperationFailure(scope: noticeScope, title: status)
-                append("The installer package is incomplete. Reinstall zLoader from the official source.")
+                append("The installer package is incomplete. Reinstall Zag Loader from the official source.")
                 return
             }
             process.executableURL = URL(fileURLWithPath: privatePython)
@@ -2697,7 +2697,7 @@ private struct WiredDevice: Sendable, Equatable {
         }
         guard let helper, FileManager.default.isExecutableFile(atPath: helper.path) else {
             return WiredDevice(title: "Native USB helper unavailable",
-                               detail: "zLoader requires its bundled USB helper.", ready: false)
+                               detail: "Zag Loader requires its bundled USB helper.", ready: false)
         }
         do {
             let process = Process()
@@ -3144,7 +3144,7 @@ private struct PortalCertificateManager: View {
                                 Text("SN " + row.serial).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
                                 Text("Expires \(row.expires.formatted(date: .abbreviated, time: .omitted))")
                                     .foregroundStyle(row.expires <= Date() ? Color.orange : palette.secondary)
-                                Label(row.keyAvailable ? "Matching zLoader signing key found" : "No matching zLoader key found",
+                                Label(row.keyAvailable ? "Matching Zag Loader signing key found" : "No matching Zag Loader key found",
                                       systemImage: row.keyAvailable ? "checkmark.circle.fill" : "info.circle")
                                     .foregroundStyle(row.keyAvailable ? palette.live : palette.secondary)
                                 if row.keyAvailable && row.expires > Date() {
@@ -3206,14 +3206,14 @@ private struct LocalCertificateManager: View {
         let palette = RefractionPalette(dark: scheme == .dark)
         VStack(alignment: .leading, spacing: 16) {
             RefractionDialogHeader(title: "Manage Certificates", detail: "Local macOS Keychain · Read-only", symbol: "checkmark.shield")
-            Text("Development certificates visible to macOS. Apple portal certificates and zLoader’s separately stored signing keys are not included.")
+            Text("Development certificates visible to macOS. Apple portal certificates and Zag Loader’s separately stored signing keys are not included.")
                 .font(.subheadline).foregroundStyle(palette.secondary).fixedSize(horizontal: false, vertical: true)
             if loading {
                 ProgressView("Reading local certificates…").frame(maxWidth: .infinity, minHeight: 120)
             } else if let rows {
                 if rows.isEmpty {
                     desktopEmptyState("No local development certificates", systemImage: "checkmark.shield",
-                                           description: Text("A signing identity stored privately by zLoader may still be available."))
+                                           description: Text("A signing identity stored privately by Zag Loader may still be available."))
                         .frame(minHeight: 120)
                 } else {
                     ScrollView {
@@ -3913,7 +3913,7 @@ private struct InstallerView: View {
         let alert = NSAlert()
         alert.messageText = importing ? "Import a pairing file?" : "Pair this device?"
         alert.informativeText = importing
-            ? "Only import a pairing file you trust. zLoader verifies it against the connected device before saving it to macOS. A working existing pairing is preserved; an unusable local record may be replaced."
+            ? "Only import a pairing file you trust. Zag Loader verifies it against the connected device before saving it to macOS. A working existing pairing is preserved; an unusable local record may be replaced."
             : "Unlock the selected device and approve Trust on its screen if prompted. A working pairing is preserved; an unusable local record may be replaced."
         alert.addButton(withTitle: "Cancel")
         alert.addButton(withTitle: importing ? "Import" : "Pair")
@@ -4009,7 +4009,7 @@ private struct InstallerView: View {
                         Button("Resume Signing Setup") { resumeInstalledSigningSetup() }
                             .disabled(installer.busy || installer.externalDeviceOperation || updates.blocksInstallerOperation || !target.ready)
                     }
-                    Text("Pairing import and signing setup must be confirmed in Zag Store. zLoader does not replace existing device trust.")
+                    Text("Pairing import and signing setup must be confirmed in Zag Store. Zag Loader does not replace existing device trust.")
                         .font(.system(size: 12)).foregroundStyle(muted)
                         .lineSpacing(0)
                         .fixedSize(horizontal: false, vertical: true)
@@ -4664,9 +4664,9 @@ private struct InstallerView: View {
                     Text("Z").font(.largeTitle.bold()).frame(width: 64, height: 64)
                 }
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Loader").font(.system(size: 35, weight: .bold))
+                    Text("Zag Loader").font(.system(size: 35, weight: .bold))
                         .foregroundStyle(dark ? Color.white : Color.primary)
-                        .accessibilityLabel("zLoader")
+                        .accessibilityLabel("Zag Loader")
                     Text("Your Device. Your Apps.")
                         .font(.system(size: 16, weight: .medium)).foregroundStyle(muted)
                 }.frame(height: 64, alignment: .center)
@@ -4680,7 +4680,7 @@ private struct InstallerView: View {
             // writing layout state, and bottom-align the pill to the title.
             .overlay(alignment: .center) {
                 VStack(spacing: 2) {
-                    Text("Loader")
+                    Text("Zag Loader")
                         .font(.system(size: 35, weight: .bold))
                         .hidden()
                         .overlay(alignment: .bottom) {
@@ -5123,7 +5123,7 @@ private struct InstallerView: View {
                                 TextField("Build", text: $importedCustomization.build)
                             }
                             TextField("Instance identifier (optional)", text: $importedCustomization.instance)
-                            Text("Use a different identifier to install another copy of this app. zLoader generates a protected bundle ID for each instance.")
+                            Text("Use a different identifier to install another copy of this app. Zag Loader generates a protected bundle ID for each instance.")
                                 .font(.caption2).foregroundStyle(.secondary)
                             if !(app.extensions ?? []).isEmpty {
                                 Toggle("Remove all application extensions", isOn: $importedCustomization.removeExtensions)
@@ -5219,7 +5219,7 @@ private struct InstallerView: View {
         }
         .disabled(fullUpdateTest || updates.updateSessionActive)
         if updates.updateSessionActive && !fullUpdateTest {
-            Text("Finish the zLoader update before starting an installer operation.")
+            Text("Finish the Zag Loader update before starting an installer operation.")
                 .font(.caption).foregroundStyle(muted)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 6)
@@ -5282,7 +5282,7 @@ private struct InstallerView: View {
                 HStack(spacing: 5) {
                     RefractionCommunityLink(title: "Zag Store website",
                         destination: URL(string: "https://zagstore.app")!, symbol: "globe")
-                    RefractionCommunityLink(title: "zLoader on GitHub",
+                    RefractionCommunityLink(title: "Zag Loader on GitHub",
                         destination: URL(string: "https://github.com/zagstore/zloader")!,
                         symbol: "chevron.left.forwardslash.chevron.right", artwork: "zloader-github")
                     RefractionCommunityLink(title: "Join the Zag Store Discord",
@@ -5517,7 +5517,7 @@ private struct InstallerView: View {
             } else {
             VStack(alignment: .leading, spacing: 16) {
                 RefractionDialogHeader(title: certificatePassword ? "Unlock signing identity" : (accountPrompt || passwordPrompt ? "Sign in with your Apple ID" : (prompt.secure ? "Secure verification" : "Confirm installation")),
-                                       detail: "zLoader",
+                                       detail: "Zag Loader",
                                        symbol: accountPrompt || passwordPrompt ? "apple.logo" : (prompt.secure ? "lock.shield" : "checkmark.shield"))
                 if prompt.confirmation == "AUTO-RECOVER" {
                     Label("Recover existing installation", systemImage: "arrow.clockwise.circle")
@@ -5887,9 +5887,9 @@ private final class DesktopMaintenance: ObservableObject {
         }
         guard !keys.isEmpty else { return }
         let content = UNMutableNotificationContent()
-        content.title = "zLoader · App expiration"
-        content.body = expired ? "One or more verified apps have expired. Open zLoader to review refresh options." :
-            "\(keys.count) verified app expiration warning(s). Open zLoader to review and refresh."
+        content.title = "Zag Loader · App expiration"
+        content.body = expired ? "One or more verified apps have expired. Open Zag Loader to review refresh options." :
+            "\(keys.count) verified app expiration warning(s). Open Zag Loader to review and refresh."
         content.categoryIdentifier = "ZLOADER_EXPIRY"
         // The action opens the review window, never writes to a device directly.
         let request = UNNotificationRequest(identifier: "zloader-expiry-" + UUID().uuidString,
@@ -6023,7 +6023,7 @@ private struct DesktopMaintenanceMenu: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        Button("Open zLoader") {
+        Button("Open Zag Loader") {
             NSApp.activate(ignoringOtherApps: true)
             DesktopNotificationRouter.shared.review()
         }
@@ -6051,7 +6051,7 @@ private struct DesktopMaintenanceMenu: View {
                 NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
             }
         }
-        Button("Quit zLoader") { NSApp.terminate(nil) }.disabled(installer.busy || installer.externalDeviceOperation)
+        Button("Quit Zag Loader") { NSApp.terminate(nil) }.disabled(installer.busy || installer.externalDeviceOperation)
     }
 }
 
@@ -6099,7 +6099,7 @@ private struct InstallerBackgroundSettingsView: View {
                     Text("24 hours").tag(24)
                     Text("48 hours").tag(48)
                 }.disabled(!automaticRefresh || !DesktopMaintenance.supported)
-                Text("Checks every 15 minutes while zLoader is running in the background. Only verified apps with their original saved Apple ID session are eligible. No password prompts or reinstallations.")
+                Text("Checks every 15 minutes while Zag Loader is running in the background. Only verified apps with their original saved Apple ID session are eligible. No password prompts or reinstallations.")
                     .font(.caption).foregroundStyle(.secondary)
                 Toggle("Notify before apps expire", isOn: $expiryNotifications)
                     .disabled(!DesktopMaintenance.supported)
@@ -6110,11 +6110,11 @@ private struct InstallerBackgroundSettingsView: View {
             }
             Section("System Integration") {
                 #if ZLOADER_EXPERIMENTAL_COMPANION
-                Toggle("Show zLoader in the menu bar", isOn: $menuBar).disabled(fullUpdateTest)
+                Toggle("Show Zag Loader in the menu bar", isOn: $menuBar).disabled(fullUpdateTest)
                 #else
                 if let menuVisibility {
-                    Toggle("Show zLoader in the menu bar", isOn: menuVisibility).disabled(fullUpdateTest)
-                    Text("Background refresh can continue while zLoader is running, even if its menu icon is hidden.")
+                    Toggle("Show Zag Loader in the menu bar", isOn: menuVisibility).disabled(fullUpdateTest)
+                    Text("Background refresh can continue while Zag Loader is running, even if its menu icon is hidden.")
                         .font(.caption).foregroundStyle(.secondary)
                 } else {
                     Text("The SwiftUI menu bar is always visible in this stability candidate.")
@@ -6169,7 +6169,7 @@ private struct InstallerGeneralSettingsView: View {
             if !permitted {
                 notificationMessage = "macOS has not granted notification permission."
             } else if !alertEnabled {
-                notificationMessage = "Enable notification alerts for zLoader in System Settings."
+                notificationMessage = "Enable notification alerts for Zag Loader in System Settings."
             }
         } catch {
             let failure = error as NSError
@@ -6181,7 +6181,7 @@ private struct InstallerGeneralSettingsView: View {
 
     @MainActor private func sendTest() async {
         let content = UNMutableNotificationContent()
-        content.title = "zLoader"
+        content.title = "Zag Loader"
         content.body = "Completion notifications are working."
         let request = UNNotificationRequest(identifier: "zloader-notification-test",
             content: content, trigger: UNTimeIntervalNotificationTrigger(timeInterval: 5, repeats: false))
@@ -6233,7 +6233,7 @@ private struct InstallerGeneralSettingsView: View {
                         Task { await sendTest() }
                     }.disabled(requesting)
                 }
-                Text("Only when zLoader is in the background. No Apple ID or device details are shown. macOS permission is required for delivery.")
+                Text("Only when Zag Loader is in the background. No Apple ID or device details are shown. macOS permission is required for delivery.")
                     .font(.caption).foregroundStyle(.secondary)
                 if let notificationMessage {
                     Text(notificationMessage).font(.caption).foregroundStyle(.secondary)
@@ -6245,7 +6245,7 @@ private struct InstallerGeneralSettingsView: View {
                 LabeledContent("Clear imported IPA", value: "⇧⌘Delete")
             }
             Section("About") {
-                LabeledContent("Product", value: "zLoader")
+                LabeledContent("Product", value: "Zag Loader")
                 Link("Zag Store website", destination: URL(string: "https://zagstore.app")!)
             }
         }.formStyle(.grouped)
@@ -6298,7 +6298,7 @@ private struct InstallerAdvancedSettingsView: View {
             Section("Build and security") {
                 let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
                 let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—"
-                Text("zLoader · Version \(version) (\(build))")
+                Text("Zag Loader · Version \(version) (\(build))")
                 Link("Zag Store website", destination: URL(string: "https://zagstore.app")!)
                 Button("Third-party acknowledgements…") {
                     if let resources = Bundle.main.resourceURL {
@@ -6332,7 +6332,7 @@ struct ZagInstallerApp: App {
     }
 
     var body: some Scene {
-        WindowGroup("zLoader", id: "zloader-main") {
+        WindowGroup("Zag Loader", id: "zloader-main") {
             InstallerView(updates: updates, installer: installer)
                 .desktopInitialChange(of: appearance) { _ in applyAppearance() }
                 .onAppear {
@@ -6360,7 +6360,7 @@ struct ZagInstallerApp: App {
                 .alert("Desktop updates coming soon", isPresented: $updates.showingUnavailable) {
                     Button("OK", role: .cancel) {}
                 } message: {
-                    Text("The zLoader update service is not configured in this development build. No update check was performed.")
+                    Text("The Zag Loader update service is not configured in this development build. No update check was performed.")
                 }
                 .alert("Update available · Preview", isPresented: $updates.showingPreviewUpdate) {
                     Button("OK", role: .cancel) {}
@@ -6373,12 +6373,12 @@ struct ZagInstallerApp: App {
         .commands {
             CommandGroup(replacing: .newItem) {}
             CommandGroup(replacing: .appInfo) {
-                Button("About zLoader") {
+                Button("About Zag Loader") {
                     let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
                     let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—"
                     let credits = NSAttributedString(string: "Install Zag Store using your own Apple ID.\n\nhttps://zagstore.app", attributes: [.font: NSFont.systemFont(ofSize: 12)])
                     NSApp.orderFrontStandardAboutPanel(options: [
-                        .applicationName: "zLoader",
+                        .applicationName: "Zag Loader",
                         .applicationVersion: version,
                         .version: build,
                         .credits: credits
@@ -6394,17 +6394,17 @@ struct ZagInstallerApp: App {
             }
         }
 
-        MenuBarExtra("zLoader", systemImage: "iphone.and.arrow.forward", isInserted: Binding(
+        MenuBarExtra("Zag Loader", systemImage: "iphone.and.arrow.forward", isInserted: Binding(
             get: { menuBar && !fullUpdateTest }, set: { menuBar = $0 })) {
             DesktopMaintenanceMenu(maintenance: maintenance, installer: installer)
         }
 
-        Window("zLoader Activity", id: "zloader-activity") {
+        Window("Zag Loader Activity", id: "zloader-activity") {
             DesktopActivityWindow()
         }
         .defaultSize(width: 560, height: 460)
 
-        Window("zLoader Diagnostics", id: "installer-diagnostics") {
+        Window("Zag Loader Diagnostics", id: "installer-diagnostics") {
             InstallerDiagnosticsWindow(installer: installer)
         }
         .defaultSize(width: 760, height: 500)
@@ -6441,7 +6441,7 @@ private struct DesktopManualMenu: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        Button("Open zLoader") {
+        Button("Open Zag Loader") {
             NSApp.activate(ignoringOtherApps: true)
             openWindow(id: "zloader-main")
         }
@@ -6504,7 +6504,7 @@ private struct DesktopIsolatedMenu: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        Button("Open zLoader") {
+        Button("Open Zag Loader") {
             NSApp.activate(ignoringOtherApps: true)
             openWindow(id: "zloader-main")
         }
@@ -6541,7 +6541,7 @@ struct ZagInstallerApp: App {
     }
 
     var body: some Scene {
-        WindowGroup("zLoader", id: "zloader-main") {
+        WindowGroup("Zag Loader", id: "zloader-main") {
             InstallerView(updates: updates, installer: installer)
                 .desktopInitialChange(of: appearance) { _ in applyAppearance() }
                 .onAppear {
@@ -6572,7 +6572,7 @@ struct ZagInstallerApp: App {
                 .alert("Desktop updates coming soon", isPresented: $updates.showingUnavailable) {
                     Button("OK", role: .cancel) {}
                 } message: {
-                    Text("The zLoader update service is not configured in this development build. No update check was performed.")
+                    Text("The Zag Loader update service is not configured in this development build. No update check was performed.")
                 }
                 .alert("Update available · Preview", isPresented: $updates.showingPreviewUpdate) {
                     Button("OK", role: .cancel) {}
@@ -6584,12 +6584,12 @@ struct ZagInstallerApp: App {
         .windowResizability(.contentMinSize)
         .commands {
             CommandGroup(replacing: .appInfo) {
-                Button("About zLoader") {
+                Button("About Zag Loader") {
                     let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
                     let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—"
                     let credits = NSAttributedString(string: "Install Zag Store using your own Apple ID.\n\nhttps://zagstore.app", attributes: [.font: NSFont.systemFont(ofSize: 12)])
                     NSApp.orderFrontStandardAboutPanel(options: [
-                        .applicationName: "zLoader",
+                        .applicationName: "Zag Loader",
                         .applicationVersion: version,
                         .version: build,
                         .credits: credits
@@ -6605,32 +6605,32 @@ struct ZagInstallerApp: App {
         }
 
         #if ZLOADER_SWIFTUI_MENU_VISIBILITY
-        MenuBarExtra("zLoader", systemImage: "iphone", isInserted: menuVisibility) {
+        MenuBarExtra("Zag Loader", systemImage: "iphone", isInserted: menuVisibility) {
             DesktopManualMenu(maintenance: DesktopMaintenance.manualPreview)
         }
         .menuBarExtraStyle(.menu)
         #elseif ZLOADER_SWIFTUI_MENU_MANUAL
         // Keep the same static insertion used in the responsive isolation
         // candidate. Test the observer independently of AppStorage/scene updates.
-        MenuBarExtra("zLoader", systemImage: "iphone") {
+        MenuBarExtra("Zag Loader", systemImage: "iphone") {
             DesktopManualMenu(maintenance: DesktopMaintenance.manualPreview)
         }
         .menuBarExtraStyle(.menu)
         #elseif ZLOADER_SWIFTUI_MENU_TEST
-        MenuBarExtra("zLoader", systemImage: "iphone") {
+        MenuBarExtra("Zag Loader", systemImage: "iphone") {
             DesktopIsolatedMenu()
         }
         .menuBarExtraStyle(.menu)
         #endif
 
         #if ZLOADER_SWIFTUI_MENU_MANUAL
-        Window("zLoader Activity", id: "zloader-activity") {
+        Window("Zag Loader Activity", id: "zloader-activity") {
             DesktopActivityWindow()
         }
         .defaultSize(width: 560, height: 460)
         #endif
 
-        Window("zLoader Diagnostics", id: "installer-diagnostics") {
+        Window("Zag Loader Diagnostics", id: "installer-diagnostics") {
             InstallerDiagnosticsWindow(installer: installer)
         }
         .defaultSize(width: 760, height: 500)
