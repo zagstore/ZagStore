@@ -36,7 +36,7 @@ with tempfile.TemporaryDirectory(prefix=".zag-helpers-", dir=dest.parent) as tmp
         # Verify the actual compiled sender before it can enter a candidate.
         pairing_test = cache.build_swift("pairing-interop-test", [
             source / "tests" / "DesktopPairingInteropTests.swift",
-        ])
+        ], parse_as_library=True)
         subprocess.run([str(pairing_test), str(handoff)], check=True, timeout=30)
         auth, signer, openssl, anisette = cache.installer_tools(root, native=True)
         for name, binary in {

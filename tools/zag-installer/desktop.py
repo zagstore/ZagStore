@@ -1333,16 +1333,20 @@ class BuildCache:
     def __init__(self, path):
         self.path = path
 
-    def build_swift(self, name, sources):
+    def build_swift(self, name, sources, *, parse_as_library=False):
         deployment = os.environ.get("MACOSX_DEPLOYMENT_TARGET", "default").encode()
-        tag = hashlib.sha256(b"".join(path.read_bytes() for path in sources) + b"\0" + deployment).hexdigest()
+        flags = ["-parse-as-library"] if parse_as_library else []
+        # Keep the existing helper cache keys, but distinguish the explicitly
+        # requested compilation mode for a standalone @main test executable.
+        mode = b"\0-parse-as-library" if parse_as_library else b""
+        tag = hashlib.sha256(b"".join(path.read_bytes() for path in sources) + b"\0" + deployment + mode).hexdigest()
         folder = self.path / tag
         binary = folder / name
         if not binary.is_file():
             folder.mkdir(mode=0o700, exist_ok=True)
             pending = folder / (name + ".pending")
             target = [] if deployment == b"default" else ["-target", os.uname().machine + "-apple-macosx" + deployment.decode()]
-            subprocess.run(["swiftc", *target, "-module-cache-path", folder / "module-cache", *sources, "-o", pending],
+            subprocess.run(["swiftc", *target, *flags, "-module-cache-path", folder / "module-cache", *sources, "-o", pending],
                            check=True, timeout=120)
             pending.replace(binary)
         return binary
