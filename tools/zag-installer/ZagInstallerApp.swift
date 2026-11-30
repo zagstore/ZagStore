@@ -4232,6 +4232,7 @@ private struct InstallerView: View {
                                         Image(systemName: "cable.connector")
                                             .font(.system(size: 17, weight: .medium))
                                             .foregroundStyle(muted)
+                                            .frame(width: 24, height: 24, alignment: .center)
                                             .help("USB available")
                                             .accessibilityLabel("USB available")
                                     }
@@ -4241,6 +4242,7 @@ private struct InstallerView: View {
                                         Image(systemName: "wifi")
                                             .font(.system(size: 17, weight: .medium))
                                             .foregroundStyle(muted)
+                                            .frame(width: 24, height: 24, alignment: .center)
                                             .help("Wi-Fi available · Device signal strength unavailable")
                                             .accessibilityLabel("Wi-Fi available; signal strength unavailable")
                                     }
