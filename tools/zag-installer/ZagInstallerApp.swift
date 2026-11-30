@@ -2349,7 +2349,7 @@ private struct DeviceIllustration: View {
     private var isPad: Bool { identifier?.hasPrefix("iPad") == true }
     private var model: DesktopDeviceModels.Model { DesktopDeviceModels.model(identifier) }
     private var homeButton: Bool { model.face == .homeButton }
-    private var island: Bool { model.face == .island }
+    private var island: Bool { model.face == .island || model.face == .compactIsland }
     private var notch: Bool { model.face == .notch }
     private var tablet: some View {
         let legacy = model.face == .tabletHome
@@ -2397,7 +2397,8 @@ private struct DeviceIllustration: View {
                 .strokeBorder(ZagPalette.spectrum, lineWidth: 2)
             VStack(spacing: 0) {
                 if island {
-                    Capsule().fill(ZagPalette.spectrum).frame(width: 11, height: 4).padding(.top, 5)
+                    Capsule().fill(ZagPalette.spectrum)
+                        .frame(width: model.face == .compactIsland ? 8 : 11, height: 4).padding(.top, 5)
                 } else if notch {
                     if #available(macOS 14, *) {
                         UnevenRoundedRectangle(bottomLeadingRadius: 3, bottomTrailingRadius: 3)
@@ -2419,9 +2420,29 @@ private struct DeviceIllustration: View {
         }.frame(width: model.width, height: model.height)
     }
 
+    private var foldedPhone: some View {
+        // Represent the open chassis without implying live hinge state.
+        ZStack {
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(ZagPalette.spectrum).opacity(0.12)
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .strokeBorder(ZagPalette.spectrum, lineWidth: 1.6)
+            Rectangle().fill(ZagPalette.spectrum).opacity(0.35)
+                .frame(width: 0.7).padding(.vertical, 2)
+            HStack {
+                Spacer(minLength: 0)
+                Capsule().fill(ZagPalette.spectrum)
+                    .frame(width: 3, height: 8).padding(.trailing, 3)
+            }
+        }
+        .frame(width: model.width, height: model.height)
+    }
+
     var body: some View {
         Group {
-            if isPad { tablet } else { phone }
+            if isPad { tablet }
+            else if model.face == .foldable { foldedPhone }
+            else { phone }
         }
         .frame(width: 42, height: 54)
         .accessibilityHidden(true)

@@ -5,7 +5,7 @@ import Foundation
 /// Identifier references: https://ipsw.dev/product/iPad and /product/iPhone.
 enum DesktopDeviceModels {
     enum Face: Equatable {
-        case homeButton, notch, island, tabletHome, tabletPortrait, tabletLandscape, neutral
+        case homeButton, notch, island, compactIsland, foldable, tabletHome, tabletPortrait, tabletLandscape, neutral
     }
     struct Model: Equatable {
         let name: String
@@ -123,10 +123,10 @@ enum DesktopDeviceModels {
         phone("iPhone18,2", "iPhone 17 Pro Max", .island, 29, 53)
         phone("iPhone18,3", "iPhone 17", .island)
         phone("iPhone18,4", "iPhone Air", .island, 28, 51)
-        phone("iPhone18,5", "iPhone 17e", .neutral)
-        phone("iPhone19,2", "iPhone 18 Pro", .neutral)
-        phone("iPhone19,3 iPhone19,7", "iPhone 18 Pro Max", .neutral, 29, 53)
-        phone("iPhone19,4", "iPhone Duo", .neutral)
+        phone("iPhone18,5", "iPhone 17e", .notch)
+        phone("iPhone19,2", "iPhone 18 Pro", .compactIsland)
+        phone("iPhone19,3 iPhone19,7", "iPhone 18 Pro Max", .compactIsland, 29, 53)
+        phone("iPhone19,4", "iPhone Duo", .foldable, 38, 53)
         return result
     }()
     static func model(_ identifier: String?) -> Model {

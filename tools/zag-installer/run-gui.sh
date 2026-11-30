@@ -88,6 +88,11 @@ PY
 elif [[ "$LAUNCH_CANDIDATE" != 0 ]]; then
     echo "Invalid launch candidate flag." >&2; exit 1
 fi
+echo "=== DEVICE MODEL REGRESSION TESTS ==="
+xcrun swiftc -target "$(uname -m)-apple-macosx13.0" -parse-as-library \
+    "$DEVICE_MODELS_SOURCE" "$ROOT/tools/zag-installer/tests/DesktopDeviceModelsTests.swift" \
+    -o "$CACHE/zloader-device-model-tests"
+"$CACHE/zloader-device-model-tests"
 echo "=== PARSE SWIFT SOURCE ==="
 xcrun swiftc -D "$BUILD_DEFINE" -parse "$SOURCE" "$UPDATE_SOURCE" "$DEVICE_MODELS_SOURCE" "$SPECTRUM_SOURCE" "$PROGRESS_SOURCE" "$PALETTE_SOURCE" "$CMS_SOURCE" "$DER_SOURCE" "${RELEASE_METADATA_SOURCES[@]}"
 export MACOSX_DEPLOYMENT_TARGET=13.0
