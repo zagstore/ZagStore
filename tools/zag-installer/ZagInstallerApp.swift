@@ -1575,6 +1575,8 @@ final class InstallerController: ObservableObject {
             "Installation reported: \(!installedBundle.isEmpty)",
             "Signing identity ready: \(identityImported)",
             "Signing Setup verified: \(setupVerified)",
+            "Desktop pairing: \(pairingTransferStatus ?? "not requested")",
+            "Independent renewal verified: \(independentRenewalVerified)",
             "IPA Signing Setup supported: \(setupSupported.map { String($0) } ?? "unknown")",
             "IPA Apple ID transfer supported: \(accountTransferSupported.map { String($0) } ?? "unknown")",
             "Discovered devices: \(diagnosticDeviceCounts)",
@@ -1594,6 +1596,8 @@ final class InstallerController: ObservableObject {
     @Published private(set) var importedInstallation = false
     private var installingImported = false
     @Published var setupVerified = false
+    @Published private(set) var pairingTransferStatus: String?
+    @Published private(set) var independentRenewalVerified = false
     @Published var stage: String?
     @Published private(set) var progressFraction: Double = 0
     @Published private(set) var measuredPercent: Int?
@@ -1777,6 +1781,14 @@ final class InstallerController: ObservableObject {
         }
         env["PYTHONDONTWRITEBYTECODE"] = "1"
         env["ZAG_ANISETTE_URL"] = "" // Native provider, never silently select a remote service
+        // A signed candidate capability controls the optional protocol. Do not
+        // inherit an accidental opt-in from the launching environment.
+        env.removeValue(forKey: "ZAG_PAIRING_HANDOFF_DEV")
+        if nativeDev && targetTransport == "usb" && importedURL == nil &&
+            !appIDsOnly && signOut == nil &&
+            Bundle.main.object(forInfoDictionaryKey: "ZagPairingHandoffDevelopment") as? Bool == true {
+            env["ZAG_PAIRING_HANDOFF_DEV"] = "1"
+        }
         process.environment = env
 
         let stdin = Pipe()
@@ -1834,6 +1846,8 @@ final class InstallerController: ObservableObject {
         installedBundle = ""
         identityImported = false
         setupVerified = false
+        pairingTransferStatus = nil
+        independentRenewalVerified = false
         stage = nil
         observedStages.removeAll()
         prompt = nil
@@ -1993,7 +2007,11 @@ final class InstallerController: ObservableObject {
                               "awaiting_app": "Open Zag Store on your device",
                               "transferring_account": "Transferring Apple ID",
                               "transferring_identity": "Transferring signing identity",
-                              "awaiting_confirmation": "Confirm Signing Setup on your device"]
+                              "awaiting_confirmation": "Confirm Signing Setup on your device",
+                              "awaiting_pairing": "Choose pairing on your device",
+                              "preparing_pairing": "Preparing dedicated pairing",
+                              "awaiting_pairing_validation": "Verifying pairing on device",
+                              "pairing_staged": "Enable LocalDevVPN on your device"]
                 guard stage == "handoff", let phase = object["phase"] as? String,
                       let label = labels[phase] else {
                     receivedError = true
@@ -2153,6 +2171,11 @@ final class InstallerController: ObservableObject {
                     importedInstallation = installingImported && (result["imported_application"] as? Bool == true) && !installedBundle.isEmpty
                     setupVerified = result["signing_setup"] as? String == "verified"
                     identityImported = setupVerified || result["signing_identity"] as? String == "imported"
+                    let pairing = result["pairing_transfer"] as? String
+                    if let pairing, ["activated", "staged", "unchanged", "kept", "declined", "rejected", "unsupported", "unconfirmed"].contains(pairing) {
+                        pairingTransferStatus = pairing
+                        independentRenewalVerified = result["installation_verified"] as? Bool == true
+                    }
                     if setupVerified {
                         status = "Installed and Signing Setup verified"
                     } else if result["signing_identity"] as? String == "imported" {
@@ -2163,6 +2186,16 @@ final class InstallerController: ObservableObject {
                         status = "Installed. Signing Setup can be resumed separately."
                     } else {
                         status = "Installation complete"
+                    }
+                    switch pairingTransferStatus {
+                    case "activated":
+                        status = independentRenewalVerified ? "Pairing active · Self-renewal verified" : "Pairing active · Self-renewal not verified"
+                    case "staged": status = "Pairing staged · Enable LocalDevVPN"
+                    case "unchanged": status = independentRenewalVerified ? "Existing pairing retained · Self-renewal verified" : "Existing pairing retained · Self-renewal not verified"
+                    case "kept": status = "Existing pairing retained"
+                    case "declined": status = "Pairing transfer declined · Manual import available"
+                    case "rejected", "unconfirmed": status = "Pairing not confirmed · Resume Signing Setup or import manually"
+                    default: break
                     }
                 }
             case "error":
@@ -2223,6 +2256,8 @@ final class InstallerController: ObservableObject {
         recoveryBundle = nil
         identityImported = false
         setupVerified = false
+        pairingTransferStatus = nil
+        independentRenewalVerified = false
         safeFailure = ""
         stage = nil
         observedStages.removeAll()
@@ -2367,7 +2402,12 @@ final class InstallerController: ObservableObject {
         // The engine reports verified installation independently of setup.
         // A nonzero exit for deferred handoff is not an installation failure.
         if !installedBundle.isEmpty {
-            if importedInstallation || identityImported {
+            if let pairing = pairingTransferStatus, ["staged", "rejected", "unconfirmed"].contains(pairing) ||
+                (["activated", "unchanged", "kept"].contains(pairing) && !independentRenewalVerified) {
+                postNotice(.init(id: "operation-result", scope: .operation, kind: .warning,
+                                 title: "Zag Store installed · Pairing setup pending",
+                                 detail: status, dismissible: false, actionTitle: "Resume Signing Setup"))
+            } else if importedInstallation || identityImported {
                 postNotice(.init(id: "operation-result", scope: .operation, kind: .success,
                                  title: importedInstallation ? "Application installed" : "Zag Store installed",
                                  detail: importedInstallation ? "Installation verified on your selected device." : status))
@@ -3913,14 +3953,17 @@ private struct InstallerView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Label("iOS 16 Signing & Pairing", systemImage: "link.circle")
                         .font(.system(size: 18, weight: .semibold))
-                    Text("Install Zag Store with a free Apple ID, then import a verified pairing file for this same device in its Installation settings.")
+                    Text(Bundle.main.object(forInfoDictionaryKey: "ZagPairingHandoffDevelopment") as? Bool == true && target.usb
+                         ? "Install Zag Store, then choose Use Pairing from This Mac during Signing Setup. Manual import remains available."
+                         : "Install Zag Store with a free Apple ID, then import a verified pairing file for this same device in its Installation settings.")
                         .font(.system(size: 12)).foregroundStyle(muted)
                         .lineSpacing(0)
                         .fixedSize(horizontal: false, vertical: true)
                     if !target.usb {
                         Text("Connect by USB to prepare the pairing file.").font(.system(size: 12)).foregroundStyle(attention)
                     }
-                    if completed && !installer.identityImported {
+                    if completed && (!installer.identityImported ||
+                        (installer.pairingTransferStatus != nil && !installer.independentRenewalVerified)) {
                         Button("Resume Signing Setup") { resumeInstalledSigningSetup() }
                             .disabled(installer.busy || installer.externalDeviceOperation || updates.blocksInstallerOperation || !target.ready)
                     }

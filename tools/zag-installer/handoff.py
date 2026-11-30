@@ -244,7 +244,7 @@ def pairing_ack(raw, transaction, expected_digest):
 
 
 def pairing_exchange(repo, cache, scratch, device, target, udid, bundle, secret,
-                     bootstrap, expires, deadline, check_target, notify):
+                     bootstrap, expires, deadline, check_target, notify, phase_changed=lambda _: None):
     """One dedicated host per authenticated request; never export Mac trust."""
     inbound = scratch / "pairing-inbound"
     request_file = scratch / "pairing-request.json"
@@ -270,6 +270,7 @@ def pairing_exchange(repo, cache, scratch, device, target, udid, bundle, secret,
             inbound.unlink(missing_ok=True)
 
     try:
+        phase_changed("awaiting_pairing")
         notify("On iOS 16, choose Use Pairing from This Mac in Signing Setup or Not Now.")
         while time.monotonic() < deadline:
             ack_raw = read(PAIRING_ACK, "pairing-ack")
@@ -283,6 +284,7 @@ def pairing_exchange(repo, cache, scratch, device, target, udid, bundle, secret,
                     status = outcome["pairing_transfer"]
                     if status == "staged":
                         if staged is None:
+                            phase_changed("pairing_staged")
                             notify("Pairing staged. Turn on LocalDevVPN to complete live validation.")
                         staged = outcome
                         delivered = True
@@ -300,6 +302,7 @@ def pairing_exchange(repo, cache, scratch, device, target, udid, bundle, secret,
                     request = pairing_request(raw, bootstrap, udid, bundle, expires)
                     request_raw = raw
                     check_target()
+                    phase_changed("preparing_pairing")
                     notify("Preparing a separate Zag Store pairing. Approve Trust on the device if requested.")
                     device.prepare_zag_pairing(target, record_file)
                     check_target()
@@ -337,6 +340,7 @@ def pairing_exchange(repo, cache, scratch, device, target, udid, bundle, secret,
                     check_target()
                     device.copy_to_app(target, bundle, response_file, PAIRING_RESPONSE)
                     delivered = True
+                    phase_changed("awaiting_pairing_validation")
                     notify("Encrypted dedicated pairing delivered. Awaiting live validation.")
                 except (ValueError, OSError, subprocess.SubprocessError):
                     pass  # retry the same wire, never create a second host
@@ -360,7 +364,16 @@ def automatic(repo, cache, scratch, device, target, udid, team, item, certificat
 
     # Deliberately opt-in until the full native engine and real iOS 16 device
     # acceptance tests pass. Legacy clients and non-USB targets are unaffected.
+    info = getattr(device, "device_info", None)
+    # Platform is a separate dimension from transport. tvOS and future
+    # platform adapters must not inherit the iOS 16 LocalDevVPN protocol.
+    legacy_mobile = (isinstance(info, dict)
+                     and isinstance(info.get("ProductType"), str)
+                     and info["ProductType"].startswith(("iPhone", "iPad"))
+                     and isinstance(info.get("ProductVersion"), str)
+                     and re.fullmatch(r"16\.(?:[4-9]|[1-9][0-9]+)(?:\.[0-9]+)?", info["ProductVersion"]))
     pairing_enabled = (os.environ.get("ZAG_PAIRING_HANDOFF_DEV") == "1"
+                       and bool(legacy_mobile)
                        and getattr(device, "target_transport", None) == "usb"
                        and getattr(device, "native_install_dev", False) is True
                        and callable(getattr(device, "prepare_zag_pairing", None)))
@@ -369,7 +382,7 @@ def automatic(repo, cache, scratch, device, target, udid, team, item, certificat
         if pairing_enabled:
             try:
                 result.update(pairing_exchange(repo, cache, scratch, device, target, udid, bundle,
-                                               secret, transaction, expires, deadline, check_target, notify))
+                                               secret, transaction, expires, deadline, check_target, notify, phase_changed))
             except (ValueError, OSError, subprocess.SubprocessError):
                 notify("Dedicated pairing not confirmed. Retry Signing Setup or use manual pairing.")
                 result.update(pairing_transfer="unconfirmed", installation_verified=False)

@@ -316,6 +316,14 @@ if [[ "$NATIVE_DEV" == 1 ]]; then
     /usr/libexec/PlistBuddy -c "Add :ZagNativeInstallDevelopment bool true" "$APP/Contents/Info.plist"
     /usr/libexec/PlistBuddy -c "Set :CFBundleVersion 8" "$APP/Contents/Info.plist"
 fi
+if [[ "${ZAG_PAIRING_HANDOFF_DEV:-0}" == 1 ]]; then
+    [[ "$NATIVE_DEV" == 1 && "$BUILD_DEFINE" != ZLOADER_FULL_UPDATE_TEST && -n "$ENGINE_STAGE" ]] || {
+        echo "Pairing integration requires a native development engine." >&2; exit 1;
+    }
+    /usr/libexec/PlistBuddy -c "Add :ZagPairingHandoffDevelopment bool true" "$APP/Contents/Info.plist"
+elif [[ "${ZAG_PAIRING_HANDOFF_DEV:-0}" != 0 ]]; then
+    echo "Invalid pairing integration flag." >&2; exit 1
+fi
 if [[ "$BUILD_DEFINE" == ZLOADER_FULL_UPDATE_TEST ]]; then
     /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier app.zagstore.zloader.full-update-test" "$APP/Contents/Info.plist"
     /usr/libexec/PlistBuddy -c "Set :CFBundleName zLoader Full Update Test" "$APP/Contents/Info.plist"

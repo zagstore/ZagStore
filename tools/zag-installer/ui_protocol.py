@@ -174,7 +174,8 @@ class Channel:
 
     def handoff_phase(self, phase):
         if phase not in ("delivering", "awaiting_app", "transferring_account",
-                         "transferring_identity", "awaiting_confirmation"):
+                         "transferring_identity", "awaiting_confirmation", "awaiting_pairing",
+                         "preparing_pairing", "awaiting_pairing_validation", "pairing_staged"):
             raise ValueError("Invalid signing setup phase")
         self.send({"type": "handoff_phase", "phase": phase})
 
