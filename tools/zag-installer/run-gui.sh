@@ -80,7 +80,13 @@ if [[ "$LAUNCH_CANDIDATE" == 1 ]]; then
     }
     BUILD_DEFINE=ZLOADER_LAUNCH_CANDIDATE
     echo "=== READ SPARKLE LAUNCH PUBLIC KEY ==="
-    LAUNCH_PUBLIC_KEY="$("$SPARKLE_ROOT/bin/generate_keys" --account zloader-launch-preview-v1 -p)"
+    # A second native build host needs only the public verification key.
+    # Never copy the Sparkle private signing key between build hosts.
+    if [[ -n "${ZAG_LAUNCH_PUBLIC_KEY:-}" ]]; then
+        LAUNCH_PUBLIC_KEY="$ZAG_LAUNCH_PUBLIC_KEY"
+    else
+        LAUNCH_PUBLIC_KEY="$("$SPARKLE_ROOT/bin/generate_keys" --account zloader-launch-preview-v1 -p)"
+    fi
     python3 - "$LAUNCH_PUBLIC_KEY" <<'PY'
 import base64, sys
 assert len(base64.b64decode(sys.argv[1], validate=True)) == 32

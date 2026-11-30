@@ -68,3 +68,30 @@ The private archive is not suitable for the shared public feed. Build and
 validate on each native architecture independently; do not label an Intel
 candidate universal. A public release requires a separate authorized
 production configuration and signing/notarization acceptance.
+
+## Universal 2 assembly
+
+Build matching 1.0.0 (1) candidates from the exact same clean source revision
+and submodules on native Intel and Apple Silicon macOS. Use the pinned private
+Python runtime for each host and the same pairing capability flag. On the
+second host set `ZAG_LAUNCH_PUBLIC_KEY` to the original launch candidate's
+`SUPublicEDKey` (public verification key only; never transfer the private
+Sparkle signing key). Use matching Xcode/SDK versions where possible.
+
+On the packaging host, copy both candidates into separate locations and run:
+
+```sh
+python3 tools/zag-installer/assemble-universal-candidate.py INTEL_APP ARM_APP NEW_UNIVERSAL_APP --plan-only
+python3 tools/zag-installer/assemble-universal-candidate.py INTEL_APP ARM_APP NEW_UNIVERSAL_APP
+```
+
+The planner refuses differences in source revision, Info.plist, Sparkle
+framework, symlinks, ordinary resources, or path inventory. Only matching
+thin Mach-O files in the engine and main executable can be merged. Native
+Python builds may contain different generated configuration files or layouts;
+if the plan fails, preserve both inputs and review those differences rather
+than arbitrarily copying one architecture's files. Successful assembly re-signs
+changed binaries ad hoc, audits both slices and minimum deployment versions,
+and probes the runtime on the assembly host. Run offline probes and full
+physical acceptance on both native architectures before distribution. This
+is a private launch candidate, not a notarized production app.
