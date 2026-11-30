@@ -4916,13 +4916,18 @@ private struct InstallerView: View {
         .background { atmosphere.ignoresSafeArea() }
         .tint(ZagPalette.rgb(0x3a5ce8))
         .onAppear {
-            #if ZLOADER_EXPERIMENTAL_COMPANION
+            #if ZLOADER_EXPERIMENTAL_COMPANION || ZLOADER_SWIFTUI_MENU_BACKGROUND
+            let open = openWindow
             DesktopNotificationRouter.shared.installActions(review: {
-                NSApp.activate(ignoringOtherApps: true)
-                openWindow(id: "zloader-main")
+                DispatchQueue.main.async {
+                    NSApp.activate(ignoringOtherApps: true)
+                    open(id: "zloader-main")
+                }
             }, activity: {
-                NSApp.activate(ignoringOtherApps: true)
-                openWindow(id: "zloader-activity")
+                DispatchQueue.main.async {
+                    NSApp.activate(ignoringOtherApps: true)
+                    open(id: "zloader-activity")
+                }
             })
             #endif
             requestChannelCaption(releaseChannel)
@@ -5315,7 +5320,9 @@ private final class DesktopMaintenance: ObservableObject {
         let timer = Timer(timeInterval: 900, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.check(automatic: true) }
         }
-        RunLoop.main.add(timer, forMode: .common)
+        timer.tolerance = 60
+        // Do not fire maintenance while AppKit is tracking a menu or modal.
+        RunLoop.main.add(timer, forMode: .default)
         self.timer = timer
         // The foreground window owns startup. Never contend with its initial
         // device discovery, Keychain readback or updater launch check.
@@ -5338,8 +5345,8 @@ private final class DesktopMaintenance: ObservableObject {
     }
 
     func check(automatic: Bool) {
-        let refreshEnabled = defaults.bool(forKey: "zLoader.automaticRefresh")
-        let notifyEnabled = defaults.bool(forKey: "zLoader.expiryNotifications")
+        let refreshEnabled = defaults.bool(forKey: "zLoader.automaticRefresh.v2")
+        let notifyEnabled = defaults.bool(forKey: "zLoader.expiryNotifications.v2")
         // No unattended device inspection or Keychain reads until opted in.
         guard !automatic || ((refreshEnabled || notifyEnabled) && !NSApp.isActive) else { return }
         guard acquire() else { return }
@@ -5353,7 +5360,7 @@ private final class DesktopMaintenance: ObservableObject {
             }
             var next: [DesktopMaintenanceDevice] = []
             var seen = Set<String>()
-            let hours = defaults.integer(forKey: "zLoader.refreshHours")
+            let hours = defaults.integer(forKey: "zLoader.refreshHours.v2")
             let threshold = [12, 24, 48].contains(hours) ? hours : 24
             let timestamp = Date().timeIntervalSince1970
             attempts = attempts.filter { timestamp - $0.value < 86400 }
@@ -5362,8 +5369,8 @@ private final class DesktopMaintenance: ObservableObject {
             for device in found where device.trusted && !device.stableID.isEmpty {
                 // Stop starting new unattended operations as soon as the user
                 // returns or disables both background features.
-                if automatic && (NSApp.isActive || (!defaults.bool(forKey: "zLoader.automaticRefresh") &&
-                    !defaults.bool(forKey: "zLoader.expiryNotifications"))) { break }
+                if automatic && (NSApp.isActive || (!defaults.bool(forKey: "zLoader.automaticRefresh.v2") &&
+                    !defaults.bool(forKey: "zLoader.expiryNotifications.v2"))) { break }
                 guard seen.insert(device.stableID).inserted else { continue }
                 guard var inventory = await Task.detached(priority: .utility, operation: {
                     DeviceManagement.expiryInventory(device)
@@ -5371,7 +5378,7 @@ private final class DesktopMaintenance: ObservableObject {
                     next.append(.init(device: device, apps: [], available: false))
                     continue
                 }
-                if automatic && defaults.bool(forKey: "zLoader.automaticRefresh") && !NSApp.isActive {
+                if automatic && defaults.bool(forKey: "zLoader.automaticRefresh.v2") && !NSApp.isActive {
                     let due = inventory.apps.filter { app in
                         let key = attemptKey(device: device.stableID, bundle: app.bundle)
                         return app.verified && app.can_refresh &&
@@ -5407,7 +5414,7 @@ private final class DesktopMaintenance: ObservableObject {
             status = renewedCount > 0 || unconfirmedCount > 0 ?
                 "\(renewedCount) refreshed · \(unconfirmedCount) unconfirmed" :
                 "Checked " + Date().formatted(date: .omitted, time: .shortened)
-            if timer != nil && defaults.bool(forKey: "zLoader.expiryNotifications") {
+            if timer != nil && defaults.bool(forKey: "zLoader.expiryNotifications.v2") {
                 await notifyExpirations(next)
             }
         }
@@ -5447,7 +5454,7 @@ private final class DesktopMaintenance: ObservableObject {
     private func notifyExpirations(_ rows: [DesktopMaintenanceDevice]) async {
         let center = UNUserNotificationCenter.current()
         let settings = await center.notificationSettings()
-        guard defaults.bool(forKey: "zLoader.expiryNotifications"),
+        guard defaults.bool(forKey: "zLoader.expiryNotifications.v2"),
               settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else { return }
         var ledger = defaults.dictionary(forKey: "zLoader.expiryNoticeLedger") as? [String: Double] ?? [:]
         let timestamp = Date().timeIntervalSince1970
@@ -5636,9 +5643,9 @@ private struct DesktopMaintenanceMenu: View {
 }
 
 private struct InstallerBackgroundSettingsView: View {
-    @AppStorage("zLoader.automaticRefresh") private var automaticRefresh = false
-    @AppStorage("zLoader.expiryNotifications") private var expiryNotifications = false
-    @AppStorage("zLoader.refreshHours") private var refreshHours = 24
+    @AppStorage("zLoader.automaticRefresh.v2") private var automaticRefresh = false
+    @AppStorage("zLoader.expiryNotifications.v2") private var expiryNotifications = false
+    @AppStorage("zLoader.refreshHours.v2") private var refreshHours = 24
     @AppStorage("zLoader.menuBar") private var menuBar = false
     @State private var loginMessage: String?
     @State private var loginStatus = SMAppService.Status.notRegistered
@@ -5683,7 +5690,12 @@ private struct InstallerBackgroundSettingsView: View {
                     }
             }
             Section("System Integration") {
+                #if ZLOADER_EXPERIMENTAL_COMPANION
                 Toggle("Show zLoader in the menu bar", isOn: $menuBar).disabled(fullUpdateTest)
+                #else
+                Text("The SwiftUI menu bar is always visible in this stability candidate.")
+                    .font(.caption).foregroundStyle(.secondary)
+                #endif
                 LabeledContent("Launch at Login", value: loginStatus == .enabled ? "Enabled" : loginStatus == .requiresApproval ? "Approval required" : "Disabled")
                 Button(loginStatus == .enabled || loginStatus == .requiresApproval ? "Remove Login Item" : "Enable Launch at Login") {
                     Task { await changeLogin() }
@@ -6062,6 +6074,9 @@ private struct DesktopIsolatedMenu: View {
 #endif
 @main
 struct ZagInstallerApp: App {
+    #if ZLOADER_SWIFTUI_MENU_BACKGROUND
+    @NSApplicationDelegateAdaptor(DesktopAppDelegate.self) private var appDelegate
+    #endif
     @StateObject private var installer = InstallerController()
     @StateObject private var updates = InstallerUpdates()
     @AppStorage("zLoader.appearance") private var appearance = DesktopAppearance.system.rawValue
@@ -6075,7 +6090,12 @@ struct ZagInstallerApp: App {
                 .desktopInitialChange(of: appearance) { _ in applyAppearance() }
                 .onAppear {
                     installer.updateOperationBlocked = { [weak updates] in updates?.blocksInstallerOperation == true }
-                    #if ZLOADER_SWIFTUI_MENU_MANUAL
+                    #if ZLOADER_SWIFTUI_MENU_BACKGROUND
+                    DesktopMaintenance.manualPreview.start(installer: installer, updates: updates)
+                    DesktopNotificationRouter.shared.operationActive = { [weak installer] in
+                        installer?.busy == true || installer?.externalDeviceOperation == true
+                    }
+                    #elseif ZLOADER_SWIFTUI_MENU_MANUAL
                     DesktopMaintenance.manualPreview.connect(installer: installer, updates: updates)
                     #endif
                     updates.checkOnLaunchIfAllowed(installerBusy: installer.busy)
@@ -6160,6 +6180,10 @@ struct ZagInstallerApp: App {
                     .tabItem { Label("General", systemImage: "gearshape") }
                 InstallerAppearanceSettingsView()
                     .tabItem { Label("Appearance", systemImage: "circle.lefthalf.filled") }
+                #if ZLOADER_SWIFTUI_MENU_BACKGROUND
+                InstallerBackgroundSettingsView()
+                    .tabItem { Label("Background", systemImage: "clock.arrow.circlepath") }
+                #endif
                 InstallerAccountSettingsView()
                     .tabItem { Label("Apple IDs", systemImage: "person.crop.circle") }
                 InstallerUpdateSettingsView(updates: updates, installer: installer)

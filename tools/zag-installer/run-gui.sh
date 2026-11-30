@@ -117,6 +117,15 @@ if [[ "${ZAG_SWIFTUI_MENU_MANUAL:-0}" == 1 ]]; then
 elif [[ "${ZAG_SWIFTUI_MENU_MANUAL:-0}" != 0 ]]; then
     echo "Invalid manual menu flag." >&2; exit 1
 fi
+if [[ "${ZAG_SWIFTUI_MENU_BACKGROUND:-0}" == 1 ]]; then
+    [[ "${ZAG_SWIFTUI_MENU_MANUAL:-0}" == 1 ]] || {
+        echo "Background menu requires the manual SwiftUI candidate." >&2; exit 1;
+    }
+    COMPANION_FLAGS+=(-D ZLOADER_SWIFTUI_MENU_BACKGROUND)
+    echo "=== OPT-IN BACKGROUND MENU ==="
+elif [[ "${ZAG_SWIFTUI_MENU_BACKGROUND:-0}" != 0 ]]; then
+    echo "Invalid background menu flag." >&2; exit 1
+fi
 echo "=== DEVICE MODEL REGRESSION TESTS ==="
 xcrun swiftc -target "$(uname -m)-apple-macosx13.0" -parse-as-library \
     "$DEVICE_MODELS_SOURCE" "$ROOT/tools/zag-installer/tests/DesktopDeviceModelsTests.swift" \
@@ -283,6 +292,9 @@ if [[ "${ZAG_SWIFTUI_MENU_TEST:-0}" == 1 ]]; then
     /usr/libexec/PlistBuddy -c "Add :ZagSwiftUIMenuIsolation bool true" "$APP/Contents/Info.plist"
     if [[ "${ZAG_SWIFTUI_MENU_MANUAL:-0}" == 1 ]]; then
         /usr/libexec/PlistBuddy -c "Add :ZagSwiftUIMenuManual bool true" "$APP/Contents/Info.plist"
+        if [[ "${ZAG_SWIFTUI_MENU_BACKGROUND:-0}" == 1 ]]; then
+            /usr/libexec/PlistBuddy -c "Add :ZagSwiftUIMenuBackground bool true" "$APP/Contents/Info.plist"
+        fi
     fi
 fi
 if [[ -n "$ENGINE_STAGE" ]]; then
