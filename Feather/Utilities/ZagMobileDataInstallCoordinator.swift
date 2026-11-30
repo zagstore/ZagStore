@@ -228,7 +228,8 @@ final class ZagMobileDataInstallCoordinator: ObservableObject {
 			},
 			endpoint: { [unowned self] in
 				let result = await self.probeInstaller()
-				self.record("Installer \(ZagDeviceLink.peerAddress):\(ZagDeviceLink.rsdPort) → \(result)")
+				let port = ZagDeviceTransport.current.isLegacy ? ZagDeviceTransport.lockdownPort : ZagDeviceLink.rsdPort
+				self.record("Installer \(ZagDeviceLink.peerAddress):\(port) → \(result)")
 				return result
 			},
 			tunnelPresent: { Self.tunnelPresent() },
@@ -265,7 +266,9 @@ final class ZagMobileDataInstallCoordinator: ObservableObject {
 	}
 
 	private func probeInstaller() async -> ZagMobileDataEndpoint {
-		switch await ZagEndpointProbe.connect(timeout: 2) {
+		// The selected transport's own service port: iOS 16 has no RemotePairing.
+		let transport = ZagDeviceTransport.current
+		switch await ZagEndpointProbe.connect(port: transport.isLegacy ? transport.servicePort : ZagDeviceLink.rsdPort, timeout: 2) {
 		case .accepted: return .reachable
 		case .failed(.refused): return .refused
 		case .failed: return .unreachable

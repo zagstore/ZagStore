@@ -59,6 +59,12 @@ struct FeatherApp: App {
                 drainPendingURLs()
             }
             .task {
+                // iOS 16 keeps the lockdown pairing alive with the heartbeat.
+                // Enabled by the device gateway; start only enqueues work.
+                if ZagRPPairingCore.shared.transport.isLegacy {
+                    HeartbeatManager.shared.start()
+                    ZagMainThreadStallMonitor.shared.start()
+                }
                 launch.setSceneActive(scenePhase == .active)
                 launch.startIfNeeded()
                 await ZagLaunchGate.shared.waitUntilSplashFinishes()
@@ -754,10 +760,6 @@ final class ZagBackgroundUpdateRefresh {
 					Logger.misc.info("[Zag Store Background] Prepared update for \(update.app.currentName)")
 
 					if UserDefaults.standard.bool(forKey: Self.automaticInstallationKey) {
-						guard #available(iOS 17.0, *) else {
-							Logger.misc.warning("[Zag Store Background] Automatic installation requires iOS 17 or later")
-							continue
-						}
 						if try await ZagUpdateTransactionManager.shared.installPreparedUpdate(signedUUID: signedUUID) {
 							Logger.misc.info("[Zag Store Background] Installed update for \(update.app.currentName)")
 						}

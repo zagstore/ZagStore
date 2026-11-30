@@ -125,15 +125,11 @@ enum FR {
 		return true
 	}
 	
-	static func movePairing(_ url: URL) {
-		let fileManager = FileManager.default
-		let dest = URL.documentsDirectory.appendingPathComponent("pairingFile.plist")
-		
-		try? fileManager.removeFileIfNeeded(at: dest)
-		
-		try? fileManager.copyItem(at: url, to: dest)
-		
-		HeartbeatManager.shared.start(true)
+	/// Validates and installs a lockdown pairing file (iOS 16). The previous
+	/// file is kept when the new one is invalid.
+	@MainActor
+	static func movePairing(_ url: URL) throws {
+		try ZagRPPairingCore.shared.importLegacyPairing(from: url)
 	}
 	
 	static func handleSource(

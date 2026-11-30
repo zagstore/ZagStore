@@ -512,6 +512,13 @@ enum ZagRPPairingFailure {
 		if installationStarted { return .installation }
 		let text = message.lowercased()
 		if text.contains("saved rppairing credentials") && text.contains("unable to read") { return .pairingFile }
+		// Lockdown transport (iOS 16); prefixes from ZagLegacyDeviceFailure.message.
+		if text.contains("saved lockdown pairing file unreadable") { return .pairingFile }
+		if text.contains("unable to reach lockdown at") { return .deviceUnreachable }
+		if text.contains("lockdown pairing rejected") { return .pairingRejected }
+		if text.contains("lockdown session failed") {
+			return isConnectionLoss(text) ? .connectionInterrupted : .sessionSetup
+		}
 		if text.contains("timed out reaching rppairing at") || text.contains("unable to reach rppairing at") {
 			return .deviceUnreachable
 		}

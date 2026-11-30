@@ -124,7 +124,7 @@ final class ZagLocalVPNMonitor: ObservableObject {
 
 	/// A redacted report for physical-device testing. Runs one endpoint check
 	/// and one legacy lockdown check, unless a real session is active.
-	func makeReport(steps: [ZagDiagnosticStep], sessionFailure: String?, endpoint: ZagRPPairingEndpoint = .localDevVPN, controlPort: UInt16 = ZagDeviceLink.rsdPort) async -> String {
+	func makeReport(steps: [ZagDiagnosticStep], sessionFailure: String?, endpoint: ZagRPPairingEndpoint = .localDevVPN, controlPort: UInt16 = ZagDeviceTransport.current.isLegacy ? ZagDeviceTransport.lockdownPort : ZagDeviceLink.rsdPort) async -> String {
 		var endpointProbe: ZagEndpointProbeResult?
 		var legacy: ZagDeviceProbeResult?
 		if !ZagRPPairingCore.shared.isRunning && !ZagRPPairingCore.shared.isTransportBusy {
@@ -182,9 +182,11 @@ final class ZagLocalVPNMonitor: ObservableObject {
 		probeTask = Task { @MainActor [weak self] in
 			guard let self else { return }
 			let originalPort = ZagDeviceLink.rsdPort
-			let result = await ZagEndpointProbe.connect()
+			// iOS 16 has no RemotePairing endpoint; lockdown is its service port.
+			let transport = ZagDeviceTransport.current
+			let result = await ZagEndpointProbe.connect(port: transport.isLegacy ? transport.servicePort : originalPort)
 			guard !Task.isCancelled, self.scheduler.running == generation else { return }
-			if case .failed = result, interfacePresent, ZagDeviceLink.automaticControlPort,
+			if !transport.isLegacy, case .failed = result, interfacePresent, ZagDeviceLink.automaticControlPort,
 			   ZagRPPairingCore.shared.hasSavedPairing,
 			   !ZagRPPairingCore.shared.isRunning, !ZagRPPairingCore.shared.isTransportBusy,
 			   !ZagMobileDataInstallCoordinator.shared.isBusy,

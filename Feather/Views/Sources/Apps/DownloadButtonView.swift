@@ -1013,18 +1013,13 @@ struct DownloadButtonView: View {
 			return
 		}
 		#endif
-		let method: Int
-		if #available(iOS 17.0, *) {
-			method = 2 // Native RPPairing
-		} else {
-			method = 1 // Legacy InstallationProxy
-		}
-		ZagLogger.shared.info("Installation", "Install started: \(signed.name ?? app.currentName) | id=\(signed.identifier ?? "unknown") | method=\(method)")
+		// The device gateway selects the transport (RPPairing or lockdown).
+		ZagLogger.shared.info("Installation", "Install started: \(signed.name ?? app.currentName) | id=\(signed.identifier ?? "unknown") | transport=\(ZagDeviceTransport.current.rawValue)")
 
 		let key = _jobKey
 		Task {
 			do {
-				let status = InstallerStatusViewModel(isIdevice: method == 1)
+				let status = InstallerStatusViewModel(isIdevice: false)
 				let archive = ArchiveHandler(app: signed, viewModel: status)
 				try await archive.move()
 				let packageURL = try await archive.archive()
@@ -1033,12 +1028,7 @@ struct DownloadButtonView: View {
 				// Safe point: packaging finished.
 				try jobs.checkpoint(key)
 
-				if method == 1 {
-					try jobs.beginInstalling(key)
-					let proxy = InstallationProxy(viewModel: status)
-					try await proxy.install(at: packageURL, suspend: false)
-					installationProgress = 1
-				} else {
+				do {
 					// Mobile Data Fix wraps the existing installer when Mobile Data blocks it.
 					jobs.advance(key, to: .preparingMobileDataFix)
 					let coordinator = ZagMobileDataInstallCoordinator.shared
