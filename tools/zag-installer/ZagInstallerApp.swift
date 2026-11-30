@@ -25,8 +25,13 @@ private func desktopAnimation(duration: Double) -> Animation {
 }
 
 private extension View {
+    @ViewBuilder
     func desktopInitialChange<Value: Equatable>(of value: Value, perform: @escaping (Value) -> Void) -> some View {
-        self.onAppear { perform(value) }.onChange(of: value, perform: perform)
+        if #available(macOS 14, *) {
+            self.onChange(of: value, initial: true) { _, next in perform(next) }
+        } else {
+            self.onAppear { perform(value) }.onChange(of: value, perform: perform)
+        }
     }
 }
 
@@ -4273,16 +4278,6 @@ private struct InstallerView: View {
             .padding(.horizontal, 24)
             .padding(.vertical, 10)
         }
-        .onAppear {
-            let action = openWindow
-            DesktopNotificationRouter.shared.installActions(
-                review: {
-                    if let window = NSApp.windows.first(where: { $0.title == "zLoader" && $0.isVisible }) {
-                        window.makeKeyAndOrderFront(nil)
-                    } else { action(id: "zloader-main") }
-                },
-                activity: { action(id: "zloader-activity") })
-        }
         .task {
             guard !fullUpdateTest else { return }
             while !Task.isCancelled {
@@ -5205,6 +5200,10 @@ private struct InstallerAdvancedSettingsView: View {
     }
 }
 
+// The companion scene graph is deliberately excluded from recovery/launch builds
+// until it passes an independent GUI responsiveness test. Preferences alone
+// cannot remove a SwiftUI scene from the graph.
+#if ZLOADER_EXPERIMENTAL_COMPANION
 @main
 struct ZagInstallerApp: App {
     @NSApplicationDelegateAdaptor(DesktopAppDelegate.self) private var appDelegate
@@ -5315,3 +5314,95 @@ struct ZagInstallerApp: App {
         }
     }
 }
+
+#else
+@main
+struct ZagInstallerApp: App {
+    @StateObject private var installer = InstallerController()
+    @StateObject private var updates = InstallerUpdates()
+    @AppStorage("zLoader.appearance") private var appearance = DesktopAppearance.system.rawValue
+    @MainActor private func applyAppearance() {
+        (DesktopAppearance(rawValue: appearance) ?? .system).apply()
+    }
+
+    var body: some Scene {
+        WindowGroup {
+            InstallerView(updates: updates, installer: installer)
+                .desktopInitialChange(of: appearance) { _ in applyAppearance() }
+                .onAppear {
+                    installer.updateOperationBlocked = { [weak updates] in updates?.blocksInstallerOperation == true }
+                    updates.checkOnLaunchIfAllowed(installerBusy: installer.busy)
+                }
+                .onChange(of: installer.busy) { busy in
+                    updates.setInstallerBusy(busy)
+                    if !busy { updates.checkOnLaunchIfAllowed(installerBusy: false) }
+                }
+                .onChange(of: updates.canCheckForUpdates) { ready in
+                    if ready { updates.checkOnLaunchIfAllowed(installerBusy: installer.busy) }
+                }
+                .onChange(of: updates.updateSessionActive) { active in
+                    if !active {
+                        installer.clearNotice("update-in-progress")
+                        updates.checkOnLaunchIfAllowed(installerBusy: installer.busy)
+                    }
+                }
+                .alert("Desktop updates coming soon", isPresented: $updates.showingUnavailable) {
+                    Button("OK", role: .cancel) {}
+                } message: {
+                    Text("The zLoader update service is not configured in this development build. No update check was performed.")
+                }
+                .alert("Update available · Preview", isPresented: $updates.showingPreviewUpdate) {
+                    Button("OK", role: .cancel) {}
+                } message: {
+                    Text("This is a simulated update to version 0.2.1 (9). No archive will be downloaded or installed.")
+                }
+        }
+        .defaultSize(width: 1190, height: 800)
+        .windowResizability(.contentMinSize)
+        .commands {
+            CommandGroup(replacing: .appInfo) {
+                Button("About zLoader") {
+                    let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
+                    let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—"
+                    let credits = NSAttributedString(string: "Install Zag Store using your own Apple ID.\n\nhttps://zagstore.app", attributes: [.font: NSFont.systemFont(ofSize: 12)])
+                    NSApp.orderFrontStandardAboutPanel(options: [
+                        .applicationName: "zLoader",
+                        .applicationVersion: version,
+                        .version: build,
+                        .credits: credits
+                    ])
+                }
+            }
+            CommandGroup(after: .appInfo) {
+                Button("Check for Updates…") {
+                    updates.checkNow(installerBusy: installer.busy)
+                }
+                .disabled(!updates.canRequestCheck(installerBusy: installer.busy))
+            }
+        }
+
+        Window("zLoader Diagnostics", id: "installer-diagnostics") {
+            InstallerDiagnosticsWindow(installer: installer)
+        }
+        .defaultSize(width: 760, height: 500)
+
+        Settings {
+            TabView {
+                InstallerGeneralSettingsView()
+                    .tabItem { Label("General", systemImage: "gearshape") }
+                InstallerAppearanceSettingsView()
+                    .tabItem { Label("Appearance", systemImage: "circle.lefthalf.filled") }
+                InstallerAccountSettingsView()
+                    .tabItem { Label("Apple IDs", systemImage: "person.crop.circle") }
+                InstallerUpdateSettingsView(updates: updates, installer: installer)
+                    .tabItem { Label("Updates", systemImage: "arrow.triangle.2.circlepath") }
+                InstallerAdvancedSettingsView()
+                    .tabItem { Label("Advanced", systemImage: "slider.horizontal.3") }
+            }
+            .frame(width: 540, height: 390)
+            .desktopInitialChange(of: appearance) { _ in applyAppearance() }
+        }
+    }
+}
+
+#endif
