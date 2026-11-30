@@ -172,6 +172,12 @@ class Channel:
     def certificate_revoked(self):
         self.send({"type": "certificate_revoked"})
 
+    def handoff_phase(self, phase):
+        if phase not in ("delivering", "awaiting_app", "transferring_account",
+                         "transferring_identity", "awaiting_confirmation"):
+            raise ValueError("Invalid signing setup phase")
+        self.send({"type": "handoff_phase", "phase": phase})
+
     def progress(self, stage):
         if stage not in ("preflight", "authentication", "provisioning", "signing", "installation", "handoff"):
             raise ValueError("Invalid installer stage")

@@ -168,7 +168,7 @@ def save_receipt(store, udid, team, item, certificate, result):
     }).encode())
 
 
-def retry(repo, cache, scratch, device, team):
+def retry(repo, cache, scratch, device, team, *, phase_changed=lambda _: None):
     target, udid = device.usb_device()
     bundle = "app.zagstore.ios." + team
     installed = exact_destination(device, target, bundle)
@@ -186,24 +186,30 @@ def retry(repo, cache, scratch, device, team):
     key = store.read(receipt["scope"])
     desktop.require(key, "The existing desktop signing key is unavailable")
     verify_key(openssl, key, certificate)
-    return automatic(repo, cache, scratch, device, target, udid, team, receipt["scope"], certificate, key, openssl, installed[0])
+    return automatic(repo, cache, scratch, device, target, udid, team, receipt["scope"], certificate, key, openssl, installed[0],
+                     phase_changed=phase_changed)
 
 
 def automatic(repo, cache, scratch, device, target, udid, team, item, certificate, key, openssl,
-              installed, notify=print, *, account_credential=None):
+              installed, notify=print, *, account_credential=None, phase_changed=lambda _: None):
     """Shared desktop rendezvous. The device adapter supplies paired USB I/O."""
     bundle = "app.zagstore.ios." + team
 
     def check_target():
-        desktop.require(device.usb_device() == (target, udid), "Reconnect the original trusted iPhone")
+        desktop.require(device.usb_device() == (target, udid), "Reconnect the original trusted device")
         matches = exact_destination(device, target, bundle)
         desktop.require(matches == [installed], "The installed Personal Team copy changed")
 
     def poll(paths):
         local = scratch / "setup-inbound"
-        next_progress = time.monotonic() + 60
-        while time.monotonic() < deadline:
+        # Bound each interactive phase rather than leaving an unusable app
+        # silently polling for the entire bootstrap lifetime.
+        phase_deadline = min(deadline, time.monotonic() + 90)
+        next_progress = time.monotonic() + 30
+        while time.monotonic() < phase_deadline:
             for remote, labels in paths:
+                if time.monotonic() >= phase_deadline:
+                    break
                 local.unlink(missing_ok=True)
                 try:
                     device.copy_from_app(target, bundle, remote, local)
@@ -222,9 +228,10 @@ def automatic(repo, cache, scratch, device, target, udid, team, item, certificat
             # Stale and incomplete messages permit no key transfer.
             if time.monotonic() >= next_progress:
                 notify("Still awaiting iPhone Signing Setup. Open the Personal Team copy and follow its instructions.")
-                next_progress = time.monotonic() + 60
-            time.sleep(2)
-        raise ValueError("iPhone setup did not complete. Reconnect and use setup to retry.")
+                next_progress = time.monotonic() + 30
+            if time.monotonic() < phase_deadline:
+                time.sleep(2)
+        raise ValueError("Zag Store did not respond to Signing Setup. Open the installed app on the original device and retry when it is usable. No reinstall is required.")
 
     if account_credential is not None:
         desktop.require(isinstance(account_credential, bytes) and 0 < len(account_credential) <= 4096,
@@ -247,6 +254,7 @@ def automatic(repo, cache, scratch, device, target, udid, team, item, certificat
         transaction = str(uuid.uuid4())
         deadline = time.monotonic() + 600
         bootstrap = scratch / "setup-bootstrap.json"
+        phase_changed("delivering")
         try:
             check_target()
             private_write(bootstrap, json.dumps({
@@ -262,12 +270,14 @@ def automatic(repo, cache, scratch, device, target, udid, team, item, certificat
         try:
             device.launch_app(target, bundle)
         except (ValueError, subprocess.SubprocessError):
-            notify("Unlock the iPhone and open the newly installed Zag Store.")
-        notify("Complete any prerequisites on the iPhone and authorize Signing Setup there.")
+            notify("Unlock the device and open the newly installed Zag Store.")
+        notify("Complete any prerequisites on the device and authorize Signing Setup there.")
         notify("Local installation pairing may still be required for renewal. Do not change pairing in the AppTesters copy.")
+        phase_changed("awaiting_app")
         labels = ("request", "account-request") if account_credential is not None else ("request",)
         phase, request_bytes = poll([(SETUP_REQUEST, labels), (ACKNOWLEDGEMENT, ("existing", "cancelled"))])
         if phase == "account-request":
+            phase_changed("transferring_account")
             scope, leaf = validate_request(request_bytes, udid, bundle, team)
             desktop.require(scope == item and leaf == certificate, "Account request does not match the installed signing identity")
             check_target()
@@ -291,12 +301,14 @@ def automatic(repo, cache, scratch, device, target, udid, team, item, certificat
                 account_request.unlink(missing_ok=True)
                 account_response.unlink(missing_ok=True)
                 account_credential = None
+            phase_changed("awaiting_app")
             phase, request_bytes = poll([(SETUP_REQUEST, ("request",)), (ACKNOWLEDGEMENT, ("existing", "cancelled"))])
         if phase == "existing":
             desktop.require(hmac.compare_digest(request_bytes, hashlib.sha256(certificate).digest()),
                             "Existing setup acknowledgement does not match the installed certificate")
             check_target()
             return {"signing_setup": "verified"}
+        phase_changed("transferring_identity")
         scope, leaf = validate_request(request_bytes, udid, bundle, team)
         desktop.require(scope == item and leaf == certificate, "Setup request does not match the installed signing identity")
         check_target()
@@ -317,6 +329,7 @@ def automatic(repo, cache, scratch, device, target, udid, team, item, certificat
         else:
             raise ValueError("Could not deliver the signing identity. Reconnect and use setup to retry.")
 
+        phase_changed("awaiting_confirmation")
         completion, acknowledgement = poll([(ACKNOWLEDGEMENT, ("verified", "imported", "cancelled"))])
         desktop.require(hmac.compare_digest(acknowledgement, hashlib.sha256(request_bytes).digest()),
                         "The completion acknowledgement is for a different request")

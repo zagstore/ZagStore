@@ -269,10 +269,11 @@ class HandoffTests(unittest.TestCase):
                 self.device.copy_to_app.side_effect = copy_to
                 self.device.copy_from_app.side_effect = copy_from
 
+                phases = []
                 def setup():
                     return handoff.automatic(Path("."), self.cache, self.scratch, self.device, "target", UDID, TEAM,
                                              self.scope, self.leaf, b"existing-key", "openssl",
-                                             {"bundleIdentifier": BUNDLE}, notify=Mock())
+                                             {"bundleIdentifier": BUNDLE}, notify=Mock(), phase_changed=phases.append)
 
                 with patch.object(handoff, "encrypt") as encrypt:
                     if label == "existing":
@@ -281,3 +282,4 @@ class HandoffTests(unittest.TestCase):
                         with self.assertRaisesRegex(ValueError, "cancelled on the iPhone"):
                             setup()
                     encrypt.assert_not_called()
+                    self.assertEqual(phases, ["delivering", "awaiting_app"])

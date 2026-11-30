@@ -814,7 +814,8 @@ def install_verified(release, local_source, apple_root, endpoint, upgrade_team, 
                              and observed.get("bundleVersion") == result["build"], "The installed Personal Team copy changed")
             result.update(handoff.automatic(ROOT, cache, scratch, device, target, udid, team, identity.key_item,
                                             identity.certificate, identity.key, openssl, observed,
-                                            account_credential=portal.account_credential if account_bootstrap else None))
+                                            account_credential=portal.account_credential if account_bootstrap else None,
+                                            phase_changed=channel.handoff_phase if isinstance(channel, ui_protocol.Channel) else lambda _: None))
         except (OSError, ValueError, subprocess.SubprocessError) as error:
             print(f"Signing Setup is incomplete. {error if type(error) is ValueError else 'Check USB and retry.'}", file=sys.stderr)
             result["signing_setup"] = "incomplete"
@@ -1100,7 +1101,12 @@ def main():
                             bundle = artifact.mapped_bundle(args.team)
                             artifact.require(confirm_action(approve, f"Resume Signing Setup for {bundle}?", "SETUP", "Resume Setup") == "SETUP",
                                              "Signing Setup cancelled")
-                        result = command(ROOT, cache, scratch, device, args.team)
+                        if args.mode == "setup" and channel is not None:
+                            channel.progress("handoff")
+                            result = command(ROOT, cache, scratch, device, args.team,
+                                             phase_changed=channel.handoff_phase)
+                        else:
+                            result = command(ROOT, cache, scratch, device, args.team)
                         if gui_helper is not None:
                             result["installed_bundle"] = bundle
                     elif args.mode == "install-imported":

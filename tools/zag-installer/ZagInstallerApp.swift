@@ -1921,6 +1921,22 @@ final class InstallerController: ObservableObject {
                 certificateDiagnostics.append(detail)
                 if certificateDiagnostics.count > 8 { certificateDiagnostics.removeFirst() }
                 append(detail + "\n")
+            case "handoff_phase":
+                let labels = ["delivering": "Preparing Signing Setup",
+                              "awaiting_app": "Open Zag Store on your device",
+                              "transferring_account": "Transferring Apple ID",
+                              "transferring_identity": "Transferring signing identity",
+                              "awaiting_confirmation": "Confirm Signing Setup on your device"]
+                guard stage == "handoff", let phase = object["phase"] as? String,
+                      let label = labels[phase] else {
+                    receivedError = true
+                    status = "Invalid Signing Setup progress"
+                    task?.terminate()
+                    return
+                }
+                milestone = label
+                status = label
+                measuredPercent = nil
             case "progress":
                 guard updateProgress(object) else {
                     status = "Invalid installer progress"
@@ -2295,7 +2311,9 @@ final class InstallerController: ObservableObject {
             } else {
                 postNotice(.init(id: "operation-result", scope: .operation, kind: .warning,
                                  title: "Zag Store installed · Signing Setup pending",
-                                 detail: "Installation verified. Signing Setup can be resumed without reinstalling.",
+                                 detail: safeFailure.isEmpty
+                                     ? "Installation verified. Open Zag Store on your device before resuming Signing Setup. No reinstall is required."
+                                     : safeFailure + " No reinstall is required.",
                                  dismissible: false, actionTitle: "Resume Signing Setup"))
             }
         } else if cancellationRequested {
