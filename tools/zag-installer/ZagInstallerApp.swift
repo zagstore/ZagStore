@@ -1359,6 +1359,8 @@ final class InstallerController: ObservableObject {
     @Published var log = "Connect and unlock your iPhone, trust this Mac and enable Developer Mode.\n"
     @Published var status = "Ready"
     @Published fileprivate var diagnosticDeviceCounts = "Not yet checked"
+    @Published fileprivate var diagnosticConnectionSummary = "Selected device status: not yet checked"
+    @Published fileprivate var diagnosticSessionSummary = "Session status readback: not yet checked"
 
     fileprivate var safeDiagnosticSummary: String {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "Unknown"
@@ -1374,8 +1376,14 @@ final class InstallerController: ObservableObject {
             "Installation reported: \(!installedBundle.isEmpty)",
             "Signing identity ready: \(identityImported)",
             "Signing Setup verified: \(setupVerified)",
+            "IPA Signing Setup supported: \(setupSupported.map { String($0) } ?? "unknown")",
+            "IPA Apple ID transfer supported: \(accountTransferSupported.map { String($0) } ?? "unknown")",
             "Discovered devices: \(diagnosticDeviceCounts)",
-            "Verified local sessions: \(confirmedAppleSessions.values.filter { $0.isSigned }.count)"
+            diagnosticConnectionSummary,
+            "Apple ID sign-in result: \(appleSignInOutcome ?? "not completed")",
+            "Apple ID session stages: \(appleSessionDiagnostics.isEmpty ? "none" : appleSessionDiagnostics.joined(separator: " → "))",
+            "Verified local sessions: \(confirmedAppleSessions.values.filter { $0.isSigned }.count)",
+            diagnosticSessionSummary
         ] + certificateDiagnostics).joined(separator: "\n")
     }
     @Published private(set) var safeFailure = ""
@@ -2429,8 +2437,12 @@ private enum LocalCertificateInventory {
     // Read certificate and identity references only. Never export a private key.
     static func load() -> [LocalDevelopmentCertificate]? {
         func query(_ itemClass: CFString) -> (OSStatus, [AnyObject]) {
-            let request = [kSecClass: itemClass, kSecMatchLimit: kSecMatchLimitAll,
-                           kSecReturnRef: true, kSecUseAuthenticationUI: kSecUseAuthenticationUIFail] as [CFString: Any]
+            let request: [String: Any] = [
+                kSecClass as String: itemClass,
+                kSecMatchLimit as String: kSecMatchLimitAll,
+                kSecReturnRef as String: true,
+                kSecUseAuthenticationUI as String: kSecUseAuthenticationUIFail
+            ]
             var result: CFTypeRef?
             let status = SecItemCopyMatching(request as CFDictionary, &result)
             return (status, result as? [AnyObject] ?? [])
@@ -3636,6 +3648,12 @@ private struct InstallerView: View {
         }
         .onChange(of: devices, initial: true) { _, rows in
             installer.diagnosticDeviceCounts = "\(rows.count) (USB: \(rows.filter { $0.usb }.count), Wi-Fi: \(rows.filter { $0.wifi }.count))"
+        }
+        .onChange(of: device, initial: true) { _, selected in
+            installer.diagnosticConnectionSummary = "USB trust verified: \(selected.trusted)\nDeveloper Mode verified: \(selected.ready)"
+        }
+        .onChange(of: sessionStatusUnavailable, initial: true) { _, unavailable in
+            installer.diagnosticSessionSummary = "Session status readback: \(unavailable ? "unavailable" : "available")"
         }
         .sheet(isPresented: $showCertificates) {
             LocalCertificateManager()
