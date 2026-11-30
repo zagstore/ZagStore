@@ -5643,6 +5643,9 @@ private struct DesktopMaintenanceMenu: View {
 }
 
 private struct InstallerBackgroundSettingsView: View {
+    // Share the scene's one visibility binding; do not independently observe
+    // UserDefaults from both the scene and its Settings view.
+    var menuVisibility: Binding<Bool>? = nil
     @AppStorage("zLoader.automaticRefresh.v2") private var automaticRefresh = false
     @AppStorage("zLoader.expiryNotifications.v2") private var expiryNotifications = false
     @AppStorage("zLoader.refreshHours.v2") private var refreshHours = 24
@@ -5693,8 +5696,14 @@ private struct InstallerBackgroundSettingsView: View {
                 #if ZLOADER_EXPERIMENTAL_COMPANION
                 Toggle("Show zLoader in the menu bar", isOn: $menuBar).disabled(fullUpdateTest)
                 #else
-                Text("The SwiftUI menu bar is always visible in this stability candidate.")
-                    .font(.caption).foregroundStyle(.secondary)
+                if let menuVisibility {
+                    Toggle("Show zLoader in the menu bar", isOn: menuVisibility).disabled(fullUpdateTest)
+                    Text("Background refresh can continue while zLoader is running, even if its menu icon is hidden.")
+                        .font(.caption).foregroundStyle(.secondary)
+                } else {
+                    Text("The SwiftUI menu bar is always visible in this stability candidate.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
                 #endif
                 LabeledContent("Launch at Login", value: loginStatus == .enabled ? "Enabled" : loginStatus == .requiresApproval ? "Approval required" : "Disabled")
                 Button(loginStatus == .enabled || loginStatus == .requiresApproval ? "Remove Login Item" : "Enable Launch at Login") {
@@ -6080,6 +6089,17 @@ struct ZagInstallerApp: App {
     @StateObject private var installer = InstallerController()
     @StateObject private var updates = InstallerUpdates()
     @AppStorage("zLoader.appearance") private var appearance = DesktopAppearance.system.rawValue
+    #if ZLOADER_SWIFTUI_MENU_VISIBILITY
+    @State private var menuVisible = UserDefaults.standard.object(forKey: "zLoader.menuBar.visibility.v2") as? Bool ?? true
+
+    private var menuVisibility: Binding<Bool> {
+        Binding(get: { menuVisible }, set: { visible in
+            guard menuVisible != visible else { return }
+            menuVisible = visible
+            UserDefaults.standard.set(visible, forKey: "zLoader.menuBar.visibility.v2")
+        })
+    }
+    #endif
     @MainActor private func applyAppearance() {
         (DesktopAppearance(rawValue: appearance) ?? .system).apply()
     }
@@ -6148,7 +6168,12 @@ struct ZagInstallerApp: App {
             }
         }
 
-        #if ZLOADER_SWIFTUI_MENU_MANUAL
+        #if ZLOADER_SWIFTUI_MENU_VISIBILITY
+        MenuBarExtra("zLoader", systemImage: "iphone", isInserted: menuVisibility) {
+            DesktopManualMenu(maintenance: DesktopMaintenance.manualPreview)
+        }
+        .menuBarExtraStyle(.menu)
+        #elseif ZLOADER_SWIFTUI_MENU_MANUAL
         // Keep the same static insertion used in the responsive isolation
         // candidate. Test the observer independently of AppStorage/scene updates.
         MenuBarExtra("zLoader", systemImage: "iphone") {
@@ -6180,7 +6205,10 @@ struct ZagInstallerApp: App {
                     .tabItem { Label("General", systemImage: "gearshape") }
                 InstallerAppearanceSettingsView()
                     .tabItem { Label("Appearance", systemImage: "circle.lefthalf.filled") }
-                #if ZLOADER_SWIFTUI_MENU_BACKGROUND
+                #if ZLOADER_SWIFTUI_MENU_VISIBILITY
+                InstallerBackgroundSettingsView(menuVisibility: menuVisibility)
+                    .tabItem { Label("Background", systemImage: "clock.arrow.circlepath") }
+                #elseif ZLOADER_SWIFTUI_MENU_BACKGROUND
                 InstallerBackgroundSettingsView()
                     .tabItem { Label("Background", systemImage: "clock.arrow.circlepath") }
                 #endif
