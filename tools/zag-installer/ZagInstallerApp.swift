@@ -322,6 +322,85 @@ private struct RefractionHandCursor: ViewModifier {
     }
 }
 
+// NSMenu owns its cursor while tracking. Use a local native right-click
+// bridge to open a SwiftUI popover instead; ordinary tile clicks still pass
+// through to the existing button. No new app-level scenes or global monitors.
+private struct RefractionDeviceContextTrigger: NSViewRepresentable {
+    var enabled: Bool
+    let action: () -> Void
+
+    final class TriggerView: NSView {
+        var enabled = false
+        var action: (() -> Void)?
+        private var monitor: Any?
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            stop()
+            guard window != nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: [.rightMouseDown, .leftMouseDown]) { [weak self] event in
+                guard let self, self.enabled, let window = self.window, event.window === window,
+                      event.type == .rightMouseDown ||
+                        (event.type == .leftMouseDown && event.modifierFlags.contains(.control)),
+                      !self.isHiddenOrHasHiddenAncestor,
+                      self.visibleRect.contains(self.convert(event.locationInWindow, from: nil)) else { return event }
+                self.action?()
+                return nil
+            }
+        }
+
+        func stop() {
+            if let monitor { NSEvent.removeMonitor(monitor) }
+            monitor = nil
+        }
+    }
+
+    func makeNSView(context: Context) -> TriggerView { TriggerView(frame: .zero) }
+
+    func updateNSView(_ view: TriggerView, context: Context) {
+        view.enabled = enabled
+        view.action = action
+    }
+
+    static func dismantleNSView(_ view: TriggerView, coordinator: ()) {
+        view.stop()
+        view.action = nil
+    }
+}
+
+private struct RefractionDeviceMenuLink: View {
+    let title: String
+    let systemImage: String
+    let action: () -> Void
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.colorScheme) private var scheme
+    @State private var hovered = false
+
+    var body: some View {
+        let palette = RefractionPalette(dark: scheme == .dark)
+        Button(action: action) {
+            HStack(spacing: 9) {
+                Image(systemName: systemImage).frame(width: 18)
+                Text(title).lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .font(.system(size: 13, weight: .medium))
+            .foregroundStyle(enabled ? (hovered ? palette.accent : Color.primary) : palette.secondary.opacity(0.55))
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(hovered && enabled ? palette.accent.opacity(0.10) : Color.clear,
+                        in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .modifier(RefractionHandCursor())
+        .onHover { hovered = $0 }
+    }
+}
+
 private struct RefractionCommunityLink: View {
     let title: String
     let destination: URL
@@ -410,7 +489,7 @@ private struct RefractionVersionPill: View {
         let palette = RefractionPalette(dark: scheme == .dark)
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—"
-        Text("v\(version) (\(build))")
+        Text("Version \(version) (\(build))")
             .font(.system(size: 11, weight: .medium))
             .monospacedDigit()
             .foregroundStyle(palette.secondary)
@@ -445,7 +524,7 @@ private struct RefractionDonateButton: View {
                     .foregroundStyle(.white)
                     .accessibilityHidden(true)
                 Text("Donate")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(.white)
             }
             .padding(.horizontal, 14)
@@ -1081,7 +1160,7 @@ private struct InstallerProgressControl: View {
                             Text("\(measuredPercent)%").monospacedDigit()
                         }
                     }
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(.white)
                     .shadow(color: .black.opacity(0.28), radius: 1, y: 1)
                     .padding(.horizontal, 12)
@@ -1091,7 +1170,7 @@ private struct InstallerProgressControl: View {
                 } else {
                     Button(action: action) {
                         Text(title)
-                            .font(.system(size: 16, weight: .semibold))
+                            .font(.system(size: 20, weight: .semibold))
                             .lineLimit(1).minimumScaleFactor(0.7)
                             .foregroundStyle(.white.opacity(enabled ? 1 : 0.55))
                             .shadow(color: .black.opacity(0.28), radius: 1, y: 1)
@@ -3288,6 +3367,7 @@ private struct InstallerView: View {
     @State private var selectedDeviceID: String?
     @State private var discoveryFailed = false
     @State private var discoveringDevices = false
+    @State private var menuDeviceID: String?
 
     @MainActor private func beginPairing(_ device: WiredDevice, importing: Bool) {
         guard !fullUpdateTest, nativeDevelopment, device.usb, !device.trusted, !installer.busy, !installer.externalDeviceOperation, !updates.updateSessionActive, !exportingPairing, !discoveryFailed else { return }
@@ -3321,6 +3401,33 @@ private struct InstallerView: View {
         }
     }
 
+    private func deviceMenuLink(_ title: String, systemImage: String, action: @escaping () -> Void) -> some View {
+        RefractionDeviceMenuLink(title: title, systemImage: systemImage) {
+            menuDeviceID = nil
+            // Dismiss the popover before a menu action presents its sheet or panel.
+            DispatchQueue.main.async { action() }
+        }
+    }
+
+    private var footerDeviceStatus: some View {
+        let trustedCount = devices.filter(\.trusted).count
+        let status: String = fullUpdateTest ? "Test mode" :
+            discoveryFailed ? "Discovery unavailable" :
+            devices.isEmpty ? (device.title == "Checking USB connection…" ? "Checking devices…" : "No devices connected") :
+            trustedCount == devices.count ? "\(trustedCount) device\(trustedCount == 1 ? "" : "s") connected" :
+            "\(devices.count) device\(devices.count == 1 ? "" : "s") detected"
+        let color: Color = fullUpdateTest || devices.isEmpty && !discoveryFailed ? muted :
+            discoveryFailed || trustedCount < devices.count ? attention : .green
+        return HStack(spacing: 7) {
+            Circle().fill(color).frame(width: 7, height: 7).accessibilityHidden(true)
+            Text(status).font(.system(size: 12, weight: .medium))
+                .foregroundStyle(muted).lineLimit(1)
+        }
+        .fixedSize(horizontal: true, vertical: false)
+        .help("Status from the most recent local USB and Wi-Fi device discovery.")
+        .accessibilityElement(children: .combine)
+    }
+
     @MainActor private func refreshDevices() async {
         guard !fullUpdateTest, !discoveringDevices, !installer.busy else { return }
         discoveringDevices = true
@@ -3352,6 +3459,7 @@ private struct InstallerView: View {
         let previous = Set(previousIDs)
         unique = previousIDs.compactMap { byID[$0] } + unique.filter { !previous.contains($0.udid?.lowercased() ?? "") }
         let nextIDs = unique.compactMap { $0.udid?.lowercased() }
+        if let menuDeviceID, !nextIDs.contains(menuDeviceID) { self.menuDeviceID = nil }
         if devices != unique {
             if previousIDs != nextIDs && !reduceMotion {
                 withAnimation(desktopAnimation(duration: 0.32)) { devices = unique }
@@ -3785,16 +3893,18 @@ private struct InstallerView: View {
                     Text("Z").font(.largeTitle.bold()).frame(width: 64, height: 64)
                 }
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Loader").font(.system(size: 35, weight: .bold)).foregroundStyle(dark ? Color.white : Color.primary).accessibilityLabel("zLoader")
+                    HStack(alignment: .center, spacing: 18) {
+                        Text("Loader").font(.system(size: 35, weight: .bold))
+                            .foregroundStyle(dark ? Color.white : Color.primary)
+                            .accessibilityLabel("zLoader")
+                        RefractionVersionPill()
+                    }
                     Text("Your Device. Your Apps.")
                         .font(.system(size: 16, weight: .medium)).foregroundStyle(muted)
                 }.frame(height: 64, alignment: .center)
                 Spacer(minLength: 12)
-                HStack(spacing: 12) {
-                    RefractionVersionPill()
-                    RefractionDonateButton()
-                }
-                .fixedSize(horizontal: true, vertical: false)
+                RefractionDonateButton()
+                    .fixedSize(horizontal: true, vertical: false)
             }
 
             VStack(alignment: .leading, spacing: 16) {
@@ -3886,27 +3996,40 @@ private struct InstallerView: View {
                             }
                             .buttonStyle(.plain)
                             .accessibilityAddTraits(selected ? .isSelected : [])
-                            .contextMenu {
-                                desktopIconButton("Device Information", systemImage: "info.circle") {
+                            .background {
+                                RefractionDeviceContextTrigger(enabled: !installer.busy && !completed && !updates.updateSessionActive && !fullUpdateTest) {
+                                    menuDeviceID = item.stableID
+                                }
+                            }
+                            .accessibilityAction(named: Text("Device options")) {
+                                guard !installer.busy, !completed, !updates.updateSessionActive, !fullUpdateTest else { return }
+                                menuDeviceID = item.stableID
+                            }
+                            .popover(isPresented: Binding(
+                                get: { menuDeviceID == item.stableID },
+                                set: { if !$0 && menuDeviceID == item.stableID { menuDeviceID = nil } }
+                            ), arrowEdge: .trailing) {
+                                VStack(alignment: .leading, spacing: 1) {
+                                deviceMenuLink("Device Information", systemImage: "info.circle") {
                                     inspectedDeviceID = item.stableID
                                     showDeviceDetails = true
                                 }
-                                desktopIconButton("Copy UDID", systemImage: "doc.on.doc") {
+                                deviceMenuLink("Copy UDID", systemImage: "doc.on.doc") {
                                     guard let id = item.udid else { return }
                                     NSPasteboard.general.clearContents()
                                     NSPasteboard.general.setString(id, forType: .string)
                                 }.disabled(item.udid == nil)
-                                desktopIconButton("Installed Apps…", systemImage: "square.grid.2x2") {
+                                deviceMenuLink("Installed Apps…", systemImage: "square.grid.2x2") {
                                     inventoryDevice = item
                                     showInstalledApps = true
                                 }.disabled(!item.trusted || discoveryFailed || installer.busy || exportingPairing || updates.blocksInstallerOperation)
-                                desktopIconButton("Pair Device…", systemImage: "link") {
+                                deviceMenuLink("Pair Device…", systemImage: "link") {
                                     beginPairing(item, importing: false)
                                 }.disabled(!nativeDevelopment || !item.usb || item.trusted || discoveryFailed || installer.busy || exportingPairing || updates.updateSessionActive)
-                                desktopIconButton("Import Pairing File…", systemImage: "square.and.arrow.down") {
+                                deviceMenuLink("Import Pairing File…", systemImage: "square.and.arrow.down") {
                                     beginPairing(item, importing: true)
                                 }.disabled(!nativeDevelopment || !item.usb || item.trusted || discoveryFailed || installer.busy || exportingPairing || updates.updateSessionActive)
-                                desktopIconButton("Validate Pairing File…", systemImage: "checkmark.shield") {
+                                deviceMenuLink("Validate Pairing File…", systemImage: "checkmark.shield") {
                                     guard item.usb, !installer.busy, !updates.updateSessionActive, !exportingPairing else { return }
                                     let panel = NSOpenPanel()
                                     panel.canChooseDirectories = false
@@ -3923,7 +4046,7 @@ private struct InstallerView: View {
                                         pairingExportResult = ok ? "Pairing file verified against this iPhone. Existing pairing is unchanged." : "Could not verify this file against the selected iPhone. Unlock the device and check the file. Existing pairing is unchanged."
                                     }
                                 }.disabled(!item.usb || discoveryFailed || installer.busy || exportingPairing || updates.updateSessionActive)
-                                desktopIconButton("Export Pairing File…", systemImage: "square.and.arrow.up") {
+                                deviceMenuLink("Export Pairing File…", systemImage: "square.and.arrow.up") {
                                     guard !installer.busy, !updates.updateSessionActive, !exportingPairing else { return }
                                     let alert = NSAlert()
                                     alert.messageText = "Export sensitive pairing credentials?"
@@ -3945,12 +4068,15 @@ private struct InstallerView: View {
                                     }
                                 }.disabled(!item.trusted || discoveryFailed || installer.busy || exportingPairing)
                                 Divider()
-                                desktopIconButton("Check Connection", systemImage: "arrow.clockwise") {
+                                deviceMenuLink("Check Connection", systemImage: "arrow.clockwise") {
                                     inspectedDeviceID = item.stableID
                                     showDeviceDetails = true
                                     Task { await refreshDevices() }
                                 }
                                 .disabled(discoveringDevices || installer.busy)
+                                }
+                                .padding(6)
+                                .frame(width: 230)
                             }
                             .modifier(RefractionHandCursor(actionable: !discoveryFailed))
                             .disabled(installer.busy || completed)
@@ -4226,7 +4352,8 @@ private struct InstallerView: View {
                 .padding(.vertical, 6)
         }
         Divider()
-            HStack(spacing: 12) {
+            ZStack {
+                HStack(spacing: 12) {
                 HStack(spacing: 7) {
                     if updates.status == .checking {
                         ProgressView().controlSize(.small).frame(width: 16, height: 16)
@@ -4269,6 +4396,8 @@ private struct InstallerView: View {
                         .help("Offline simulation; no update server is contacted.")
                 }
                 Spacer(minLength: 16)
+                footerDeviceStatus
+                }
                 HStack(spacing: 5) {
                     RefractionCommunityLink(title: "Zag Store website",
                         destination: URL(string: "https://zagstore.app")!, symbol: "globe")
