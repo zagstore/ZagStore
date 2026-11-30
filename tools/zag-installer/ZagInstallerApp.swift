@@ -3688,22 +3688,36 @@ private struct InstallerView: View {
     @AppStorage("zLoader.hideGettingStarted.v1") private var hideGettingStarted = false
 
     private func gettingStartedStep(_ title: String, symbol: String, done: Bool) -> some View {
-        HStack(spacing: 6) {
+        VStack(spacing: 8) {
             Image(systemName: done ? "checkmark.circle.fill" : symbol)
+                .font(.system(size: 26, weight: .medium))
                 .foregroundStyle(done ? success : ZagPalette.blue)
+                .frame(width: 48, height: 48)
+                .background((done ? success : ZagPalette.blue).opacity(0.10), in: Circle())
                 .accessibilityHidden(true)
-            Text(title).font(.system(size: 12, weight: .medium))
-                .foregroundStyle(muted)
-            Spacer(minLength: 0)
+            Text(title)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Color.primary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
         }
+        .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
         .accessibilityValue(done ? "Completed" : "Pending")
     }
 
+    private var gettingStartedConnector: some View {
+        Image(systemName: "chevron.right")
+            .font(.system(size: 15, weight: .semibold))
+            .foregroundStyle(muted.opacity(0.65))
+            .frame(width: 18, height: 48)
+            .accessibilityHidden(true)
+    }
+
     private var gettingStartedGuide: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("Getting Started").font(.system(size: 14, weight: .semibold))
+                Text("Getting Started").font(.system(size: 18, weight: .semibold))
                 Spacer()
                 Button {
                     if !hideGettingStarted { hideGettingStarted = true }
@@ -3715,14 +3729,16 @@ private struct InstallerView: View {
                 .accessibilityLabel("Dismiss getting started guide")
                 .help("Hide this guide")
             }
-            HStack(spacing: 12) {
+            HStack(alignment: .top, spacing: 8) {
                 gettingStartedStep("Connect & Trust", symbol: "iphone", done: device.trusted && device.udid != nil)
+                gettingStartedConnector
                 gettingStartedStep("Developer Mode", symbol: "gearshape", done: device.ready)
+                gettingStartedConnector
                 gettingStartedStep("Apple ID", symbol: "person.crop.circle", done: activeReusableSession != nil)
+                gettingStartedConnector
                 gettingStartedStep("Install", symbol: "arrow.down.circle", done: firstInstallationCompleted)
             }
-            Text("Select a connected device and install Zag Store or an IPA. You can sign in during installation.")
-                .font(.system(size: 12)).foregroundStyle(muted)
+            .padding(.vertical, 4)
         }
         .padding(12)
         .background(surface, in: RoundedRectangle(cornerRadius: RefractionPalette.radius))
