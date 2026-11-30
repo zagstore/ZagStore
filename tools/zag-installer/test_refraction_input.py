@@ -19,7 +19,7 @@ precondition(DesktopUpdateStatus.noUpdate(reason: 2) == .current)
 for reason in [nil, 0, 3, 4, 5, 99] as [Int?] {
     precondition(DesktopUpdateStatus.noUpdate(reason: reason) == .noCompatibleUpdate)
 }
-precondition(DesktopUpdateStatus.current.title == "zLoader is up-to-date.")
+precondition(DesktopUpdateStatus.current.title == "Up-to-date.")
 precondition(DesktopUpdateStatus.available.title == "Update available.")
 precondition(DesktopUpdateStatus.unavailable.title != DesktopUpdateStatus.current.title)
 precondition(DesktopUpdateStatus.failed.title != DesktopUpdateStatus.current.title)
