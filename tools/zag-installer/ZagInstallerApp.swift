@@ -2281,6 +2281,7 @@ final class InstallerController: ObservableObject {
 
 private struct DeviceIllustration: View {
     let identifier: String?
+    private var isPad: Bool { identifier?.hasPrefix("iPad") == true }
     private var homeButton: Bool {
         ["iPhone10,1", "iPhone10,2", "iPhone10,4", "iPhone10,5", "iPhone12,8", "iPhone14,6"].contains(identifier ?? "")
     }
@@ -2290,7 +2291,24 @@ private struct DeviceIllustration: View {
     private var notch: Bool {
         ["iPhone10,3", "iPhone10,6", "iPhone11,2", "iPhone11,4", "iPhone11,6", "iPhone11,8", "iPhone12,1", "iPhone12,3", "iPhone12,5", "iPhone13,1", "iPhone13,2", "iPhone13,3", "iPhone13,4", "iPhone14,2", "iPhone14,3", "iPhone14,4", "iPhone14,5", "iPhone14,7", "iPhone14,8", "iPhone17,5"].contains(identifier ?? "")
     }
-    var body: some View {
+    private var tablet: some View {
+        ZStack(alignment: .top) {
+            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                .fill(ZagPalette.spectrum).opacity(0.12)
+            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                .strokeBorder(ZagPalette.spectrum, lineWidth: 2)
+            // A tablet has a wider aspect ratio and a centred camera,
+            // not an iPhone notch or Dynamic Island. Keep the generic
+            // bezel design neutral across iPad generations.
+            Circle()
+                .fill(ZagPalette.spectrum)
+                .frame(width: 2.5, height: 2.5)
+                .padding(.top, 4)
+        }
+        .frame(width: 39, height: 51)
+    }
+
+    private var phone: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 7)
                 .fill(ZagPalette.spectrum).opacity(0.12)
@@ -2318,8 +2336,14 @@ private struct DeviceIllustration: View {
                 }
             }
         }.frame(width: 29, height: 51)
-            .frame(width: 42, height: 54)
-            .accessibilityHidden(true)
+    }
+
+    var body: some View {
+        Group {
+            if isPad { tablet } else { phone }
+        }
+        .frame(width: 42, height: 54)
+        .accessibilityHidden(true)
     }
 }
 
@@ -2439,8 +2463,13 @@ private struct WiredDevice: Sendable, Equatable {
             let name = info?["DeviceName"] as? String ?? "Unverified device"
             let version = info?["ProductVersion"] as? String
             let developerMode = report?["developer_mode"] as? Bool
-            let ready = trusted && developerMode == true && info?["DeviceClass"] as? String == "iPhone"
-            result.append(WiredDevice(title: name, detail: [model.map { friendlyModel($0) }, version.map { "iOS " + $0 }, trusted ? "Trusted connection" : "Trust not verified"].compactMap { $0 }.joined(separator: " · "), ready: ready, developerModeRequired: developerMode == false, trusted: trusted, modelIdentifier: model, udid: id, usb: usb, wifi: wifi))
+            let deviceClass = info?["DeviceClass"] as? String
+            let isPad = deviceClass == "iPad" || model?.hasPrefix("iPad") == true
+            let ready = trusted && developerMode == true && deviceClass == "iPhone"
+            let connection = trusted ? "Trusted connection" : "Trust not verified"
+            let platform = isPad ? "iPadOS" : "iOS"
+            let support = isPad ? "Installation not yet supported" : nil
+            result.append(WiredDevice(title: name, detail: [model.map { friendlyModel($0) }, version.map { platform + " " + $0 }, connection, support].compactMap { $0 }.joined(separator: " · "), ready: ready, developerModeRequired: developerMode == false, trusted: trusted, modelIdentifier: model, udid: id, usb: usb, wifi: wifi))
         }
         return result
     }
