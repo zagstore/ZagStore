@@ -84,6 +84,23 @@ class HandoffTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             handoff.pairing_ack(json.dumps(declined).encode(), transaction, digest)
 
+    def test_dedicated_record_requires_complete_native_shape(self):
+        import plistlib
+        record = {"HostID": "dedicated", "SystemBUID": "system", "UDID": UDID,
+                  "HostCertificate": b"host", "HostPrivateKey": b"private",
+                  "RootCertificate": b"root", "RootPrivateKey": b"root-private",
+                  "DeviceCertificate": b"device", "WiFiMACAddress": "00:11:22:33:44:55"}
+        self.assertEqual(handoff.dedicated_record_host_digest(plistlib.dumps(record), UDID),
+                         hashlib.sha256(b"dedicated").hexdigest())
+        for field in record:
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                handoff.dedicated_record_host_digest(
+                    plistlib.dumps({k: v for k, v in record.items() if k != field}), UDID)
+        for changes in ({"RootPrivateKey": "not data"}, {"WiFiMACAddress": b"not text"},
+                        {"UDID": "different"}, {"EscrowBag": "not data"}):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                handoff.dedicated_record_host_digest(plistlib.dumps({**record, **changes}), UDID)
+
     def test_pairing_exchange_retries_identical_ciphertext_and_waits_for_activation(self):
         import plistlib
         import uuid
@@ -98,7 +115,8 @@ class HandoffTests(unittest.TestCase):
         host = str(uuid.uuid4())
         record = plistlib.dumps({"HostID": host, "SystemBUID": str(uuid.uuid4()),
             "HostCertificate": b"host", "HostPrivateKey": b"private",
-            "RootCertificate": b"root", "DeviceCertificate": b"device", "UDID": UDID})
+            "RootCertificate": b"root", "RootPrivateKey": b"root-private",
+            "WiFiMACAddress": "00:11:22:33:44:55", "DeviceCertificate": b"device", "UDID": UDID})
         digest = hashlib.sha256(host.encode()).hexdigest()
         writes, phases = [], []
         reads = 0

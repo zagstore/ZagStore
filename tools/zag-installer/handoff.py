@@ -243,6 +243,26 @@ def pairing_ack(raw, transaction, expected_digest):
         raise ValueError("Invalid authenticated pairing acknowledgement") from None
 
 
+def dedicated_record_host_digest(record, udid):
+    """Validate the complete native record shape before any encrypted delivery."""
+    try:
+        desktop.require(isinstance(record, bytes) and 0 < len(record) <= 32768,
+                        "Invalid dedicated pairing record size")
+        parsed = plistlib.loads(record)
+        desktop.require(isinstance(parsed, dict)
+                        and all(isinstance(parsed.get(k), bytes) and parsed[k]
+                                for k in ("HostCertificate", "HostPrivateKey",
+                                          "RootCertificate", "RootPrivateKey", "DeviceCertificate"))
+                        and all(isinstance(parsed.get(k), str) and parsed[k].strip()
+                                for k in ("HostID", "SystemBUID", "WiFiMACAddress", "UDID"))
+                        and parsed["UDID"].casefold() == udid.casefold()
+                        and ("EscrowBag" not in parsed or isinstance(parsed["EscrowBag"], bytes)),
+                        "Invalid or mismatched dedicated pairing record")
+        return hashlib.sha256(parsed["HostID"].encode()).hexdigest()
+    except (ValueError, TypeError, KeyError, AttributeError, plistlib.InvalidFileException, OverflowError):
+        raise ValueError("Invalid or mismatched dedicated pairing record") from None
+
+
 def pairing_exchange(repo, cache, scratch, device, target, udid, bundle, secret,
                      bootstrap, expires, deadline, check_target, notify, phase_changed=lambda _: None):
     """One dedicated host per authenticated request; never export Mac trust."""
@@ -312,16 +332,7 @@ def pairing_exchange(repo, cache, scratch, device, target, udid, bundle, secret,
                                     "Pairing request expired during trust confirmation")
                     record = record_file.read_bytes()
                     try:
-                        desktop.require(0 < len(record) <= 32768, "Invalid dedicated pairing record size")
-                        parsed = plistlib.loads(record)
-                        desktop.require(isinstance(parsed, dict)
-                                        and all(parsed.get(k) for k in ("HostID", "SystemBUID", "HostCertificate",
-                                            "HostPrivateKey", "RootCertificate", "DeviceCertificate"))
-                                        and isinstance(parsed["HostID"], str)
-                                        and isinstance(parsed.get("UDID"), str)
-                                        and parsed["UDID"].casefold() == udid.casefold(),
-                                        "Dedicated pairing record does not match the device")
-                        expected_digest = hashlib.sha256(parsed["HostID"].encode()).hexdigest()
+                        expected_digest = dedicated_record_host_digest(record, udid)
                         clear = json.dumps({"protocolVersion": 1, "format": "lockdown-pair-record-v1",
                             "udid": udid, "record": base64.b64encode(record).decode()}, separators=(",", ":")).encode()
                         private_write(request_file, request_raw, limit=PAIRING_PAYLOAD)
@@ -334,7 +345,7 @@ def pairing_exchange(repo, cache, scratch, device, target, udid, bundle, secret,
                                       limit=PAIRING_WIRE)
                     finally:
                         record_file.unlink(missing_ok=True)
-                        record = parsed = clear = None
+                        record = clear = None
             if request is not None and not delivered:
                 if time.time() >= request["expires"] or time.monotonic() >= deadline:
                     break
