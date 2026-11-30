@@ -2806,8 +2806,9 @@ private struct DesktopInstalledApp: Identifiable, Sendable {
 }
 
 private enum DeviceManagement {
-    static func request(_ device: WiredDevice, _ arguments: [String]) -> Data? {
-        guard device.trusted, let id = device.udid, device.usb || device.wifi,
+    static func request(_ device: WiredDevice, _ arguments: [String], pairingValidation: Bool = false) -> Data? {
+        guard (pairingValidation ? device.usb && arguments.first == "validate-pairing" : device.trusted),
+              let id = device.udid, device.usb || device.wifi,
               let helper = Bundle.main.resourceURL?.appendingPathComponent("DesktopEngine/helpers/zag-usb"),
               FileManager.default.isExecutableFile(atPath: helper.path) else { return nil }
         let process = Process()
@@ -2841,6 +2842,14 @@ private enum DeviceManagement {
             result.append(.init(id: bundle, name: name.isEmpty ? bundle : name, version: version, build: build))
         }
         return result.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    static func validatePairing(_ device: WiredDevice, from url: URL) -> Bool {
+        guard device.usb,
+              let data = request(device, ["validate-pairing", url.path, "VALIDATE-PAIRING"], pairingValidation: true),
+              let result = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let id = result["udid"] as? String, id.lowercased() == device.stableID else { return false }
+        return result["validated"] as? Bool == true
     }
 
     static func exportPairing(_ device: WiredDevice, to url: URL) -> Bool {
@@ -3528,6 +3537,21 @@ private struct InstallerView: View {
                                     inventoryDevice = item
                                     showInstalledApps = true
                                 }.disabled(!item.trusted || discoveryFailed || installer.busy || exportingPairing)
+                                Button("Validate Pairing File…", systemImage: "checkmark.shield") {
+                                    guard item.usb, !installer.busy, !updates.updateSessionActive, !exportingPairing else { return }
+                                    let panel = NSOpenPanel()
+                                    panel.canChooseDirectories = false
+                                    panel.allowsMultipleSelection = false
+                                    panel.allowedContentTypes = [.init(filenameExtension: "mobiledevicepairing") ?? .data, .propertyList]
+                                    panel.message = "Choose a pairing file to verify against this USB-connected iPhone. Existing pairing records will not be changed."
+                                    guard panel.runModal() == .OK, let url = panel.url else { return }
+                                    exportingPairing = true
+                                    Task {
+                                        let ok = await Task.detached(priority: .userInitiated) { DeviceManagement.validatePairing(item, from: url) }.value
+                                        exportingPairing = false
+                                        pairingExportResult = ok ? "Pairing file verified against this iPhone. Existing pairing is unchanged." : "Could not verify this file against the selected iPhone. Unlock the device and check the file. Existing pairing is unchanged."
+                                    }
+                                }.disabled(!item.usb || discoveryFailed || installer.busy || exportingPairing || updates.updateSessionActive)
                                 Button("Export Pairing File…", systemImage: "square.and.arrow.up") {
                                     guard !installer.busy, !updates.updateSessionActive, !exportingPairing else { return }
                                     let alert = NSAlert()
@@ -4017,7 +4041,7 @@ private struct InstallerView: View {
         .sheet(isPresented: $showInstalledApps) {
             if let inventoryDevice { DesktopInstalledAppsView(device: inventoryDevice) }
         }
-        .alert("Pairing Export", isPresented: Binding(get: { pairingExportResult != nil }, set: { if !$0 { pairingExportResult = nil } })) {
+        .alert("Pairing File", isPresented: Binding(get: { pairingExportResult != nil }, set: { if !$0 { pairingExportResult = nil } })) {
             Button("OK", role: .cancel) { pairingExportResult = nil }
         } message: {
             Text(pairingExportResult ?? "")

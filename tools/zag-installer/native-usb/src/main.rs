@@ -166,6 +166,40 @@ async fn export_pairing(target: Target<'_>, destination: &std::path::Path) -> Re
     Ok(())
 }
 
+/// Check an explicitly selected record against the live USB device without
+/// saving, deleting, or replacing any system pairing credentials.
+async fn validate_pairing(target: Target<'_>, source: &std::path::Path) -> Result<serde_json::Value, Box<dyn std::error::Error>> {
+    use std::io::Read;
+    let (id, transport) = target.ok_or("Explicit device required")?;
+    if transport != "usb" || !source.is_absolute() {
+        return Err("Explicit USB device and absolute file path required".into());
+    }
+    let file = std::fs::File::open(source)?;
+    if !file.metadata()?.is_file() { return Err("Expected regular file".into()); }
+    let mut payload = Vec::new();
+    file.take(1024 * 1024 + 1).read_to_end(&mut payload)?;
+    if payload.is_empty() || payload.len() > 1024 * 1024 { return Err("Invalid pairing file size".into()); }
+    let pairing = idevice::pairing_file::PairingFile::from_bytes(&payload)?;
+    if pairing.udid.as_ref().is_some_and(|value| !value.eq_ignore_ascii_case(id)) {
+        return Err("Pairing record identity mismatch".into());
+    }
+    let addr = UsbmuxdAddr::default();
+    let mut mux = addr.connect(1).await?;
+    let rows: Vec<_> = mux.get_devices().await?.into_iter()
+        .filter(|d| matches_target(&d.udid, connection_kind(&d.connection_type), Some((id, transport)))).collect();
+    if rows.len() != 1 { return Err("Exactly one matching USB device required".into()); }
+    let d = &rows[0];
+    let provider = UsbmuxdProvider { addr, tag: 2, udid: d.udid.clone(), device_id: d.device_id, label: "zLoader pairing validation".into() };
+    let mut lockdown = LockdownClient::connect(&provider).await?;
+    lockdown.start_session(&pairing).await?;
+    let identity = lockdown.get_value(Some("UniqueDeviceID"), None).await?;
+    if !identity.as_string().is_some_and(|value| value.eq_ignore_ascii_case(id)) {
+        return Err("Live device identity mismatch".into());
+    }
+    let _ = lockdown.stop_session().await;
+    Ok(json!({"validated":true,"udid":d.udid}))
+}
+
 /// Handle only the existing, explicitly requested encrypted signing-setup
 /// transport. No app installation, arbitrary file path, or other bundle access.
 async fn handoff_command(args: &[String], target: Target<'_>) -> Result<serde_json::Value, Box<dyn std::error::Error>> {
@@ -499,6 +533,16 @@ async fn main() {
         match tokio::time::timeout(Duration::from_secs(45), inspect("user-apps", None, target)).await {
             Ok(Ok(result)) => println!("{}", result),
             _ => { eprintln!("User app inventory unavailable"); std::process::exit(1); }
+        }
+        return;
+    }
+    if args.len() == 3 && args[0] == "validate-pairing" {
+        if !matches!(target, Some((_, "usb"))) || args[2] != "VALIDATE-PAIRING" {
+            eprintln!("Explicit USB pairing validation required"); std::process::exit(2);
+        }
+        match tokio::time::timeout(Duration::from_secs(30), validate_pairing(target, std::path::Path::new(&args[1]))).await {
+            Ok(Ok(result)) => println!("{}", result),
+            _ => { eprintln!("Pairing validation failed; no pairing records changed"); std::process::exit(1); }
         }
         return;
     }
