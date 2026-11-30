@@ -1,10 +1,19 @@
 # Desktop pairing delivery: protocol v1
 
-Status: implemented on the Zag Store side (branch
-`claude-ios16-legacy-restoration`). The Mac side (zLoader) is not implemented
-yet. This document is the contract. Zag Store's reference implementation of
-the Mac side is `seal` in `Feather/Utilities/ZagPairingHandoff.swift`,
-exercised by `scripts/ZagPairingHandoffTests.swift`.
+Status: implemented on both sides.
+
+- **Zag Store:** branch `claude-ios16-legacy-restoration`. Its reference
+  implementation of the Mac side is `seal` in
+  `Feather/Utilities/ZagPairingHandoff.swift`, exercised by
+  `scripts/ZagPairingHandoffTests.swift`.
+- **zLoader:** branch `claude-apple-auth-phase-c` at `a5566639`, opt-in only
+  (`ZAG_PAIRING_HANDOFF_DEV=1` and the `native-install-dev` helper). It
+  pairs a dedicated host and never exports the Mac's own record.
+- **Cross-check:** `scripts/test-zag-pairing-zloader-interop.sh [REVISION]`
+  runs zLoader's real `pairing_exchange` and sealing helper against Zag
+  Store's receiver code on a simulated device.
+
+This document is the contract.
 
 ## Purpose and scope
 
@@ -173,6 +182,11 @@ contain these non-empty keys:
 It should also contain `UDID`; if present, it must match. `EscrowBag` is
 optional. XML or binary plist is accepted.
 
+The device library on the app (IDeviceKitten `PairingFile`) additionally
+needs `RootPrivateKey` and `WiFiMACAddress`. Without them the app answers
+`rejected` / `library-rejected`. A record from lockdown `Pair` contains
+both.
+
 **Recommendation:** pair a dedicated host for Zag Store instead of copying the
 Mac's own usbmuxd record. Then the Mac's private key never leaves the Mac,
 and removing the pairing in Zag Store doesn't affect the Mac. Either way, the
@@ -247,9 +261,10 @@ self-renewal can run without the Mac. A pairing can be `activated` while
 
 - **Interrupted before the request:** issue a new bootstrap. The app answers
   again.
-- **Request written, no response delivered:** the request expires. Zag Store
-  then shows "Try Again" (while the bootstrap is valid) or asks for setup to
-  be started again.
+- **Request written, no response delivered:** the request expires with the
+  bootstrap. Zag Store asks for setup to be started again on the Mac.
+- **Request could not be written:** Zag Store shows "Try Again" while the
+  bootstrap is valid.
 - **Response delivered, app stopped before confirming:**
   - A replacement that was never confirmed is rolled back at the next launch.
   - A first pairing remains installed, unconfirmed.
@@ -258,6 +273,25 @@ self-renewal can run without the Mac. A pairing can be `activated` while
 - **Stale files:** Zag Store deletes earlier request, response and
   acknowledgement files when a new pairing step starts. The Mac must not
   reuse files from an earlier bootstrap.
+
+**One request per setup.** The Mac answers the first authenticated request
+of a bootstrap and stops after a final acknowledgement. Zag Store therefore
+offers "Try Again" only when its request never reached the Mac (it could not
+be written). After any answer, the user starts setup again on the Mac.
+
+**Dedicated hosts.** Each request makes the Mac pair a new host, so the
+device gains one trusted host per run, and `unchanged` cannot occur when a
+zLoader pairing is already installed: the app asks the user to replace it.
+Recommended for the Mac (not required by this version):
+
+- After `kept`, `declined` (following a request) or `rejected`, the host the
+  Mac just created is not used. Remove it from the device (lockdown
+  `Unpair` with that record) before deleting the record.
+- Do not remove it after `staged`, `activated` or an unconfirmed outcome:
+  the app may be using it.
+- Keep the SHA-256 digests (never the records) of hosts made for each UDID.
+  When `current.hostIDDigest` matches one and `current.verified` is true,
+  tell the user before pairing again.
 
 ## 8. Security properties
 

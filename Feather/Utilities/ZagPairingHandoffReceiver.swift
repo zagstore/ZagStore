@@ -121,8 +121,10 @@ final class ZagPairingHandoffReceiver: ObservableObject {
 		await waitForResponse(attempt: attempt, expires: request.expires)
 	}
 
+	/// The Mac answers one request per setup, so asking again only helps
+	/// when no request reached it.
 	var isRetryable: Bool {
-		if case .failed = phase { return (try? bootstrap.validate()) != nil }
+		if case .failed = phase { return transaction == nil && (try? bootstrap.validate()) != nil }
 		return false
 	}
 
@@ -302,11 +304,13 @@ struct ZagPairingHandoffSection: View {
 			case .offer:
 				Text(pairing.legacyRecord == nil
 					? "The Mac can also set up installation pairing, so Zag Store can install and renew apps without a computer."
-					: "The Mac can send its installation pairing. If it differs from the current pairing, you will be asked before anything is replaced.")
+					: "This device already has an installation pairing. The Mac can create a separate one for Zag Store; you will be asked before the current pairing is replaced.")
 				Button("Use Pairing from This Mac") { Task { await receiver.accept() } }
 				Button("Not Now", role: .cancel) { receiver.decline() }
 			case .waiting:
 				ProgressView("Waiting for the Mac…")
+				Text("If this device asks whether to trust the computer, tap Trust and enter the passcode.")
+					.font(.footnote).foregroundStyle(.secondary)
 			case .confirmReplace:
 				Text("This device already has a different installation pairing\(pairing.pairedIdentity.map { " (\($0.name))" } ?? ""). Replacing it is checked with the device first; if the check fails, the current pairing is kept.")
 				Button("Replace Current Pairing", role: .destructive) { confirmingReplacement = true }
