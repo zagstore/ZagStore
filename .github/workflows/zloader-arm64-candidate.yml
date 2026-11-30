@@ -1,13 +1,13 @@
 name: zLoader ARM64 1.0.0 candidate
 
-# This one-time push trigger starts the first run without installing a
-# workflow on main. Subsequent changes outside this workflow do not run it.
+# Start when the Intel build's exact dependency lockfile is supplied.
+# No source or production release is changed by this workflow.
 on:
   push:
     branches:
       - claude-apple-auth-phase-c
     paths:
-      - '.github/workflows/zloader-arm64-candidate.yml'
+      - 'tools/zag-installer/native-usb/Cargo.lock'
   workflow_dispatch:
 
 permissions:
@@ -56,6 +56,20 @@ jobs:
           python3 --version
           df -h .
 
+      - name: Restore the exact Intel dependency lockfile from the triggering commit
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          LOCK=tools/zag-installer/native-usb/Cargo.lock
+          # Only the lockfile is read from the trigger revision. All executable
+          # source and submodules remain at the already-verified Intel revision.
+          git fetch --no-tags --depth=1 origin "$GITHUB_SHA"
+          git show "$GITHUB_SHA:$LOCK" > "$LOCK"
+          test -s "$LOCK"
+          /usr/bin/shasum -a 256 "$LOCK"
+          git diff --exit-code
+          cargo metadata --locked --manifest-path tools/zag-installer/native-usb/Cargo.toml --format-version 1 --no-deps >/dev/null
+
       - name: Bootstrap pinned Sparkle and ARM64 Python
         shell: bash
         run: |
@@ -65,6 +79,7 @@ jobs:
           PYTHON_STAGE="$HOME/Library/Caches/app.zagstore.desktop-installer-ui/python-3.14.10-aarch64"
           test -x "$PYTHON_STAGE/bin/python3"
           echo "ZLOADER_PYTHON_STAGE=$PYTHON_STAGE" >> "$GITHUB_ENV"
+          echo "$PYTHON_STAGE/bin" >> "$GITHUB_PATH"
 
       - name: Build and validate native ARM64 candidate
         shell: bash
@@ -107,6 +122,7 @@ jobs:
           )
           printf '%s\n' "$ZLOADER_SOURCE_REVISION" > "$OUT/source-revision.txt"
           git submodule status --recursive > "$OUT/submodules.txt"
+          /usr/bin/shasum -a 256 tools/zag-installer/native-usb/Cargo.lock > "$OUT/native-usb-lock.sha256"
           printf '%s\n' 'Ad-hoc signed private launch-preview candidate; not a notarized release.' > "$OUT/README.txt"
 
       - name: Upload ARM64 build artifact (no release or feed publication)
@@ -118,6 +134,7 @@ jobs:
             ${{ runner.temp }}/zloader-ci/SHA256SUMS
             ${{ runner.temp }}/zloader-ci/source-revision.txt
             ${{ runner.temp }}/zloader-ci/submodules.txt
+            ${{ runner.temp }}/zloader-ci/native-usb-lock.sha256
             ${{ runner.temp }}/zloader-ci/README.txt
           if-no-files-found: error
           compression-level: 0
