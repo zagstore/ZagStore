@@ -1487,6 +1487,9 @@ final class InstallerController: ObservableObject {
     @Published var busy = false
     @Published fileprivate var externalDeviceOperation = false
     @Published var prompt: InstallerPrompt?
+    private var automaticSessionAccount: String?
+    @Published private(set) var installationTargetID: String?
+    private var recoveryBundle: String?
     @Published var log = "Connect and unlock your device, trust this Mac and enable Developer Mode.\n"
     @Published fileprivate var diagnosticErrors: [String] = []
     @Published var status = "Ready"
@@ -1574,7 +1577,7 @@ final class InstallerController: ObservableObject {
     private var receivedError = false
     private var cancellationRequested = false
 
-    fileprivate func begin(upgrade: Bool, team: String, resumeSetup: Bool = false, channel: String = "beta", targetID: String? = nil, targetTransport: String? = nil, importedURL: URL? = nil, importedMetadata: ImportedApplication? = nil, appIDsOnly: Bool = false, signOut: String? = nil, signInOnly: Bool = false, certificatesOnly: Bool = false, certificateImport: PortalCertificateSnapshot? = nil, certificateExport: (String, URL)? = nil, certificateRevoke: String? = nil) {
+    fileprivate func begin(upgrade: Bool, team: String, resumeSetup: Bool = false, channel: String = "beta", targetID: String? = nil, targetTransport: String? = nil, importedURL: URL? = nil, importedMetadata: ImportedApplication? = nil, appIDsOnly: Bool = false, signOut: String? = nil, signInOnly: Bool = false, certificatesOnly: Bool = false, certificateImport: PortalCertificateSnapshot? = nil, certificateExport: (String, URL)? = nil, certificateRevoke: String? = nil, reuseSession: LocalAppleSessionStatus? = nil) {
         guard !busy, !externalDeviceOperation, !fullUpdateTest else { return }
         guard updateOperationBlocked?() != true else {
             postNotice(.init(id: "update-in-progress", scope: .operation, kind: .information,
@@ -1753,6 +1756,13 @@ final class InstallerController: ObservableObject {
         appIDMaximum = nil
         appIDAvailable = nil
         installingImported = importedURL != nil
+        automaticSessionAccount = !appIDsOnly && signOut == nil && !resumeSetup && reuseSession?.isSigned == true
+            ? reuseSession?.account : nil
+        // Keep a verified installation bound to its original physical device.
+        // A failed recovery attempt must not erase the existing install result.
+        recoveryBundle = resumeSetup && installationTargetID == targetID?.lowercased()
+            && installedBundle == "app.zagstore.ios." + selectedTeam ? installedBundle : nil
+        installationTargetID = !appIDsOnly && signOut == nil ? targetID?.lowercased() : nil
         importedInstallation = false
         installedBundle = ""
         identityImported = false
@@ -1862,6 +1872,22 @@ final class InstallerController: ObservableObject {
                     status = "Invalid installer confirmation"
                     task?.terminate()
                     return
+                }
+                // An explicitly selected, locally verified session is consent
+                // to reuse that account. Send only the account identifier and
+                // empty password through the existing private pipe. The engine
+                // independently checks Keychain and Apple; rejected sessions
+                // still produce the normal password / 2FA prompts.
+                if secure, message == "Apple ID session credentials: ",
+                   let account = automaticSessionAccount, let input,
+                   let data = try? JSONSerialization.data(withJSONObject: ["email": account, "password": "", "keep": true]),
+                   let encoded = String(data: data, encoding: .utf8),
+                   let wire = try? JSONSerialization.data(withJSONObject: ["value": encoded]),
+                   wire.count < 4096 {
+                    automaticSessionAccount = nil
+                    input.write(wire + Data([10]))
+                    status = milestone
+                    continue
                 }
                 prompt = InstallerPrompt(message: message, secure: secure, confirmation: confirmation, action: action)
                 status = "Your confirmation is required"
@@ -2107,10 +2133,14 @@ final class InstallerController: ObservableObject {
 
     func dismissCompletion() {
         guard !busy, !installedBundle.isEmpty else { return }
+        clearNotice("operation-result")
         importedInstallation = false
         installedBundle = ""
+        installationTargetID = nil
+        recoveryBundle = nil
         identityImported = false
         setupVerified = false
+        safeFailure = ""
         stage = nil
         observedStages.removeAll()
         progressFraction = 0
@@ -2243,22 +2273,37 @@ final class InstallerController: ObservableObject {
             if let authenticatedAccount { signedInAccount = authenticatedAccount }
             return
         }
+        if installedBundle.isEmpty, let recoveryBundle {
+            installedBundle = recoveryBundle
+            status = "Zag Store remains installed. Signing Setup can be resumed separately."
+        }
         if installedBundle.isEmpty && !receivedError && !status.lowercased().contains("cancel") {
             status = code == 0 ? "Finished without an installation confirmation" : "Installer exited (\(code))"
         }
         if code != 0 && installedBundle.isEmpty { append("\nInstaller exited with status \(code).\n") }
-        if cancellationRequested {
+        // The engine reports verified installation independently of setup.
+        // A nonzero exit for deferred handoff is not an installation failure.
+        if !installedBundle.isEmpty {
+            if importedInstallation || identityImported {
+                postNotice(.init(id: "operation-result", scope: .operation, kind: .success,
+                                 title: importedInstallation ? "Application installed" : "Zag Store installed",
+                                 detail: importedInstallation ? "Installation verified on your selected device." : status))
+            } else if setupSupported == false {
+                postNotice(.init(id: "operation-result", scope: .operation, kind: .success,
+                                 title: "Zag Store installed",
+                                 detail: "Installation verified. This build does not support desktop Signing Setup. Configure signing in Zag Store."))
+            } else {
+                postNotice(.init(id: "operation-result", scope: .operation, kind: .warning,
+                                 title: "Zag Store installed · Signing Setup pending",
+                                 detail: "Installation verified. Signing Setup can be resumed without reinstalling.",
+                                 dismissible: false, actionTitle: "Resume Signing Setup"))
+            }
+        } else if cancellationRequested {
             postNotice(.init(id: "operation-result", scope: .operation, kind: .information,
                              title: "Operation cancelled", detail: status))
-        } else if receivedError || code != 0 || installedBundle.isEmpty {
-            reportOperationFailure(scope: .operation, title: "Installation or setup did not complete",
-                                   detail: safeFailure.isEmpty ? status : safeFailure)
-        } else if importedInstallation || identityImported {
-            postNotice(.init(id: "operation-result", scope: .operation, kind: .success,
-                             title: "Installation complete", detail: status))
         } else {
-            postNotice(.init(id: "operation-result", scope: .operation, kind: .warning,
-                             title: "Signing Setup pending", detail: status))
+            reportOperationFailure(scope: .operation, title: "Installation did not complete",
+                                   detail: safeFailure.isEmpty ? status : safeFailure)
         }
         close()
     }
@@ -2274,6 +2319,8 @@ final class InstallerController: ObservableObject {
         signingInAppleID = false
         checkingAppIDs = false
         checkingCertificates = false
+        automaticSessionAccount = nil
+        recoveryBundle = nil
         busy = false
         prompt = nil
     }
@@ -3585,6 +3632,15 @@ private struct InstallerView: View {
         reduceMotion ? nil : .easeInOut(duration: 0.24)
     }
 
+    private var activeReusableSession: LocalAppleSessionStatus? {
+        guard let account = preferredAccount,
+              RememberedAccounts.decode(rememberedAppleIDs).contains(where: { $0.caseInsensitiveCompare(account) == .orderedSame }) else { return nil }
+        let key = account.lowercased()
+        guard let session = installer.confirmedAppleSessions[key] ?? localAppleSessions[key],
+              session.isSigned, session.account.caseInsensitiveCompare(account) == .orderedSame else { return nil }
+        return session
+    }
+
     private func selectAccount(_ account: String?) {
         withAnimation(selectionAnimation) { preferredAccount = account }
     }
@@ -3778,14 +3834,32 @@ private struct InstallerView: View {
         }.padding(.vertical, 8).padding(.leading, child ? 24 : 0)
     }
 
-    @ViewBuilder private func notices(_ scope: RefractionNoticeScope) -> some View {
-        RefractionNoticeStack(notices: installer.noticeLedger.inScope(scope), dismiss: { notice in
+    private var fullWidthNotices: some View {
+        RefractionNoticeStack(notices: installer.noticeLedger.notices, dismiss: { notice in
             installer.clearNotice(notice.id, revision: notice.revision)
         }, action: { notice in
             if notice.id == "device-discovery" {
                 Task { await refreshDevices() }
+            } else if notice.id == "operation-result", notice.actionTitle == "Resume Signing Setup" {
+                resumeInstalledSigningSetup()
             }
         })
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func resumeInstalledSigningSetup() {
+        guard !installer.busy, nativeDevelopment,
+              installer.installedBundle.range(of: #"^app\.zagstore\.ios\.[A-Z0-9]{10}$"#, options: .regularExpression) != nil,
+              let original = installer.installationTargetID,
+              let target = devices.first(where: { $0.stableID == original && $0.ready }) else {
+            installer.postNotice(.init(id: "setup-device", scope: .operation, kind: .warning,
+                title: "Reconnect the original device", detail: "Signing Setup must resume on the device where Zag Store was installed."))
+            return
+        }
+        installer.clearNotice("setup-device")
+        installer.begin(upgrade: false, team: String(installer.installedBundle.suffix(10)),
+                        resumeSetup: true, targetID: target.udid,
+                        targetTransport: target.usb ? "usb" : "network")
     }
 
     private var accountColumn: some View {
@@ -3810,7 +3884,6 @@ private struct InstallerView: View {
             }
             Text("Choose an account for your next installation.")
                 .font(.system(size: 14)).foregroundStyle(muted)
-            notices(.accounts)
             if accounts.isEmpty {
                 VStack(spacing: 8) {
                     Image(systemName: "person.crop.circle").font(.system(size: 36, weight: .light))
@@ -4029,7 +4102,6 @@ private struct InstallerView: View {
                     .padding(.leading, 17)
                     Spacer()
                 }
-                notices(.devices)
                 if devices.isEmpty {
                     HStack(spacing: 12) {
                         DeviceIllustration(identifier: nil)
@@ -4300,10 +4372,11 @@ private struct InstallerView: View {
                 } else if let importedIPA, let importedApplication, nativeDevelopment {
                     installer.begin(upgrade: false, team: "", targetID: device.udid,
                                     targetTransport: device.usb ? "usb" : "network", importedURL: importedIPA,
-                                    importedMetadata: importedApplication)
+                                    importedMetadata: importedApplication, reuseSession: activeReusableSession)
                 } else if importedIPA == nil {
                     installer.begin(upgrade: upgrade, team: team, channel: releaseChannel,
-                                    targetID: device.udid, targetTransport: device.usb ? "usb" : "network")
+                                    targetID: device.udid, targetTransport: device.usb ? "usb" : "network",
+                                    reuseSession: activeReusableSession)
                 }
             }, cancel: { installer.cancel() })
         }
@@ -4312,6 +4385,10 @@ private struct InstallerView: View {
             .frame(maxHeight: .infinity, alignment: .top)
         }
         .fixedSize(horizontal: false, vertical: true)
+            if !installer.noticeLedger.notices.isEmpty {
+                fullWidthNotices
+                    .transition(reduceMotion ? .identity : .move(edge: .top).combined(with: .opacity))
+            }
             Divider()
             HStack(spacing: 12) {
                 Button {
@@ -4390,38 +4467,7 @@ private struct InstallerView: View {
                 }
                 return true
             }
-            notices(.application)
             Divider()
-            notices(.operation)
-            if !installer.busy && !installer.installedBundle.isEmpty {
-                VStack(spacing: 8) {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 48, weight: .light)).foregroundStyle(success)
-                        .accessibilityHidden(true)
-                    Text(installer.importedInstallation || installer.identityImported ? "You're all set!" : "Signing Setup pending").font(.title2.bold())
-                    Text(installer.importedInstallation ? "\(importedApplication?.name ?? "Application") installed on your device." : "Zag Store installed on your device.").foregroundStyle(muted)
-                }.frame(maxWidth: .infinity)
-                Label(installer.importedInstallation ? "\(importedApplication?.name ?? "Application") installed" : "Zag Store installed", systemImage: "checkmark.circle.fill").foregroundStyle(success).font(.headline)
-                if installer.importedInstallation {
-                    Text("Installation verified on your selected device.").foregroundStyle(muted)
-                } else if installer.identityImported {
-                    Label("Signing identity ready", systemImage: "checkmark.circle.fill").foregroundStyle(success)
-                    Label(installer.setupVerified ? "Signing Setup verified" : "Pairing can be configured later", systemImage: installer.setupVerified ? "checkmark.circle.fill" : "shield")
-                        .foregroundStyle(installer.setupVerified ? success : muted)
-                } else {
-                    Text(installer.status).foregroundStyle(muted)
-                    if nativeDevelopment, installer.setupSupported != false,
-                       installer.installedBundle.range(of: #"^app\.zagstore\.ios\.[A-Z0-9]{10}$"#, options: .regularExpression) != nil {
-                        let recoveryTeam = String(installer.installedBundle.suffix(10))
-                        Button("Resume Signing Setup") {
-                            installer.begin(upgrade: false, team: recoveryTeam, resumeSetup: true, targetID: device.udid, targetTransport: device.usb ? "usb" : "network")
-                        }
-                        .disabled(!device.ready)
-                        Text("Uses the saved signing identity for this installation. No reinstall is required. Apple ID sign-in may still be needed on your device.")
-                            .font(.caption).foregroundStyle(muted)
-                    }
-                }
-            }
             DisclosureGroup("Advanced", isExpanded: $showAdvanced) {
             if nativeDevelopment {
                 RefractionNoticeCard(notice: .init(id: "development-build", scope: .operation, kind: .information,
@@ -4452,6 +4498,7 @@ private struct InstallerView: View {
             .disclosureGroupStyle(RefractionDisclosureStyle(prominent: true))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .animation(reduceMotion ? nil : desktopAnimation(duration: 0.28), value: installer.noticeLedger)
         .padding(24)
         }
         .disabled(fullUpdateTest || updates.updateSessionActive)
