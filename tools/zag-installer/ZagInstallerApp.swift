@@ -2347,30 +2347,46 @@ final class InstallerController: ObservableObject {
 private struct DeviceIllustration: View {
     let identifier: String?
     private var isPad: Bool { identifier?.hasPrefix("iPad") == true }
-    private var homeButton: Bool {
-        ["iPhone10,1", "iPhone10,2", "iPhone10,4", "iPhone10,5", "iPhone12,8", "iPhone14,6"].contains(identifier ?? "")
-    }
-    private var island: Bool {
-        ["iPhone15,2", "iPhone15,3", "iPhone15,4", "iPhone15,5", "iPhone16,1", "iPhone16,2", "iPhone17,1", "iPhone17,2", "iPhone17,3", "iPhone17,4"].contains(identifier ?? "")
-    }
-    private var notch: Bool {
-        ["iPhone10,3", "iPhone10,6", "iPhone11,2", "iPhone11,4", "iPhone11,6", "iPhone11,8", "iPhone12,1", "iPhone12,3", "iPhone12,5", "iPhone13,1", "iPhone13,2", "iPhone13,3", "iPhone13,4", "iPhone14,2", "iPhone14,3", "iPhone14,4", "iPhone14,5", "iPhone14,7", "iPhone14,8", "iPhone17,5"].contains(identifier ?? "")
-    }
+    private var model: DesktopDeviceModels.Model { DesktopDeviceModels.model(identifier) }
+    private var homeButton: Bool { model.face == .homeButton }
+    private var island: Bool { model.face == .island }
+    private var notch: Bool { model.face == .notch }
     private var tablet: some View {
-        ZStack(alignment: .top) {
-            RoundedRectangle(cornerRadius: 5, style: .continuous)
+        let legacy = model.face == .tabletHome
+        let landscapeCamera = model.face == .tabletLandscape
+        let radius: CGFloat = legacy ? 4 : 6
+        return ZStack {
+            RoundedRectangle(cornerRadius: radius, style: .continuous)
+                .strokeBorder(ZagPalette.spectrum, lineWidth: 1.6)
+            RoundedRectangle(cornerRadius: legacy ? 1.5 : 3, style: .continuous)
                 .fill(ZagPalette.spectrum).opacity(0.12)
-            RoundedRectangle(cornerRadius: 5, style: .continuous)
-                .strokeBorder(ZagPalette.spectrum, lineWidth: 2)
-            // A tablet has a wider aspect ratio and a centred camera,
-            // not an iPhone notch or Dynamic Island. Keep the generic
-            // bezel design neutral across iPad generations.
-            Circle()
-                .fill(ZagPalette.spectrum)
-                .frame(width: 2.5, height: 2.5)
-                .padding(.top, 4)
+                .overlay {
+                    RoundedRectangle(cornerRadius: legacy ? 1.5 : 3, style: .continuous)
+                        .strokeBorder(ZagPalette.spectrum, lineWidth: legacy ? 0.85 : 0.5)
+                        .opacity(0.55)
+                }
+                .padding(.horizontal, legacy ? 3 : 2.7)
+                .padding(.vertical, legacy ? 8 : 2.7)
+            if legacy {
+                VStack(spacing: 0) {
+                    Circle().fill(ZagPalette.spectrum).frame(width: 2, height: 2).padding(.top, 3)
+                    Spacer(minLength: 0)
+                    Circle().strokeBorder(ZagPalette.spectrum, lineWidth: 0.9)
+                        .frame(width: 4.5, height: 4.5).padding(.bottom, 2.1)
+                }
+            } else if model.face == .tabletPortrait {
+                VStack {
+                    Circle().fill(ZagPalette.spectrum).frame(width: 1.9, height: 1.9).padding(.top, 1.8)
+                    Spacer(minLength: 0)
+                }
+            } else if landscapeCamera {
+                HStack {
+                    Spacer(minLength: 0)
+                    Circle().fill(ZagPalette.spectrum).frame(width: 1.9, height: 1.9).padding(.trailing, 1.8)
+                }
+            }
         }
-        .frame(width: 39, height: 51)
+        .frame(width: model.width, height: model.height)
     }
 
     private var phone: some View {
@@ -2396,11 +2412,11 @@ private struct DeviceIllustration: View {
                 Spacer(minLength: 0)
                 if homeButton {
                     Circle().strokeBorder(ZagPalette.spectrum, lineWidth: 1.3).frame(width: 6, height: 6).padding(.bottom, 4)
-                } else {
+                } else if island || notch {
                     Capsule().fill(ZagPalette.spectrum).frame(width: 12, height: 2).padding(.bottom, 4)
                 }
             }
-        }.frame(width: 29, height: 51)
+        }.frame(width: model.width, height: model.height)
     }
 
     var body: some View {
@@ -2485,21 +2501,7 @@ private struct WiredDevice: Sendable, Equatable {
     var stableID: String { udid?.lowercased() ?? "" }
 
     static func friendlyModel(_ identifier: String) -> String {
-        let models = [
-            "iPhone10,1": "iPhone 8", "iPhone10,4": "iPhone 8",
-            "iPhone10,2": "iPhone 8 Plus", "iPhone10,5": "iPhone 8 Plus",
-            "iPhone10,3": "iPhone X", "iPhone10,6": "iPhone X",
-            "iPhone13,1": "iPhone 12 mini", "iPhone13,2": "iPhone 12",
-            "iPhone13,3": "iPhone 12 Pro", "iPhone13,4": "iPhone 12 Pro Max",
-            "iPhone14,7": "iPhone 14", "iPhone14,8": "iPhone 14 Plus",
-            "iPhone15,2": "iPhone 14 Pro", "iPhone15,3": "iPhone 14 Pro Max",
-            "iPhone15,4": "iPhone 15", "iPhone15,5": "iPhone 15 Plus",
-            "iPhone16,1": "iPhone 15 Pro", "iPhone16,2": "iPhone 15 Pro Max",
-            "iPhone17,1": "iPhone 16 Pro", "iPhone17,2": "iPhone 16 Pro Max",
-            "iPhone17,3": "iPhone 16", "iPhone17,4": "iPhone 16 Plus",
-            "iPhone17,5": "iPhone 16e"
-        ]
-        return models[identifier] ?? identifier
+        DesktopDeviceModels.model(identifier).name
     }
 
     static func discover() -> [WiredDevice]? {
@@ -4535,22 +4537,7 @@ private struct InstallerView: View {
         Divider()
             ZStack {
                 HStack(spacing: 12) {
-                HStack(spacing: 7) {
-                    if updates.status == .checking {
-                        ProgressView().controlSize(.small).frame(width: 16, height: 16)
-                    } else {
-                        Image(systemName: updates.status.symbol)
-                            .font(.system(size: 15, weight: .medium))
-                            .foregroundStyle(updates.status == .current ? Color.green :
-                                (updates.status == .available ? ZagPalette.blue :
-                                 (updates.status == .failed ? attention : muted)))
-                            .accessibilityHidden(true)
-                    }
-                    Text(updates.status.title)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(updates.status == .available ? ZagPalette.blue : muted)
-                        .contentTransition(.opacity)
-                        .help(updates.statusDetail)
+                HStack(spacing: 10) {
                     Button {
                         updates.checkNow(installerBusy: installer.busy)
                     } label: {
@@ -4569,6 +4556,23 @@ private struct InstallerView: View {
                     .buttonStyle(.plain)
                     .modifier(RefractionHandCursor(actionable: updates.canRequestCheck(installerBusy: installer.busy)))
                     .disabled(!updates.canRequestCheck(installerBusy: installer.busy))
+                    HStack(spacing: 7) {
+                        if updates.status == .checking {
+                            ProgressView().controlSize(.small).frame(width: 16, height: 16)
+                        } else {
+                            Image(systemName: updates.status.symbol)
+                                .font(.system(size: 15, weight: .medium))
+                                .foregroundStyle(updates.status == .current ? Color.green :
+                                    (updates.status == .available ? ZagPalette.blue :
+                                     (updates.status == .failed ? attention : muted)))
+                                .accessibilityHidden(true)
+                        }
+                        Text(updates.status.title)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(updates.status == .available ? ZagPalette.blue : muted)
+                            .contentTransition(.opacity)
+                            .help(updates.statusDetail)
+                    }
                 }
                 .animation(reduceMotion ? nil : .easeInOut(duration: 0.20), value: updates.status)
                 if updates.preview != nil {
