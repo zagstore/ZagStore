@@ -11,6 +11,7 @@ from pathlib import Path
 import plistlib
 import re
 import shutil
+import ssl
 import stat
 import subprocess
 from urllib.parse import urlsplit
@@ -897,14 +898,51 @@ class Provisioning:
             self.saved_session = None
 
 
+def read_only_certificate_rows(store, openssl, account, team, rows):
+    """Return bounded display metadata; keys remain in the private process."""
+    require(isinstance(rows, list) and len(rows) <= 16, "Invalid certificate inventory size")
+    primary = store.read(scope("signing-key", account, team))
+    primary_public = command([openssl, "pkey", "-pubout"], primary, "Read local signing public key") if primary else None
+    seen = set()
+    output = []
+    for row in rows:
+        require(isinstance(row, dict) and set(row) == {"serial", "name", "der"}, "Invalid certificate inventory row")
+        serial, name, encoded = (row[key] for key in ("serial", "name", "der"))
+        require(isinstance(serial, str) and re.fullmatch(r"[0-9a-fA-F]{1,128}", serial)
+                and isinstance(name, str) and len(name) <= 48 and all(ord(c) >= 32 and ord(c) != 127 for c in name)
+                and isinstance(encoded, str) and len(encoded) <= 44000, "Invalid certificate metadata")
+        der = base64.b64decode(encoded, validate=True)
+        require(0 < len(der) <= 32768, "Invalid certificate length")
+        fingerprint = hashlib.sha256(der).hexdigest()
+        require(fingerprint not in seen, "Duplicate certificate")
+        seen.add(fingerprint)
+        metadata = command([openssl, "x509", "-inform", "DER", "-noout", "-serial", "-enddate"],
+                           der, "Read certificate metadata").decode("ascii").splitlines()
+        require(len(metadata) == 2 and metadata[0].startswith("serial=") and metadata[1].startswith("notAfter=")
+                and metadata[0][7:].lstrip("0").upper() == serial.lstrip("0").upper(), "Certificate serial mismatch")
+        expires = int(ssl.cert_time_to_seconds(metadata[1][9:]))
+        require(0 <= expires <= 253402300799, "Invalid certificate expiry")
+        leaf_public = command([openssl, "x509", "-inform", "DER", "-pubkey", "-noout"], der, "Read certificate public key")
+        matched = primary_public is not None and leaf_public == primary_public
+        if not matched:
+            imported = store.read(scope("imported-signing-key", account, team, fingerprint))
+            if imported:
+                matched = leaf_public == command([openssl, "pkey", "-pubout"], imported, "Read imported signing public key")
+        output.append({"fingerprint": fingerprint, "serial": serial.upper(), "name": name or "Apple Development",
+                       "expires": expires, "key_available": matched})
+    return output
+
+
 class AppIDInventory(Provisioning):
     """Authenticate and list App IDs, without constructing a signing identity."""
 
-    def __init__(self, store, openssl, choose_team, approve, native_helper, *, authentication_only=False):
+    def __init__(self, store, openssl, choose_team, approve, native_helper, *, authentication_only=False, certificates_only=False):
         super().__init__(None, "inventory-only", store, openssl, choose_team, approve,
                          native_helper=native_helper, upgrade=True)
         require(self.native is not None, "App ID inventory requires native authentication")
+        require(not (authentication_only and certificates_only), "Conflicting read-only inventory modes")
         self.authentication_only = authentication_only
+        self.certificates_only = certificates_only
         self.inventory = None
 
     def handle(self, message):
@@ -916,6 +954,8 @@ class AppIDInventory(Provisioning):
                 require(self.session_enabled, "Account sign-in requires persistent-session UI support")
                 config["authentication_only"] = True
             config["allow_certificate_replacement"] = False
+            if self.certificates_only:
+                config["certificates_only"] = True
             return config
         if event == "team":
             require(self.team is None, "Duplicate App ID inventory team")
@@ -923,8 +963,13 @@ class AppIDInventory(Provisioning):
             self.team = self.choose_team(message["teams"])
             self.capture_session_team_name(message["teams"])
             return self.team
+        if event == "read_only_certificates":
+            require(self.certificates_only and not self.authentication_only and self.team is not None
+                    and self.inventory is None, "Unexpected certificate inventory")
+            self.inventory = read_only_certificate_rows(self.store, self.openssl, self.account_id, self.team, message["rows"])
+            return True
         if event == "read_only_app_ids":
-            require(not self.authentication_only and self.team is not None and self.inventory is None,
+            require(not self.certificates_only and not self.authentication_only and self.team is not None and self.inventory is None,
                     "Unexpected App ID inventory")
             inventory = message["inventory"]
             require(isinstance(inventory, dict) and set(inventory) == {"maximum", "available", "rows"},

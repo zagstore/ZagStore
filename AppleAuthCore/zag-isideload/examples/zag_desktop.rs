@@ -736,6 +736,10 @@ async fn run(stage: &mut &'static str) -> Result<(), Report> {
     let config = relay(json!({"event":"configuration"}))?;
     let inventory_only = config["inventory_only"] == true;
     let authentication_only = config["authentication_only"] == true;
+    let certificates_only = config["certificates_only"] == true;
+    if certificates_only && (!inventory_only || authentication_only) {
+        bail!("Invalid read-only certificate inventory configuration");
+    }
     if authentication_only && (!inventory_only || config["persistent_session"] != true) {
         bail!("Invalid account authentication configuration");
     }
@@ -908,6 +912,21 @@ async fn run(stage: &mut &'static str) -> Result<(), Report> {
     drop(token);
 
     if authentication_only {
+        return Ok(());
+    }
+
+    if certificates_only {
+        *stage = "development certificate inventory";
+        check_session()?;
+        // The existing inventory function performs reads only. No replacement,
+        // issuance, device registration or provisioning is reached in this mode.
+        let rows = revocable_inventory(&mut session, &team).await?;
+        let certificates: Vec<_> = rows.iter().map(|row| json!({
+            "serial": row.serial, "name": row.name, "der": BASE64_STANDARD.encode(&row.der)
+        })).collect();
+        if relay(json!({"event":"read_only_certificates","rows":certificates}))? != true {
+            bail!("Certificate inventory was not accepted");
+        }
         return Ok(());
     }
 

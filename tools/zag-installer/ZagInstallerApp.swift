@@ -1343,6 +1343,9 @@ final class InstallerController: ObservableObject {
     @Published private(set) var appIDMaximum: Int?
     @Published private(set) var appIDAvailable: Int?
     @Published private(set) var appIDInventoryReady = false
+    @Published fileprivate var portalCertificateSnapshot: PortalCertificateSnapshot?
+    @Published private(set) var certificateInventoryReady = false
+    private var checkingCertificates = false
     @Published private(set) var checkingAppIDs = false
     @Published private(set) var signingInAppleID = false
     @Published private(set) var appleSignInOutcome: String?
@@ -1442,7 +1445,7 @@ final class InstallerController: ObservableObject {
     private var receivedError = false
     private var cancellationRequested = false
 
-    fileprivate func begin(upgrade: Bool, team: String, resumeSetup: Bool = false, channel: String = "beta", targetID: String? = nil, targetTransport: String? = nil, importedURL: URL? = nil, importedMetadata: ImportedApplication? = nil, appIDsOnly: Bool = false, signOut: String? = nil, signInOnly: Bool = false) {
+    fileprivate func begin(upgrade: Bool, team: String, resumeSetup: Bool = false, channel: String = "beta", targetID: String? = nil, targetTransport: String? = nil, importedURL: URL? = nil, importedMetadata: ImportedApplication? = nil, appIDsOnly: Bool = false, signOut: String? = nil, signInOnly: Bool = false, certificatesOnly: Bool = false) {
         guard !busy, !fullUpdateTest else { return }
         guard updateOperationBlocked?() != true else {
             postNotice(.init(id: "update-in-progress", scope: .operation, kind: .information,
@@ -1452,7 +1455,8 @@ final class InstallerController: ObservableObject {
         }
         // Reuse the read-only developer authentication path for account setup.
         // No release, provisioning, certificate or connected-device work.
-        let appIDsOnly = appIDsOnly || signInOnly
+        let appIDsOnly = appIDsOnly || signInOnly || certificatesOnly
+        let inventoryCommand = signInOnly ? "sign-in" : certificatesOnly ? "certificates" : "app-ids"
         let noticeScope: RefractionNoticeScope = appIDsOnly || signOut != nil ? .accounts : .operation
         clearNotice("operation-result")
         let environment = ProcessInfo.processInfo.environment
@@ -1524,7 +1528,7 @@ final class InstallerController: ObservableObject {
             if let signOut {
                 process.arguments = (process.arguments ?? []) + ["sign-out", "--account", signOut]
             } else if appIDsOnly {
-                process.arguments = (process.arguments ?? []) + [signInOnly ? "sign-in" : "app-ids"]
+                process.arguments = (process.arguments ?? []) + [inventoryCommand]
             } else if let importedURL, let importedMetadata {
                 process.arguments = (process.arguments ?? []) + ["install-imported", importedURL.path,
                     "--bundle", importedMetadata.bundle, "--version", importedMetadata.version, "--build", importedMetadata.build]
@@ -1537,7 +1541,7 @@ final class InstallerController: ObservableObject {
             if let signOut {
                 process.arguments = ["python3", script, "--ui-pipe", "sign-out", "--account", signOut]
             } else {
-                process.arguments = appIDsOnly ? ["python3", script, "--ui-pipe", signInOnly ? "sign-in" : "app-ids"] :
+                process.arguments = appIDsOnly ? ["python3", script, "--ui-pipe", inventoryCommand] :
                     ["python3", script, "--ui-pipe", "install", "--channel", channel]
                     + (upgrade ? ["--upgrade", selectedTeam] : [])
             }
@@ -1587,6 +1591,9 @@ final class InstallerController: ObservableObject {
         accountTransferSupported = nil
         cancellationRequested = false
         checkingAppIDs = appIDsOnly
+        checkingCertificates = certificatesOnly
+        certificateInventoryReady = false
+        portalCertificateSnapshot = nil
         signingInAppleID = signInOnly
         if signInOnly {
             appleSignInOutcome = nil
@@ -1839,6 +1846,24 @@ final class InstallerController: ObservableObject {
                     inventoryResponseComplete = true
                     continue
                 }
+                if checkingCertificates {
+                    guard let result = object["result"] as? [String: Any],
+                          result["certificate_inventory"] as? Bool == true, !inventoryResponseComplete,
+                          let account = result["account"] as? String, !account.isEmpty, account.utf8.count <= 320,
+                          let team = result["team"] as? String, team.range(of: #"^[A-Z0-9]{10}$"#, options: .regularExpression) != nil,
+                          let rows = result["rows"] as? [[String: Any]], rows.count <= 16,
+                          let parsed = PortalCertificateRow.parse(rows) else {
+                        receivedError = true
+                        status = "Invalid certificate inventory"
+                        task?.terminate()
+                        return
+                    }
+                    portalCertificateSnapshot = .init(account: account, team: team, rows: parsed)
+                    pendingInventoryAccount = account
+                    pendingInventoryTeam = team
+                    inventoryResponseComplete = true
+                    continue
+                }
                 if checkingAppIDs {
                     guard let result = object["result"] as? [String: Any],
                           result["app_id_inventory"] as? Bool == true,
@@ -1990,6 +2015,25 @@ final class InstallerController: ObservableObject {
             if ready { signedOutAccount = account }
             return
         }
+        if checkingCertificates {
+            let ready = code == 0 && inventoryResponseComplete && !receivedError && !cancellationRequested
+                && portalCertificateSnapshot != nil
+            if !ready {
+                portalCertificateSnapshot = nil
+                if cancellationRequested {
+                    postNotice(.init(id: "operation-result", scope: .accounts, kind: .information,
+                                     title: "Certificate check cancelled", lifetime: 8))
+                } else {
+                    reportOperationFailure(scope: .accounts, title: "Could not check certificates",
+                                           detail: safeFailure.isEmpty ? "Apple certificate inventory did not complete." : safeFailure)
+                }
+            } else {
+                status = "Certificate inventory loaded"
+            }
+            close()
+            certificateInventoryReady = ready
+            return
+        }
         if checkingAppIDs {
             let signInOnly = signingInAppleID
             let ready = code == 0 && inventoryResponseComplete && !receivedError && !cancellationRequested
@@ -2072,6 +2116,7 @@ final class InstallerController: ObservableObject {
         stderr = nil
         signingInAppleID = false
         checkingAppIDs = false
+        checkingCertificates = false
         busy = false
         prompt = nil
     }
@@ -2481,7 +2526,84 @@ private enum LocalCertificateInventory {
     }
 }
 
+fileprivate struct PortalCertificateRow: Identifiable {
+    let id: String
+    let serial: String
+    let name: String
+    let expires: Date
+    let keyAvailable: Bool
+
+    static func parse(_ rows: [[String: Any]]) -> [Self]? {
+        var seen = Set<String>()
+        var result: [Self] = []
+        for row in rows {
+            guard Set(row.keys) == Set(["fingerprint", "serial", "name", "expires", "key_available"]),
+                  let id = row["fingerprint"] as? String, id.range(of: #"^[a-f0-9]{64}$"#, options: .regularExpression) != nil,
+                  seen.insert(id).inserted,
+                  let serial = row["serial"] as? String, serial.range(of: #"^[A-F0-9]{1,128}$"#, options: .regularExpression) != nil,
+                  let name = row["name"] as? String, !name.isEmpty, name.count <= 48,
+                  let expiry = row["expires"] as? Double, expiry.isFinite, expiry >= 0, expiry <= 253402300799,
+                  let key = row["key_available"] as? Bool else { return nil }
+            result.append(.init(id: id, serial: serial, name: name, expires: Date(timeIntervalSince1970: expiry), keyAvailable: key))
+        }
+        return result
+    }
+}
+
+fileprivate struct PortalCertificateSnapshot {
+    let account: String
+    let team: String
+    let rows: [PortalCertificateRow]
+}
+
+private struct PortalCertificateManager: View {
+    let snapshot: PortalCertificateSnapshot
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let palette = RefractionPalette(dark: scheme == .dark)
+        VStack(alignment: .leading, spacing: 16) {
+            RefractionDialogHeader(title: "Manage Certificates", detail: "Apple Personal Team · Read-only", symbol: "checkmark.shield")
+            Text(snapshot.account + " · " + snapshot.team).font(.subheadline).foregroundStyle(palette.secondary)
+            if snapshot.rows.isEmpty {
+                ContentUnavailableView("No eligible development certificates", systemImage: "checkmark.shield",
+                    description: Text("Apple did not return any active development certificates with verified inventory metadata."))
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(snapshot.rows) { row in
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text(row.name).font(.headline)
+                                Text("SN " + row.serial).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
+                                Text("Expires \(row.expires.formatted(date: .abbreviated, time: .omitted))")
+                                    .foregroundStyle(row.expires <= Date() ? Color.orange : palette.secondary)
+                                Label(row.keyAvailable ? "Matching zLoader signing key found" : "No matching zLoader key found",
+                                      systemImage: row.keyAvailable ? "checkmark.circle.fill" : "info.circle")
+                                    .foregroundStyle(row.keyAvailable ? palette.live : palette.secondary)
+                            }
+                            .font(.caption)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(12)
+                            .background(palette.elevated, in: RoundedRectangle(cornerRadius: RefractionPalette.radius))
+                        }
+                    }
+                }.frame(maxHeight: 320)
+            }
+            Text("This is a read-only snapshot of eligible development certificates. No certificate has been issued or revoked.")
+                .font(.caption).foregroundStyle(palette.secondary)
+            HStack {
+                Spacer()
+                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(24).frame(width: 560)
+        .background { palette.atmosphere.ignoresSafeArea() }
+    }
+}
+
 private struct LocalCertificateManager: View {
+    let openPortal: () -> Void
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var scheme
     @State private var rows: [LocalDevelopmentCertificate]?
@@ -2549,6 +2671,7 @@ private struct LocalCertificateManager: View {
                 .font(.caption).foregroundStyle(palette.secondary)
             HStack {
                 Button("Refresh") { refresh() }.disabled(loading)
+                Button("Apple Personal Team…") { openPortal() }
                 Spacer()
                 Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
             }
@@ -2710,6 +2833,8 @@ private struct InstallerView: View {
     @State private var device = WiredDevice(title: "Checking USB connection…", detail: "", ready: false)
     @Environment(\.openWindow) private var openWindow
     @State private var showCertificates = false
+    @State private var requestPortalCertificates = false
+    @State private var showPortalCertificates = false
     @State private var showDeviceDetails = false
     @State private var inspectedDeviceID: String?
     @State private var showAdvanced = false
@@ -3655,8 +3780,23 @@ private struct InstallerView: View {
         .onChange(of: sessionStatusUnavailable, initial: true) { _, unavailable in
             installer.diagnosticSessionSummary = "Session status readback: \(unavailable ? "unavailable" : "available")"
         }
-        .sheet(isPresented: $showCertificates) {
-            LocalCertificateManager()
+        .sheet(isPresented: $showCertificates, onDismiss: {
+            guard requestPortalCertificates else { return }
+            requestPortalCertificates = false
+            installer.begin(upgrade: false, team: "", certificatesOnly: true)
+        }) {
+            LocalCertificateManager(openPortal: {
+                requestPortalCertificates = true
+                showCertificates = false
+            })
+        }
+        .onChange(of: installer.certificateInventoryReady) { _, ready in
+            if ready { showPortalCertificates = true }
+        }
+        .sheet(isPresented: $showPortalCertificates) {
+            if let snapshot = installer.portalCertificateSnapshot {
+                PortalCertificateManager(snapshot: snapshot)
+            }
         }
         .sheet(isPresented: $showDeviceDetails) {
             VStack(alignment: .leading, spacing: 16) {

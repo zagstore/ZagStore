@@ -856,7 +856,7 @@ def native_gui_helper(args):
     return helper
 
 
-def list_account_app_ids(cache, approve, *, authentication_only=False):
+def list_account_app_ids(cache, approve, *, authentication_only=False, certificates_only=False):
     """Read-only inventory, independent of any attached device or IPA."""
     def choose_team(teams):
         teams = [row for row in teams if isinstance(row.get("id"), str) and artifact.TEAM.fullmatch(row["id"])]
@@ -869,7 +869,7 @@ def list_account_app_ids(cache, approve, *, authentication_only=False):
         return teams[int(choice) - 1]["id"]
     auth, signer, openssl, anisette = cache.installer_tools(ROOT, native=True)
     portal = desktop.AppIDInventory(desktop.Keychain(signer), openssl, choose_team, approve, anisette,
-                                    authentication_only=authentication_only)
+                                    authentication_only=authentication_only, certificates_only=certificates_only)
     inventory = portal.run(auth)
     return inventory, portal.email, portal.team
 
@@ -889,6 +889,7 @@ def main():
     parser.add_argument("--target-transport", choices=("usb", "network"), help=argparse.SUPPRESS)
     modes = parser.add_subparsers(dest="mode", required=True)
     modes.add_parser("app-ids", help="Read-only Apple Personal Team App ID inventory")
+    modes.add_parser("certificates", help="Read-only Apple Personal Team development certificate inventory")
     modes.add_parser("sign-in", help="Authenticate an Apple ID without inventory or installation")
     signout = modes.add_parser("sign-out", help="Remove the locally stored developer session only")
     signout.add_argument("--account", required=True)
@@ -938,7 +939,7 @@ def main():
             print(json.dumps([desktop.local_session_status(store, email.strip()) for email in args.account]))
             return 0
         if args.ui_pipe:
-            artifact.require(args.mode in ("install", "app-ids", "sign-in", "sign-out") or (args.mode in ("setup", "install-imported") and args.native_gui_dev),
+            artifact.require(args.mode in ("install", "app-ids", "certificates", "sign-in", "sign-out") or (args.mode in ("setup", "install-imported") and args.native_gui_dev),
                              "Graphical transport only supports official installation or native setup recovery")
             channel = ui_protocol.Channel()
             channel.persistent_sessions = True
@@ -966,7 +967,7 @@ def main():
                           and args.target_udid is not None and args.target_transport is not None),
                          "Explicit device selection requires native GUI or local wired developer upgrade")
         artifact.require(args.usb_transport != "standalone"
-                         or args.mode in ("prepare", "app-ids", "sign-in", "sign-out") or developer_native or gui_helper is not None,
+                         or args.mode in ("prepare", "app-ids", "certificates", "sign-in", "sign-out") or developer_native or gui_helper is not None,
                          "Native USB installation and signing handoff are not yet enabled")
         artifact.require(not args.native_install_dev or developer_native,
                          "Native developer mode requires interactive standalone install or setup")
@@ -987,6 +988,9 @@ def main():
             elif args.mode == "sign-in":
                 session, account, team = list_account_app_ids(cache, approve, authentication_only=True)
                 result = {"account_sign_in": True, "session": session}
+            elif args.mode == "certificates":
+                rows, account, team = list_account_app_ids(cache, approve, certificates_only=True)
+                result = {"certificate_inventory": True, "rows": rows, "account": account, "team": team}
             elif args.mode == "app-ids":
                 inventory, account, team = list_account_app_ids(cache, approve)
                 if channel is not None:
