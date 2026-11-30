@@ -213,8 +213,9 @@ struct SettingsView: View {
 	
 	#if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
 	@State private var _nativeSettingsCertificates: [ZagNativeAccountInstall.LocalCertificate] = []
+	@State private var _nativeSettingsAccounts = ZagCertificateAccountSnapshot()
 	private var _activeAppleCertificate: ZagNativeAccountInstall.LocalCertificate? {
-		guard let account = try? ZagNativeAppleIDs.shared.catalog().activeID else { return nil }
+		guard let account = _nativeSettingsAccounts.activeID else { return nil }
 		return _nativeSettingsCertificates.first { $0.scope.accountID == account && $0.hasPrivateKey && $0.expires > Date() }
 	}
 	#endif
@@ -230,6 +231,7 @@ struct SettingsView: View {
 	private func _reloadSettingsCertificates() {
 		#if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
 		_nativeSettingsCertificates = ZagNativeAccountInstall.localCertificates()
+		_nativeSettingsAccounts = ZagCertificateAccountSnapshot.load(for: _nativeSettingsCertificates)
 		#endif
 	}
 
@@ -242,7 +244,7 @@ struct SettingsView: View {
 					.foregroundStyle(.green)
 				VStack(alignment: .leading, spacing: 4) {
 					Text("Apple Development").font(.subheadline.weight(.semibold))
-					Text((try? ZagNativeAppleIDs.shared.catalog().accounts.first(where: { $0.id == cert.scope.accountID })?.label) ?? "Personal Team")
+					Text(_nativeSettingsAccounts.labels[cert.scope.accountID] ?? "Personal Team")
 						.font(.footnote).foregroundStyle(.secondary)
 					Text(cert.expires, style: .date)
 						.font(.caption).foregroundStyle(.secondary)
@@ -368,7 +370,7 @@ struct SettingsView: View {
 				ZagInstallationDiagnosticsView().zagSettingsDestinationAvatar()
 			}
 			.navigationDestination(isPresented: $_routeRPPairingDiagnostics) {
-				RPPairingDiagnosticsView().zagSettingsDestinationAvatar()
+				ZagDeviceDiagnosticsView().zagSettingsDestinationAvatar()
 			}
 			.navigationDestination(isPresented: $_routeUpdateDiagnostics) {
 				ZagUpdateDiagnosticsView().zagSettingsDestinationAvatar()
@@ -941,7 +943,7 @@ extension SettingsView {
 
 		case .health:
 			Section {
-				NavigationLink(destination: RPPairingDiagnosticsView().zagSettingsDestinationAvatar()) {
+				NavigationLink(destination: ZagDeviceDiagnosticsView().zagSettingsDestinationAvatar()) {
 					Label("Health Checks", systemImage: "stethoscope")
 				}
 			} header: {
@@ -2677,11 +2679,11 @@ private struct ZagInstallationDiagnosticsView: View {
 	var body: some View {
 		NBList("Installation Diagnostics") {
 			Section {
-				NavigationLink(destination: RPPairingDiagnosticsView().zagSettingsDestinationAvatar()) {
-					Label("RPPairing Diagnostics", systemImage: "stethoscope")
+				NavigationLink(destination: ZagDeviceDiagnosticsView().zagSettingsDestinationAvatar()) {
+					Label(ZagDeviceTransport.current.isLegacy ? "Lockdown Diagnostics" : "RPPairing Diagnostics", systemImage: "stethoscope")
 				}
 			} header: {
-				Text("RPPairing")
+				Text(ZagDeviceTransport.current.isLegacy ? "Lockdown Pairing" : "RPPairing")
 			}
 		}
 		.safeAreaInset(edge: .bottom) {

@@ -1127,7 +1127,7 @@ struct LibraryView: View {
             }
 
 			.sheet(isPresented: $_showAppDiagnostics) {
-                NavigationStack { RPPairingDiagnosticsView() }
+                NavigationStack { ZagDeviceDiagnosticsView() }
             }
             .sheet(isPresented: _animatedUpdatesSheetBinding) {
 				_updatesSheetContent
@@ -1891,7 +1891,7 @@ private struct ZagUpdateTransferParticles: View {
 
 	var body: some View {
 		GeometryReader { proxy in
-			TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
+			TimelineView(.animation(minimumInterval: ZagUpdateDecorationPolicy.ambientInterval(1.0 / 30.0))) { context in
 				let cycle = context.date.timeIntervalSinceReferenceDate
 					.truncatingRemainder(dividingBy: 6.3)
 				let width = max(proxy.size.width, 1)
@@ -2018,7 +2018,7 @@ private struct ZagUpdatesPillSurface: View {
 	private var themeColorHex: String = "#3F8EF7"
 
 	var body: some View {
-		TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
+		TimelineView(.animation(minimumInterval: ZagUpdateDecorationPolicy.ambientInterval(1.0 / 30.0))) { context in
 			let time = context.date.timeIntervalSinceReferenceDate
 			let cycle = time.truncatingRemainder(dividingBy: 6.3)
 			// Keep a slow ambient reflection, then concentrate light at the
@@ -2119,7 +2119,7 @@ private struct ZagUpdatesCore: View {
 
     var body: some View {
         TimelineView(.animation(
-            minimumInterval: 1.0 / 30.0,
+            minimumInterval: ZagUpdateDecorationPolicy.ambientInterval(1.0 / 30.0),
             paused: reduceMotion
         )) { context in
             let time = context.date.timeIntervalSinceReferenceDate
@@ -2276,7 +2276,7 @@ private struct ZagUpdatesEdgeGlint: View {
 
 private struct ZagFlashingUpdateDot: View {
 	var body: some View {
-		TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
+		TimelineView(.animation(minimumInterval: ZagUpdateDecorationPolicy.ambientInterval(1.0 / 30.0))) { context in
 			let time = context.date.timeIntervalSinceReferenceDate
 			let ambient = (sin(time * .pi * 1.05) + 1.0) / 2.0
 			let cycle = time.truncatingRemainder(dividingBy: 6.3)

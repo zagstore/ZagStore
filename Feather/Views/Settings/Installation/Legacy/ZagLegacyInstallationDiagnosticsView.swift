@@ -132,3 +132,15 @@ struct ZagLegacyInstallationDiagnosticsView: View {
 		}
 	}
 }
+
+/// Device diagnostics for the selected transport. Entry points outside the
+/// Installation screen use this, so iOS 16 never opens RemotePairing tools.
+struct ZagDeviceDiagnosticsView: View {
+	var body: some View {
+		if ZagDeviceTransport.current.isLegacy {
+			ZagLegacyInstallationDiagnosticsView()
+		} else {
+			RPPairingDiagnosticsView()
+		}
+	}
+}

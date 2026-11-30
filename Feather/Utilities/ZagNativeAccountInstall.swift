@@ -1060,4 +1060,23 @@ extension ZagNativeAccountInstall {
 			message: limit == nil ? message : ZagFreeAppLimitReached.message, actions: actions)
 	}
 }
+/// Account display state for certificate lists, read once with the list.
+/// The catalog and token reads touch the keychain and may migrate the
+/// catalog, so views must not repeat them per row or per render.
+struct ZagCertificateAccountSnapshot: Equatable {
+	var activeID: UUID?
+	var labels: [UUID: String] = [:]
+	var connected: Set<UUID> = []
+
+	@MainActor
+	static func load(for certificates: [ZagNativeAccountInstall.LocalCertificate]) -> Self {
+		guard let catalog = try? ZagNativeAppleIDs.shared.catalog() else { return .init() }
+		var snapshot = Self(activeID: catalog.activeID)
+		for account in catalog.accounts { snapshot.labels[account.id] = account.label }
+		for id in Set(certificates.map(\.scope.accountID)) where ZagNativeAccountInstall.hasConnectedAccount(id) {
+			snapshot.connected.insert(id)
+		}
+		return snapshot
+	}
+}
 #endif

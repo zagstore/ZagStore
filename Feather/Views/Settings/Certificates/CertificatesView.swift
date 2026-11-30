@@ -31,6 +31,9 @@ struct CertificatesView: View {
 
 	#if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
 	@State private var _nativeCertificates: [ZagNativeAccountInstall.LocalCertificate] = []
+	// Loaded with the certificates: reading the catalog and tokens touches
+	// the keychain, which must not run for every card on every render.
+	@State private var _nativeAccounts = ZagCertificateAccountSnapshot()
 	private var _visibleNative: [ZagNativeAccountInstall.LocalCertificate] {
 		let query = _searchText.trimmingCharacters(in: .whitespacesAndNewlines)
 		return _nativeCertificates.filter { cert in
@@ -110,12 +113,12 @@ struct CertificatesView: View {
     #if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
     private func _nativeCard(_ cert: ZagNativeAccountInstall.LocalCertificate) -> some View {
         let active = _signingPreference == .appleAccount && cert.hasPrivateKey && cert.expires > Date()
-            && (try? ZagNativeAppleIDs.shared.catalog().activeID) == cert.scope.accountID
-            && ZagNativeAccountInstall.hasConnectedAccount(cert.scope.accountID)
+            && _nativeAccounts.activeID == cert.scope.accountID
+            && _nativeAccounts.connected.contains(cert.scope.accountID)
         let keyStatus = cert.hasPrivateKey ? "Private key available" : "Private key unavailable"
         let detail = [active ? "Active Apple ID" : nil, keyStatus, "Certificate expiry"]
             .compactMap { $0 }.joined(separator: " · ")
-        let accountLabel = (try? ZagNativeAppleIDs.shared.catalog().accounts.first(where: { $0.id == cert.scope.accountID })?.label) ?? "Apple ID"
+        let accountLabel = _nativeAccounts.labels[cert.scope.accountID] ?? "Apple ID"
         return ZagCertificateCard(title: accountLabel, team: "Apple Development · Personal Team · " + cert.scope.teamID,
             expiry: cert.expires, needsAttention: !cert.hasPrivateKey || cert.expires <= Date().addingTimeInterval(30 * 86_400),
             status: !cert.hasPrivateKey ? keyStatus : cert.expires <= Date() ? "Certificate expired" : "Expiring soon",
@@ -296,6 +299,7 @@ struct CertificatesView: View {
         .task {
             #if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
             _nativeCertificates = ZagNativeAccountInstall.localCertificates()
+            _nativeAccounts = ZagCertificateAccountSnapshot.load(for: _nativeCertificates)
             #endif
             _probeSystemDictation()
             await ZagCertificateExpiryNotifications.refresh()

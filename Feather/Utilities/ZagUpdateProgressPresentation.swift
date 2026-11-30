@@ -168,6 +168,20 @@ enum ZagUpdateDecorationPolicy {
     static func animates(progress: Bool, active: Bool, reduceMotion: Bool, lowPower: Bool) -> Bool {
         progress && active && !reduceMotion && !lowPower
     }
+
+    /// iOS 16 runs on the oldest supported hardware (A9 to A12). Decorations
+    /// keep their look there at a lower frame rate; iOS 17 and later are
+    /// unchanged.
+    static let isLegacyHardware: Bool = {
+        if #available(iOS 17.0, *) { return false }
+        return true
+    }()
+
+    static let legacyMinimumInterval = 1.0 / 12.0
+
+    static func ambientInterval(_ modern: Double) -> Double {
+        isLegacyHardware ? max(modern, legacyMinimumInterval) : modern
+    }
 }
 
 /// Symmetric cubic timing shared by both directions. Percentages never select

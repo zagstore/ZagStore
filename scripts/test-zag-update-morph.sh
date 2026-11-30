@@ -52,7 +52,9 @@ assert '\n        .opacity(' not in surface and 'var animatableData: Double' in 
 assert 'Path(roundedRect: rect, cornerRadius: height / 2)' in surface
 assert 'rect.width * fillFraction' in surface
 assert 'ZagUpdateControlGeometry.height(slotHeight: size.height' in surface
-assert 'TimelineView(.animation(paused: !animates))' in surface
+# Uncapped on iOS 17 and later; iOS 16 hardware is capped at 30 Hz.
+assert 'TimelineView(.animation(minimumInterval: ZagUpdateDecorationPolicy.isLegacyHardware ? 1.0 / 30.0 : nil,' in surface
+assert 'paused: !animates)) { timeline in' in surface
 assert 'rendersAsynchronously: false' in surface
 assert 'dividingBy: 5' in surface and 'lineWidth: 1.5' in surface
 assert 'conicGradient(Self.spectrum' in surface
