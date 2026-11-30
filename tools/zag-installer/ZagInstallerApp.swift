@@ -6,6 +6,7 @@ import UserNotifications
 import ServiceManagement
 import Security
 import CryptoKit
+import Darwin
 
 // Compile-time guard: full-app update tests cannot operate on devices or credentials.
 private let fullUpdateTest: Bool = {
@@ -2198,6 +2199,65 @@ private struct DeviceIllustration: View {
     }
 }
 
+// Read-only discovery helpers have a wall-clock deadline independent of
+// tokio or a child keeping a pipe open. Output is captured to a private file.
+private enum DesktopReadCommand {
+    static func run(_ executable: URL, _ arguments: [String], timeout: TimeInterval) -> Data? {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("zloader-read-" + UUID().uuidString, isDirectory: true)
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false,
+                                                    attributes: [.posixPermissions: 0o700])
+            defer { try? FileManager.default.removeItem(at: directory) }
+            let url = directory.appendingPathComponent("output")
+            guard FileManager.default.createFile(atPath: url.path, contents: nil, attributes: [.posixPermissions: 0o600]) else { return nil }
+            let file = try FileHandle(forWritingTo: url)
+            defer { try? file.close() }
+            let process = Process()
+            let finished = DispatchSemaphore(value: 0)
+            process.executableURL = executable
+            process.arguments = arguments
+            process.standardOutput = file
+            process.standardError = FileHandle.nullDevice
+            process.standardInput = FileHandle.nullDevice
+            process.terminationHandler = { _ in finished.signal() }
+            try process.run()
+            if finished.wait(timeout: .now() + timeout) == .timedOut {
+                if process.isRunning { process.terminate() }
+                if finished.wait(timeout: .now() + 0.5) == .timedOut {
+                    if process.isRunning { _ = Darwin.kill(process.processIdentifier, SIGKILL) }
+                    _ = finished.wait(timeout: .now() + 1)
+                }
+                return nil
+            }
+            guard process.terminationStatus == 0,
+                  let size = try FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber,
+                  size.intValue <= 65536 else { return nil }
+            return try Data(contentsOf: url)
+        } catch { return nil }
+    }
+}
+
+// Coalesce concurrent foreground and maintenance requests; never run device
+// discovery subprocesses on the main actor or the cooperative executor.
+private actor DesktopDiscovery {
+    static let shared = DesktopDiscovery()
+    private var inFlight: Task<[WiredDevice]?, Never>?
+    func scan() async -> [WiredDevice]? {
+        if let inFlight { return await inFlight.value }
+        let job = Task<[WiredDevice]?, Never> {
+            await withCheckedContinuation { continuation in
+                DispatchQueue.global(qos: .utility).async {
+                    continuation.resume(returning: WiredDevice.discover())
+                }
+            }
+        }
+        inFlight = job
+        let result = await job.value
+        inFlight = nil
+        return result
+    }
+}
+
 private struct WiredDevice: Sendable, Equatable {
     let title: String
     let detail: String
@@ -2233,32 +2293,21 @@ private struct WiredDevice: Sendable, Equatable {
         let bundled = Bundle.main.object(forInfoDictionaryKey: "ZagEngineBundled") as? Bool == true
         let helper = bundled ? Bundle.main.resourceURL?.appendingPathComponent("DesktopEngine/helpers/zag-usb") : URL(fileURLWithPath: ProcessInfo.processInfo.environment["ZAG_INSTALLER_ROOT"] ?? NSHomeDirectory() + "/Documents/ZagStore-claude").appendingPathComponent("tools/zag-installer/native-usb/target/release/zag-usb")
         guard let helper, FileManager.default.isExecutableFile(atPath: helper.path) else { return nil }
+        let deadline = ProcessInfo.processInfo.systemUptime + 24
         func query(_ args: [String]) -> [String: Any]? {
-            do {
-                let process = Process()
-                let pipe = Pipe()
-                process.executableURL = helper
-                process.arguments = args
-                process.standardOutput = pipe
-                process.standardError = FileHandle.nullDevice
-                try process.run()
-                let data = pipe.fileHandleForReading.readDataToEndOfFile()
-                process.waitUntilExit()
-                guard process.terminationStatus == 0, data.count <= 65536 else { return nil }
-                return try JSONSerialization.jsonObject(with: data) as? [String: Any]
-            } catch { return nil }
+            let remaining = deadline - ProcessInfo.processInfo.systemUptime
+            guard remaining > 0,
+                  let data = DesktopReadCommand.run(helper, args, timeout: min(12, remaining)),
+                  let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+            return object
         }
-        guard let rows = query(["discover-grouped"])?["devices"] as? [[String: Any]] else { return nil }
-        let wired = inspectUSB()
-        return rows.compactMap { row in
+        guard let rows = query(["discover-grouped"])?["devices"] as? [[String: Any]], rows.count <= 64 else { return nil }
+        var result: [WiredDevice] = []
+        for row in rows {
             guard let id = row["udid"] as? String, let usb = row["usb"] as? Bool,
-                  let wifi = row["network"] as? Bool else { return nil }
-            if wired.udid?.lowercased() == id.lowercased(), usb {
-                var item = wired
-                item.usb = usb
-                item.wifi = wifi
-                return item
-            }
+                  let wifi = row["network"] as? Bool, usb || wifi else { continue }
+            // Use the exact advertised transport. Never silently authorize writes
+            // via Wi-Fi when the preferred USB connection failed validation.
             let report = query(["device-status", id, usb ? "usb" : "network"])
             let trusted = report?["trust_verified"] as? Bool == true
             let info = report?["device"] as? [String: Any]
@@ -2267,8 +2316,9 @@ private struct WiredDevice: Sendable, Equatable {
             let version = info?["ProductVersion"] as? String
             let developerMode = report?["developer_mode"] as? Bool
             let ready = trusted && developerMode == true && info?["DeviceClass"] as? String == "iPhone"
-            return WiredDevice(title: name, detail: [model.map { friendlyModel($0) }, version.map { "iOS " + $0 }, trusted ? "Trusted connection" : "Trust not verified"].compactMap { $0 }.joined(separator: " · "), ready: ready, developerModeRequired: developerMode == false, trusted: trusted, modelIdentifier: model, udid: id, usb: usb, wifi: wifi)
+            result.append(WiredDevice(title: name, detail: [model.map { friendlyModel($0) }, version.map { "iOS " + $0 }, trusted ? "Trusted connection" : "Trust not verified"].compactMap { $0 }.joined(separator: " · "), ready: ready, developerModeRequired: developerMode == false, trusted: trusted, modelIdentifier: model, udid: id, usb: usb, wifi: wifi))
         }
+        return result
     }
 
     private static func inspectUSB() -> WiredDevice {
@@ -3226,7 +3276,7 @@ private struct InstallerView: View {
         guard !fullUpdateTest, !discoveringDevices, !installer.busy else { return }
         discoveringDevices = true
         defer { discoveringDevices = false }
-        let result = await Task.detached(priority: .utility) { WiredDevice.discover() }.value
+        let result = await DesktopDiscovery.shared.scan()
         guard !Task.isCancelled, !installer.busy else { return }
         guard let result else {
             discoveryFailed = true
@@ -4187,7 +4237,11 @@ private struct InstallerView: View {
         .onAppear {
             let action = openWindow
             DesktopNotificationRouter.shared.installActions(
-                review: { action(id: "zloader-main") },
+                review: {
+                    if let window = NSApp.windows.first(where: { $0.title == "zLoader" && $0.isVisible }) {
+                        window.makeKeyAndOrderFront(nil)
+                    } else { action(id: "zloader-main") }
+                },
                 activity: { action(id: "zloader-activity") })
         }
         .task {
@@ -4573,7 +4627,8 @@ private final class DesktopMaintenance: ObservableObject {
         }
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
-        check(automatic: true)
+        // The foreground window owns startup. Never contend with its initial
+        // device discovery, Keychain readback or updater launch check.
     }
 
     private func acquire() -> Bool {
@@ -4601,7 +4656,7 @@ private final class DesktopMaintenance: ObservableObject {
         status = "Checking devices…"
         Task {
             defer { release() }
-            guard let found = await Task.detached(priority: .utility, operation: { WiredDevice.discover() }).value else {
+            guard let found = await DesktopDiscovery.shared.scan() else {
                 devices = []
                 status = "Device discovery unavailable"
                 return
@@ -4843,7 +4898,7 @@ private struct DesktopMaintenanceMenu: View {
     var body: some View {
         Button("Open zLoader") {
             NSApp.activate(ignoringOtherApps: true)
-            openWindow(id: "zloader-main")
+            DesktopNotificationRouter.shared.review()
         }
         Divider()
         Text(maintenance.status)
@@ -4870,7 +4925,7 @@ private struct InstallerBackgroundSettingsView: View {
     @AppStorage("zLoader.automaticRefresh") private var automaticRefresh = false
     @AppStorage("zLoader.expiryNotifications") private var expiryNotifications = false
     @AppStorage("zLoader.refreshHours") private var refreshHours = 24
-    @AppStorage("zLoader.menuBar") private var menuBar = true
+    @AppStorage("zLoader.menuBar") private var menuBar = false
     @State private var loginMessage: String?
     @State private var loginStatus = SMAppService.Status.notRegistered
     @State private var loginChanging = false
@@ -5110,14 +5165,14 @@ struct ZagInstallerApp: App {
     @StateObject private var installer = InstallerController()
     @StateObject private var updates = InstallerUpdates()
     @StateObject private var maintenance = DesktopMaintenance()
-    @AppStorage("zLoader.menuBar") private var menuBar = true
+    @AppStorage("zLoader.menuBar") private var menuBar = false
     @AppStorage("zLoader.appearance") private var appearance = DesktopAppearance.system.rawValue
     @MainActor private func applyAppearance() {
         (DesktopAppearance(rawValue: appearance) ?? .system).apply()
     }
 
     var body: some Scene {
-        Window("zLoader", id: "zloader-main") {
+        WindowGroup("zLoader", id: "zloader-main") {
             InstallerView(updates: updates, installer: installer)
                 .onChange(of: appearance, initial: true) { _, _ in applyAppearance() }
                 .onAppear {
@@ -5156,6 +5211,7 @@ struct ZagInstallerApp: App {
         .defaultSize(width: 1190, height: 800)
         .windowResizability(.contentMinSize)
         .commands {
+            CommandGroup(replacing: .newItem) {}
             CommandGroup(replacing: .appInfo) {
                 Button("About zLoader") {
                     let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
