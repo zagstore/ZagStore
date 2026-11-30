@@ -453,7 +453,9 @@ private enum DesktopAppearance: String, CaseIterable, Identifiable {
     @MainActor func apply() {
         // AppKit inherits the live system appearance when this override is nil.
         // Do not leave separate SwiftUI preferredColorScheme overrides on scenes.
-        NSApp.appearance = nativeAppearance
+        let desired = nativeAppearance
+        guard NSApp.appearance?.name != desired?.name else { return }
+        NSApp.appearance = desired
     }
 }
 
@@ -3579,13 +3581,12 @@ private struct InstallerView: View {
         if importedIPA != nil { return "Install IPA" }
         return upgrade ? "Upgrade Zag Store" : "Install Zag Store"
     }
-    private var nativeDevelopment: Bool {
-        Bundle.main.object(forInfoDictionaryKey: "ZagEngineBundled") as? Bool == true &&
-        Bundle.main.object(forInfoDictionaryKey: "ZagNativeInstallDevelopment") as? Bool == true
-    }
-    private var nativeUSBPreview: Bool {
-        Bundle.main.object(forInfoDictionaryKey: "ZagEngineBundled") as? Bool == true && !nativeDevelopment
-    }
+    // Bundle capabilities are immutable for this process. Avoid repeated
+    // localized bundle resource resolution during SwiftUI body evaluation.
+    private static let engineBundled = Bundle.main.object(forInfoDictionaryKey: "ZagEngineBundled") as? Bool == true
+    private static let nativeInstallEnabled = Bundle.main.object(forInfoDictionaryKey: "ZagNativeInstallDevelopment") as? Bool == true
+    private var nativeDevelopment: Bool { Self.engineBundled && Self.nativeInstallEnabled }
+    private var nativeUSBPreview: Bool { Self.engineBundled && !Self.nativeInstallEnabled }
     private var surface: Color { ZagPalette.rgb(dark ? 0x141e33 : 0xffffff) }
     private var accountPanelSurface: Color { ZagPalette.rgb(dark ? 0x111a2c : 0xf5f7fb) }
     private var selectionTileSurface: Color { ZagPalette.rgb(dark ? 0x1c2940 : 0xffffff) }
@@ -3785,11 +3786,13 @@ private struct InstallerView: View {
         }
         // Never silently switch to a different physical device after a selection.
         if selectedDeviceID == nil, unique.count == 1 { selectedDeviceID = unique[0].udid }
+        let nextDevice: WiredDevice
         if let selectedDeviceID, let selected = unique.first(where: { $0.udid?.lowercased() == selectedDeviceID.lowercased() }) {
-            device = selected
+            nextDevice = selected
         } else {
-            device = WiredDevice(title: unique.isEmpty ? "No connected devices" : "No device selected", detail: "", ready: false)
+            nextDevice = WiredDevice(title: unique.isEmpty ? "No connected devices" : "No device selected", detail: "", ready: false)
         }
+        if device != nextDevice { device = nextDevice }
     }
 
     @State private var device = WiredDevice(title: "Checking USB connection…", detail: "", ready: false)
@@ -4959,14 +4962,16 @@ private struct InstallerView: View {
             for row in rows where accounts.contains(where: { $0.caseInsensitiveCompare(row.account) == .orderedSame }) {
                 next[row.account.lowercased()] = row
             }
-            sessionStatusUnavailable = next.count != accounts.count
-            withAnimation(selectionAnimation) {
-                localAppleSessions = next
-                // A fresh, successful Keychain read is authoritative after the
-                // operation ends, including for accounts previously cleared.
-                for (key, row) in next where row.isSigned {
-                    installer.confirmedAppleSessions[key] = row
-                }
+            let unavailable = next.count != accounts.count
+            if sessionStatusUnavailable != unavailable { sessionStatusUnavailable = unavailable }
+            if localAppleSessions != next {
+                withAnimation(selectionAnimation) { localAppleSessions = next }
+            }
+            // Publish only a genuinely different session snapshot, once.
+            var confirmed = installer.confirmedAppleSessions
+            for (key, row) in next where row.isSigned { confirmed[key] = row }
+            if confirmed != installer.confirmedAppleSessions {
+                installer.confirmedAppleSessions = confirmed
             }
         }
         .onChange(of: installer.savedAppleSession) { session in
@@ -5001,13 +5006,16 @@ private struct InstallerView: View {
             if ready { showAppIDInventory = true }
         }
         .desktopInitialChange(of: devices) { rows in
-            installer.diagnosticDeviceCounts = "\(rows.count) (USB: \(rows.filter { $0.usb }.count), Wi-Fi: \(rows.filter { $0.wifi }.count))"
+            let summary = "\(rows.count) (USB: \(rows.filter { $0.usb }.count), Wi-Fi: \(rows.filter { $0.wifi }.count))"
+            if installer.diagnosticDeviceCounts != summary { installer.diagnosticDeviceCounts = summary }
         }
         .desktopInitialChange(of: device) { selected in
-            installer.diagnosticConnectionSummary = "USB trust verified: \(selected.trusted)\nDeveloper Mode verified: \(selected.ready)"
+            let summary = "USB trust verified: \(selected.trusted)\nDeveloper Mode verified: \(selected.ready)"
+            if installer.diagnosticConnectionSummary != summary { installer.diagnosticConnectionSummary = summary }
         }
         .desktopInitialChange(of: sessionStatusUnavailable) { unavailable in
-            installer.diagnosticSessionSummary = "Session status readback: \(unavailable ? "unavailable" : "available")"
+            let summary = "Session status readback: \(unavailable ? "unavailable" : "available")"
+            if installer.diagnosticSessionSummary != summary { installer.diagnosticSessionSummary = summary }
         }
         .sheet(isPresented: $showCertificates, onDismiss: {
             guard requestPortalCertificates else { return }
