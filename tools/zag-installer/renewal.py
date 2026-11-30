@@ -76,7 +76,7 @@ def profiles(helper, udid, transport):
     return result
 
 
-def read_receipt(store, udid, bundle):
+def read_receipt(store, udid, bundle, *, allow_expired_certificate=False):
     raw = store.read(desktop.renewal_receipt_scope(udid, bundle))
     require(raw is not None and len(raw) <= 64 * 1024, "No verified desktop installation receipt")
     receipt = json.loads(raw)
@@ -100,7 +100,8 @@ def read_receipt(store, udid, bundle):
         require(HASH.fullmatch(row.get("profile_sha256", "")) and UUID.fullmatch(row.get("profile_uuid", "")),
                 "Invalid original profile evidence")
         date(row["profile_expires"])
-        require(date(row["certificate_expires"]) > now(), "Original certificate expired")
+        certificate_expiry = date(row["certificate_expires"])
+        require(allow_expired_certificate or certificate_expiry > now(), "Original certificate expired")
     require(bundle in seen, "Missing main app receipt")
     return receipt
 
@@ -280,7 +281,55 @@ def apply(helper, receipt, prepared, store, transport):
     require(store.read(key) == payload, "Renewal saved on device but receipt readback failed")
 
 
-def run(cache, udid, transport, selected):
+def effective_expiry(receipt):
+    return min(min(date(row["profile_expires"]), date(row["certificate_expires"]))
+               for row in receipt["components"])
+
+
+def due_for_refresh(receipt, hours, at=None):
+    at = now() if at is None else at
+    certificate_expiry = min(date(row["certificate_expires"]) for row in receipt["components"])
+    return certificate_expiry > at and effective_expiry(receipt) <= at + dt.timedelta(hours=hours)
+
+
+def managed_bundle(bundle):
+    return re.fullmatch(r"(?:app\.zagstore\.ios|app\.zloader\.imported\.[a-f0-9]{32})\.[A-Z0-9]{10}", bundle) is not None
+
+
+def inspect_expirations(cache, udid, transport):
+    """Read-only exact receipt/profile/code matching. No portal calls or credentials."""
+    helper = cache.executable("zag-usb")
+    signer, _ = cache.signer_tools(ROOT)
+    store = desktop.Keychain(signer)
+    apps = inventory(helper, udid, transport)
+    installed = profiles(helper, udid, transport)
+    results = []
+    for bundle in sorted(apps):
+        if not managed_bundle(bundle):
+            continue
+        try:
+            receipt = read_receipt(store, udid, bundle, allow_expired_certificate=True)
+            check_live(receipt, apps, installed)
+            expiry = effective_expiry(receipt)
+            certificate_expiry = min(date(row["certificate_expires"]) for row in receipt["components"])
+            session_ready = False
+            if certificate_expiry > now():
+                try:
+                    raw = store.read_session(desktop.session_scope(receipt["account"]))
+                    require(raw is not None and len(raw) <= 8192, "Original session unavailable")
+                    session = desktop.validate_saved_session(json.loads(raw), receipt["account"])
+                    session_ready = session["accountID"] == receipt["account_id"]
+                except (ValueError, TypeError, KeyError, OSError, subprocess.SubprocessError):
+                    pass
+            results.append({"bundle": bundle, "expires": int(expiry.timestamp()),
+                            "can_refresh": session_ready, "verified": True})
+        except (ValueError, TypeError, KeyError, OSError, subprocess.SubprocessError):
+            results.append({"bundle": bundle, "expires": None, "can_refresh": False, "verified": False})
+    require(len(results) <= 256, "Oversized managed app inventory")
+    return {"udid": udid, "apps": results}
+
+
+def run(cache, udid, transport, selected, due_hours=None):
     helper = cache.executable("zag-usb")
     capabilities = subprocess.run([helper, "capabilities"], capture_output=True, timeout=10)
     require(capabilities.returncode == 0 and json.loads(capabilities.stdout) == {"native_install_dev": True},
@@ -296,6 +345,9 @@ def run(cache, udid, transport, selected):
         try:
             receipt = read_receipt(store, udid, bundle)
             check_live(receipt, apps, installed)
+            if due_hours is not None and not due_for_refresh(receipt, due_hours):
+                rows[bundle] = {"bundle": bundle, "status": "skipped", "reason": "Not due for automatic refresh"}
+                continue
             groups.setdefault(receipt["account"], []).append(receipt)
         except (ValueError, TypeError, KeyError, OSError, subprocess.SubprocessError) as error:
             rows[bundle] = {"bundle": bundle, "status": "skipped", "reason": str(error) if type(error) is ValueError else "Signing evidence unavailable"}
@@ -333,15 +385,22 @@ def main():
     parser.add_argument("--udid", required=True)
     parser.add_argument("--transport", choices=("usb", "network"), required=True)
     parser.add_argument("--bundle", action="append", default=[])
-    parser.add_argument("--confirm", required=True)
+    parser.add_argument("--confirm")
+    parser.add_argument("--inspect", action="store_true")
+    parser.add_argument("--due-within-hours", type=int, choices=(12, 24, 48))
     args = parser.parse_args()
     try:
-        require(sys.platform == "darwin" and args.confirm == "RENEW-PROFILES"
-                and UDID.fullmatch(args.udid) and 0 < len(args.bundle) <= 256
-                and all(BUNDLE.fullmatch(bundle) for bundle in args.bundle),
-                "Explicit device and renewal confirmation required")
+        require(sys.platform == "darwin" and UDID.fullmatch(args.udid), "Explicit device required")
+        if args.inspect:
+            require(args.confirm is None and not args.bundle and args.due_within_hours is None,
+                    "Inspection must remain read-only")
+        else:
+            require(args.confirm == "RENEW-PROFILES" and 0 < len(args.bundle) <= 256
+                    and all(managed_bundle(bundle) for bundle in args.bundle),
+                    "Explicit device and renewal confirmation required")
         with desktop.locked_cache(precompiled=args.helpers) as cache:
-            result = run(cache, args.udid, args.transport, args.bundle)
+            result = (inspect_expirations(cache, args.udid, args.transport) if args.inspect else
+                      run(cache, args.udid, args.transport, args.bundle, args.due_within_hours))
         print(json.dumps(result, separators=(",", ":")))
         return 0
     except (ValueError, TypeError, KeyError, OSError, subprocess.SubprocessError):

@@ -1,3 +1,4 @@
+import datetime as dt
 import unittest
 import renewal
 
@@ -74,6 +75,25 @@ class PortalProtocolTests(unittest.TestCase):
     def test_no_profile_before_original_certificate(self):
         with self.assertRaises(ValueError):
             self.portal().handle({"event": "refresh_profile", "identifier": "app.example", "data": "YQ=="})
+
+
+class AutomaticRefreshPolicyTests(unittest.TestCase):
+    def test_earliest_profile_or_certificate_controls_expiry(self):
+        receipt = {"components": [
+            {"profile_expires": "2030-01-03T00:00:00+00:00", "certificate_expires": "2030-01-02T00:00:00+00:00"},
+            {"profile_expires": "2030-01-04T00:00:00+00:00", "certificate_expires": "2030-02-01T00:00:00+00:00"},
+        ]}
+        at = dt.datetime(2030, 1, 1, tzinfo=dt.timezone.utc)
+        self.assertEqual(renewal.effective_expiry(receipt), at + dt.timedelta(days=1))
+        self.assertFalse(renewal.due_for_refresh(receipt, 12, at))
+        self.assertTrue(renewal.due_for_refresh(receipt, 24, at))
+        self.assertFalse(renewal.due_for_refresh(receipt, 48, at + dt.timedelta(days=1)))
+
+    def test_only_managed_namespaces(self):
+        self.assertTrue(renewal.managed_bundle("app.zagstore.ios.ABCDEFGHIJ"))
+        self.assertTrue(renewal.managed_bundle("app.zloader.imported." + "a" * 32 + ".ABCDEFGHIJ"))
+        self.assertFalse(renewal.managed_bundle("com.cwd43.gu29"))
+        self.assertFalse(renewal.managed_bundle("app.zagstore.ios.ABCDEFGHIJ.Share"))
 
 
 if __name__ == "__main__":
