@@ -222,6 +222,16 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
     <key>CFBundleIdentifier</key><string>app.zagstore.installer</string>
     <key>CFBundleExecutable</key><string>ZagInstaller</string>
     <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleDocumentTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleTypeName</key><string>iOS Application Package</string>
+            <key>CFBundleTypeRole</key><string>Viewer</string>
+            <key>LSHandlerRank</key><string>Alternate</string>
+            <key>LSItemContentTypes</key><array><string>com.apple.itunes.ipa</string></array>
+            <key>CFBundleTypeExtensions</key><array><string>ipa</string></array>
+        </dict>
+    </array>
     <key>LSMinimumSystemVersion</key><string>13.0</string>
     <key>CFBundleIconFile</key><string>ZagInstaller</string>
     <key>CFBundleIconName</key><string>ZagInstaller</string>

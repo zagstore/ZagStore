@@ -3828,6 +3828,11 @@ private struct InstallerView: View {
     }
     @ObservedObject var installer: InstallerController
     @State private var showRecovery = false
+    @State private var recoveryCandidates: [DesktopInstalledApp] = []
+    @State private var recoverySelection = ""
+    @State private var recoveryDeviceID: String?
+    @State private var recoveryMessage: String?
+    @State private var checkingRecovery = false
     @State private var upgrade = false
     @State private var team = ""
     @State private var reply = ""
@@ -3932,7 +3937,8 @@ private struct InstallerView: View {
     @State private var dropTargeted = false
 
     @MainActor private func selectIPA(_ url: URL) {
-        guard !fullUpdateTest, !installer.busy, !completed, url.isFileURL,
+        guard !fullUpdateTest, !installer.busy, !installer.externalDeviceOperation,
+              !updates.blocksInstallerOperation, !completed, url.isFileURL,
               url.pathExtension.lowercased() == "ipa" else { return }
         installer.resetIdleAttempt()
         let request = UUID()
@@ -4066,6 +4072,54 @@ private struct InstallerView: View {
             }
         })
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @MainActor private func findRecoveryCopies() {
+        guard nativeDevelopment, !fullUpdateTest, !installer.busy, !installer.externalDeviceOperation,
+              !updates.blocksInstallerOperation, !discoveryFailed, device.ready,
+              !device.stableID.isEmpty else { return }
+        let target = device
+        recoveryCandidates = []
+        recoverySelection = ""
+        recoveryDeviceID = nil
+        recoveryMessage = nil
+        checkingRecovery = true
+        installer.externalDeviceOperation = true
+        installer.busy = true
+        updates.setInstallerBusy(true)
+        Task {
+            defer {
+                checkingRecovery = false
+                installer.externalDeviceOperation = false
+                installer.busy = false
+                updates.setInstallerBusy(false)
+            }
+            let rows = await Task.detached(priority: .userInitiated) {
+                DeviceManagement.apps(target)
+            }.value
+            guard device.stableID == target.stableID else { return }
+            guard let rows else {
+                recoveryMessage = "Could not read installed apps. Unlock and reconnect the device."
+                return
+            }
+            recoveryCandidates = rows.filter {
+                $0.id.range(of: #"^app\.zagstore\.ios\.[A-Z0-9]{10}$"#, options: .regularExpression) != nil
+            }
+            recoveryDeviceID = target.stableID
+            recoverySelection = recoveryCandidates.count == 1 ? recoveryCandidates[0].id : ""
+            recoveryMessage = recoveryCandidates.isEmpty
+                ? "No Personal Team copy was found. Install Zag Store first, or reconnect and try again."
+                : "Select the installed copy. The original signing receipt and key will be checked before transfer."
+        }
+    }
+
+    @MainActor private func recoverSelectedCopy() {
+        guard !installer.busy, !installer.externalDeviceOperation, !updates.blocksInstallerOperation,
+              !discoveryFailed, device.ready, device.stableID == recoveryDeviceID,
+              recoveryCandidates.contains(where: { $0.id == recoverySelection }),
+              recoverySelection.range(of: #"^app\.zagstore\.ios\.[A-Z0-9]{10}$"#, options: .regularExpression) != nil else { return }
+        installer.begin(upgrade: false, team: String(recoverySelection.suffix(10)),
+                        resumeSetup: true, targetID: device.udid, targetTransport: device.usb ? "usb" : "network")
     }
 
     private func resumeInstalledSigningSetup() {
@@ -4728,16 +4782,28 @@ private struct InstallerView: View {
                     title: "Development build", detail: "Existing pairing is not changed automatically.", dismissible: false), dismiss: {})
             }
             if nativeDevelopment {
-                DisclosureGroup("Signing Setup Recovery", isExpanded: $showRecovery) {
-                    if !upgrade {
-                        TextField("Original Personal Team ID (10 characters)", text: $team)
-                            .textFieldStyle(.roundedBorder)
-                            .disabled(installer.busy)
+                DisclosureGroup("Zag Store Rescue", isExpanded: $showRecovery) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Recover Signing Setup for an installed Personal Team copy without reinstalling or changing pairing.")
+                            .font(.caption).foregroundStyle(muted)
+                        Button(checkingRecovery ? "Checking Installed Copies…" : "Find Installed Zag Store") {
+                            findRecoveryCopies()
+                        }
+                        .disabled(installer.busy || installer.externalDeviceOperation || !device.ready || discoveryFailed)
+                        if let recoveryMessage {
+                            Text(recoveryMessage).font(.caption).foregroundStyle(muted)
+                        }
+                        if recoveryDeviceID == device.stableID && !recoveryCandidates.isEmpty {
+                            Picker("Installed copy", selection: $recoverySelection) {
+                                Text("Select a copy").tag("")
+                                ForEach(recoveryCandidates) { app in
+                                    Text(app.name + " · " + app.version + " · " + String(app.id.suffix(10))).tag(app.id)
+                                }
+                            }
+                            Button("Resume Signing Setup") { recoverSelectedCopy() }
+                                .disabled(installer.busy || !device.ready || recoverySelection.isEmpty || discoveryFailed)
+                        }
                     }
-                    Button("Resume Signing Setup") {
-                        installer.begin(upgrade: false, team: team, resumeSetup: true, targetID: device.udid, targetTransport: device.usb ? "usb" : "network")
-                    }
-                    .disabled(installer.busy || !device.ready || team.trimmingCharacters(in: .whitespacesAndNewlines).range(of: #"^[A-Z0-9]{10}$"#, options: .regularExpression) == nil)
                 }
                 .disclosureGroupStyle(RefractionDisclosureStyle())
             }
@@ -4846,6 +4912,21 @@ private struct InstallerView: View {
             for channel in ["stable", "beta", "nightly"] where channel != releaseChannel {
                 requestChannelCaption(channel)
             }
+        }
+        .onOpenURL { url in
+            guard url.isFileURL, url.pathExtension.lowercased() == "ipa", !fullUpdateTest else { return }
+            guard !installer.busy, !installer.externalDeviceOperation, !updates.blocksInstallerOperation, !completed else {
+                installer.postNotice(.init(id: "ipa-open-busy", scope: .application, kind: .information,
+                    title: "Finish the current operation", detail: "Open the IPA again after completing the current installation or update."))
+                return
+            }
+            selectIPA(url)
+        }
+        .onChange(of: device.stableID) { _ in
+            recoveryCandidates = []
+            recoverySelection = ""
+            recoveryDeviceID = nil
+            recoveryMessage = nil
         }
         .onChange(of: releaseChannel) { channel in
             requestChannelCaption(channel)
