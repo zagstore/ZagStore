@@ -44,7 +44,7 @@ def create_feed(mode, channel, version, build, archive, archive_sig, notes, note
     ET.SubElement(item, "title").text = f"zLoader {version} ({build})"
     ET.SubElement(item, f"{{{SPARKLE}}}version").text = build
     ET.SubElement(item, f"{{{SPARKLE}}}shortVersionString").text = version
-    ET.SubElement(item, f"{{{SPARKLE}}}minimumSystemVersion").text = "26.0"
+    ET.SubElement(item, f"{{{SPARKLE}}}minimumSystemVersion").text = "13.0"
     # Each channel is isolated by its own feed URL; no shared appcast.
     ET.SubElement(item, "enclosure", {"url": base + a["name"], "length": str(a["size"]),
         "type": "application/octet-stream", f"{{{SPARKLE}}}edSignature": a["signature"]})

@@ -29,6 +29,9 @@ PLIST="$APP/Contents/Info.plist"
 VERSION="$("$PB" -c 'Print :CFBundleShortVersionString' "$PLIST")"
 BUILD="$("$PB" -c 'Print :CFBundleVersion' "$PLIST")"
 [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$BUILD" =~ ^[1-9][0-9]*$ ]]
+[[ "$("$PB" -c 'Print :LSMinimumSystemVersion' "$PLIST")" == 13.0 ]] || {
+    echo "Refusing to advertise macOS 13 support for a candidate with different bundle metadata." >&2; exit 1
+}
 codesign --verify --deep --strict "$APP"
 for tool in generate_keys sign_update; do test -x "$SPARKLE/$tool"; done
 if [[ "$MODE" == rehearsal ]]; then
@@ -50,12 +53,12 @@ elif [[ "$MODE" == private ]]; then
         [[ "$("$PB" -c "Print :$flag" "$PLIST")" == true ]]
     done
     [[ "$("$PB" -c 'Print :SUFeedURL' "$PLIST")" == "https://zloader.zagstore.app/updates/private-test/$FEED" ]]
-    python3 "$ROOT/audit-desktop-architectures.py" "$APP" --require "$(uname -m)"
+    python3 "$ROOT/audit-desktop-architectures.py" "$APP" --require "$(uname -m)" --deployment 13.0 --strict-deployment
 else
     ACCOUNT=zloader-release-v1
     # The shared beta/stable appcasts do not distinguish CPU architectures.
     # Never offer an architecture-specific archive to both architectures.
-    python3 "$ROOT/audit-desktop-architectures.py" "$APP" --require universal
+    python3 "$ROOT/audit-desktop-architectures.py" "$APP" --require universal --deployment 13.0 --strict-deployment
     # Never generate or rotate a release key implicitly.
     PUBLIC="$("$SPARKLE/generate_keys" --account "$ACCOUNT" -p)"
     [[ "$PUBLIC" == "$("$PB" -c 'Print :SUPublicEDKey' "$PLIST")" ]]

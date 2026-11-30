@@ -5,16 +5,18 @@ umask 077
 [[ "$(uname -s)" == Darwin && $# == 1 ]] || { echo "Usage: $0 REHEARSAL_RELEASE_DIRECTORY" >&2; exit 1; }
 OUT="$1"
 SPARKLE="$HOME/Library/Caches/app.zagstore.desktop-installer-ui/sparkle/2.10.1/bin/sign_update"
-MODE="$(python3 - "$OUT/release-manifest.json" <<'PY'
+MODE_CHANNEL="$(python3 - "$OUT/release-manifest.json" <<'PY'
 import json, sys
 with open(sys.argv[1]) as f:
-    print(json.load(f)["mode"])
+    m = json.load(f)
+print(m["mode"] + ":" + m["channel"])
 PY
 )"
-case "$MODE" in
-    rehearsal) ACCOUNT=zloader-staging-v1; FEED=appcast.xml ;;
-    private) ACCOUNT=zloader-private-installer-v1; FEED=installer-appcast.xml ;;
-    *) echo "Only private or rehearsal assets are supported." >&2; exit 1 ;;
+case "$MODE_CHANNEL" in
+    rehearsal:beta|rehearsal:stable) MODE=rehearsal; ACCOUNT=zloader-staging-v1; FEED=appcast.xml ;;
+    private:private-test) MODE=private; ACCOUNT=zloader-private-installer-v1; FEED=installer-appcast.xml ;;
+    private:private-launch) MODE=private; ACCOUNT=zloader-launch-preview-v1; FEED=launch-appcast.xml ;;
+    *) echo "Only recognised private or rehearsal assets are supported." >&2; exit 1 ;;
 esac
 test -x "$SPARKLE"
 WORK="$(mktemp -d /tmp/zloader-negative.XXXXXXXX)"

@@ -19,6 +19,7 @@ class DesktopUpdateFixtureTests(unittest.TestCase):
             item = ET.fromstring(xml).find("./channel/item")
             enclosure = item.find("enclosure")
             self.assertEqual(item.findtext(f"{{{SPARKLE}}}version"), "8")
+            self.assertEqual(item.findtext(f"{{{SPARKLE}}}minimumSystemVersion"), "13.0")
             self.assertEqual(enclosure.attrib["length"], str(archive.stat().st_size))
             self.assertEqual(enclosure.attrib[f"{{{SPARKLE}}}edSignature"], sig)
             self.assertTrue(enclosure.attrib["url"].startswith("https://zloader-staging.invalid/"))

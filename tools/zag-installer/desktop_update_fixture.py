@@ -43,7 +43,7 @@ def fixture(archive, version, build, public_key, signature):
     ET.SubElement(item, "title").text = f"zLoader {version} ({build}) · staging"
     ET.SubElement(item, f"{{{SPARKLE}}}version").text = build
     ET.SubElement(item, f"{{{SPARKLE}}}shortVersionString").text = version
-    ET.SubElement(item, f"{{{SPARKLE}}}minimumSystemVersion").text = "26.0"
+    ET.SubElement(item, f"{{{SPARKLE}}}minimumSystemVersion").text = "13.0"
     ET.SubElement(item, "enclosure", {
         "url": BASE_URL + archive.name,
         "length": str(size),

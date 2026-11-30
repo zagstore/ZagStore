@@ -17,6 +17,7 @@ class ReleaseFeedTests(unittest.TestCase):
                 n.write_bytes(b"notes")
                 xml, manifest = create_feed("rehearsal", channel, "0.2.0", "8", a, sig, n, sig)
                 item = ET.fromstring(xml).find("./channel/item")
+                self.assertEqual(item.findtext(f"{{{SPARKLE}}}minimumSystemVersion"), "13.0")
                 link = item.find(f"{{{SPARKLE}}}releaseNotesLink")
                 self.assertEqual(link.attrib[f"{{{SPARKLE}}}edSignature"], sig)
                 self.assertEqual(link.attrib[f"{{{SPARKLE}}}length"], "5")
@@ -41,6 +42,7 @@ class ReleaseFeedTests(unittest.TestCase):
             self.assertEqual(manifest["feed_url"], base + "launch-appcast.xml")
             self.assertEqual(manifest["build"], "1")
             item = ET.fromstring(xml).find("./channel/item")
+            self.assertEqual(item.findtext(f"{{{SPARKLE}}}minimumSystemVersion"), "13.0")
             self.assertEqual(item.find("enclosure").attrib["url"], base + a.name)
             for mode in ("release", "rehearsal"):
                 with self.assertRaises(ValueError):

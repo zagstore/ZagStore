@@ -23,6 +23,9 @@ PB=/usr/libexec/PlistBuddy
 if "$PB" -c "Print :SUFeedURL" "$PLIST" >/dev/null 2>&1; then
     echo "Candidate must not have an enabled feed." >&2; exit 1
 fi
+[[ "$("$PB" -c 'Print :LSMinimumSystemVersion' "$PLIST")" == 13.0 ]] || {
+    echo "Refusing to advertise macOS 13 support for a candidate with different bundle metadata." >&2; exit 1
+}
 codesign --verify --deep --strict "$APP"
 VERSION="$("$PB" -c "Print :CFBundleShortVersionString" "$PLIST")"
 BUILD="$("$PB" -c "Print :CFBundleVersion" "$PLIST")"
