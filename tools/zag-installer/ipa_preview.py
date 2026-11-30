@@ -49,6 +49,20 @@ def inspect(path):
         name = clean(info.get("CFBundleDisplayName")) or clean(info.get("CFBundleName")) or bundle
         result = {"name": name, "bundle": bundle, "version": clean(info.get("CFBundleShortVersionString"), 64),
                   "build": clean(info.get("CFBundleVersion"), 64)}
+        result["minimumOS"] = clean(info.get("MinimumOSVersion"), 64)
+        families = info.get("UIDeviceFamily", [])
+        result["deviceFamilies"] = [v for v in families if type(v) is int and v in (1, 2)] if isinstance(families, list) else []
+        component_plists = [e for e in entries if re.fullmatch(
+            re.escape(plists[0].filename.rsplit("/", 1)[0]) + r"/PlugIns/[^/]+\.appex/Info\.plist", e.filename)]
+        if len(component_plists) > 31:
+            raise ValueError("Too many application extensions")
+        result["extensions"] = []
+        for member in sorted(component_plists, key=lambda e: e.filename):
+            extension = plistlib.loads(bounded_read(archive, member, MAX_PLIST))
+            if not isinstance(extension, dict):
+                raise ValueError("Invalid extension metadata")
+            result["extensions"].append(clean(extension.get("CFBundleIdentifier"), 255))
+        result["fileSharing"] = info.get("UIFileSharingEnabled") is True
         icons = info.get("CFBundleIcons")
         primary = icons.get("CFBundlePrimaryIcon") if isinstance(icons, dict) else None
         names = primary.get("CFBundleIconFiles") if isinstance(primary, dict) else None
@@ -123,6 +137,42 @@ def stage_for_signing(source, destination, artifact):
     components = imported_components(app, original)
     return {"metadata": preview, "sha256": digest.hexdigest(), "app": app,
             "relative": relative, "info": info, "components": components}
+
+
+def apply_customization(staged, *, name=None, version=None, build=None, file_sharing=None):
+    """Modify only extracted, private staging files before provisioning or signing."""
+    info = dict(staged["info"])
+    if name is not None and (not name or clean(name) != name):
+        raise ValueError("Invalid display name")
+    for value in (version, build):
+        if value is not None and (not isinstance(value, str) or not re.fullmatch(r"[0-9]{1,9}(?:\.[0-9]{1,9}){0,3}", value)):
+            raise ValueError("Invalid version or build")
+    if file_sharing is not None and type(file_sharing) is not bool:
+        raise ValueError("Invalid file sharing setting")
+    if name is not None:
+        info["CFBundleDisplayName"] = name
+        info["CFBundleName"] = name
+    if version is not None:
+        info["CFBundleShortVersionString"] = version
+    if build is not None:
+        info["CFBundleVersion"] = build
+    if file_sharing is not None:
+        info["UIFileSharingEnabled"] = file_sharing
+    if any(value is not None for value in (name, version, build, file_sharing)):
+        (staged["app"] / "Info.plist").write_bytes(plistlib.dumps(info))
+    # Keep retained app extensions aligned with an explicitly overridden version/build.
+    if version is not None or build is not None:
+        for component in staged["components"]:
+            if not component:
+                continue
+            path = staged["app"] / component / "Info.plist"
+            extension = plistlib.loads(path.read_bytes())
+            if version is not None:
+                extension["CFBundleShortVersionString"] = version
+            if build is not None:
+                extension["CFBundleVersion"] = build
+            path.write_bytes(plistlib.dumps(extension))
+    return info
 
 
 def imported_components(app, original):

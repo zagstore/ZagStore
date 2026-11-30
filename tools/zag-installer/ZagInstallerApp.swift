@@ -1577,7 +1577,7 @@ final class InstallerController: ObservableObject {
     private var receivedError = false
     private var cancellationRequested = false
 
-    fileprivate func begin(upgrade: Bool, team: String, resumeSetup: Bool = false, channel: String = "beta", targetID: String? = nil, targetTransport: String? = nil, importedURL: URL? = nil, importedMetadata: ImportedApplication? = nil, appIDsOnly: Bool = false, signOut: String? = nil, signInOnly: Bool = false, certificatesOnly: Bool = false, certificateImport: PortalCertificateSnapshot? = nil, certificateExport: (String, URL)? = nil, certificateRevoke: String? = nil, reuseSession: LocalAppleSessionStatus? = nil) {
+    fileprivate func begin(upgrade: Bool, team: String, resumeSetup: Bool = false, channel: String = "beta", targetID: String? = nil, targetTransport: String? = nil, importedURL: URL? = nil, importedMetadata: ImportedApplication? = nil, customization: ImportedCustomization? = nil, appIDsOnly: Bool = false, signOut: String? = nil, signInOnly: Bool = false, certificatesOnly: Bool = false, certificateImport: PortalCertificateSnapshot? = nil, certificateExport: (String, URL)? = nil, certificateRevoke: String? = nil, reuseSession: LocalAppleSessionStatus? = nil) {
         guard !busy, !externalDeviceOperation, !fullUpdateTest else { return }
         guard updateOperationBlocked?() != true else {
             postNotice(.init(id: "update-in-progress", scope: .operation, kind: .information,
@@ -1664,6 +1664,9 @@ final class InstallerController: ObservableObject {
             } else if let importedURL, let importedMetadata {
                 process.arguments = (process.arguments ?? []) + ["install-imported", importedURL.path,
                     "--bundle", importedMetadata.bundle, "--version", importedMetadata.version, "--build", importedMetadata.build]
+                if let customization {
+                    process.arguments = (process.arguments ?? []) + customization.arguments(for: importedMetadata)
+                }
             } else {
                 process.arguments = (process.arguments ?? []) + (resumeSetup ? ["setup", "--team", selectedTeam] :
                     ["install", "--channel", channel] + (upgrade ? ["--upgrade", selectedTeam] : []))
@@ -2668,6 +2671,10 @@ fileprivate struct ImportedApplication: Decodable, Sendable {
     let version: String
     let build: String
     let icon: String?
+    let minimumOS: String?
+    let deviceFamilies: [Int]?
+    let extensions: [String]?
+    let fileSharing: Bool?
 
     static func inspect(_ url: URL) -> ImportedApplication? {
         let bundled = Bundle.main.object(forInfoDictionaryKey: "ZagEngineBundled") as? Bool == true
@@ -2691,6 +2698,41 @@ fileprivate struct ImportedApplication: Decodable, Sendable {
             guard process.terminationStatus == 0, data.count <= 512 * 1024 else { return nil }
             return try JSONDecoder().decode(ImportedApplication.self, from: data)
         } catch { return nil }
+    }
+}
+
+fileprivate struct ImportedCustomization {
+    var name = ""
+    var version = ""
+    var build = ""
+    var fileSharing = false
+
+    init() {}
+    init(_ app: ImportedApplication) {
+        name = app.name
+        version = app.version
+        build = app.build
+        fileSharing = app.fileSharing ?? false
+    }
+
+    var valid: Bool {
+        let pattern = #"^[0-9]{1,9}(?:\.[0-9]{1,9}){0,3}$"#
+        return !name.isEmpty && name.unicodeScalars.count <= 120 &&
+            name == name.trimmingCharacters(in: .whitespacesAndNewlines) &&
+            !name.unicodeScalars.contains { CharacterSet.controlCharacters.contains($0) } &&
+            version.range(of: pattern, options: .regularExpression) != nil &&
+            build.range(of: pattern, options: .regularExpression) != nil
+    }
+
+    func arguments(for app: ImportedApplication) -> [String] {
+        var result: [String] = []
+        if name != app.name { result += ["--display-name", name] }
+        if version != app.version { result += ["--custom-version", version] }
+        if build != app.build { result += ["--custom-build", build] }
+        if fileSharing != (app.fileSharing ?? false) {
+            result += ["--file-sharing", fileSharing ? "enabled" : "disabled"]
+        }
+        return result
     }
 }
 
@@ -3750,6 +3792,8 @@ private struct InstallerView: View {
     }
     @State private var importedIPA: URL?
     @State private var importedApplication: ImportedApplication?
+    @State private var importedCustomization = ImportedCustomization()
+    @State private var showImportedOptions = false
     @State private var inspectingIPA = false
     @State private var importError = false
     @State private var importRequest = UUID()
@@ -3772,6 +3816,8 @@ private struct InstallerView: View {
             }.value
             guard importRequest == request else { return }
             importedApplication = result
+            importedCustomization = result.map { ImportedCustomization($0) } ?? ImportedCustomization()
+            showImportedOptions = false
             inspectingIPA = false
             importError = result == nil
             if result == nil {
@@ -3787,6 +3833,8 @@ private struct InstallerView: View {
         importRequest = UUID()
         importedIPA = nil
         importedApplication = nil
+        importedCustomization = ImportedCustomization()
+        showImportedOptions = false
         inspectingIPA = false
         importError = false
         installer.clearNotice("ipa-import")
@@ -4402,7 +4450,7 @@ private struct InstallerView: View {
                                      progress: installer.externalDeviceOperation ? 0 : installer.progressFraction,
                                      measuredPercent: installer.externalDeviceOperation || installer.prompt != nil ? nil : installer.measuredPercent,
                                      busy: installer.busy,
-                                     enabled: completed || (device.ready && !nativeUSBPreview && (importedIPA == nil || (nativeDevelopment && importedApplication != nil && !inspectingIPA))),
+                                     enabled: completed || (device.ready && !nativeUSBPreview && (importedIPA == nil || (nativeDevelopment && importedApplication != nil && !inspectingIPA && importedCustomization.valid))),
                                      success: completed,
                                      failed: !installer.busy && !installer.safeFailure.isEmpty && !completed,
                                      cancellable: !installer.externalDeviceOperation,
@@ -4413,7 +4461,7 @@ private struct InstallerView: View {
                 } else if let importedIPA, let importedApplication, nativeDevelopment {
                     installer.begin(upgrade: false, team: "", targetID: device.udid,
                                     targetTransport: device.usb ? "usb" : "network", importedURL: importedIPA,
-                                    importedMetadata: importedApplication, reuseSession: activeReusableSession)
+                                    importedMetadata: importedApplication, customization: importedCustomization, reuseSession: activeReusableSession)
                 } else if importedIPA == nil {
                     installer.begin(upgrade: upgrade, team: team, channel: releaseChannel,
                                     targetID: device.udid, targetTransport: device.usb ? "usb" : "network",
@@ -4507,6 +4555,41 @@ private struct InstallerView: View {
                     Task { @MainActor in selectIPA(url) }
                 }
                 return true
+            }
+            if let app = importedApplication {
+                DisclosureGroup("IPA Details & Signing Options", isExpanded: $showImportedOptions) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Original bundle: " + app.bundle).font(.caption).textSelection(.enabled)
+                        if let minimum = app.minimumOS, !minimum.isEmpty {
+                            Text("Minimum iOS: " + minimum).font(.caption)
+                        }
+                        if let families = app.deviceFamilies, !families.isEmpty {
+                            Text("Devices: " + families.map { $0 == 1 ? "iPhone" : "iPad" }.joined(separator: ", ")).font(.caption)
+                        }
+                        if let extensions = app.extensions {
+                            Text("Extensions: \(extensions.count) · Preserved when compatible").font(.caption)
+                            ForEach(Array(extensions.enumerated()), id: \.offset) { entry in
+                                Text(entry.element).font(.caption2).foregroundStyle(.secondary).textSelection(.enabled)
+                            }
+                        }
+                        Text("Installs separately using a protected, team-specific bundle identifier.").font(.caption).foregroundStyle(.secondary)
+                        if nativeDevelopment {
+                            TextField("Display name", text: $importedCustomization.name)
+                            HStack {
+                                TextField("Version", text: $importedCustomization.version)
+                                TextField("Build", text: $importedCustomization.build)
+                            }
+                            Toggle("Enable Finder file sharing", isOn: $importedCustomization.fileSharing)
+                            if !importedCustomization.valid {
+                                Text("Enter a valid name, numeric version and build.").font(.caption).foregroundStyle(.secondary)
+                            }
+                            Button("Reset to Original") { importedCustomization = ImportedCustomization(app) }
+                        }
+                    }
+                    .textFieldStyle(.roundedBorder)
+                    .padding(.top, 6)
+                }
+                .disabled(installer.busy || completed)
             }
             Divider()
             DisclosureGroup("Advanced", isExpanded: $showAdvanced) {
