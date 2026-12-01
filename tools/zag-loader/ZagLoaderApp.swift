@@ -3625,6 +3625,43 @@ private enum DeviceManagement {
         return status
     }
 
+    static func prepareZagStorePairing(
+        _ device: WiredDevice,
+        to url: URL
+    ) -> Bool {
+        guard device.usb,
+              device.trusted,
+              device.requiresLegacyPairing,
+              !FileManager.default.fileExists(atPath: url.path),
+              url.pathExtension == "mobiledevicepairing",
+              let data = request(
+                device,
+                [
+                    "prepare-zag-pairing",
+                    url.path,
+                    UUID().uuidString.uppercased(),
+                    UUID().uuidString.uppercased(),
+                    "CREATE-DEDICATED-ZAG-PAIRING"
+                ]
+              ),
+              let result = try? JSONSerialization.jsonObject(
+                with: data
+              ) as? [String: Any],
+              result["prepared"] as? Bool == true,
+              let attributes = try? FileManager.default
+                .attributesOfItem(atPath: url.path),
+              let permissions = attributes[.posixPermissions] as? NSNumber,
+              permissions.intValue & 0o077 == 0,
+              let size = attributes[.size] as? NSNumber,
+              size.intValue > 0,
+              size.intValue <= 32768
+        else {
+            return false
+        }
+
+        return true
+    }
+
     static func exportPairing(_ device: WiredDevice, to url: URL) -> Bool {
         guard let data = request(device, ["export-pairing", url.path, "EXPORT-PAIRING"]),
               let result = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return false }
@@ -3986,8 +4023,12 @@ private struct InstallerView: View {
               target.trusted, !target.stableID.isEmpty,
               !forZagStore || (target.usb && target.requiresLegacyPairing) else { return }
         let alert = NSAlert()
-        alert.messageText = forZagStore ? "Prepare Zag Store pairing file?" : "Export sensitive pairing credentials?"
-        alert.informativeText = "This file contains private keys that allow trusted access to the selected device. Save it privately and import it only into the intended app. Existing pairing records will not be changed."
+        alert.messageText = forZagStore
+            ? "Prepare Zag Store pairing?"
+            : "Export sensitive pairing credentials?"
+        alert.informativeText = forZagStore
+            ? "Create a dedicated pairing identity for Zag Store on this iPhone or iPad. Unlock the device and approve Trust if prompted. No Apple ID, signing certificate or app installation is required. Your Mac's existing trust is preserved. Keep the resulting file private."
+            : "This file contains private keys that allow trusted access to the selected device. Save it privately and import it only into the intended app. Existing pairing records will not be changed."
         alert.addButton(withTitle: "Cancel")
         alert.addButton(withTitle: "Export")
         guard alert.runModal() == .alertSecondButtonReturn else { return }
@@ -4010,10 +4051,22 @@ private struct InstallerView: View {
                 updates.setInstallerBusy(false)
             }
             let ok = await Task.detached(priority: .userInitiated) {
-                DeviceManagement.exportPairing(target, to: url)
+                if forZagStore {
+                    DeviceManagement.prepareZagStorePairing(
+                        target,
+                        to: url
+                    )
+                } else {
+                    DeviceManagement.exportPairing(
+                        target,
+                        to: url
+                    )
+                }
             }.value
             if ok && forZagStore {
-                pairingExportResult = "Pairing file saved and verified against this device. Transfer it privately to the same iPhone or iPad, then open Zag Store → Settings → Installation and import the file in the iOS 16 pairing screen. A compatible Zag Store build is required. Delete unnecessary copies after import."
+                pairingExportResult = "Dedicated Zag Store pairing created and verified over USB. Transfer the file privately to the same device. Open Zag Store → Settings → Installation → Import Pairing File, then enable LocalDevVPN and verify the connection. No reinstall or Apple ID authentication is required. Delete unnecessary copies after successful import."
+            } else if forZagStore {
+                pairingExportResult = "Dedicated pairing could not be confirmed. Check the device's Trust prompt and USB connection before retrying. No app installation was requested."
             } else {
                 pairingExportResult = ok ? "Pairing file saved. Keep it private." : "Could not export the existing pairing record. Unlock and reconnect the original device, then retry."
             }
@@ -4032,11 +4085,9 @@ private struct InstallerView: View {
         HStack(alignment: .center, spacing: 16) {
             if let target = legacySetupDevice {
                 VStack(alignment: .leading, spacing: 3) {
-                    Label("iOS 16 Signing & Pairing", systemImage: "link.circle")
+                    Label("iOS 16 Pairing", systemImage: "link.circle")
                         .font(.system(size: 18, weight: .semibold))
-                    Text(Self.pairingHandoffEnabled && target.usb
-                         ? "Install Zag Store, then choose Use Pairing from This Mac during Signing Setup. Manual import remains available."
-                         : "Install Zag Store with a free Apple ID, then import a verified pairing file for this same device in its Installation settings.")
+                    Text("Already installed Zag Store? Prepare a dedicated pairing file for this device, regardless of whether you used an Apple ID or a paid certificate.")
                         .font(.system(size: 12)).foregroundStyle(muted)
                         .lineSpacing(0)
                         .fixedSize(horizontal: false, vertical: true)
@@ -4048,7 +4099,7 @@ private struct InstallerView: View {
                         Button("Resume Signing Setup") { resumeInstalledSigningSetup() }
                             .disabled(installer.busy || installer.externalDeviceOperation || updates.blocksInstallerOperation || !target.ready)
                     }
-                    Text("Pairing import and signing setup must be confirmed in Zag Store. Zag Loader does not replace existing device trust.")
+                    Text("Import the pairing file in Zag Store’s Installation settings, then connect LocalDevVPN. No reinstall is required.")
                         .font(.system(size: 12)).foregroundStyle(muted)
                         .lineSpacing(0)
                         .fixedSize(horizontal: false, vertical: true)
@@ -4057,7 +4108,7 @@ private struct InstallerView: View {
                 Button {
                     exportPairingFile(target, forZagStore: true)
                 } label: {
-                    accountActionLabel("Prepare Pairing File…", symbol: "link.badge.plus", horizontalPadding: 12)
+                    accountActionLabel("Prepare Pairing File", symbol: "link.badge.plus", horizontalPadding: 12)
                 }
                 .buttonStyle(.plain)
                 .modifier(RefractionHandCursor())
@@ -4891,6 +4942,27 @@ private struct InstallerView: View {
                                 deviceMenuLink("Import Pairing File…", systemImage: "square.and.arrow.down") {
                                     beginPairing(item, importing: true)
                                 }.disabled(!nativeDevelopment || !item.usb || item.trusted || discoveryFailed || installer.busy || exportingPairing || updates.updateSessionActive)
+                                if item.requiresLegacyPairing {
+                                    deviceMenuLink(
+                                        "Prepare Pairing File",
+                                        systemImage: "link.badge.plus"
+                                    ) {
+                                        exportPairingFile(
+                                            item,
+                                            forZagStore: true
+                                        )
+                                    }
+                                    .disabled(
+                                        !nativeDevelopment ||
+                                        !item.usb ||
+                                        !item.trusted ||
+                                        discoveryFailed ||
+                                        installer.busy ||
+                                        installer.externalDeviceOperation ||
+                                        exportingPairing ||
+                                        updates.blocksInstallerOperation
+                                    )
+                                }
                                 deviceMenuLink("Validate Pairing File…", systemImage: "checkmark.shield") {
                                     guard item.usb, !installer.busy, !updates.updateSessionActive, !exportingPairing else { return }
                                     let panel = NSOpenPanel()
@@ -5384,12 +5456,12 @@ private struct InstallerView: View {
                     RefractionCommunityLink(title: "Zag Loader on GitHub",
                         destination: URL(string: "https://github.com/zagstore/zloader")!,
                         symbol: "chevron.left.forwardslash.chevron.right", artwork: "zloader-github")
-                    RefractionCommunityLink(title: "Join the Zag Store Discord",
-                        destination: URL(string: "https://discord.zagstore.app")!,
-                        symbol: "bubble.left.and.bubble.right", artwork: "zloader-discord")
                     RefractionCommunityLink(title: "Join the Zag Store Reddit Community",
                         destination: URL(string: "https://www.reddit.com/r/ZagStoreApp/")!,
                         symbol: "bubble.left.and.bubble.right", artwork: "zloader-reddit")
+                    RefractionCommunityLink(title: "Join the Zag Store Discord",
+                        destination: URL(string: "https://discord.zagstore.app")!,
+                        symbol: "bubble.left.and.bubble.right", artwork: "zloader-discord")
                 }
             }
             .padding(.horizontal, 24)
