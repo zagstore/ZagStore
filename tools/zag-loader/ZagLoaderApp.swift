@@ -1646,7 +1646,7 @@ final class InstallerController: ObservableObject {
     private var receivedError = false
     private var cancellationRequested = false
 
-    fileprivate func begin(upgrade: Bool, team: String, resumeSetup: Bool = false, channel: String = "beta", targetID: String? = nil, targetTransport: String? = nil, importedURL: URL? = nil, importedMetadata: ImportedApplication? = nil, customization: ImportedCustomization? = nil, appIDsOnly: Bool = false, signOut: String? = nil, signInOnly: Bool = false, certificatesOnly: Bool = false, certificateImport: PortalCertificateSnapshot? = nil, certificateExport: (String, URL)? = nil, certificateRevoke: String? = nil, reuseSession: LocalAppleSessionStatus? = nil) {
+    fileprivate func begin(upgrade: Bool, team: String, resumeSetup: Bool = false, channel: String = "beta", targetID: String? = nil, targetTransport: String? = nil, localCandidate: (URL, ImportedApplication, String)? = nil, importedURL: URL? = nil, importedMetadata: ImportedApplication? = nil, customization: ImportedCustomization? = nil, appIDsOnly: Bool = false, signOut: String? = nil, signInOnly: Bool = false, certificatesOnly: Bool = false, certificateImport: PortalCertificateSnapshot? = nil, certificateExport: (String, URL)? = nil, certificateRevoke: String? = nil, reuseSession: LocalAppleSessionStatus? = nil) {
         guard !busy, !externalDeviceOperation, !fullUpdateTest else { return }
         guard updateOperationBlocked?() != true else {
             postNotice(.init(id: "update-in-progress", scope: .operation, kind: .information,
@@ -1664,6 +1664,12 @@ final class InstallerController: ObservableObject {
         let bundled = Bundle.main.object(forInfoDictionaryKey: "ZagEngineBundled") as? Bool == true
         let nativeDev = bundled && Bundle.main.object(forInfoDictionaryKey: "ZagNativeInstallDevelopment") as? Bool == true
         guard !resumeSetup || nativeDev else { return }
+        if localCandidate != nil {
+            guard nativeDev, targetTransport == "usb", !resumeSetup,
+                  !upgrade, importedURL == nil, !appIDsOnly, signOut == nil,
+                  Bundle.main.object(forInfoDictionaryKey: "ZagLocalCandidateDevelopment") as? Bool == true
+            else { return }
+        }
         guard importedURL == nil || (nativeDev && !resumeSetup && !upgrade && importedMetadata != nil) else { return }
         if nativeDev && !appIDsOnly && signOut == nil {
             guard let targetID, targetID.range(of: #"^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{8}-[0-9a-fA-F]{16})$"#, options: .regularExpression) != nil,
@@ -1730,6 +1736,11 @@ final class InstallerController: ObservableObject {
                 process.arguments = (process.arguments ?? []) + ["sign-out", "--account", signOut]
             } else if appIDsOnly {
                 process.arguments = (process.arguments ?? []) + [inventoryCommand]
+            } else if let (url, metadata, digest) = localCandidate {
+                process.arguments = (process.arguments ?? []) + [
+                    "install-local-candidate", url.path,
+                    "--sha256", digest, "--version", metadata.version,
+                    "--build", metadata.build]
             } else if let importedURL, let importedMetadata {
                 process.arguments = (process.arguments ?? []) + ["install-imported", importedURL.path,
                     "--bundle", importedMetadata.bundle, "--version", importedMetadata.version, "--build", importedMetadata.build]
@@ -3836,6 +3847,7 @@ private struct InstallerView: View {
     private var actionTitle: String {
         if completed { return "Done" }
         if inspectingIPA { return "Reading IPA…" }
+        if localCandidateSHA != nil { return "Install Local Zag Store" }
         if let importedApplication { return "Install \(importedCustomization.name.isEmpty ? importedApplication.name : importedCustomization.name)" }
         if importedIPA != nil { return "Install IPA" }
         return upgrade ? "Upgrade Zag Store" : "Install Zag Store"
@@ -3846,6 +3858,10 @@ private struct InstallerView: View {
     private static let nativeInstallEnabled = Bundle.main.object(forInfoDictionaryKey: "ZagNativeInstallDevelopment") as? Bool == true
     private static let pairingHandoffEnabled = Bundle.main.object(forInfoDictionaryKey: "ZagPairingHandoffDevelopment") as? Bool == true
     private var nativeDevelopment: Bool { Self.engineBundled && Self.nativeInstallEnabled }
+    private var localCandidateEnabled: Bool {
+        nativeDevelopment &&
+        Bundle.main.object(forInfoDictionaryKey: "ZagLocalCandidateDevelopment") as? Bool == true
+    }
     private var nativeUSBPreview: Bool { Self.engineBundled && !Self.nativeInstallEnabled }
     // Readiness is derived from existing verified state. No additional polling,
     // credential queries, or view-body side effects.
@@ -3895,11 +3911,14 @@ private struct InstallerView: View {
         if device.developerModeRequired { return ("Developer Mode required", "Enable Developer Mode on the device and refresh its connection.") }
         if !device.ready { return ("Device not ready", "Check Device Information and verify installation compatibility.") }
         if nativeUSBPreview { return ("Installation unavailable", "This build supports device discovery only.") }
+        if localCandidateSHA != nil && !device.usb {
+            return ("USB connection required", "Connect the selected device using USB to install a local Zag Store build.")
+        }
         if let issue = importedCompatibilityIssue { return ("Incompatible IPA", issue) }
         if importedIPA != nil && !inspectingIPA {
             if importedApplication == nil { return ("IPA unavailable", "Import a valid application package.") }
             if (importedApplication?.unreadableExtensions ?? 0) > 0 { return ("Invalid extension metadata", "Choose a valid IPA before signing.") }
-            if !importedCustomization.valid { return ("Review IPA options", "Correct the custom name, version, build or instance identifier.") }
+            if localCandidateSHA == nil && !importedCustomization.valid { return ("Review IPA options", "Correct the custom name, version, build or instance identifier.") }
         }
         return nil
     }
@@ -4006,7 +4025,7 @@ private struct InstallerView: View {
             guard !installer.importedInstallation, let original = installer.installationTargetID else { return nil }
             return devices.first { $0.stableID == original && $0.requiresLegacyPairing }
         }
-        return device.requiresLegacyPairing && importedIPA == nil ? device : nil
+        return device.requiresLegacyPairing && (importedIPA == nil || localCandidateSHA != nil) ? device : nil
     }
 
     private var legacySetupGuide: some View {
@@ -4269,6 +4288,7 @@ private struct InstallerView: View {
             }
         }
     }
+    @State private var localCandidateSHA: String?
     @State private var importedIPA: URL?
     @State private var importedApplication: ImportedApplication?
     @State private var importedCustomization = ImportedCustomization()
@@ -4280,23 +4300,58 @@ private struct InstallerView: View {
     @State private var importRequest = UUID()
     @State private var dropTargeted = false
 
-    @MainActor private func selectIPA(_ url: URL) {
+    @MainActor private func selectLocalCandidate() {
+        guard localCandidateEnabled, !installer.busy, !completed,
+              !installer.externalDeviceOperation,
+              !updates.blocksInstallerOperation else { return }
+
+        let panel = NSOpenPanel()
+        panel.title = "Select a Local Zag Store Build"
+        panel.allowedContentTypes = [UTType(filenameExtension: "ipa") ?? .data]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+
+        let alert = NSAlert()
+        alert.messageText = "Verify Local Build"
+        alert.informativeText = "Enter the SHA-256 supplied independently by the build producer."
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 440, height: 24))
+        field.placeholderString = "64-character SHA-256"
+        alert.accessoryView = field
+        alert.addButton(withTitle: "Continue")
+        alert.addButton(withTitle: "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+
+        let digest = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard digest.range(of: #"^[0-9a-fA-F]{64}$"#, options: .regularExpression) != nil else {
+            installer.postNotice(.init(id: "ipa-import", scope: .application, kind: .error,
+                title: "Invalid SHA-256", detail: "Supply the complete 64-character checksum."))
+            return
+        }
+        selectIPA(url, localSHA: digest.lowercased())
+    }
+
+    @MainActor private func selectIPA(_ url: URL, localSHA: String? = nil) {
         guard !fullUpdateTest, !installer.busy, !installer.externalDeviceOperation,
               !updates.blocksInstallerOperation, !completed, url.isFileURL,
               url.pathExtension.lowercased() == "ipa" else { return }
         installer.resetIdleAttempt()
         let request = UUID()
         importRequest = request
+        localCandidateSHA = localSHA
         importedIPA = url
         importedApplication = nil
         inspectingIPA = true
         importError = false
         installer.clearNotice("ipa-import")
         Task {
-            let result = await Task.detached(priority: .userInitiated) {
+            let inspected = await Task.detached(priority: .userInitiated) {
                 ImportedApplication.inspect(url)
             }.value
             guard importRequest == request else { return }
+            let result = localSHA != nil && inspected?.bundle != "app.zagstore.ios"
+                ? nil : inspected
             importedApplication = result
             importedCustomization = result.map { ImportedCustomization($0) } ?? ImportedCustomization()
             savedPreset = result.flatMap { DesktopSigningPresets.load($0) }
@@ -4315,6 +4370,7 @@ private struct InstallerView: View {
         guard !installer.busy else { return }
         installer.resetIdleAttempt()
         importRequest = UUID()
+        localCandidateSHA = nil
         importedIPA = nil
         importedApplication = nil
         importedCustomization = ImportedCustomization()
@@ -4978,7 +5034,7 @@ private struct InstallerView: View {
                                      progress: installer.externalDeviceOperation ? 0 : installer.progressFraction,
                                      measuredPercent: installer.externalDeviceOperation || installer.prompt != nil ? nil : installer.measuredPercent,
                                      busy: installer.busy,
-                                     enabled: completed || (device.ready && !discoveryFailed && !nativeUSBPreview && importedCompatibilityIssue == nil && (importedIPA == nil || (nativeDevelopment && importedApplication != nil && (importedApplication?.unreadableExtensions ?? 0) == 0 && !inspectingIPA && importedCustomization.valid))),
+                                     enabled: completed || (device.ready && !discoveryFailed && !nativeUSBPreview && importedCompatibilityIssue == nil && (importedIPA == nil || (nativeDevelopment && importedApplication != nil && (importedApplication?.unreadableExtensions ?? 0) == 0 && !inspectingIPA && (localCandidateSHA != nil ? device.usb : importedCustomization.valid)))),
                                      success: completed,
                                      failed: !installer.busy && !installer.safeFailure.isEmpty && !completed,
                                      cancellable: !installer.externalDeviceOperation,
@@ -4986,6 +5042,15 @@ private struct InstallerView: View {
                 if completed {
                     installer.dismissCompletion()
                     clearIPA()
+                } else if let digest = localCandidateSHA {
+                    guard localCandidateEnabled, device.ready, device.usb,
+                          !discoveryFailed, importedCompatibilityIssue == nil,
+                          let url = importedIPA, let app = importedApplication,
+                          app.bundle == "app.zagstore.ios" else { return }
+                    installer.begin(upgrade: false, team: "", targetID: device.udid,
+                                    targetTransport: "usb",
+                                    localCandidate: (url, app, digest),
+                                    reuseSession: activeReusableSession)
                 } else if let importedIPA, let importedApplication, nativeDevelopment {
                     guard device.ready, !discoveryFailed, importedCompatibilityIssue == nil else { return }
                     installer.begin(upgrade: false, team: "", targetID: device.udid,
@@ -5041,6 +5106,7 @@ private struct InstallerView: View {
                                       app.bundle].compactMap { $0 }.joined(separator: " · "))
                                     .font(.system(size: 12)).foregroundStyle(muted).lineLimit(1)
                                 Text((app.unreadableExtensions ?? 0) > 0 ? "Invalid extension metadata · Signing unavailable" :
+                                     localCandidateSHA != nil ? "Local Zag Store build · Checksum required" :
                                      nativeDevelopment ? "Selected · Ready for Apple ID signing" : "Selected · Installation not enabled in this build")
                                     .font(.caption).foregroundStyle(muted)
                             } else {
@@ -5092,7 +5158,20 @@ private struct InstallerView: View {
                 }
                 return true
             }
-            if let app = importedApplication {
+            if localCandidateEnabled && !completed {
+                Button {
+                    selectLocalCandidate()
+                } label: {
+                    Label("Local Zag Store Build", systemImage: "hammer")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(ZagPalette.blue)
+                }
+                .buttonStyle(.plain)
+                .modifier(RefractionHandCursor())
+                .disabled(installer.busy || inspectingIPA)
+                .help("Install an unpublished Zag Store candidate with full Signing Setup")
+            }
+            if let app = importedApplication, localCandidateSHA == nil {
                 DisclosureGroup("IPA Details & Signing Options", isExpanded: $showImportedOptions) {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Original bundle: " + app.bundle).font(.caption).textSelection(.enabled)

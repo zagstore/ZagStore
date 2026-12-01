@@ -5,6 +5,7 @@ import argparse
 import hashlib
 import importlib.util
 import json
+import plistlib
 import os
 from pathlib import Path
 import re
@@ -699,7 +700,7 @@ def install_release(release, release_helper, apple_root, endpoint, upgrade_team,
 
 def install_verified(release, local_source, apple_root, endpoint, upgrade_team, scratch, device, cache,
                      approve, check_authorization, *, replace_same_build=False, defer_setup=False,
-                     account_bootstrap_dev=False, fresh_local=False):
+                     account_bootstrap_dev=False, fresh_local=False, local_gui=False):
     channel = getattr(approve, "__self__", None)
     def progress(stage):
         if isinstance(channel, ui_protocol.Channel):
@@ -771,6 +772,8 @@ def install_verified(release, local_source, apple_root, endpoint, upgrade_team, 
             # and requires a saved signer receipt for this device and team.
             same_build = (current.get("version") == release["version"]
                           and current.get("bundleVersion") == release["build"])
+            artifact.require(not local_gui or not same_build,
+                             "Local GUI candidates must be newer than the installed build")
             check_destination(current, release, True, replace_same_build=same_build)
             receipt = store.read(desktop.scope("installed-leaf", udid.casefold(), team))
             artifact.require(receipt is not None and re.fullmatch(rb"[0-9a-f]{64}", receipt),
@@ -921,12 +924,63 @@ def upgrade_local_candidate(source, sha256, version, build, apple_root, scratch,
                             account_bootstrap_dev=account_bootstrap_dev, fresh_local=fresh_local)
 
 
+def install_local_gui(source, sha256, version, build, scratch, device, cache, approve):
+    """Unpublished Zag Store candidate; retain the official signing/setup flow."""
+    artifact.require(isinstance(device, StandaloneUSB)
+                     and device.native_install_dev
+                     and device.target_udid is not None
+                     and device.target_transport == "usb",
+                     "Local Zag Store installation requires a selected wired device")
+
+    channel = getattr(approve, "__self__", None)
+    artifact.require(isinstance(channel, ui_protocol.Channel),
+                     "Local candidate installation requires interactive GUI")
+    channel.progress("preflight")
+
+    candidate = scratch / "local-candidate.ipa"
+    release = stage_local_candidate(source, candidate, sha256, version, build)
+
+    with zipfile.ZipFile(candidate) as archive:
+        _, info = artifact.main_bundle(archive)
+        artifact.require(info.get("ZagAutomaticSigningSetup") is True
+                         and info.get("ZagDesktopAccountBootstrap") is True,
+                         "Local candidate lacks the required Signing Setup capabilities")
+
+    artifact.require(confirm_action(
+        approve,
+        f"Use unpublished Zag Store {version} (Build {build})? "
+        "Its supplied SHA-256 and application metadata have been verified. "
+        "This does not change the official release channels.",
+        "LOCAL-BUILD", "Continue") == "LOCAL-BUILD",
+        "Local candidate installation cancelled")
+
+    def check_digest(authorized):
+        artifact.require(artifact.sha(candidate) == authorized["sha256"],
+                         "Local candidate changed after verification")
+
+    return install_verified(
+        release, candidate, None, None, None,
+        scratch, device, cache, approve, check_digest,
+        defer_setup=True, local_gui=True)
+
+
 def native_gui_helper(args):
     """Only the explicitly opted-in, bundled development GUI may use writes."""
     artifact.require(args.ui_pipe and args.usb_transport == "standalone"
-                     and args.mode in ("install", "setup", "install-imported")
+                     and args.mode in ("install", "setup", "install-imported", "install-local-candidate")
                      and not args.native_install_dev and args.native_dev_helper is None,
                      "Native GUI developer mode requires bundled standalone install or setup")
+    if args.mode == "install-local-candidate":
+        info_path = ROOT.parent.parent / "Info.plist"
+        artifact.require(info_path.is_file(),
+                         "Local candidate capability unavailable")
+        with info_path.open("rb") as stream:
+            info = plistlib.load(stream)
+        artifact.require(info.get("ZagLocalCandidateDevelopment") is True
+                         and info.get("ZagNativeInstallDevelopment") is True
+                         and info.get("ZagEngineBundled") is True
+                         and args.target_transport == "usb",
+                         "Local candidate development mode is disabled")
     expected = ROOT / "helpers"
     artifact.require(args.precompiled_helpers == expected and not expected.is_symlink(),
                      "Native GUI developer mode requires its bundled helpers")
@@ -1003,6 +1057,11 @@ def main():
     imported.add_argument("--file-sharing", choices=("enabled", "disabled"))
     imported.add_argument("--instance")
     imported.add_argument("--remove-extensions", action="store_true")
+    local_gui = modes.add_parser("install-local-candidate", help=argparse.SUPPRESS)
+    local_gui.add_argument("ipa", type=Path)
+    local_gui.add_argument("--sha256", required=True)
+    local_gui.add_argument("--version", required=True)
+    local_gui.add_argument("--build", required=True)
     local = modes.add_parser("upgrade-local-candidate", help="Developer-only upgrade of the experimental Personal Team copy")
     local.add_argument("ipa", type=Path)
     local.add_argument("--sha256", required=True, help="Expected SHA-256 obtained independently of the IPA")
@@ -1037,7 +1096,7 @@ def main():
             print(json.dumps([desktop.local_session_status(store, email.strip()) for email in args.account]))
             return 0
         if args.ui_pipe:
-            artifact.require(args.mode in ("install", "app-ids", "certificates", "sign-in", "sign-out") or (args.mode in ("setup", "install-imported") and args.native_gui_dev),
+            artifact.require(args.mode in ("install", "app-ids", "certificates", "sign-in", "sign-out") or (args.mode in ("setup", "install-imported", "install-local-candidate") and args.native_gui_dev),
                              "Graphical transport only supports official installation or native setup recovery")
             channel = ui_protocol.Channel()
             channel.persistent_sessions = True
@@ -1058,6 +1117,10 @@ def main():
         artifact.require(not local_account_dev or developer_native,
                          "Account bootstrap testing requires interactive native developer USB and a newer local build")
         gui_helper = native_gui_helper(args) if args.native_gui_dev else None
+        artifact.require(args.mode != "install-local-candidate"
+                         or (gui_helper is not None and args.target_udid is not None
+                             and args.target_transport == "usb"),
+                         "Local candidate requires native GUI and an explicit wired target")
         artifact.require(args.mode != "install-imported" or (gui_helper is not None and args.target_udid is not None and args.target_transport is not None),
                          "Imported installation requires an explicitly selected native GUI target")
         artifact.require((args.target_udid is None and args.target_transport is None) or
@@ -1155,6 +1218,10 @@ def main():
                             result = command(ROOT, cache, scratch, device, args.team)
                         if gui_helper is not None:
                             result["installed_bundle"] = bundle
+                    elif args.mode == "install-local-candidate":
+                        result = install_local_gui(
+                            args.ipa, args.sha256, args.version, args.build,
+                            scratch, device, cache, approve)
                     elif args.mode == "install-imported":
                         result = install_imported(args.ipa, args.bundle, args.version, args.build, scratch, device, cache, approve,
                                           name=args.display_name, version=args.custom_version, build=args.custom_build,

@@ -323,6 +323,14 @@ if [[ "$NATIVE_DEV" == 1 ]]; then
     /usr/libexec/PlistBuddy -c "Add :ZagNativeInstallDevelopment bool true" "$APP/Contents/Info.plist"
     /usr/libexec/PlistBuddy -c "Set :CFBundleVersion 8" "$APP/Contents/Info.plist"
 fi
+if [[ "${ZAG_LOCAL_CANDIDATE_DEV:-0}" == 1 ]]; then
+    [[ "$NATIVE_DEV" == 1 && "$BUILD_DEFINE" == ZLOADER_LAUNCH_CANDIDATE && -n "$ENGINE_STAGE" ]] || {
+        echo "Local candidate support requires a bundled launch development candidate." >&2; exit 1;
+    }
+    /usr/libexec/PlistBuddy -c "Add :ZagLocalCandidateDevelopment bool true" "$APP/Contents/Info.plist"
+elif [[ "${ZAG_LOCAL_CANDIDATE_DEV:-0}" != 0 ]]; then
+    echo "Invalid local candidate development flag." >&2; exit 1
+fi
 if [[ "${ZAG_PAIRING_HANDOFF_DEV:-0}" == 1 ]]; then
     [[ "$NATIVE_DEV" == 1 && "$BUILD_DEFINE" != ZLOADER_FULL_UPDATE_TEST && -n "$ENGINE_STAGE" ]] || {
         echo "Pairing integration requires a native development engine." >&2; exit 1;
