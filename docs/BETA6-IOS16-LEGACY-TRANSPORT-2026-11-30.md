@@ -218,7 +218,7 @@ changes weakens a security check.
 | `update-morph` | Scope checks compare `ea191fff` with `d10a2164`, the last state the guard was reviewed against, instead of the moving tree. Behaviour checks still run on current source. |
 | `pairing-interface` | Cleanup logic is still pinned to `4d1b426a`, unchanged. Diagnostics are pinned to `07b29e1c` (the reviewed port override). The LibraryView pin now covers only the removal sheet, whose site and content still equal `fe05fb61`. |
 | `self-update-recovery` | The check now requires every `throw` after `gate4Completion` is stored to clear it (the guards before it throw nothing stored). The Rust check accepts the 30-minute `timeout` wrapper. |
-| `import-integrity` | Adds a stand-in for the Minizip-based `ZagIPAArchiveSafety`, plus a source check that it runs before extraction. **Gap:** archive safety itself has no host test. |
+| `import-integrity` | Adds a stand-in for the Minizip-based `ZagIPAArchiveSafety`, plus a source check that it runs before extraction. Archive safety itself is tested by `ipa-archive-safety` (below). |
 | `on-device-anisette` | Compiles the real `ZagSigningScope` definition. |
 | `imported-identity` | Root path no longer depends on zsh. |
 | `free-account-signing` | The only accepted handler change is the one added archive-check line (`cc68e598`). |
@@ -234,17 +234,165 @@ changes weakens a security check.
   simulator passes. Both attempts stop as `certificateRequestUnresolved`,
   with one certificate submission in total.
 
-**Still needs inputs:**
+The five suites that still needed inputs are resolved below.
 
-| Suite | Input |
+## Blocked suites resolved (2026-12-01)
+
+All five now run on legitimate inputs; none was skipped or weakened.
+
+| Suite | Input used | Result |
+|---|---|---|
+| `v2-vector-conformance` | Isolated venv with `scripts/requirements-release-signing.txt` (`cryptography` 46.0.7, `jcs` 0.3.0) | 31 mandatory checks, 0 failures (11 known gaps, as the suite lists them) |
+| `package-guard` | Release `Feather.app` and a test-only first-launch build (`build-zag-first-launch-test.sh`, never packaged) | 16 checks; keychain search list restored |
+| `native-signing-readiness` | None: the root path depended on zsh (it was misclassified as needing inputs) | Passes |
+| `g5-experiment-binary` | Run by `g5-experiment-link` on its own placeholder experiment build (G5-C0), empty-account and existing-account | Both pass |
+| `zsign-real-certificate` | Release `Feather.app`, the AppTesters profile and p12 (password read from file, never printed) | Signing and verification pass; the import check crashed intermittently (below) |
+
+## Zsign certificate status fix (`f34e51a` → `3872344`)
+
+`zsign-real-certificate` exposed an intermittent crash (SIGSEGV in
+`ossl_c2i_ASN1_INTEGER` on the NSURLSession delegate queue) in Zsign's
+`checkCert`, inherited from upstream Feather (`976eebf feat: add revoke
+check`). The app runs it when a certificate is imported
+(`Storage+Certificate.swift:33`) and from the Certificates list
+(`CertificatesView.swift:665`). Live, 5 of 40 checks crashed, pinned and
+branch alike.
+
+**Root cause.**
+
+```objc
+OCSP_RESPONSE *resp;                                                   // uninitialised
+d2i_OCSP_RESPONSE(&resp, (const unsigned char**)&respBytes, data.length);
+OCSP_BASICRESP *basic = OCSP_response_get1_basic(resp);               // unchecked
+```
+
+`d2i_X(&p, …)` decodes *into* `*p` when it is not NULL. `resp` held
+whatever was on the stack, so OpenSSL wrote through a garbage pointer:
+harmless when the stack slot happened to be NULL, a crash otherwise. A
+response that failed to decode was also passed on unchecked.
+
+**Fix** (Zsign-Zag `zag-ocsp-status-fix`, one commit on `f34e51a`). The
+essential change is the two decode lines; the rest frees the certificate
+ID on every path:
+
+```diff
+ 		if (error) {
++			OCSP_CERTID_free(cert_id);
+ 			completionHandler(2, nil, error.localizedDescription);
+@@
+-			const void *respBytes = [data bytes];
+-			OCSP_RESPONSE *resp;
+-			d2i_OCSP_RESPONSE(&resp, (const unsigned char**)&respBytes, data.length);
+-			OCSP_BASICRESP *basic = OCSP_response_get1_basic(resp);
++			// d2i reuses a non-NULL *out, so the response must start as NULL.
++			const unsigned char *respBytes = (const unsigned char *)[data bytes];
++			OCSP_RESPONSE *resp = d2i_OCSP_RESPONSE(NULL, &respBytes, (long)data.length);
++			OCSP_BASICRESP *basic = resp ? OCSP_response_get1_basic(resp) : NULL;
++			if (!basic) {
++				OCSP_RESPONSE_free(resp);
++				OCSP_CERTID_free(cert_id);
++				completionHandler(2, nil, @"Invalid OCSP response");
++				return;
++			}
+@@
+ 		} else {
++			OCSP_CERTID_free(cert_id);
+ 			completionHandler(2, nil, @"Invalid response or no data");
+```
+
+**Ownership and lifetime.** `d2i_OCSP_RESPONSE(NULL, …)` allocates a new
+response owned by the block, freed on both exits. `OCSP_response_get1_basic`
+returns a new reference (`get1`), freed after use. `cert_id` is created
+once per call, captured by the block, which runs exactly once, and is now
+freed on every exit (previously leaked on error paths). The certificate
+(`zsa.m_x509Cert`) lives in a `__block` asset copied with the block and
+never freed by it, so the block never reads freed memory.
+
+**Semantics.** Unchanged: the same OCSP request, the same
+`OCSP_resp_find_status` answer (0 good, 1 revoked, 2 unknown), and the app
+still marks a certificate revoked only on 1. A response that cannot be
+decoded, or has no basic response (OCSP error statuses), now answers 2
+(unknown) instead of crashing; it is never reported as good. Trust is
+unchanged: as before, the responder's signature is not verified (follow-up
+below).
+
+**Validation** (commit `3872344`; tests in `test/zag/ocsp-status-tests.sh`,
+run on the pin by `scripts/test-zag-zsign-ocsp-status.sh`):
+
+| Check | Result |
 |---|---|
-| `g5-experiment-binary`, `native-signing-readiness`, `package-guard` | A built app or mode argument |
-| `zsign-real-certificate` | `ZAG_REAL_APP` (skips) |
-| `v2-vector-conformance` | Python `cryptography` (not installed) |
+| Synthetic, offline: valid, expired (good with past expiry), revoked, unknown certificates | Pass (0 / 0 with past expiry / 1 / 2) |
+| Foreign answer, empty, non-DER, random, empty SEQUENCE, OCSP error statuses 1/2/3/5/6, success without bytes, HTTP 500/404 | All status 2, never 0 |
+| Unavailable responder (4 error codes), connection lost mid-answer | Status 2 with the error |
+| All 1,329 truncations of a good answer | All status 2 |
+| 2,000 randomly corrupted answers | All complete with a defined status |
+| 500 repeated and 400 concurrent checks (four certificates) | All correct |
+| AddressSanitizer + UndefinedBehaviorSanitizer (alignment excluded, see below) | 27/27, no findings |
+| Same tests on unpatched `f34e51a` | SIGSEGV; ASan: SEGV at `zsign.mm:875` (the decode) |
+| Live, real AppTesters certificate against Apple's responder | 100/100 good (plain), 20/20 under ASan; unpatched crashed 5 of 40 |
+| Zsign's signing suite (`test/zag/run-tests.sh`) | 86 strict signing checks and 3 DER comparisons pass |
 
-`free-account-release-binary` needs the Release app as its argument. Without
-one it scans `_build`, a 72 KB stub, and Debug builds keep their code in
-`Feather.debug.dylib`.
+**Pre-existing findings, not changed here:**
+
+1. `common/base64.cpp` (lines 121 and 125) reads and writes `unsigned long`
+   through unaligned pointers, and its last 8-byte read can extend up to three
+   bytes past the input (ASan did not flag it: the input buffer has slack). UBSan reports the alignment; it is outside
+   `checkCert`, harmless on arm64 in practice, and needs its own reviewed
+   change. The sanitizer runs exclude only `alignment` because of it.
+2. `checkCert` does not verify the OCSP responder's signature
+   (`OCSP_basic_verify`), so the status is only as trustworthy as the HTTP
+   connection to `ocsp.apple.com`. Adding verification would change trust
+   semantics and is proposed as a separate change.
+
+## IPA archive safety
+
+`ZagIPAArchiveSafety` checks the ZIP directory before extraction. It
+rejects:
+
+- traversal, absolute, backslash, drive-letter and NUL paths
+- more than 150,000 entries
+- single files over 8 GiB, and more than 16 GiB in total
+- symbolic links that are absolute, escape the archive, are empty or
+  have targets over 1 KiB
+- any entry placed inside a link
+
+The extractor writes links as regular files, so no link is ever created on
+disk. `scripts/test-zag-ipa-archive-safety.sh` compiles the validator with
+the Minizip of the pinned Zip checkout (2.1.2, `67fa5581`). It runs 29
+generated fixtures, including ZIP64 declarations of 9 GiB and 3 × 6 GiB,
+and boundary checks of every limit: 61 checks. Removing link detection
+or the per-entry limit makes it fail.
+
+## Final internal candidate (2026-12-01)
+
+| | |
+|---|---|
+| Commit | `84b452ace2a70fecae0c52ee21c78d83041f60fb` |
+| Zsign | `3872344d872e81c43c7389e71356bccc9a8b422a` (previously `f34e51a06e803b4aeb2df2c5763c5f1ddfe46cb1`) |
+| IDeviceKitten | `5c763b963b04dc8979c904fba4e3899617222e25` |
+| Artifact | `~/Documents/ZagStore-Experimental-Builds/Beta6-1.0.0-build6-84b452ac/ZagStore-1.0.0-build6-unsigned-84b452ac.ipa` |
+| SHA-256 | `49f1db3a85dbda7c1591dc48c54c9691500dded1dd3db64c621a989ec7fe5550` |
+| Metadata | `app.zagstore.ios`, 1.0.0, build 6, MinimumOSVersion 16.4, arm64, iPhone and iPad |
+| Build | `make clean && make iphoneos ZAG_BUILD_NUMBER=6`: Release, unsigned (ad hoc); Debug device build also passes |
+
+Checks on the IPA:
+
+- The ZIP is intact and passes `ZagIPAArchiveSafety`.
+- Every Mach-O has minos 16.4 or lower.
+- No entitlements are embedded; the project's only entitlement,
+  `get-task-allow`, is applied at signing.
+- `free-account-release-binary` passes.
+- The cleanup condition is absent.
+- The binary contains the fixed `checkCert`.
+
+**Regression:** all 65 suites pass (64 run directly). The run also covers
+the existing-account G5 link and Zag Loader interop at `d9b0fe8b`,
+`fffdd811` and `a5566639`. `g5-experiment-binary` runs inside both
+`g5-experiment-link` modes. Logs are kept with the IPA.
+
+The pre-fix baseline (`4326bc4c`, Zsign `f34e51a`) is kept in
+`Beta6-1.0.0-build6-4326bc4c/`. It has the same results, except that
+`zsign-real-certificate` crashed (exit 139).
 
 ## Physical acceptance checklist
 
@@ -319,6 +467,51 @@ repeated from the Mac.
 - Signing Setup shows no pairing step (Zag Loader does not offer it on
   iOS 17 and later).
 - RPPairing pairing, install, Refresh All and self-update are unchanged.
+
+### F. Setup outcomes (pairing-retained-v1)
+
+Run these with a Zag Loader build that offers `pairing-retained-v1`, and
+repeat B1 and B2 with an older Zag Loader (`d9b0fe8b`).
+
+1. On a device whose existing pairing works, tap Keep Current Pairing:
+   - A compatible Zag Loader reports "Existing pairing retained".
+   - No Trust prompt appears, and no new host appears in the device's
+     trusted computers.
+   - Settings › Installation still shows Pairing Verified.
+2. Tap Not Now: Zag Loader reports "Pairing setup declined".
+3. Make setup fail (for example, deny Trust), then close setup on the
+   device: Zag Loader reports "Pairing setup failed".
+4. With an older Zag Loader, steps 1–3 all read as declined. Nothing
+   breaks, and no host is created.
+5. Turn LocalDevVPN off and tap Keep Current Pairing. Confirming the
+   pairing fails, the offer is shown again, and nothing is sent.
+
+Cleanup evidence (`pairing-disposition-v1`) is **not** in this build. It
+needs a separate build with `ZAG_PAIRING_CLEANUP_DEV` and the matching
+Zag Loader (docs/PAIRING-CLEANUP-EVIDENCE.md §7).
+
+### G. Certificate status (Zsign `3872344`)
+
+1. Import the AppTesters certificate.
+   - Then open and close Settings › Certificates 20 times.
+   - No crash.
+   - The certificate is not marked revoked.
+2. With Wi-Fi and mobile data off, open Certificates. No crash, and the
+   certificate's state is unchanged.
+3. Sign and install an app with the imported certificate. Then run
+   Refresh All. Both complete as before.
+
+### H. Certificate recovery and renewal
+
+1. Free Apple ID: sign in, install an app, then quit Zag Store during
+   certificate creation and relaunch.
+   - The account shows "certificate request unresolved".
+   - Check Again submits nothing new.
+   - The account recovers with at most one certificate on the Apple
+     account.
+2. Let a profile approach expiry, or use Refresh All. Renewal keeps the
+   same Apple ID and certificate and extends the profile. It also works
+   with Zag Loader disconnected.
 
 ## Physical test plan
 
