@@ -149,6 +149,10 @@ final class ZagIdentityHandoff: ObservableObject {
         let attempt = generation
         accountTransferFailure = nil
         var stage = "Bootstrap validation"
+        // Sanitised AT04 detail for the Apple validation stages (categories,
+        // HTTP status and Apple result code only; see ZagAccountTransferDiagnosis).
+        var portal: ZagNativeDeveloperPortal?
+        var diagnosis: ZagAccountTransferDiagnosis?
         defer {
             if generation == attempt, !Task.isCancelled, let failure = accountTransferFailure {
                 ZagLogger.shared.warning("Signing Setup", failure)
@@ -224,18 +228,26 @@ final class ZagIdentityHandoff: ObservableObject {
                     else { throw Failure.context }
                     stage = "On-device Apple authentication profile"
                     let machine = ZagAppleAuthMachine.nativeAccount()
-                    if !(await machine.isProvisioned()) {
+                    let provisionedNow = !(await machine.isProvisioned())
+                    if provisionedNow {
                         _ = try await machine.anisetteHeaders(allowProvisioning: true)
                     }
-                    let portal = ZagNativeDeveloperPortal(transport: ZagNativeDeveloperPortal.transport(), headers: {
-                        guard let headers = await machine.candidateDeveloperHeaders(token) else { throw ZagPortalError.network }
-                        return headers
+                    ZagLogger.shared.info("Signing Setup", "On-device authentication profile "
+                        + (provisionedNow ? "provisioned for this transfer" : "already provisioned"))
+                    let validator = ZagNativeDeveloperPortal(transport: ZagNativeDeveloperPortal.transport(), headers: {
+                        try await machine.candidateDeveloperHeaderResult(token).get()
                     }, consent: ZagDenyingMutationConsent(), maxRequests: 16)
+                    portal = validator
                     stage = "Apple Personal Team validation"
-                    let teams = try await portal.teams()
-                    guard ZagNativeDeveloperTeam.personalTeam(in: teams, expectedID: team) != nil else { throw Failure.certificate }
+                    let teams = try await validator.teams()
+                    guard ZagNativeDeveloperTeam.personalTeam(in: teams, expectedID: team) != nil else {
+                        diagnosis = ZagAccountTransferDiagnosis.teamFault(teams.map {
+                            .init(teamID: $0.teamID, status: $0.status, membership: $0.type, isPersonal: $0.isPersonalTeam)
+                        }, expectedID: team) ?? .unclassified
+                        throw Failure.certificate
+                    }
                     stage = "Apple certificate inventory validation"
-                    let certificates = try await portal.certificates(team: team)
+                    let certificates = try await validator.certificates(team: team)
                     guard certificates.contains(where: { $0.data == certificate && $0.expiresAt > .now }),
                           generation == attempt, !Task.isCancelled else { throw Failure.certificate }
                     try bootstrap.validate()
@@ -251,7 +263,11 @@ final class ZagIdentityHandoff: ObservableObject {
             // Fixed stage labels only: never log credentials, Apple response
             // bodies, identifiers, raw error descriptions or tokens.
             if generation == attempt, !Task.isCancelled {
-                accountTransferFailure = "AT04: \(stage) failed."
+                if let portal, diagnosis == nil, !(error is Failure),
+                   ["Apple Personal Team validation", "Apple certificate inventory validation"].contains(stage) {
+                    diagnosis = .classify(error, lastFailure: portal.lastFailureReason)
+                }
+                accountTransferFailure = "AT04: \(stage) failed." + (diagnosis.map { " \($0.summary)." } ?? "")
             }
             return nil
         }

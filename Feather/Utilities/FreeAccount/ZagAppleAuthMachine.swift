@@ -800,7 +800,14 @@ actor ZagAppleAuthMachine {
 	/// it. The caller must prove the account and exact certificate with Apple
 	/// before it can be promoted to an account-scoped Keychain token.
 	func candidateDeveloperHeaders(_ token: ZagPersistedDeveloperToken, now: Date = Date()) -> [String: String]? {
-		guard token.isUsable(at: now), let persisted = try? store.load(scope: scope) else { return nil }
+		try? candidateDeveloperHeaderResult(token, now: now).get()
+	}
+
+	/// The same headers, or the sanitised reason none could be made (AT04-H).
+	func candidateDeveloperHeaderResult(_ token: ZagPersistedDeveloperToken,
+										now: Date = Date()) -> Result<[String: String], ZagAccountTransferDiagnosis.HeaderFault> {
+		guard token.isUsable(at: now) else { return .failure(.tokenUnusable) }
+		guard let persisted = try? store.load(scope: scope) else { return .failure(.profileUnavailable) }
 		let platform = self.platform
 		// A refused transport: developer_headers is local, so no request is made;
 		// this guarantees the bridge can never reach the network.
@@ -817,9 +824,9 @@ actor ZagAppleAuthMachine {
 			}
 			return .success(obj)
 		}
-		if case .success(let headers) = result, !headers.isEmpty,
-		   headers.keys.contains(where: { $0.lowercased() == "x-apple-gs-token" }) { return headers }
-		return nil
+		guard case .success(let headers) = result, !headers.isEmpty else { return .failure(.generationFailed) }
+		guard headers.keys.contains(where: { $0.lowercased() == "x-apple-gs-token" }) else { return .failure(.missingSessionToken) }
+		return .success(headers)
 	}
 	#endif
 
