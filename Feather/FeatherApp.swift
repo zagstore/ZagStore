@@ -39,6 +39,9 @@ struct FeatherApp: App {
 					.environment(\.managedObjectContext, storage.context)
 					.modifier(ZagMobileDataInstallOverlay())
 					.zagPairingRepairPrompt()
+					#if ZAG_BYOC_HANDOFF
+					.modifier(ZagCertificateHandoffPresenter())
+					#endif
 					.overlay(alignment: .top) {
 						// Manual transfers float above the app rather than
 						// resizing the tab/navigation hierarchy.
@@ -135,6 +138,12 @@ struct FeatherApp: App {
 
     private func _handleURL(_ url: URL) {
         if ZagMobileDataToggleController.shared.handle(url) { return }
+        #if ZAG_BYOC_HANDOFF
+        if let link = ZagCertificateHandoff.Link.parse(url) {
+            ZagCertificateHandoffCenter.shared.open(link)
+            return
+        }
+        #endif
         guard let action = ZagDeepLink.parse(url) else {
             showLinkError("This link is incomplete or is not supported by Zag Store.")
             return

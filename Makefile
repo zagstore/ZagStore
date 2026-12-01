@@ -9,6 +9,8 @@ TMP := $(TMPDIR)/$(NAME)-$(notdir $(CURDIR))
 CERT_JSON_URL := https://backloop.dev/pack.json
 # Optional local candidate only; the project and release defaults stay intact.
 ZAG_BUILD_NUMBER ?=
+# yes: include the BYOC certificate handoff (preview only).
+ZAG_BYOC_HANDOFF ?=
 
 .PHONY: all clean $(PLATFORMS) apple-bridge-iphoneos
 
@@ -46,7 +48,8 @@ $(PLATFORMS):
 		-derivedDataPath $(TMP)/$@ \
 		-skipPackagePluginValidation \
 		CODE_SIGNING_ALLOWED=NO \
-		ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES=NO $(if $(ZAG_BUILD_NUMBER),CURRENT_PROJECT_VERSION=$(ZAG_BUILD_NUMBER))
+		ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES=NO $(if $(ZAG_BUILD_NUMBER),CURRENT_PROJECT_VERSION=$(ZAG_BUILD_NUMBER)) \
+		$(if $(filter yes,$(ZAG_BYOC_HANDOFF)),OTHER_SWIFT_FLAGS="-DZAG_BYOC_HANDOFF")
 
 	mkdir -p _build/Payload
 	cp -R _build/Applications/*.app _build/Payload/Feather.app
