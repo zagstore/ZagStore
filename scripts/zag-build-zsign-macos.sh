@@ -16,6 +16,7 @@ TARGET="$(uname -m)-apple-macos${MACOSX_DEPLOYMENT_TARGET:-$(sw_vers -productVer
 FLAGS=(-target "$TARGET" -std=c++17 -w -O1 -I"$Z" -I"$Z/common" -I"$SSL/include")
 EXTRA=()
 [ -f "$Z/zag_components.cpp" ] && EXTRA+=(zag_components.cpp)
+[ -f "$Z/zag_ocsp.cpp" ] && EXTRA+=(zag_ocsp.cpp)
 for f in archo.cpp bundle.cpp macho.cpp openssl.cpp signing.cpp ${EXTRA[@]+"${EXTRA[@]}"} \
 	common/base64.cpp common/fs.cpp common/json.cpp common/log.cpp common/sha.cpp common/timer.cpp common/util.cpp; do
 	clang++ "${FLAGS[@]}" -c "$Z/$f" -o "$OUT/obj/${f//\//_}.o" &
