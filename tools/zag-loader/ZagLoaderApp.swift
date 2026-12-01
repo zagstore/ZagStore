@@ -4925,12 +4925,15 @@ private struct InstallerView: View {
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(alignment: .bottom, spacing: 12) {
-                        Text("Zag Loader").font(.system(size: 35, weight: .bold))
-                            .foregroundStyle(dark ? Color.white : Color.primary)
-                            .accessibilityLabel("Zag Loader")
-                        RefractionVersionPill()
-                            .fixedSize(horizontal: true, vertical: false)
-                            .padding(.bottom, 2)
+                        HStack(alignment: .bottom, spacing: 22) {
+                            Text("Zag Loader").font(.system(size: 35, weight: .bold))
+                                .foregroundStyle(dark ? Color.white : Color.primary)
+                                .accessibilityLabel("Zag Loader")
+                            RefractionVersionPill()
+                                .fixedSize(horizontal: true, vertical: false)
+                                .padding(.bottom, 2)
+                        }
+                        EmptyView()
                     }
                     Text("Your Device. Your Apps.")
                         .font(.system(size: 16, weight: .medium)).foregroundStyle(muted)
