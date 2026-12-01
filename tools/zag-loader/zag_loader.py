@@ -767,6 +767,7 @@ def install_verified(release, local_source, apple_root, endpoint, upgrade_team, 
             # existing destination. Missing inventory never permits a fresh install.
             check_destination(current, release, True)
             installed = current
+        preparation_message = None
         if auto_upgrade and current is not None:
             # Official GUI recovery is limited to the exact signed release
             # and requires a saved signer receipt for this device and team.
@@ -777,18 +778,19 @@ def install_verified(release, local_source, apple_root, endpoint, upgrade_team, 
             artifact.require(receipt is not None and re.fullmatch(rb"[0-9a-f]{64}", receipt),
                              "Original signing receipt unavailable. In-place recovery is blocked.")
             if same_build:
-                artifact.require(confirm_action(approve,
-                    f"Re-sign the existing {artifact.mapped_bundle(team)} using its original signing identity? "
-                    + ("This replaces the same version and build using the verified local IPA without uninstalling it."
-                       if local_gui else
-                       "This replaces the same official build without uninstalling it."),
-                    "AUTO-RECOVER", "Replace") == "AUTO-RECOVER", "Installation cancelled")
+                preparation_message = (
+                    f"Prepare an in-place replacement of {artifact.mapped_bundle(team)} "
+                    "using its original signing identity? "
+                    "This authorises Apple provisioning for the existing Personal Team. "
+                    "The app will not be uninstalled."
+                )
                 replace_same_build = True
             else:
-                artifact.require(confirm_action(approve,
-                    f"Existing Personal Team copy detected: {artifact.mapped_bundle(team)}. "
-                    "Prepare an in-place upgrade using its existing signing identity?",
-                    "AUTO-UPGRADE", "Upgrade") == "AUTO-UPGRADE", "Upgrade cancelled")
+                preparation_message = (
+                    f"Prepare an in-place upgrade of {artifact.mapped_bundle(team)} "
+                    "using its existing signing identity? "
+                    "This authorises Apple provisioning for the existing Personal Team."
+                )
             installed = current
             upgrade = True
             portal.upgrade = True
@@ -799,8 +801,18 @@ def install_verified(release, local_source, apple_root, endpoint, upgrade_team, 
                              "Original signing receipt unavailable. In-place recovery is blocked.")
         artifact.require(current == installed, "Destination inventory changed before provisioning")
         check_authorization(release)
-        artifact.require(confirm_action(approve, f"Use {team} as your Personal Team and allow Apple provisioning?", "PROVISION", "Continue")
-                         == "PROVISION", "Apple provisioning cancelled")
+        preparation_message = preparation_message or (
+            f"Use {team} as your Personal Team and allow Apple provisioning?"
+        )
+        artifact.require(
+            confirm_action(
+                approve,
+                preparation_message,
+                "PROVISION",
+                "Continue",
+            ) == "PROVISION",
+            "Apple provisioning cancelled",
+        )
         progress("provisioning")
         return team
 
