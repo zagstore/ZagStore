@@ -332,7 +332,8 @@ run on the pin by `scripts/test-zag-zsign-ocsp-status.sh`):
 | Live, real AppTesters certificate against Apple's responder | 100/100 good (plain), 20/20 under ASan; unpatched crashed 5 of 40 |
 | Zsign's signing suite (`test/zag/run-tests.sh`) | 86 strict signing checks and 3 DER comparisons pass |
 
-**Pre-existing findings, not changed here:**
+**Pre-existing findings, not changed here** (both resolved since; see
+[Zsign hardening](#zsign-hardening-3872344--2174a55)):
 
 1. `common/base64.cpp` (lines 121 and 125) reads and writes `unsigned long`
    through unaligned pointers, and its last 8-byte read can extend up to three
@@ -393,6 +394,196 @@ the existing-account G5 link and Zag Loader interop at `d9b0fe8b`,
 The pre-fix baseline (`4326bc4c`, Zsign `f34e51a`) is kept in
 `Beta6-1.0.0-build6-4326bc4c/`. It has the same results, except that
 `zsign-real-certificate` crashed (exit 139).
+
+## Zsign hardening (`3872344` → `2174a55`)
+
+Branch `zag-ocsp-verification` of Zsign-Zag holds three commits on the
+certificate status fix. Each one can be reviewed and reverted on its own.
+
+| Commit | Change | Files |
+|---|---|---|
+| `a614796` | Base64 without undefined behaviour | `src/common/base64.cpp`, `test/zag/base64-check.cpp`, `test/zag/base64-tests.sh` |
+| `2169482` | `checkCert` believes only verified, current OCSP answers | `Package.swift`, `src/zag_ocsp.{h,cpp}`, `src/zsign.mm`, tests in `test/zag/` |
+| `2174a55` | Opt-in test against Apple's real responder | `test/zag/ocsp-real-apple.sh` |
+
+**Base64 (`a614796`).** `jbase64` loaded and stored `unsigned long` words
+through byte pointers. That caused three problems:
+
+- The accesses were unaligned. UBSan reported this as `alignment`, the
+  check that was excluded until now.
+- The reads ran up to seven bytes past the input.
+- Stores ran past the decode buffer. That buffer was also too small for
+  lengths that are not a multiple of four.
+
+Invalid characters (index −1) were also shifted left. The loops now read
+and write single bytes with the same arithmetic. The left shifts go through
+a defined helper, and the decode buffer is `src_len + 4`.
+
+The new tests take the original implementation from git and require
+byte-identical output and lengths on 60,000 random, edge-length and
+malformed cases. They also run clean under ASan and UBSan with nothing
+excluded. The original fails that sanitizer run.
+
+**OCSP verification (`2169482`).** `src/zag_ocsp.cpp`
+(`ZagOCSPIssuerTrusted`, `ZagOCSPEvaluate`) applies these checks:
+
+1. Before any request: the certificate is signed by the Apple
+   intermediate its issuer name selects, and that intermediate chains to
+   the embedded Apple Root CA.
+2. The response is signed by that intermediate, or by a responder it
+   issued with OCSP Signing, and chains to Apple Root CA
+   (`OCSP_basic_verify` with the intermediate as the only extra
+   certificate).
+3. It answers exactly once, about exactly this certificate (the CertID of
+   the trusted intermediate).
+4. It is current:
+   - `thisUpdate` is at most 5 minutes in the future and at most 7 days
+     old
+   - `nextUpdate` is present and has not passed by more than 5 minutes
+5. Trailing bytes, OCSP error statuses and decoding failures are rejected.
+
+Good (0) and revoked (1) come only from such an answer. Everything else is
+2 (unknown), which the app already treats as not revoked: it marks a
+certificate revoked only on 1 (`Storage+Certificate.swift`, the only
+caller). Unknown results now carry a fixed reason, which the app ignores.
+
+The anchors are copied per evaluation, so concurrent checks share nothing
+mutable. The `3872344` memory fix is kept: one CertID owned by the
+request, and `d2i_OCSP_RESPONSE` into NULL. The issuer, anchors and AIA
+are now freed on every early return.
+
+Apple's live responder is a delegated "WWDR G3 OCSP Responder" with OCSP
+Signing, issued by G3. It verifies unchanged under Apple Root CA alone.
+Certificates under the retired WWDR G1 intermediate (expired February 2023)
+are now unknown, because their intermediate no longer verifies.
+
+**Test identities.** The synthetic tests use a test anchor and an
+intermediate with G3's name, trusted only when compiled with
+`ZAG_OCSP_TESTING`. The package and the app never define that flag. The
+tests also use an impostor intermediate with the same name.
+
+**Validation** (on `2174a55`; wrapper `scripts/test-zag-zsign-ocsp-status.sh`
+runs Base64, then OCSP plain and under ASan+UBSan with **no check
+excluded**):
+
+| Check | Result |
+|---|---|
+| Base64: byte-identical to the original on 60,000 cases; ASan+UBSan clean | Pass |
+| Issuer trust: signed by intermediate; name-only forgery; impostor intermediate; wrong anchor; expired intermediate | 5/5 |
+| Responders: delegated and direct good; revoked; unknown; no OCSP Signing; another intermediate's responder; self-signed; expired; certificate missing; impostor signature | All as expected; every untrusted case unknown |
+| Binding: answers about another certificate; two answers for one certificate; wrong anchor | Unknown |
+| Freshness at chosen times: ±4 min accepted; 10 min past `nextUpdate`, 10 min before `thisUpdate`, older than 7 days, stale revoked, no `nextUpdate` | All as designed |
+| Malformed input, trailing bytes, every truncation (1,422) | All unknown |
+| Every single-byte corruption plus 3,000 random ones, for a good and a revoked answer | 0 changed the answer. All but one each were unknown. That one altered only unsigned bytes (the outer signature algorithm's parameters) and kept the signed status. |
+| 2,400 concurrent evaluations on one anchor store | All correct |
+| `checkCert` end to end: certificate cases; impostor certificate (no request sent); forged good answers for a revoked certificate; responder variants; 1,000 corrupted answers each for valid and revoked (none changed); repetition and concurrency | Pass |
+| Mutations: signature, issuer, freshness or binding check removed | Each fails the tests |
+| Apple's live responder, real AppTesters certificate (public part only): verifies and good; stale two days later; good answer from a non-Apple responder unknown; 5,631 corruptions changed nothing | Pass. The 199 that kept the status altered only Apple's embedded copy of G3, which verification replaces with its own. |
+| `checkCert` live, real certificate | 100/100 sequential and 40/40 concurrent good, no error; real-certificate suite import check identical |
+| Zsign signing suite (`test/zag/run-tests.sh`) | 86 + 3 pass |
+
+**Pin and audit.** iOS `690565c1` moves the pin to `2174a55`. The
+provenance guard in `test-zag-free-account-signing.sh` accepts only this
+chain from the reviewed `f34e51a`, with each link's parent and exact file
+list. A forged link with one extra file, and an unrelated object, are
+refused. `zag-build-zsign-macos.sh` compiles `zag_ocsp.cpp` when present
+(`01de01de`).
+
+## Apple ID transfer: AT04 diagnostics (`87d03c14`)
+
+On the iPhone 8 (iOS 16.7.6), Zag Loader `bfa7aa6f` installed `84b452ac`.
+The automatic Apple ID transfer then failed with "AT04: Apple Personal Team
+validation failed." That one line covered several separate causes: header
+generation, Apple's answer, transport, parsing, and the exact Personal Team
+guard in `receiveDesktopAccount()`. A missing header was even reported as a
+network error.
+
+The Apple validation stages now append one sanitised cause:
+
+| Code | Meaning |
+|---|---|
+| `AT04-H` | Authentication headers could not be generated: session expired or incomplete, no on-device profile, library failure, or no session token |
+| `AT04-S` | Apple rejected the session (HTTP status and Apple's numeric code) |
+| `AT04-T` | Transport: offline, timed out, cancelled, too large, or refused before sending |
+| `AT04-M` | Apple's response could not be read |
+| `AT04-R` | Rate limited |
+| `AT04-A` | Another Apple refusal (HTTP status and numeric code) |
+| `AT04-C` | Team classification: no teams; installed team absent, invalid, inactive, not Personal, or not recognised. Membership and status are reduced to known words. |
+| `AT04-U` | Unexpected |
+
+Only categories, HTTP statuses and Apple's numeric codes are kept. Tokens,
+headers, identifiers, team names and Apple's message text never are. The
+log also records whether the on-device authentication profile was
+provisioned for this transfer.
+
+The exact Personal Team guard, the certificate inventory check, read-only
+consent and the 16-request bound are unchanged.
+`test-zag-account-transfer-diagnosis.sh` runs 33 checks, including agreement
+with the real guard on every team case.
+
+**Leading hypothesis (unconfirmed).** The desktop obtains the session token
+under the Mac's anisette identity (`macLegacy`). The iPhone then presents
+it with its own on-device identity. If Apple rejects that pairing, the
+device will report `AT04-S`, possibly with Apple's code. If it reports
+`AT04-C`, the team list itself differs from what the guard expects. Any fix
+needs the Zag Loader side as well and is not made here. The device step is
+in acceptance §I.
+
+## Desktop interop (Zag Loader)
+
+Zag Loader moved its sources to `tools/zag-loader` in `be9b84aa`. The
+interop test now takes either directory (`08c3b456`). Senders that
+implement `pairing-retained-v1` (from `f2e807e6`) report a request-less
+retained or failed outcome as authenticated, rather than as declined, and
+the test now expects exactly that from them.
+
+| Revision | Checks |
+|---|---|
+| `d9b0fe8b` | 40 |
+| `fffdd811` | 23 |
+| `a5566639` | 23 |
+| `f2e807e6` | 40 |
+| `be9b84aa` (rename) | 40 |
+| `bfa7aa6f` (device candidate) | 40 |
+
+All pass. Nothing in the desktop branch was changed.
+
+## BYOC automatic signing configuration
+
+Specification for review only: `docs/BYOC-CERTIFICATE-HANDOFF-SPEC.md`
+(`ccef6151`). It covers the protocol, sequence diagram, state machine,
+threat model and proposed implementation. No BYOC workflow, website,
+gateway or app code has changed.
+
+## Hardened candidate (2026-12-01)
+
+| | |
+|---|---|
+| Commit | `ccef6151d972ea5ab3b1bca24b106284a7570e84` |
+| Zsign | `2174a554ea8f16f8d1cf1133887bd13d8558ca93` |
+| Artifact | `~/Documents/ZagStore-Experimental-Builds/Beta6-1.0.0-build6-ccef6151/ZagStore-1.0.0-build6-unsigned-ccef6151.ipa` |
+| SHA-256 | `f5dd2412297cff3183d1d0601f7e4bd883af2a932f4bb4092d8242f860b7496a` |
+| Metadata | `app.zagstore.ios`, 1.0.0, build 6, MinimumOSVersion 16.4 |
+
+The IPA passes `ZagIPAArchiveSafety`, and the cleanup condition is absent.
+The Debug and Release builds have no errors. The `84b452ac` folder is
+untouched.
+
+**Validation was targeted**, because `84b452ac` had already passed all 65
+suites. These passed:
+
+- the 19 suites the stopped full run completed
+- the AT04 suites (8)
+- `free-account-signing`
+- `free-account-release-binary` (on this IPA)
+- `package-guard`
+- `zsign-branch`
+- `zsign-real-certificate`
+- the Zsign tests listed above
+- the interop runs at all six Zag Loader revisions
+
+**Deferred:** the remaining unchanged suites of the full regression, which
+run at the release gate. Logs are kept with the IPA.
 
 ## Physical acceptance checklist
 
@@ -490,7 +681,7 @@ Cleanup evidence (`pairing-disposition-v1`) is **not** in this build. It
 needs a separate build with `ZAG_PAIRING_CLEANUP_DEV` and the matching
 Zag Loader (docs/PAIRING-CLEANUP-EVIDENCE.md §7).
 
-### G. Certificate status (Zsign `3872344`)
+### G. Certificate status (Zsign `2174a55`)
 
 1. Import the AppTesters certificate.
    - Then open and close Settings › Certificates 20 times.
@@ -500,6 +691,23 @@ Zag Loader (docs/PAIRING-CLEANUP-EVIDENCE.md §7).
    certificate's state is unchanged.
 3. Sign and install an app with the imported certificate. Then run
    Refresh All. Both complete as before.
+4. On a network that blocks or intercepts `ocsp.apple.com` (for example a
+   captive portal), open Certificates. The certificate is not marked
+   revoked, and nothing else changes.
+
+### I. Apple ID transfer diagnostics (AT04)
+
+Repeat the Zag Loader `bfa7aa6f` setup that failed with
+"AT04: Apple Personal Team validation failed." on the iPhone 8 (iOS 16.7.6).
+Open Settings › View Logs, and record:
+
+- the AT04 line, which now ends with a code (`AT04-H`, `-S`, `-T`, `-M`,
+  `-R`, `-A`, `-C` or `-U`) and its sanitised reason
+- whether the line before it reads "On-device authentication profile
+  provisioned for this transfer" or "already provisioned"
+
+No other step changes. The identity and certificate checks are unchanged,
+so the failure is expected to repeat with its cause now named.
 
 ### H. Certificate recovery and renewal
 
