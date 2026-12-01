@@ -57,7 +57,7 @@ struct CertificatesInfoView: View {
                 }
 
                 Section {
-                    NavigationLink {
+                    ZagDeferredNavigationLink(scope: Self.self) {
                         Form {
                             _diagnosticsSection(data: data)
                             _validitySection(data: data)
@@ -72,7 +72,7 @@ struct CertificatesInfoView: View {
                         )
                     }
 
-                    NavigationLink {
+                    ZagDeferredNavigationLink(scope: Self.self) {
                         Form {
                             _identitySection(data: data)
                             _certificateFingerprints(data: data)
@@ -88,7 +88,7 @@ struct CertificatesInfoView: View {
                         )
                     }
 
-                    NavigationLink {
+                    ZagDeferredNavigationLink(scope: Self.self) {
                         Form {
                             _appCompatibilitySection(data: data)
                             _deviceCompatibilitySection(data: data)
@@ -104,7 +104,7 @@ struct CertificatesInfoView: View {
                         )
                     }
 
-                    NavigationLink {
+                    ZagDeferredNavigationLink(scope: Self.self) {
                         Form {
                             _entitlementDiagnosticsSection(data: data)
                             _requestedEntitlementsSection(data: data)
@@ -137,7 +137,7 @@ struct CertificatesInfoView: View {
             }
 
             Section {
-                NavigationLink {
+                ZagDeferredNavigationLink(scope: Self.self) {
                     ZagCertificateExportView(cert: cert)
                 } label: {
                     Label("Export Signing Files", systemImage: "square.and.arrow.up")
@@ -155,6 +155,7 @@ struct CertificatesInfoView: View {
                 Text("Files")
             }
         }
+        .zagDeferredDestinations(for: Self.self)
         .navigationTitle("Certificate Details")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -785,7 +786,7 @@ extension CertificatesInfoView {
 	private func _entitlementsSection(data: Certificate) -> some View {
 		if let entitlements = data.Entitlements {
 			Section {
-				NavigationLink(.localized("View Entitlements")) {
+				ZagDeferredNavigationLink(.localized("View Entitlements"), scope: Self.self) {
 					CertificatesInfoEntitlementView(entitlements: entitlements)
 				}
 			}

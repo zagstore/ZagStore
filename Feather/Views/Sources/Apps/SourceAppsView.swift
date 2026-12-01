@@ -326,13 +326,25 @@ struct ZagNativeSearchMicInstaller: UIViewRepresentable {
 			self.activePrompt = activePrompt
 		}
 
-		func install(from anchor: UIView, isAvailable: Bool) {
-			guard let window = anchor.window else {
-				DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-					self.install(from: anchor, isAvailable: isAvailable)
-				}
-				return
-			}
+		func install(
+            from anchor: UIView,
+            isAvailable: Bool,
+            attempts: Int = 5
+        ) {
+            guard #available(iOS 17.0, *) else { return }
+            guard let window = anchor.window else {
+                guard attempts > 0 else { return }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                    [weak self, weak anchor] in
+                    guard let self, let anchor else { return }
+                    self.install(
+                        from: anchor,
+                        isAvailable: isAvailable,
+                        attempts: attempts - 1
+                    )
+                }
+                return
+            }
 
 			guard let field = Self.findSearchField(in: window) else { return }
 
@@ -1130,6 +1142,7 @@ struct SourceAppsView: View {
 	}
 
 	private func _probeSystemDictation() {
+        guard #available(iOS 17.0, *) else { return }
 		guard let cls = NSClassFromString("UIDictationController") as? NSObject.Type else {
 			_dictationAvailable = false
 			_dictationStatus = "UIDictationController unavailable"
@@ -1153,6 +1166,7 @@ struct SourceAppsView: View {
 	}
 
 	private func _startDictationFromSearchMic() {
+        guard #available(iOS 17.0, *) else { return }
 		// The native searchable field must become first responder before
 		// UIDictationController starts. Starting dictation while search is
 		// resting leaves the system dictation session detached from the field.
@@ -1164,6 +1178,7 @@ struct SourceAppsView: View {
 	}
 
 	private func _startSystemDictation() {
+        guard #available(iOS 17.0, *) else { return }
 		guard let cls = NSClassFromString("UIDictationController") as? NSObject.Type else {
 			_probeSystemDictation()
 			return
@@ -1264,7 +1279,18 @@ extension View {
 		if #available(iOS 17, *) {
 			self.navigationDestination(item: item, destination: destination)
 		} else {
-			self
+			self.navigationDestination(
+				isPresented: Binding(
+					get: { item.wrappedValue != nil },
+					set: { active in
+						if !active { item.wrappedValue = nil }
+					}
+				)
+			) {
+				if let selected = item.wrappedValue {
+					destination(selected)
+				}
+			}
 		}
 	}
 }

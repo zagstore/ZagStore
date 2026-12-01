@@ -21,6 +21,7 @@ struct InstallationView: View {
             NBList(.localized("Installation")) {
                 RPPairingView()
             }
+            .zagDeferredDestinations(for: RPPairingView.self)
             .tint(Color(hex: themeColorHex))
             .safeAreaInset(edge: .bottom) {
                 Color.clear.frame(height: 48)
@@ -205,7 +206,7 @@ private struct RPPairingView: View {
 		}
 
 		Section {
-			NavigationLink {
+			ZagDeferredNavigationLink(scope: RPPairingView.self) {
 				RPPairingDiagnosticsView()
                     .zagSettingsDestinationAvatar()
 			} label: {

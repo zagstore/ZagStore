@@ -32,31 +32,47 @@ actions = [feedback.index(f'Button("{name}"') for name in ('GitHub', 'Discord', 
 assert actions == sorted(actions) and 'Choose a method to send feedback:' in feedback
 assert settings.index('_socialLinks') < settings.index('ZagInstalledRelease.settingsVersion')
 footer = settings.split('private enum SocialLink:', 1)[1].split('private struct ZagLoggingSettingsView', 1)[0]
-assert footer.index('case github') < footer.index('case discord')
+import re
+assert re.search(r"(?m)^\s*case website, github, reddit, discord\s*$", footer)
+for social in ('website', 'github', 'reddit', 'discord'):
+    assert 'case .' + social + ':' in footer
 assert '.foregroundStyle(.primary)' in footer and '.frame(width: 44, height: 44)' in footer
 assert 'ZagContinuousSettingsCard(verticalPadding: 8) { _featureRows }' in settings
-old = subprocess.check_output(['git', 'show', '0ff5181d:Feather/Views/TabView/VariedTabbarView.swift'], cwd=root, text=True).split('struct ZagAccountPopup:', 1)[1]
-normalized = account.replace('    let onOpenActivity: () -> Void\n', '').replace('devices, selfUpdate, settings', 'devices, activity, selfUpdate, settings', 1)
-normalized = normalized.replace('Button(action: onOpenActivity) {\n                        Text("Activity").foregroundStyle(.primary)\n                    }', 'NavigationLink(value: AccountDestination.activity) {\n                        Text("Activity")\n                    }', 1)
-normalized = normalized.replace('                    case .selfUpdate: ZagSelfUpdateStatusView()', '                    case .activity: TabEnum.view(for: .activity).tint(themeTint)\n                    case .selfUpdate: ZagSelfUpdateStatusView()', 1)
-assert account.count('Text("Guest User")') == 1
-old = old.replace('Text("Petar Zagorski")', 'Text("Guest User")', 1)
-normalized = normalized.replace('destination != .settings && destination != .certificates', 'destination != .settings', 1)
-assert normalized == old, 'other Account destinations must be unchanged'
-tabs = (root / 'Feather/Views/TabView/TabEnum.swift').read_text()
+# The approved compatibility baseline predates the navigation migration.
+baseline = '6d44e01356555910a6faf469c186903fd56cc78a'
+def old_source(name):
+    return subprocess.check_output(['git','show',baseline+':'+name],cwd=root,text=True)
+def account_body(text):
+    return text.split('struct ZagAccountPopup:',1)[1].split('private struct ZagAccountToolbarHeading:',1)[0]
+current=account_body(view)
+previous=account_body(old_source('Feather/Views/TabView/VariedTabbarView.swift'))
+assert current.count('Text("Guest User")')==1
+assert 'NavigationStack(path: $accountPath)' in current
+assert 'onAccountNavigate:' in current
+# Remove precisely the newly approved registrations and callback, and
+# restore the old path type. All other popup behaviour must match baseline.
+for destination in ('ZagSettingsDestination','ZagSelfUpdateDestination'):
+    current,count=re.subn(r'\.navigationDestination\(\s*for:\s*'+destination+r'\.self\s*\)\s*\{\s*destination in\s*destination\.screen\s*\}', '', current)
+    assert count==1,destination
+current,count=re.subn(r',\s*onAccountNavigate:\s*\{\s*destination in\s*accountPath\.append\(destination\)\s*\}', '',current)
+assert count==1
+assert current.count('var accountPath = NavigationPath()')==1
+current=current.replace('var accountPath = NavigationPath()', 'var accountPath: [AccountDestination] = []')
+def compact(text): return '\n'.join(line.strip() for line in text.splitlines() if line.strip())
+assert compact(current)==compact(previous), 'unexpected change to account popup beyond approved route migration'
+tabs=(root/'Feather/Views/TabView/TabEnum.swift').read_text()
 assert 'case .activity: ZagActivityPage()' in tabs and 'NBNavigationView("Activity")' in tabs
 assert 'Activity appeared; probing dictation' in tabs and 'Activity ready' in tabs
-old_tabs = subprocess.check_output(['git', 'show', '0ff5181d:Feather/Views/TabView/TabEnum.swift'], cwd=root, text=True)
-old_appearance = '.onAppear(perform: probeSystemDictation)'
-new_appearance = tabs.split('            .onAppear {\n                #if DEBUG\n                ZagLogger.shared.info("Navigation", "Activity appeared; probing dictation")', 1)
-assert len(new_appearance) == 2
-# Activity dependencies, initialization, data access and dock view stay untouched.
-marker_end = '                ZagLogger.shared.info("Navigation", "Activity ready")\n                #endif\n            }'
-remainder = new_appearance[1].split(marker_end, 1)[1]
-assert new_appearance[0] + '            ' + old_appearance + remainder == old_tabs
-for bar in ['TabbarView', 'ExtendedTabbarView']:
-    name = 'Feather/Views/TabView/Bars/' + bar + '.swift'
-    assert (root / name).read_text() == subprocess.check_output(['git', 'show', '0ff5181d:' + name], cwd=root, text=True)
+old_tabs=old_source('Feather/Views/TabView/TabEnum.swift')
+# Only the approved iOS 16 dictation guard may differ in these tab factories.
+pattern=r'((?:private )?func (?:probeSystemDictation|startDictationFromSearchMic)\([^\n]*\)\s*\{)\s*guard #available\(iOS 17\.0, \*\) else \{ return \}'
+normalized,count=re.subn(pattern,r'\1',tabs)
+assert count>0, 'legacy dictation guards missing'
+old_normalized=re.sub(pattern,r'\1',old_tabs)
+assert compact(normalized)==compact(old_normalized), 'unexpected TabEnum changes beyond approved legacy dictation guards'
+for bar in ['TabbarView','ExtendedTabbarView']:
+    name='Feather/Views/TabView/Bars/'+bar+'.swift'
+    assert (root/name).read_text()==old_source(name),name
 
 hidden = view.split('    private func openHiddenDestination(', 1)[1].split('\n\tprivate func updateDockTint', 1)[0]
 standard = (root / 'Feather/Views/TabView/Bars/TabbarView.swift').read_text()

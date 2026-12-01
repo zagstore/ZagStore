@@ -66,11 +66,22 @@ if [ "$MODE" = release ]; then
 	python3 -I - "$ROOT/Feather/Views/Settings/SettingsView.swift" <<'PY' || { echo "FAIL: a Release Settings entry to the Apple Accounts screens is outside the feature gate"; exit 1; }
 import re, sys
 source = open(sys.argv[1]).read()
-uses = [m.start() for m in re.finditer(r"ZagStoredAccountDataScreen|ZagCertificateRecoveryView|ZagStoredAccountDataView", source)]
-gates = [(m.start(), source.index("}", source.index("NavigationLink", m.start()))) for m in re.finditer(r"if ZagAppleAccountsFeature\.isEnabled \{", source)]
-assert uses, "no entry found"
-for use in uses:
-    assert any(start < use < end for start, end in gates), use
+from pathlib import Path
+# The route is a static Hashable case, not a decoded external route.
+registry = source.split("enum ZagSettingsDestination: Hashable {", 1)[1].split("private struct ZagSettingsAppIconDestination", 1)[0]
+assert re.search(r"(?m)^\s*case storedAccountData\s*$", registry)
+assert re.search(r"case \.storedAccountData:\s*ZagStoredAccountDataScreen\(\)\.zagSettingsDestinationAvatar\(\)", registry)
+assert len(re.findall(r"ZagStoredAccountDataScreen|ZagCertificateRecoveryView|ZagStoredAccountDataView", source)) == 1
+row = re.search(r"if ZagAppleAccountsFeature\.isEnabled\s*\{\s*NavigationLink\(value: ZagSettingsDestination\.storedAccountData\)\s*\{", source)
+assert row, "Stored Account Data row is not behind the closed feature gate"
+# The only value construction is that gated row; the other dotted reference
+# is the registry's switch pattern. Reject additional callers/deep links.
+assert len(re.findall(r"\.storedAccountData\b", source)) == 2
+root = Path(sys.argv[1]).resolve().parents[3]
+for path in (root / "Feather").rglob("*.swift"):
+    if path.resolve() == Path(sys.argv[1]).resolve(): continue
+    assert not re.search(r"\bZagSettingsDestination\.storedAccountData\b|\.storedAccountData\b", path.read_text()), str(path)
+print("PASS: stored account recovery route remains behind the feature gate")
 PY
 	[ "$found" -eq 0 ] || { echo "FAIL: $found debug-only marker(s) in $EXE"; exit 1; }
 	echo "SUCCESS: free Apple ID signing is present; no simulation UI, test credentials or G5 experiment in $EXE"

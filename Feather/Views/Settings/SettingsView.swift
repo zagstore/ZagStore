@@ -73,6 +73,188 @@ extension View {
     }
 }
 
+// Deferred destinations use a stable value per row, not an eagerly built screen.
+struct ZagDeferredDestination<Scope>: Hashable {
+    let id: UUID
+    let build: @MainActor () -> AnyView
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
+    func hash(into hasher: inout Hasher) { hasher.combine(id) }
+}
+
+@MainActor
+struct ZagDeferredNavigationLink<Scope, Destination: View, Label: View>: View {
+    @State private var routeID = UUID()
+    private let destination: @MainActor () -> Destination
+    private let label: @MainActor () -> Label
+
+    init(scope: Scope.Type,
+         @ViewBuilder destination: @escaping @MainActor () -> Destination,
+         @ViewBuilder label: @escaping @MainActor () -> Label) {
+        self.destination = destination
+        self.label = label
+    }
+    init(scope: Scope.Type,
+         destination: @autoclosure @escaping @MainActor () -> Destination,
+         @ViewBuilder label: @escaping @MainActor () -> Label) {
+        self.destination = destination
+        self.label = label
+    }
+    init(_ title: String, scope: Scope.Type,
+         @ViewBuilder destination: @escaping @MainActor () -> Destination) where Label == Text {
+        self.destination = destination
+        self.label = { Text(title) }
+    }
+    var body: some View {
+        NavigationLink(value: ZagDeferredDestination<Scope>(
+            id: routeID, build: { AnyView(destination()) }
+        )) { label() }
+    }
+}
+
+extension View {
+    @MainActor
+    func zagDeferredDestinations<Scope>(for scope: Scope.Type) -> some View {
+        navigationDestination(for: ZagDeferredDestination<Scope>.self) { route in
+            route.build()
+        }
+    }
+}
+
+enum ZagSettingsDestination: Hashable {
+    case appleIDs
+    case signatureDiagnostics
+    case experimentalSigning
+    case storedAccountData
+    #if DEBUG
+    case debugSignIn
+    #endif
+    #if DEBUG
+    case debugAccounts
+    #endif
+    #if DEBUG || ZAG_LIVE_EXPERIMENT
+    case installedProfiles
+    #endif
+    #if ZAG_LIVE_EXPERIMENT
+    case liveExperiment
+    #endif
+    #if ZAG_SIGNING_EXPERIMENT
+    case signingExperiment
+    #endif
+    #if ZAG_CERT_REPLACEMENT_EXPERIMENT
+    case certificateReplacement
+    #endif
+    case logging
+    case appearance
+    case dock
+    case splash
+    case pages
+    case appIcon
+    case certificates
+    case privacy
+    case installationDiagnostics
+    case updateDiagnostics
+    case repositoryPerformance
+    case performance
+    case deviceDiagnostics
+    case reset
+    case installation
+    case signingOptions
+    case archive
+    case support
+    case backup
+    case restore
+    case about
+
+    @ViewBuilder
+    var screen: some View {
+        switch self {
+        case .appleIDs:
+            ZagAppleSigningSettingsView().zagSettingsDestinationAvatar()
+        case .signatureDiagnostics:
+            ZagSelfUpdateSignatureDiagnosticsView().zagSettingsDestinationAvatar()
+        case .experimentalSigning:
+            ZagExperimentalSigningView().zagSettingsDestinationAvatar()
+        case .storedAccountData:
+            ZagStoredAccountDataScreen().zagSettingsDestinationAvatar()
+        #if DEBUG
+        case .debugSignIn:
+            ZagFreeAccountDebugSignInView().zagSettingsDestinationAvatar()
+        #endif
+        #if DEBUG
+        case .debugAccounts:
+            ZagAppleAccountsDebugView().zagSettingsDestinationAvatar()
+        #endif
+        #if DEBUG || ZAG_LIVE_EXPERIMENT
+        case .installedProfiles:
+            ZagInstalledProfilesDebugView().zagSettingsDestinationAvatar()
+        #endif
+        #if ZAG_LIVE_EXPERIMENT
+        case .liveExperiment:
+            ZagLiveExperimentView().zagSettingsDestinationAvatar()
+        #endif
+        #if ZAG_SIGNING_EXPERIMENT
+        case .signingExperiment:
+            ZagSigningExperimentView().zagSettingsDestinationAvatar()
+        #endif
+        #if ZAG_CERT_REPLACEMENT_EXPERIMENT
+        case .certificateReplacement:
+            ZagCertificateReplacementView(model: ZagCertificateReplacementModel.inventory(team: "")).zagSettingsDestinationAvatar()
+        #endif
+        case .logging:
+            ZagLoggingSettingsView().zagSettingsDestinationAvatar()
+        case .appearance:
+            AppearanceView().zagSettingsDestinationAvatar()
+        case .dock:
+            ZagDockCustomizationView().zagSettingsDestinationAvatar()
+        case .splash:
+            ZagSplashScreenSettingsView().zagSettingsDestinationAvatar()
+        case .pages:
+            ZagPagesSettingsView().zagSettingsDestinationAvatar()
+        case .appIcon:
+            ZagSettingsAppIconDestination().zagSettingsDestinationAvatar()
+        case .certificates:
+            CertificatesView(openedFromSettings: true)
+        case .privacy:
+            ZagFirstLaunchPrivacyView().zagSettingsDestinationAvatar()
+        case .installationDiagnostics:
+            ZagInstallationDiagnosticsView().zagSettingsDestinationAvatar()
+        case .updateDiagnostics:
+            ZagUpdateDiagnosticsView().zagSettingsDestinationAvatar()
+        case .repositoryPerformance:
+            ZagRepositoryPerformanceView().zagSettingsDestinationAvatar()
+        case .performance:
+            ZagPerformanceDiagnosticsView().zagSettingsDestinationAvatar()
+        case .deviceDiagnostics:
+            ZagDeviceDiagnosticsView().zagSettingsDestinationAvatar()
+        case .reset:
+            ResetView().zagSettingsDestinationAvatar()
+        case .installation:
+            InstallationView().zagSettingsDestinationAvatar()
+        case .signingOptions:
+            ConfigurationView().zagSettingsDestinationAvatar()
+        case .archive:
+            ArchiveView().zagSettingsDestinationAvatar()
+        case .support:
+            ZagSupportContributionsView().zagSettingsDestinationAvatar()
+        case .backup:
+            ZagSettingsBackupView().zagSettingsDestinationAvatar()
+        case .restore:
+            ZagSettingsRestoreView().zagSettingsDestinationAvatar()
+        case .about:
+            AboutView().zagSettingsDestinationAvatar()
+        }
+    }
+}
+
+private struct ZagSettingsAppIconDestination: View {
+    @State private var currentIcon: String? =
+        UIApplication.shared.alternateIconName
+
+    var body: some View {
+        AppIconView(currentIcon: $currentIcon)
+    }
+}
+
 private enum ZagSettingsSection: String, CaseIterable, Identifiable {
 	case display
 	case certificates
@@ -136,7 +318,8 @@ struct SettingsView: View {
 		return String(cString: buffer)
 	}()
 	var embeddedInAccountNavigation = false
-	var onAccountBack: (() -> Void)? = nil
+    var onAccountBack: (() -> Void)? = nil
+    var onAccountNavigate: ((ZagSettingsDestination) -> Void)? = nil
 	@AppStorage("Feather.userTintColor") private var userTintColor = "#0090FF"
 	@AppStorage("feather.selectedCert") private var _storedSelectedCert: Int = 0
 	@AppStorage(ZagPageStartupPolicy.rememberLastPageKey) private var _rememberLastPage = true
@@ -149,7 +332,6 @@ struct SettingsView: View {
 	@AppStorage(ZagBackgroundUpdateRefresh.automaticPreparationKey) private var _automaticUpdatePreparation = false
 	@AppStorage(ZagBackgroundUpdateRefresh.automaticInstallationKey) private var _automaticUpdateInstallation = false
 	@AppStorage("ZagStore.disableIdleTimeout") private var _disableIdleTimeout = false
-	@State private var _currentIcon: String? = UIApplication.shared.alternateIconName
 	@State private var _selectedCertificateInfo: CertificatePair?
 	@State private var _showFeedback = false
 	@Environment(\.openURL) private var openURL
@@ -162,10 +344,7 @@ struct SettingsView: View {
 	@AppStorage("ZagStore.showInternalMetadata") private var _showInternalMetadata = false
 	@State private var _showAdvancedSettingsWarning = false
 	@State private var _photoAuthorizationStatus = PHPhotoLibrary.authorizationStatus(for: .readWrite)
-	@State private var _routeInstallation = false
-	@State private var _routeInstallationDiagnostics = false
-	@State private var _routeRPPairingDiagnostics = false
-	@State private var _routeUpdateDiagnostics = false
+    @State private var _settingsPath = NavigationPath()
     @State private var _settingsSearchText = ""
     @State private var _settingsSearchEditing = false
     @State private var _settingsDictationAvailable = false
@@ -180,6 +359,7 @@ struct SettingsView: View {
     }
 
     private func _probeSettingsDictation() {
+        guard #available(iOS 17.0, *) else { return }
         guard let cls = NSClassFromString("UIDictationController") as? NSObject.Type,
               cls.responds(to: NSSelectorFromString("sharedInstance")),
               let controller = cls.perform(NSSelectorFromString("sharedInstance"))?.takeUnretainedValue() as? NSObject
@@ -191,6 +371,7 @@ struct SettingsView: View {
     }
 
     private func _startSettingsDictation() {
+        guard #available(iOS 17.0, *) else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
             guard let cls = NSClassFromString("UIDictationController") as? NSObject.Type,
                   cls.responds(to: NSSelectorFromString("sharedInstance")),
@@ -363,18 +544,6 @@ struct SettingsView: View {
 			.tint(Color(hex: userTintColor))
 			.toggleStyle(ZagThemeTintToggleStyle())
 			.environment(\.editMode, .constant(_isReorderingSettings ? .active : .inactive))
-			.navigationDestination(isPresented: $_routeInstallation) {
-				InstallationView().zagSettingsDestinationAvatar()
-			}
-			.navigationDestination(isPresented: $_routeInstallationDiagnostics) {
-				ZagInstallationDiagnosticsView().zagSettingsDestinationAvatar()
-			}
-			.navigationDestination(isPresented: $_routeRPPairingDiagnostics) {
-				ZagDeviceDiagnosticsView().zagSettingsDestinationAvatar()
-			}
-			.navigationDestination(isPresented: $_routeUpdateDiagnostics) {
-				ZagUpdateDiagnosticsView().zagSettingsDestinationAvatar()
-			}
 			.onReceive(NotificationCenter.default.publisher(for: .zagStoreRouteRequested)) { note in
 				guard let route = note.object as? ZagStoreRoute else { return }
 				_handleZagStoreRoute(route)
@@ -484,12 +653,22 @@ struct SettingsView: View {
 			if embeddedInAccountNavigation {
 				settingsContent
 			} else {
-				NBNavigationView(.localized("Settings")) { settingsContent }
+				NavigationStack(path: $_settingsPath) {
+                    settingsContent
+                        .navigationBarTitleDisplayMode(.automatic)
+                        .navigationDestination(
+                            for: ZagSettingsDestination.self
+                        ) { destination in
+                            destination.screen
+                        }
+                }
 			}
 		}
 		.sheet(item: $_selectedCertificateInfo) { cert in
-			CertificatesInfoView(cert: cert)
-		}
+            NavigationStack {
+                CertificatesInfoView(cert: cert)
+            }
+        }
 		.alert("Send Feedback", isPresented: $_showFeedback) {
 			Button("GitHub") { openURL(Self.githubIssuesURL) }
 			Button("Discord") { openURL(Self.discordURL) }
@@ -656,31 +835,41 @@ private struct ZagGitHubToolbarGlyph: View {
 
 // MARK: - View extension
 extension SettingsView {
-	private func _handleZagStoreRoute(_ route: ZagStoreRoute) {
-		guard route.tab == TabEnum.settings.rawValue else { return }
+    private func _handleZagStoreRoute(_ route: ZagStoreRoute) {
+        guard route.tab == TabEnum.settings.rawValue else {
+            return
+        }
 
-		_routeInstallation = false
-		_routeInstallationDiagnostics = false
-		_routeRPPairingDiagnostics = false
-		_routeUpdateDiagnostics = false
+        let destination: ZagSettingsDestination
 
-		switch route {
-		case .installation:
-			_routeInstallation = true
-		case .installationDiagnostics:
-			_routeInstallationDiagnostics = true
-		case .rppairingDiagnostics:
-			_routeRPPairingDiagnostics = true
-		case .updateDiagnostics:
-			_routeUpdateDiagnostics = true
-		case .settings:
-			break
-		default:
-			return
-		}
+        switch route {
+        case .installation:
+            destination = .installation
+        case .installationDiagnostics:
+            destination = .installationDiagnostics
+        case .rppairingDiagnostics:
+            destination = .deviceDiagnostics
+        case .updateDiagnostics:
+            destination = .updateDiagnostics
+        case .settings:
+            if !embeddedInAccountNavigation {
+                _settingsPath = NavigationPath()
+            }
+            ZagStoreRouter.consume(route)
+            return
+        default:
+            return
+        }
 
-		ZagStoreRouter.consume(route)
-	}
+        if embeddedInAccountNavigation {
+            guard let onAccountNavigate else { return }
+            onAccountNavigate(destination)
+        } else {
+            _settingsPath.append(destination)
+        }
+
+        ZagStoreRouter.consume(route)
+    }
 
 	// First-class entry point for the native standalone-signing feature. Visible
 	// in every build; the screen itself declares its mode honestly (offline vs.
@@ -688,7 +877,7 @@ extension SettingsView {
 	@ViewBuilder
 	private var _appleSigningSection: some View {
 		Section {
-			NavigationLink(destination: ZagAppleSigningSettingsView().zagSettingsDestinationAvatar()) {
+			NavigationLink(value: ZagSettingsDestination.appleIDs) {
 				Label {
 					VStack(alignment: .leading, spacing: 2) {
 						Text("Apple IDs")
@@ -718,43 +907,43 @@ extension SettingsView {
 		}
 
 		Section {
-			NavigationLink(destination: ZagSelfUpdateSignatureDiagnosticsView().zagSettingsDestinationAvatar()) {
+			NavigationLink(value: ZagSettingsDestination.signatureDiagnostics) {
                 Label("Self-Update Signature Diagnostics", systemImage: "checkmark.shield")
             }
-            NavigationLink(destination: ZagExperimentalSigningView().zagSettingsDestinationAvatar()) {
+            NavigationLink(value: ZagSettingsDestination.experimentalSigning) {
 				Label("Signing", systemImage: "signature")
 			}
 			// Apple Accounts: shown only when the feature is enabled (off in
 			// this version). Debug builds use the simulated screen below.
 			if ZagAppleAccountsFeature.isEnabled {
-				NavigationLink(destination: ZagStoredAccountDataScreen().zagSettingsDestinationAvatar()) {
+				NavigationLink(value: ZagSettingsDestination.storedAccountData) {
 					Label("Apple Accounts: Stored Account Data", systemImage: "externaldrive.badge.person.crop")
 				}
 				.accessibilityIdentifier("settings.appleAccounts.storedData")
 			}
 			#if DEBUG
-			NavigationLink(destination: ZagFreeAccountDebugSignInView().zagSettingsDestinationAvatar()) {
+			NavigationLink(value: ZagSettingsDestination.debugSignIn) {
 				Label("Apple Account (Simulated)", systemImage: "person.badge.key")
 			}
-			NavigationLink(destination: ZagAppleAccountsDebugView().zagSettingsDestinationAvatar()) {
+			NavigationLink(value: ZagSettingsDestination.debugAccounts) {
 				Label("Apple Accounts (Simulated)", systemImage: "person.2.badge.key")
 			}
 			#endif
 			#if DEBUG || ZAG_LIVE_EXPERIMENT
-			NavigationLink(destination: ZagInstalledProfilesDebugView().zagSettingsDestinationAvatar()) {
+			NavigationLink(value: ZagSettingsDestination.installedProfiles) {
 				Label("Installed Profiles (Read Only)", systemImage: "lock.doc")
 			}
 			#endif
 			#if ZAG_LIVE_EXPERIMENT
 			// G5 (checklist M13): the experiment build's one live screen.
-			NavigationLink(destination: ZagLiveExperimentView().zagSettingsDestinationAvatar()) {
+			NavigationLink(value: ZagSettingsDestination.liveExperiment) {
 				Label("Live Test", systemImage: "flask")
 			}
 			#endif
 			#if ZAG_SIGNING_EXPERIMENT
 			// Supervised first real imported-identity signing experiment. Signs a
 			// minimal dev.zagstore.ptteamprobe app on-device; never installs it.
-			NavigationLink(destination: ZagSigningExperimentView().zagSettingsDestinationAvatar()) {
+			NavigationLink(value: ZagSettingsDestination.signingExperiment) {
 				Label("First Signing Experiment", systemImage: "signature")
 			}
 			#endif
@@ -762,7 +951,7 @@ extension SettingsView {
 			// Native certificate-replacement workflow (7460 recovery). Backed by the
 			// disabled portal unless a live portal is explicitly enabled; every
 			// mutation is separately confirmed and nothing is guaranteed.
-			NavigationLink(destination: ZagCertificateReplacementView(model: ZagCertificateReplacementModel.inventory(team: "")).zagSettingsDestinationAvatar()) {
+			NavigationLink(value: ZagSettingsDestination.certificateReplacement) {
 				Label("Replace a Certificate", systemImage: "arrow.triangle.2.circlepath")
 			}
 			#endif
@@ -771,7 +960,7 @@ extension SettingsView {
 		}
 
 		Section {
-			NavigationLink(destination: ZagLoggingSettingsView().zagSettingsDestinationAvatar()) {
+			NavigationLink(value: ZagSettingsDestination.logging) {
 				Label("Logging", systemImage: "doc.text.magnifyingglass")
 			}
 		} header: {
@@ -836,10 +1025,10 @@ extension SettingsView {
 		switch section {
 		case .display:
             Section {
-                NavigationLink(destination: AppearanceView().zagSettingsDestinationAvatar()) {
+                NavigationLink(value: ZagSettingsDestination.appearance) {
                     Label("Appearance", systemImage: "circle.lefthalf.filled")
                 }
-                NavigationLink(destination: ZagDockCustomizationView().zagSettingsDestinationAvatar()) {
+                NavigationLink(value: ZagSettingsDestination.dock) {
                     Label {
                         Text("Bottom Dock")
                     } icon: {
@@ -848,7 +1037,7 @@ extension SettingsView {
                             .foregroundStyle(ZagWideGamutTint.color(hex: userTintColor))
                     }
                 }
-                NavigationLink(destination: ZagSplashScreenSettingsView().zagSettingsDestinationAvatar()) {
+                NavigationLink(value: ZagSettingsDestination.splash) {
                     Label {
                         Text("Splash Screen")
                     } icon: {
@@ -857,10 +1046,10 @@ extension SettingsView {
                             .foregroundStyle(ZagWideGamutTint.color(hex: userTintColor))
                     }
                 }
-                NavigationLink(destination: ZagPagesSettingsView().zagSettingsDestinationAvatar()) {
+                NavigationLink(value: ZagSettingsDestination.pages) {
                     Label("Main Pages", systemImage: "square.on.square")
                 }
-                NavigationLink(destination: AppIconView(currentIcon: $_currentIcon).zagSettingsDestinationAvatar()) {
+                NavigationLink(value: ZagSettingsDestination.appIcon) {
                     Label("App Icon", systemImage: "app.badge")
                 }
             } header: {
@@ -871,7 +1060,7 @@ extension SettingsView {
 
 		case .certificates:
 			Section {
-				NavigationLink(destination: CertificatesView(openedFromSettings: true)) {
+				NavigationLink(value: ZagSettingsDestination.certificates) {
 					Label {
                         Text(.localized("Certificates"))
                     } icon: {
@@ -922,19 +1111,19 @@ extension SettingsView {
 
 		case .diagnostics:
 			Section {
-				NavigationLink(destination: ZagFirstLaunchPrivacyView().zagSettingsDestinationAvatar()) {
+				NavigationLink(value: ZagSettingsDestination.privacy) {
 					Label("Privacy", systemImage: "hand.raised")
 				}
-				NavigationLink(destination: ZagInstallationDiagnosticsView().zagSettingsDestinationAvatar()) {
+				NavigationLink(value: ZagSettingsDestination.installationDiagnostics) {
 					Label("Installation Diagnostics", systemImage: "arrow.down.app")
 				}
-				NavigationLink(destination: ZagUpdateDiagnosticsView().zagSettingsDestinationAvatar()) {
+				NavigationLink(value: ZagSettingsDestination.updateDiagnostics) {
 					Label("Update Diagnostics", systemImage: "waveform.path.ecg.rectangle")
 				}
-				NavigationLink(destination: ZagRepositoryPerformanceView().zagSettingsDestinationAvatar()) {
+				NavigationLink(value: ZagSettingsDestination.repositoryPerformance) {
 					Label("Repo Performance", systemImage: "speedometer")
 				}
-				NavigationLink(destination: ZagPerformanceDiagnosticsView().zagSettingsDestinationAvatar()) {
+				NavigationLink(value: ZagSettingsDestination.performance) {
 					Label("Performance", systemImage: "chart.xyaxis.line")
 				}
 			} header: {
@@ -943,7 +1132,7 @@ extension SettingsView {
 
 		case .health:
 			Section {
-				NavigationLink(destination: ZagDeviceDiagnosticsView().zagSettingsDestinationAvatar()) {
+				NavigationLink(value: ZagSettingsDestination.deviceDiagnostics) {
 					Label("Health Checks", systemImage: "stethoscope")
 				}
 			} header: {
@@ -991,7 +1180,7 @@ extension SettingsView {
 
 		case .reset:
 			Section {
-				NavigationLink(destination: ResetView().zagSettingsDestinationAvatar()) {
+				NavigationLink(value: ZagSettingsDestination.reset) {
 					Label(.localized("Reset"), systemImage: "arrow.counterclockwise")
 				}
 			} header: {
@@ -1002,13 +1191,13 @@ extension SettingsView {
 
 	@ViewBuilder
 	private var _featureRows: some View {
-		NavigationLink(destination: InstallationView().zagSettingsDestinationAvatar()) {
+		NavigationLink(value: ZagSettingsDestination.installation) {
 			_featureLinkLabel(.localized("Installation"), icon: "arrow.down.circle")
 		}
-		NavigationLink(destination: ConfigurationView().zagSettingsDestinationAvatar()) {
+		NavigationLink(value: ZagSettingsDestination.signingOptions) {
 			_featureLinkLabel(.localized("Signing Options"), icon: "signature")
 		}
-		NavigationLink(destination: ArchiveView().zagSettingsDestinationAvatar()) {
+		NavigationLink(value: ZagSettingsDestination.archive) {
 			_featureLinkLabel(.localized("Archive & Compression"), icon: "archivebox")
 		}
 
@@ -1117,7 +1306,7 @@ extension SettingsView {
 	private var _supportSection: some View {
 		let accent = ZagWideGamutTint.color(hex: userTintColor)
 		return Section {
-			NavigationLink(destination: ZagSupportContributionsView().zagSettingsDestinationAvatar()) {
+			NavigationLink(value: ZagSettingsDestination.support) {
 				ZagSupportSettingsRow(accent: accent)
 			}
 			.listRowBackground(ZagSupportCardBackground(accent: accent))
@@ -1127,10 +1316,10 @@ extension SettingsView {
 	@ViewBuilder
 	private var _backupAndRestoreSection: some View {
 		Section {
-			NavigationLink(destination: ZagSettingsBackupView().zagSettingsDestinationAvatar()) {
+			NavigationLink(value: ZagSettingsDestination.backup) {
 				Label("Backup Settings", systemImage: "square.and.arrow.up")
 			}
-			NavigationLink(destination: ZagSettingsRestoreView().zagSettingsDestinationAvatar()) {
+			NavigationLink(value: ZagSettingsDestination.restore) {
 				Label("Restore Settings", systemImage: "square.and.arrow.down")
 			}
 		} header: {
@@ -1155,7 +1344,7 @@ extension SettingsView {
 
     @ViewBuilder
     private var _aboutRows: some View {
-			NavigationLink(destination: AboutView().zagSettingsDestinationAvatar()) {
+			NavigationLink(value: ZagSettingsDestination.about) {
 				Label {
 					Text("Zag Store")
 				} icon: {
@@ -1276,13 +1465,25 @@ extension SettingsView {
 	}
 
 	private enum SocialLink: String, CaseIterable, Identifiable {
-		case github
-		case discord
-
-		var id: Self { self }
-		var title: String { self == .github ? "GitHub" : "Discord" }
-		var url: URL { self == .github ? SettingsView.githubURL : SettingsView.discordURL }
-	}
+        case website, github, reddit, discord
+        var id: Self { self }
+        var title: String {
+            switch self {
+            case .website: return "Website"
+            case .github: return "GitHub"
+            case .reddit: return "Reddit"
+            case .discord: return "Discord"
+            }
+        }
+        var url: URL {
+            switch self {
+            case .website: return URL(string: "https://zagstore.app")!
+            case .github: return SettingsView.githubURL
+            case .reddit: return URL(string: "https://www.reddit.com/r/ZagStoreApp/")!
+            case .discord: return SettingsView.discordURL
+            }
+        }
+    }
 
 	private var _socialLinks: some View {
 		HStack(spacing: 8) {
@@ -1290,6 +1491,10 @@ extension SettingsView {
 				Link(destination: link.url) {
 					Group {
 						switch link {
+                        case .website:
+                            Image(systemName: "globe").resizable().scaledToFit()
+                        case .reddit:
+                            Image("ZagFooterReddit").renderingMode(.template).resizable().scaledToFit()
 						case .github:
 							ZagGitHubMark().fill(.primary)
 						case .discord:
@@ -1316,7 +1521,17 @@ extension SettingsView {
 private struct ZagLoggingSettingsView: View {
 	@AppStorage(ZagLogger.verboseKey) private var verboseLogging = false
 	@ObservedObject private var pairingCore = ZagRPPairingCore.shared
-	@State private var logSnapshot = ZagLogger.shared.snapshot()
+	@State private var logSnapshot = ZagLogger.Snapshot(
+        text: "",
+        byteCount: 0,
+        entryCount: 0,
+        lastEventDate: nil,
+        categoryCounts: [:],
+        warningCount: 0,
+        errorCount: 0
+    )
+    @State private var metricsReloadRunning = false
+    @State private var metricsReloadPending = false
 	@State private var shareURL: URL?
 	@State private var diagnosticReport: String?
 	@State private var showCurrentProblems = false
@@ -1334,13 +1549,6 @@ private struct ZagLoggingSettingsView: View {
 
 			Section {
 				_currentSessionHealthCard
-				NavigationLink(
-					destination: ZagLogViewerView(launchMode: .currentProblems),
-					isActive: $showCurrentProblems
-				) {
-					EmptyView()
-				}
-				.hidden()
 			} header: {
 				Text("Current Session")
 			} footer: {
@@ -1397,7 +1605,7 @@ private struct ZagLoggingSettingsView: View {
 					Label("Generate Diagnostic Report", systemImage: "stethoscope")
 				}
 
-				NavigationLink(destination: ZagLogViewerView().zagSettingsDestinationAvatar()) {
+				ZagDeferredNavigationLink(scope: Self.self, destination: ZagLogViewerView().zagSettingsDestinationAvatar()) {
 					Label("View Logs", systemImage: "doc.text")
 				}
 				Button {
@@ -1421,6 +1629,10 @@ private struct ZagLoggingSettingsView: View {
 				Text("Diagnostic reports contain app, RPPairing, inventory, repository provenance summary and logs. Pairing records, certificate material and private keys are not included.")
 			}
 		}
+		.zagDeferredDestinations(for: Self.self)
+        .navigationDestination(isPresented: $showCurrentProblems) {
+            ZagLogViewerView(launchMode: .currentProblems).zagSettingsDestinationAvatar()
+        }
 		.navigationTitle("Logging")
 		.zagWallpaperSurface()
 		.onAppear(perform: _reloadMetrics)
@@ -1629,7 +1841,7 @@ private struct ZagLoggingSettingsView: View {
 
 	@ViewBuilder
 	private func _activityLink(_ title: String, count: Int, mode: ZagLogViewerView.LaunchMode) -> some View {
-		NavigationLink(destination: ZagLogViewerView(launchMode: mode).zagSettingsDestinationAvatar()) {
+		ZagDeferredNavigationLink(scope: Self.self, destination: ZagLogViewerView(launchMode: mode).zagSettingsDestinationAvatar()) {
 			HStack {
 				Text(title)
 				Spacer()
@@ -1650,8 +1862,28 @@ private struct ZagLoggingSettingsView: View {
 	}
 
 	private func _reloadMetrics() {
-		logSnapshot = ZagLogger.shared.snapshot()
-	}
+        if metricsReloadRunning {
+            metricsReloadPending = true
+            return
+        }
+
+        metricsReloadRunning = true
+
+        Task { @MainActor in
+            repeat {
+                metricsReloadPending = false
+
+                logSnapshot = await Task.detached(
+                    priority: .utility
+                ) {
+                    ZagLogger.shared.snapshot()
+                }.value
+
+            } while metricsReloadPending
+
+            metricsReloadRunning = false
+        }
+    }
 
 	private func _generateDiagnosticReport() {
 		let defaults = UserDefaults.standard
@@ -2488,7 +2720,7 @@ private struct ZagUpdateDiagnosticsView: View {
 		Form {
 
 			Section {
-				NavigationLink(destination: ZagUpdateDiagnosticsReportView().zagSettingsDestinationAvatar()) {
+				ZagDeferredNavigationLink(scope: Self.self, destination: ZagUpdateDiagnosticsReportView().zagSettingsDestinationAvatar()) {
 					HStack {
 						Label("View Full Report", systemImage: "doc.text.magnifyingglass")
 						Spacer()
@@ -2513,6 +2745,7 @@ private struct ZagUpdateDiagnosticsView: View {
 				}
 			}
 		}
+		.zagDeferredDestinations(for: Self.self)
 		.navigationTitle("Update Diagnostics")
 		.zagWallpaperSurface()
 	}
@@ -2679,13 +2912,14 @@ private struct ZagInstallationDiagnosticsView: View {
 	var body: some View {
 		NBList("Installation Diagnostics") {
 			Section {
-				NavigationLink(destination: ZagDeviceDiagnosticsView().zagSettingsDestinationAvatar()) {
+				ZagDeferredNavigationLink(scope: Self.self, destination: ZagDeviceDiagnosticsView().zagSettingsDestinationAvatar()) {
 					Label(ZagDeviceTransport.current.isLegacy ? "Lockdown Diagnostics" : "RPPairing Diagnostics", systemImage: "stethoscope")
 				}
 			} header: {
 				Text(ZagDeviceTransport.current.isLegacy ? "Lockdown Pairing" : "RPPairing")
 			}
 		}
+		.zagDeferredDestinations(for: Self.self)
 		.safeAreaInset(edge: .bottom) {
 			Color.clear.frame(height: 48)
 		}

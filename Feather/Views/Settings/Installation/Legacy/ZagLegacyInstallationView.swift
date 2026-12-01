@@ -40,6 +40,7 @@ struct ZagLegacyInstallationView: View {
 			helpSection
 			diagnosticsSection
 		}
+		.zagDeferredDestinations(for: Self.self)
 		.tint(Color(hex: themeColorHex))
 		.safeAreaInset(edge: .bottom) {
 			Color.clear.frame(height: 48)
@@ -185,7 +186,7 @@ struct ZagLegacyInstallationView: View {
 
 	private var diagnosticsSection: some View {
 		Section {
-			NavigationLink {
+			ZagDeferredNavigationLink(scope: Self.self) {
 				ZagLegacyInstallationDiagnosticsView()
 					.zagSettingsDestinationAvatar()
 			} label: {

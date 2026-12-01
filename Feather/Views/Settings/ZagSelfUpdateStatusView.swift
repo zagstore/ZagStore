@@ -19,7 +19,6 @@ struct ZagSelfUpdateStatusView: View {
     @AppStorage("ZagStore.updatePreferences.betaChannel.placeholder")
     private var zagBetaChannel = "off"
 
-    @State private var showsInstalledDetails = false
     @State private var upToDateLayout = ZagUpToDateLayout()
 
 
@@ -688,9 +687,7 @@ struct ZagSelfUpdateStatusView: View {
         let _ = installerPresentation.stage
         Form {
             Section {
-                NavigationLink {
-                    ZagStoreUpdateAutomaticPreferencesView()
-                } label: {
+                NavigationLink(value: ZagSelfUpdateDestination.automaticUpdates) {
                     HStack {
                         Text("Automatic Updates")
                         Spacer()
@@ -698,9 +695,7 @@ struct ZagSelfUpdateStatusView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-                NavigationLink {
-                    ZagStoreUpdateBetaPreferencesView()
-                } label: {
+                NavigationLink(value: ZagSelfUpdateDestination.releaseChannel) {
                     HStack {
                         Text("Release Channel")
                         Spacer()
@@ -729,9 +724,7 @@ struct ZagSelfUpdateStatusView: View {
 
             if showsUpToDate {
                 Section {
-                    ZagSoftwareUpToDateView(release: coordinator.installedRelease) {
-                        showsInstalledDetails = true
-                    }
+                    ZagSoftwareUpToDateView(release: coordinator.installedRelease)
                     .zagUpToDateRow(upToDateLayout)
                 }
             } else {
@@ -969,9 +962,7 @@ struct ZagSelfUpdateStatusView: View {
         }
         .modifier(ZagSelfUpdateSectionSpacing())
         .refreshable { await checkSelectedChannel() }
-        .navigationDestination(isPresented: $showsInstalledDetails) {
-            ZagInstalledVersionView(release: coordinator.installedRelease)
-        }
+        .modifier(ZagSelfUpdateNavigationRegistration())
         .zagUpToDateForm($upToDateLayout)
         .fileImporter(isPresented: $showImportPicker, allowedContentTypes: [.json]) { result in
             inspectRecoveryFile(result)
@@ -1096,8 +1087,11 @@ private struct ZagStoreUpdateBetaPreferencesView: View {
             Section {
                 ForEach(["off", "beta", "nightly"], id: \.self) { option in
                     Button {
-                        channel = option
-                        ZagSelfUpdateCoordinator.shared.preferencesChanged()
+                        Task { @MainActor in
+                            guard channel != option else { return }
+                            channel = option
+                            ZagSelfUpdateCoordinator.shared.preferencesChanged()
+                        }
                     } label: {
                         HStack {
                             Text(ZagUpdateChannelPresentation.title(for: option))
@@ -1129,6 +1123,45 @@ private struct ZagSelfUpdateSectionSpacing: ViewModifier {
             content.listSectionSpacing(.custom(16))
         } else {
             content
+        }
+    }
+}
+
+
+// Software Update destinations are registered at the account
+// navigation root. Other presentation hosts retain a local fallback.
+
+extension ZagSelfUpdateDestination {
+    @MainActor
+    @ViewBuilder
+    var screen: some View {
+        switch self {
+        case .automaticUpdates:
+            ZagStoreUpdateAutomaticPreferencesView()
+        case .releaseChannel:
+            ZagStoreUpdateBetaPreferencesView()
+        case .installedDetails:
+            ZagInstalledVersionView(
+                release: ZagSelfUpdateCoordinator.shared.installedRelease
+            )
+        }
+    }
+}
+
+private struct ZagSelfUpdateNavigationRegistration: ViewModifier {
+    @Environment(\.zagInsideAccountPopup)
+    private var insideAccountPopup
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if insideAccountPopup {
+            content
+        } else {
+            content.navigationDestination(
+                for: ZagSelfUpdateDestination.self
+            ) { destination in
+                destination.screen
+            }
         }
     }
 }

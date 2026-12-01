@@ -652,6 +652,7 @@ struct LibraryView: View {
 	}
 
 	private func _probeSystemDictation() {
+        guard #available(iOS 17.0, *) else { return }
 		guard let cls = NSClassFromString("UIDictationController") as? NSObject.Type,
 			  cls.responds(to: NSSelectorFromString("sharedInstance")),
 			  let controller = cls.perform(NSSelectorFromString("sharedInstance"))?.takeUnretainedValue() as? NSObject
@@ -663,6 +664,7 @@ struct LibraryView: View {
 	}
 
 	private func _startDictationFromSearchMic() {
+        guard #available(iOS 17.0, *) else { return }
 		_searchFieldFocused = true
 		DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
 			_startSystemDictation()
@@ -670,6 +672,7 @@ struct LibraryView: View {
 	}
 
 	private func _startSystemDictation() {
+        guard #available(iOS 17.0, *) else { return }
 		guard let cls = NSClassFromString("UIDictationController") as? NSObject.Type,
 			  cls.responds(to: NSSelectorFromString("sharedInstance")),
 			  let controller = cls.perform(NSSelectorFromString("sharedInstance"))?.takeUnretainedValue() as? NSObject

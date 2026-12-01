@@ -20,14 +20,14 @@ struct ZagAppleSigningSettingsView: View {
 			if ZagAppleAuthMachine.isLinked {
 				Section("Apple IDs") {
 					ForEach(catalog.accounts) { account in
-						NavigationLink {
+						ZagDeferredNavigationLink(scope: Self.self) {
 							ZagAppleIDAccountDetail(account: account)
 								.onDisappear { reload() }
 						} label: {
 							ZagAppleIDAccountLabel(account: account, isActive: account.id == catalog.activeID)
 						}
 					}
-					NavigationLink {
+					ZagDeferredNavigationLink(scope: Self.self) {
 						ZagAppleIDAuthenticationView(account: nil)
 							.onDisappear { reload() }
 					} label: { Label("Add Apple ID", systemImage: "plus.circle") }
@@ -39,7 +39,7 @@ struct ZagAppleSigningSettingsView: View {
 				#if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
 				Section("Zag Store Installation") {
 					if Bundle.main.bundleIdentifier?.hasPrefix("app.zagstore.ios.") == true {
-						NavigationLink("Receive Desktop Signing Identity") { ZagIdentityHandoffView() }
+						ZagDeferredNavigationLink("Receive Desktop Signing Identity", scope: Self.self) { ZagIdentityHandoffView() }
 					}
 					LabeledContent("Signing Method", value: runningInstallation.method == .imported ? "Certificate" : runningInstallation.method.rawValue)
 					LabeledContent("Expiration", value: runningInstallation.expiry?.formatted(date: .abbreviated, time: .omitted) ?? "Unknown")
@@ -92,6 +92,7 @@ struct ZagAppleSigningSettingsView: View {
 				Label("Apple ID signing requires an iPhone build with the native engine.", systemImage: "info.circle")
 			}
 		}
+		.zagDeferredDestinations(for: Self.self)
 		.navigationTitle("Apple IDs")
 		.tint(Color(hex: themeColorHex))
 		.onAppear { reload() }
@@ -175,7 +176,7 @@ private struct ZagAppleIDAccountDetail: View {
 						catch { failure = error.localizedDescription }
 					}
 				}
-				NavigationLink(ZagNativeAppleIDs.shared.connectedToken(account.id) == nil ? "Sign In Again" : "Authentication") {
+				ZagDeferredNavigationLink(ZagNativeAppleIDs.shared.connectedToken(account.id) == nil ? "Sign In Again" : "Authentication", scope: Self.self) {
 					ZagAppleIDAuthenticationView(account: catalog.accounts.first(where: { $0.id == account.id }) ?? account)
 						.onDisappear { reload() }
 				}
@@ -185,7 +186,7 @@ private struct ZagAppleIDAccountDetail: View {
 			   ZagNativeAppleIDs.shared.connectedToken(account.id) != nil {
 				Section("Developer Teams") {
 					ForEach(current.teams, id: \.identifier) { team in
-						NavigationLink {
+						ZagDeferredNavigationLink(scope: Self.self) {
 							ZagCertificateReplacementView(model: .inventory(team: team.identifier,
 								expectedScope: .init(accountID: account.id, teamID: team.identifier)))
 						} label: {
@@ -203,6 +204,7 @@ private struct ZagAppleIDAccountDetail: View {
 			}
 			if let failure { Text(failure).font(.footnote).foregroundStyle(.secondary) }
 		}
+		.zagDeferredDestinations(for: Self.self)
 		.navigationTitle("Apple ID")
 		.onAppear { reload() }
 		.alert("Sign Out?", isPresented: $confirmingSignOut) {
@@ -414,17 +416,18 @@ private struct ZagAppleIDSelectionView: View {
 							if ZagNativeAppleIDs.shared.connectedToken(account.id) != nil {
 								Button(activeID == nil && !forceChoice ? "Activate and Continue" : "Continue") { finish(account.id) }
 							} else {
-								NavigationLink("Authenticate Selected Apple ID") {
+								ZagDeferredNavigationLink("Authenticate Selected Apple ID", scope: Self.self) {
 									ZagAppleIDAuthenticationView(account: account, onAuthenticated: finish)
 								}
 							}
 						}
 						if !forceChoice {
-							NavigationLink("Add Apple ID") {
+							ZagDeferredNavigationLink("Add Apple ID", scope: Self.self) {
 								ZagAppleIDAuthenticationView(account: nil, onAuthenticated: finish)
 							}
 						}
 					}
+					.zagDeferredDestinations(for: Self.self)
 					.navigationTitle("Choose Apple ID")
 				}
 			}

@@ -175,6 +175,7 @@ private struct ZagDiscoverPage: View {
     private typealias Entry = SourceAppsView.SourceAppRoute
 
     private func probeSystemDictation() {
+        guard #available(iOS 17.0, *) else { return }
         guard let cls = NSClassFromString("UIDictationController") as? NSObject.Type,
               cls.responds(to: NSSelectorFromString("sharedInstance")),
               let controller = cls.perform(NSSelectorFromString("sharedInstance"))?.takeUnretainedValue() as? NSObject
@@ -186,6 +187,7 @@ private struct ZagDiscoverPage: View {
     }
 
     private func startDictationFromSearchMic() {
+        guard #available(iOS 17.0, *) else { return }
         searchFieldFocused = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
             guard let cls = NSClassFromString("UIDictationController") as? NSObject.Type,
@@ -1093,6 +1095,7 @@ private struct ZagGamesPage: View {
     ]
 
     private func probeSystemDictation() {
+        guard #available(iOS 17.0, *) else { return }
         guard let cls = NSClassFromString("UIDictationController") as? NSObject.Type,
               cls.responds(to: NSSelectorFromString("sharedInstance")),
               let controller = cls.perform(NSSelectorFromString("sharedInstance"))?.takeUnretainedValue() as? NSObject
@@ -1104,6 +1107,7 @@ private struct ZagGamesPage: View {
     }
 
     private func startDictationFromSearchMic() {
+        guard #available(iOS 17.0, *) else { return }
         searchFieldFocused = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
             guard let cls = NSClassFromString("UIDictationController") as? NSObject.Type,
@@ -2098,6 +2102,7 @@ private struct ZagActivityPage: View {
     }
 
     private func probeSystemDictation() {
+        guard #available(iOS 17.0, *) else { return }
         guard let cls = NSClassFromString("UIDictationController") as? NSObject.Type,
               cls.responds(to: NSSelectorFromString("sharedInstance")),
               let controller = cls.perform(NSSelectorFromString("sharedInstance"))?.takeUnretainedValue() as? NSObject
@@ -2109,6 +2114,7 @@ private struct ZagActivityPage: View {
     }
 
     private func startDictationFromSearchMic() {
+        guard #available(iOS 17.0, *) else { return }
         searchFieldFocused = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
             guard let cls = NSClassFromString("UIDictationController") as? NSObject.Type,

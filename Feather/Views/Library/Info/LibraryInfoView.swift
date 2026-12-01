@@ -83,6 +83,7 @@ struct LibraryInfoView: View {
 					}
 				}
 			}
+			.zagDeferredDestinations(for: Self.self)
 			.navigationDestination(
 				isPresented: Binding(
 					get: { selectedRepositorySource != nil },
@@ -218,10 +219,10 @@ extension LibraryInfoView {
 	@ViewBuilder
 	private func _bundleSection(for app: AppInfoPresentable) -> some View {
 		NBSection(.localized("Bundle")) {
-			NavigationLink(.localized("Alternative Icons")) {
+			ZagDeferredNavigationLink(.localized("Alternative Icons"), scope: Self.self) {
 				SigningAlternativeIconView(app: app, appIcon: .constant(nil), isModifing: .constant(false))
 			}
-			NavigationLink(.localized("Frameworks & PlugIns")) {
+			ZagDeferredNavigationLink(.localized("Frameworks & PlugIns"), scope: Self.self) {
 				SigningFrameworksView(app: app, options: .constant(nil))
 			}
 		}
@@ -230,7 +231,7 @@ extension LibraryInfoView {
 	@ViewBuilder
 	private func _executableSection(for app: AppInfoPresentable) -> some View {
 		NBSection(.localized("Executable")) {
-			NavigationLink(.localized("Dylibs")) {
+			ZagDeferredNavigationLink(.localized("Dylibs"), scope: Self.self) {
 				SigningDylibView(app: app, options: .constant(nil))
 			}
 		}

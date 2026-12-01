@@ -1,6 +1,7 @@
 import Foundation
 import Network
 import UIKit
+import IDeviceSwift
 
 /// Drives the Local VPN indicator from three independent layers:
 /// - tunnel: whether the iPhone answers through the LocalDevVPN tunnel;
@@ -127,9 +128,26 @@ final class ZagLocalVPNMonitor: ObservableObject {
 	func makeReport(steps: [ZagDiagnosticStep], sessionFailure: String?, endpoint: ZagRPPairingEndpoint = .localDevVPN, controlPort: UInt16 = ZagDeviceTransport.current.isLegacy ? ZagDeviceTransport.lockdownPort : ZagDeviceLink.rsdPort) async -> String {
 		var endpointProbe: ZagEndpointProbeResult?
 		var legacy: ZagDeviceProbeResult?
+		var routeComparison = ""
 		if !ZagRPPairingCore.shared.isRunning && !ZagRPPairingCore.shared.isTransportBusy {
 			endpointProbe = await ZagEndpointProbe.connect(host: endpoint.address, port: controlPort)
 			legacy = await ZagLockdownProbe.query()
+
+            if ZagDeviceTransport.current.isLegacy {
+                let unbound = await Task.detached(priority: .utility) {
+                    HeartbeatManager.shared.checkSocketConnection(
+                        timeoutInSeconds: 3,
+                        bindLegacyTunnel: false
+                    )
+                }.value
+
+                routeComparison = "\nLegacy interface-bound endpoint: "
+                    + (endpointProbe.map { ZagDiagnosticReport.describe($0) }
+                       ?? "Not checked")
+                    + "\nLegacy default-route endpoint: "
+                    + (unbound.isConnected ? "Connected" : (unbound.error ?? "No response"))
+                    + "\nQueryType above uses the default route."
+            }
 		}
 		return ZagDiagnosticReport.make(.init(
 			generatedAt: Date(),
@@ -144,7 +162,7 @@ final class ZagLocalVPNMonitor: ObservableObject {
 			sessionFailure: sessionFailure,
 			endpoint: endpoint,
 			controlPort: controlPort
-		))
+		)) + routeComparison
 	}
 
 	private func pathChanged(_ networks: [String]) {

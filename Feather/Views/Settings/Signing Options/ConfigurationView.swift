@@ -52,14 +52,14 @@ struct ConfigurationView: View {
 				}
 			}
 			Section {
-				NavigationLink(destination: ConfigurationDictView(
+				ZagDeferredNavigationLink(scope: Self.self, destination: ConfigurationDictView(
 					title: .localized("Display Names"),
 					dataDict: $_optionsManager.options.displayNames
 				)
 				) {
 					Label(.localized("Display Names"), systemImage: "character.cursor.ibeam")
 				}
-				NavigationLink(destination: ConfigurationDictView(
+				ZagDeferredNavigationLink(scope: Self.self, destination: ConfigurationDictView(
 					title: .localized("Identifiers"),
 					dataDict: $_optionsManager.options.identifiers
 				)
@@ -80,6 +80,7 @@ struct ConfigurationView: View {
 			SigningOptionsView(options: $_optionsManager.options)
 		}
 		.tint(Color(hex: themeColorHex))
+		.zagDeferredDestinations(for: Self.self)
 		.navigationTitle(.localized("Signing Options"))
 		.alert(_optionsManager.options.ppqString, isPresented: $isRandomAlertPresenting) {
 			_randomMenuAlert()

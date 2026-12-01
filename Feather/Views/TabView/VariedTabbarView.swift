@@ -459,8 +459,28 @@ struct ZagProfileToolbarButton: View {
 			ZagGlobalProfileAvatar(revision: avatarRevision)
 				.frame(width: 40, height: 40)
 				.background {
-                    ZagProfileBadgeAnchor(count: updateManager.updateCount,
-                                          hidden: isAccountPresenting)
+                    if #available(iOS 17.0, *) {
+                        ZagProfileBadgeAnchor(
+                            count: updateManager.updateCount,
+                            hidden: isAccountPresenting
+                        )
+                    }
+                }
+                .overlay(alignment: .topTrailing) {
+                    if #available(iOS 17.0, *) {
+                        EmptyView()
+                    } else if updateManager.updateCount > 0,
+                              !isAccountPresenting {
+                        Text(updateManager.updateCount.description)
+                            .font(.system(size: 12))
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 5)
+                            .frame(minWidth: 20, minHeight: 18)
+                            .background(Color.red, in: Capsule())
+                            .offset(x: 5, y: -4)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
                 }
 		}
 		.buttonStyle(ZagProfilePressStyle())
@@ -541,7 +561,7 @@ struct ZagAccountPopup: View {
     @Environment(\.colorScheme) private var colorScheme
     @AppStorage("Feather.userTintColor") private var themeColorHex: String = "#0090FF"
     @State private var avatarRevision = UUID()
-    @State private var accountPath: [AccountDestination] = []
+    @State private var accountPath = NavigationPath()
 
     private enum AccountDestination: Hashable {
         case profile, updates, certificates, installation, signing, notifications, devices, selfUpdate, settings
@@ -663,6 +683,16 @@ struct ZagAccountPopup: View {
                     .accessibilityLabel("Close")
                 }
             }
+            .navigationDestination(
+                for: ZagSettingsDestination.self
+            ) { destination in
+                destination.screen
+            }
+            .navigationDestination(
+                for: ZagSelfUpdateDestination.self
+            ) { destination in
+                destination.screen
+            }
             .navigationDestination(for: AccountDestination.self) { destination in
                 Group {
                     switch destination {
@@ -679,6 +709,9 @@ struct ZagAccountPopup: View {
                             embeddedInAccountNavigation: true,
                             onAccountBack: {
                                 if !accountPath.isEmpty { accountPath.removeLast() }
+                            },
+                            onAccountNavigate: { destination in
+                                accountPath.append(destination)
                             }
                         )
                         .navigationBarBackButtonHidden(true)

@@ -209,7 +209,7 @@ struct CertificatesView: View {
             if !_certificates.isEmpty {
                 Section {
                     _nonStickyTitle("Utilities")
-                    NavigationLink {
+                    ZagDeferredNavigationLink(scope: Self.self) {
                         ZagCertificateToolsView()
                     } label: {
                         Label {
@@ -247,6 +247,7 @@ struct CertificatesView: View {
             )
             .zagBottomSearchPlacement()
         }
+		.zagDeferredDestinations(for: Self.self)
 		.navigationTitle(.localized("Certificates"))
 		.overlay {
 			if _certificates.isEmpty && !_hasNativeCertificates {
@@ -453,6 +454,7 @@ extension CertificatesView {
     }
 
     private func _probeSystemDictation() {
+        guard #available(iOS 17.0, *) else { return }
         guard let cls = NSClassFromString("UIDictationController") as? NSObject.Type,
               cls.responds(to: NSSelectorFromString("sharedInstance")),
               let controller = cls.perform(NSSelectorFromString("sharedInstance"))?.takeUnretainedValue() as? NSObject
@@ -464,12 +466,14 @@ extension CertificatesView {
     }
 
     private func _startDictationFromSearchMic() {
+        guard #available(iOS 17.0, *) else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
             _startSystemDictation()
         }
     }
 
     private func _startSystemDictation() {
+        guard #available(iOS 17.0, *) else { return }
         guard let cls = NSClassFromString("UIDictationController") as? NSObject.Type,
               cls.responds(to: NSSelectorFromString("sharedInstance")),
               let controller = cls.perform(NSSelectorFromString("sharedInstance"))?.takeUnretainedValue() as? NSObject
@@ -515,7 +519,7 @@ extension CertificatesView {
                 .fill(Color.primary.opacity(0.08))
                 .frame(height: 1)
 
-            NavigationLink {
+            ZagDeferredNavigationLink(scope: Self.self) {
                 ZagCertificateHealthView()
             } label: {
                 HStack(spacing: 8) {
@@ -682,7 +686,62 @@ private struct ZagCertificatesTopInset: ViewModifier {
 
 
 
-struct ZagCertificatesNativeBottomSearch: UIViewRepresentable {
+struct ZagCertificatesNativeBottomSearch: View {
+    @Binding var text: String
+    var prompt: String = "Search Certificates"
+    let dictationAvailable: Bool
+    let startDictation: () -> Void
+    var isEditing: Binding<Bool>? = nil
+
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        if #available(iOS 17.0, *) {
+            ZagCertificatesUIKitBottomSearch(
+                text: $text,
+                prompt: prompt,
+                dictationAvailable: dictationAvailable,
+                startDictation: startDictation,
+                isEditing: isEditing
+            )
+        } else {
+            HStack(spacing: 10) {
+                Image(systemName: "magnifyingglass")
+                    .foregroundStyle(.secondary)
+
+                TextField(prompt, text: $text)
+                    .focused($focused)
+                    .submitLabel(.search)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
+
+                if !text.isEmpty {
+                    Button {
+                        text = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Clear Search")
+                }
+            }
+            .padding(.horizontal, 14)
+            .onChange(of: focused) { value in
+                if let isEditing, isEditing.wrappedValue != value {
+                    isEditing.wrappedValue = value
+                }
+            }
+            .onChange(of: isEditing?.wrappedValue ?? false) { value in
+                if isEditing != nil, !value {
+                    focused = false
+                }
+            }
+        }
+    }
+}
+
+private struct ZagCertificatesUIKitBottomSearch: UIViewRepresentable {
     @Binding var text: String
     var prompt: String = "Search Certificates"
     let dictationAvailable: Bool
@@ -840,7 +899,36 @@ private struct ZagBottomSearchPlacement: ViewModifier {
     @State private var safeBottom: CGFloat = 0
     @State private var width: CGFloat = 0
 
+    @ViewBuilder
     func body(content: Content) -> some View {
+        if #available(iOS 17.0, *) {
+            modernBody(content: content)
+        } else {
+            HStack(spacing: 12) {
+                content
+                    .frame(height: Self.height)
+                    .background(.regularMaterial, in: Capsule())
+
+                if showsClose, let close {
+                    Button(action: close) {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 20, weight: .medium))
+                            .frame(
+                                width: Self.height,
+                                height: Self.height
+                            )
+                            .background(.regularMaterial, in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Close Search")
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+        }
+    }
+
+    private func modernBody(content: Content) -> some View {
         // Taller than any home indicator area: the keyboard is up, so keep
         // the bar above it rather than lowering it into it.
         let keyboardUp = safeBottom > 60
