@@ -300,6 +300,135 @@ private struct RefractionSelectedDot: View {
 }
 
 // Attach hover to the control itself, not to a decorative overlay.
+private struct RefractionZagDockMark: Shape {
+    func path(in rect: CGRect) -> Path {
+        let scale = min(rect.width, rect.height) / 30
+        let x = rect.midX - 15 * scale
+        let y = rect.midY - 15 * scale
+        func point(_ px: CGFloat, _ py: CGFloat) -> CGPoint {
+            CGPoint(x: x + px * scale, y: y + py * scale)
+        }
+        var p = Path()
+        p.move(to: point(5.1, 6.6))
+        p.addLine(to: point(24.7, 6.6))
+        p.addLine(to: point(5.1, 23.4))
+        p.addLine(to: point(24.7, 23.4))
+        return p
+    }
+}
+
+
+private struct RefractionCursorRegion: NSViewRepresentable {
+    let active: Bool
+
+    func makeNSView(context: Context) -> CursorView {
+        let view = CursorView(frame: .zero)
+        view.active = active
+        return view
+    }
+
+    func updateNSView(_ view: CursorView, context: Context) {
+        view.active = active
+        view.scheduleCursorRefresh()
+    }
+
+    final class CursorView: NSView {
+        private var region: NSTrackingArea?
+        private var refreshPending = false
+        private var handApplied = false
+        var active = false {
+            didSet {
+                guard active != oldValue else { return }
+                window?.invalidateCursorRects(for: self)
+                scheduleCursorRefresh()
+            }
+        }
+
+        // The background never intercepts clicks, drags or keyboard focus.
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            NotificationCenter.default.removeObserver(self,
+                name: NSWindow.didBecomeKeyNotification, object: nil)
+            if let window {
+                NotificationCenter.default.addObserver(self,
+                    selector: #selector(windowBecameKey(_:)),
+                    name: NSWindow.didBecomeKeyNotification, object: window)
+                window.invalidateCursorRects(for: self)
+            }
+            scheduleCursorRefresh()
+        }
+
+        @objc private func windowBecameKey(_ notification: Notification) {
+            scheduleCursorRefresh()
+        }
+
+        override func layout() {
+            super.layout()
+            scheduleCursorRefresh()
+        }
+
+        override func resetCursorRects() {
+            super.resetCursorRects()
+            if active && !visibleRect.isEmpty {
+                addCursorRect(visibleRect, cursor: .pointingHand)
+            }
+        }
+
+        override func updateTrackingAreas() {
+            if let region { removeTrackingArea(region) }
+            let next = NSTrackingArea(rect: .zero,
+                options: [.mouseEnteredAndExited, .cursorUpdate,
+                          .activeInKeyWindow, .inVisibleRect],
+                owner: self, userInfo: nil)
+            addTrackingArea(next)
+            region = next
+            super.updateTrackingAreas()
+            scheduleCursorRefresh()
+        }
+
+        private var pointerInside: Bool {
+            guard let window, window.isKeyWindow || window.sheetParent?.isKeyWindow == true,
+                  !isHiddenOrHasHiddenAncestor,
+                  NSWindow.windowNumber(at: NSEvent.mouseLocation,
+                                        belowWindowWithWindowNumber: 0) == window.windowNumber
+            else { return false }
+            return visibleRect.contains(convert(window.mouseLocationOutsideOfEventStream, from: nil))
+        }
+
+        func scheduleCursorRefresh() {
+            guard !refreshPending else { return }
+            refreshPending = true
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.refreshPending = false
+                self.refreshCursor()
+            }
+        }
+
+        private func refreshCursor() {
+            guard pointerInside else { handApplied = false; return }
+            if active {
+                NSCursor.pointingHand.set()
+                handApplied = true
+            } else if handApplied {
+                NSCursor.arrow.set()
+                handApplied = false
+            }
+        }
+
+        override func cursorUpdate(with event: NSEvent) { refreshCursor() }
+        override func mouseEntered(with event: NSEvent) { refreshCursor() }
+        override func mouseExited(with event: NSEvent) {
+            handApplied = false
+            // AppKit's cursor rectangles select the next region's cursor.
+        }
+
+        deinit { NotificationCenter.default.removeObserver(self) }
+    }
+}
+
 private struct RefractionHandCursor: ViewModifier {
     @Environment(\.isEnabled) private var enabled
     @State private var hovering = false
@@ -698,6 +827,10 @@ private struct RefractionSealButtonStyle: ButtonStyle {
             .frame(maxWidth: .infinity, minHeight: RefractionPalette.sealHeight)
             .background { RefractionSealSurface(progress: 0, working: false, success: false) }
             .contentShape(RoundedRectangle(cornerRadius: RefractionPalette.radius, style: .continuous))
+            .background {
+                RefractionCursorRegion(active: enabled)
+                    .accessibilityHidden(true)
+            }
             .scaleEffect(configuration.isPressed && !reduceMotion ? 0.982 : 1)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.09), value: configuration.isPressed)
     }
@@ -5086,6 +5219,31 @@ private struct InstallerView: View {
             .padding(.horizontal, 4)
             }
             }
+            if localCandidateEnabled && !completed {
+                Button {
+                    selectLocalCandidate()
+                } label: {
+                    HStack(spacing: 5) {
+                        RefractionZagDockMark()
+                            .stroke(style: StrokeStyle(lineWidth: 2.7, lineCap: .round, lineJoin: .round))
+                            .frame(width: 14, height: 14)
+                            .accessibilityHidden(true)
+                        Text("Local Zag Store Build")
+                            .font(.system(size: 12, weight: .semibold))
+                    }
+                    .padding(.horizontal, 11)
+                    .frame(height: 28)
+                    .foregroundStyle(ZagPalette.blue)
+                    .background(ZagPalette.blue.opacity(dark ? 0.10 : 0.06), in: Capsule())
+                    .overlay { Capsule().strokeBorder(ZagPalette.blue.opacity(0.24), lineWidth: 1) }
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .modifier(RefractionHandCursor())
+                .disabled(installer.busy || inspectingIPA)
+                .help("Install an unpublished Zag Store candidate with full Signing Setup")
+                .frame(maxWidth: .infinity, alignment: .center)
+            }
             Spacer(minLength: 0)
             if !fullUpdateTest && !installer.busy && !completed, let issue = readinessIssue {
                 HStack(alignment: .top, spacing: 8) {
@@ -5229,19 +5387,6 @@ private struct InstallerView: View {
                     Task { @MainActor in selectIPA(url) }
                 }
                 return true
-            }
-            if localCandidateEnabled && !completed {
-                Button {
-                    selectLocalCandidate()
-                } label: {
-                    Label("Local Zag Store Build", systemImage: "hammer")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(ZagPalette.blue)
-                }
-                .buttonStyle(.plain)
-                .modifier(RefractionHandCursor())
-                .disabled(installer.busy || inspectingIPA)
-                .help("Install an unpublished Zag Store candidate with full Signing Setup")
             }
             if let app = importedApplication, localCandidateSHA == nil {
                 DisclosureGroup("IPA Details & Signing Options", isExpanded: $showImportedOptions) {
