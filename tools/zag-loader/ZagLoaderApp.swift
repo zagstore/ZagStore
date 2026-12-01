@@ -4924,9 +4924,14 @@ private struct InstallerView: View {
                     Text("Z").font(.largeTitle.bold()).frame(width: 64, height: 64)
                 }
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Zag Loader").font(.system(size: 35, weight: .bold))
-                        .foregroundStyle(dark ? Color.white : Color.primary)
-                        .accessibilityLabel("Zag Loader")
+                    HStack(alignment: .bottom, spacing: 12) {
+                        Text("Zag Loader").font(.system(size: 35, weight: .bold))
+                            .foregroundStyle(dark ? Color.white : Color.primary)
+                            .accessibilityLabel("Zag Loader")
+                        RefractionVersionPill()
+                            .fixedSize(horizontal: true, vertical: false)
+                            .padding(.bottom, 2)
+                    }
                     Text("Your Device. Your Apps.")
                         .font(.system(size: 16, weight: .medium)).foregroundStyle(muted)
                 }.frame(height: 64, alignment: .center)
@@ -4938,23 +4943,7 @@ private struct InstallerView: View {
             // Beta occupies the middle third of this same full-width column.
             // Mirror the title/subtitle line metrics without measuring or
             // writing layout state, and bottom-align the pill to the title.
-            .overlay(alignment: .center) {
-                VStack(spacing: 2) {
-                    Text("Zag Loader")
-                        .font(.system(size: 35, weight: .bold))
-                        .hidden()
-                        .overlay(alignment: .bottom) {
-                            RefractionVersionPill()
-                                .fixedSize(horizontal: true, vertical: false)
-                        }
-                    Text("Your Device. Your Apps.")
-                        .font(.system(size: 16, weight: .medium))
-                        .hidden()
-                        .accessibilityHidden(true)
-                }
-                .frame(height: 64, alignment: .center)
-                .allowsHitTesting(false)
-            }
+
 
             VStack(alignment: .leading, spacing: 16) {
                 HStack {
@@ -5219,79 +5208,81 @@ private struct InstallerView: View {
             .padding(.horizontal, 4)
             }
             }
-            if localCandidateEnabled && !completed {
-                Button {
-                    selectLocalCandidate()
-                } label: {
-                    HStack(spacing: 5) {
-                        RefractionZagDockMark()
-                            .stroke(style: StrokeStyle(lineWidth: 2.7, lineCap: .round, lineJoin: .round))
-                            .frame(width: 14, height: 14)
-                            .accessibilityHidden(true)
-                        Text("Local Zag Store")
-                            .font(.system(size: 12, weight: .semibold))
-                    }
-                    .padding(.horizontal, 11)
-                    .frame(height: 28)
-                    .foregroundStyle(ZagPalette.blue)
-                    .background(ZagPalette.blue.opacity(dark ? 0.10 : 0.06), in: Capsule())
-                    .overlay { Capsule().strokeBorder(ZagPalette.blue.opacity(0.24), lineWidth: 1) }
-                    .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-                .modifier(RefractionHandCursor())
-                .disabled(installer.busy || inspectingIPA)
-                .help("Install an unpublished Zag Store candidate with full Signing Setup")
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
             Spacer(minLength: 0)
-            if !fullUpdateTest && !installer.busy && !completed, let issue = readinessIssue {
-                HStack(alignment: .top, spacing: 8) {
-                    Image(systemName: "exclamationmark.circle").foregroundStyle(attention)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(issue.title).font(.system(size: 13, weight: .semibold))
-                        Text(issue.detail).font(.system(size: 12)).foregroundStyle(muted)
-                            .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 8) {
+                if localCandidateEnabled && !completed {
+                    Button {
+                        selectLocalCandidate()
+                    } label: {
+                        HStack(spacing: 5) {
+                            RefractionZagDockMark()
+                                .stroke(style: StrokeStyle(lineWidth: 2.7, lineCap: .round, lineJoin: .round))
+                                .frame(width: 14, height: 14)
+                                .accessibilityHidden(true)
+                            Text("Local Zag Store")
+                                .font(.system(size: 12, weight: .semibold))
+                        }
+                        .padding(.horizontal, 11)
+                        .frame(height: 28)
+                        .foregroundStyle(ZagPalette.blue)
+                        .background(ZagPalette.blue.opacity(dark ? 0.10 : 0.06), in: Capsule())
+                        .overlay { Capsule().strokeBorder(ZagPalette.blue.opacity(0.24), lineWidth: 1) }
+                        .contentShape(Capsule())
                     }
-                    Spacer(minLength: 0)
+                    .buttonStyle(.plain)
+                    .modifier(RefractionHandCursor())
+                    .disabled(installer.busy || inspectingIPA)
+                    .help("Install an unpublished Zag Store candidate with full Signing Setup")
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .padding(10)
-                .background(surface, in: RoundedRectangle(cornerRadius: RefractionPalette.radius))
-                .overlay { RoundedRectangle(cornerRadius: RefractionPalette.radius).strokeBorder(border, lineWidth: 1) }
+                if !fullUpdateTest && !installer.busy && !completed, let issue = readinessIssue {
+                    HStack(alignment: .top, spacing: 8) {
+                        Image(systemName: "exclamationmark.circle").foregroundStyle(attention)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(issue.title).font(.system(size: 13, weight: .semibold))
+                            Text(issue.detail).font(.system(size: 12)).foregroundStyle(muted)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(10)
+                    .background(surface, in: RoundedRectangle(cornerRadius: RefractionPalette.radius))
+                    .overlay { RoundedRectangle(cornerRadius: RefractionPalette.radius).strokeBorder(border, lineWidth: 1) }
+                }
+                InstallerProgressControl(title: actionTitle,
+                                         milestone: installer.externalDeviceOperation ? "Device maintenance" : installer.prompt == nil ? installer.milestone : "Awaiting your confirmation",
+                                         progress: installer.externalDeviceOperation ? 0 : installer.progressFraction,
+                                         measuredPercent: installer.externalDeviceOperation || installer.prompt != nil ? nil : installer.measuredPercent,
+                                         busy: installer.busy,
+                                         enabled: completed || (device.ready && !discoveryFailed && !nativeUSBPreview && importedCompatibilityIssue == nil && (importedIPA == nil || (nativeDevelopment && importedApplication != nil && (importedApplication?.unreadableExtensions ?? 0) == 0 && !inspectingIPA && (localCandidateSHA != nil ? device.usb : importedCustomization.valid)))),
+                                         success: completed,
+                                         failed: !installer.busy && !installer.safeFailure.isEmpty && !completed,
+                                         cancellable: !installer.externalDeviceOperation,
+                                         action: {
+                    if completed {
+                        installer.dismissCompletion()
+                        clearIPA()
+                    } else if let digest = localCandidateSHA {
+                        guard localCandidateEnabled, device.ready, device.usb,
+                              !discoveryFailed, importedCompatibilityIssue == nil,
+                              let url = importedIPA, let app = importedApplication,
+                              app.bundle == "app.zagstore.ios" else { return }
+                        installer.begin(upgrade: false, team: "", targetID: device.udid,
+                                        targetTransport: "usb",
+                                        localCandidate: (url, app, digest),
+                                        reuseSession: activeReusableSession)
+                    } else if let importedIPA, let importedApplication, nativeDevelopment {
+                        guard device.ready, !discoveryFailed, importedCompatibilityIssue == nil else { return }
+                        installer.begin(upgrade: false, team: "", targetID: device.udid,
+                                        targetTransport: device.usb ? "usb" : "network", importedURL: importedIPA,
+                                        importedMetadata: importedApplication, customization: importedCustomization, reuseSession: activeReusableSession)
+                    } else if importedIPA == nil {
+                        installer.begin(upgrade: upgrade, team: team, channel: releaseChannel,
+                                        targetID: device.udid, targetTransport: device.usb ? "usb" : "network",
+                                        reuseSession: activeReusableSession)
+                    }
+                }, cancel: { installer.cancel() })
             }
-            InstallerProgressControl(title: actionTitle,
-                                     milestone: installer.externalDeviceOperation ? "Device maintenance" : installer.prompt == nil ? installer.milestone : "Awaiting your confirmation",
-                                     progress: installer.externalDeviceOperation ? 0 : installer.progressFraction,
-                                     measuredPercent: installer.externalDeviceOperation || installer.prompt != nil ? nil : installer.measuredPercent,
-                                     busy: installer.busy,
-                                     enabled: completed || (device.ready && !discoveryFailed && !nativeUSBPreview && importedCompatibilityIssue == nil && (importedIPA == nil || (nativeDevelopment && importedApplication != nil && (importedApplication?.unreadableExtensions ?? 0) == 0 && !inspectingIPA && (localCandidateSHA != nil ? device.usb : importedCustomization.valid)))),
-                                     success: completed,
-                                     failed: !installer.busy && !installer.safeFailure.isEmpty && !completed,
-                                     cancellable: !installer.externalDeviceOperation,
-                                     action: {
-                if completed {
-                    installer.dismissCompletion()
-                    clearIPA()
-                } else if let digest = localCandidateSHA {
-                    guard localCandidateEnabled, device.ready, device.usb,
-                          !discoveryFailed, importedCompatibilityIssue == nil,
-                          let url = importedIPA, let app = importedApplication,
-                          app.bundle == "app.zagstore.ios" else { return }
-                    installer.begin(upgrade: false, team: "", targetID: device.udid,
-                                    targetTransport: "usb",
-                                    localCandidate: (url, app, digest),
-                                    reuseSession: activeReusableSession)
-                } else if let importedIPA, let importedApplication, nativeDevelopment {
-                    guard device.ready, !discoveryFailed, importedCompatibilityIssue == nil else { return }
-                    installer.begin(upgrade: false, team: "", targetID: device.udid,
-                                    targetTransport: device.usb ? "usb" : "network", importedURL: importedIPA,
-                                    importedMetadata: importedApplication, customization: importedCustomization, reuseSession: activeReusableSession)
-                } else if importedIPA == nil {
-                    installer.begin(upgrade: upgrade, team: team, channel: releaseChannel,
-                                    targetID: device.udid, targetTransport: device.usb ? "usb" : "network",
-                                    reuseSession: activeReusableSession)
-                }
-            }, cancel: { installer.cancel() })
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         accountColumn
