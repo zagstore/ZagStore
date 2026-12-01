@@ -438,7 +438,7 @@ struct ZagIdentityHandoffView: View {
             if let code = handoff.code {
                 Section {
                     Text(code).font(.system(.body, design: .monospaced)).textSelection(.enabled)
-                    Text("Enter this verification code in Zag Installer on the Mac. Keep this screen open. The code expires after ten minutes.")
+                    Text("Enter this verification code in Zag Loader on the Mac. Keep this screen open. The code expires after ten minutes.")
                     Button("Import Desktop Signing Identity") { Task { await handoff.accept() } }
                         .disabled(handoff.busy)
                     Button("Cancel Transfer", role: .cancel) { handoff.cancel() }.disabled(handoff.busy)

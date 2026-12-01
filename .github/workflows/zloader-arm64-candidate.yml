@@ -7,7 +7,7 @@ on:
     branches:
       - claude-apple-auth-phase-c
     paths:
-      - 'tools/zag-installer/native-usb/Cargo.lock'
+      - 'tools/zag-loader/native-usb/Cargo.lock'
   workflow_dispatch:
 
 permissions:
@@ -60,7 +60,7 @@ jobs:
         shell: bash
         run: |
           set -Eeuo pipefail
-          LOCK=tools/zag-installer/native-usb/Cargo.lock
+          LOCK=tools/zag-loader/native-usb/Cargo.lock
           # Only the lockfile is read from the trigger revision. All executable
           # source and submodules remain at the already-verified Intel revision.
           git fetch --no-tags --depth=1 origin "$GITHUB_SHA"
@@ -68,14 +68,14 @@ jobs:
           test -s "$LOCK"
           /usr/bin/shasum -a 256 "$LOCK"
           git diff --exit-code
-          cargo metadata --locked --manifest-path tools/zag-installer/native-usb/Cargo.toml --format-version 1 --no-deps >/dev/null
+          cargo metadata --locked --manifest-path tools/zag-loader/native-usb/Cargo.toml --format-version 1 --no-deps >/dev/null
 
       - name: Bootstrap pinned Sparkle and ARM64 Python
         shell: bash
         run: |
           set -Eeuo pipefail
-          bash tools/zag-installer/bootstrap-sparkle.sh
-          bash tools/zag-installer/bootstrap-python.sh
+          bash tools/zag-loader/bootstrap-sparkle.sh
+          bash tools/zag-loader/bootstrap-python.sh
           PYTHON_STAGE="$HOME/Library/Caches/app.zagstore.desktop-installer-ui/python-3.14.10-aarch64"
           test -x "$PYTHON_STAGE/bin/python3"
           echo "ZLOADER_PYTHON_STAGE=$PYTHON_STAGE" >> "$GITHUB_ENV"
@@ -87,7 +87,7 @@ jobs:
           set -Eeuo pipefail
           mkdir -p "$RUNNER_TEMP/zloader-ci"
           APP="$RUNNER_TEMP/zLoader ARM64 RC.app"
-          bash tools/zag-installer/build-1.0.0-candidate.sh "$ZLOADER_PYTHON_STAGE" "$APP" \
+          bash tools/zag-loader/build-1.0.0-candidate.sh "$ZLOADER_PYTHON_STAGE" "$APP" \
             2>&1 | tee "$RUNNER_TEMP/zloader-ci/build.log"
 
       - name: Verify exact candidate and package without publishing
@@ -97,7 +97,7 @@ jobs:
           APP="$RUNNER_TEMP/zLoader ARM64 RC.app"
           OUT="$RUNNER_TEMP/zloader-ci"
           /usr/bin/codesign --verify --deep --strict "$APP"
-          python3 tools/zag-installer/audit-desktop-architectures.py "$APP" \
+          python3 tools/zag-loader/audit-desktop-architectures.py "$APP" \
             --require arm64 --deployment 13.0 --strict-deployment
           python3 - "$APP" <<'PY'
           import os, pathlib, plistlib, sys
@@ -122,7 +122,7 @@ jobs:
           )
           printf '%s\n' "$ZLOADER_SOURCE_REVISION" > "$OUT/source-revision.txt"
           git submodule status --recursive > "$OUT/submodules.txt"
-          /usr/bin/shasum -a 256 tools/zag-installer/native-usb/Cargo.lock > "$OUT/native-usb-lock.sha256"
+          /usr/bin/shasum -a 256 tools/zag-loader/native-usb/Cargo.lock > "$OUT/native-usb-lock.sha256"
           printf '%s\n' 'Ad-hoc signed private launch-preview candidate; not a notarized release.' > "$OUT/README.txt"
 
       - name: Upload ARM64 build artifact (no release or feed publication)

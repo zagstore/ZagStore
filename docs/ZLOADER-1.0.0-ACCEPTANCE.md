@@ -8,7 +8,7 @@ artwork do not require network lookups.
 
 ## Reproducible candidate
 
-Run `bash tools/zag-installer/build-1.0.0-candidate.sh PRIVATE_PYTHON_STAGE NEW_APP_PATH`
+Run `bash tools/zag-loader/build-1.0.0-candidate.sh PRIVATE_PYTHON_STAGE NEW_APP_PATH`
 from a clean, reviewed checkout on a native macOS host. Set
 `ZAG_PAIRING_HANDOFF_DEV=1` only for controlled pairing acceptance.
 The script builds the native helper, runs Rust and Python tests, compiles and
@@ -55,7 +55,7 @@ readiness from a locally ad-hoc signed candidate.
 After the candidate has built successfully, run:
 
 ```sh
-bash tools/zag-installer/rehearse-1.0.0-distribution.sh VERIFIED_RC_APP NEW_PRIVATE_OUTPUT_DIRECTORY
+bash tools/zag-loader/rehearse-1.0.0-distribution.sh VERIFIED_RC_APP NEW_PRIVATE_OUTPUT_DIRECTORY
 ```
 
 This verifies the existing launch-preview trust configuration, produces and
@@ -81,8 +81,8 @@ Sparkle signing key). Use matching Xcode/SDK versions where possible.
 On the packaging host, copy both candidates into separate locations and run:
 
 ```sh
-python3 tools/zag-installer/assemble-universal-candidate.py INTEL_APP ARM_APP NEW_UNIVERSAL_APP --plan-only
-python3 tools/zag-installer/assemble-universal-candidate.py INTEL_APP ARM_APP NEW_UNIVERSAL_APP
+python3 tools/zag-loader/assemble-universal-candidate.py INTEL_APP ARM_APP NEW_UNIVERSAL_APP --plan-only
+python3 tools/zag-loader/assemble-universal-candidate.py INTEL_APP ARM_APP NEW_UNIVERSAL_APP
 ```
 
 The planner refuses differences in source revision, Info.plist, Sparkle

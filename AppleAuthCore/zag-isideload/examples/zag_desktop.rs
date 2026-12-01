@@ -574,7 +574,7 @@ async fn issue_certificate(
     let machine_id = field(answer, "machine_id")?;
     uuid::Uuid::parse_str(machine_id)?;
     let request = session.send_dev_request_no_response(&dev_url("submitDevelopmentCSR", Ios), plist!(dict {
-        "teamId": team_id, "csrContent": csr, "machineName": "Zag Installer", "machineId": machine_id,
+        "teamId": team_id, "csrContent": csr, "machineName": "Zag Loader", "machineId": machine_id,
     })).await;
     let result = match request {
         Ok(result) => result,
@@ -1120,7 +1120,7 @@ async fn run(stage: &mut &'static str) -> Result<(), Report> {
         }
     } else {
         let device = session
-            .add_device(&team, "Zag Installer USB Device", udid, Ios)
+            .add_device(&team, "Zag Loader USB Device", udid, Ios)
             .await?;
         if !device.device_number.eq_ignore_ascii_case(udid) {
             bail!("Device registration returned a different UDID");
