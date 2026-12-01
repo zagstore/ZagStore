@@ -5228,7 +5228,7 @@ private struct InstallerView: View {
                             .stroke(style: StrokeStyle(lineWidth: 2.7, lineCap: .round, lineJoin: .round))
                             .frame(width: 14, height: 14)
                             .accessibilityHidden(true)
-                        Text("Local Zag Store Build")
+                        Text("Local Zag Store")
                             .font(.system(size: 12, weight: .semibold))
                     }
                     .padding(.horizontal, 11)
@@ -5242,7 +5242,7 @@ private struct InstallerView: View {
                 .modifier(RefractionHandCursor())
                 .disabled(installer.busy || inspectingIPA)
                 .help("Install an unpublished Zag Store candidate with full Signing Setup")
-                .frame(maxWidth: .infinity, alignment: .center)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             Spacer(minLength: 0)
             if !fullUpdateTest && !installer.busy && !completed, let issue = readinessIssue {
