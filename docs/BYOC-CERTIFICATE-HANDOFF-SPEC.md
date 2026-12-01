@@ -1,420 +1,459 @@
-# BYOC automatic signing configuration: certificate handoff (proposal)
+# BYOC automatic signing configuration: certificate handoff
 
-Status: **specification for review. Nothing is implemented.** Neither the BYOC
-workflow, the website, the gateway nor the app changes until this document is
-reviewed. All website and gateway work then goes to the preview/staging lane
-only, until it is explicitly approved for production.
+Status: **architecture approved in principle (2026-12-01); revision 2
+corrects the specification. The preview implementation follows it.**
+
+Production is untouched. Website and gateway work lives in the preview
+lane only. The App code is compiled only with `ZAG_BYOC_HANDOFF`. Automated
+tests use synthetic identities, and the real AppTesters certificate is
+never used.
 
 Protocol name: `zag-byoc-cert-handoff-v1`.
 
 ## 1. Goal
 
-Today a BYOC user uploads a certificate (.p12), its password and a provisioning
-profile in Safari. The website signs Zag Store with them and offers a private
-install link. Once Zag Store is installed, the user must import the same three
-items again before Zag Store can sign anything.
+A BYOC user uploads a certificate (.p12), its password and a provisioning
+profile in Safari. The website signs Zag Store with them and offers a
+private install link.
 
-With **Automatically configure signing** (a checkbox, on by default), the
-installed Zag Store receives the certificate, private key, password and profile
-directly from the Safari page that uploaded them. This only happens after the
-user confirms in that page that the recipient is their own newly installed Zag
-Store. Nothing secret is ever placed in the IPA or in a link.
+With **Automatically configure signing** (a checkbox, on by default, and
+never remembered), the installed Zag Store then receives the certificate,
+key, password and profile directly from that Safari page. This happens only
+after the user types a code that Zag Store shows into the page. Nothing
+secret is placed in the IPA. Nothing that authorises retrieval is placed in
+a link.
 
-## 2. Requirements and where they are met
+## 2. Revision 2 corrections
 
-| Requirement | Where |
+| Correction | Section |
 |---|---|
-| Checkbox "Automatically configure signing", on by default | §5.1 |
-| Short-lived, single-use handoff transaction created when installation is requested | §5.1, §6 |
-| Recipient's ephemeral key generated on the iPhone | §5.3 (Secure Enclave P-256) |
-| Bound to the original authenticated Safari transaction; explicit browser confirmation of the recipient | §5.1 (browser secret), §5.4 (typed code) |
-| Certificate, key, password and profile encrypted for the authenticated recipient | §5.5, §7 |
-| A deep-link code alone never authorises retrieval | §5.3, §8 (T1, T2) |
-| No credentials or reusable bearer secrets in the IPA | §4, §8 (T6) |
-| Replay, concurrent redemption, recipient substitution and unauthorised retrieval prevented | §6, §8 |
-| Recipient authentication independent of anything retrievable from the signed IPA | §4, §8 (T6) |
-| Reuse existing certificate validation, storage and selection | §9.2 |
-| Fresh installation: import, activate, select Certificate as signing method | §9.3 |
-| Existing installation: accounts, certificates, pairing records and preferences preserved | §9.3 |
-| Safe expiration, retry, cancellation, manual import fallback | §10 |
-| Website changes on preview/staging only until approved | §12 |
-| Synthetic identities in automated tests; AppTesters certificate untouched | §11 |
+| Checkbox on by default, no stored browser preference | §5.1 |
+| Six-digit code justified against a malicious relay, including offline grinding; probability stated with its conditions | §7.2, §8 (T3) |
+| The App checks the certificate that actually signed its running executable, not membership in the profile's `DeveloperCertificates` | §9.1 |
+| Exact size limits, without Base64 or JSON expansion (binary frames) | §7.3, §7.4 |
+| A stable per-transaction lock that stays valid across atomic record replacement | §6.2 |
+| Authenticated result reporting after redemption; authentication state kept until then | §5.6, §6.1 |
+| Safari and Zag Store moving between foreground and background on one iPhone; neither polling loop assumed to keep running | §5.7 |
+| JavaScript erasure stated as best effort | §4, §8 (T9) |
+| Explicit **Try Again**, conservative fresh-install detection, manual import fallback | §9.3, §10 |
+| Transaction created by a header on the existing signing request, so the `ZBC2` frame and the signing worker are unchanged | §5.1 |
 
 ## 3. Parties
 
-- **Page**: the BYOC installer page in Safari on the user's iPhone (WordPress
-  plugin `zagstore-byoc-installer`), in the tab where the user chose the files.
-- **Gateway**: the BYOC service that signs, publishes the private install link
-  (`byoc_private_byoc_delivery.py`, HMAC OTA tokens, 600 s) and, under this
-  proposal, holds handoff transaction state (`byoc_cert_handoff.py`, new).
-- **App**: the Zag Store just installed from that link, signed with the user's
+- **Page**: the BYOC installer page (`zagstore-byoc-installer`) in Safari,
+  in the tab where the user chose the files.
+- **Gateway**: the private BYOC HTTP gateway (`byoc_http_gateway.py`)
+  behind nginx. It signs, publishes the install link and, here, holds
+  handoff state (`byoc_cert_handoff.py`). It is a **relay**: it never needs
+  to read the handoff payload. A malicious relay is in scope (§8).
+- **App**: the Zag Store installed from that link, signed with the user's
   certificate.
 
-## 4. Design principles
+## 4. Principles
 
-1. **The browser seals; the gateway relays.** The page already holds the three
-   items in memory, because the user just chose them. It encrypts them itself
-   (WebCrypto) for the App's key. The gateway only stores ciphertext and
-   deletes the plaintext after signing, exactly as it does today. Sealing on
-   the gateway was rejected because it would mean keeping the plaintext key and
-   password for up to ten minutes after signing.
-2. **The recipient is authenticated by the person, in the page that owns the
-   transaction.** The App shows a six-digit code computed from the whole
-   transcript. The user types it into the original Safari tab. Only that tab
-   holds the browser secret `B`, which was returned once in the HTTPS response
-   to the upload. Nothing the App proves comes from its bundle, so nothing in
-   the IPA (which anyone with the install link could download) helps an
-   attacker.
-3. **One recipient per transaction, ever.** A second registration does not
-   replace the first. It ends the transaction (state `conflict`).
-4. **Bearer secrets live only in memory and headers.** There are two: `B` for
-   the page and `R` for the App. Both are random 256-bit values, valid only
-   for the transaction's ten minutes, sent only in `Authorization` headers, and
-   stored by the gateway as SHA-256 digests. Neither ever appears in a URL, the
-   IPA, a log or persistent storage.
-5. **Unknown means stop.** Any validation failure ends the handoff with nothing
+1. **The browser seals; the gateway relays.** The page encrypts what it
+   already holds for the App's key. After signing, the gateway keeps only
+   ciphertext. (During signing it necessarily sees the plaintext, as BYOC
+   does today.)
+2. **The recipient is authenticated by the person, using a secret the relay
+   never sees.** The page creates a 256-bit nonce `n_B` and gives it to the
+   App inside the deep link only. The code the user types is an HMAC keyed
+   by `n_B` (§7.2).
+3. **One recipient per transaction.** A second registration ends an
+   unconfirmed transaction (`conflict`) and never replaces the first.
+4. **Bearer secrets stay out of the IPA, links, logs and persistent web
+   storage.** `B` (the page's) and `R` (the App's) are random 256-bit values
+   valid only for their transaction. They are sent only in the
+   `X-Zag-Handoff-Secret` header, and the gateway stores only their SHA-256.
+   The App keeps `R` in its Keychain (this device only) so that it survives
+   being suspended (§5.7).
+5. **Erasure in JavaScript is best effort.** The page overwrites its typed
+   arrays and drops its references when the transaction ends. JavaScript
+   offers no guaranteed memory wiping: engine copies, string interning and
+   garbage-collector timing are outside the page's control. The protocol's
+   security never depends on erasure.
+6. **Unknown means stop.** Any failure ends the handoff with nothing
    imported, and manual import stays available.
 
 ## 5. Protocol
 
 ### 5.1 Upload: creating the transaction
 
-The page adds one flag to the existing upload frame. `ZBC2` stays valid
-(handoff off). `ZBC3` = `ZBC2` plus one byte `0x01`, meaning
-automatic configuration was requested. When the flag is set and signing
-succeeds, the gateway's response adds:
+The page shows **Automatically configure signing**, checked on every load.
+Its state is never stored. When checked, the page sends the unchanged
+`ZBC2` signing request with the extra header `X-Zag-Handoff: 1`. If signing
+succeeds and handoff is enabled for the lane (preview only), the gateway
+creates a transaction and adds to its response:
 
 ```json
-"handoff": {
-  "id": "<32 hex: H, random 128 bits>",
-  "browser_secret": "<base64url 32 bytes: B>",
-  "expires_at": <unix seconds, same as the install link, at most now + 600>,
-  "certificate_sha256": "<64 hex: SHA-256 of the leaf certificate DER that signed the IPA>",
-  "team": "<10-character team ID from the profile>",
-  "ipa_sha256": "<64 hex of the delivered IPA>"
-}
+"handoff": {"id": "<32 hex: H>", "secret": "<base64url, 32 bytes: B>", "expires_at": <the install link's expiry>}
 ```
 
-The gateway stores `{H, SHA-256(B), expires_at, certificate_sha256, team,
-ipa_sha256, origin, state: "created"}` and nothing else. In particular it does
-**not** keep the uploaded files, which it already deletes after signing. The
-page keeps the three items, `B` and the metadata in JavaScript memory only.
-It never uses `localStorage`, `sessionStorage` or IndexedDB for them, and
-zeroes them on success, cancellation or expiry, or if the tab is closed.
+The gateway stores `{H, SHA-256(B), job_id, expires_at, state: "created"}`.
+The page keeps the three items and `B` in memory only. It never uses
+`localStorage`, `sessionStorage`, IndexedDB or cookies for them. It then
+creates `n_B` (32 random bytes), which never leaves the device except
+inside the deep link.
 
 ### 5.2 Install and open
 
-The page shows the install button (unchanged), then **Open Zag Store to finish
-setup**, which links to:
+After the install button (unchanged), the page offers **Open Zag Store to
+finish setup**:
 
 ```
-zagstore://byoc-handoff?v=1&h=<H>&o=<origin host>
+zagstore://byoc-handoff?v=1&h=<H>&n=<base64url n_B>&o=<origin host>
 ```
 
-`H` is an identifier, not a credential: on its own it lets a party register
-as the recipient. One registration is allowed per transaction, and it only
-completes after the user types the code (§5.4). The App accepts the link only
-if `o` is one of its compiled-in BYOC origins: the production and preview
-hosts from `byoc_lane.py`, or the preview host alone in preview builds.
+`H` names the transaction, and `n_B` keys the code. Neither authorises
+retrieval (§8, T1/T2). The App accepts the link only if `o` is a
+compiled-in BYOC host (preview builds: `preview.zagstore.app`).
 
 ### 5.3 Recipient registration (App)
 
-1. The App generates a P-256 key-agreement key in the Secure Enclave
-   (`SecureEnclave.P256.KeyAgreement.PrivateKey`), non-exportable and tied to
-   this launch. Devices without a Secure Enclave fall back to a software
-   CryptoKit P-256 key held in memory. Either way the key is never persisted
-   and is deleted when the handoff ends. It also creates a 32-byte random
-   `app_nonce`.
-2. `POST /wp-json/zag-byoc/v1/handoff/H/recipient` with body
-   `{recipient_key: <base64url 65-byte uncompressed point>, app_nonce, app: {version, build}}`.
-3. The gateway, under an exclusive lock on the record:
-   - `created` and not expired: stores the key and nonce, generates
-     `R` (32 random bytes) and stores `SHA-256(R)`, moves to
-     `recipient_proposed`, and returns
-     `{redeem_secret: R, expires_at, certificate_sha256, team, ipa_sha256}`.
-   - any other state: moves the transaction to `conflict` if it was
-     `recipient_proposed` or `confirmed`, and answers 409. Both the page and
-     the original App then see `conflict` and stop.
-4. The App checks that `certificate_sha256` matches one of the
-   `DeveloperCertificates` in its own `embedded.mobileprovision` and that
-   `team` matches its profile's team. This confirms the transaction is the
-   one that signed this installation. On a mismatch it cancels (with `R`) and
-   stops.
-5. The App computes the transcript `T` (§7.1) and displays
-   `SAS = HKDF(T, "sas") → 6 decimal digits`, formatted as `482 913`, with
-   **Return to Safari and enter this code**.
+1. The App creates a P-256 key-agreement key in the Secure Enclave, or a
+   software CryptoKit key where none is available (tests, simulator), and a
+   16-byte `app_nonce`.
+2. `POST /byoc-private/v1/handoff/H/recipient` with JSON
+   `{"recipient_key": <base64url 65-byte uncompressed point>, "app_nonce": <base64url>}`.
+3. The gateway, under the transaction lock:
+   - `created`: stores the key and nonce, creates `R`, stores
+     `SHA-256(R)`, moves to `recipient_proposed`, and returns
+     `{"secret": R, "job_id", "expires_at"}`.
+   - `recipient_proposed`: moves to `conflict` and answers 409.
+   - Any other state: answers 409 and changes nothing.
+4. The App computes `T` (§7.1) and the code (§7.2), and shows **Return to
+   Safari and enter 482 913**. It keeps the key's Secure Enclave handle,
+   `R` and the link values in its Keychain until the transaction ends.
 
-### 5.4 Confirmation (page)
+### 5.4 Confirmation and sealing (page)
 
-The page polls `GET …/handoff/H/state` with `Authorization: Bearer B` every
-2 s, for at most the transaction lifetime. Once the state is
-`recipient_proposed`:
+The page reads `GET …/H/state` with `B`. At `recipient_proposed` it
+receives `recipient_key`, `app_nonce` and `job_id`, computes `T` and the
+code, and asks **Enter the code shown in Zag Store**. It never displays the
+code.
 
-1. It receives `recipient_key` and `app_nonce`, computes `T` and the SAS
-   itself, and asks: **Enter the code shown in Zag Store**. It never displays
-   the code itself.
-2. On a match it sends `POST …/handoff/H/confirm` `{sas}` with `B`. The
-   gateway recomputes the SAS, requires a match and moves the record to
-   `confirmed`. Three wrong entries move it to `cancelled`. The check runs on
-   both sides, so neither a modified page nor a modified gateway can skip it
-   alone.
-3. On no match it offers **This is not my device** (cancel).
+On a match it seals (§7.3) and sends `PUT …/H/payload` with `B`, which
+moves the state to `sealed`. It then drops its copies of the items and the
+password (best effort, §4).
 
-### 5.5 Sealing (page) and redemption (App)
+Three wrong entries make the page cancel (`POST …/H/cancel`). The gateway
+cannot check the code, because it never has `n_B`. A modified page is the
+inherent web-delivery limit (§8, T7).
 
-1. After `confirmed`, the page builds the plaintext (§7.2) and seals it
-   (§7.3) for `recipient_key`. It uploads the ciphertext with
-   `PUT …/handoff/H/payload` and `B`, then zeroes the plaintext, its copies of
-   the files and the password. The gateway stores the ciphertext (at most
-   2.25 MiB) and moves to `sealed`.
-2. The App polls `…/state` with `Authorization: Bearer R`. At `sealed` it
-   calls `POST …/handoff/H/redeem` with `R`. Under the record lock, the
-   gateway moves `sealed` to `redeemed`, returns the ciphertext once and
-   deletes it in the same critical section. Any later redeem answers 410.
-3. The App opens the ciphertext with its Secure Enclave key, validates the
-   contents (§9.1), imports (§9.2–9.3), deletes its key, and reports
-   `POST …/handoff/H/result` `{outcome: imported | duplicate | invalid}` with
-   `R`. The page shows the outcome. The record is then reduced to a tombstone
-   (`H`, final state, times) for the cleanup engine.
+### 5.5 Redemption (App)
 
-### 5.6 Sequence
+At `sealed`, the App calls `POST …/H/redeem` with `R`. Under the lock, the
+gateway moves the state to `redeemed`, returns the ciphertext exactly once,
+and deletes it before releasing the lock. A later redeem answers 410.
+
+The App then:
+
+1. opens the ciphertext
+2. validates it (§9.1)
+3. imports it (§9.2–9.3)
+4. deletes its key
+
+### 5.6 Result (App → page)
+
+After import the App sends `POST …/H/result`
+`{"outcome": "imported" | "duplicate" | "invalid"}` with `R`. The gateway
+keeps `SHA-256(R)` and the `redeemed` state until this one report arrives
+or the transaction expires, and accepts exactly one report. The state then
+becomes `reported` with that outcome, which the page shows. Authentication
+state is deleted only at `reported` or at expiry (§6.1), never at
+redemption.
+
+### 5.7 Foreground and background on one iPhone
+
+Safari and Zag Store take turns in the foreground, and iOS suspends the
+other one. Neither side assumes its loop keeps running:
+
+- **Page**: it reads the state once immediately, then every 2 s only while
+  `document.visibilityState === "visible"`. It reads again on
+  `visibilitychange` and `pageshow`. Each read is idempotent. If iOS
+  discarded the tab, the page reloads without its memory, and the user
+  starts again with **Try Again** (choosing the files again).
+- **App**: the transaction is saved in the Keychain on registration. On
+  every `scenePhase == .active`, and when the link is opened again, the App
+  reads the state once, then polls every 2 s while active. It never polls
+  in the background. If it was terminated while suspended, the saved
+  transaction is resumed on the next launch. It is deleted at any terminal
+  state or at expiry.
+- The gateway's state is the only shared truth. Every transition is
+  idempotent for its own actor and rejected for anyone else.
+
+### 5.8 Sequence
 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant P as Page (Safari tab)
-    participant G as Gateway
-    participant A as Zag Store (App)
-    P->>G: ZBC3 upload (p12, profile, password, auto=1) over HTTPS
-    G->>G: sign IPA; delete uploaded files; create H (created)
-    G-->>P: install_url + handoff {H, B, expires, certificate_sha256, team, ipa_sha256}
-    Note over P: keeps files, password, B in memory only
-    P->>A: user installs (itms-services), then opens zagstore://byoc-handoff?h=H
-    A->>A: Secure Enclave P-256 key K; app_nonce
+    participant P as Page (Safari)
+    participant G as Gateway (relay)
+    participant A as Zag Store
+    P->>G: ZBC2 sign request + X-Zag-Handoff: 1
+    G-->>P: install_url + handoff {H, B, expires_at}
+    P->>P: n_B = random(32); keep files, password, B in memory
+    P->>A: install, then open zagstore://byoc-handoff?h=H&n=n_B&o=host (local, never to G)
+    A->>A: key K (Secure Enclave), app_nonce
     A->>G: POST recipient {K.pub, app_nonce}
-    G-->>A: R, metadata (state recipient_proposed)
-    A->>A: check certificate_sha256 and team against own embedded profile
-    A->>A: show SAS = HKDF(T) (6 digits)
-    P->>G: GET state (Bearer B)
-    G-->>P: recipient_proposed {K.pub, app_nonce}
-    P->>P: compute T and SAS; user types code from Zag Store
-    P->>G: POST confirm {sas} (Bearer B)
-    G-->>P: confirmed
-    P->>P: seal(p12, profile, password) for K.pub, AAD = T
-    P->>G: PUT payload (Bearer B) → sealed
-    P->>P: zero files, password, keys
-    A->>G: POST redeem (Bearer R)
-    G-->>A: ciphertext (state redeemed, ciphertext deleted)
-    A->>A: open with K; validate; import; delete K
-    A->>G: POST result {imported}
-    G-->>P: state redeemed + outcome (page shows "Signing configured")
+    G-->>A: R, job_id (recipient_proposed)
+    A->>A: show code = HMAC(n_B, T) (6 digits)
+    Note over P,A: user switches to Safari (Zag Store suspended)
+    P->>G: GET state (B) on visibilitychange
+    G-->>P: recipient_proposed {K.pub, app_nonce, job_id}
+    P->>P: user types code; page verifies HMAC(n_B, T)
+    P->>P: seal frame for K.pub (ECDH, HKDF salt from T and n_B, AES-GCM, AAD = T)
+    P->>G: PUT payload (B) → sealed
+    Note over P,A: user switches to Zag Store
+    A->>G: GET state (R) on scenePhase active → sealed
+    A->>G: POST redeem (R)
+    G-->>A: ciphertext once (redeemed; ciphertext deleted)
+    A->>A: open; validate against running executable's signer; import
+    A->>G: POST result {imported} (R) → reported
+    P->>G: GET state (B) → reported: "Signing configured"
 ```
 
-## 6. Transaction state machine
+## 6. Gateway state
+
+### 6.1 States
 
 ```
-created ──recipient──▶ recipient_proposed ──confirm──▶ confirmed ──payload──▶ sealed ──redeem──▶ redeemed
-                            │                            │
-                            └── 2nd recipient ─▶ conflict ◀── 2nd recipient
-   any non-terminal state ── expiry / cancel (B or R) / 3 wrong codes ──▶ expired | cancelled
+created ─recipient─▶ recipient_proposed ─payload─▶ sealed ─redeem─▶ redeemed ─result─▶ reported
+                          │
+                          └─ 2nd recipient ─▶ conflict
+non-terminal (created, recipient_proposed, sealed) ─ cancel (B or R) ─▶ cancelled
+any state ─ now ≥ expires_at ─▶ expired (answers 410; swept)
 ```
 
-A second registration once the state is `sealed` answers 409 and changes
-nothing: the user has already confirmed the real App, and ending the
-transaction then would only let whoever holds `H` disrupt it.
+- Terminal: `reported`, `conflict`, `cancelled`, `expired`. `redeemed`
+  accepts only its one result.
+- Expiry is absolute: the install link's `expires_at`, at most 600 s after
+  signing. Every request checks it first.
+- An unknown `H` and a wrong secret both answer 404.
+- A second registration at `sealed` or later answers 409 and changes
+  nothing.
 
-- Each transition is a compare-and-set under an exclusive `fcntl` lock on the
-  record file. This is the same pattern the delivery publisher already uses
-  (`delivery_lock`). Records are written with `O_CREAT|O_EXCL|O_NOFOLLOW` and
-  mode 0600, and replaced by atomic rename.
-- Expiry is absolute: `expires_at` from §5.1, at most 600 s after signing.
-  Every endpoint first checks `now < expires_at`. An expired record answers
-  410, and the cleanup engine deletes it and its ciphertext within one sweep.
-- `redeemed`, `cancelled`, `conflict` and `expired` are terminal. Nothing
-  leaves a terminal state, and there is no reset or reopen.
-- Rate limits: at most 10 requests per second per `H`, and creation is
-  limited by the existing upload limits. Bodies are limited per endpoint
-  (registration 512 B, confirm 64 B, payload 2.25 MiB).
-- Responses never distinguish "unknown `H`" from "wrong secret" (both 404),
-  so `H` cannot be probed with guessed secrets.
+### 6.2 Storage and the lock
+
+Each transaction is stored in one directory (mode 0700, owned by the
+gateway user) as three files:
+
+- `H.lock`: the lock file. It is created once with
+  `O_CREAT|O_NOFOLLOW`, mode 0600, **and is never replaced**. Every
+  transition holds `flock(LOCK_EX)` on it.
+- `H.json`: the record. It is replaced atomically by writing `H.json.tmp`
+  (`O_EXCL|O_NOFOLLOW`, 0600), `fsync`, then `rename`. Because the lock is
+  a separate, never-renamed inode, replacing the record does not move the
+  lock.
+- `H.bin`: the ciphertext. It is created at `sealed` and removed at
+  redemption, cancellation or sweep.
+
+Removal (sweep or terminal clean-up) also happens under the lock, and the
+lock file is unlinked last. After acquiring the lock, a request checks that
+the path still names the inode it locked (`fstat` against `stat`). If it
+does not, the transaction is gone (404), so a request that opened a lock
+file just before its removal can never act on a recreated transaction.
 
 ## 7. Cryptography
 
-All algorithms are available in Safari's WebCrypto on iOS 16 (ECDH P-256,
-HKDF-SHA-256, AES-GCM) and in CryptoKit on iOS 16 (P256, Secure Enclave P256
-key agreement, HKDF, AES.GCM). X25519 is not used, because Safari before 17
-lacks it.
+Algorithms: P-256 ECDH, HKDF-SHA-256, HMAC-SHA-256 and AES-256-GCM. All are
+in Safari's WebCrypto on iOS 16 and in CryptoKit. X25519 is not used,
+because Safari before 17 lacks it.
 
 ### 7.1 Transcript
 
-`T = SHA-256(` the canonical JSON (RFC 8785, as already used for update
-metadata v2) of:
+`T = SHA-256(JSON)` of exactly:
 
 ```json
-{"protocol":"zag-byoc-cert-handoff-v1","id":H,"origin":o,"expires_at":…,
- "certificate_sha256":…,"team":…,"ipa_sha256":…,
- "recipient_key":<base64url>,"app_nonce":<base64url>}
+{"app_nonce":…,"expires_at":…,"id":…,"job_id":…,"origin":…,"protocol":"zag-byoc-cert-handoff-v1","recipient_key":…}
 ```
 
-`)`. `SAS = (uint32 big-endian of HKDF-SHA-256(ikm=T, salt="", info="zag-byoc-sas", 4 bytes)) mod 10^6`.
+- Keys are in this order, with no whitespace.
+- Values are restricted to characters that JSON never escapes: lowercase
+  hex, base64url, a host name, and an integer. Both sides therefore produce
+  the same bytes without a general canonicaliser.
+- Both sides reject any value outside these alphabets.
 
-A six-digit code gives a 10⁻⁶ chance that a different recipient key produces
-the same code. An attacker gets one registration per transaction (§6), and the
-user types the code rather than approving it, so this is one guess in a
-million against the user's own typing.
+### 7.2 Code and its strength
 
-### 7.2 Plaintext
+`code = (first 4 bytes of HMAC-SHA-256(key = n_B, "zag-byoc-sas" ‖ T), big-endian) mod 10⁶`, shown as `482 913`.
 
-Canonical JSON:
+The App computes it with its own `K.pub` and `app_nonce`. The page computes
+it with whatever the gateway relayed.
 
-```json
-{"protocol":"zag-byoc-cert-handoff-v1","id":H,
- "p12":<base64>,"password":<string>,"profile":<base64>,
- "nickname":<optional, ≤ 64 chars>}
+**Malicious relay.** To make the page seal for its own key `K_M`, the relay
+must choose `K_M` so that HMAC(`n_B`, `T_M`) gives the same six digits as
+HMAC(`n_B`, `T_A`). Without `n_B` it cannot evaluate the HMAC at all, so it
+cannot search offline for a matching key. This is the grinding attack a
+code over public values alone would allow: about 10⁶ tries, seconds of
+work. All it can do is submit one key per transaction and hope.
+
+Its chance is then 10⁻⁶ per transaction, **under these conditions**:
+
+1. `n_B` reaches only the genuine Zag Store. The deep link stays on the
+   device and is never sent to the gateway. If another app intercepts the
+   `zagstore://` link (T1), it learns `n_B`, and the code protects nothing
+   against it.
+2. The page's JavaScript is the genuine one. A gateway that serves modified
+   JavaScript can read everything (T7).
+3. Each attempt costs the attacker a transaction the user starts. The page
+   locks out after three wrong entries, and the gateway allows one
+   recipient per transaction.
+4. The user types the digits shown by Zag Store and nothing else.
+
+These are not unconditional guarantees. The code authenticates the
+recipient relative to the deep-link channel and the page's integrity.
+
+### 7.3 Payload frame (binary, before sealing)
+
+```
+"ZHP1" | u32 BE p12_len | u32 BE profile_len | u32 BE password_len | p12 | profile | password (UTF-8)
 ```
 
-Limits: p12 and profile at most 1 MiB each (as today), password 1–4096
-bytes (as today).
+The limits are the same as the upload's:
 
-### 7.3 Sealing
+- p12: 1–1,048,576 bytes
+- profile: 1–1,048,576 bytes
+- password: 1–4,096 bytes
 
-- The page generates an ephemeral P-256 key pair `E` (WebCrypto, non-extractable).
-- `Z = ECDH(E.priv, recipient_key)`.
-- `key = HKDF-SHA-256(ikm=Z, salt=T, info="zag-byoc-cert-handoff-v1 key", 32 bytes)`.
-- `ciphertext = AES-256-GCM(key, iv=12 random bytes, aad=T, plaintext)`.
-- Wire: `{"v":1,"epk":<base64url 65-byte E.pub>,"iv":…,"ct":…}`.
+The maximum frame is 16 + 2,097,152 + 4,096 = **2,101,264 bytes**. There is
+no Base64 and no JSON, so there is no expansion.
 
-The App recomputes `T` from its own copy of every field. It never uses a
-transcript sent alongside the ciphertext. A substituted key, nonce, team,
-certificate, origin or expiry therefore fails authentication.
+### 7.4 Sealed envelope (binary)
+
+- `E` = ephemeral P-256 key pair (the page, not extractable)
+- `Z = ECDH(E, K)` (32-byte x-coordinate)
+- `key = HKDF-SHA-256(ikm = Z, salt = SHA-256(T ‖ n_B), info = "zag-byoc-cert-handoff-v1 key", 32 bytes)`
+- `ct = AES-256-GCM(key, iv = 12 random bytes, aad = T, frame)`, with a
+  16-byte tag
+
+The wire format is `"ZHC1" | E.pub (65) | iv (12) | ct+tag`. The maximum is
+4 + 65 + 12 + 2,101,264 + 16 = **2,101,361 bytes**. It travels as
+`application/octet-stream` in both directions. The gateway refuses a
+payload larger than this, or smaller than 4 + 65 + 12 + 16 + 17. nginx's
+body limit for the path is 3 MiB.
+
+The App recomputes `T` from its own values. A substituted key, nonce, job,
+origin or expiry fails the tag. `n_B` in the salt also means a copy of the
+ciphertext without the link cannot be opened.
 
 ## 8. Threat model
 
-Assets: the private key, its password and the profile (together, the ability
-to sign as the user), and the integrity of the App's signing configuration.
-
 | # | Threat | Mitigation | Residual |
 |---|---|---|---|
-| T1 | Someone obtains the deep link or `H` (a shared screenshot, history, another app registered for `zagstore://`) and registers first | One registration per transaction. The user must type the code the real App shows, and an attacker's code is never displayed to the user. The real App's own registration then turns the transaction into `conflict`. | A user typing a code an attacker reads to them (social engineering). The page says the code only ever comes from Zag Store on this iPhone. |
-| T2 | Deep-link code used to fetch credentials | Retrieval needs `R`, which is returned only to the registered App, and the ciphertext opens only with the App's Secure Enclave key | None found |
-| T3 | Recipient substitution (gateway or network replaces `recipient_key` after registration) | Key and nonce are in `T`. The SAS the user compares is computed by each side independently. A second registration ends the transaction. | None found |
-| T4 | Replay of the payload or a redeem request | Single redemption by compare-and-set. Ciphertext deleted on redemption. `B` and `R` die with the transaction. AES-GCM bound to `T` (which includes `H` and expiry). | None found |
-| T5 | Concurrent redemption (two requests with `R`) | Exclusive lock. Exactly one gets 200, the other 410 (tested with parallel clients, §11). | None found |
-| T6 | Material extracted from the IPA (anyone with the install link can fetch it) | The IPA contains no credential, secret, `H`, `B` or `R`. The recipient key is generated after installation. The certificate and team in the IPA are public and only used to bind (§5.3 step 4), never to authenticate. | None found |
-| T7 | Gateway compromise or retention | After signing, the gateway holds only ciphertext for a key it does not have, plus digests of `B` and `R`. | A compromised gateway can already read uploads at signing time (inherent to BYOC). It could also serve a modified page. That is the inherent web-delivery limit, unchanged by this proposal. |
-| T8 | Network attacker | HTTPS for every call, `redirect: "error"`, and the origin pinned in the App to the BYOC hosts. | Same as today's upload. |
-| T9 | Stale or abandoned transaction | Absolute 600 s expiry, terminal states, a cleanup sweep, and page and App zeroing secrets on every exit. | Plaintext in a Safari tab that iOS has frozen until it is discarded. That plaintext was already there today, during upload. |
-| T10 | Downgrade (page or App without the feature) | `ZBC2` continues to mean "no handoff". The App refuses `v != 1`. An old App ignores the link, and the page then offers manual import. | None found |
-| T11 | Malicious certificate pushed to an existing installation | Explicit user code entry. The certificate must match the App's own signing certificate. Existing selection and preferences are never changed silently (§9.3). | None found |
-| T12 | Logs and analytics | `H` is logged truncated to 8 characters. Bodies, `B`, `R`, codes and keys are never logged. Analytics events are limited to outcome enums. | None found |
+| T1 | Another app claims `zagstore://` and receives the link | The user must be in the app that shows the code. The page says the code comes from Zag Store. One recipient per transaction. | A hijacking app that imitates Zag Store can obtain the credentials if the user types its code. iOS gives custom schemes no exclusivity, and universal links need entitlements BYOC profiles may lack. **Accepted and stated in the UI.** |
+| T2 | `H` (link, history, logs) used to retrieve credentials | Retrieval needs `R`, which goes only to the registered App. The ciphertext needs `K` and `n_B`. | None found |
+| T3 | Relay substitutes the recipient key, including offline grinding | The code is keyed by `n_B`, which the relay never sees (§7.2). `T` binds the key, nonce, job, origin and expiry. | 10⁻⁶ per transaction under §7.2's conditions |
+| T4 | Replay of the payload, redeem or result | Single redemption and single result, by compare-and-set under the lock. The ciphertext is deleted at redemption. Secrets die with the transaction. | None found |
+| T5 | Concurrent redemption or registration | `flock` on the stable `H.lock`; tests use parallel clients. | None found |
+| T6 | Material extracted from the IPA | The IPA contains no credential, secret, `H`, `B`, `R` or `n_B`. The key is created after installation. The executable's certificate is public and used only for binding (§9.1). | None found |
+| T7 | Gateway compromise | After signing it holds only ciphertext and secret digests. | It sees uploads while signing, and it can serve modified JavaScript. Both are inherent to web BYOC and unchanged. |
+| T8 | Network attacker | HTTPS. The App accepts only compiled-in hosts. | As today |
+| T9 | Secrets left in memory | Absolute expiry. Best-effort erasure in the page (§4). The App's key and Keychain items are deleted at every terminal state. | JavaScript cannot guarantee wiping. A frozen or discarded Safari tab may keep copies until iOS frees them, as already happens for the upload itself. |
+| T10 | Downgrade | No header means no handoff. The App refuses `v != 1`. An old App ignores the link, and manual import remains. | None found |
+| T11 | A certificate pushed into an existing installation | Typed code. The certificate must be the one that signed the running executable. Selection and preferences are never changed silently (§9.3). | None found |
+| T12 | Logs | `H` is logged truncated to 8 characters. Bodies, secrets, codes, `n_B` and keys are never logged. | None found |
 
-## 9. App behaviour
+## 9. App
 
-### 9.1 Validation (before anything is stored)
+### 9.1 Validation before anything is stored
 
-- Protocol version 1, `id == H`, sizes within the limits in §7.2.
-- The p12 opens with the password (existing `FR.checkPasswordForCertificate`).
-- The p12 leaf certificate's SHA-256 equals `certificate_sha256`, and the
-  profile's `DeveloperCertificates` contains it.
-- The profile's team equals `team`. The profile is not expired, and the
-  certificate is within its validity.
-- The certificate status (Zsign `checkCert`, now verified, Zsign 2174a55) is
-  not `revoked`. `unknown` does not block the import, matching existing
-  behaviour.
+- The frame is well formed and within the limits in §7.3.
+- The p12 opens with the password (`FR.checkPasswordForCertificate`).
+- **The p12's leaf certificate is byte-for-byte the certificate that signed
+  the running executable.** The App reads `Bundle.main.executableURL`, finds
+  `LC_CODE_SIGNATURE`, and takes the CMS blob from the signature slot. It
+  identifies the signer through the first `SignerInfo` (issuer and serial
+  number) and compares that certificate's DER. A certificate that is merely
+  listed in the profile is not enough.
+- The profile's `DeveloperCertificates` contains the same certificate, its
+  team equals the certificate's organisational unit, and the profile has not
+  expired.
+- The status check (Zsign `checkCert`, verified since `2174a55`) runs during
+  import as it does today. Only `revoked` marks the certificate.
 
 ### 9.2 Reuse
 
-The three items are written to a fresh per-handoff directory under the App's
-temporary directory, with `NSFileProtectionComplete`. They are passed to the
-existing `FR.handleCertificateFiles(p12URL:provisionURL:p12Password:certificateName:isDefault:)`
-→ `CertificateFileHandler.copy()` / `addToDatabase()` →
-`Storage.addCertificate`, which also runs the existing revocation check. The
-directory is deleted on every exit path. Selection uses the existing
-`feather.selectedCert` index, and the method uses `ZagSigningPreference`
-(`ZagStore.defaultSigningMethod`). No new certificate store or validator is
-introduced.
+The files are written to a per-transaction temporary directory
+(`NSFileProtectionComplete`). They go through the existing
+`FR.handleCertificateFiles` → `CertificateFileHandler.copy()` /
+`addToDatabase()` → `Storage.addCertificate`. The directory is removed on
+every path. Selection is `feather.selectedCert`; the method is
+`ZagSigningPreference` (`ZagStore.defaultSigningMethod`).
 
 ### 9.3 Fresh and existing installations
 
-- **Fresh installation**: there are no certificates, no Apple ID accounts and
-  no pairing record, and onboarding has not completed. The App imports the
-  certificate, selects it (`feather.selectedCert`), and sets
-  `ZagSigningPreference.importedCertificate` (shown as "Certificate").
-- **Existing installation**: the App imports the certificate unless one with
-  the same leaf SHA-256 is already stored (outcome `duplicate`). It does not
-  change the selected certificate, the signing method, Apple ID accounts,
-  pairing records or any other preference. It then offers **Use this
-  certificate**, which applies the same two settings only when tapped.
+**Fresh** is decided conservatively. Every one of these must hold, and if
+any is unknown the installation is treated as existing:
 
-## 10. Failure, retry, cancellation, fallback
+- no stored certificates
+- no Apple ID accounts
+- no lockdown or RemotePairing pairing record
+- no stored signing-method preference
+- onboarding never completed
 
-- **Expiry**: both sides show "Setup link expired" with **Import manually**.
-  The page can start a new transaction with **Try again** while it still
-  holds the files. If iOS has discarded the tab, the user chooses the files
-  again.
-- **Cancel**: either side (page with `B`, App with `R`) moves to `cancelled`.
-  The ciphertext is deleted.
-- **Conflict**: both sides show "Setup was stopped because another device
-  answered", with **Import manually** and, in the page, **Try again** (a new
-  `H`).
-- **Network failure** during redeem: `R` stays valid until expiry. A redeem
-  that the gateway completed but whose response was lost cannot be repeated.
-  The App reports it as "Setup did not finish" and offers manual import, and
-  the page offers **Try again**. A retry never resends the same ciphertext.
-- **Manual import** is the existing Certificates → Import flow, always
+On a fresh installation the App imports, selects the new certificate and
+sets `ZagSigningPreference.importedCertificate` ("Certificate").
+
+On an existing installation the App imports, unless a certificate with the
+same leaf is already stored (outcome `duplicate`), and changes nothing
+else. It then offers **Use this certificate**, which applies the same two
+settings only when tapped.
+
+## 10. Failure, Try Again, cancellation, fallback
+
+- **Try Again** (page): available while the page still holds the files.
+  It cancels the old transaction with `B`, then calls
+  `POST …/handoff/retry` with the old `H` and `B`. That creates a new
+  `H′` and `B′` for the same signed job, with the same `expires_at`. The
+  page creates a new `n_B` and shows a new link. If the tab was discarded,
+  **Try Again** asks for the files again and signs again.
+- **Expiry**: both sides show "Setup link expired", with **Import
+  manually** in the App and **Try Again** in the page.
+- **Cancel**: either side, at any non-terminal state.
+- **Conflict**: "Setup stopped because another app answered". The App
+  offers **Import manually**; the page offers **Try Again**.
+- **Lost redeem response**: the transaction is `redeemed` and cannot be
+  redeemed again. The App shows "Setup did not finish" with **Import
+  manually**; the page offers **Try Again**.
+- **Manual import**: the existing Certificates → Import flow, always
   available and unchanged.
 
-## 11. Testing (proposed, all synthetic)
+## 11. Testing
 
-- Synthetic identities only: a throwaway CA, synthetic p12 files and profiles,
-  generated per run, as in the Zsign OCSP tests. The AppTesters certificate is
-  never read, revoked, replaced or altered.
-- Gateway state machine (Python, offline): every transition and illegal
-  transition; expiry at the boundary; replay; 64 parallel redeems (exactly
-  one 200); 64 parallel registrations (exactly one success, then `conflict`);
-  wrong-secret 404 indistinguishable from unknown `H`; size limits; a cleanup
-  sweep.
-- Cryptography: shared test vectors for `T`, the SAS and sealing, produced by
-  the WebCrypto implementation (run under Node's WebCrypto) and opened by the
-  Swift implementation, and the reverse. Tampering with any transcript field,
-  the IV, the tag or the ephemeral key fails.
-- App: the import and selection rules of §9.3 on fresh and on populated
-  stores (with existing accounts, certificates, a pairing record and
-  preferences, all byte-identical afterwards); duplicate detection; every
-  validation failure in §9.1 leaving the store unchanged; temporary files
-  removed.
-- Page: Safari automation on the preview lane only, covering the checkbox
-  default, wrong-code lockout, cancel, expiry and the tab reloaded (falling
-  back to re-choosing files).
+Targeted tests, all with synthetic identities:
 
-## 12. Proposed implementation and rollout
+- **Gateway** (Python, offline):
+  - every transition and every illegal transition, plus expiry
+  - 404 for an unknown `H` or a wrong secret
+  - single redeem and single result under parallel clients
+  - a second registration
+  - the lock surviving record replacement and removal races
+  - size limits
+  - retry
+- **Cryptography**:
+  - the page's module (Node WebCrypto) and the App's (CryptoKit) agree on
+    `T`, the code and the envelope, in both directions
+  - tampering with any transcript field, `n_B`, `iv`, tag or ephemeral key
+    fails
+- **End to end**: the gateway on loopback, the page module in Node and the
+  App's protocol code in a Swift harness: register, code, seal, redeem,
+  open, validate and result.
+- **App**: the executable-signer check against a binary signed with a
+  throwaway identity, and a wrong certificate refused; the fresh and
+  existing decision rules.
 
-Everything is behind a compile flag (`ZAG_BYOC_HANDOFF`) in the App and a
-lane flag in the gateway, both off by default.
+The full project regression is deferred to the release gate.
 
-1. **Gateway (preview lane only)**: `byoc_cert_handoff.py` (records, state
-   machine, locks, limits), endpoints under `/wp-json/zag-byoc/v1/handoff/`,
-   a cleanup-engine rule, and the `ZBC3` flag in the signing gateway. No
-   production unit or production plugin file changes.
-2. **Page (preview plugin only)**: the checkbox, memory-only retention, the
-   WebCrypto module, polling, code entry, cancel and retry.
-3. **App**: `ZagCertificateHandoff.swift` (link parsing, Secure Enclave key,
-   registration, transcript and SAS, polling, redemption, opening), an import
-   adapter over §9.2, a sheet for the code and progress, and routing through
-   the existing launch URL queue (`launch.enqueue`).
-4. **Tests** as in §11, added to the regression scripts.
-5. **Review gates**: this document, then the gateway and page on preview, then
-   the App behind the flag, then one physical end-to-end run on preview with
-   a synthetic identity. Production only on explicit approval.
+## 12. Implementation and rollout
 
-## 13. Open questions for review
-
-1. Is six-digit typed confirmation acceptable, or should the code be longer
-   (for example eight digits or three words)?
-2. Should a confirmed transaction be allowed to start a fresh `H`
-   automatically after a lost redeem response, or always need **Try again**
-   from the page (proposed: always the page)?
-3. Fresh-installation test (§9.3): is "no certificates, no Apple ID, no
-   pairing record, onboarding incomplete" the right definition?
-4. Should **Automatically configure signing** be remembered per browser, or
-   always default to on (proposed: always on, no storage)?
+1. **Gateway, preview lane only**: `byoc_cert_handoff.py`, routes in
+   `byoc_http_gateway.py` (enabled by a lane setting that is off by
+   default), and an nginx `location` for the preview vhost only.
+2. **Page, preview plugin only**: the checkbox, the WebCrypto module, code
+   entry, visibility-driven polling, Try Again and cancel.
+3. **App, compiled only with `ZAG_BYOC_HANDOFF`**: link handling,
+   protocol, the executable-signer check, import over §9.2, and a sheet.
+4. **Next gates**: deployment to the preview server (separate approval),
+   then one physical run with a synthetic identity. Production only on
+   explicit approval.
