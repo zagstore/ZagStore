@@ -5212,7 +5212,7 @@ private struct InstallerView: View {
             }
             }
             Spacer(minLength: 0)
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 12) {
                 if localCandidateEnabled && !completed {
                     Button {
                         selectLocalCandidate()
