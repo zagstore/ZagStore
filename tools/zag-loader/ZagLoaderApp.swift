@@ -4931,7 +4931,7 @@ private struct InstallerView: View {
                                 .accessibilityLabel("Zag Loader")
                             RefractionVersionPill()
                                 .fixedSize(horizontal: true, vertical: false)
-                                .padding(.bottom, 2)
+                                .padding(.bottom, 4)
                         }
                         EmptyView()
                     }
