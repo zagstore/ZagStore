@@ -772,8 +772,6 @@ def install_verified(release, local_source, apple_root, endpoint, upgrade_team, 
             # and requires a saved signer receipt for this device and team.
             same_build = (current.get("version") == release["version"]
                           and current.get("bundleVersion") == release["build"])
-            artifact.require(not local_gui or not same_build,
-                             "Local GUI candidates must be newer than the installed build")
             check_destination(current, release, True, replace_same_build=same_build)
             receipt = store.read(desktop.scope("installed-leaf", udid.casefold(), team))
             artifact.require(receipt is not None and re.fullmatch(rb"[0-9a-f]{64}", receipt),
@@ -781,7 +779,9 @@ def install_verified(release, local_source, apple_root, endpoint, upgrade_team, 
             if same_build:
                 artifact.require(confirm_action(approve,
                     f"Re-sign the existing {artifact.mapped_bundle(team)} using its original signing identity? "
-                    "This replaces the same official build without uninstalling it.",
+                    + ("This replaces the same version and build using the verified local IPA without uninstalling it."
+                       if local_gui else
+                       "This replaces the same official build without uninstalling it."),
                     "AUTO-RECOVER", "Replace") == "AUTO-RECOVER", "Installation cancelled")
                 replace_same_build = True
             else:
@@ -1258,7 +1258,7 @@ def main():
             elif isinstance(error, ui_protocol.AppIDCapacityFailure):
                 channel.app_id_capacity_failure(error)
             else:
-                channel.failure(message)
+                channel.failure(message, error=error)
         print(f"Zag Loader stopped. {message}", file=sys.stderr)
         return 1
     return 0

@@ -211,7 +211,7 @@ class Channel:
         checked = AppIDCapacityFailure(error.registered, error.reused, error.needed, error.available)
         self.send({"type": "error", "message": str(checked)})
 
-    def failure(self, message):
+    def failure(self, message, *, error=None):
         # Exact local validation messages only; never infer Apple error codes
         # or display arbitrary authentication payloads in the main interface.
         guidance = {
@@ -276,11 +276,71 @@ class Channel:
             "Invalid App ID inventory size", "Invalid App ID row", "Invalid or duplicate App ID",
             "Invalid App ID label", "Invalid App ID expiry", "Apple App ID inventory did not complete",
             "Read-only App ID inventory refused a provisioning event", "Apple returned no eligible Personal Team",
+            "Desktop Apple provisioning did not complete",
+            "Original signing receipt unavailable. In-place recovery is blocked.",
+            "Installed signing receipt is unreadable",
+            "Local GUI candidates must be newer than the installed build",
+            "Destination inventory changed before provisioning",
+            "The trusted USB device changed",
+            "Team selection cancelled",
+            "Upgrade cancelled",
+            "Apple provisioning cancelled",
+            "Unknown desktop provisioning event",
+            "Unexpected saved session request",
+            "Unexpected saved session rejection",
+            "Missing authenticated signing identity",
+            "Missing authenticated Apple account ID",
+            "Missing anisette account scope",
+            "Local anisette is not configured",
             "TypeError", "KeyError", "OSError", "BadZipFile", "InvalidFileException",
         ):
             guidance[local] = local + "."
-        self.send({"type": "error", "message": guidance.get(
-            message, "zLoader could not complete this operation. Review Advanced → Diagnostics before retrying.")})
+        detail = guidance.get(message)
+
+        if detail is None:
+            detail = "Unexpected Zag Loader engine failure."
+            if error is None:
+                detail += " Diagnostics: no exception context available."
+
+        if error is not None:
+            import os
+            known_files = {
+                "zag_loader.py", "desktop.py", "ui_protocol.py",
+                "handoff.py", "releases.py", "native_preflight.py",
+                "ipa_preview.py", "zag-personal-ota.py",
+            }
+
+            category = type(error).__name__
+            allowed_categories = {
+                "ValueError", "TypeError", "KeyError",
+                "OSError", "PermissionError", "FileNotFoundError",
+                "EOFError", "TimeoutExpired", "CalledProcessError",
+                "JSONDecodeError", "UnicodeDecodeError",
+                "BadZipFile", "RuntimeError",
+            }
+            if category not in allowed_categories:
+                category = "EngineError"
+
+            locations = []
+            tb = error.__traceback__
+
+            while tb is not None:
+                filename = os.path.basename(
+                    tb.tb_frame.f_code.co_filename
+                )
+                if filename in known_files:
+                    locations.append(
+                        f"{filename}:{tb.tb_lineno}"
+                    )
+                tb = tb.tb_next
+
+            detail += f" Diagnostics: {category}"
+            if locations:
+                detail += " at " + " → ".join(locations[-4:])
+            detail += "."
+
+
+        self.send({"type": "error", "message": detail})
 
     def confirm(self, message, expected, action):
         return self.ask(message, confirmation=expected, action=action)

@@ -362,6 +362,28 @@ class ProtocolTests(unittest.TestCase):
         self.assertNotIn(b"private-token-value", out.getvalue())
         self.assertIn("Diagnostics", json.loads(out.getvalue())["message"])
 
+    def test_failure_reports_safe_exception_context(self):
+        for category in (ValueError, KeyError):
+            with self.subTest(category=category.__name__):
+                channel, out = self.make_channel(b"")
+                secret = "SYNTHETIC_PRIVATE_TOKEN_DO_NOT_EXPOSE"
+
+                try:
+                    exec(compile(
+                        "raise category(secret)",
+                        "desktop.py",
+                        "exec",
+                    ))
+                except category as error:
+                    channel.failure(category.__name__, error=error)
+
+                message = json.loads(out.getvalue())["message"]
+
+                self.assertIn("Diagnostics", message)
+                self.assertIn(category.__name__, message)
+                self.assertIn("desktop.py:1", message)
+                self.assertNotIn(secret, message)
+
     def test_event_contract_is_one_json_object_per_line(self):
         channel, out = self.make_channel(b"")
         channel.send({"type": "finished", "result": {"build": "5"}})
