@@ -15,12 +15,18 @@ SSL="${ZAG_OPENSSL_PREFIX:-$(brew --prefix openssl@3 2>/dev/null || true)}"
 # Keep the existing AppTesters signing handlers and reviewed Zsign dependency.
 BASE=$(git -C "$ROOT" merge-base HEAD "${ZAG_BASE_REF:-public/main}")
 # The signing handlers (the AppTesters path) never change here. The Zsign
-# pointer may move only to the reviewed, device-tested commit of Zsign-Zag #1,
-# or to the approved certificate status fix (2026-12-01), which is exactly one
-# commit on it touching only checkCert and its tests. RPPairing retains the
-# reviewed dependency pins.
+# pointer may move only along this exact chain from the reviewed,
+# device-tested commit of Zsign-Zag #1: the approved certificate status fix
+# (2026-12-01), then the Base64 and OCSP verification hardening. Each link
+# has exactly this parent and changes exactly these files. RPPairing
+# retains the reviewed dependency pins.
 ZSIGN_REVIEWED=f34e51a06e803b4aeb2df2c5763c5f1ddfe46cb1
-ZSIGN_OCSP_FIX=3872344d872e81c43c7389e71356bccc9a8b422a
+ZSIGN_CHAIN=(
+	"3872344d872e81c43c7389e71356bccc9a8b422a|src/zsign.mm test/zag/ZagOCSPStatusTests.swift test/zag/ocsp-status-tests.sh"
+	"a614796910ce73be516b39b3d89dadfcec4678bd|src/common/base64.cpp test/zag/base64-check.cpp test/zag/base64-tests.sh"
+	"21694825d0df537c1af8963fee71cc74df175989|Package.swift src/zag_ocsp.cpp src/zag_ocsp.h src/zsign.mm test/zag/ZagOCSPStatusTests.swift test/zag/ocsp-status-tests.sh test/zag/ocsp-verify-check.cpp test/zag/run-tests.sh test/zag/zag_ocsp_testing.h"
+	"2174a554ea8f16f8d1cf1133887bd13d8558ca93|test/zag/ocsp-real-apple.sh"
+)
 RPPAIRING_REVIEWED=25cdc49a
 # The only accepted handler change is the archive check before extraction
 # (cc68e598): exactly one added line, nothing removed.
@@ -28,12 +34,17 @@ HANDLER_DIFF=$(git -C "$ROOT" diff -U0 "$BASE" -- Feather/Utilities/Handlers | g
 [ -z "$HANDLER_DIFF" ] || [ "$HANDLER_DIFF" = $'+\t\t\t\t\ttry ZagIPAArchiveSafety.validate(self._ipa)' ] \
 	|| { echo "FAIL: the signing handlers differ from the base branch" >&2; exit 1; }
 ZSIGN_NOW=$(git -C "$ROOT" ls-tree HEAD Zsign | awk '{print $3}')
-git -C "$ROOT" diff --quiet "$BASE" -- Zsign || [ "$ZSIGN_NOW" = "$ZSIGN_REVIEWED" ] || [ "$ZSIGN_NOW" = "$ZSIGN_OCSP_FIX" ] \
-	|| { echo "FAIL: the Zsign pointer differs from the base branch and is not the reviewed commit" >&2; exit 1; }
-if [ "$ZSIGN_NOW" = "$ZSIGN_OCSP_FIX" ]; then
-	[ "$(git -C "$ROOT/Zsign" rev-parse "$ZSIGN_OCSP_FIX^@")" = "$ZSIGN_REVIEWED" ] \
-		&& [ "$(git -C "$ROOT/Zsign" diff --name-only "$ZSIGN_REVIEWED" "$ZSIGN_OCSP_FIX" | tr '\n' ' ')" = "src/zsign.mm test/zag/ZagOCSPStatusTests.swift test/zag/ocsp-status-tests.sh " ] \
-		|| { echo "FAIL: the Zsign certificate status fix is not exactly one commit on the reviewed one" >&2; exit 1; }
+if ! git -C "$ROOT" diff --quiet "$BASE" -- Zsign && [ "$ZSIGN_NOW" != "$ZSIGN_REVIEWED" ]; then
+	parent=$ZSIGN_REVIEWED accepted=
+	for link in "${ZSIGN_CHAIN[@]}"; do
+		commit=${link%%|*} files=${link#*|}
+		[ "$(git -C "$ROOT/Zsign" rev-parse "$commit^@" 2>/dev/null)" = "$parent" ] \
+			&& [ "$(git -C "$ROOT/Zsign" diff --name-only "$parent" "$commit" | tr '\n' ' ')" = "$files " ] \
+			|| { echo "FAIL: Zsign ${commit:0:7} is not exactly the reviewed change on ${parent:0:7}" >&2; exit 1; }
+		[ "$ZSIGN_NOW" = "$commit" ] && { accepted=1; break; }
+		parent=$commit
+	done
+	[ -n "$accepted" ] || { echo "FAIL: the Zsign pointer differs from the base branch and is not on the reviewed chain" >&2; exit 1; }
 fi
 git -C "$ROOT" diff --quiet "$RPPAIRING_REVIEWED" HEAD -- RPPairingCore/rust-core/Cargo.toml RPPairingCore/rust-core/Cargo.lock \
 	|| { echo "FAIL: the RPPairing dependency pins differ from the reviewed build" >&2; exit 1; }
