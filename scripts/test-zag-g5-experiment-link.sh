@@ -40,7 +40,14 @@ echo "PASS: the experiment configuration (Release, $CONDITIONS) builds and links
 bash "$ROOT/scripts/test-zag-g5-experiment-binary.sh" "$APP" G5-C0 - "${MODE:-empty-account}"
 rm -rf "$WORK/root"
 
-if build "$WORK/unlinked.log" "$CONDITIONS" "INFOPLIST_KEY_CFBundleDisplayName=Zag LIVE TEST"; then
+# Since 64ecab90 the standard device build links the bridge library itself
+# (free Apple ID signing ships), so this build drops it from the project's own
+# linker flags: everything else is linked exactly as in the product.
+LDFLAGS=$(xcodebuild -project "$ROOT/Feather.xcodeproj" -scheme Feather -configuration Release -destination "generic/platform=iOS" \
+	-showBuildSettings 2>/dev/null | sed -n 's/^ *OTHER_LDFLAGS = //p' | head -1)
+grep -q 'libzag_apple_bridge\.a' <<< "$LDFLAGS" || { echo "FAIL: the product no longer links the bridge library; review this check" >&2; exit 1; }
+UNLINKED_LDFLAGS=$(tr ' ' '\n' <<< "$LDFLAGS" | grep -v 'libzag_apple_bridge\.a' | tr '\n' ' ')
+if build "$WORK/unlinked.log" "$CONDITIONS" "OTHER_LDFLAGS=$UNLINKED_LDFLAGS" "INFOPLIST_KEY_CFBundleDisplayName=Zag LIVE TEST"; then
 	echo "FAIL: the experiment configuration linked without the bridge library" >&2; exit 1
 fi
 grep -q 'Undefined symbols' "$WORK/unlinked.log" && grep -qE '"_zag_bridge_[a-z_]+"' "$WORK/unlinked.log" \

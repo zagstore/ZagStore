@@ -53,7 +53,10 @@ for site in [pairing_site, apps_site]:
 # Protected host logic remains unchanged; only presentation binds the verified footer.
 current_page = (root / 'Feather/Views/Settings/Installation/InstallationView.swift').read_text()
 prior_page = subprocess.check_output(['git', 'show', '4d1b426a:Feather/Views/Settings/Installation/InstallationView.swift'], cwd=root, text=True)
-assert current_page.split('struct RPPairingDiagnosticsView:', 1)[1] == prior_page.split('struct RPPairingDiagnosticsView:', 1)[1]
+# Diagnostics last changed in the reviewed RemotePairing port override
+# (bbe4cabf, 07b29e1c); the cleanup logic is still exactly 4d1b426a.
+diagnostics_page = subprocess.check_output(['git', 'show', '07b29e1c:Feather/Views/Settings/Installation/InstallationView.swift'], cwd=root, text=True)
+assert current_page.split('struct RPPairingDiagnosticsView:', 1)[1] == diagnostics_page.split('struct RPPairingDiagnosticsView:', 1)[1]
 assert current_page.split('private func confirmLocalCleanup()', 1)[1].split('private var tunnelVerified', 1)[0] == prior_page.split('private func confirmLocalCleanup()', 1)[1].split('private var tunnelVerified', 1)[0]
 footer = view.split('private var pairingFooter:', 1)[1].split('private var directInstallStatusColor:', 1)[0]
 assert 'if case .verified = pairingVerification.currentVerification' in footer
@@ -163,7 +166,12 @@ for competing in ['disclosureGroupStyle', 'withAnimation', '.animation(', '.tran
 # Only the local pairing labels change; Apps shared content/presentation are identical.
 prior_popup = subprocess.check_output(['git', 'show', 'fe05fb61:Feather/Views/Settings/Installation/ZagLocalPairingConfirmationPopup.swift'], cwd=root, text=True)
 assert popup == prior_popup.replace('title: "Forget Local Pairing?"', 'title: "Forget Local Pairing"').replace('destructiveTitle: "Forget Local Pairing"', 'destructiveTitle: "Forget"')
-assert library == subprocess.check_output(['git', 'show', 'fe05fb61:Feather/Views/Library/LibraryView.swift'], cwd=root, text=True)
+# The Apps removal sheet (site and content) only; the rest of LibraryView has
+# since gained reviewed signing and renewal features.
+prior_library = subprocess.check_output(['git', 'show', 'fe05fb61:Feather/Views/Library/LibraryView.swift'], cwd=root, text=True)
+removal_site = lambda t: t.split('.sheet(item: $_pendingRemoveApp)', 1)[1].split('.sheet(item: $_selectedInfoAppPresenting)', 1)[0]
+removal_content = lambda t: t[t.index('func _removeAppSheetContent'):t.index('\n\t}\n', t.index('func _removeAppSheetContent'))]
+assert removal_site(library) == removal_site(prior_library) and removal_content(library) == removal_content(prior_library)
 # Restore every native Control label modifier against the actual pre-regression source.
 baseline = subprocess.check_output(['git', 'show', '57664bf4:Feather/Views/Settings/Installation/InstallationView.swift'], cwd=root, text=True)
 start = 'Button(role: (pairingCore.pairingFileExists || pairingCore.localPairingCleanupPending)'

@@ -161,7 +161,9 @@ import Security
 			rig.cleanUp()
 		}
 
-		// T6: lost response, Check Again → notIssued, then signing again.
+		// T6: lost response, Check Again, then signing again. Since abe851c6 a
+		// listing without the certificate does not prove nothing was issued, so
+		// Check Again leaves the request unresolved.
 		do {
 			let device = Device(), campaign = device.armed()
 			let rig = await Rig.make(campaign)
@@ -169,8 +171,8 @@ import Security
 			_ = await rig.provision()
 			let authorization = try! await rig.directory.authorize(ZagSigningScope(accountID: rig.account, teamID: rig.team))
 			let outcome = await rig.provisioner.checkUnresolvedCertificateRequest(accountID: rig.account, team: rig.team, authorization: authorization)
-			check(outcome == .notIssued, "T6: Check Again (a read, allowed while halted) settles the request as not issued")
-			check(events(device.logger, "cert.recovery").contains { field($0, "result") == "notIssued" }, "T6: cert.recovery records notIssued")
+			check(outcome == .unresolved && rig.counter.value == 1, "T6: Check Again (a read, allowed while halted) leaves the request unresolved and sends nothing")
+			check(events(device.logger, "cert.recovery").contains { field($0, "result") == "unresolved" }, "T6: cert.recovery records unresolved")
 			await rig.portal.fail(.submitCertificateRequest, with: nil)
 			_ = await rig.provision()
 			check(rig.counter.value == 1, "T6: the re-request is refused; one request in total")

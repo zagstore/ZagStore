@@ -674,7 +674,9 @@ extension Tests {
 		cancelled.cancel()
 		portal.release()
 		let cancelledResult = await cancelled.value
-		check(kind(of: cancelledResult) == .cancelled && secrets.pending(account, team)?.submissionUnconfirmed == true,
+		// Since abe851c6 a request that may have reached Apple is reported as
+		// unresolved whatever interrupted it, cancellation included.
+		check(kind(of: cancelledResult) == .certificateRequestUnresolved && secrets.pending(account, team)?.submissionUnconfirmed == true,
 			  "cancel: cancelling while a request is out leaves it unconfirmed, not 'not issued'")
 		guard case .success = await provision() else { return check(false, "cancel: recovery") }
 		check(portal.submitted.count == sentBefore + 1 && portal.issuedCount == issuedBefore + 1 && works(secrets.identity(account, team)),

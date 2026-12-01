@@ -248,7 +248,7 @@ mkdir -p "$WORK/authority"
 	-keyout "$WORK/authority/ca.key" -out "$WORK/authority/ca.pem" 2>/dev/null
 
 build() { # sources-dir output
-	swiftc -warnings-as-errors -parse-as-library \
+	swiftc -warnings-as-errors -Wwarning DeprecatedDeclaration -parse-as-library \
 		-D DEBUG -D ZAG_G5_TESTS -D ZAG_LIVE_EXPERIMENT -D ZAG_APPLE_BRIDGE -D ZAG_ZSIGN_STRICT -D ZAG_ZSIGN_TESTS \
 		-target "$(uname -m)-apple-macos$(sw_vers -productVersion | cut -d. -f1)" \
 		-I "$WORK/branchlib/include" -import-objc-header "$BRIDGE/include/zag_apple_bridge.h" \

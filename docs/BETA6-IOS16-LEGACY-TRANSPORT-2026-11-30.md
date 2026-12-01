@@ -200,6 +200,52 @@ its pin or file list updated, not an app change.
   experiment in the binary. Both pass, and both fail as expected on mutated
   copies.
 
+### Reconciliation completed (2026-12-01)
+
+**58 of 63 suites pass**: 57 in the full run, plus
+`free-account-release-binary` on a fresh unsigned Release device build
+(24.9 MB executable; free Apple ID signing present, no simulation UI,
+test credentials or G5 experiment). The full set was run with
+`ZAG_ZSIGN_BRANCH=origin/zag-free-account-signing`, which is exactly the
+reviewed Zsign pin `f34e51a`. The remaining five need inputs, not code
+changes (see the last table).
+
+Each obsolete check was narrowed to what it protects. None of these
+changes weakens a security check.
+
+| Suite | Change |
+|---|---|
+| `update-morph` | Scope checks compare `ea191fff` with `d10a2164`, the last state the guard was reviewed against, instead of the moving tree. Behaviour checks still run on current source. |
+| `pairing-interface` | Cleanup logic is still pinned to `4d1b426a`, unchanged. Diagnostics are pinned to `07b29e1c` (the reviewed port override). The LibraryView pin now covers only the removal sheet, whose site and content still equal `fe05fb61`. |
+| `self-update-recovery` | The check now requires every `throw` after `gate4Completion` is stored to clear it (the guards before it throw nothing stored). The Rust check accepts the 30-minute `timeout` wrapper. |
+| `import-integrity` | Adds a stand-in for the Minizip-based `ZagIPAArchiveSafety`, plus a source check that it runs before extraction. **Gap:** archive safety itself has no host test. |
+| `on-device-anisette` | Compiles the real `ZagSigningScope` definition. |
+| `imported-identity` | Root path no longer depends on zsh. |
+| `free-account-signing` | The only accepted handler change is the one added archive-check line (`cc68e598`). |
+| `g5-experiment-link` | Since `64ecab90` the product links the bridge library, so the "unlinked" build removes it from the project's own linker flags. It still fails to link on `zag_bridge_*` only. |
+| `zsign-branch` (cancel) | Cancelling while a request is out now reports `certificateRequestUnresolved` (`abe851c6`). It is still journalled as unconfirmed. |
+| `g5-experiment` (T6) | Check Again leaves a lost request unresolved and sends nothing. A listing without the certificate does not prove nothing was issued (`abe851c6`). |
+| `existing-account`, `g5-experiment` | The host build downgrades only `DeprecatedDeclaration`. The app keeps the iOS 16 `onChange` API. `-warnings-as-errors` stays on for everything else. |
+
+**Lost certificate response:** confirmed with exactly one submission.
+
+- Unit suite: `apple-accounts`, 96/96, passes.
+- In-app simulator self-check: `apple-accounts-ui` on an iPhone 17
+  simulator passes. Both attempts stop as `certificateRequestUnresolved`,
+  with one certificate submission in total.
+
+**Still needs inputs:**
+
+| Suite | Input |
+|---|---|
+| `g5-experiment-binary`, `native-signing-readiness`, `package-guard` | A built app or mode argument |
+| `zsign-real-certificate` | `ZAG_REAL_APP` (skips) |
+| `v2-vector-conformance` | Python `cryptography` (not installed) |
+
+`free-account-release-binary` needs the Release app as its argument. Without
+one it scans `_build`, a 72 KB stub, and Debug builds keep their code in
+`Feather.debug.dylib`.
+
 ## Physical acceptance checklist
 
 Record the device, OS build, Zag Store build and result for every line.

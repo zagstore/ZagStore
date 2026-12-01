@@ -4,8 +4,8 @@
 # with a shim that mirrors ZagKeychainSigningKeys.signer exactly, and runs the
 # vertical-slice tests. No network, no real identity, no keychain persistence.
 set -e
-HERE="${0:A:h}"
-ROOT="${HERE:h}"
+HERE="$(cd "$(dirname "$0")" && pwd)"
+ROOT="$(dirname "$HERE")"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 FIX="$WORK/fixtures"; mkdir -p "$FIX"

@@ -19,7 +19,10 @@ BASE=$(git -C "$ROOT" merge-base HEAD "${ZAG_BASE_REF:-public/main}")
 # and RPPairing retains the reviewed dependency pins.
 ZSIGN_REVIEWED=f34e51a06e803b4aeb2df2c5763c5f1ddfe46cb1
 RPPAIRING_REVIEWED=25cdc49a
-git -C "$ROOT" diff --quiet "$BASE" -- Feather/Utilities/Handlers \
+# The only accepted handler change is the archive check before extraction
+# (cc68e598): exactly one added line, nothing removed.
+HANDLER_DIFF=$(git -C "$ROOT" diff -U0 "$BASE" -- Feather/Utilities/Handlers | grep -E '^[-+][^-+]' || true)
+[ -z "$HANDLER_DIFF" ] || [ "$HANDLER_DIFF" = $'+\t\t\t\t\ttry ZagIPAArchiveSafety.validate(self._ipa)' ] \
 	|| { echo "FAIL: the signing handlers differ from the base branch" >&2; exit 1; }
 ZSIGN_NOW=$(git -C "$ROOT" ls-tree HEAD Zsign | awk '{print $3}')
 git -C "$ROOT" diff --quiet "$BASE" -- Zsign || [ "$ZSIGN_NOW" = "$ZSIGN_REVIEWED" ] \

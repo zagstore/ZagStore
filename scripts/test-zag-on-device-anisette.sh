@@ -26,6 +26,9 @@ enum ZagDeadline {
 // does not use it.
 enum ZagDeveloperTeam { static func isValidIdentifier(_ id: String) -> Bool { !id.isEmpty } }
 SWIFT
+# The secret store also names ZagSigningScope; use its real definition.
+awk '/^struct ZagSigningScope/ {p=1} p {print} p && /^}$/ {exit}' "$FA/ZagAppleAccounts.swift" >> "$WORK/stubs.swift"
+grep -q 'struct ZagSigningScope' "$WORK/stubs.swift" || { echo "FAIL: ZagSigningScope not found"; exit 1; }
 
 swiftc -warnings-as-errors -parse-as-library -D DEBUG -target "$(uname -m)-apple-macos13" \
 	"$WORK/stubs.swift" \

@@ -21,6 +21,14 @@ extension FileManager {
 	}
 }
 
+/// Stand-in for the Minizip-based pre-extraction check, which needs the app's
+/// Minizip module. The harness checks it runs before extraction (source check
+/// in test-zag-import-integrity.sh); its own behaviour is not tested here.
+enum ZagIPAArchiveSafety {
+	nonisolated(unsafe) static var validated: [URL] = []
+	static func validate(_ archive: URL) throws { validated.append(archive) }
+}
+
 class Download: @unchecked Sendable {
 	var unpackageProgress = 0.0
 	var overallProgress: Double { unpackageProgress }

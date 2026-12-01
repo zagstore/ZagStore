@@ -92,8 +92,11 @@ guard_before_store() {
 	[[ -n "$guard_line" && -n "$store" && "$guard_line" -lt "$store" ]]
 }
 check "a running attempt is refused before its completion is replaced" guard_before_store
+# Guards before the completion is stored throw without touching it; every
+# throw after it is stored must clear it first.
+after_store=$(sed -n '/gate4Completion = completion/,$p' <<< "$install_swift")
 check "every early failure clears the stored completion" \
-	bash -c "[[ \$(grep -cE '\bthrow ' <<< \"\$1\") -eq \$(( \$(grep -c 'gate4Completion = nil' <<< \"\$1\") + 1 )) ]]" _ "$install_swift"
+	bash -c "n=\$(grep -cE '\bthrow ' <<< \"\$1\"); [[ \$n -gt 0 && \$n -eq \$(grep -c 'gate4Completion = nil' <<< \"\$1\") ]]" _ "$after_store"
 
 # The policy's assumptions about the native installer must still hold.
 RUST="$ROOT/RPPairingCore/rust-core/src/lib.rs"
@@ -122,7 +125,7 @@ if [[ -f "$RUST" ]]; then
 	check "Rust Gate4 never spawns tasks that could emit out of order" \
 		bash -c "! grep -qE 'spawn' <<< \"\$1\$2\"" _ "$install_fn" "$session"
 	check "Rust emits -4 only after the installer returns" \
-		bash -c "! grep -q 'emit(callback, -4' <<< \"\$1\" && grep -q 'run_gate4_install(device_ip, pairing_path, ipa_path, callback).await' <<< \"\$2\"" _ "$install_fn" "$entry"
+		bash -c "! grep -q 'emit(callback, -4' <<< \"\$1\" && grep -qE 'timeout\\(Duration::from_secs\\(30 \\* 60\\), run_gate4_install\\(device_ip, pairing_path, ipa_path, callback\\)\\)\\.await' <<< \"\$2\"" _ "$install_fn" "$entry"
 	last_emit_is_207() {
 		local last
 		last=$(grep -n 'emit(callback, ' <<< "$install_fn" | tail -1)
