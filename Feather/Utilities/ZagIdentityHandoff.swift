@@ -235,7 +235,8 @@ final class ZagIdentityHandoff: ObservableObject {
                     ZagLogger.shared.info("Signing Setup", "On-device authentication profile "
                         + (provisionedNow ? "provisioned for this transfer" : "already provisioned"))
                     let validator = ZagNativeDeveloperPortal(transport: ZagNativeDeveloperPortal.transport(), headers: {
-                        try await machine.candidateDeveloperHeaderResult(token).get()
+                        let headers = try await machine.candidateDeveloperHeaderResult(token).get()
+                        return ZagAccountTransferDiagnosis.desktopCompatibleHeaders(headers)
                     }, consent: ZagDenyingMutationConsent(), maxRequests: 16)
                     portal = validator
                     stage = "Apple Personal Team validation"

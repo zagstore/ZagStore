@@ -6,6 +6,19 @@ import Foundation
 /// only: never tokens, header values, identifiers, team names, email
 /// addresses or Apple's message text.
 enum ZagAccountTransferDiagnosis: Equatable, Sendable {
+
+	/// Experimental request compatibility with the desktop developer
+	/// session issuer. Preserve all account and authentication headers.
+	static func desktopCompatibleHeaders(
+		_ headers: [String: String]
+	) -> [String: String] {
+		var result = headers.filter {
+			$0.key.lowercased() != "x-xcode-version"
+		}
+		result["X-Xcode-Version"] = "27.0 (27A5218g)"
+		return result
+	}
+
 	/// Why no developer services headers could be made for the transferred session.
 	enum HeaderFault: String, Error, Equatable, Sendable {
 		case tokenUnusable = "the transferred session is expired or incomplete"

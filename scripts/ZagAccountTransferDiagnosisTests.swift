@@ -12,6 +12,38 @@ import Foundation
 	}
 
 	static func main() {
+
+		let originalHeaders = [
+			"x-xcode-version": "27.2 (27B52)",
+			"X-Apple-GS-Token": "synthetic-token",
+			"X-Apple-I-Identity-Id": "synthetic-account",
+			"X-Apple-I-MD": "synthetic-otp",
+			"X-Apple-I-MD-M": "synthetic-machine"
+		]
+
+		let compatible = D.desktopCompatibleHeaders(originalHeaders)
+
+		expect(
+			compatible["X-Xcode-Version"] == "27.0 (27A5218g)",
+			"desktop Xcode request version aligned"
+		)
+
+		expect(
+			compatible.keys.filter {
+				$0.lowercased() == "x-xcode-version"
+			}.count == 1,
+			"no duplicate Xcode version headers"
+		)
+
+		expect(
+			compatible.filter {
+				$0.key.lowercased() != "x-xcode-version"
+			} == originalHeaders.filter {
+				$0.key.lowercased() != "x-xcode-version"
+			},
+			"all authentication headers preserved exactly"
+		)
+
 		// Sensitive material that must never appear in a summary.
 		let secrets = ["petar@example.com", "AAAA-GS-TOKEN-SECRET", "TEAMSECRET1", "Petar Zagorski (Personal Team)", "Your session for petar@example.com expired"]
 		let fault = "HTTP 401, Apple code 1100 — Your session for petar@example.com expired AAAA-GS-TOKEN-SECRET TEAMSECRET1"
