@@ -144,6 +144,16 @@ final class ZagRPPairingCore: ObservableObject {
 		return record
 	}
 
+	/// What is installed, read from storage rather than the cache, as
+	/// evidence for the Mac (ZagPairingHandoff.disposition). Synchronous on
+	/// the main actor, where every pairing change also runs.
+	func legacyStorageState() -> ZagPairingHandoff.StorageState {
+		let store = Self.legacyPairingStore
+		return .init(activeHostIDDigest: store.record().map { ZagPairingHandoff.digest(hostID: $0.hostID) },
+		             pairingFileExists: store.hasPairingFile, pendingReplacement: store.hasPendingReplacement,
+		             transportBusy: isTransportBusy)
+	}
+
 	private func restorePairingStatus() {
 		if let identity = pairedIdentity, hasSavedPairing {
 			state = .paired(name: identity.name, model: identity.model, udid: identity.udid)

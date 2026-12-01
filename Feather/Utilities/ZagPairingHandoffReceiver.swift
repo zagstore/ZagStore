@@ -51,6 +51,16 @@ final class ZagPairingHandoffReceiver: ObservableObject {
 	/// The user agreed, before the request, to replace the installed pairing.
 	private var replacementConsented = false
 	private var generation = UUID()
+	/// Kept after the key is discarded, for cleanup evidence: none is secret.
+	private var requestSHA256: String?
+	private var requestCurrent: Handoff.Current?
+	private var offersDisposition = false
+	private var candidateHostIDDigest: String?
+
+	/// The Mac lists pairing-retained-v1 in the bootstrap.
+	private var offersRetainedOutcome: Bool {
+		bootstrap.pairingCapabilities?.contains(Handoff.retainedCapability) == true
+	}
 
 	static func isOffered(by bootstrap: Bootstrap) -> Bool {
 		(bootstrap.pairingTransfer ?? 0) >= Handoff.protocolVersion
@@ -89,18 +99,34 @@ final class ZagPairingHandoffReceiver: ObservableObject {
 	/// Keeps the working pairing without asking the Mac for anything, so no
 	/// new trusted host is created. Sent as `declined` without a transaction:
 	/// the only request-less answers every Mac version accepts are declined
-	/// and unsupported.
-	func keepCurrent() {
+	/// and unsupported. A Mac listing pairing-retained-v1 also gets the kept
+	/// pairing's digest, confirmed by a session just before the answer.
+	func keepCurrent() async {
 		guard phase == .offer, case .verified = existing else { return }
+		let attempt = generation
+		let core = ZagRPPairingCore.shared
+		phase = .checkingExisting
+		let result = await core.verifyLegacyPairing(expectedUDID: bootstrap.udid)
+		guard generation == attempt, phase == .checkingExisting else { return }
+		// No suspension point from here to the answer, so the digest is the
+		// pairing this session confirmed.
+		let storage = core.legacyStorageState()
+		guard case .verified(let device) = result, let digest = storage.activeHostIDDigest,
+		      !storage.pendingReplacement else {
+			existing = .unverified
+			phase = .offer
+			return
+		}
+		existing = .verified(device.name)
 		cancel()
 		phase = .kept
-		acknowledge(.declined, reason: nil)
+		acknowledge(.declined, reason: nil, outcome: .retained, retained: .init(hostIDDigest: digest, verified: true))
 	}
 
 	func decline() {
 		cancel()
 		phase = .declined
-		acknowledge(.declined, reason: nil)
+		acknowledge(.declined, reason: nil, outcome: .declined)
 	}
 
 	/// Closing setup is an answer: an open offer is declined and an open
@@ -112,11 +138,15 @@ final class ZagPairingHandoffReceiver: ObservableObject {
 		case .confirmReplace:
 			wipeReceived()
 			phase = .kept
-			acknowledge(.kept, reason: nil)
+			Task { await answerWithEvidence(.kept, reason: nil) }
 		case .waiting:
 			cancel()
 			phase = .declined
 			acknowledge(.declined, reason: nil)
+		case .failed where transaction == nil:
+			// No request reached the Mac; tell a Mac that understands it.
+			cancel()
+			if offersRetainedOutcome { acknowledge(.declined, reason: nil, outcome: .failed) }
 		default: cancel()
 		}
 	}
@@ -158,7 +188,7 @@ final class ZagPairingHandoffReceiver: ObservableObject {
 			udid: bootstrap.udid,
 			bundle: bootstrap.bundle,
 			transport: .lockdown,
-			accepts: Handoff.accepted,
+			accepts: Handoff.accepted(),
 			current: core.legacyRecord.map { Handoff.Current(hostIDDigest: Handoff.digest(hostID: $0.hostID),
 			                                                    verified: core.pairedIdentity != nil) })
 		do {
@@ -169,6 +199,10 @@ final class ZagPairingHandoffReceiver: ObservableObject {
 			key = recipient
 			requestBytes = bytes
 			transaction = request.transaction
+			requestSHA256 = Handoff.sha256(bytes)
+			requestCurrent = request.current
+			offersDisposition = request.accepts.contains(.pairingDispositionV1)
+			candidateHostIDDigest = nil
 			phase = .waiting
 			ZagLogger.shared.info("Pairing Handoff", "Pairing requested from the Mac")
 		} catch {
@@ -234,6 +268,7 @@ final class ZagPairingHandoffReceiver: ObservableObject {
 			fail("The pairing from the Mac is not a valid pairing record.", reason: .record)
 			return
 		}
+		candidateHostIDDigest = Handoff.digest(hostID: delivered.hostID)
 		let installed = ZagRPPairingCore.shared.legacyRecord?.hostID
 		if Handoff.decide(installedHostID: installed, deliveredHostID: delivered.hostID) == .needsReplaceConsent {
 			guard replacementConsented else {
@@ -253,7 +288,7 @@ final class ZagPairingHandoffReceiver: ObservableObject {
 		received = nil
 		guard replace else {
 			phase = .kept
-			acknowledge(.kept, reason: nil)
+			await answerWithEvidence(.kept, reason: nil)
 			return
 		}
 		await activate(payload, replacing: true)
@@ -281,7 +316,10 @@ final class ZagPairingHandoffReceiver: ObservableObject {
 			received = payload
 			phase = .confirmReplace
 		case .rejected(let reason):
-			fail(Self.message(for: reason), reason: reason)
+			wipeReceived()
+			discardKey()
+			phase = .failed(Self.message(for: reason))
+			await answerWithEvidence(.rejected, reason: reason)
 		}
 	}
 
@@ -329,12 +367,46 @@ final class ZagPairingHandoffReceiver: ObservableObject {
 		wipeReceived()
 		discardKey()
 		phase = .failed(message)
-		acknowledge(.rejected, reason: reason.rawValue)
+		// Every Mac refuses `rejected` without a transaction; with no request
+		// the user can try again, and closing setup answers for it.
+		if transaction != nil { acknowledge(.rejected, reason: reason.rawValue) }
 	}
 
-	private func acknowledge(_ status: Handoff.Status, reason: String?, hostIDDigest: String? = nil) {
+	/// `kept` or `rejected` after a request, with cleanup evidence when this
+	/// build advertised it and every condition holds (Handoff.disposition).
+	private func answerWithEvidence(_ status: Handoff.Status, reason: Handoff.RejectReason?) async {
+		let verifiedSession = await confirmInstalledPairing(status, reason: reason)
+		// No suspension point from here to the write: every pairing change
+		// runs on the main actor, so the evidence describes exactly the state
+		// the acknowledgement reports.
+		let evidence = offersDisposition
+			? Handoff.disposition(status: status, reason: reason?.rawValue, requestSHA256: requestSHA256,
+			                      requestCurrent: requestCurrent, candidateHostIDDigest: candidateHostIDDigest,
+			                      storage: ZagRPPairingCore.shared.legacyStorageState(), verifiedSession: verifiedSession)
+			: nil
+		acknowledge(status, reason: reason?.rawValue, disposition: evidence)
+	}
+
+	/// One session for the pairing installed after the outcome, only when it
+	/// can lead to evidence: advertised, a delivered candidate, an eligible
+	/// outcome, and a previous pairing to confirm.
+	private func confirmInstalledPairing(_ status: Handoff.Status, reason: Handoff.RejectReason?) async -> Bool {
+		guard offersDisposition, candidateHostIDDigest != nil, requestCurrent != nil,
+		      status == .kept || reason.map({ Handoff.dispositionReasons.contains($0.rawValue) }) == true else { return false }
+		if case .verified = await ZagRPPairingCore.shared.verifyLegacyPairing(expectedUDID: bootstrap.udid) { return true }
+		return false
+	}
+
+	private func acknowledge(_ status: Handoff.Status, reason: String?, hostIDDigest: String? = nil,
+	                         outcome: Handoff.SetupOutcome? = nil, retained: Handoff.Retained? = nil,
+	                         disposition: Handoff.Disposition? = nil) {
+		// The outcome extension only without a request, and only for a Mac
+		// that listed it; older Macs get the version 1 answer unchanged.
+		let extended = transaction == nil && status == .declined && offersRetainedOutcome
 		let acknowledgement = Handoff.Acknowledgement(protocolVersion: Handoff.protocolVersion, transaction: transaction,
-			status: status, reason: reason, hostIDDigest: hostIDDigest, installationVerified: installationVerified)
+			status: status, reason: reason, hostIDDigest: hostIDDigest, installationVerified: installationVerified,
+			setupOutcome: extended ? outcome : nil, retained: extended && outcome == .retained ? retained : nil,
+			disposition: transaction != nil ? disposition : nil)
 		guard (try? bootstrap.validate()) != nil,
 		      let bytes = try? JSONEncoder().encode(acknowledgement),
 		      let wire = try? bootstrap.wrap(bytes, label: Handoff.acknowledgementLabel),
@@ -395,7 +467,7 @@ struct ZagPairingHandoffSection: View {
 				switch receiver.existing {
 				case .verified(let name):
 					Text("Installation pairing with \(name) is already working. Keep it, and the Mac creates nothing new.")
-					Button("Keep Current Pairing") { receiver.keepCurrent() }
+					Button("Keep Current Pairing") { Task { await receiver.keepCurrent() } }
 					Button("Request a New Pairing…") { confirmingNewRequest = true }
 				case .unverified:
 					Text("This device has an installation pairing that could not be confirmed now. Connect LocalDevVPN and check again, or ask the Mac for a new one.")
@@ -446,7 +518,7 @@ struct ZagPairingHandoffSection: View {
 		}
 		.confirmationDialog("Request a new pairing?", isPresented: $confirmingNewRequest, titleVisibility: .visible) {
 			Button("Request New Pairing", role: .destructive) { Task { await receiver.accept(replacingCurrent: true) } }
-			Button("Keep Current Pairing", role: .cancel) { if case .verified = receiver.existing { receiver.keepCurrent() } }
+			Button("Keep Current Pairing", role: .cancel) { if case .verified = receiver.existing { Task { await receiver.keepCurrent() } } }
 		} message: {
 			Text("The Mac creates a new trusted host for this device. It replaces the current pairing only after this device confirms it; otherwise the current pairing is kept. Installed apps stay installed.")
 		}

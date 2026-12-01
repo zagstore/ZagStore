@@ -42,6 +42,10 @@ The value is the highest pairing protocol version the Mac supports. If it is
 missing, or `0`, Zag Store never asks for a pairing. Older Zag Store builds
 ignore the field.
 
+Optionally, `"pairingCapabilities": ["pairing-retained-v1"]` tells Zag Store
+the Mac reads the request-less outcome extension
+(docs/PAIRING-CLEANUP-EVIDENCE.md §5). Unknown entries are ignored.
+
 All existing bootstrap fields, checks and the 600-second lifetime are
 unchanged. The Mac must also have read access to `ZagPairingRequest.json` and
 `ZagPairingAcknowledgement.json`, and write access to `ZagPairingResponse.json`,
@@ -275,6 +279,18 @@ Verify the HMAC under label `pairing-ack`. Accept an acknowledgement only if
 `transaction` equals the request the Mac answered. The `null` transaction is
 valid only for `declined` and `unsupported`.
 
+**Optional fields.** Each extension is only ever added, never replacing a
+version 1 field, and a Mac that has not negotiated it ignores it:
+
+- `disposition`: cleanup evidence, only on `kept`/`rejected` after a request
+  that advertised `pairing-disposition-v1`.
+- `setupOutcome` and `retained`: only on a request-less `declined` when the
+  bootstrap lists `pairing-retained-v1`. They distinguish a retained
+  working pairing from Not Now and from a setup that failed before any
+  request.
+
+Both are specified in docs/PAIRING-CLEANUP-EVIDENCE.md.
+
 | status | Meaning | Final |
 |---|---|---|
 | `activated` | Record installed; a lockdown session confirmed this exact UDID. Installation is possible. | yes |
@@ -342,9 +358,10 @@ Zag Loader pairing is already installed: the app asks the user to replace it.
 A working pairing is therefore kept by default without a request (§3).
 
 An acknowledgement alone is not proof that the new host is unused. Removing
-it from the device needs the authenticated evidence proposed in
-docs/PAIRING-CLEANUP-EVIDENCE-PROPOSAL.md, which is not implemented and needs
-agreement first. Until then:
+it from the device needs the authenticated evidence specified in
+docs/PAIRING-CLEANUP-EVIDENCE.md (`pairing-disposition-v1`). That is
+experimental on both sides and off in every committed build. Without valid
+evidence:
 
 - Never remove a delivered host automatically, after any outcome.
 - Do not remove it after `staged`, `activated` or an unconfirmed outcome:

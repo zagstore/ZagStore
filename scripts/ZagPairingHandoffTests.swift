@@ -18,6 +18,9 @@ import CryptoKit
 		protocolChecks()
 		decisions()
 		failureNotices()
+		dispositions()
+		cleanupValidation()
+		retainedOutcomes()
 		replacement()
 		if failures > 0 { print("\(failures) pairing handoff test(s) failed"); exit(1) }
 		print("All pairing handoff tests passed")
@@ -47,7 +50,7 @@ import CryptoKit
 
 	/// What the app writes after consent.
 	static func appRequest(_ boot: Bootstrap, current: H.Current? = nil, expires: TimeInterval? = nil,
-	                       udid: String = udid, accepts: [H.Format] = H.accepted) -> (key: Curve25519.KeyAgreement.PrivateKey, bytes: Data, wire: Data) {
+	                       udid: String = udid, accepts: [H.Format] = H.accepted()) -> (key: Curve25519.KeyAgreement.PrivateKey, bytes: Data, wire: Data) {
 		let key = Curve25519.KeyAgreement.PrivateKey()
 		let request = H.Request(protocolVersion: 1, transaction: UUID(), bootstrap: boot.id,
 			expires: expires ?? min(boot.expires, Date().timeIntervalSince1970 + H.lifetime),
@@ -156,7 +159,9 @@ import CryptoKit
 		let boot = bootstrap()
 		let request = appRequest(boot)
 		let wrap = { (json: Data) in try! boot.wrap(json, label: H.failureLabel) }
-		expect(H.accepted == [.lockdownPairRecordV1, .pairingFailureV1], "requests advertise pairing-failure-v1 next to the record format")
+		expect(H.accepted() == [.lockdownPairRecordV1, .pairingFailureV1], "requests advertise pairing-failure-v1 next to the record format")
+		expect(!H.cleanupEvidenceEnabled && H.accepted(cleanupEvidence: true) == [.lockdownPairRecordV1, .pairingFailureV1, .pairingDispositionV1],
+		       "cleanup evidence is off unless built with ZAG_PAIRING_CLEANUP_DEV, and then adds pairing-disposition-v1")
 		expect(String(data: request.bytes, encoding: .utf8)?.contains("\"accepts\":[\"lockdown-pair-record-v1\",\"pairing-failure-v1\"]") == true,
 		       "the capability is spelled exactly as the Mac expects")
 
@@ -212,6 +217,181 @@ import CryptoKit
 		// The capability is not a record format.
 		let fake = try? H.seal(.init(protocolVersion: 1, format: .pairingFailureV1, udid: udid, record: record()), for: request.bytes)
 		expect(fake == nil, "nothing can be sealed as a pairing-failure record")
+	}
+
+	static let P = H.digest(hostID: "PREVIOUS-HOST"), C = H.digest(hostID: "CANDIDATE-HOST")
+	static let R = String(repeating: "ab", count: 32)
+
+	static func storage(_ active: String?, file: Bool? = nil, pending: Bool = false, busy: Bool = false) -> H.StorageState {
+		.init(activeHostIDDigest: active, pairingFileExists: file ?? (active != nil), pendingReplacement: pending, transportBusy: busy)
+	}
+
+	static func decide(_ status: H.Status = .kept, reason: String? = nil, sha: String? = R, current: H.Current? = H.Current(hostIDDigest: P, verified: true),
+	                   candidate: String? = C, storage s: H.StorageState = storage(P), session: Bool = true) -> H.Disposition? {
+		H.disposition(status: status, reason: reason, requestSHA256: sha, requestCurrent: current,
+		              candidateHostIDDigest: candidate, storage: s, verifiedSession: session)
+	}
+
+	static func dispositions() {
+		let made = decide()
+		expect(made == H.Disposition(requestSHA256: R, candidate: .init(hostIDDigest: C), active: .init(hostIDDigest: P, verifiedSession: true),
+		                             staged: false, rollbackPending: false), "kept, previous pairing installed and re-verified: evidence is written")
+		for reason in ["library-rejected", "storage", "busy"] {
+			expect(decide(.rejected, reason: reason) != nil, "rejected (\(reason)) with the previous pairing restored: evidence is written")
+		}
+		let refused: [(H.Disposition?, String)] = [
+			(decide(session: false), "a previously verified pairing that is not verified again"),
+			(decide(storage: storage(C)), "the candidate installed"),
+			(decide(storage: storage(P, pending: true)), "a rollback still pending"),
+			(decide(storage: storage(P, busy: true)), "the transport busy (a pairing change may be running)"),
+			(decide(storage: storage(nil, file: true)), "an unreadable pairing file"),
+			(decide(storage: storage(H.digest(hostID: "OTHER"))), "a pairing other than the request's previous one"),
+			(decide(storage: storage(nil)), "no pairing installed although the request had one"),
+			(decide(.activated), "activated"), (decide(.staged), "staged"), (decide(.unchanged), "unchanged"),
+			(decide(.declined), "declined"), (decide(.unsupported), "unsupported"),
+			(decide(.rejected, reason: "device-rejected-pairing"), "rejected: the device does not trust the candidate"),
+			(decide(.rejected, reason: "device-mismatch"), "rejected: another device"),
+			(decide(.rejected, reason: "invalid-record"), "rejected: unreadable record"),
+			(decide(.rejected, reason: "expired"), "rejected: expired"), (decide(.rejected), "rejected without a reason"),
+			(decide(candidate: nil), "no delivered candidate"), (decide(candidate: C.uppercased()), "an uppercase candidate digest"),
+			(decide(sha: nil), "no request digest"), (decide(sha: "abc"), "a malformed request digest"),
+			(decide(current: H.Current(hostIDDigest: P.uppercased(), verified: true)), "a malformed previous digest"),
+			(decide(current: nil, storage: storage(P)), "no previous pairing but one installed now"),
+			(decide(current: nil, storage: storage(nil), session: true), "no previous pairing but a verified session claimed"),
+		]
+		for (result, label) in refused { expect(result == nil, "no evidence with \(label)") }
+		expect(decide(current: nil, storage: storage(nil), session: false)?.active == .init(hostIDDigest: nil, verifiedSession: false),
+		       "no previous pairing and nothing installed: evidence with a null active pairing")
+		expect(decide(current: H.Current(hostIDDigest: P, verified: false), session: false)?.active.verifiedSession == false,
+		       "a previous pairing that was not verified need not be verified again")
+
+		// Encoding: explicit null, and version 1 answers unchanged.
+		let nullActive = try! JSONEncoder().encode(decide(current: nil, storage: storage(nil), session: false)!)
+		expect(String(data: nullActive, encoding: .utf8)!.contains("\"hostIDDigest\":null"), "an absent active pairing is an explicit null")
+		let plain = H.Acknowledgement(protocolVersion: 1, transaction: UUID(), status: .kept, reason: nil, hostIDDigest: nil, installationVerified: false)
+		let keys = Set((try! JSONSerialization.jsonObject(with: JSONEncoder().encode(plain)) as! [String: Any]).keys)
+		expect(keys == ["protocolVersion", "transaction", "status", "installationVerified"], "without evidence the acknowledgement has exactly the version 1 keys")
+	}
+
+	/// A request as this build would write it with cleanup evidence enabled.
+	static func cleanupRequest(current: H.Current?) -> Data {
+		appRequest(bootstrap(), current: current, accepts: H.accepted(cleanupEvidence: true)).bytes
+	}
+
+	static func ackJSON(_ request: Data, status: H.Status = .kept, reason: String? = nil, disposition: H.Disposition?) -> [String: Any] {
+		let transaction = UUID(uuidString: (try! JSONSerialization.jsonObject(with: request) as! [String: Any])["transaction"] as! String)!
+		let ack = H.Acknowledgement(protocolVersion: 1, transaction: transaction, status: status, reason: reason, hostIDDigest: nil,
+		                            installationVerified: false, disposition: disposition)
+		return try! JSONSerialization.jsonObject(with: JSONEncoder().encode(ack)) as! [String: Any]
+	}
+
+	static func permitted(_ json: [String: Any], _ request: Data, delivered: String = C) -> Bool {
+		H.cleanupPermitted(acknowledgement: try! JSONSerialization.data(withJSONObject: json), request: request, deliveredHostIDDigest: delivered)
+	}
+
+	static func cleanupValidation() {
+		let current = H.Current(hostIDDigest: P, verified: true)
+		let request = cleanupRequest(current: current)
+		let evidence = H.Disposition(requestSHA256: H.sha256(request), candidate: .init(hostIDDigest: C),
+		                             active: .init(hostIDDigest: P, verifiedSession: true), staged: false, rollbackPending: false)
+		let good = ackJSON(request, disposition: evidence)
+		expect(permitted(good, request), "the Mac may unpair only its delivered host, with exact evidence for its request")
+		expect(permitted(ackJSON(request, status: .rejected, reason: "busy", disposition: evidence), request), "rejected (busy) with evidence permits cleanup")
+
+		func changed(_ path: [String], _ value: Any?) -> [String: Any] {
+			func set(_ dictionary: [String: Any], _ path: ArraySlice<String>) -> [String: Any] {
+				var copy = dictionary
+				if path.count == 1 { copy[path.first!] = value } else {
+					copy[path.first!] = set(copy[path.first!] as! [String: Any], path.dropFirst())
+				}
+				return copy
+			}
+			return set(good, path[...])
+		}
+		let mutations: [([String: Any], String)] = [
+			(changed(["disposition"], nil), "no evidence"),
+			(changed(["disposition", "version"], 2), "evidence version 2"),
+			(changed(["disposition", "version"], 1.5), "a fractional version"),
+			(changed(["disposition", "requestSHA256"], H.sha256(cleanupRequest(current: current))), "another request's digest (replay)"),
+			(changed(["disposition", "requestSHA256"], H.sha256(request).uppercased()), "an uppercase request digest"),
+			(changed(["disposition", "candidate", "hostIDDigest"], H.digest(hostID: "SOMEONE-ELSE")), "a candidate other than the delivered host"),
+			(changed(["disposition", "candidate", "state"], "removed"), "a candidate state other than discarded"),
+			(changed(["disposition", "candidate", "extra"], true), "an extra candidate field"),
+			(changed(["disposition", "active", "hostIDDigest"], C), "the candidate still active"),
+			(changed(["disposition", "active", "hostIDDigest"], H.digest(hostID: "OTHER")), "an active pairing other than the previous one"),
+			(changed(["disposition", "active", "hostIDDigest"], NSNull()), "no active pairing although the request had one"),
+			(changed(["disposition", "active", "hostIDDigest"], nil), "a missing active digest (not null)"),
+			(changed(["disposition", "active", "verifiedSession"], false), "a previously verified pairing not verified again"),
+			(changed(["disposition", "active", "verifiedSession"], 1), "a number for a boolean"),
+			(changed(["disposition", "active", "verifiedSession"], "true"), "a string for a boolean"),
+			(changed(["disposition", "staged"], true), "staged"),
+			(changed(["disposition", "staged"], nil), "a missing staged field"),
+			(changed(["disposition", "rollbackPending"], true), "a rollback pending"),
+			(changed(["disposition", "rollbackPending"], 0), "a number for rollbackPending"),
+			(changed(["disposition", "note"], "x"), "an extra evidence field"),
+			(changed(["transaction"], UUID().uuidString), "another transaction"),
+			(changed(["transaction"], NSNull()), "no transaction"),
+			(changed(["status"], "activated"), "status activated"),
+			(changed(["status"], "staged"), "status staged"),
+			(changed(["status"], "declined"), "status declined"),
+			(changed(["status"], "rejected"), "rejected without a reason"),
+			(changed(["reason"], "busy"), "kept with a reason"),
+			(changed(["hostIDDigest"], P), "an acknowledgement digest other than the candidate"),
+			(changed(["protocolVersion"], 2), "protocol version 2"),
+			(changed(["setupOutcome"], "retained"), "a request-less extension mixed in"),
+			(changed(["extra"], true), "an extra acknowledgement field"),
+		]
+		for (json, label) in mutations { expect(!permitted(json, request), "no cleanup with \(label)") }
+		expect(!permitted(ackJSON(request, status: .rejected, reason: "device-rejected-pairing", disposition: evidence), request),
+		       "no cleanup after the device refused the candidate")
+		expect(!permitted(good, request, delivered: H.digest(hostID: "SOMEONE-ELSE")), "no cleanup of a host the Mac did not deliver for this request")
+		let other = cleanupRequest(current: current)
+		expect(!permitted(good, other), "evidence for one request never permits cleanup for another (replay)")
+		let withoutCapability = appRequest(bootstrap(), current: current).bytes
+		expect(!permitted(good, withoutCapability), "no cleanup unless the request advertised pairing-disposition-v1")
+		expect(!H.cleanupPermitted(acknowledgement: Data("not json".utf8), request: request, deliveredHostIDDigest: C), "malformed evidence prevents cleanup")
+
+		// No previous pairing, and a previous pairing that was not verified.
+		let fresh = cleanupRequest(current: nil)
+		let freshEvidence = H.Disposition(requestSHA256: H.sha256(fresh), candidate: .init(hostIDDigest: C),
+		                                  active: .init(hostIDDigest: nil, verifiedSession: false), staged: false, rollbackPending: false)
+		let freshAck = ackJSON(fresh, status: .rejected, reason: "storage", disposition: freshEvidence)
+		expect(permitted(freshAck, fresh), "no previous pairing: cleanup with a null active pairing")
+		var claimed = freshAck
+		claimed["disposition"] = { var d = freshAck["disposition"] as! [String: Any]
+			var a = d["active"] as! [String: Any]; a["verifiedSession"] = true; d["active"] = a; return d }()
+		expect(!permitted(claimed, fresh), "no previous pairing: a verified session claim is contradictory")
+		let unverified = cleanupRequest(current: H.Current(hostIDDigest: P, verified: false))
+		let unverifiedEvidence = H.Disposition(requestSHA256: H.sha256(unverified), candidate: .init(hostIDDigest: C),
+		                                       active: .init(hostIDDigest: P, verifiedSession: false), staged: false, rollbackPending: false)
+		expect(permitted(ackJSON(unverified, disposition: unverifiedEvidence), unverified),
+		       "an unverified previous pairing: cleanup does not require it to be verified")
+	}
+
+	static func retainedOutcomes() {
+		func ack(_ outcome: H.SetupOutcome?, retained: H.Retained? = nil, transaction: UUID? = nil, status: H.Status = .declined) -> Data {
+			try! JSONEncoder().encode(H.Acknowledgement(protocolVersion: 1, transaction: transaction, status: status, reason: nil, hostIDDigest: nil,
+			                                            installationVerified: false, setupOutcome: outcome, retained: retained))
+		}
+		let kept = H.Retained(hostIDDigest: P, verified: true)
+		expect(H.setupOutcome(acknowledgement: ack(.retained, retained: kept)) == .retained, "retained with a verified digest is read as retained")
+		expect(H.setupOutcome(acknowledgement: ack(.declined)) == .declined, "declined is read as declined")
+		expect(H.setupOutcome(acknowledgement: ack(.failed)) == .failed, "failed is read as failed")
+		expect(H.setupOutcome(acknowledgement: ack(nil)) == nil, "a version 1 answer has no outcome: plain declined")
+		let invalid: [(Data, String)] = [
+			(ack(.retained), "retained without evidence"),
+			(ack(.retained, retained: .init(hostIDDigest: P, verified: false)), "retained but not verified"),
+			(ack(.retained, retained: .init(hostIDDigest: P.uppercased(), verified: true)), "an uppercase digest"),
+			(ack(.declined, retained: kept), "declined with retained evidence"),
+			(ack(.retained, retained: kept, transaction: UUID()), "an outcome after a request"),
+			(ack(.retained, retained: kept, status: .unsupported), "an outcome on unsupported"),
+		]
+		for (data, label) in invalid { expect(H.setupOutcome(acknowledgement: data) == nil, "the outcome is ignored with \(label)") }
+		var json = try! JSONSerialization.jsonObject(with: ack(.retained, retained: kept)) as! [String: Any]
+		json["retained"] = ["hostIDDigest": P, "verified": true, "extra": 1]
+		expect(H.setupOutcome(acknowledgement: try! JSONSerialization.data(withJSONObject: json)) == nil, "the outcome is ignored with an extra retained field")
+		json["retained"] = ["hostIDDigest": P, "verified": 1]
+		expect(H.setupOutcome(acknowledgement: try! JSONSerialization.data(withJSONObject: json)) == nil, "the outcome is ignored with a number for verified")
 	}
 
 	static func decisions() {

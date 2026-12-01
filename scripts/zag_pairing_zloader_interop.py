@@ -286,6 +286,31 @@ def main():
     expect(result["pairing_transfer"] == "activated" and app.prepared == 1,
            "a consented replacement request is served with exactly one dedicated host")
 
+    # 12a. Cleanup evidence (pairing-disposition-v1) and the retained outcome
+    # (pairing-retained-v1): this sender predates both, so it must accept the
+    # extra request token and ignore the extra acknowledgement fields.
+    previous = hashlib.sha256(b"PREVIOUS-HOST").hexdigest()
+    def evidence(status, reason):
+        def on_open(app, digest):
+            result = peer("ack-evidence", app.boot, app.state, status, reason, digest, previous, "true")
+            assert result.returncode == 0, result.stderr
+            app.files[handoff.PAIRING_ACK] = result.stdout
+        return on_open
+    for status, reason in (("kept", "-"), ("rejected", "busy")):
+        result, app, _, _ = exchange(f"evidence-{status}", {
+            "before": lambda app: app.files.update({handoff.PAIRING_REQUEST: peer("request-cleanup", app.boot, app.state, previous).stdout}),
+            "on_open": evidence(status, reason)}, ROOT)
+        expect(result == {"pairing_transfer": status, "installation_verified": False} and app.prepared == 1,
+               f"a request advertising pairing-disposition-v1 is served, and {status} with evidence is read as {status}")
+    for outcome in ("retained", "declined", "failed"):
+        def before(app, outcome=outcome):
+            result = peer("ack-outcome", app.boot, outcome, previous)
+            assert result.returncode == 0, result.stderr
+            app.files[handoff.PAIRING_ACK] = result.stdout
+        result, app, _, _ = exchange(f"outcome-{outcome}", {"before": before, "on_open": None}, ROOT)
+        expect(result == {"pairing_transfer": "declined", "installation_verified": False} and not hasattr(app, "prepared")
+               and not app.writes, f"request-less {outcome} is accepted as declined and no host is created")
+
     capable = hasattr(handoff, "PAIRING_FAILURE_CAPABILITY")
     print(f"INFO  sender {'supports' if capable else 'does not support'} pairing-failure-v1")
 

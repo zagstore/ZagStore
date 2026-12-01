@@ -26,6 +26,9 @@ enum ZagIdentityHandoffEnvelope {
         /// The highest pairing delivery protocol the Mac supports
         /// (ZagPairingHandoff); absent when it offers none.
         var pairingTransfer: Int? = nil
+        /// Optional pairing extensions the Mac understands, for answers sent
+        /// before any request (ZagPairingHandoff.retainedCapability).
+        var pairingCapabilities: [String]? = nil
 
         func validate(now: Date = .now) throws {
             guard UUID(uuidString: id) != nil, secret.count == 32 else { throw Failure.invalid }

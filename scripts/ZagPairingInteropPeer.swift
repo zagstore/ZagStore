@@ -8,6 +8,11 @@ import CryptoKit
 ///
 ///   request BOOTSTRAP STATE [current-digest]   -> request wire on stdout
 ///   request-legacy BOOTSTRAP STATE             -> as an older app: no pairing-failure-v1
+///   request-cleanup BOOTSTRAP STATE [current-digest] -> as a ZAG_PAIRING_CLEANUP_DEV build
+///   ack-evidence BOOTSTRAP STATE STATUS REASON CANDIDATE ACTIVE SESSION
+///                                              -> kept/rejected with Disposition
+///                                                 (built by Handoff.disposition)
+///   ack-outcome BOOTSTRAP OUTCOME [digest]     -> request-less declined + setupOutcome
 ///   open BOOTSTRAP STATE RESPONSE              -> "HostID UDID" on stdout
 ///   failure BOOTSTRAP STATE WIRE               -> "preparation-failed"; the state
 ///                                                 (one-time key, request) is then
@@ -38,13 +43,14 @@ import CryptoKit
 	static func run(_ args: [String]) throws {
 		guard let mode = args.first else { throw H.Failure.invalid }
 		switch mode {
-		case "request", "request-legacy":
+		case "request", "request-legacy", "request-cleanup":
 			let boot = try bootstrap(args[1])
 			let key = Curve25519.KeyAgreement.PrivateKey()
 			let request = H.Request(protocolVersion: H.protocolVersion, transaction: UUID(), bootstrap: boot.id,
 				expires: min(boot.expires, Date().timeIntervalSince1970 + H.lifetime),
 				recipient: key.publicKey.rawRepresentation, udid: boot.udid, bundle: boot.bundle,
-				transport: .lockdown, accepts: mode == "request" ? H.accepted : [.lockdownPairRecordV1],
+				transport: .lockdown,
+				accepts: mode == "request-legacy" ? [.lockdownPairRecordV1] : H.accepted(cleanupEvidence: mode == "request-cleanup"),
 				current: args.count > 3 ? H.Current(hostIDDigest: args[3], verified: true) : nil)
 			try request.validate()
 			let bytes = try H.encode(request)
@@ -80,6 +86,27 @@ import CryptoKit
 			let value = { (i: Int) in args.count > i && args[i] != "-" ? args[i] : nil }
 			let ack = H.Acknowledgement(protocolVersion: H.protocolVersion, transaction: state.transaction, status: status,
 				reason: value(5), hostIDDigest: value(4), installationVerified: value(6) == "true")
+			FileHandle.standardOutput.write(try boot.wrap(JSONEncoder().encode(ack), label: H.acknowledgementLabel))
+		case "ack-evidence":
+			let boot = try bootstrap(args[1])
+			let state = try JSONDecoder().decode(State.self, from: Data(contentsOf: URL(fileURLWithPath: args[2])))
+			guard let status = H.Status(rawValue: args[3]) else { throw H.Failure.invalid }
+			let value = { (i: Int) in args[i] != "-" ? args[i] : nil }
+			let request = try JSONDecoder().decode(H.Request.self, from: state.request)
+			let active = value(6)
+			guard let evidence = H.disposition(status: status, reason: value(4), requestSHA256: H.sha256(state.request),
+				requestCurrent: request.current, candidateHostIDDigest: args[5],
+				storage: .init(activeHostIDDigest: active, pairingFileExists: active != nil, pendingReplacement: false, transportBusy: false),
+				verifiedSession: args[7] == "true") else { throw H.Failure.invalid }
+			let ack = H.Acknowledgement(protocolVersion: H.protocolVersion, transaction: state.transaction, status: status,
+				reason: value(4), hostIDDigest: nil, installationVerified: false, disposition: evidence)
+			FileHandle.standardOutput.write(try boot.wrap(JSONEncoder().encode(ack), label: H.acknowledgementLabel))
+		case "ack-outcome":
+			let boot = try bootstrap(args[1])
+			guard let outcome = H.SetupOutcome(rawValue: args[2]) else { throw H.Failure.invalid }
+			let ack = H.Acknowledgement(protocolVersion: H.protocolVersion, transaction: nil, status: .declined,
+				reason: nil, hostIDDigest: nil, installationVerified: false, setupOutcome: outcome,
+				retained: outcome == .retained ? H.Retained(hostIDDigest: args[3], verified: true) : nil)
 			FileHandle.standardOutput.write(try boot.wrap(JSONEncoder().encode(ack), label: H.acknowledgementLabel))
 		case "ack-null":
 			let boot = try bootstrap(args[1])
