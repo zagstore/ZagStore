@@ -16,8 +16,11 @@ SSL="${ZAG_OPENSSL_PREFIX:-$(brew --prefix openssl@3 2>/dev/null || true)}"
 BASE=$(git -C "$ROOT" merge-base HEAD "${ZAG_BASE_REF:-public/main}")
 # The signing handlers (the AppTesters path) never change here. The Zsign
 # pointer may move only to the reviewed, device-tested commit of Zsign-Zag #1,
-# and RPPairing retains the reviewed dependency pins.
+# or to the approved certificate status fix (2026-12-01), which is exactly one
+# commit on it touching only checkCert and its tests. RPPairing retains the
+# reviewed dependency pins.
 ZSIGN_REVIEWED=f34e51a06e803b4aeb2df2c5763c5f1ddfe46cb1
+ZSIGN_OCSP_FIX=3872344d872e81c43c7389e71356bccc9a8b422a
 RPPAIRING_REVIEWED=25cdc49a
 # The only accepted handler change is the archive check before extraction
 # (cc68e598): exactly one added line, nothing removed.
@@ -25,8 +28,13 @@ HANDLER_DIFF=$(git -C "$ROOT" diff -U0 "$BASE" -- Feather/Utilities/Handlers | g
 [ -z "$HANDLER_DIFF" ] || [ "$HANDLER_DIFF" = $'+\t\t\t\t\ttry ZagIPAArchiveSafety.validate(self._ipa)' ] \
 	|| { echo "FAIL: the signing handlers differ from the base branch" >&2; exit 1; }
 ZSIGN_NOW=$(git -C "$ROOT" ls-tree HEAD Zsign | awk '{print $3}')
-git -C "$ROOT" diff --quiet "$BASE" -- Zsign || [ "$ZSIGN_NOW" = "$ZSIGN_REVIEWED" ] \
+git -C "$ROOT" diff --quiet "$BASE" -- Zsign || [ "$ZSIGN_NOW" = "$ZSIGN_REVIEWED" ] || [ "$ZSIGN_NOW" = "$ZSIGN_OCSP_FIX" ] \
 	|| { echo "FAIL: the Zsign pointer differs from the base branch and is not the reviewed commit" >&2; exit 1; }
+if [ "$ZSIGN_NOW" = "$ZSIGN_OCSP_FIX" ]; then
+	[ "$(git -C "$ROOT/Zsign" rev-parse "$ZSIGN_OCSP_FIX^@")" = "$ZSIGN_REVIEWED" ] \
+		&& [ "$(git -C "$ROOT/Zsign" diff --name-only "$ZSIGN_REVIEWED" "$ZSIGN_OCSP_FIX" | tr '\n' ' ')" = "src/zsign.mm test/zag/ZagOCSPStatusTests.swift test/zag/ocsp-status-tests.sh " ] \
+		|| { echo "FAIL: the Zsign certificate status fix is not exactly one commit on the reviewed one" >&2; exit 1; }
+fi
 git -C "$ROOT" diff --quiet "$RPPAIRING_REVIEWED" HEAD -- RPPairingCore/rust-core/Cargo.toml RPPairingCore/rust-core/Cargo.lock \
 	|| { echo "FAIL: the RPPairing dependency pins differ from the reviewed build" >&2; exit 1; }
 echo "PASS: AppTesters handlers, Zsign provenance and RPPairing dependency pins are preserved"
