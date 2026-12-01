@@ -190,7 +190,8 @@ for variant in zagstore zagstore_dark; do
 done
 cp "$ROOT/tools/zag-installer/icons/github.svg" "$APP/Contents/Resources/zloader-github.svg"
 cp "$ROOT/Feather/Resources/Assets.xcassets/ZagSocialDiscord.imageset/discord.svg" "$APP/Contents/Resources/zloader-discord.svg"
-printf '%s\n' 'GitHub and Discord brand silhouettes: Simple Icons. https://simpleicons.org/' > "$NOTICES/SocialIcons.txt"
+cp "$ROOT/tools/zag-installer/icons/reddit.svg" "$APP/Contents/Resources/zloader-reddit.svg"
+printf '%s\n' 'GitHub, Discord and Reddit brand silhouettes: Simple Icons. https://simpleicons.org/' > "$NOTICES/SocialIcons.txt"
 ICON_OUTPUT="$(mktemp -d "$CACHE/native-icon.XXXXXXXX")"
 trap 'rm -rf "$ICON_OUTPUT"' EXIT
 

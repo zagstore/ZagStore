@@ -5308,6 +5308,9 @@ private struct InstallerView: View {
                     RefractionCommunityLink(title: "Join the Zag Store Discord",
                         destination: URL(string: "https://discord.zagstore.app")!,
                         symbol: "bubble.left.and.bubble.right", artwork: "zloader-discord")
+                    RefractionCommunityLink(title: "Join the Zag Store Reddit Community",
+                        destination: URL(string: "https://www.reddit.com/r/ZagStoreApp/")!,
+                        symbol: "bubble.left.and.bubble.right", artwork: "zloader-reddit")
                 }
             }
             .padding(.horizontal, 24)
