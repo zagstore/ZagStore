@@ -2,8 +2,9 @@
 
 Usage: python3 -I zag_pairing_zloader_interop.py ZLOADER_TREE ZAG_ROOT PEER WORK
 
-ZLOADER_TREE holds tools/zag-installer from the zLoader revision under test
-(handoff.py, desktop.py, DesktopHandoff.swift). PEER is the compiled
+ZLOADER_TREE holds tools/zag-installer (tools/zag-loader from be9b84aa, copied
+under the earlier name) from the zLoader revision under test (handoff.py,
+desktop.py, DesktopHandoff.swift). PEER is the compiled
 ZagPairingInteropPeer. The device is simulated: its container files are
 handled by the app's own protocol code, and nothing touches a real device.
 """
@@ -287,8 +288,10 @@ def main():
            "a consented replacement request is served with exactly one dedicated host")
 
     # 12a. Cleanup evidence (pairing-disposition-v1) and the retained outcome
-    # (pairing-retained-v1): this sender predates both, so it must accept the
-    # extra request token and ignore the extra acknowledgement fields.
+    # (pairing-retained-v1). A sender that predates them must accept the
+    # extra request token and read every request-less outcome as declined; a
+    # sender that implements pairing-retained-v1 (f2e807e6 onwards) must
+    # report exactly the outcome Zag Store authenticated.
     previous = hashlib.sha256(b"PREVIOUS-HOST").hexdigest()
     def evidence(status, reason):
         def on_open(app, digest):
@@ -302,14 +305,17 @@ def main():
             "on_open": evidence(status, reason)}, ROOT)
         expect(result == {"pairing_transfer": status, "installation_verified": False} and app.prepared == 1,
                f"a request advertising pairing-disposition-v1 is served, and {status} with evidence is read as {status}")
+    retained_capable = hasattr(handoff, "PAIRING_RETAINED_CAPABILITY")
+    print(f"INFO  sender {'supports' if retained_capable else 'does not support'} pairing-retained-v1")
     for outcome in ("retained", "declined", "failed"):
         def before(app, outcome=outcome):
             result = peer("ack-outcome", app.boot, outcome, previous)
             assert result.returncode == 0, result.stderr
             app.files[handoff.PAIRING_ACK] = result.stdout
         result, app, _, _ = exchange(f"outcome-{outcome}", {"before": before, "on_open": None}, ROOT)
-        expect(result == {"pairing_transfer": "declined", "installation_verified": False} and not hasattr(app, "prepared")
-               and not app.writes, f"request-less {outcome} is accepted as declined and no host is created")
+        reported = outcome if retained_capable else "declined"
+        expect(result == {"pairing_transfer": reported, "installation_verified": False} and not hasattr(app, "prepared")
+               and not app.writes, f"request-less {outcome} is reported as {reported} and no host is created")
 
     capable = hasattr(handoff, "PAIRING_FAILURE_CAPABILITY")
     print(f"INFO  sender {'supports' if capable else 'does not support'} pairing-failure-v1")
