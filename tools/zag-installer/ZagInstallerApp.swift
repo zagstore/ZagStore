@@ -2012,7 +2012,7 @@ final class InstallerController: ObservableObject {
                               "awaiting_confirmation": "Confirm Signing Setup on your device",
                               "awaiting_pairing": "Choose pairing on your device",
                               "preparing_pairing": "Preparing dedicated pairing",
-                              "awaiting_pairing_validation": "Verifying pairing on device",
+                              "awaiting_pairing_validation": "Pairing confirmation pending",
                               "pairing_staged": "Enable LocalDevVPN on your device"]
                 guard stage == "handoff", let phase = object["phase"] as? String,
                       let label = labels[phase] else {
@@ -2181,9 +2181,10 @@ final class InstallerController: ObservableObject {
                     setupVerified = result["signing_setup"] as? String == "verified"
                     identityImported = setupVerified || result["signing_identity"] as? String == "imported"
                     let pairing = result["pairing_transfer"] as? String
-                    if let pairing, ["activated", "staged", "unchanged", "kept", "declined", "rejected", "unsupported", "unconfirmed"].contains(pairing) {
+                    if let pairing, ["activated", "staged", "unchanged", "kept", "retained", "declined", "failed", "rejected", "unsupported", "unconfirmed"].contains(pairing) {
                         pairingTransferStatus = pairing
-                        independentRenewalVerified = result["installation_verified"] as? Bool == true
+                        independentRenewalVerified = ["activated", "unchanged"].contains(pairing) &&
+                            result["installation_verified"] as? Bool == true
                     }
                     if setupVerified {
                         status = "Installed and Signing Setup verified"
@@ -2196,15 +2197,8 @@ final class InstallerController: ObservableObject {
                     } else {
                         status = "Installation complete"
                     }
-                    switch pairingTransferStatus {
-                    case "activated":
-                        status = independentRenewalVerified ? "Pairing active · Self-renewal verified" : "Pairing active · Self-renewal not verified"
-                    case "staged": status = "Pairing staged · Enable LocalDevVPN"
-                    case "unchanged": status = independentRenewalVerified ? "Existing pairing retained · Self-renewal verified" : "Existing pairing retained · Self-renewal not verified"
-                    case "kept": status = "Existing pairing retained"
-                    case "declined": status = "Pairing transfer declined · Manual import available"
-                    case "rejected", "unconfirmed": status = "Pairing not confirmed · Resume Signing Setup or import manually"
-                    default: break
+                    if let pairing = pairingOutcomeTitle {
+                        status = pairing
                     }
                 }
             case "error":
@@ -2224,6 +2218,18 @@ final class InstallerController: ObservableObject {
             receivedError = true
             status = "Invalid installer protocol"
             task?.terminate()
+        }
+    }
+
+    private var pairingOutcomeTitle: String? {
+        switch pairingTransferStatus {
+        case "activated": "Automatic pairing completed"
+        case "unchanged", "kept", "retained": "Existing pairing retained"
+        case "declined", "unsupported": "Pairing setup skipped"
+        case "failed", "rejected": "Pairing setup unsuccessful"
+        case "staged": "Pairing confirmation pending"
+        case "unconfirmed": "Pairing outcome unconfirmed"
+        default: nil
         }
     }
 
@@ -2411,11 +2417,25 @@ final class InstallerController: ObservableObject {
         // The engine reports verified installation independently of setup.
         // A nonzero exit for deferred handoff is not an installation failure.
         if !installedBundle.isEmpty {
-            if let pairing = pairingTransferStatus, ["staged", "rejected", "unconfirmed"].contains(pairing) ||
-                (["activated", "unchanged", "kept"].contains(pairing) && !independentRenewalVerified) {
-                postNotice(.init(id: "operation-result", scope: .operation, kind: .warning,
-                                 title: "Zag Store installed · Pairing setup pending",
-                                 detail: status, dismissible: false, actionTitle: "Resume Signing Setup"))
+            if let pairing = pairingTransferStatus, let title = pairingOutcomeTitle {
+                let needsAttention = ["staged", "failed", "rejected", "unconfirmed"].contains(pairing)
+                let detail: String
+                switch pairing {
+                case "staged":
+                    detail = "Turn on LocalDevVPN on your device to complete pairing confirmation."
+                case "failed", "rejected", "unconfirmed":
+                    detail = "Resume Signing Setup or import a pairing file in Zag Store."
+                case "declined", "unsupported":
+                    detail = "Manual pairing remains available in Zag Store."
+                default:
+                    detail = independentRenewalVerified
+                        ? "Independent renewal verified."
+                        : "Independent renewal has yet to be verified."
+                }
+                postNotice(.init(id: "operation-result", scope: .operation,
+                                 kind: needsAttention ? .warning : (["declined", "unsupported", "kept"].contains(pairing) ? .information : .success),
+                                 title: title, detail: detail, dismissible: !needsAttention,
+                                 actionTitle: needsAttention ? "Resume Signing Setup" : nil))
             } else if importedInstallation || identityImported {
                 postNotice(.init(id: "operation-result", scope: .operation, kind: .success,
                                  title: importedInstallation ? "Application installed" : "Zag Store installed",

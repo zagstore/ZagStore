@@ -454,63 +454,33 @@ async fn prepare_zag_pairing(target: Target<'_>, destination: &std::path::Path,
     if host_id.eq_ignore_ascii_case(&existing.host_id) || buid.eq_ignore_ascii_case(&existing.system_buid) {
         return Err("Dedicated identity must differ from the system pairing".into());
     }
-    // Pair completion must be positively confirmed. A timed-out or ambiguous
-    // Pair response is not authority to revoke anything.
+    // This one-shot helper exits before the receiver acknowledges delivery.
+    // Revocation would require the same candidate in a transaction-scoped worker
+    // and a lockdown API that checks for an explicit success reply.
     let mut candidate = pairing_client.pair(host_id, buid.to_owned(), Some("Zag Store")).await?;
     candidate.udid = Some(provider.udid.clone());
-    let confirmed_identity = candidate.host_id == host_id && candidate.system_buid == buid;
-    let result: Result<(), Box<dyn std::error::Error>> = async {
-        if !confirmed_identity {
-            return Err("Dedicated pairing identity mismatch".into());
-        }
-        verify_pairing_session(&provider, &candidate).await?;
-        // Confirm the Mac's original trust still works before delivering anything.
-        let original = provider.get_pairing_file().await?;
-        if !original.host_id.eq_ignore_ascii_case(&existing.host_id)
-            || !original.system_buid.eq_ignore_ascii_case(&existing.system_buid) {
-            return Err("Original system pairing changed".into());
-        }
-        verify_pairing_session(&provider, &original).await?;
-        let payload = candidate.serialize()?;
-        if payload.is_empty() || payload.len() > 32_768 {
-            return Err("Invalid dedicated pairing record size".into());
-        }
-        let mut output = OpenOptions::new().write(true).create_new(true).mode(0o600).open(destination)?;
-        if let Err(error) = output.write_all(&payload).and_then(|_| output.sync_all()) {
-            drop(output);
-            let _ = std::fs::remove_file(destination);
-            return Err(error.into());
-        }
-        Ok(())
-    }.await;
-    // The only cleanup authorized here is the just-created host, on an
-    // explicit USB target, before any successful record export. Never
-    // touch usbmuxd's saved record, a prior host, or an uncertain transfer.
-    // Leave this opt-in alongside physical-device validation.
-    if result.is_err() && confirmed_identity
-        && std::env::var("ZAG_PAIRING_CLEANUP_DEV").ok().as_deref() == Some("1") {
-        let cleanup = async {
-            let current = provider.get_pairing_file().await?;
-            if !current.host_id.eq_ignore_ascii_case(&existing.host_id)
-                || !current.system_buid.eq_ignore_ascii_case(&existing.system_buid)
-                || current.host_id.eq_ignore_ascii_case(host_id) {
-                return Err::<(), Box<dyn std::error::Error>>("System pairing changed; cleanup refused".into());
-            }
-            verify_pairing_session(&provider, &current).await?;
-            let mut session = LockdownClient::connect(&provider).await?;
-            session.start_session(&current).await?;
-            let identity = session.get_value(Some("UniqueDeviceID"), None).await?;
-            if !identity.as_string().is_some_and(|value| value.eq_ignore_ascii_case(&provider.udid)) {
-                return Err("Cleanup device identity mismatch".into());
-            }
-            session.unpair(host_id).await?;
-            drop(session);
-            verify_pairing_session(&provider, &current).await?;
-            Ok(())
-        };
-        let _ = tokio::time::timeout(Duration::from_secs(10), cleanup).await;
+    if candidate.host_id != host_id || candidate.system_buid != buid {
+        return Err("Dedicated pairing identity mismatch".into());
     }
-    result
+    verify_pairing_session(&provider, &candidate).await?;
+    // Confirm the Mac's original trust still works before delivering anything.
+    let original = provider.get_pairing_file().await?;
+    if !original.host_id.eq_ignore_ascii_case(&existing.host_id)
+        || !original.system_buid.eq_ignore_ascii_case(&existing.system_buid) {
+        return Err("Original system pairing changed".into());
+    }
+    verify_pairing_session(&provider, &original).await?;
+    let payload = candidate.serialize()?;
+    if payload.is_empty() || payload.len() > 32_768 {
+        return Err("Invalid dedicated pairing record size".into());
+    }
+    let mut output = OpenOptions::new().write(true).create_new(true).mode(0o600).open(destination)?;
+    if let Err(error) = output.write_all(&payload).and_then(|_| output.sync_all()) {
+        drop(output);
+        let _ = std::fs::remove_file(destination);
+        return Err(error.into());
+    }
+    Ok(())
 }
 
 /// Handle only the existing, explicitly requested encrypted signing-setup

@@ -289,6 +289,7 @@ class HandoffTests(unittest.TestCase):
             self.assertEqual((target, bundle), ("target", BUNDLE))
             if remote == handoff.BOOTSTRAP:
                 state.bootstrap = json.loads(local.read_bytes())
+                self.assertEqual(state.bootstrap["pairingCapabilities"], ["pairing-retained-v1"])
                 state.secret = base64.b64decode(state.bootstrap["secret"])
                 state.request = self.request_bytes(expires=state.bootstrap["expires"] - 10)
             elif remote == handoff.SETUP_RESPONSE:

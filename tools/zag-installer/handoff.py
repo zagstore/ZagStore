@@ -30,6 +30,100 @@ PAIRING_ACK = "Library/Caches/ZagPairingAcknowledgement.json"
 PAIRING_WIRE = 98_304
 PAIRING_PAYLOAD = 65_536
 PAIRING_FAILURE_CAPABILITY = "pairing-failure-v1"
+PAIRING_RETAINED_CAPABILITY = "pairing-retained-v1"
+PAIRING_DISPOSITION_CAPABILITY = "pairing-disposition-v1"
+
+
+def strict_pairing_json(raw):
+    def unique_object(pairs):
+        result = dict(pairs)
+        if len(result) != len(pairs):
+            raise ValueError("Duplicate pairing field")
+        return result
+
+    return json.loads(raw, object_pairs_hook=unique_object)
+
+
+def is_pairing_digest(value):
+    return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value) is not None
+
+
+def pairing_setup_outcome(raw):
+    """Read the extension after the request-less v1 acknowledgement authenticates."""
+    try:
+        ack = strict_pairing_json(raw)
+        keys = {"protocolVersion", "status", "installationVerified", "setupOutcome"}
+        if "transaction" in ack:
+            keys.add("transaction")
+        outcome = ack["setupOutcome"]
+        if outcome == "retained":
+            keys.add("retained")
+            retained = ack["retained"]
+            if (not isinstance(retained, dict) or retained.keys() != {"hostIDDigest", "verified"}
+                    or not is_pairing_digest(retained["hostIDDigest"]) or retained["verified"] is not True):
+                return "declined"
+        if (ack.keys() == keys and type(ack["protocolVersion"]) is int and ack["protocolVersion"] == 1
+                and ack.get("transaction") is None and ack["status"] == "declined"
+                and ack["installationVerified"] is False and outcome in ("retained", "declined", "failed")):
+            return outcome
+    except (ValueError, TypeError, KeyError, AttributeError, RecursionError):
+        pass
+    return "declined"
+
+
+def pairing_disposition_valid(raw, request_raw, delivered_digest, *, expires, deadline):
+    """Validate evidence from an authenticated acknowledgement and the original request bytes.
+
+    The exchange must have authenticated both payloads and confirmed delivery on
+    the original USB target. Valid evidence alone cannot authorize native cleanup.
+    """
+    if not is_pairing_digest(delivered_digest) or request_raw is None:
+        return False
+    try:
+        request = strict_pairing_json(request_raw)
+        ack = strict_pairing_json(raw)
+        accepts = request["accepts"]
+        transaction = request["transaction"]
+        if (not isinstance(accepts, list) or not all(isinstance(item, str) for item in accepts)
+                or PAIRING_DISPOSITION_CAPABILITY not in accepts or not isinstance(transaction, str)
+                or type(request["expires"]) not in (int, float) or not math.isfinite(request["expires"])
+                or not time.time() < request["expires"] <= expires + 1
+                or not time.time() < expires or not time.monotonic() < deadline):
+            return False
+
+        if (ack.keys() - {"protocolVersion", "transaction", "status", "reason", "hostIDDigest",
+                          "installationVerified", "disposition"}
+                or type(ack["protocolVersion"]) is not int or ack["protocolVersion"] != 1
+                or ack["transaction"] != transaction or type(ack["installationVerified"]) is not bool
+                or ack.get("hostIDDigest") not in (None, delivered_digest)):
+            return False
+        status, reason = ack["status"], ack.get("reason")
+        if not (status == "kept" and reason is None
+                or status == "rejected" and reason in ("library-rejected", "storage", "busy")):
+            return False
+
+        evidence = ack["disposition"]
+        if (evidence.keys() != {"version", "requestSHA256", "candidate", "active", "staged", "rollbackPending"}
+                or type(evidence["version"]) is not int or evidence["version"] != 1
+                or evidence["requestSHA256"] != hashlib.sha256(request_raw).hexdigest()
+                or evidence["staged"] is not False or evidence["rollbackPending"] is not False):
+            return False
+        if evidence["candidate"] != {"hostIDDigest": delivered_digest, "state": "discarded"}:
+            return False
+        active = evidence["active"]
+        if active.keys() != {"hostIDDigest", "verifiedSession"} or type(active["verifiedSession"]) is not bool:
+            return False
+
+        active_digest, verified = active["hostIDDigest"], active["verifiedSession"]
+        if "current" not in request:
+            return active_digest is None and not verified
+        current = request["current"]
+        return (current.keys() == {"hostIDDigest", "verified"} and is_pairing_digest(current["hostIDDigest"])
+                and delivered_digest != active_digest and current["hostIDDigest"] == active_digest
+                and type(current["verified"]) is bool and (not current["verified"] or verified))
+    except (ValueError, TypeError, KeyError, AttributeError, RecursionError, OverflowError):
+        return False
+
 
 
 def pairing_failure_wire(secret, bootstrap, request, raw):
@@ -214,7 +308,7 @@ def retry(repo, cache, scratch, device, team, *, phase_changed=lambda _: None):
 
 def pairing_request(raw, bootstrap, udid, bundle, expires):
     try:
-        request = json.loads(raw)
+        request = strict_pairing_json(raw)
         recipient = base64.b64decode(request["recipient"], validate=True)
         expiry = request["expires"]
         transaction = request["transaction"]
@@ -229,7 +323,7 @@ def pairing_request(raw, bootstrap, udid, bundle, expires):
                         and len(recipient) == 32 and valid_transaction,
                         "Invalid pairing request")
         return request
-    except (ValueError, TypeError, KeyError, AttributeError, OverflowError):
+    except (ValueError, TypeError, KeyError, AttributeError, OverflowError, RecursionError):
         raise ValueError("Invalid authenticated pairing request") from None
 
 
@@ -253,8 +347,9 @@ def pairing_ack(raw, transaction, expected_digest):
             desktop.require(expected_digest is not None and isinstance(digest, str)
                             and hmac.compare_digest(digest.lower(), expected_digest),
                             "Pairing acknowledgement host mismatch")
-        return {"pairing_transfer": status, "installation_verified": ack["installationVerified"]}
-    except (ValueError, TypeError, KeyError, AttributeError):
+        return {"pairing_transfer": status,
+                "installation_verified": status in ("activated", "unchanged") and ack["installationVerified"]}
+    except (ValueError, TypeError, KeyError, AttributeError, RecursionError):
         raise ValueError("Invalid authenticated pairing acknowledgement") from None
 
 
@@ -299,7 +394,7 @@ def pairing_exchange(repo, cache, scratch, device, target, udid, bundle, secret,
                 wire = stream.read(PAIRING_WIRE + 1)
             return unwrap(secret, bootstrap, label, wire,
                           wire_limit=PAIRING_WIRE, payload_limit=PAIRING_PAYLOAD)
-        except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError):
+        except (OSError, ValueError, TypeError, KeyError, RecursionError, subprocess.SubprocessError):
             return None
         finally:
             inbound.unlink(missing_ok=True)
@@ -312,10 +407,14 @@ def pairing_exchange(repo, cache, scratch, device, target, udid, bundle, secret,
             if ack_raw is not None:
                 try:
                     outcome = pairing_ack(ack_raw, request["transaction"] if request else None, expected_digest)
+                    if request is not None and not delivered:
+                        outcome = None
                     check_target()
                 except (ValueError, OSError, subprocess.SubprocessError):
                     outcome = None
-                if outcome is not None and time.monotonic() < deadline:
+                if outcome is not None and time.monotonic() < deadline and time.time() < expires:
+                    if request is None and outcome["pairing_transfer"] == "declined":
+                        outcome = {"pairing_transfer": pairing_setup_outcome(ack_raw), "installation_verified": False}
                     status = outcome["pairing_transfer"]
                     if status == "staged":
                         if staged is None:
@@ -324,10 +423,19 @@ def pairing_exchange(repo, cache, scratch, device, target, udid, bundle, secret,
                         staged = outcome
                         delivered = True
                     else:
+                        if status in ("kept", "rejected") and delivered:
+                            valid_disposition = staged is None and pairing_disposition_valid(
+                                ack_raw, request_raw, expected_digest, expires=expires, deadline=deadline)
+                            if valid_disposition:
+                                notify("Candidate discard confirmed. Dedicated host trust remains on the device.")
+                            else:
+                                notify("Dedicated host trust may remain on the device.")
                         notify({"activated": "Dedicated pairing activated.",
                                 "unchanged": "Existing matching pairing retained.",
                                 "kept": "Existing pairing retained.",
-                                "declined": "Pairing transfer declined.",
+                                "declined": "Pairing setup skipped.",
+                                "retained": "Existing pairing retained.",
+                                "failed": "Pairing setup unsuccessful.",
                                 "unsupported": "Pairing is managed on the device.",
                                 "rejected": "Pairing rejected. Manual import remains available."}[status])
                         return outcome
@@ -498,6 +606,7 @@ def automatic(repo, cache, scratch, device, target, udid, team, item, certificat
                 "udid": udid, "bundle": bundle, "team": team, "keyScope": item,
                 "certificate": base64.b64encode(certificate).decode(),
                 "accountTransfer": account_credential is not None,
+                "pairingCapabilities": [PAIRING_RETAINED_CAPABILITY],
                 **({"pairingTransfer": 1} if pairing_enabled else {}),
             }).encode())
             device.copy_to_app(target, bundle, bootstrap, BOOTSTRAP)
