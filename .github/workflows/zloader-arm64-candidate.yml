@@ -5,16 +5,15 @@ name: zLoader ARM64 1.0.0 candidate
 on:
   push:
     branches:
-      - claude-apple-auth-phase-c
-    paths:
-      - 'tools/zag-loader/native-usb/Cargo.lock'
+      - 'release/zag-loader-1.0.0-arm64-20261202-075231'
   workflow_dispatch:
+
 
 permissions:
   contents: read
 
 concurrency:
-  group: zloader-arm64-1-0-0-candidate
+  group: zag-loader-public-arm64-1-0-0
   cancel-in-progress: false
 
 jobs:
@@ -22,16 +21,18 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 60
     env:
-      ZLOADER_SOURCE_REVISION: a55666393cd02ec88d919fa5265cdf2ca7ff4b42
+      ZLOADER_SOURCE_REVISION: ${{ github.sha }}
       ZAG_LAUNCH_PUBLIC_KEY: mmrUMaubenBt8Glyy3kp0+Cku33hlZuMlXPh2ki/ij4=
       ZAG_PAIRING_HANDOFF_DEV: '1'
+      ZAG_LOCAL_CANDIDATE_DEV: '1'
+      ZAG_LOADER_ANALYTICS_ENABLED: '1'
       MACOSX_DEPLOYMENT_TARGET: '13.0'
       PYTHONDONTWRITEBYTECODE: '1'
     steps:
       - name: Check out exact Intel candidate revision and pinned submodules
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          ref: a55666393cd02ec88d919fa5265cdf2ca7ff4b42
+          ref: ${{ github.sha }}
           submodules: recursive
           persist-credentials: false
           fetch-depth: 1
@@ -56,19 +57,15 @@ jobs:
           python3 --version
           df -h .
 
-      - name: Restore the exact Intel dependency lockfile from the triggering commit
+      - name: Verify frozen dependency lockfile
         shell: bash
         run: |
           set -Eeuo pipefail
           LOCK=tools/zag-loader/native-usb/Cargo.lock
-          # Only the lockfile is read from the trigger revision. All executable
-          # source and submodules remain at the already-verified Intel revision.
-          git fetch --no-tags --depth=1 origin "$GITHUB_SHA"
-          git show "$GITHUB_SHA:$LOCK" > "$LOCK"
           test -s "$LOCK"
           /usr/bin/shasum -a 256 "$LOCK"
-          git diff --exit-code
           cargo metadata --locked --manifest-path tools/zag-loader/native-usb/Cargo.toml --format-version 1 --no-deps >/dev/null
+          git diff --exit-code
 
       - name: Bootstrap pinned Sparkle and ARM64 Python
         shell: bash
@@ -108,10 +105,55 @@ jobs:
           assert p["CFBundleVersion"] == "1"
           assert p["ZagLaunchPreview"] is True
           assert p["ZagPairingHandoffDevelopment"] is True
+          assert p["ZagLoaderAnalyticsEnabled"] is True
+          assert p["LSMinimumSystemVersion"] == "13.0"
           revision = (app / "Contents/Resources/ThirdPartyNotices/SourceRevision.txt").read_text().strip()
           assert revision == os.environ["ZLOADER_SOURCE_REVISION"]
           print("PASS: exact ARM64 candidate source, version and public update key")
           PY
+          echo "=== PUBLIC DISTRIBUTION METADATA ==="
+
+          python3 - "$APP" <<'PYMETA'
+          from pathlib import Path
+          import plistlib
+          import sys
+
+          p = Path(sys.argv[1]) / "Contents/Info.plist"
+          info = plistlib.loads(p.read_bytes())
+
+          assert info["ZagLoaderAnalyticsEnabled"] is True
+
+          info["ZagUpdatesReady"] = False
+          info["SUEnableAutomaticChecks"] = False
+          info.pop("SUFeedURL", None)
+
+          p.write_bytes(plistlib.dumps(info))
+
+          print("PASS: Private updates disabled")
+          print("PASS: Analytics preserved")
+          PYMETA
+
+          /usr/bin/codesign --force --sign - \
+              --preserve-metadata=entitlements,flags "$APP"
+
+          /usr/bin/codesign --verify --deep --strict "$APP"
+
+          python3 tools/zag-loader/audit-desktop-architectures.py "$APP" \
+              --require arm64 --deployment 13.0 --strict-deployment
+
+          echo "=== NATIVE ARM64 RUNTIME PROBES ==="
+
+          ENGINE="$APP/Contents/Resources/DesktopEngine"
+
+          test "$("$ENGINE/helpers/zag-usb" capabilities)" = '{"native_install_dev":true}'
+
+          "$ENGINE/helpers/openssl" version
+
+          "$ENGINE/python/bin/python3" -I -B -c \
+              'import sys, ssl, hashlib, ctypes, plistlib, zipfile; assert sys.version_info[:3] == (3,14,10); print("PASS: Native Python runtime")'
+
+          echo "PASS: Public ARM64 package configuration"
+
           # The inner ditto ZIP preserves executable modes and framework links
           # when transported through the outer GitHub Actions artifact.
           /usr/bin/ditto -c -k --sequesterRsrc --keepParent "$APP" "$OUT/zLoader-1.0.0-build.1-arm64.zip"
@@ -123,7 +165,7 @@ jobs:
           printf '%s\n' "$ZLOADER_SOURCE_REVISION" > "$OUT/source-revision.txt"
           git submodule status --recursive > "$OUT/submodules.txt"
           /usr/bin/shasum -a 256 tools/zag-loader/native-usb/Cargo.lock > "$OUT/native-usb-lock.sha256"
-          printf '%s\n' 'Ad-hoc signed private launch-preview candidate; not a notarized release.' > "$OUT/README.txt"
+          printf '%s\n' 'Ad-hoc signed ARM64 distribution candidate; not notarised. Automatic updates disabled. Physical device validation pending.' > "$OUT/README.txt"
 
       - name: Upload ARM64 build artifact (no release or feed publication)
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
