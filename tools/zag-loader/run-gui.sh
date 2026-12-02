@@ -380,6 +380,29 @@ path.write_bytes(plistlib.dumps(info))
 PY
 fi
 
+# BEGIN PUBLIC DESKTOP UPDATE CONFIGURATION
+case "${ZAG_PUBLIC_DESKTOP_UPDATES:-0}" in
+    0) ;;
+    1)
+        [[ "$BUILD_DEFINE" == ZLOADER_LAUNCH_CANDIDATE ]] || exit 1
+        python3 - "$APP/Contents/Info.plist" "$(uname -m)" <<'PY_PUBLIC'
+import plistlib, sys
+from pathlib import Path
+path = Path(sys.argv[1]); arch = sys.argv[2]
+assert arch in ("x86_64", "arm64")
+info = plistlib.loads(path.read_bytes())
+assert info["ZagLaunchPreview"] is True
+info.update(ZagPublicUpdates=True, ZagUpdatesReady=True,
+    SUFeedURL=f"https://zagloader.zagstore.app/updates/stable/{arch}/appcast.xml",
+    SUEnableAutomaticChecks=True, SURequireSignedFeed=True,
+    SUVerifyUpdateBeforeExtraction=True, SUAutomaticallyUpdate=False)
+path.write_bytes(plistlib.dumps(info))
+PY_PUBLIC
+        ;;
+    *) echo "Invalid public update configuration" >&2; exit 1 ;;
+esac
+# END PUBLIC DESKTOP UPDATE CONFIGURATION
+
 # BEGIN ZAG ANALYTICS BUILD FLAG
 
 case "${ZAG_LOADER_ANALYTICS_ENABLED:-0}" in

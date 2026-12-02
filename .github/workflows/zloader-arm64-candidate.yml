@@ -3,9 +3,6 @@ name: zLoader ARM64 1.0.0 candidate
 # Start when the Intel build's exact dependency lockfile is supplied.
 # No source or production release is changed by this workflow.
 on:
-  push:
-    branches:
-      - 'release/zag-loader-1.0.0-arm64-20261202-075231'
   workflow_dispatch:
 
 
@@ -26,6 +23,7 @@ jobs:
       ZAG_PAIRING_HANDOFF_DEV: '1'
       ZAG_LOCAL_CANDIDATE_DEV: '1'
       ZAG_LOADER_ANALYTICS_ENABLED: '1'
+      ZAG_PUBLIC_DESKTOP_UPDATES: '1'
       MACOSX_DEPLOYMENT_TARGET: '13.0'
       PYTHONDONTWRITEBYTECODE: '1'
     steps:
@@ -106,41 +104,17 @@ jobs:
           assert p["ZagLaunchPreview"] is True
           assert p["ZagPairingHandoffDevelopment"] is True
           assert p["ZagLoaderAnalyticsEnabled"] is True
+          assert p["ZagPublicUpdates"] is True
+          assert p["ZagUpdatesReady"] is True
+          assert p["SUEnableAutomaticChecks"] is True
+          assert p["SURequireSignedFeed"] is True
+          assert p["SUVerifyUpdateBeforeExtraction"] is True
+          assert p["SUFeedURL"] == "https://zagloader.zagstore.app/updates/stable/arm64/appcast.xml"
           assert p["LSMinimumSystemVersion"] == "13.0"
           revision = (app / "Contents/Resources/ThirdPartyNotices/SourceRevision.txt").read_text().strip()
           assert revision == os.environ["ZLOADER_SOURCE_REVISION"]
           print("PASS: exact ARM64 candidate source, version and public update key")
           PY
-          echo "=== PUBLIC DISTRIBUTION METADATA ==="
-
-          python3 - "$APP" <<'PYMETA'
-          from pathlib import Path
-          import plistlib
-          import sys
-
-          p = Path(sys.argv[1]) / "Contents/Info.plist"
-          info = plistlib.loads(p.read_bytes())
-
-          assert info["ZagLoaderAnalyticsEnabled"] is True
-
-          info["ZagUpdatesReady"] = False
-          info["SUEnableAutomaticChecks"] = False
-          info.pop("SUFeedURL", None)
-
-          p.write_bytes(plistlib.dumps(info))
-
-          print("PASS: Private updates disabled")
-          print("PASS: Analytics preserved")
-          PYMETA
-
-          /usr/bin/codesign --force --sign - \
-              --preserve-metadata=entitlements,flags "$APP"
-
-          /usr/bin/codesign --verify --deep --strict "$APP"
-
-          python3 tools/zag-loader/audit-desktop-architectures.py "$APP" \
-              --require arm64 --deployment 13.0 --strict-deployment
-
           echo "=== NATIVE ARM64 RUNTIME PROBES ==="
 
           ENGINE="$APP/Contents/Resources/DesktopEngine"
@@ -165,7 +139,7 @@ jobs:
           printf '%s\n' "$ZLOADER_SOURCE_REVISION" > "$OUT/source-revision.txt"
           git submodule status --recursive > "$OUT/submodules.txt"
           /usr/bin/shasum -a 256 tools/zag-loader/native-usb/Cargo.lock > "$OUT/native-usb-lock.sha256"
-          printf '%s\n' 'Ad-hoc signed ARM64 distribution candidate; not notarised. Automatic updates disabled. Physical device validation pending.' > "$OUT/README.txt"
+          printf '%s\n' 'Ad-hoc signed ARM64 distribution candidate; not notarised. Signed public updates enabled. Physical device validation pending.' > "$OUT/README.txt"
 
       - name: Upload ARM64 build artifact (no release or feed publication)
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

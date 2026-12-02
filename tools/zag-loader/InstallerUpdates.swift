@@ -56,6 +56,24 @@ enum DesktopUpdatePreview: String {
     }
 }
 enum DesktopUpdatePolicy {
+    // Public downloads are architecture-specific. Never consult the private
+    // rehearsal feed or the other architecture's public feed in this mode.
+    static var publicStableFeedURL: String {
+        #if arch(arm64)
+        return "https://zagloader.zagstore.app/updates/stable/arm64/appcast.xml"
+        #elseif arch(x86_64)
+        return "https://zagloader.zagstore.app/updates/stable/x86_64/appcast.xml"
+        #else
+        #error("Unsupported Zag Loader architecture")
+        #endif
+    }
+
+    static func permitsPublicStable(enabled: Bool, validKey: Bool, signedFeed: Bool,
+                                    verifyBeforeExtraction: Bool, feed: URL?) -> Bool {
+        enabled && validKey && signedFeed && verifyBeforeExtraction &&
+            feed?.absoluteString == publicStableFeedURL
+    }
+
     static func releaseChannel(feed: URL?) -> String? {
         guard let feed, feed.scheme == "https",
               feed.host == "zloader.zagstore.app", feed.port == nil,
@@ -146,8 +164,13 @@ final class InstallerUpdates: NSObject, ObservableObject, SPUUpdaterDelegate {
             && signedFeed && verifyBeforeExtraction
         let ready = enabled && validKey && (isolatedLoopback || isolatedHTTPS)
         #elseif ZLOADER_LAUNCH_CANDIDATE
-        let ready = DesktopUpdatePolicy.permitsLaunchPreview(enabled: enabled, validKey: validKey,
-            signedFeed: signedFeed, verifyBeforeExtraction: verifyBeforeExtraction, feed: feed)
+        let publicStable = info["ZagPublicUpdates"] as? Bool == true
+        let permitted = publicStable
+            ? DesktopUpdatePolicy.permitsPublicStable(enabled: enabled, validKey: validKey,
+                signedFeed: signedFeed, verifyBeforeExtraction: verifyBeforeExtraction, feed: feed)
+            : DesktopUpdatePolicy.permitsLaunchPreview(enabled: enabled, validKey: validKey,
+                signedFeed: signedFeed, verifyBeforeExtraction: verifyBeforeExtraction, feed: feed)
+        let ready = permitted
             && Bundle.main.bundleIdentifier == "app.zagstore.installer"
             && info["ZagLaunchPreview"] as? Bool == true
             && info["ZagNativeInstallDevelopment"] as? Bool == true
@@ -164,7 +187,7 @@ final class InstallerUpdates: NSObject, ObservableObject, SPUUpdaterDelegate {
         #endif
         configured = ready
         #if ZLOADER_LAUNCH_CANDIDATE
-        channelTitle = ready ? "Launch Preview" : "Development"
+        channelTitle = ready ? (publicStable ? "Stable" : "Launch Preview") : "Development"
         #elseif ZLOADER_PRIVATE_UPDATES
         channelTitle = ready ? "Private Beta" : "Development"
         #else
@@ -295,6 +318,16 @@ final class InstallerUpdates: NSObject, ObservableObject, SPUUpdaterDelegate {
         // Native standard driver presents an available update; no "up to date"
         // modal on an automatic check. Install & Relaunch stays in Sparkle.
         updater.checkForUpdatesInBackground()
+    }
+
+    func feedURLString(for updater: SPUUpdater) -> String? {
+        #if ZLOADER_LAUNCH_CANDIDATE
+        if configured && Bundle.main.infoDictionary?["ZagPublicUpdates"] as? Bool == true {
+            // Ignore stale Sparkle UserDefaults from private development builds.
+            return DesktopUpdatePolicy.publicStableFeedURL
+        }
+        #endif
+        return nil
     }
 
     func updater(_ updater: SPUUpdater, mayPerform updateCheck: SPUUpdateCheck) throws {
