@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="380" viewBox="0 0 760 380" role="img" aria-label="Intel (x86_64). Download DMG. Available for Intel Macs."><title>Intel (x86_64). Download DMG. Available for Intel Macs.</title><style>
+text{font-family:-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', 'Helvetica Neue', Roboto, Arial, sans-serif}
+.mono{font-family:ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, monospace}
+@keyframes drift{0%{transform:translate(0,0)}50%{transform:translate(40px,-24px)}100%{transform:translate(0,0)}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes pulse{0%,100%{opacity:.55}50%{opacity:1}}
+@keyframes flow{to{stroke-dashoffset:-48}}
+.drift{animation:drift 14s ease-in-out infinite}
+.drift2{animation:drift 18s ease-in-out infinite reverse}
+.spin{transform-box:fill-box;transform-origin:center;animation:spin 60s linear infinite}
+.spin2{transform-box:fill-box;transform-origin:center;animation:spin 90s linear infinite reverse}
+.pulse{animation:pulse 3.2s ease-in-out infinite}
+.flow{stroke-dasharray:10 14;animation:flow 2.4s linear infinite}
+@media (prefers-reduced-motion:reduce){.drift,.drift2,.spin,.spin2,.pulse,.flow{animation:none}}
+</style><defs>
+<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#05060c"/><stop offset="1" stop-color="#0d1020"/></linearGradient>
+<linearGradient id="spec" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#13d5ed"/><stop offset=".5" stop-color="#4777f8"/><stop offset="1" stop-color="#bc44e5"/></linearGradient>
+<linearGradient id="specText" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#5ff0ff"/><stop offset=".5" stop-color="#8ea3ff"/><stop offset="1" stop-color="#d36cf2"/></linearGradient>
+<radialGradient id="atA"><stop offset="0" stop-color="#13d5ed" stop-opacity="0.3"/><stop offset="1" stop-color="#13d5ed" stop-opacity="0"/></radialGradient>
+<radialGradient id="atB"><stop offset="0" stop-color="#bc44e5" stop-opacity="0.26"/><stop offset="1" stop-color="#bc44e5" stop-opacity="0"/></radialGradient>
+<radialGradient id="atC"><stop offset="0" stop-color="#4777f8" stop-opacity="0.22"/><stop offset="1" stop-color="#4777f8" stop-opacity="0"/></radialGradient>
+<linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity="0.16"/><stop offset=".5" stop-color="#ffffff" stop-opacity="0"/></linearGradient>
+<filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="18"/></filter>
+<filter id="lift" x="-40%" y="-60%" width="180%" height="260%"><feDropShadow dx="0" dy="18" stdDeviation="22" flood-color="#0a1440" flood-opacity="0.55"/></filter>
+
+
+</defs><defs><clipPath id="frame"><rect width="760" height="380" rx="28"/></clipPath></defs><g clip-path="url(#frame)"><rect width="760" height="380" fill="url(#bg)"/><g class="drift"><ellipse cx="91.2" cy="40" rx="273.59999999999997" ry="304" fill="url(#atA)"/></g><g class="drift2"><ellipse cx="684" cy="323" rx="273.59999999999997" ry="323" fill="url(#atB)"/></g>
+<rect x="7" y="7" width="746" height="366" rx="24" fill="#151a2b" fill-opacity=".72"/>
+<g transform="translate(350 27)" stroke="#f3f5fb" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" fill="none">
+<rect x="9" y="9" width="42" height="42" rx="10"/><rect x="21" y="21" width="18" height="18" rx="4"/><path d="M20 0v9M40 0v9M20 51v9M40 51v9M0 20h9M0 40h9M51 20h9M51 40h9"/>
+</g>
+<text x="380" y="136" text-anchor="middle" font-size="41" font-weight="700" fill="#f3f5fb">Intel</text>
+<text x="380" y="179" text-anchor="middle" font-size="26" font-weight="500" letter-spacing="2" fill="#a9b0c6">x86_64</text>
+<rect x="128" y="212" width="504" height="90" rx="45" fill="#f7f8fc"/>
+<circle cx="582" cy="257" r="34" fill="url(#spec)"/>
+<text x="345" y="265" text-anchor="middle" font-size="24" letter-spacing="4" font-weight="650" fill="#11172b">DOWNLOAD DMG</text>
+<path d="M569 257h25m-9-9 9 9-9 9" stroke="white" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<text x="380" y="345" text-anchor="middle" font-size="22" fill="#a9b0c6">Available for Intel Macs</text></g><rect x=".5" y=".5" width="759" height="379" rx="27.5" fill="none" stroke="#ffffff" stroke-opacity=".16"/></svg>

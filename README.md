@@ -24,28 +24,80 @@
 
 **Zag Store is a native app store for iPhone and iPad, built around your own Apple ID or signing certificate.** Discover apps and games from your repositories, sign and install eligible apps on your device, and manage updates and renewal in one place.
 
+<br>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/apple-ids-dark.svg">
+  <img src="docs/assets/readme/apple-ids-light.svg" width="100%" alt="One store. Multiple Apple IDs. Choose an active account and renew using the original signing identity.">
+</picture>
+
+**One store. Multiple Apple IDs. Your own certificates.** Zag Store lets you connect more than one Apple ID and choose the active account for new installations without forgetting the signing account of your previously installed apps.
+
 <table>
 <tr>
-<td width="50%" valign="top">
+<td width="33%" valign="top">
 
-### Install with Zag Loader
+**Choose your active account**
 
-Use your Apple ID with our native macOS companion. Download for Intel or Apple Silicon, connect your device and install Zag Store with supported Signing Setup handoff.
-
-[**Get Zag Loader →**](https://zagloader.zagstore.app/)
+Switch between remembered Apple IDs for new app signing. Signed-in accounts remain available until you sign out.
 
 </td>
-<td width="50%" valign="top">
+<td width="33%" valign="top">
 
-### Install from Safari
+**Keep each app's identity**
 
-Already have a compatible certificate and provisioning profile? Use the website's certificate-based installer, or download the unsigned IPA and sign it yourself.
+Installed apps retain the original Apple ID and team. Switching accounts does not move an existing app to another signing identity.
 
-[**Install Zag Store →**](https://zagstore.app/install/)
+</td>
+<td width="33%" valign="top">
+
+**Refresh together**
+
+Refresh All renews eligible apps under their original accounts or compatible certificates. Reauthenticate when needed.
 
 </td>
 </tr>
 </table>
+
+Free Apple ID signing remains subject to Apple's Personal Team limits, verification and periodic renewal. Multiple accounts do not remove those limits.
+
+<br>
+
+## Download Zag Loader
+
+<a href="https://zagloader.zagstore.app/">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/loader-download-dark.svg">
+  <img src="docs/assets/readme/loader-download-light.svg" width="100%" alt="Download Zag Loader — the native desktop companion for Zag Store.">
+</picture>
+</a>
+
+<div align="center">
+
+<a href="https://zagstore.app/wp-json/zag-analytics/v1/loader/download">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/download-intel-dark.svg">
+  <img src="docs/assets/readme/download-intel-light.svg" width="49%" alt="Intel (x86_64) — Download DMG">
+</picture>
+</a>
+<a href="https://zagstore.app/wp-json/zag-analytics/v1/loader/download-arm64">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/download-arm64-dark.svg">
+  <img src="docs/assets/readme/download-arm64-light.svg" width="49%" alt="Apple Silicon (ARM64) — Download DMG">
+</picture>
+</a>
+
+<sub>macOS 13 or later · Windows and Linux coming soon</sub>
+
+[**Official Zag Loader website →**](https://zagloader.zagstore.app/) &nbsp;·&nbsp; [How it works](https://zagloader.zagstore.app/#getting-started)
+
+</div>
+
+Use Zag Loader to sign and install Zag Store with your own Apple ID. Supported Signing Setup handoff prepares your signing identity on the device automatically. The current desktop release is ad-hoc signed and not notarised; see the official website for details.
+
+**Already have a compatible signing certificate?** [Install Zag Store directly from Safari](https://zagstore.app/install/) or [download the unsigned IPA](https://github.com/zagstore/zag-store-releases/releases/tag/v1.0.0-beta.6).
+
+<br>
 
 It began as a fork of [Feather](https://github.com/claration/Feather). Since then it has been rebuilt into its own product: a redesigned SwiftUI app, an on-device pairing core written in Rust, a website that can sign and deliver the app straight to Safari, and a release system with cryptographically signed update metadata.
 
