@@ -379,6 +379,25 @@ info.update(CFBundleShortVersionString="1.0.0", CFBundleVersion="1",
 path.write_bytes(plistlib.dumps(info))
 PY
 fi
+
+# BEGIN ZAG ANALYTICS BUILD FLAG
+
+case "${ZAG_LOADER_ANALYTICS_ENABLED:-0}" in
+    0)
+        ;;
+    1)
+        /usr/libexec/PlistBuddy \
+            -c "Add :ZagLoaderAnalyticsEnabled bool true" \
+            "$APP/Contents/Info.plist"
+        ;;
+    *)
+        echo "Invalid analytics build flag" >&2
+        exit 1
+        ;;
+esac
+
+# END ZAG ANALYTICS BUILD FLAG
+
 plutil -lint "$APP/Contents/Info.plist"
 echo "=== SIGN AND VERIFY APPLICATION ==="
 codesign --force --sign - "$APP"

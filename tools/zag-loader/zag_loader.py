@@ -687,6 +687,77 @@ def install_imported(source, expected_bundle, expected_version, expected_build, 
     return result
 
 
+
+# BEGIN ZAG LOADER ANALYTICS
+def _zag_analytics_event(event, operation, release):
+    try:
+        import json
+        import os
+        import re
+        import tempfile
+        import uuid
+        from pathlib import Path
+
+        prefix = "ZAG_LOADER_ANALYTICS_"
+
+        directory = os.environ.get(prefix + "QUEUE", "")
+        client = os.environ.get(prefix + "CLIENT", "")
+
+        if not directory or not re.fullmatch(
+            r"[a-f0-9]{32}", client
+        ):
+            return
+
+        if event not in ("ipa_download", "ipa_installed"):
+            return
+
+        queue = Path(directory)
+
+        if not queue.is_dir():
+            return
+
+        if sum(1 for _ in queue.glob("*.json")) >= 512:
+            return
+
+        payload = {
+            "event": event,
+            "client_id": client,
+            "operation_id": operation,
+            "signing_method": "free_apple_id",
+            "loader_version": os.environ.get(prefix + "VERSION", ""),
+            "loader_build": os.environ.get(prefix + "BUILD", ""),
+            "store_version": str(release.get("version", "")),
+            "macos_version": os.environ.get(prefix + "MACOS", ""),
+            "architecture": os.environ.get(prefix + "ARCH", ""),
+        }
+
+        temporary = None
+
+        try:
+            with tempfile.NamedTemporaryFile(
+                mode="w",
+                dir=queue,
+                prefix=".pending-",
+                delete=False
+            ) as stream:
+                temporary = Path(stream.name)
+                json.dump(payload, stream, separators=(",", ":"))
+
+            os.replace(
+                temporary,
+                queue / (uuid.uuid4().hex + ".json")
+            )
+
+        finally:
+            if temporary is not None:
+                temporary.unlink(missing_ok=True)
+
+    except Exception:
+        # Analytics failures cannot fail an installation.
+        pass
+# END ZAG LOADER ANALYTICS
+
+
 def install_release(release, release_helper, apple_root, endpoint, upgrade_team, scratch, device, cache, approve=input,
                     *, defer_setup=False):
     local_source = scratch / "official.ipa"
@@ -694,8 +765,13 @@ def install_release(release, release_helper, apple_root, endpoint, upgrade_team,
     if isinstance(channel, ui_protocol.Channel):
         channel.progress("preflight")
     releases.acquire(artifact, release, release_helper, local_source)
-    return install_verified(release, local_source, apple_root, endpoint, upgrade_team, scratch, device, cache,
+    analytics_operation = __import__("uuid").uuid4().hex
+    _zag_analytics_event("ipa_download", analytics_operation, release)
+    result = install_verified(release, local_source, apple_root, endpoint, upgrade_team, scratch, device, cache,
                             approve, releases.check_fresh, defer_setup=defer_setup)
+    if isinstance(result, dict) and result.get("installed_bundle"):
+        _zag_analytics_event("ipa_installed", analytics_operation, release)
+    return result
 
 
 def install_verified(release, local_source, apple_root, endpoint, upgrade_team, scratch, device, cache,

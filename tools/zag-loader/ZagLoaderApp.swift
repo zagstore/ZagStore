@@ -1934,6 +1934,10 @@ final class InstallerController: ObservableObject {
             Bundle.main.object(forInfoDictionaryKey: "ZagPairingHandoffDevelopment") as? Bool == true {
             env["ZAG_PAIRING_HANDOFF_DEV"] = "1"
         }
+        env = env.filter {
+            !$0.key.hasPrefix("ZAG_LOADER_ANALYTICS_")
+        }
+        env.merge(ZagLoaderAnalytics.engineEnvironment) { _, new in new }
         process.environment = env
 
         let stdin = Pipe()
@@ -5156,7 +5160,7 @@ private struct InstallerView: View {
             HStack(spacing: 4) {
                 ForEach(["stable", "beta", "nightly"], id: \.self) { channel in
                     Button {
-                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.22)) {
+                        withAnimation(reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 0.82)) {
                             releaseChannel = channel
                         }
                     } label: {
@@ -5167,13 +5171,7 @@ private struct InstallerView: View {
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(releaseChannel == channel ? Color.white : muted)
                         .frame(maxWidth: .infinity, minHeight: 30)
-                        .background {
-                            if releaseChannel == channel {
-                                RoundedRectangle(cornerRadius: RefractionPalette.radius, style: .continuous)
-                                    .fill(ZagPalette.spectrum)
-                                    .shadow(color: ZagPalette.blue.opacity(0.22), radius: 5, y: 2)
-                            }
-                        }
+
                         .contentShape(Rectangle())
                     }.buttonStyle(.plain)
                     .accessibilityAddTraits(releaseChannel == channel ? .isSelected : [])
@@ -5182,6 +5180,41 @@ private struct InstallerView: View {
                         else { NSCursor.arrow.set() }
                     }
                 }
+            }
+
+            // ZAG LIQUID SELECTION INDICATOR
+            .background(alignment: .leading) {
+                GeometryReader { geometry in
+                    let gap: CGFloat = 4
+                    let tabWidth = max(
+                        0,
+                        (geometry.size.width - gap * 2) / 3
+                    )
+
+                    let index = [
+                        "stable", "beta", "nightly"
+                    ].firstIndex(of: releaseChannel) ?? 1
+
+                    RoundedRectangle(cornerRadius: RefractionPalette.radius, style: .continuous)
+                        .fill(ZagPalette.spectrum)
+                        .shadow(color: ZagPalette.blue.opacity(0.22), radius: 5, y: 2)
+                        .frame(
+                            width: tabWidth,
+                            height: geometry.size.height
+                        )
+                        .offset(
+                            x: CGFloat(index) * (tabWidth + gap)
+                        )
+                        .animation(
+                            reduceMotion ? nil :
+                                .spring(
+                                    response: 0.38,
+                                    dampingFraction: 0.82
+                                ),
+                            value: releaseChannel
+                        )
+                }
+                .allowsHitTesting(false)
             }
             .padding(4)
             .background(surface, in: RoundedRectangle(cornerRadius: RefractionPalette.radius, style: .continuous))
@@ -5209,6 +5242,7 @@ private struct InstallerView: View {
                 }
             }
             .padding(.horizontal, 4)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: releaseChannel)
             }
             }
             Spacer(minLength: 0)
@@ -6303,10 +6337,329 @@ private final class DesktopNotificationRouter {
     }
 }
 
+
+// BEGIN ZAG LOADER ANALYTICS
+@MainActor
+private enum ZagLoaderAnalytics {
+    private static let defaults = UserDefaults.standard
+    private static let consentKey = "zagLoader.analytics.consent.v1"
+    private static let clientKey = "zagLoader.analytics.client.v1"
+
+    private static var worker: Task<Void, Never>?
+
+    private static let session: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.timeoutIntervalForRequest = 10
+        configuration.timeoutIntervalForResource = 15
+        configuration.httpShouldSetCookies = false
+        configuration.urlCache = nil
+        return URLSession(configuration: configuration)
+    }()
+
+    private static var enabled: Bool {
+        Bundle.main.object(
+            forInfoDictionaryKey: "ZagLoaderAnalyticsEnabled"
+        ) as? Bool == true
+    }
+
+    private static var consented: Bool {
+        defaults.string(forKey: consentKey) == "allowed"
+    }
+
+    private static var client: String {
+        if let value = defaults.string(forKey: clientKey) {
+            return value
+        }
+
+        let value = UUID().uuidString
+            .replacingOccurrences(of: "-", with: "")
+            .lowercased()
+
+        defaults.set(value, forKey: clientKey)
+        return value
+    }
+
+    private static var queue: URL? {
+        guard let base = FileManager.default.urls(
+            for: .applicationSupportDirectory,
+            in: .userDomainMask
+        ).first else { return nil }
+
+        let directory = base
+            .appendingPathComponent("ZagLoaderAnalytics-v1")
+
+        do {
+            try FileManager.default.createDirectory(
+                at: directory,
+                withIntermediateDirectories: true,
+                attributes: [.posixPermissions: 0o700]
+            )
+            return directory
+        } catch {
+            return nil
+        }
+    }
+
+    private static var version: String {
+        Bundle.main.object(
+            forInfoDictionaryKey: "CFBundleShortVersionString"
+        ) as? String ?? "1.0.0"
+    }
+
+    private static var build: String {
+        Bundle.main.object(
+            forInfoDictionaryKey: "CFBundleVersion"
+        ) as? String ?? "1"
+    }
+
+    private static var macOS: String {
+        let os = ProcessInfo.processInfo.operatingSystemVersion
+        return "\(os.majorVersion).\(os.minorVersion).\(os.patchVersion)"
+    }
+
+    private static var architecture: String {
+        #if arch(arm64)
+        return "arm64"
+        #else
+        return "x86_64"
+        #endif
+    }
+
+    static var engineEnvironment: [String: String] {
+        guard enabled, consented, let queue else { return [:] }
+
+        return [
+            "ZAG_LOADER_ANALYTICS_QUEUE": queue.path,
+            "ZAG_LOADER_ANALYTICS_CLIENT": client,
+            "ZAG_LOADER_ANALYTICS_VERSION": version,
+            "ZAG_LOADER_ANALYTICS_BUILD": build,
+            "ZAG_LOADER_ANALYTICS_MACOS": macOS,
+            "ZAG_LOADER_ANALYTICS_ARCH": architecture
+        ]
+    }
+
+    private static func enqueueMilestone(_ event: String) {
+        guard enabled, consented, let queue else { return }
+
+        let key = "zagLoader.analytics.queued." + event
+
+        guard !defaults.bool(forKey: key) else { return }
+
+        let payload: [String: String] = [
+            "event": event,
+            "client_id": client,
+            "operation_id": client,
+            "signing_method": "unknown",
+            "loader_version": version,
+            "loader_build": build,
+            "store_version": "",
+            "macos_version": macOS,
+            "architecture": architecture
+        ]
+
+        guard let data = try? JSONSerialization.data(
+            withJSONObject: payload
+        ) else { return }
+
+        let file = queue.appendingPathComponent(
+            UUID().uuidString + ".json"
+        )
+
+        do {
+            try data.write(to: file, options: .atomic)
+            defaults.set(true, forKey: key)
+        } catch {
+            // Analytics must never interfere with the app.
+        }
+    }
+
+    private static func observedInApplications() -> Bool {
+        let path = Bundle.main.bundleURL
+            .resolvingSymlinksInPath()
+            .standardizedFileURL.path
+
+        let personal = FileManager.default
+            .homeDirectoryForCurrentUser.path + "/Applications/"
+
+        return path.hasPrefix("/Applications/") ||
+               path.hasPrefix(personal)
+    }
+
+
+    // BEGIN ZAG ANALYTICS PRIVACY CONTROL
+
+    static func configurePrivacy() {
+        guard enabled else { return }
+
+        let alert = NSAlert()
+
+        alert.messageText = "Anonymous Usage Statistics"
+
+        alert.informativeText = consented
+            ? "Sharing is currently enabled. You can stop sharing at any time."
+            : "Sharing is currently disabled. You can help improve Zag Loader by sharing anonymous usage statistics."
+
+        alert.addButton(withTitle: "Share Statistics")
+        alert.addButton(withTitle: "Don't Share")
+        alert.addButton(withTitle: "Cancel")
+
+        let response = alert.runModal()
+
+        if response == .alertFirstButtonReturn {
+            defaults.set("allowed", forKey: consentKey)
+            start()
+
+        } else if response == .alertSecondButtonReturn {
+            defaults.set("declined", forKey: consentKey)
+
+            if let queue {
+                let files = (
+                    try? FileManager.default.contentsOfDirectory(
+                        at: queue,
+                        includingPropertiesForKeys: nil
+                    )
+                ) ?? []
+
+                for file in files where file.pathExtension == "json" {
+                    try? FileManager.default.removeItem(at: file)
+                }
+            }
+
+            defaults.removeObject(
+                forKey: "zagLoader.analytics.queued.loader_first_launch"
+            )
+
+            defaults.removeObject(
+                forKey: "zagLoader.analytics.queued.loader_installed"
+            )
+        }
+    }
+
+    static var available: Bool { enabled }
+
+    // END ZAG ANALYTICS PRIVACY CONTROL
+
+    static func start() {
+        guard enabled else { return }
+
+        if defaults.string(forKey: consentKey) == nil {
+            let alert = NSAlert()
+
+            alert.messageText = "Share anonymous usage statistics?"
+
+            alert.informativeText =
+                "Help improve Zag Loader by sharing anonymous " +
+                "download, installation and activation statistics. " +
+                "Apple IDs, device identifiers, credentials and " +
+                "pairing files are never collected."
+
+            alert.addButton(withTitle: "Share Statistics")
+            alert.addButton(withTitle: "Don't Share")
+
+            let allowed =
+                alert.runModal() == .alertFirstButtonReturn
+
+            defaults.set(
+                allowed ? "allowed" : "declined",
+                forKey: consentKey
+            )
+        }
+
+        guard consented else { return }
+
+        enqueueMilestone("loader_first_launch")
+
+        if observedInApplications() {
+            enqueueMilestone("loader_installed")
+        }
+
+        guard worker == nil else { return }
+
+        worker = Task { @MainActor in
+            while !Task.isCancelled {
+                await flush()
+
+                try? await Task.sleep(
+                    nanoseconds: 30_000_000_000
+                )
+            }
+
+            worker = nil
+        }
+    }
+
+    private static func flush() async {
+        guard enabled, consented, let queue,
+              let endpoint = URL(
+                string: "https://zagstore.app/wp-json/zag-analytics/v1/loader"
+              )
+        else { return }
+
+        let files = (
+            try? FileManager.default.contentsOfDirectory(
+                at: queue,
+                includingPropertiesForKeys: nil
+            )
+        ) ?? []
+
+        for file in files.sorted(
+            by: { $0.lastPathComponent < $1.lastPathComponent }
+        ).prefix(10) {
+            guard consented, !Task.isCancelled else { return }
+            guard file.pathExtension == "json" else { continue }
+
+            guard let data = try? Data(contentsOf: file),
+                  data.count <= 2048
+            else {
+                try? FileManager.default.removeItem(at: file)
+                continue
+            }
+
+            var request = URLRequest(url: endpoint)
+
+            request.httpMethod = "POST"
+            request.httpBody = data
+
+            request.setValue(
+                "application/json",
+                forHTTPHeaderField: "Content-Type"
+            )
+
+            do {
+                let (body, response) = try await session.data(
+                    for: request
+                )
+
+                if let http = response as? HTTPURLResponse,
+                   [400, 413, 422].contains(http.statusCode) {
+                    try? FileManager.default.removeItem(at: file)
+                    continue
+                }
+
+                guard let http = response as? HTTPURLResponse,
+                      http.statusCode == 200,
+                      let object = try? JSONSerialization
+                          .jsonObject(with: body) as? [String: Any],
+                      object["accepted"] as? Bool == true
+                else { return }
+
+                try? FileManager.default.removeItem(at: file)
+            } catch {
+                // Preserve the queue for a subsequent retry.
+                return
+            }
+        }
+    }
+}
+// END ZAG LOADER ANALYTICS
+
 @MainActor
 private final class DesktopAppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         guard !fullUpdateTest else { return }
+        Task { @MainActor in
+            ZagLoaderAnalytics.start()
+        }
         let center = UNUserNotificationCenter.current()
         center.delegate = self
         let review = UNNotificationAction(identifier: "REVIEW_EXPIRATIONS", title: "Review & Refresh", options: [.foreground])
@@ -6699,6 +7052,14 @@ struct ZagLoaderApp: App {
                 }
             }
             CommandGroup(after: .appInfo) {
+                if ZagLoaderAnalytics.available {
+                    Button("Analytics Privacy…") {
+                        Task { @MainActor in
+                            ZagLoaderAnalytics.configurePrivacy()
+                        }
+                    }
+                    .disabled(installer.busy || installer.externalDeviceOperation)
+                }
                 Button("Activity…") { DesktopNotificationRouter.shared.activity() }
                 Button("Check for Updates…") {
                     updates.checkNow(installerBusy: installer.busy)
@@ -6910,6 +7271,14 @@ struct ZagLoaderApp: App {
                 }
             }
             CommandGroup(after: .appInfo) {
+                if ZagLoaderAnalytics.available {
+                    Button("Analytics Privacy…") {
+                        Task { @MainActor in
+                            ZagLoaderAnalytics.configurePrivacy()
+                        }
+                    }
+                    .disabled(installer.busy || installer.externalDeviceOperation)
+                }
                 Button("Check for Updates…") {
                     updates.checkNow(installerBusy: installer.busy)
                 }
