@@ -129,12 +129,9 @@ It began as a fork of [Feather](https://github.com/claration/Feather). Since the
 
 <br>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/showcase-dark.png">
-  <img src="docs/assets/readme/showcase-light.png" width="100%" alt="Zag Store on iPhone: Discover, Games, Sources and Appearance.">
-</picture>
+<img src="docs/assets/readme/showcase-beta6.png" width="100%" alt="Zag Store Beta 6 showcase: Update, Apps with custom wallpaper, Games and Zag Account on four iPhone-style mockups.">
 
-<p align="center"><sub>Unedited screenshots of the current beta, captured in the iOS Simulator with open-source repositories. Shown side by side for comparison; one iPhone is all you need.</sub></p>
+<p align="center"><sub>Promotional mockup based on Zag Store screenshots. Interface details may differ from the actual app.</sub></p>
 
 <br>
 
