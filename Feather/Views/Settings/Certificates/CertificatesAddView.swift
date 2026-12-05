@@ -11,7 +11,11 @@ import UniformTypeIdentifiers
 
 // MARK: - View
 struct CertificatesAddView: View {
-    var onImported: () -> Void = {}
+    private let onImported: () -> Void
+
+    init(onImported: @escaping () -> Void = {}) {
+        self.onImported = onImported
+    }
 	@Environment(\.dismiss) private var dismiss
 	
 	@State private var _p12URL: URL? = nil
