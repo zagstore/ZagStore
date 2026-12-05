@@ -20,20 +20,29 @@ extension Storage {
 		isDefault: Bool = false,
 		completion: @escaping (Error?) -> Void
 	) {
-		let generator = UIImpactFeedbackGenerator(style: .light)
-		
-		let new = CertificatePair(context: context)
-		new.uuid = uuid
-		new.date = Date()
-		new.password = password
-		new.ppQCheck = ppq
-		new.expiration = expiration
-		new.nickname = nickname
-		new.isDefault = isDefault
-		Storage.shared.revokagedCertificate(for: new)
-		saveContext()
-		generator.impactOccurred()
-		completion(nil)
+		// The handler calls from a detached task. Core Data writes must execute
+		// on the view context's queue, and completion must reflect the actual save.
+		context.perform {
+			let new = CertificatePair(context: self.context)
+			new.uuid = uuid
+			new.date = Date()
+			new.password = password
+			new.ppQCheck = ppq
+			new.expiration = expiration
+			new.nickname = nickname
+			new.isDefault = isDefault
+			do {
+				try self.context.save()
+			} catch {
+				// Remove only the failed insertion, never roll back other edits.
+				self.context.delete(new)
+				completion(error)
+				return
+			}
+			self.revokagedCertificate(for: new)
+			UIImpactFeedbackGenerator(style: .light).impactOccurred()
+			completion(nil)
+		}
 	}
 	
 	func deleteCertificate(for cert: CertificatePair) {

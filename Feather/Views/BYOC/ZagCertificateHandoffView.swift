@@ -45,6 +45,7 @@ struct ZagCertificateHandoffView: View {
 	@Environment(\.scenePhase) private var scenePhase
 	@State private var showsManualImport = false
 	@State private var usedCertificate = false
+	@State private var manualImportSucceeded = false
 
 	var body: some View {
 		NavigationView {
@@ -72,7 +73,11 @@ struct ZagCertificateHandoffView: View {
 				try? await Task.sleep(nanoseconds: 2_000_000_000)
 			}
 		}
-		.sheet(isPresented: $showsManualImport) { CertificatesAddView() }
+		.sheet(isPresented: $showsManualImport, onDismiss: {
+			if manualImportSucceeded { dismiss() }
+		}) {
+			CertificatesAddView(onImported: { manualImportSucceeded = true })
+		}
 	}
 
 	private var isWaiting: Bool {

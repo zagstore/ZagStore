@@ -1,6 +1,5 @@
 #if ZAG_BYOC_HANDOFF
 import Foundation
-import Security
 
 /// Imports a handed-off certificate through the existing validation, storage
 /// and selection (spec §9.1–9.3).
@@ -12,9 +11,8 @@ enum ZagCertificateHandoffImport {
 			  let signer = ZagCodeSignatureSigner.certificate(ofExecutable: executable) else {
 			return .invalid("Zag Store could not read its own signing certificate. Import the certificate manually.")
 		}
-		guard let leaf = leafCertificate(contents.p12, password: contents.password) else {
-			return .invalid("The certificate could not be opened with its password.")
-		}
+		let decoded = ZagCertificateImportValidation.inspect(contents.p12, password: contents.password)
+		guard let leaf = decoded.certificate else { return .invalid(decoded.message) }
 		guard leaf == signer else {
 			return .invalid("This certificate did not sign this copy of Zag Store.")
 		}
@@ -73,16 +71,5 @@ enum ZagCertificateHandoffImport {
 			signingPreference: UserDefaults.standard.object(forKey: ZagSigningPreference.key) != nil)
 	}
 
-	private static func leafCertificate(_ p12: Data, password: String) -> Data? {
-		var items: CFArray?
-		guard SecPKCS12Import(p12 as CFData, [kSecImportExportPassphrase as String: password] as CFDictionary, &items) == errSecSuccess,
-			  let entries = items as? [[String: Any]],
-			  let raw = entries.compactMap({ $0[kSecImportItemIdentity as String] }).first(where: {
-				  CFGetTypeID($0 as CFTypeRef) == SecIdentityGetTypeID()
-			  }) else { return nil }
-		var certificate: SecCertificate?
-		guard SecIdentityCopyCertificate(raw as! SecIdentity, &certificate) == errSecSuccess, let certificate else { return nil }
-		return SecCertificateCopyData(certificate) as Data
-	}
 }
 #endif

@@ -48,21 +48,38 @@ final class CertificateFileHandler: NSObject {
 		let destinationURL = try await _directory()
 
 		try _fileManager.createDirectory(at: destinationURL, withIntermediateDirectories: true)
-		try _fileManager.copyItem(at: _key, to: destinationURL.appendingPathComponent(_key.lastPathComponent))
-		try _fileManager.copyItem(at: _provision, to: destinationURL.appendingPathComponent(_provision.lastPathComponent))
+		do {
+			try _fileManager.copyItem(at: _key, to: destinationURL.appendingPathComponent("certificate.p12"))
+			try _fileManager.copyItem(at: _provision, to: destinationURL.appendingPathComponent("profile.mobileprovision"))
+		} catch {
+			// This UUID is unique to this attempt; never remove an existing identity.
+			try? _fileManager.removeItem(at: destinationURL)
+			throw error
+		}
 	}
 	
 	func addToDatabase() async throws {
 		
-		Storage.shared.addCertificate(
-			uuid: _uuid,
-			password: _keyPassword,
-			nickname: _certNickname,
-			ppq: _certPair?.PPQCheck ?? false,
-			expiration: _certPair?.ExpirationDate ?? Date(),
-			isDefault: _isDefault
-		) { _ in
+		do {
+			try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+				Storage.shared.addCertificate(
+					uuid: _uuid,
+					password: _keyPassword,
+					nickname: _certNickname,
+					ppq: _certPair?.PPQCheck ?? false,
+					expiration: _certPair?.ExpirationDate ?? Date(),
+					isDefault: _isDefault
+				) { error in
+					if let error { continuation.resume(throwing: error) }
+					else { continuation.resume() }
+				}
+			}
 			Logger.misc.info("[\(self._uuid)] Added to database")
+		} catch {
+			// The new database record was not committed. Clean only this attempt.
+			let directory = try await _directory()
+			try? _fileManager.removeItem(at: directory)
+			throw error
 		}
 	}
 	
