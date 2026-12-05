@@ -10,7 +10,7 @@
 <br>
 
 [![Public beta](https://img.shields.io/badge/status-public%20beta-4777f8?style=flat-square)](https://zagstore.app/how-it-works/)
-[![Latest: 1.0.0 Beta 6](https://img.shields.io/badge/latest-1.0.0%20Beta%206-e35cd6?style=flat-square)](https://github.com/zagstore/zag-store/releases/tag/v1.0.0-beta.6)
+[![Latest: 1.0.0 Beta 6](https://img.shields.io/badge/latest-1.0.0%20Beta%206-e35cd6?style=flat-square)](https://github.com/zagstore/zag-store/releases/tag/v1.0.0-beta.7)
 [![iOS 16.4+](https://img.shields.io/badge/iOS%20%26%20iPadOS-16.4%2B-0f1729?style=flat-square&logo=apple&logoColor=white)](docs/INSTALL.md#requirements)
 [![SwiftUI](https://img.shields.io/badge/SwiftUI-Liquid%20Glass-13d5ed?style=flat-square&logo=swift&logoColor=white)](docs/FEATURES.md)
 [![Rust pairing core](https://img.shields.io/badge/pairing%20core-Rust-bc44e5?style=flat-square&logo=rust&logoColor=white)](RPPairingCore)
