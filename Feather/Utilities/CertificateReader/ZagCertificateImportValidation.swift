@@ -6,8 +6,7 @@
 //
 
 import Foundation
-import Security
-import CoreFoundation
+import ZsignSwift
 
 enum ZagCertificateImportValidation {
     struct Result: Sendable {
@@ -52,39 +51,32 @@ enum ZagCertificateImportValidation {
             return .reject("The provisioning profile has no embedded developer certificates.")
         }
 
-        var imported: CFArray?
-        let options = [kSecImportExportPassphrase as String: password] as CFDictionary
-        let status = SecPKCS12Import(p12Bytes as CFData, options, &imported)
-        if status == errSecAuthFailed {
-            return .reject("The P12 password was rejected.")
-        }
-        guard status == errSecSuccess, let entries = imported as? [[String: Any]] else {
-            return .reject("The P12 archive could not be decoded with this password.")
-        }
-
-        // SecIdentity is a CoreFoundation type; verify its type before bridging.
-        guard let raw = entries.compactMap({ $0[kSecImportItemIdentity as String] }).first(where: {
-            CFGetTypeID($0 as CFTypeRef) == SecIdentityGetTypeID()
-        }) else {
-            return .reject("No signing identity was found in the P12 archive.")
-        }
-        let identity = raw as! SecIdentity
-
-        var key: SecKey?
-        guard SecIdentityCopyPrivateKey(identity, &key) == errSecSuccess, key != nil else {
-            return .reject("The P12 does not contain an accessible private key.")
-        }
-        var certificate: SecCertificate?
-        guard SecIdentityCopyCertificate(identity, &certificate) == errSecSuccess,
-              let certificate else {
-            return .reject("The P12 signing certificate could not be read.")
-        }
-        let der = SecCertificateCopyData(certificate) as Data
+        let decoded = inspect(p12Bytes, password: password)
+        guard let der = decoded.certificate else { return .reject(decoded.message) }
         guard authorized.contains(der) else {
             return .reject("The P12 signing certificate does not match the provisioning profile.")
         }
 
         return .accept()
+    }
+
+    /// Shared by manual import and automatic handoff. The signer itself uses
+    /// OpenSSL; validate the original archive with that same parser instead
+    /// of requiring an Apple Security-framework SecIdentity.
+    static func inspect(_ archive: Data, password: String) -> (certificate: Data?, message: String) {
+        let result = Zsign.inspectPKCS12(archive, password: password)
+        if let certificate = result.certificate { return (certificate, "") }
+        let message: String
+        switch result.failure {
+        case "malformed": message = "The P12 archive is damaged, unreadable or not a PKCS#12 file."
+        case "no-integrity": message = "The P12 archive has no integrity protection. Export it again with a password."
+        case "integrity-failed": message = "The P12 integrity check failed. Check the password or archive format."
+        case "password-encoding": message = "The P12 password contains an unsupported character."
+        case "no-identity": message = "The P12 does not contain both a signing certificate and private key."
+        case "key-mismatch": message = "The P12 private key does not match its signing certificate."
+        default: message = "The P12 could not be decoded. Its encryption or archive format may not be supported."
+        }
+        return (nil, message)
     }
 
     private static func _readLimited(_ url: URL, limit: Int) -> Data? {

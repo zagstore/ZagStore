@@ -11,6 +11,7 @@ import UniformTypeIdentifiers
 
 // MARK: - View
 struct CertificatesAddView: View {
+    var onImported: () -> Void = {}
 	@Environment(\.dismiss) private var dismiss
 	
 	@State private var _p12URL: URL? = nil
@@ -65,6 +66,9 @@ struct CertificatesAddView: View {
 
                 Section {
                     SecureField(.localized("Enter Password"), text: $_p12Password)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .disabled(_isSaving)
                 } header: {
                     Text("Password")
                 } footer: {
@@ -73,10 +77,16 @@ struct CertificatesAddView: View {
 
                 Section {
                     TextField(.localized("Nickname (Optional)"), text: $_certificateName)
+                        .disabled(_isSaving)
                 } header: {
                     Text("Identity")
                 }
 
+                if _validationError != nil && !_isSaving && !_isValidating {
+                    Section {
+                        Button("Retry Validation") { _scheduleValidation() }
+                    }
+                }
                 if _isValidating || _validationMessage != nil || _validationError != nil {
                     Section {
                         if _isValidating {
@@ -137,7 +147,8 @@ struct CertificatesAddView: View {
                     allowedContentTypes: [.p12],
                     onDocumentsPicked: { urls in
                         guard let selectedFileURL = urls.first else { return }
-                        _p12URL = selectedFileURL
+                        if _p12URL == selectedFileURL { _scheduleValidation() }
+                        else { _p12URL = selectedFileURL }
                     }
                 )
                 .ignoresSafeArea()
@@ -147,8 +158,8 @@ struct CertificatesAddView: View {
                     allowedContentTypes: [.mobileProvision],
                     onDocumentsPicked: { urls in
                         guard let selectedFileURL = urls.first else { return }
-                        _provisionURL = selectedFileURL
-                        _validationMessage = nil
+                        if _provisionURL == selectedFileURL { _scheduleValidation() }
+                        else { _provisionURL = selectedFileURL }
                     }
                 )
                 .ignoresSafeArea()
@@ -236,10 +247,11 @@ extension CertificatesAddView {
             _isSaving = false
             if let error {
                 _validationMessage = nil
+                _scheduleValidation()
                 _importError = "Could not save the certificate: \(error.localizedDescription)"
-                _filesValidated = true
             } else {
                 dismiss()
+                onImported()
             }
         }
     }

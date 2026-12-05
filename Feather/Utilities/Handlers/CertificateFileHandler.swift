@@ -48,8 +48,14 @@ final class CertificateFileHandler: NSObject {
 		let destinationURL = try await _directory()
 
 		try _fileManager.createDirectory(at: destinationURL, withIntermediateDirectories: true)
-		try _fileManager.copyItem(at: _key, to: destinationURL.appendingPathComponent(_key.lastPathComponent))
-		try _fileManager.copyItem(at: _provision, to: destinationURL.appendingPathComponent(_provision.lastPathComponent))
+		do {
+			try _fileManager.copyItem(at: _key, to: destinationURL.appendingPathComponent("certificate.p12"))
+			try _fileManager.copyItem(at: _provision, to: destinationURL.appendingPathComponent("profile.mobileprovision"))
+		} catch {
+			// This UUID is unique to this attempt; never remove an existing identity.
+			try? _fileManager.removeItem(at: destinationURL)
+			throw error
+		}
 	}
 	
 	func addToDatabase() async throws {
