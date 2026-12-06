@@ -3,26 +3,110 @@
 <a href="https://zagstore.app">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/hero-dark.svg">
-    <img src="docs/assets/readme/hero-light.svg" width="100%" alt="Zag Store. Discover more. Make it yours. Install from Safari, pair on the device, and install apps over Wi-Fi or mobile data. No second device, no cable.">
+    <img src="docs/assets/readme/hero-light.svg" width="100%" alt="Zag Store. Discover more. Make it yours. Apple ID and certificate signing, with Zag Loader and on-device app management.">
   </picture>
 </a>
 
 <br>
 
 [![Public beta](https://img.shields.io/badge/status-public%20beta-4777f8?style=flat-square)](https://zagstore.app/how-it-works/)
-[![Latest: 1.0.0 Beta 2](https://img.shields.io/badge/latest-1.0.0%20Beta%202-e35cd6?style=flat-square)](https://github.com/zagstore/zag-store/releases/tag/v1.0.0-beta.2)
+[![Latest: 1.0.0 Beta 8](https://img.shields.io/badge/latest-1.0.0%20Beta%208-e35cd6?style=flat-square)](https://github.com/zagstore/zag-store/releases/tag/v1.0.0-beta.8)
 [![iOS 16.4+](https://img.shields.io/badge/iOS%20%26%20iPadOS-16.4%2B-0f1729?style=flat-square&logo=apple&logoColor=white)](docs/INSTALL.md#requirements)
 [![SwiftUI](https://img.shields.io/badge/SwiftUI-Liquid%20Glass-13d5ed?style=flat-square&logo=swift&logoColor=white)](docs/FEATURES.md)
 [![Rust pairing core](https://img.shields.io/badge/pairing%20core-Rust-bc44e5?style=flat-square&logo=rust&logoColor=white)](RPPairingCore)
 [![GPL-3.0](https://img.shields.io/badge/licence-GPL--3.0-35cba5?style=flat-square)](LICENSE)
 
-[**zagstore.app**](https://zagstore.app) &nbsp;·&nbsp; [Discord](https://discord.zagstore.app) &nbsp;·&nbsp; [Install](docs/INSTALL.md) &nbsp;·&nbsp; [Beta 2 release](https://github.com/zagstore/zag-store/releases/tag/v1.0.0-beta.2) &nbsp;·&nbsp; [Features](docs/FEATURES.md) &nbsp;·&nbsp; [From Feather](docs/FROM-FEATHER.md) &nbsp;·&nbsp; [Build](docs/BUILDING.md) &nbsp;·&nbsp; [Security](SECURITY.md)
+[**zagstore.app**](https://zagstore.app) &nbsp;·&nbsp; [Discord](https://discord.zagstore.app) &nbsp;·&nbsp; [Install](https://zagstore.app/install/) &nbsp;·&nbsp; [Zag Loader](https://zagloader.zagstore.app/) &nbsp;·&nbsp; [Beta 8 release](https://github.com/zagstore/zag-store/releases/tag/v1.0.0-beta.8) &nbsp;·&nbsp; [Features](docs/FEATURES.md) &nbsp;·&nbsp; [From Feather](docs/FROM-FEATHER.md) &nbsp;·&nbsp; [Build](docs/BUILDING.md) &nbsp;·&nbsp; [Security](SECURITY.md)
 
 </div>
 
 <br>
 
-**Zag Store is an app store for iPhone and iPad that you install from Safari, sign with your own certificate and run on a single device.** It brings apps from many repositories into one native, searchable home, then signs and installs them on the device itself, over Wi-Fi or mobile data.
+**Zag Store is a native app store for iPhone and iPad, built around your own Apple ID or signing certificate.** Discover apps and games from your repositories, sign and install eligible apps on your device, and manage updates and renewal in one place.
+
+<br>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/apple-ids-dark.svg">
+  <img src="docs/assets/readme/apple-ids-light.svg" width="100%" alt="One store. Multiple Apple IDs. Choose an active account and renew using the original signing identity.">
+</picture>
+
+**One store. Multiple Apple IDs. Your own certificates.** Zag Store lets you connect more than one Apple ID and choose the active account for new installations without forgetting the signing account of your previously installed apps.
+
+<table>
+<tr>
+<td width="33%" valign="top">
+
+**Choose your active account**
+
+Switch between remembered Apple IDs for new app signing. Signed-in accounts remain available until you sign out.
+
+</td>
+<td width="33%" valign="top">
+
+**Keep each app's identity**
+
+Installed apps retain the original Apple ID and team. Switching accounts does not move an existing app to another signing identity.
+
+</td>
+<td width="33%" valign="top">
+
+**Refresh together**
+
+Refresh All renews eligible apps under their original accounts or compatible certificates. Reauthenticate when needed.
+
+</td>
+</tr>
+</table>
+
+Free Apple ID signing remains subject to Apple's Personal Team limits, verification and periodic renewal. Multiple accounts do not remove those limits.
+
+<br>
+
+## What's new in Beta 8
+
+- Unified PKCS#12 certificate acceptance policy across the app and Safari signing service, including modern and legacy formats and PBMAC1.
+- Support for empty-password certificates and clearer signing error reporting.
+- Corrected signing issues affecting certain universal Mach-O binaries.
+- Optional archive handoff to TrollStore and TrollStore Lite (external installation; native integration is not included).
+
+[Read the release notes](https://github.com/zagstore/zag-store/releases/tag/v1.0.0-beta.8).
+
+## Download Zag Loader
+
+<a href="https://zagloader.zagstore.app/">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/loader-download-dark.svg">
+  <img src="docs/assets/readme/loader-download-light.svg" width="100%" alt="Download Zag Loader — the native desktop companion for Zag Store.">
+</picture>
+</a>
+
+<div align="center">
+
+<a href="https://zagstore.app/wp-json/zag-analytics/v1/loader/download">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/download-intel-dark.svg">
+  <img src="docs/assets/readme/download-intel-light.svg" width="49%" alt="Intel (x86_64) — Download DMG">
+</picture>
+</a>
+<a href="https://zagstore.app/wp-json/zag-analytics/v1/loader/download-arm64">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/download-arm64-dark.svg">
+  <img src="docs/assets/readme/download-arm64-light.svg" width="49%" alt="Apple Silicon (ARM64) — Download DMG">
+</picture>
+</a>
+
+<sub>macOS 13 or later · Windows and Linux coming soon</sub>
+
+[**Official Zag Loader website →**](https://zagloader.zagstore.app/) &nbsp;·&nbsp; [How it works](https://zagloader.zagstore.app/#getting-started)
+
+</div>
+
+Use Zag Loader to sign and install Zag Store with your own Apple ID. Supported Signing Setup handoff prepares your signing identity on the device automatically. The current desktop release is ad-hoc signed and not notarised; see the official website for details.
+
+**Already have a compatible signing certificate?** [Install Zag Store directly from Safari](https://zagstore.app/install/) or [download the unsigned IPA](https://github.com/zagstore/zag-store-releases/releases/tag/v1.0.0-beta.8).
+
+<br>
 
 It began as a fork of [Feather](https://github.com/claration/Feather). Since then it has been rebuilt into its own product: a redesigned SwiftUI app, an on-device pairing core written in Rust, a website that can sign and deliver the app straight to Safari, and a release system with cryptographically signed update metadata.
 
@@ -50,16 +134,13 @@ It began as a fork of [Feather](https://github.com/claration/Feather). Since the
 </table>
 
 > [!IMPORTANT]
-> **What Zag Store doesn't change.** You still need your own Apple signing certificate and a provisioning profile that includes your device. iOS still verifies every signature and profile. Direct installation from the app still needs [LocalDevVPN](https://apps.apple.com/app/localdevvpn/id6755608044) and Developer Mode. [What's needed, step by step →](docs/INSTALL.md#what-each-step-needs)
+> **What Zag Store doesn't change.** You still need a valid Apple signing identity and provisioning profile. Use supported Apple ID signing (subject to Apple's Personal Team restrictions) or bring your own compatible certificate and profile. iOS still verifies every signature and profile. Direct installation from the app still needs [LocalDevVPN](https://apps.apple.com/app/localdevvpn/id6755608044) and Developer Mode. [What's needed, step by step →](docs/INSTALL.md#what-each-step-needs)
 
 <br>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/showcase-dark.png">
-  <img src="docs/assets/readme/showcase-light.png" width="100%" alt="Zag Store on iPhone: Discover, Games, Sources and Appearance.">
-</picture>
+<img src="docs/assets/readme/showcase-beta6.png" width="100%" alt="Zag Store Beta 6 showcase: Update, Apps with custom wallpaper, Games and Zag Account on four iPhone-style mockups.">
 
-<p align="center"><sub>Unedited screenshots of the current beta, captured in the iOS Simulator with open-source repositories. Shown side by side for comparison; one iPhone is all you need.</sub></p>
+<p align="center"><sub>Promotional mockup based on Zag Store screenshots. Interface details may differ from the actual app.</sub></p>
 
 <br>
 
@@ -146,7 +227,7 @@ Optional dock tabs: this device's system and storage status, or Settings, one ta
   <img src="docs/assets/readme/chapter-03-light.svg" width="100%" alt="03. Installation, unobstructed. Safari install. No second device. No cable. Pairing on the device.">
 </picture>
 
-Getting sideloaded apps onto an iPhone has usually meant a computer, a cable and a companion app. Zag Store removes those from both steps. **Step one** gets Zag Store onto your device.
+Getting sideloaded apps onto an iPhone has usually meant a computer, a cable and a companion app. Zag Store offers different routes depending on your signing identity. The Safari certificate-based route can get Zag Store onto your device without a computer. The following diagrams illustrate that route, not the Zag Loader Apple ID workflow. **Step one** gets Zag Store onto your device.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/journey-dark.svg">
@@ -179,6 +260,16 @@ Getting sideloaded apps onto an iPhone has usually meant a computer, a cable and
   <img src="docs/assets/readme/chapter-04-light.svg" width="100%" alt="04. Engineering beneath the surface. Isolated signing, verified delivery, signed update metadata.">
 </picture>
 
+### Native Apple ID signing and Zag Loader
+
+Beta 6 brings the two applications together. [Zag Loader 1.0.0](https://zagloader.zagstore.app/) installs Zag Store from macOS and can automatically hand off supported Apple ID Signing Setup.
+
+- **Your own Apple ID.** Sign eligible apps using Apple Personal Team provisioning; Apple's account verification and signing limits still apply.
+- **Multiple remembered Apple IDs.** Choose an active account for new installations while keeping the original signing account associated with each app.
+- **Account-aware renewal.** Refresh eligible apps using their original signing account or compatible certificate. Where supported, profile-only renewal avoids reinstalling the app.
+- **Unified batch actions.** Refresh All and Update All, including supported Home Screen actions and Shortcuts.
+- **Authenticated delivery.** Zag Loader uses signed Zag Store release metadata to identify and verify the official IPA.
+
 ### The Safari signing service
 
 The website installer is backed by a dedicated signing service that is part of the Zag Store ecosystem. Its source is not part of this repository.
@@ -201,7 +292,7 @@ The website installer is backed by a dedicated signing service that is part of t
 | | Status |
 | --- | --- |
 | In-app update detection, release notes and update indicators | ✅ Available |
-| Channels: **Stable** (default), **Beta** and **Nightly** | ✅ Available |
+| Channels: **Stable**, **Beta** (default for new users) and **Nightly** | ✅ Available |
 | Automatic checks on launch and on return, with Wi-Fi-only automatic downloads | ✅ Available |
 | SHA-256 verification of every downloaded update | ✅ Available |
 | **Ed25519-signed update metadata**, with sequence numbers, expiry, rollback protection and strict schema checks | ✅ Active on the **Beta** channel · Stable and Nightly planned |
@@ -212,7 +303,7 @@ Signing and installing an update always waits for your approval.
 
 - **Opt-in, on-device instrumentation.** Records launch milestones and per-phase repository refresh timings, with median and p95 reports. It's [off by default and sends nothing](docs/PERFORMANCE-DIAGNOSTICS.md).
 - **Less unnecessary work.** Repository refreshes no longer re-render views that don't read them. Startup reconciliation runs independently of navigation, and screenshot galleries decode thumbnails instead of full-size images.
-- **A smaller package.** Release asset storage and Swift code size were optimised. The [measured comparison](docs/IPA-SIZE-INVESTIGATION-2026-11-03.md) saved 1.14 MiB. The current unsigned release IPA is about **58 MiB**.
+- **A smaller package.** Release asset storage and Swift code size were optimised. The [measured comparison](docs/IPA-SIZE-INVESTIGATION-2026-11-03.md) saved 1.14 MiB. The current unsigned release IPA is about **60 MiB**.
 
 <br>
 
@@ -226,7 +317,7 @@ Signing and installing an update always waits for your approval.
   <img src="docs/assets/readme/ecosystem-light.svg" width="100%" alt="The Zag Store ecosystem: the iOS app in this repository, zagstore.app, a private signing service, public release channels and server-side installation insights.">
 </picture>
 
-Zag Store is one product in two halves. The app is open source here. [zagstore.app](https://zagstore.app) provides:
+Zag Store is an ecosystem spanning the iOS app, its website and the Zag Loader desktop companion. The app is open source here. [zagstore.app](https://zagstore.app) provides:
 
 - a searchable catalogue that recognises the same app across repositories and lists it once;
 - a repository directory;
@@ -266,7 +357,9 @@ Jailbreak statistics are published only as weekly totals of at least 10 devices,
 | Installing Zag Store from Safari with your own certificate | 🟠 In testing, as shown on [zagstore.app](https://zagstore.app/how-it-works/) |
 | Developer diagnostics: controlled test install, House Arrest browser, update-signature diagnostics | 🟡 Experimental |
 | Ed25519-signed metadata for the Stable and Nightly channels | 🔵 Planned |
-| A downloadable unsigned IPA, with its SHA-256 checksum | 🟣 Public beta: [1.0.0 Beta 2](https://github.com/zagstore/zag-store/releases/tag/v1.0.0-beta.2) |
+| Native Apple ID signing and multiple remembered accounts | 🟣 Public beta |
+| Zag Loader desktop companion | 🟣 Released: macOS Intel and Apple Silicon; Windows and Linux planned |
+| A downloadable unsigned IPA, with its SHA-256 checksum | 🟣 Public beta: [1.0.0 Beta 8](https://github.com/zagstore/zag-store/releases/tag/v1.0.0-beta.8) |
 | Installing catalogue apps directly from zagstore.app | 🔵 Planned |
 | Pages for every repository app on the website | 🔵 Planned |
 | Optional accounts and settings sync | 🔵 Planned |
@@ -306,13 +399,19 @@ Read the full, evidence-based account in **[From Feather to Zag Store](docs/FROM
 
 ## Get started
 
+### With your Apple ID
+
+Download [Zag Loader](https://zagloader.zagstore.app/) for your Mac (macOS 13+, Intel or Apple Silicon). Connect a trusted device, sign in with your Apple ID and install Zag Store. Supported Signing Setup handoff can prepare Apple ID signing before the first launch. The current desktop release is ad-hoc signed and not notarised; physical Apple Silicon and Ventura testing remains outstanding.
+
+### With your certificate
+
 1. **On your iPhone or iPad, open [zagstore.app/install](https://zagstore.app/install/) in Safari.** Add your signing certificate (`.p12`), its password and a provisioning profile that includes the device, then tap *Sign Zag Store*.
 2. **Install** when iOS asks, and open Zag Store.
 3. **For direct installs**, turn on Developer Mode, install [LocalDevVPN](https://apps.apple.com/app/localdevvpn/id6755608044), and pair in **Settings → Installation**.
 
 The [installation guide](docs/INSTALL.md) covers requirements, mobile data, older iOS versions and troubleshooting.
 
-**Prefer to sign it yourself?** Download the unsigned IPA from the **[1.0.0 Beta 2 release](https://github.com/zagstore/zag-store/releases/tag/v1.0.0-beta.2)**, check its SHA-256 checksum, and sign and install it with any tool you trust. The [installation guide](docs/INSTALL.md#alternative-sign-the-unsigned-ipa-yourself) explains how.
+**Prefer to sign it yourself?** Download the unsigned IPA from the **[1.0.0 Beta 8 distribution release](https://github.com/zagstore/zag-store-releases/releases/tag/v1.0.0-beta.8)**, check its SHA-256 checksum, and sign and install it with any tool you trust. The [installation guide](docs/INSTALL.md#alternative-sign-the-unsigned-ipa-yourself) explains how.
 
 ## Build from source
 
