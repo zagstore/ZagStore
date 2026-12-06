@@ -3,6 +3,7 @@ import Combine
 import OSLog
 import UIKit
 import UserNotifications
+import IDeviceSwift
 
 private let zagRPPairingLog = Logger(subsystem: "com.cwd43.gu29.rppairing", category: "Transport")
 
@@ -69,9 +70,32 @@ private func zagRPPairingCallback(_ code: Int32, _ message: UnsafePointer<CChar>
 	}
 }
 
+/// The legacy worker reports through the same receivers as the Rust core.
+private func zagLegacyEmit(_ receive: @escaping @MainActor (ZagRPPairingCore, Int32, String) -> Void) -> ZagLegacyLockdownWorker.Emit {
+	{ code, message in
+		DispatchQueue.main.async { receive(ZagRPPairingCore.shared, code, message) }
+	}
+}
+
+/// The app's single gateway to this device's services. Every device
+/// operation (installation, inventory, profiles, uninstall, health checks)
+/// goes through it, and it runs each one on the transport chosen by
+/// ZagDeviceTransport: the native RPPairing workers on iOS 17 and later,
+/// ZagLegacyLockdownWorker on iOS 16. Both report the same callback codes,
+/// so transport ownership, retries and identity checks are shared.
 @MainActor
 final class ZagRPPairingCore: ObservableObject {
 	static let shared = ZagRPPairingCore()
+
+	/// Fixed for the life of the process.
+	let transport = ZagDeviceTransport.current
+	/// Changes whenever the legacy pairing file is imported or removed.
+	@Published private(set) var legacyPairingRevision = 0
+	/// Developer Mode as the device reported it in the latest lockdown health
+	/// check; nil when unknown.
+	@Published private(set) var legacyDeveloperMode: Bool?
+	private var legacyRecordCache: (stamp: Date?, record: ZagLegacyPairingRecord?)?
+	private var pendingLegacyDescriptor: (name: String, model: String)?
 
 	enum State: Equatable {
 		case idle
@@ -86,6 +110,87 @@ final class ZagRPPairingCore: ObservableObject {
 	@Published private(set) var state: State = .idle
     @Published private(set) var localPairingCleanupPending = UserDefaults.standard.bool(forKey: ZagLocalPairingRemoval.pendingKey)
 
+	@Published private(set) var pairedIdentity: ZagPairedDeviceIdentity?
+
+	private init() {
+		if transport.isLegacy {
+			// A desktop replacement that was never confirmed (the app was
+			// stopped mid-check) is undone: the previous pairing returns.
+			if (try? Self.legacyPairingStore.rollBackReplacement()) == true {
+				ZagLogger.shared.warning("Lockdown", "Unconfirmed pairing replacement rolled back")
+			}
+			pairedIdentity = Self.restoreLegacyIdentity()
+			HeartbeatManager.shared.isLegacyLockdownEnabled = true
+		} else {
+			pairedIdentity = Self.savedPairing.restore(cleanupPending: localPairingCleanupPending)
+		}
+		restorePairingStatus()
+	}
+
+	/// Older installs already hold the host key, even when no UDID was saved.
+	/// On iOS 16: a structurally valid lockdown pairing file is installed.
+	var hasSavedPairing: Bool {
+		if transport.isLegacy { return legacyRecord != nil }
+		return !localPairingCleanupPending && Self.savedPairing.hasCredentials
+	}
+
+	/// The installed lockdown record, re-read only when the file changes.
+	var legacyRecord: ZagLegacyPairingRecord? {
+		let path = Self.legacyPairingStore.pairingURL.path
+		let stamp = (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date
+		if let cache = legacyRecordCache, cache.stamp == stamp { return cache.record }
+		let record = stamp == nil ? nil : Self.legacyPairingStore.record()
+		legacyRecordCache = (stamp, record)
+		return record
+	}
+
+	/// What is installed, read from storage rather than the cache, as
+	/// evidence for the Mac (ZagPairingHandoff.disposition). Synchronous on
+	/// the main actor, where every pairing change also runs.
+	func legacyStorageState() -> ZagPairingHandoff.StorageState {
+		let store = Self.legacyPairingStore
+		return .init(activeHostIDDigest: store.record().map { ZagPairingHandoff.digest(hostID: $0.hostID) },
+		             pairingFileExists: store.hasPairingFile, pendingReplacement: store.hasPendingReplacement,
+		             transportBusy: isTransportBusy)
+	}
+
+	private func restorePairingStatus() {
+		if let identity = pairedIdentity, hasSavedPairing {
+			state = .paired(name: identity.name, model: identity.model, udid: identity.udid)
+		} else {
+			state = .idle
+		}
+	}
+
+	private func savePairedIdentity(_ identity: ZagPairedDeviceIdentity) {
+		guard hasSavedPairing else { return }
+		do {
+			if transport.isLegacy {
+				guard let host = legacyRecord?.hostID else { return }
+				try Self.legacyPairingStore.saveIdentity(udid: identity.udid, name: identity.name, model: identity.model, forHost: host)
+			} else {
+				try Self.savedPairing.save(identity)
+			}
+		} catch {
+			ZagLogger.shared.warning("RPPairing", "Could not persist device identity")
+		}
+		pairedIdentity = identity
+		if !isRunning { restorePairingStatus() }
+	}
+
+	func signingDeviceInventory() async throws -> (ZagPairedDeviceIdentity, [String: InstalledAppInfo]) {
+		guard hasSavedPairing else { throw InstalledAppsError.notPaired }
+		_ = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Set<String>, Error>) in
+			do {
+				try refreshInstalledApps(deviceIP: ZagDeviceLink.peerAddress, joinExisting: true) { continuation.resume(with: $0) }
+			} catch { continuation.resume(throwing: error) }
+		}
+		guard let pairedIdentity else {
+			throw InstalledAppsError.refreshFailed("The paired iPhone did not provide its device identifier. Check the LocalDevVPN connection and try again.")
+		}
+		return (pairedIdentity, installedApps)
+	}
+
 	enum InstalledAppsState: Equatable {
 		case idle
 		case refreshing
@@ -93,7 +198,7 @@ final class ZagRPPairingCore: ObservableObject {
 		case failed(String)
 	}
 
-	struct InstalledAppInfo: Equatable {
+	struct InstalledAppInfo: Equatable, Sendable {
 		let bundleID: String
 		let version: String
 		let build: String
@@ -121,6 +226,8 @@ final class ZagRPPairingCore: ObservableObject {
 	@Published private(set) var houseArrestPairingInstallError: String?
 	private var pendingInstalledApps: [String: InstalledAppInfo] = [:]
 
+	private var installedAppsEndpoint: String?
+	private var installedAppsIdentityMismatch = false
 	private var installedAppsCompletion: ((Result<Set<String>, Error>) -> Void)?
 	// All native RPPairing workers open their own socket. Never overlap them.
 	// Gate2 is queued behind an automatic inventory request for diagnostics.
@@ -135,8 +242,9 @@ final class ZagRPPairingCore: ObservableObject {
 	/// The endpoint of the current or most recent health check. Fixed when a
 	/// check starts; every check without an explicit endpoint uses LocalDevVPN.
 	@Published private(set) var gate2Endpoint: ZagRPPairingEndpoint = .localDevVPN
+	@Published private(set) var gate2ControlPort: UInt16 = ZagDeviceLink.rsdPort
 	private func acquireTransport(_ operation: String) -> Bool {
-        guard !localPairingCleanupPending else { return false }
+        guard !localPairingCleanupPending, !isRunning else { return false }
 		guard transportOwner == nil else {
 			ZagLogger.shared.warning("RPPairing", "Transport busy | requested=\(operation) owner=\(transportOwner ?? "unknown")")
 			return false
@@ -247,6 +355,7 @@ final class ZagRPPairingCore: ObservableObject {
 	private var gate2LastAppResult: (Int, Bool)?
 	private let advertiser = ZagPairableHostAdvertiser()
 	private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
+	private var backgroundTaskGeneration = UUID()
 
 	static var version: String {
 		guard let pointer = zag_rppairing_core_version() else { return "Unavailable" }
@@ -286,6 +395,7 @@ final class ZagRPPairingCore: ObservableObject {
 		staged: (() -> Void)? = nil,
 		completion: ((Result<Void, Error>) -> Void)? = nil
 	) throws {
+		guard hasSavedPairing else { throw InstalledAppsError.notPaired }
 		guard !isGate4Running, acquireTransport("Gate4 install") else {
 			throw Gate4InstallError.alreadyRunning
 		}
@@ -338,7 +448,10 @@ final class ZagRPPairingCore: ObservableObject {
 	}
 
 	private func startGate4Worker(deviceIP: String, ipa: URL) -> Bool {
-		deviceIP.withCString { ip in
+		if transport.isLegacy {
+			return legacyWorker.install(ipa: ipa, emit: zagLegacyEmit { $0.receiveGate4(code: $1, message: $2) })
+		}
+		return ZagDeviceLink.controlEndpoint(address: deviceIP).withCString { ip in
 			Self.pairingFileURL.path.withCString { pairingPath in
 				ipa.path.withCString { ipaPath in
 					zag_gate4_install(ip, pairingPath, ipaPath, zagGate4Callback)
@@ -487,7 +600,9 @@ final class ZagRPPairingCore: ObservableObject {
 
 		gate4UninstallRunning = true
 		gate4UninstallCompletion = completion
-		let started = deviceIP.withCString { ip in
+		let started = transport.isLegacy
+			? legacyWorker.uninstall(bundleID: bundleID, emit: zagLegacyEmit { $0.receiveGate4Uninstall(code: $1, message: $2) })
+			: ZagDeviceLink.controlEndpoint(address: deviceIP).withCString { ip in
 			Self.pairingFileURL.path.withCString { pairingPath in
 				bundleID.withCString { bundleID in
 					zag_gate4_uninstall(ip, pairingPath, bundleID, zagGate4UninstallCallback)
@@ -526,13 +641,17 @@ final class ZagRPPairingCore: ObservableObject {
 		deviceIP: String = "10.7.0.1"
 	) throws {
 		guard !houseArrestPairingInstallRunning else { return }
+		if let reason = transport.unsupportedReason(.sideStorePairingTransfer) {
+			houseArrestPairingInstallError = reason
+			return
+		}
 		guard pairingFileExists else { throw InstalledAppsError.notPaired }
 		guard acquireTransport("SideStore pairing transfer") else { throw InstalledAppsError.alreadyRunning }
 
 		houseArrestPairingInstallRunning = true
 		houseArrestPairingInstallStatus = "Starting…"
 		houseArrestPairingInstallError = nil
-		let started = deviceIP.withCString { ip in
+		let started = ZagDeviceLink.controlEndpoint(address: deviceIP).withCString { ip in
 			Self.pairingFileURL.path.withCString { pairingPath in
 				bundleID.withCString { bundleID in
 					zag_house_arrest_install_pairing_file(ip, pairingPath, bundleID, zagHouseArrestPairingInstallCallback)
@@ -571,6 +690,10 @@ final class ZagRPPairingCore: ObservableObject {
 		deviceIP: String = "10.7.0.1"
 	) throws {
 		guard !houseArrestRunning else { return }
+		if let reason = transport.unsupportedReason(.sharedDocuments) {
+			houseArrestError = reason
+			return
+		}
 		guard pairingFileExists else { throw InstalledAppsError.notPaired }
 		guard !bundleID.isEmpty else { return }
 		guard acquireTransport("House Arrest") else { throw InstalledAppsError.alreadyRunning }
@@ -579,7 +702,7 @@ final class ZagRPPairingCore: ObservableObject {
 		houseArrestBundleID = nil
 		houseArrestDocuments = []
 		houseArrestError = nil
-		let started = deviceIP.withCString { ip in
+		let started = ZagDeviceLink.controlEndpoint(address: deviceIP).withCString { ip in
 			Self.pairingFileURL.path.withCString { pairingPath in
 				bundleID.withCString { bundleID in
 					zag_house_arrest_list_documents(ip, pairingPath, bundleID, zagHouseArrestCallback)
@@ -618,22 +741,36 @@ final class ZagRPPairingCore: ObservableObject {
 	}
 
 	func refreshInstalledApps(
-		deviceIP: String = "10.7.0.1",
+		deviceIP: String = ZagDeviceLink.peerAddress,
+		joinExisting: Bool = false,
 		completion: ((Result<Set<String>, Error>) -> Void)? = nil
 	) throws {
-		guard installedAppsState != .refreshing else { throw InstalledAppsError.alreadyRunning }
-		guard pairingFileExists else { throw InstalledAppsError.notPaired }
+		guard hasSavedPairing else { throw InstalledAppsError.notPaired }
+		if installedAppsState == .refreshing {
+			guard joinExisting, installedAppsEndpoint == deviceIP else { throw InstalledAppsError.alreadyRunning }
+			let previous = installedAppsCompletion
+			installedAppsCompletion = { result in
+				previous?(result)
+				completion?(result)
+			}
+			return
+		}
 		guard acquireTransport("Installed apps inventory") else { throw InstalledAppsError.alreadyRunning }
 
 		pendingInstalledApps.removeAll(keepingCapacity: true)
+		installedAppsEndpoint = deviceIP
+		installedAppsIdentityMismatch = false
 		installedAppsCompletion = completion
 		ZagLogger.shared.info("RPPairing", "Installed-app inventory refresh starting | deviceIP=\(deviceIP)")
 		installedAppsState = .refreshing
-		let started = deviceIP.withCString { ip in
-			Self.pairingFileURL.path.withCString { pairingPath in
-				zag_installed_apps(ip, pairingPath, zagInstalledAppsCallback)
+		pendingLegacyDescriptor = nil
+		let started = transport.isLegacy
+			? legacyWorker.installedApps(emit: zagLegacyEmit { $0.receiveInstalledApps(code: $1, message: $2) })
+			: ZagDeviceLink.controlEndpoint(address: deviceIP).withCString { ip in
+				Self.pairingFileURL.path.withCString { pairingPath in
+					zag_installed_apps(ip, pairingPath, zagInstalledAppsCallback)
+				}
 			}
-		}
 		if !started {
 			releaseTransport("Installed apps inventory")
 			installedAppsState = .failed(InstalledAppsError.couldNotStart.localizedDescription)
@@ -664,7 +801,32 @@ final class ZagRPPairingCore: ObservableObject {
 		case 404:
 			installedAppsDebugKeys = message
 			ZagLogger.shared.info("RPPairing", "Installed-app metadata keys | \(message)")
+		case 406:
+			// Lockdown only: the session's device name and model, sent before 405.
+			let fields = message.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
+			pendingLegacyDescriptor = (fields.first ?? "", fields.count > 1 ? fields[1] : "")
+		case 405:
+			guard installedAppsEndpoint == ZagDeviceLink.peerAddress,
+				  let device = ZagPairedDeviceIdentity(
+					name: pairedIdentity?.name ?? pendingLegacyDescriptor?.name ?? "",
+					model: pairedIdentity?.model ?? pendingLegacyDescriptor?.model ?? "",
+					udid: message) else { break }
+			// A lockdown record that names a device must name this one.
+			if transport.isLegacy, let claimed = legacyRecord?.claimedUDID,
+			   claimed.caseInsensitiveCompare(device.udid) != .orderedSame {
+				installedAppsIdentityMismatch = true
+				break
+			}
+			if let known = pairedIdentity {
+				installedAppsIdentityMismatch = known.udid != device.udid
+			} else {
+				savePairedIdentity(device)
+			}
 		case 403:
+			if installedAppsIdentityMismatch {
+				receiveInstalledApps(code: -6, message: "The connected iPhone does not match the saved pairing identity.")
+				return
+			}
 			releaseTransport("Installed apps inventory")
 			ZagLogger.shared.info("RPPairing", "Installed-app inventory loaded | count=\(Int(message) ?? pendingInstalledApps.count)")
 			installedApps = pendingInstalledApps
@@ -714,7 +876,9 @@ final class ZagRPPairingCore: ObservableObject {
 
 		installedAppIconsRefreshing = true
 		let joined = requested.joined(separator: "\t")
-		let started = deviceIP.withCString { ip in
+		let started = transport.isLegacy
+			? legacyWorker.icons(bundleIDs: requested, output: directory, emit: zagLegacyEmit { $0.receiveInstalledAppIcons(code: $1, message: $2) })
+			: ZagDeviceLink.controlEndpoint(address: deviceIP).withCString { ip in
 			Self.pairingFileURL.path.withCString { pairingPath in
 				joined.withCString { bundleIDs in
 					directory.path.withCString { outputDirectory in
@@ -764,6 +928,22 @@ final class ZagRPPairingCore: ObservableObject {
 		deviceIP: String = "10.7.0.1",
 		completion: @escaping (Result<[Data], Error>) -> Void
 	) {
+		manageProfiles(deviceIP: deviceIP, installing: nil, completion: completion)
+	}
+
+	func installProfiles(_ profiles: [Data], deviceIP: String = ZagDeviceLink.peerAddress) async throws -> [Data] {
+		let input = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+		try FileManager.default.createDirectory(at: input, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+		defer { try? FileManager.default.removeItem(at: input) }
+		for (index, profile) in profiles.enumerated() {
+			try profile.write(to: input.appendingPathComponent("\(index).mobileprovision"), options: .atomic)
+		}
+		return try await withCheckedThrowingContinuation { continuation in
+			manageProfiles(deviceIP: deviceIP, installing: input) { continuation.resume(with: $0) }
+		}
+	}
+
+	private func manageProfiles(deviceIP: String, installing input: URL?, completion: @escaping (Result<[Data], Error>) -> Void) {
 		guard installedProfilesCompletion == nil else { return completion(.failure(InstalledAppsError.alreadyRunning)) }
 		guard pairingFileExists else { return completion(.failure(InstalledAppsError.notPaired)) }
 		guard acquireTransport("Installed profiles") else { return completion(.failure(InstalledAppsError.alreadyRunning)) }
@@ -772,10 +952,17 @@ final class ZagRPPairingCore: ObservableObject {
 			.appendingPathComponent("ZagStore-InstalledProfiles-\(UUID().uuidString)", isDirectory: true)
 		installedProfilesDirectory = directory
 		installedProfilesCompletion = completion
-		let started = deviceIP.withCString { ip in
+		let started = transport.isLegacy
+			? legacyWorker.profiles(output: directory, installing: input, emit: zagLegacyEmit { $0.receiveInstalledProfiles(code: $1, message: $2) })
+			: ZagDeviceLink.controlEndpoint(address: deviceIP).withCString { ip in
 			Self.pairingFileURL.path.withCString { pairingPath in
 				directory.path.withCString { outputDirectory in
-					zag_installed_profiles(ip, pairingPath, outputDirectory, zagInstalledProfilesCallback)
+					if let input {
+						return input.path.withCString {
+							zag_install_profiles(ip, pairingPath, outputDirectory, $0, zagInstalledProfilesCallback)
+						}
+					}
+					return zag_installed_profiles(ip, pairingPath, outputDirectory, zagInstalledProfilesCallback)
 				}
 			}
 		}
@@ -788,7 +975,10 @@ final class ZagRPPairingCore: ObservableObject {
 		switch code {
 		case 603:
 			// Read every file the core wrote, in order, then remove the folder.
-			let count = Int(message) ?? 0
+			guard let count = Int(message), (0...10_000).contains(count) else {
+				finishInstalledProfiles(.failure(InstalledAppsError.refreshFailed("Invalid installed-profile count.")))
+				return
+			}
 			let profiles = (0..<count).compactMap { index in
 				installedProfilesDirectory.flatMap { try? Data(contentsOf: $0.appendingPathComponent("\(index).mobileprovision")) }
 			}
@@ -818,12 +1008,50 @@ final class ZagRPPairingCore: ObservableObject {
 		installedApps[bundleID]
 	}
 
+	/// Change only the TCP control port; keep the paired device and credentials.
+	/// No running worker or Mobile Data restoration may be interrupted.
+	private var canChangeControlPort: Bool {
+		!isRunning && !isGate2Running && !isTransportBusy && !localPairingCleanupPending &&
+		!ZagMobileDataInstallCoordinator.shared.isBusy
+	}
+
+	func selectControlPort(_ port: UInt16) -> Bool {
+		guard port != 0, canChangeControlPort else { return false }
+		UserDefaults.standard.set(true, forKey: ZagDeviceLink.manualControlPortKey)
+		return changeControlPort(port)
+	}
+
+	func useAutomaticControlPort() -> Bool {
+		guard canChangeControlPort else { return false }
+		UserDefaults.standard.removeObject(forKey: ZagDeviceLink.manualControlPortKey)
+		ZagLocalVPNMonitor.shared.requestPortDiscovery()
+		return true
+	}
+
+	func acceptDiscoveredControlPort(_ port: UInt16) -> Bool {
+		guard ZagDeviceLink.automaticControlPort, hasSavedPairing,
+		      canChangeControlPort, port != 0, port != ZagDeviceLink.rsdPort else { return false }
+		return changeControlPort(port, refreshImmediately: false)
+	}
+
+	private func changeControlPort(_ port: UInt16, refreshImmediately: Bool = true) -> Bool {
+		guard port != ZagDeviceLink.rsdPort else { return true }
+		UserDefaults.standard.set(Int(port), forKey: ZagDeviceLink.controlPortKey)
+		gate2Steps = []
+		gate2Failure = nil
+		gate2ControlPort = port
+		gate2Endpoint = .localDevVPN
+		gate2State = .idle
+		ZagLocalVPNMonitor.shared.controlPortChanged(refreshImmediately: refreshImmediately)
+		return true
+	}
+
 	func startGate2Probe(endpoint: ZagRPPairingEndpoint = .localDevVPN) {
         guard !localPairingCleanupPending else {
             gate2State = .failed("Retry Local Cleanup before checking pairing again.")
             return
         }
-		guard !isGate2Running else { return }
+		guard !isRunning, !isGate2Running else { return }
 		let deviceIP = endpoint.address
 		guard acquireTransport("Gate2 health probe") else {
 			// Manual diagnostics should run after background inventory finishes.
@@ -834,13 +1062,21 @@ final class ZagRPPairingCore: ObservableObject {
 		}
 		ZagLogger.shared.info("RPPairing", "Gate2 health probe starting | deviceIP=\(deviceIP)")
 		gate2Endpoint = endpoint
+		gate2ControlPort = ZagDeviceLink.rsdPort
 		gate2Steps = []
 		gate2Failure = nil
+		gate2DeviceInfo = nil
+		gate2LastAppResult = nil
 		gate2StartedAt = Date()
 		gate2State = .starting
-		let started = deviceIP.withCString { ip in
+		if transport.isLegacy { gate2ControlPort = ZagDeviceTransport.lockdownPort }
+		let started = transport.isLegacy
+			? legacyWorker.healthCheck(emit: zagLegacyEmit { $0.receiveGate2(code: $1, message: $2) })
+			: ZagDeviceLink.controlEndpoint(address: deviceIP, port: gate2ControlPort).withCString { ip in
 			Self.pairingFileURL.path.withCString { pairingPath in
-				zag_gate2_probe(ip, pairingPath, zagGate2Callback)
+				(Bundle.main.bundleIdentifier ?? "").withCString { bundle in
+					zag_gate2_probe(ip, pairingPath, bundle, zagGate2Callback)
+				}
 			}
 		}
 		if !started {
@@ -850,6 +1086,7 @@ final class ZagRPPairingCore: ObservableObject {
 	}
 
 	fileprivate func receiveGate2(code: Int32, message: String) {
+		guard transportOwner == "Gate2 health probe" else { return }
 		recordGate2Step(code: code, message: message)
 		switch code {
 		case 101:
@@ -878,6 +1115,9 @@ final class ZagRPPairingCore: ObservableObject {
 				build: fields.indices.contains(3) ? fields[3] : ""
 			)
 			gate2DeviceInfo = info
+			if transport.isLegacy {
+				legacyDeveloperMode = fields.indices.contains(4) ? (fields[4] == "1" ? true : fields[4] == "0" ? false : nil) : nil
+			}
 			gate2State = .deviceInfo(name: info.name, model: info.model, version: info.version, build: info.build)
 		case 108:
 			gate2State = .installationProxy(message)
@@ -920,6 +1160,10 @@ final class ZagRPPairingCore: ObservableObject {
 			let kind = ZagRPPairingFailure.classify(message, installationStarted: false)
 			if kind != .other { publishGate2Readiness(.failed(kind, Date())) }
 			gate2State = .failed(message)
+			if kind == .deviceUnreachable, gate2Endpoint == .localDevVPN, ZagDeviceLink.automaticControlPort {
+				ZagLocalVPNMonitor.shared.startIfNeeded()
+				ZagLocalVPNMonitor.shared.refresh()
+			}
 		default:
 			break
 		}
@@ -933,8 +1177,8 @@ final class ZagRPPairingCore: ObservableObject {
 			stage = "Start"
 			let networks = ZagLocalVPNMonitor.shared.physicalNetworks
 			let tunnels = ZagLocalVPNMonitor.tunnelInterfaceNames()
-			detail = "endpoint \(gate2Endpoint.address):\(ZagDeviceLink.rsdPort) (\(gate2Endpoint.label)); network \(networks.isEmpty ? "none" : networks.joined(separator: ", ")); LocalDevVPN interface \(tunnels.isEmpty ? "not present" : tunnels.joined(separator: ", "))"
-		case 102: stage = "TCP connection to \(gate2Endpoint.address):\(ZagDeviceLink.rsdPort)"
+			detail = "endpoint \(gate2Endpoint.address):\(gate2ControlPort) (\(gate2Endpoint.label)); network \(networks.isEmpty ? "none" : networks.joined(separator: ", ")); LocalDevVPN interface \(tunnels.isEmpty ? "not present" : tunnels.joined(separator: ", "))"
+		case 102: stage = "TCP connection to \(gate2Endpoint.address):\(gate2ControlPort)"
 		case 103: stage = "Handshake started"
 		case 114: stage = "Handshake completed; Pair-Verify started"
 		case 104: stage = "Pair-Verify succeeded (credentials accepted)"
@@ -960,8 +1204,16 @@ final class ZagRPPairingCore: ObservableObject {
 		gate2Steps.append(ZagDiagnosticStep(stage: stage, detail: detail, elapsedMilliseconds: elapsed, failed: code == -2))
 	}
 
+	#if ZAG_BYOC_HANDOFF
+	var hasAnyStoredPairingForHandoff: Bool {
+		Self.legacyPairingStore.hasPairingFile || Self.legacyPairingStore.hasPendingReplacement
+			|| FileManager.default.fileExists(atPath: Self.pairingFileURL.path) || localPairingCleanupPending
+	}
+	#endif
+
 	var pairingFileExists: Bool {
-		FileManager.default.fileExists(atPath: Self.pairingFileURL.path)
+		if transport.isLegacy { return Self.legacyPairingStore.hasPairingFile }
+		return FileManager.default.fileExists(atPath: Self.pairingFileURL.path)
 	}
 
 	func pairingFileForExport() throws -> URL {
@@ -973,21 +1225,31 @@ final class ZagRPPairingCore: ObservableObject {
 			.appendingPathComponent("ZagStore.mobiledevicepairing", isDirectory: false)
 
 		try? FileManager.default.removeItem(at: exportURL)
-		try FileManager.default.copyItem(at: Self.pairingFileURL, to: exportURL)
+		try FileManager.default.copyItem(at: transport.isLegacy ? Self.legacyPairingStore.pairingURL : Self.pairingFileURL, to: exportURL)
 		return exportURL
 	}
 
 	func start() {
+		if let reason = transport.unsupportedReason(.createPairing) {
+			state = .failed(reason)
+			return
+		}
         guard !localPairingCleanupPending else {
             state = .failed("Retry Local Cleanup before starting pairing again.")
             return
         }
 		guard !isRunning else { return }
+		guard !isTransportBusy else {
+			state = .failed("An installation or device check is in progress. Try again when it finishes.")
+			return
+		}
 		ZagLogger.shared.info("RPPairing", "Pairing session starting")
 		// The PIN is generated after iOS connects while the user is normally in
 		// Settings > Developer Mode. Ask for notification permission up front so
 		// the code can be surfaced without forcing a blind app switch.
-		UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
+		Task { @MainActor in
+			_ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
+		}
 		let returnAction = UNNotificationAction(
 			identifier: "zag-rppairing-return",
 			title: "Return to Zag Store",
@@ -999,10 +1261,14 @@ final class ZagRPPairingCore: ObservableObject {
 			intentIdentifiers: [],
 			options: []
 		)
-		UNUserNotificationCenter.current().setNotificationCategories([category])
+		ZagAppleIDExpirationNotifications.shared.registerCategory(category)
 		advertiser.stop()
 		beginPairingBackgroundTime()
 		state = .starting
+		pendingGate2Endpoint = nil
+		gate2Steps = []
+		gate2Failure = nil
+		gate2State = .idle
 
 		let started = "Zag Store".withCString { hostName in
 			Self.pairingFileURL.path.withCString { outputPath in
@@ -1020,7 +1286,10 @@ final class ZagRPPairingCore: ObservableObject {
 		guard !isRunning else { return }
 		advertiser.stop()
 		endPairingBackgroundTime()
-		state = .idle
+		pairedIdentity = transport.isLegacy
+			? Self.restoreLegacyIdentity()
+			: Self.savedPairing.restore(cleanupPending: localPairingCleanupPending)
+		restorePairingStatus()
 	}
 
     /// Forgets only this app's local material; system trust must be removed in Settings.
@@ -1030,6 +1299,16 @@ final class ZagRPPairingCore: ObservableObject {
         }
         advertiser.stop()
         endPairingBackgroundTime()
+        if transport.isLegacy {
+            HeartbeatManager.shared.stop()
+            defer { legacyPairingChanged() }
+            do { try Self.legacyPairingStore.remove() } catch {
+                invalidateLocalPairingStatus()
+                throw error
+            }
+            invalidateLocalPairingStatus()
+            return
+        }
         let removal = ZagLocalPairingRemoval(pairingRecord: Self.pairingFileURL, hostIdentity: Self.hostIdentityURL, env: .init(
             exists: ZagLocalPairingRemoval.fileExists,
             remove: ZagLocalPairingRemoval.removeFile,
@@ -1046,6 +1325,8 @@ final class ZagRPPairingCore: ObservableObject {
     }
 
     private func invalidateLocalPairingStatus() {
+        pairedIdentity = nil
+        try? FileManager.default.removeItem(at: Self.savedPairing.metadata)
         gate2DeviceInfo = nil
         gate2LastAppResult = nil
         gate2State = .idle
@@ -1055,6 +1336,8 @@ final class ZagRPPairingCore: ObservableObject {
     }
 
 	fileprivate func receive(code: Int32, message: String) {
+		// Ignore duplicate or late callbacks after a terminal pairing result.
+		guard isRunning else { return }
 		switch code {
 		case 1:
 			state = .starting
@@ -1075,18 +1358,22 @@ final class ZagRPPairingCore: ObservableObject {
 		case 5:
 			ZagLogger.shared.info("RPPairing", "Pairing completed")
 			advertiser.stop()
-			endPairingBackgroundTime()
 			let fields = message.split(separator: "|", omittingEmptySubsequences: false)
-			let deviceName = fields.indices.contains(0) ? String(fields[0]) : "This iPhone"
-			state = .paired(
-				name: deviceName,
-				model: fields.indices.contains(1) ? String(fields[1]) : "",
-				udid: fields.indices.contains(2) ? String(fields[2]) : ""
-			)
+			let deviceName = fields.first.map(String.init) ?? "This iPhone"
+			if fields.count == 3, let identity = ZagPairedDeviceIdentity(name: deviceName, model: String(fields[1]), udid: String(fields[2])) {
+				savePairedIdentity(identity)
+			}
+			restorePairingStatus()
+			guard hasSavedPairing, case .paired = state else {
+				endPairingBackgroundTime()
+				state = .failed("Pairing completed, but the saved device identity could not be verified.")
+				return
+			}
 
 			// The PIN notification has served its purpose once iOS accepts the code.
 			// Replace it with a fresh completion notification so the user still has
 			// a foreground action back to Zag Store while Settings remains open.
+			UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["zag-rppairing-pin"])
 			UNUserNotificationCenter.current().removeDeliveredNotifications(
 				withIdentifiers: ["zag-rppairing-pin"]
 			)
@@ -1098,13 +1385,19 @@ final class ZagRPPairingCore: ObservableObject {
 			if #available(iOS 15.0, *) {
 				content.interruptionLevel = .timeSensitive
 			}
-			UNUserNotificationCenter.current().add(
-				UNNotificationRequest(
-					identifier: "zag-rppairing-complete",
-					content: content,
-					trigger: nil
-				)
-			)
+			let generation = backgroundTaskGeneration
+			let request = UNNotificationRequest(identifier: "zag-rppairing-complete", content: content, trigger: nil)
+			Task { @MainActor [weak self] in
+				// Keep the assertion through notification submission. A return
+				// notification must not start a new pairing or mutate navigation.
+				do {
+					try await UNUserNotificationCenter.current().add(request)
+				} catch {
+					ZagLogger.shared.warning("RPPairing", "Pairing completion notification could not be delivered")
+				}
+				guard let self, self.backgroundTaskGeneration == generation else { return }
+				self.endPairingBackgroundTime()
+			}
 		case -1:
 			ZagLogger.shared.error("RPPairing", "Pairing failed: \(message)")
 			advertiser.stop()
@@ -1142,7 +1435,9 @@ final class ZagRPPairingCore: ObservableObject {
 				txt: txt,
 				failure: { [weak self] message in
 					Task { @MainActor in
-						self?.state = .failed(message)
+						guard let self, self.isRunning else { return }
+						self.endPairingBackgroundTime()
+						self.state = .failed(message)
 					}
 				}
 			)
@@ -1154,9 +1449,11 @@ final class ZagRPPairingCore: ObservableObject {
 
 	private func beginPairingBackgroundTime() {
 		guard backgroundTask == .invalid else { return }
+		let generation = UUID()
+		backgroundTaskGeneration = generation
 		backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "Zag RPPairing") { [weak self] in
 			Task { @MainActor in
-				guard let self else { return }
+				guard let self, self.backgroundTaskGeneration == generation else { return }
 				let remaining = UIApplication.shared.backgroundTimeRemaining
 				zagRPPairingLog.notice("background assertion expired; remaining=\(remaining, privacy: .public)s state=\(String(describing: self.state), privacy: .public)")
 				// Expiration means iOS may suspend Zag Store; it does not mean the
@@ -1176,9 +1473,13 @@ final class ZagRPPairingCore: ObservableObject {
 	}
 
 	private func endPairingBackgroundTime() {
-		guard backgroundTask != .invalid else { return }
-		UIApplication.shared.endBackgroundTask(backgroundTask)
+		// Invalidate before ending the assertion so a queued expiration callback
+		// from an earlier background/foreground cycle cannot end a new task.
+		backgroundTaskGeneration = UUID()
+		let task = backgroundTask
 		backgroundTask = .invalid
+		guard task != .invalid else { return }
+		UIApplication.shared.endBackgroundTask(task)
 	}
 
 	private static var hostIdentityURL: URL {
@@ -1186,6 +1487,177 @@ final class ZagRPPairingCore: ObservableObject {
 		return base
 			.appendingPathComponent("ZagStore", isDirectory: true)
 			.appendingPathComponent("rppairing-host-identity.bin", isDirectory: false)
+	}
+
+	private static var savedPairing: ZagSavedPairing {
+		let credentials = pairingFileURL
+		return ZagSavedPairing(credentials: credentials, metadata: credentials.deletingLastPathComponent()
+			.appendingPathComponent("rppairing-device.plist"))
+	}
+
+	static let legacyPairingStore = ZagLegacyPairingStore(
+		pairingURL: URL(fileURLWithPath: HeartbeatManager.pairingFile()),
+		identityURL: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+			.appendingPathComponent("ZagStore", isDirectory: true)
+			.appendingPathComponent("lockdown-pairing-device.plist", isDirectory: false)
+	)
+
+	private static func restoreLegacyIdentity() -> ZagPairedDeviceIdentity? {
+		legacyPairingStore.restoreIdentity().flatMap { ZagPairedDeviceIdentity(name: $0.name, model: $0.model, udid: $0.udid) }
+	}
+
+	private var legacyWorker: ZagLegacyLockdownWorker {
+		ZagLegacyLockdownWorker(operations: ZagLegacyLockdownDevice(), selfBundleID: Bundle.main.bundleIdentifier ?? "")
+	}
+
+	/// Validates and installs a lockdown pairing file (iOS 16). The previous
+	/// file stays in place unless the new one is valid. The device identity
+	/// is then read over an authenticated session, never taken from the file.
+	func importLegacyPairing(from url: URL) throws {
+		guard transport.isLegacy else { throw InstalledAppsError.notPaired }
+		guard !isTransportBusy, !isGate4Running else { throw InstalledAppsError.alreadyRunning }
+		let directory = Self.legacyPairingStore.identityURL.deletingLastPathComponent()
+		try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+		try Self.legacyPairingStore.importRecord(from: url) { LegacyLockdown.libraryAcceptsPairing(at: $0.path) }
+		ZagLogger.shared.info("Lockdown", "Pairing file imported")
+		legacyPairingChanged()
+		pairedIdentity = Self.restoreLegacyIdentity()
+		restorePairingStatus()
+		HeartbeatManager.shared.start(true)
+		// Establishes and binds the identity; a failure leaves the file in place.
+		try? refreshInstalledApps(joinExisting: true)
+	}
+
+	enum LegacyVerification: Equatable {
+		/// A session confirmed the exact device; its identity is now bound.
+		case verified(ZagPairedDeviceIdentity)
+		/// The device could not be reached (LocalDevVPN, device services).
+		case unreachable(String)
+		/// The device refused this pairing record.
+		case rejected(String)
+		/// The session reached a different device than expected.
+		case mismatch
+		case busy
+		case noPairing
+	}
+
+	/// Confirms the installed lockdown record with one bounded session.
+	/// With `expectedUDID`, any other device is a mismatch, and nothing is
+	/// bound. The identity always comes from the session, never the file.
+	func verifyLegacyPairing(expectedUDID: String?) async -> LegacyVerification {
+		guard transport.isLegacy else { return .noPairing }
+		guard let record = legacyRecord else { return .noPairing }
+		guard acquireTransport("Pairing verification") else { return .busy }
+		let result = await withCheckedContinuation { (continuation: CheckedContinuation<Result<ZagLegacyDeviceInfo, ZagLegacyDeviceFailure>, Never>) in
+			legacyWorker.verify { continuation.resume(returning: $0) }
+		}
+		releaseTransport("Pairing verification")
+		switch result {
+		case .failure(let failure):
+			switch failure.kind {
+			case .pairingRejected, .invalidPairing: return .rejected(failure.message)
+			default: return .unreachable(failure.message)
+			}
+		case .success(let info):
+			guard let device = ZagPairedDeviceIdentity(name: info.name, model: info.productType, udid: info.udid) else {
+				return .rejected("The device reported an invalid identifier.")
+			}
+			if let expectedUDID, !ZagPairingHandoff.sameDevice(expectedUDID, device.udid) { return .mismatch }
+			if let claimed = record.claimedUDID, !ZagPairingHandoff.sameDevice(claimed, device.udid) { return .mismatch }
+			// An identity bound to this host is never re-bound silently.
+			if let known = pairedIdentity, known.udid != device.udid { return .mismatch }
+			guard legacyRecord?.hostID == record.hostID else { return .busy }
+			do {
+				try Self.legacyPairingStore.saveIdentity(udid: device.udid, name: device.name, model: device.model, forHost: record.hostID)
+			} catch {
+				return .busy
+			}
+			legacyDeveloperMode = info.developerModeEnabled
+			pairedIdentity = device
+			legacyPairingChanged()
+			restorePairingStatus()
+			return .verified(device)
+		}
+	}
+
+	enum DesktopPairingOutcome: Equatable {
+		case activated(ZagPairedDeviceIdentity)
+		case staged
+		case unchanged(verified: Bool)
+		case rejected(ZagPairingHandoff.RejectReason)
+		/// A different pairing is installed and replacing was not authorised.
+		case needsReplaceConsent
+	}
+
+	/// Installs a lockdown record delivered by the trusted Mac for
+	/// `expectedUDID`. A replacement is confirmed with a live session before
+	/// it is kept; otherwise the previous pairing is restored. A first
+	/// pairing that cannot be confirmed yet is kept as staged.
+	func activateDesktopPairing(_ data: Data, expectedUDID: String, replacing: Bool) async -> DesktopPairingOutcome {
+		guard transport.isLegacy else { return .rejected(.format) }
+		guard !isTransportBusy, !isGate4Running, !isRunning else { return .rejected(.busy) }
+		let delivered: ZagLegacyPairingRecord
+		do { delivered = try ZagLegacyPairingRecord.parse(data) } catch { return .rejected(.record) }
+		if let claimed = delivered.claimedUDID, !ZagPairingHandoff.sameDevice(claimed, expectedUDID) {
+			return .rejected(.device)
+		}
+		switch ZagPairingHandoff.decide(installedHostID: legacyRecord?.hostID, deliveredHostID: delivered.hostID) {
+		case .unchanged:
+			if case .verified = await verifyLegacyPairing(expectedUDID: expectedUDID) { return .unchanged(verified: true) }
+			return .unchanged(verified: false)
+		case .needsReplaceConsent where !replacing:
+			return .needsReplaceConsent
+		case .install, .needsReplaceConsent:
+			break
+		}
+		let wasReplacement = legacyRecord != nil
+		do {
+			let directory = Self.legacyPairingStore.identityURL.deletingLastPathComponent()
+			try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+			try Self.legacyPairingStore.install(data, keepPrevious: wasReplacement) { LegacyLockdown.libraryAcceptsPairing(at: $0.path) }
+		} catch ZagLegacyPairingStore.ImportError.rejectedByLibrary {
+			return .rejected(.library)
+		} catch ZagLegacyPairingStore.ImportError.invalid {
+			return .rejected(.record)
+		} catch {
+			return .rejected(.storage)
+		}
+		legacyPairingChanged()
+		pairedIdentity = nil
+		ZagLogger.shared.info("Lockdown", "Desktop pairing installed; confirming with the device")
+		let verification = await verifyLegacyPairing(expectedUDID: expectedUDID)
+		let outcome: DesktopPairingOutcome
+		switch verification {
+		case .verified(let device):
+			Self.legacyPairingStore.commitReplacement()
+			outcome = .activated(device)
+		case .unreachable where !wasReplacement:
+			outcome = .staged
+		case .mismatch:
+			outcome = .rejected(.device)
+		case .rejected:
+			outcome = .rejected(.trust)
+		case .unreachable, .busy, .noPairing:
+			outcome = .rejected(.busy)
+		}
+		if case .rejected = outcome {
+			if wasReplacement {
+				_ = try? Self.legacyPairingStore.rollBackReplacement()
+			} else {
+				try? Self.legacyPairingStore.remove()
+			}
+			ZagLogger.shared.warning("Lockdown", "Desktop pairing not kept; previous state restored")
+		}
+		legacyPairingChanged()
+		pairedIdentity = Self.restoreLegacyIdentity()
+		restorePairingStatus()
+		HeartbeatManager.shared.start(true)
+		return outcome
+	}
+
+	private func legacyPairingChanged() {
+		legacyRecordCache = nil
+		legacyPairingRevision += 1
 	}
 
 	private static var pairingFileURL: URL {
@@ -1231,17 +1703,20 @@ private final class ZagPairableHostAdvertiser: NSObject, @preconcurrency NetServ
 	}
 
 	func stop() {
-		service?.stop()
-		service?.delegate = nil
+		let previous = service
 		service = nil
 		failure = nil
+		previous?.delegate = nil
+		previous?.stop()
 	}
 
 	func netServiceDidPublish(_ sender: NetService) {
+		guard sender === service else { return }
 		zagRPPairingLog.notice("direct Bonjour published on port \(sender.port)")
 	}
 
 	func netService(_ sender: NetService, didNotPublish errorDict: [String: NSNumber]) {
+		guard sender === service else { return }
 		let code = errorDict[NetService.errorCode]?.intValue ?? -1
 		zagRPPairingLog.error("direct Bonjour failed: \(code)")
 		let callback = failure
@@ -1277,13 +1752,27 @@ private enum InstalledAppsError: LocalizedError {
 }
 
 
-private enum Gate4InstallError: LocalizedError {
+private enum Gate4InstallError: LocalizedError, CustomNSError {
 	case alreadyRunning
 	case couldNotStart
 	case installFailed(String)
 	/// User installs: the raw error plus what it means and whether anything
 	/// changed on the device.
 	case classifiedFailure(String, ZagRPPairingFailureKind)
+
+	static let errorDomain = "ZagStore.RPPairing.Install"
+
+	var errorCode: Int {
+		switch self {
+		case .alreadyRunning: -1
+		case .couldNotStart: -2
+		case .installFailed, .classifiedFailure: -4
+		}
+	}
+
+	var errorUserInfo: [String: Any] {
+		[NSLocalizedDescriptionKey: errorDescription ?? "Installation failed."]
+	}
 
 	var errorDescription: String? {
 		switch self {

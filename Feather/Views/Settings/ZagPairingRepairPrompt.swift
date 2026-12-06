@@ -23,12 +23,9 @@ private struct ZagPairingRepairPrompt: ViewModifier {
             .sheet(isPresented: $showsRepair) {
                 NavigationStack {
                     InstallationView()
-                        .toolbar {
-                            ToolbarItem(placement: .topBarTrailing) {
-                                Button("Done") { showsRepair = false }
-                            }
-                        }
+                        .zagSetupToolbar(.close { showsRepair = false })
                 }
+                .zagSuppressesProfileBadge()
             }
     }
 }

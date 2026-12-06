@@ -57,7 +57,7 @@ struct CertificatesInfoView: View {
                 }
 
                 Section {
-                    NavigationLink {
+                    ZagDeferredNavigationLink(scope: Self.self) {
                         Form {
                             _diagnosticsSection(data: data)
                             _validitySection(data: data)
@@ -72,7 +72,7 @@ struct CertificatesInfoView: View {
                         )
                     }
 
-                    NavigationLink {
+                    ZagDeferredNavigationLink(scope: Self.self) {
                         Form {
                             _identitySection(data: data)
                             _certificateFingerprints(data: data)
@@ -88,7 +88,7 @@ struct CertificatesInfoView: View {
                         )
                     }
 
-                    NavigationLink {
+                    ZagDeferredNavigationLink(scope: Self.self) {
                         Form {
                             _appCompatibilitySection(data: data)
                             _deviceCompatibilitySection(data: data)
@@ -104,7 +104,7 @@ struct CertificatesInfoView: View {
                         )
                     }
 
-                    NavigationLink {
+                    ZagDeferredNavigationLink(scope: Self.self) {
                         Form {
                             _entitlementDiagnosticsSection(data: data)
                             _requestedEntitlementsSection(data: data)
@@ -137,7 +137,7 @@ struct CertificatesInfoView: View {
             }
 
             Section {
-                NavigationLink {
+                ZagDeferredNavigationLink(scope: Self.self) {
                     ZagCertificateExportView(cert: cert)
                 } label: {
                     Label("Export Signing Files", systemImage: "square.and.arrow.up")
@@ -155,6 +155,7 @@ struct CertificatesInfoView: View {
                 Text("Files")
             }
         }
+        .zagDeferredDestinations(for: Self.self)
         .navigationTitle("Certificate Details")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -785,7 +786,7 @@ extension CertificatesInfoView {
 	private func _entitlementsSection(data: Certificate) -> some View {
 		if let entitlements = data.Entitlements {
 			Section {
-				NavigationLink(.localized("View Entitlements")) {
+				ZagDeferredNavigationLink(.localized("View Entitlements"), scope: Self.self) {
 					CertificatesInfoEntitlementView(entitlements: entitlements)
 				}
 			}
@@ -847,6 +848,8 @@ enum ZagP12IdentityCheck {
         case missingIdentity
         case missingPrivateKey
         case mismatch
+        /// Refused by the PKCS#12 policy for another reason (explained).
+        case notAccepted(String)
 
         var isMatch: Bool {
             if case .matched = self { return true }
@@ -862,6 +865,7 @@ enum ZagP12IdentityCheck {
             case .missingIdentity: return "Signing Identity Missing"
             case .missingPrivateKey: return "Private Key Missing"
             case .mismatch: return "Certificate Mismatch"
+            case .notAccepted: return "P12 Not Accepted"
             }
         }
 
@@ -874,46 +878,31 @@ enum ZagP12IdentityCheck {
             case .incorrectPassword:
                 return "The saved P12 password was rejected. Reimport the certificate with the correct password."
             case .invalidArchive:
-                return "Security could not decode this P12 archive. It may be damaged or use unsupported encryption."
+                return "This P12 archive could not be decoded. It may be damaged or not a PKCS#12 file."
             case .missingIdentity:
                 return "No signing identity was found in the P12 archive."
             case .missingPrivateKey:
                 return "The P12 identity does not contain an accessible private key."
             case .mismatch:
                 return "The P12 signing certificate is not among the developer certificates authorized by this provisioning profile."
+            case .notAccepted(let reason):
+                return reason
             }
         }
     }
 
+    /// The same PKCS#12 policy as import and signing (ZagCertificateArchive).
     static func verify(file: URL, password: String, embeddedCertificates: [Data]) -> Result {
         guard let archive = try? Data(contentsOf: file) else { return .missingFile }
-        var imported: CFArray?
-        let options = [kSecImportExportPassphrase as String: password] as CFDictionary
-        let status = SecPKCS12Import(archive as CFData, options, &imported)
-        if status == errSecAuthFailed { return .incorrectPassword }
-        guard status == errSecSuccess,
-              let items = imported as? [[String: Any]]
-        else { return .invalidArchive }
-
-        // SecIdentity is a CoreFoundation type. Swift rejects a conditional
-        // downcast from Any to SecIdentity; use an explicit type check first.
-        guard let item = items.first(where: {
-            CFGetTypeID($0[kSecImportItemIdentity as String] as CFTypeRef) == SecIdentityGetTypeID()
-        }), let rawIdentity = item[kSecImportItemIdentity as String] else {
-            return .missingIdentity
+        let inspection = ZagCertificateArchive.inspect(archive, password: password)
+        guard let signingDER = inspection.certificate else {
+            switch inspection.failure {
+            case "integrity-failed": return .incorrectPassword
+            case "malformed", "decode-failed": return .invalidArchive
+            case "no-identity": return .missingIdentity
+            default: return .notAccepted(ZagCertificateArchive.message(for: inspection.failure))
+            }
         }
-        let identity = rawIdentity as! SecIdentity
-
-        var privateKey: SecKey?
-        guard SecIdentityCopyPrivateKey(identity, &privateKey) == errSecSuccess,
-              privateKey != nil else { return .missingPrivateKey }
-
-        var publicCertificate: SecCertificate?
-        guard SecIdentityCopyCertificate(identity, &publicCertificate) == errSecSuccess,
-              let publicCertificate
-        else { return .missingIdentity }
-
-        let signingDER = SecCertificateCopyData(publicCertificate) as Data
         return embeddedCertificates.contains(signingDER) ? .matched : .mismatch
     }
 }

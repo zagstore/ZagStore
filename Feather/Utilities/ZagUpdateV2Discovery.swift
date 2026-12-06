@@ -102,6 +102,39 @@ enum ZagUpdateV2Discovery {
         session: URLSession = .shared,
         now: Date = Date()
     ) async throws -> ZagUpdateMetadataV2.Payload {
+        let data = try await fetchEnvelope(from: url, channel: channel, trustedKeys: trustedKeys,
+                                           session: session, timeout: 20)
+        return try await ZagUpdateVerifiedPipeline.accept(
+            envelope: data, channel: channel, trustedKeys: trustedKeys,
+            store: store, now: now
+        )
+    }
+
+    #if os(macOS)
+    /// Presentation-only metadata: authenticate the envelope, channel and
+    /// validity window without touching installation rollback Keychain state.
+    /// Never use this method to authorize an installation or download.
+    static func fetchVerifiedForDisplay(channel: String) async throws -> ZagUpdateMetadataV2.Payload {
+        guard ["stable", "beta", "nightly"].contains(channel),
+              let url = URL(string: "https://raw.githubusercontent.com/zagstore/zag-store-releases/main/releases/v2/\(channel).json") else {
+            throw DiscoveryError.invalidChannel
+        }
+        let keys = ZagUpdateTrustStore.productionKeys
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.httpShouldSetCookies = false
+        configuration.urlCredentialStorage = nil
+        let session = URLSession(configuration: configuration)
+        defer { session.invalidateAndCancel() }
+        let data = try await fetchEnvelope(from: url, channel: channel, trustedKeys: keys,
+                                           session: session, timeout: 5)
+        let bytes = try ZagUpdateMetadataV2.verifiedPayload(data, trustedKeys: keys)
+        return try ZagUpdateMetadataV2.validatePayload(bytes, channel: channel, now: Date())
+    }
+    #endif
+
+    private static func fetchEnvelope(from url: URL, channel: String,
+                                      trustedKeys: [String: Data], session: URLSession,
+                                      timeout: TimeInterval) async throws -> Data {
         guard ["stable", "beta", "nightly"].contains(channel) else {
             throw DiscoveryError.invalidChannel
         }
@@ -111,18 +144,19 @@ enum ZagUpdateV2Discovery {
         guard url.scheme?.lowercased() == "https",
               url.user == nil, url.password == nil, url.fragment == nil,
               url.host?.lowercased() == "raw.githubusercontent.com",
-              url.path.hasPrefix("/zagorskey/zag-store-releases/") else {
+              (url.path.hasPrefix("/zagorskey/zag-store-releases/") ||
+               url.path == "/zagstore/zag-store-releases/main/releases/v2/\(channel).json") else {
             throw DiscoveryError.insecureURL
         }
 
         var request = URLRequest(url: url)
         request.cachePolicy = .reloadIgnoringLocalCacheData
-        request.timeoutInterval = 20
+        request.timeoutInterval = timeout
         // An isolated URLSession ensures this delegate actually receives
         // response and data callbacks; never rely on a task-only delegate.
         let configuration = session.configuration.copy() as! URLSessionConfiguration
-        configuration.timeoutIntervalForRequest = 20
-        configuration.timeoutIntervalForResource = 20
+        configuration.timeoutIntervalForRequest = timeout
+        configuration.timeoutIntervalForResource = timeout
         let delegate = LimitedTransfer(maximumBytes: maximumEnvelopeBytes)
         let transferSession = URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
         defer { transferSession.finishTasksAndInvalidate() }
@@ -138,9 +172,6 @@ enum ZagUpdateV2Discovery {
             throw DiscoveryError.oversizedResponse
         }
 
-        return try await ZagUpdateVerifiedPipeline.accept(
-            envelope: data, channel: channel, trustedKeys: trustedKeys,
-            store: store, now: now
-        )
+        return data
     }
 }

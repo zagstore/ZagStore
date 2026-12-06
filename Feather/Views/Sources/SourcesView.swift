@@ -248,9 +248,7 @@ struct SourcesView: View {
 				}
 				.listRowBackground(Color.clear)
 			}
-			.safeAreaInset(edge: .bottom) {
-				Color.clear.frame(height: 48)
-			}
+			.zagDockClearance()
 			.zagWallpaperSurface()
 			.toolbarBackground(.hidden, for: .navigationBar)
 			.searchable(
@@ -309,6 +307,15 @@ struct SourcesView: View {
 						.padding(.trailing, -2)
 				}
 			}
+
+            .navigationDestinationIfAvailable(
+                item: $_selectedSearchRoute
+            ) { route in
+                SourceAppsDetailView(
+                    source: route.source,
+                    app: route.app
+                )
+            }
 			.refreshable {
 				await viewModel.fetchSources(
 					_sources,
@@ -322,6 +329,7 @@ struct SourcesView: View {
 					isRefreshing: viewModel.isRefreshing
 				)
 			}
+			.zagHidesProfileBadge(while: _isAddingPresenting)
 			.sheet(
 				isPresented: $_isAddingPresenting,
 				onDismiss: {
@@ -378,14 +386,6 @@ struct SourcesView: View {
 				_clearAllRepositoriesRouteIfNeeded()
 			}
 		}
-		.navigationDestinationIfAvailable(
-			item: $_selectedSearchRoute
-		) { route in
-			SourceAppsDetailView(
-				source: route.source,
-				app: route.app
-			)
-		}
 		#if !NIGHTLY && !DEBUG
 		.onAppear {
 			guard _shouldStar < 6 else {
@@ -424,6 +424,7 @@ struct SourcesView: View {
 		#endif
 	}
 	private func _probeSystemDictation() {
+        guard #available(iOS 17.0, *) else { return }
 		guard let cls = NSClassFromString("UIDictationController") as? NSObject.Type,
 			  cls.responds(to: NSSelectorFromString("sharedInstance")),
 			  let controller = cls.perform(NSSelectorFromString("sharedInstance"))?.takeUnretainedValue() as? NSObject
@@ -435,6 +436,7 @@ struct SourcesView: View {
 	}
 
 	private func _startDictationFromSearchMic() {
+        guard #available(iOS 17.0, *) else { return }
 		_searchFieldFocused = true
 		DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
 			_startSystemDictation()
@@ -442,6 +444,7 @@ struct SourcesView: View {
 	}
 
 	private func _startSystemDictation() {
+        guard #available(iOS 17.0, *) else { return }
 		guard let cls = NSClassFromString("UIDictationController") as? NSObject.Type,
 			  cls.responds(to: NSSelectorFromString("sharedInstance")),
 			  let controller = cls.perform(NSSelectorFromString("sharedInstance"))?.takeUnretainedValue() as? NSObject

@@ -11,6 +11,11 @@ import UniformTypeIdentifiers
 
 // MARK: - View
 struct CertificatesAddView: View {
+    private let onImported: () -> Void
+
+    init(onImported: @escaping () -> Void = {}) {
+        self.onImported = onImported
+    }
 	@Environment(\.dismiss) private var dismiss
 	
 	@State private var _p12URL: URL? = nil
@@ -24,6 +29,7 @@ struct CertificatesAddView: View {
     @State private var _importError: String?
     @State private var _filesValidated = false
     @State private var _validationGeneration = 0
+    @State private var _validated: ZagValidatedCertificate?
 
     @FetchRequest(
         entity: CertificatePair.entity(),
@@ -65,6 +71,9 @@ struct CertificatesAddView: View {
 
                 Section {
                     SecureField(.localized("Enter Password"), text: $_p12Password)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .disabled(_isSaving)
                 } header: {
                     Text("Password")
                 } footer: {
@@ -73,10 +82,16 @@ struct CertificatesAddView: View {
 
                 Section {
                     TextField(.localized("Nickname (Optional)"), text: $_certificateName)
+                        .disabled(_isSaving)
                 } header: {
                     Text("Identity")
                 }
 
+                if _validationError != nil && !_isSaving && !_isValidating {
+                    Section {
+                        Button("Retry Validation") { _scheduleValidation() }
+                    }
+                }
                 if _isValidating || _validationMessage != nil || _validationError != nil {
                     Section {
                         if _isValidating {
@@ -134,10 +149,11 @@ struct CertificatesAddView: View {
             }
             .sheet(isPresented: $_isImportingP12Presenting) {
                 FileImporterRepresentableView(
-                    allowedContentTypes: [.p12],
+                    allowedContentTypes: UTType.pkcs12Archives,
                     onDocumentsPicked: { urls in
                         guard let selectedFileURL = urls.first else { return }
-                        _p12URL = selectedFileURL
+                        if _p12URL == selectedFileURL { _scheduleValidation() }
+                        else { _p12URL = selectedFileURL }
                     }
                 )
                 .ignoresSafeArea()
@@ -147,8 +163,8 @@ struct CertificatesAddView: View {
                     allowedContentTypes: [.mobileProvision],
                     onDocumentsPicked: { urls in
                         guard let selectedFileURL = urls.first else { return }
-                        _provisionURL = selectedFileURL
-                        _validationMessage = nil
+                        if _provisionURL == selectedFileURL { _scheduleValidation() }
+                        else { _provisionURL = selectedFileURL }
                     }
                 )
                 .ignoresSafeArea()
@@ -178,6 +194,7 @@ extension CertificatesAddView {
         _validationGeneration += 1
         let generation = _validationGeneration
         _filesValidated = false
+        _validated = nil
         _validationMessage = nil
         _validationError = nil
         _importError = nil
@@ -205,7 +222,8 @@ extension CertificatesAddView {
 
             guard generation == _validationGeneration else { return }
             _isValidating = false
-            _filesValidated = result.isValid
+            _filesValidated = result.validated != nil
+            _validated = result.validated
             _validationMessage = result.isValid
                 ? "Signing identity and provisioning profile match."
                 : nil
@@ -217,29 +235,24 @@ extension CertificatesAddView {
 
     private func _saveCertificate() {
         guard _filesValidated, !_isValidating, !_isSaving,
-              let p12URL = _p12URL,
-              let provisionURL = _provisionURL else { return }
+              let validated = _validated else { return }
 
         _isSaving = true
         _filesValidated = false
         _validationMessage = "Saving signing identity…"
         _importError = nil
 
-        let password = _p12Password
         let name = _certificateName
-        FR.handleCertificateFiles(
-                p12URL: p12URL,
-                provisionURL: provisionURL,
-                p12Password: password,
-                certificateName: name
-        ) { error in
+        // Exactly the bytes that were validated, with the password as typed.
+        FR.handleCertificateFiles(validated, certificateName: name) { error in
             _isSaving = false
             if let error {
                 _validationMessage = nil
+                _scheduleValidation()
                 _importError = "Could not save the certificate: \(error.localizedDescription)"
-                _filesValidated = true
             } else {
                 dismiss()
+                onImported()
             }
         }
     }

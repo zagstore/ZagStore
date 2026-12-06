@@ -64,6 +64,34 @@ final class FRAppIconLoader: ObservableObject {
 		}
 	}
 
+	/// A stored app's icon: the saved native icon, else one rendered from its
+	/// bundle. Finding the bundle and decoding both happen off the main thread.
+	func load(stored directory: URL?, nativeIcon: URL?, appearance: FRIconAppearance, tint: String, isTinted: Bool, dynamic: Bool) {
+		guard let key = nativeIcon ?? directory else { return }
+		if let cached = FRIconCache.shared.image(for: key, appearance: appearance, tint: tint, isTinted: isTinted, dynamic: dynamic) {
+			self.image = cached
+			return
+		}
+
+		task?.cancel()
+		task = Task {
+			let generated = await Task.detached(priority: .userInitiated) { () -> UIImage? in
+				if let nativeIcon, let image = UIImage(contentsOfFile: nativeIcon.path)?.preparingForDisplay() {
+					return image
+				}
+				guard let directory, let bundle = FileManager.default.getPath(in: directory, for: "app") else { return nil }
+				return iconTest(bundle)
+			}.value
+
+			guard !Task.isCancelled else { return }
+
+			if let generated {
+				FRIconCache.shared.insert(generated, for: key, appearance: appearance, tint: tint, isTinted: isTinted, dynamic: dynamic)
+				self.image = generated
+			}
+		}
+	}
+
 	func cancel() {
 		task?.cancel()
 	}
@@ -111,8 +139,22 @@ struct FRAppIconView: View {
 		let bundleURL: URL
 
 		if let app {
-			guard let url = Storage.shared.getAppDirectory(for: app) else { return }
-			bundleURL = url
+			var nativeIcon: URL?
+			#if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
+			if app.isSigned, let id = app.uuid, UUID(uuidString: id) != nil {
+				// Once loaded, the presentation knows whether the file exists.
+				nativeIcon = ZagLibraryPresentation.shared.row(for: app).map(\.nativeIcon) ?? ZagNativeAppInventory.iconFile(id)
+			}
+			#endif
+			loader.load(
+				stored: Storage.shared.getUuidDirectory(for: app),
+				nativeIcon: nativeIcon,
+				appearance: appearance,
+				tint: selectedColorHex,
+				isTinted: shouldTintIcons,
+				dynamic: shouldChangeIconsBasedOffStyle
+			)
+			return
 		} else {
 			bundleURL = Bundle.main.bundleURL
 		}

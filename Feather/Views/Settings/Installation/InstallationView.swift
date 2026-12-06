@@ -12,24 +12,20 @@ import UniformTypeIdentifiers
 // MARK: - View
 struct InstallationView: View {
     @AppStorage("Feather.userTintColor") private var themeColorHex = "#0090FF"
-    // The legacy transport remains available for older iOS versions.
-    // The installation dispatcher must use the same platform rule.
-    private var usesLegacyTransport: Bool {
-        if #available(iOS 17.0, *) { return false }
-        return true
-    }
 
+    // The same transport the device gateway uses for every operation.
     var body: some View {
-        NBList(.localized("Installation")) {
-            if usesLegacyTransport {
-                TunnelView()
-            } else {
+        if ZagDeviceTransport.current.isLegacy {
+            ZagLegacyInstallationView()
+        } else {
+            NBList(.localized("Installation")) {
                 RPPairingView()
             }
-        }
-        .tint(Color(hex: themeColorHex))
-        .safeAreaInset(edge: .bottom) {
-            Color.clear.frame(height: 48)
+            .zagDeferredDestinations(for: RPPairingView.self)
+            .tint(Color(hex: themeColorHex))
+            .safeAreaInset(edge: .bottom) {
+                Color.clear.frame(height: 48)
+            }
         }
     }
 }
@@ -55,9 +51,9 @@ private struct RPPairingView: View {
 				"Pairing",
 				titleSystemImage: "iphone.radiowaves.left.and.right",
                 usesPairingIcon: true,
-				value: pairingCore.localPairingCleanupPending ? "Cleanup Required" : (pairingCore.pairingFileExists ? "Saved Locally" : "Setup Required"),
-				systemImage: pairingCore.pairingFileExists && !pairingCore.localPairingCleanupPending ? "checkmark.circle.fill" : "exclamationmark.circle",
-				color: pairingCore.pairingFileExists && !pairingCore.localPairingCleanupPending ? .green : .orange
+				value: pairingCore.localPairingCleanupPending ? "Cleanup Required" : (pairingCore.hasSavedPairing ? "Saved Locally" : "Setup Required"),
+				systemImage: pairingCore.hasSavedPairing ? "checkmark.circle.fill" : "exclamationmark.circle",
+				color: pairingCore.hasSavedPairing ? .green : .orange
 			)
 
 			Button {
@@ -210,7 +206,7 @@ private struct RPPairingView: View {
 		}
 
 		Section {
-			NavigationLink {
+			ZagDeferredNavigationLink(scope: RPPairingView.self) {
 				RPPairingDiagnosticsView()
                     .zagSettingsDestinationAvatar()
 			} label: {
@@ -461,6 +457,8 @@ struct RPPairingDiagnosticsView: View {
 	@State private var showInstalledAppsInventory = false
 	@State private var inventoryError: String?
 	@State private var healthMessage: String?
+	@State private var controlPortInput = String(ZagDeviceLink.rsdPort)
+	@AppStorage(ZagDeviceLink.manualControlPortKey) private var manualControlPort = false
 	@State private var reportState: ReportState = .idle
 
 	private enum ReportState { case idle, preparing, copied }
@@ -472,6 +470,51 @@ struct RPPairingDiagnosticsView: View {
 
 	var body: some View {
 		NBList("RPPairing Diagnostics") {
+			Section {
+				LabeledContent("Port Selection", value: manualControlPort ? "Manual" : "Automatic")
+				Button("Use Automatic Port Discovery") {
+					guard pairingCore.useAutomaticControlPort() else {
+						healthMessage = "Wait until the current device operation finishes."
+						return
+					}
+					controlPortInput = String(ZagDeviceLink.rsdPort)
+				}
+				LabeledContent("RemotePairing Port") {
+					TextField("49152", text: $controlPortInput)
+						.keyboardType(.numberPad)
+						.multilineTextAlignment(.trailing)
+						.font(.body.monospacedDigit())
+						.accessibilityLabel("RemotePairing port")
+				}
+				Button("Apply Port") {
+					guard let port = UInt16(controlPortInput), port != 0 else {
+						healthMessage = "Enter a valid TCP port from 1 to 65535."
+						return
+					}
+					guard pairingCore.selectControlPort(port) else {
+						healthMessage = "Wait until the current device operation finishes."
+						return
+					}
+					controlPortInput = String(port)
+				}
+				Button("Use Default Port") {
+					guard pairingCore.selectControlPort(ZagDeviceLink.defaultControlPort) else {
+						healthMessage = "Wait until the current device operation finishes."
+						return
+					}
+					controlPortInput = String(ZagDeviceLink.defaultControlPort)
+				}
+				LabeledContent("Selected Endpoint", value: ZagDeviceLink.controlEndpoint(address: ZagDeviceLink.peerAddress))
+			} header: {
+				Text("RemotePairing Endpoint")
+			} footer: {
+				Text("Automatic mode keeps the last selected port and looks for this iPhone’s Bonjour advertisement when the connection fails. Apply Port or Use Default Port switches to manual mode. If discovery is unavailable, connect to Wi-Fi and allow Local Network access. Pairing credentials are preserved.")
+			}
+			.disabled(pairingCore.isRunning || pairingCore.isGate2Running || pairingCore.isTransportBusy || mobileDataInstall.isBusy)
+			.onChange(of: pairingCore.gate2ControlPort) { port in
+				if !manualControlPort { controlPortInput = String(port) }
+			}
+
 			Section {
 				gate2Row("Pairing Credentials", complete: pairingCore.pairingFileExists)
 				gate2Row("LocalDevVPN / RPPairing", stage: .lockdown)
@@ -526,9 +569,9 @@ struct RPPairingDiagnosticsView: View {
 				}
 				.disabled(pairingCore.isGate2Running)
 
-				if pairingCore.gate2Endpoint != .localDevVPN {
+				if pairingCore.gate2Endpoint != .localDevVPN || pairingCore.gate2ControlPort != ZagDeviceLink.defaultControlPort {
 					LabeledContent("Target") {
-						Text("\(pairingCore.gate2Endpoint.address):\(ZagDeviceLink.rsdPort)")
+						Text("\(pairingCore.gate2Endpoint.address):\(pairingCore.gate2ControlPort)")
 							.font(.footnote.monospaced())
 					}
 				}
@@ -542,7 +585,8 @@ struct RPPairingDiagnosticsView: View {
 						let report = await ZagLocalVPNMonitor.shared.makeReport(
 							steps: pairingCore.gate2Steps,
 							sessionFailure: pairingCore.gate2Failure,
-							endpoint: pairingCore.gate2Endpoint
+							endpoint: pairingCore.gate2Endpoint,
+							controlPort: pairingCore.gate2ControlPort
 						)
 						UIPasteboard.general.string = report
 						reportState = .copied

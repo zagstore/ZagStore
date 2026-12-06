@@ -26,6 +26,7 @@ enum ZagPerformanceCategory: String, CaseIterable, Codable, Sendable {
     case updateReconciliation
     case appsListPreparation
     case gamesCatalogueIndex
+    case todayIndex
     case promotionalArtwork
     case catalogueLookup
     case featuredArtwork
@@ -33,6 +34,8 @@ enum ZagPerformanceCategory: String, CaseIterable, Codable, Sendable {
     case galleryComplete
     case previewFullResolution
     case galleryScroll
+    case tabSwitchCold
+    case tabSwitchWarm
 
     var title: String {
         switch self {
@@ -45,6 +48,7 @@ enum ZagPerformanceCategory: String, CaseIterable, Codable, Sendable {
         case .updateReconciliation: return "Update Reconciliation (CPU)"
         case .appsListPreparation: return "Apps List Preparation"
         case .gamesCatalogueIndex: return "Games Catalogue Index"
+        case .todayIndex: return "Today Discovery Index"
         case .promotionalArtwork: return "Promotional Artwork"
         case .catalogueLookup: return "Apple Catalogue"
         case .featuredArtwork: return "Featured Artwork"
@@ -52,6 +56,8 @@ enum ZagPerformanceCategory: String, CaseIterable, Codable, Sendable {
         case .galleryComplete: return "Screenshot Gallery"
         case .previewFullResolution: return "Full-Resolution Preview"
         case .galleryScroll: return "Screenshot Scrolling"
+        case .tabSwitchCold: return "Tab Switch (First Visit)"
+        case .tabSwitchWarm: return "Tab Switch (Revisit)"
         }
     }
 }
@@ -259,5 +265,51 @@ struct ZagGalleryScrollMetricsModifier: ViewModifier {
         } else {
             content
         }
+    }
+}
+
+/// Times a dock tap to the first frame drawn after it: the main-thread work
+/// of switching (page bodies, layout, appear handlers), cold or warm.
+@MainActor
+enum ZagTabSwitchProbe {
+    private static var visited: Set<String> = []
+    private static var link: CADisplayLink?
+    private static var target: Target?
+
+    private final class Target: NSObject {
+        let startedAt: TimeInterval
+        let tab: String
+        let cold: Bool
+        init(startedAt: TimeInterval, tab: String, cold: Bool) {
+            self.startedAt = startedAt; self.tab = tab; self.cold = cold
+        }
+        @objc func frame(_ link: CADisplayLink) {
+            link.invalidate()
+            MainActor.assumeIsolated {
+                ZagPerformanceMonitor.shared.record(cold ? .tabSwitchCold : .tabSwitchWarm, since: startedAt, result: tab)
+                ZagTabSwitchProbe.link = nil
+                ZagTabSwitchProbe.target = nil
+            }
+        }
+    }
+
+    /// The launch page counts as visited.
+    static func markVisited(_ tab: String) { visited.insert(tab) }
+
+    /// The selected tab, for main-thread stall logs.
+    private(set) static var currentTab = ""
+
+    static func selectionWillChange(from old: String, to new: String) {
+        currentTab = new
+        let cold = visited.insert(new).inserted
+        guard old != new, ZagPerformanceMonitor.shared.isEnabled else { return }
+        link?.invalidate()
+        let target = Target(startedAt: ZagPerformanceMonitor.now(), tab: new, cold: cold)
+        let link = CADisplayLink(target: target, selector: #selector(Target.frame(_:)))
+        // Added on the next turn, so the first callback is the frame that
+        // shows the new page, not one already in flight.
+        DispatchQueue.main.async { link.add(to: .main, forMode: .common) }
+        self.target = target
+        self.link = link
     }
 }

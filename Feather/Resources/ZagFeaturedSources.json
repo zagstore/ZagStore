@@ -1,0 +1,49 @@
+[
+  {
+    "url": "https://repository.apptesters.org",
+    "identifier": "org.apptesters.repo",
+    "name": "AppTesters IPA Repo",
+    "iconURL": "https://apptesters.org/apptesters-512x512.png",
+    "subtitle": "Biggest Updated Modified IPA Library for Sideloading - AppTesters.org"
+  },
+  {
+    "url": "https://fastsign.dev/repo.json",
+    "identifier": "dev.fastsign.repo",
+    "name": "Alan's Gigantic Repo",
+    "iconURL": "https://fastsign.dev/icon.png",
+    "subtitle": "Probably too large, but it has everything you'd want"
+  },
+  {
+    "url": "https://raw.githubusercontent.com/VortXTV/VortX/main/altstore/source.json",
+    "identifier": "tv.vortx.altstore",
+    "name": "VortX",
+    "iconURL": "https://raw.githubusercontent.com/VortXTV/VortX/main/docs/logo.png",
+    "subtitle": "Native streaming app for Apple, on stremio-core + libmpv."
+  },
+  {
+    "url": "https://github.com/chachillie/Flycast-iOS/raw/main/flycast-ios.json",
+    "identifier": "com.chachirie.source",
+    "name": "Flycast-iOS26",
+    "iconURL": "https://github.com/chachillie/Flycast-iOS/raw/main/shell/linux/flycast.png"
+  },
+  {
+    "url": "https://altstore.oatmealdome.me/",
+    "identifier": "me.oatmealdome.altstore",
+    "name": "OatmealDome's AltStore Source",
+    "iconURL": "https://cdn.oatmealdome.me/dolphinios/AppIcon.appiconset/ios_marketing1024x1024.png"
+  },
+  {
+    "url": "https://xitrix.github.io/iTorrent/AltStore.json",
+    "identifier": "com.xitrix.itorrent",
+    "name": "iTorrent Source",
+    "iconURL": "https://raw.githubusercontent.com/XITRIX/xitrix.github.io/master/sourceIcon.png",
+    "subtitle": "Torrent client for iOS"
+  },
+  {
+    "url": "https://alt.getutm.app",
+    "identifier": "com.utmapp.repos.UTM",
+    "name": "UTM Repository",
+    "iconURL": "https://alt.getutm.app/icon.png",
+    "subtitle": "Virtual machines for iOS"
+  }
+]

@@ -5,36 +5,42 @@ import Foundation
 /// Imported certificates are signed on this device with Zsign. BYOC signs on
 /// the Zag Store website with the user's own certificate, so the app only
 /// links to it. Free Apple Account signing will create a development
-/// certificate and profiles for the user's Personal Team and then sign with
-/// the same Zsign path as imported certificates; it stays hidden until it can
-/// sign and install end to end (`ZagSigningMethodAvailability.freeAccountEnabled`).
+/// certificate and profiles for the user's Personal Team and signs with Zsign.
 enum ZagSigningMethod: String, CaseIterable, Codable, Sendable {
 	case freeAppleAccount
 	case importedCertificate
 	case byoc
+	case developerAccount
+	case trollStore
 
 	var title: String {
 		switch self {
-		case .freeAppleAccount: return "Free Apple Account"
-		case .importedCertificate: return "Imported Certificate"
+		case .freeAppleAccount: return "Apple ID"
+		case .importedCertificate: return "Certificate"
 		case .byoc: return "BYOC"
+		case .developerAccount: return "Developer Account"
+		case .trollStore: return "TrollStore"
 		}
 	}
 
 	var summary: String {
 		switch self {
 		case .freeAppleAccount:
-			return "Sign with your own Apple Account. Apps last 7 days and need refreshing."
+			return "Sign with your own Apple Account and renew apps before their provisioning profiles expire."
 		case .importedCertificate:
 			return "Sign with a .p12 certificate and provisioning profile you already have."
 		case .byoc:
 			return "Bring your own certificate to the Zag Store website and install from there."
+		case .trollStore:
+			return "Hand off apps to TrollStore or TrollStore Lite without Zag Store signing them."
+		case .developerAccount:
+			return "Sign with your own paid Apple Developer account, using an App Store Connect API key kept on this device."
 		}
 	}
 
 	/// Where signing happens. Apple Account credentials and signing keys for
 	/// the free-account method never leave the device.
-	var signsOnDevice: Bool { self != .byoc }
+	var signsOnDevice: Bool { self != .byoc && self != .trollStore }
 }
 
 /// What the Signing Methods list shows for a method: whether it can sign now
@@ -48,14 +54,38 @@ enum ZagSigningMethodStatus: Equatable, Sendable {
 }
 
 enum ZagSigningMethodAvailability {
-	/// Free Apple Account signing is not listed until authentication,
-	/// provisioning, signing and installation all work against Apple's real
-	/// services and a device (phases 2-4 of docs/free-developer-accounts).
+	#if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
+	static let freeAccountEnabled = true
+	#else
 	static let freeAccountEnabled = false
+	#endif
+
+	/// Developer Account (App Store Connect API) signing is not listed until
+	/// its milestones (ASC_API_ARCHITECTURE.md) are validated against Apple
+	/// with a real paid account and device. Builds that open it for a live
+	/// test also need ZAG_ZSIGN_STRICT (Keychain-key signing).
+	///
+	/// Only a live-test build (ZAG_DEVELOPER_ACCOUNT_LIVE_TEST, which requires
+	/// ZAG_ZSIGN_STRICT) opens it; every other build, Release included, has it
+	/// closed, and the optimiser removes the method's live path entirely.
+	#if ZAG_DEVELOPER_ACCOUNT_LIVE_TEST
+	#if !ZAG_ZSIGN_STRICT
+	#error("ZAG_DEVELOPER_ACCOUNT_LIVE_TEST needs ZAG_ZSIGN_STRICT: developer-account keys stay in the Keychain")
+	#endif
+	static let developerAccountEnabled = true
+	#else
+	static let developerAccountEnabled = false
+	#endif
 
 	/// Methods to list, in display order.
-	static func listedMethods(freeAccountEnabled: Bool = freeAccountEnabled) -> [ZagSigningMethod] {
-		ZagSigningMethod.allCases.filter { $0 != .freeAppleAccount || freeAccountEnabled }
+	static func listedMethods(
+		freeAccountEnabled: Bool = freeAccountEnabled,
+		developerAccountEnabled: Bool = developerAccountEnabled,
+		trollStoreEnabled: Bool = false
+	) -> [ZagSigningMethod] {
+		ZagSigningMethod.allCases.filter {
+			($0 != .freeAppleAccount || freeAccountEnabled) && ($0 != .developerAccount || developerAccountEnabled) && ($0 != .trollStore || trollStoreEnabled)
+		}
 	}
 
 	/// Summary of the imported certificates, read from storage by the caller.
@@ -69,9 +99,18 @@ enum ZagSigningMethodAvailability {
 		of method: ZagSigningMethod,
 		imported: ImportedCertificates,
 		freeAccount: ZagFreeAccountState,
+		developerAccount: ZagDeveloperAccountStatus = .notConnected,
 		now: Date = Date()
 	) -> ZagSigningMethodStatus {
 		switch method {
+		case .developerAccount:
+			switch developerAccount {
+			case .notConnected: return .actionRequired("Add your App Store Connect API key")
+			case .connecting: return .actionRequired("Connecting…")
+			case .credentialsValidated: return .ready(detail: ZagDeveloperAccountStatus.credentialsValidatedText)
+			case .provisioningVerified(let keyID): return .ready(detail: "Key \(keyID) · Provisioning verified")
+			case .needsAttention(let message): return .actionRequired(message)
+			}
 		case .importedCertificate:
 			guard imported.total > 0 else { return .actionRequired("Import a certificate") }
 			guard imported.usable > 0 else {
@@ -80,6 +119,8 @@ enum ZagSigningMethodAvailability {
 			return .ready(detail: imported.usable == 1 ? "1 certificate" : "\(imported.usable) certificates")
 		case .byoc:
 			return .external("Signed on zagstore.app")
+		case .trollStore:
+			return .external("Complete installation in TrollStore or TrollStore Lite")
 		case .freeAppleAccount:
 			switch freeAccount {
 			case .signedOut: return .actionRequired("Sign in with your Apple Account")
@@ -90,5 +131,45 @@ enum ZagSigningMethodAvailability {
 			case .signedIn(let session): return .ready(detail: session.team.name)
 			}
 		}
+	}
+}
+
+enum ZagSigningPreference: String, CaseIterable {
+	case appleAccount, importedCertificate, trollStore, askEveryTime
+
+	static let key = "ZagStore.defaultSigningMethod"
+
+	static func resolve(saved: String?, legacyAsk: Bool) -> Self {
+		saved.flatMap(Self.init(rawValue:)) ?? (legacyAsk ? .askEveryTime : .importedCertificate)
+	}
+
+	var title: String {
+		switch self {
+		case .appleAccount: ZagSigningMethod.freeAppleAccount.title
+		case .importedCertificate: ZagSigningMethod.importedCertificate.title
+		case .trollStore: ZagSigningMethod.trollStore.title
+		case .askEveryTime: "Always Ask"
+		}
+	}
+}
+
+/// Only the options the native signer supports. A legacy installation seeds
+/// these two preferences once, without changing the certificate options.
+struct ZagAppleIDSigningOptions: Codable, Equatable {
+	var installAfterSigning: Bool
+	var deleteImportAfterSigning: Bool
+
+	private static let key = "zagStore.appleIDSigningOptions"
+
+	static func load(from defaults: UserDefaults, inheriting legacy: Self) -> Self {
+		if let saved = defaults.data(forKey: key), let decoded = try? JSONDecoder().decode(Self.self, from: saved) {
+			return decoded
+		}
+		legacy.save(to: defaults)
+		return legacy
+	}
+
+	func save(to defaults: UserDefaults) {
+		if let data = try? JSONEncoder().encode(self) { defaults.set(data, forKey: Self.key) }
 	}
 }

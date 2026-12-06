@@ -25,8 +25,18 @@ function_body() {
 	' "$1"
 }
 
-stage=$(function_body "$COORD" stageSignedSelfUpdate)
-perform=$(function_body "$COORD" performPreparedHandoff)
+# Certificate and Apple ID self-updates share the staging guards and the
+# Gate4 handoff, so the checks read the shared helpers.
+stage=$(function_body "$COORD" requireHandoffPrerequisites)
+perform=$(function_body "$COORD" performHandoff)
+check "certificate staging uses the shared guards" \
+	grep -q 'try requireHandoffPrerequisites(at: appURL, release: release)' <<< "$(function_body "$COORD" stageSignedSelfUpdate)"
+check "Apple ID staging uses the shared guards" \
+	grep -q 'requireHandoffPrerequisites(at: appURL, release: release)' <<< "$(function_body "$COORD" installAppleIDSignedUpdate)"
+check "certificate handoff uses the shared Gate4 handoff" \
+	grep -q 'performHandoff' <<< "$(function_body "$COORD" performPreparedHandoff)"
+check "Apple ID handoff uses the shared Gate4 handoff" \
+	grep -q 'performHandoff' <<< "$(function_body "$COORD" installAppleIDSignedUpdate)"
 clear=$(function_body "$COORD" clearFailedHandoff)
 
 marker_before_group() {
@@ -92,8 +102,11 @@ guard_before_store() {
 	[[ -n "$guard_line" && -n "$store" && "$guard_line" -lt "$store" ]]
 }
 check "a running attempt is refused before its completion is replaced" guard_before_store
+# Guards before the completion is stored throw without touching it; every
+# throw after it is stored must clear it first.
+after_store=$(sed -n '/gate4Completion = completion/,$p' <<< "$install_swift")
 check "every early failure clears the stored completion" \
-	bash -c "[[ \$(grep -cE '\bthrow ' <<< \"\$1\") -eq \$(( \$(grep -c 'gate4Completion = nil' <<< \"\$1\") + 1 )) ]]" _ "$install_swift"
+	bash -c "n=\$(grep -cE '\bthrow ' <<< \"\$1\"); [[ \$n -gt 0 && \$n -eq \$(grep -c 'gate4Completion = nil' <<< \"\$1\") ]]" _ "$after_store"
 
 # The policy's assumptions about the native installer must still hold.
 RUST="$ROOT/RPPairingCore/rust-core/src/lib.rs"
@@ -122,7 +135,7 @@ if [[ -f "$RUST" ]]; then
 	check "Rust Gate4 never spawns tasks that could emit out of order" \
 		bash -c "! grep -qE 'spawn' <<< \"\$1\$2\"" _ "$install_fn" "$session"
 	check "Rust emits -4 only after the installer returns" \
-		bash -c "! grep -q 'emit(callback, -4' <<< \"\$1\" && grep -q 'run_gate4_install(device_ip, pairing_path, ipa_path, callback).await' <<< \"\$2\"" _ "$install_fn" "$entry"
+		bash -c "! grep -q 'emit(callback, -4' <<< \"\$1\" && grep -qE 'timeout\\(Duration::from_secs\\(30 \\* 60\\), run_gate4_install\\(device_ip, pairing_path, ipa_path, callback\\)\\)\\.await' <<< \"\$2\"" _ "$install_fn" "$entry"
 	last_emit_is_207() {
 		local last
 		last=$(grep -n 'emit(callback, ' <<< "$install_fn" | tail -1)
@@ -146,7 +159,7 @@ fi
 
 # Device-family guard: an iPhone-only build must not replace a native iPad
 # installation, and an iPad-only build must not be handed to an iPhone.
-validate=$(function_body "$COORD" validateSignedApp)
+validate=$(function_body "$COORD" validateSignedBundle)
 family_guard_before_team() {
 	local guard_line team
 	guard_line=$(grep -n 'ZagDeviceFamilyPolicy.allowsReplacement' <<< "$validate" | head -1 | cut -d: -f1)
@@ -161,13 +174,15 @@ check "guard compares with the running installation" \
 check "guard uses the hardware model, not the interface idiom" \
 	bash -c "grep -q 'device: ZagDeviceFamilyPolicy.currentDevice()' <<< \"\$1\" && ! grep -q 'userInterfaceIdiom' \"\$2\"" _ "$validate" "$ROOT/Feather/Utilities/ZagDeviceFamilyPolicy.swift"
 check "device-family mismatch has its own error" grep -q 'throw UpdateError.incompatibleDeviceFamily' <<< "$validate"
-for caller in signImportedRelease stageSignedSelfUpdate persistStagedHandoff; do
+check "shared staging guards validate the signed app" \
+	grep -q 'try validateSignedBundle(at: appURL, release: release)' <<< "$stage"
+for caller in signImportedRelease persistStagedHandoff; do
 	check "$caller validates the signed app" grep -q 'try validateSignedApp(signed, release: release)' <<< "$(function_body "$COORD" "$caller")"
 done
 staged_guard_before_marker() {
 	local stage_body v m
-	stage_body=$(function_body "$COORD" stageSignedSelfUpdate)
-	v=$(grep -n 'try validateSignedApp' <<< "$stage_body" | head -1 | cut -d: -f1)
+	stage_body=$(function_body "$COORD" requireHandoffPrerequisites)
+	v=$(grep -n 'try validateSignedBundle' <<< "$stage_body" | head -1 | cut -d: -f1)
 	m=$(grep -n 'ZagSelfUpdateKeychainProbe.createIfMissing' <<< "$stage_body" | head -1 | cut -d: -f1)
 	[[ -n "$v" && -n "$m" && "$v" -lt "$m" ]]
 }

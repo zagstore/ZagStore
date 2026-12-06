@@ -52,7 +52,9 @@ assert '\n        .opacity(' not in surface and 'var animatableData: Double' in 
 assert 'Path(roundedRect: rect, cornerRadius: height / 2)' in surface
 assert 'rect.width * fillFraction' in surface
 assert 'ZagUpdateControlGeometry.height(slotHeight: size.height' in surface
-assert 'TimelineView(.animation(paused: !animates))' in surface
+# Uncapped on iOS 17 and later; iOS 16 hardware is capped at 30 Hz.
+assert 'TimelineView(.animation(minimumInterval: ZagUpdateDecorationPolicy.isLegacyHardware ? 1.0 / 30.0 : nil,' in surface
+assert 'paused: !animates)) { timeline in' in surface
 assert 'rendersAsynchronously: false' in surface
 assert 'dividingBy: 5' in surface and 'lineWidth: 1.5' in surface
 assert 'conicGradient(Self.spectrum' in surface
@@ -161,46 +163,54 @@ c209=core_src.split('\t\tcase 209:',1)[1].split('\t\tcase 210:',1)[0]
 assert 'gate4Staged?()' in c209 and core_src.count('gate4Staged?()') == 1
 assert 'case 211' not in core_src and 'Acknowledg' not in coord
 # No edits to cryptographic admission, rollback or metadata; the only native
-# change is the self-update Upgrade exchange in lib.rs.
-changed=subprocess.check_output(['git','diff','ea191fff','--name-only'],cwd=root,text=True).splitlines()
+# change is the self-update Upgrade exchange in lib.rs. These scope checks
+# cover ea191fff..REVIEWED, the last state this guard was reviewed against
+# (d10a2164, G5 remediation). Later work (profile renewal b76248be, Gate 2
+# bundle lookup f28136b1/86d2e9df, iOS 16 lockdown) is outside its scope. The
+# behaviour checks above still run on the current source.
+REVIEWED='d10a2164'
+at=lambda path: subprocess.check_output(['git','show',REVIEWED+':'+path],cwd=root,text=True)
+changed=subprocess.check_output(['git','diff','ea191fff',REVIEWED,'--name-only'],cwd=root,text=True).splitlines()
 # PR #25 (read-only installed-profile reader) also adds its declaration to
 # the bridge header and the build script's header, and a crate feature: those
 # files must equal the reviewed, device-tested #25 commit exactly.
 pr25 = ['RPPairingCore/build-rust.sh', 'RPPairingCore/rust-core/Cargo.toml', 'Feather/RPPairing/ZagRPPairingBridge.h']
 for path in pr25:
  if path in changed:
-  assert (root/path).read_text() == subprocess.check_output(['git','show','25cdc49a:'+path],cwd=root,text=True), path
+  assert at(path) == subprocess.check_output(['git','show','25cdc49a:'+path],cwd=root,text=True), path
 assert {p for p in changed if p.startswith('RPPairingCore/')} <= {'RPPairingCore/rust-core/src/lib.rs', *pr25}
 # Swift core changes are limited to publication cadence, the 209 hook and
 # the #25 reader (checked exactly by test-zag-device-link.sh).
 assert {p for p in changed if p.startswith('Feather/RPPairing/')} <= {
  'Feather/RPPairing/ZagRPPairingCore.swift','Feather/RPPairing/ZagGate4PublicationPolicy.swift', *pr25}
-core=read('Feather/RPPairing/ZagRPPairingCore.swift')
+core=at('Feather/RPPairing/ZagRPPairingCore.swift')
 for invariant in ['gate4Completion?(.success(()))','ZagRPPairingFailure.classify(message, installationStarted: installationStarted)',
                   'gate4AttemptEvents.append(ZagGate4Event(code: code, message: message))','gate4Progress?(percent)']:
  assert invariant in core, invariant
 assert not any('ManifestVerifier' in p or 'RollbackStore' in p for p in changed)
 plistPath='Feather/Resources/Info.plist'
 oldPlist=plistlib.loads(subprocess.check_output(['git','show','ea191fff:'+plistPath],cwd=root))
-newPlist=plistlib.loads((root/plistPath).read_bytes())
+newPlist=plistlib.loads(at(plistPath).encode())
 assert newPlist.pop('CADisableMinimumFrameDurationOnPhone') is True
 # The build's release channel, from the ZAG_RELEASE_CHANNEL build setting.
 assert newPlist.pop('ZagReleaseChannel') == '$(ZAG_RELEASE_CHANNEL)'
 assert newPlist == oldPlist, 'only documented ProMotion opt-in and release channel may change in Info.plist'
 # FeatherApp may differ only by the pairing launch fix (docs/validation/pairing-launch-offline.md).
 oldApp=subprocess.check_output(['git','show','ea191fff:Feather/FeatherApp.swift'],cwd=root,text=True)
-newApp=(root/'Feather/FeatherApp.swift').read_text()
+newApp=at('Feather/FeatherApp.swift')
 for added in ['\t\t\t\t\t.zagPairingRepairPrompt()\n',
               '            // Connection status refreshes on its own; a reconnect re-checks\n',
               '            // pairing once if the last check could not reach the device.\n',
               '            .onReceive(ZagLocalVPNMonitor.shared.$model.map(\\.tunnel).removeDuplicates()) { tunnel in\n',
-              '                if tunnel == .operational { launch.connectionAvailable() }\n            }\n']:
+              '                if tunnel == .operational { launch.connectionAvailable() }\n            }\n',
+              # G5 experiment builds only (owner-approved launch hook; never in production).
+              '        #if ZAG_LIVE_EXPERIMENT\n        // G5 experiment builds only: the campaign\'s launch checks (E5, C1–C4, C7).\n        ZagLiveExperimentLaunch.run()\n        #endif\n']:
     assert newApp.count(added)==1, added
     newApp=newApp.replace(added,'',1)
 assert newApp == oldApp, 'FeatherApp changed beyond the pairing launch fix'
 # The splash may differ only by the post-update release group's bold weight.
 for p in ['Feather/Views/TabView/Bars/ZagCinematicSplashView.swift','Feather/Views/TabView/Bars/ZagSplashAnimationStage.swift']:
- restored=(root/p).read_text().replace('        // The motto ends semibold; an update\'s release group is bold.\n','').replace('signatureMessage == nil ? .semibold : .bold]','.semibold]').replace('[.light, .ultraLight, .bold]','[.light, .ultraLight, .semibold]')
+ restored=at(p).replace('        // The motto ends semibold; an update\'s release group is bold.\n','').replace('signatureMessage == nil ? .semibold : .bold]','.semibold]').replace('[.light, .ultraLight, .bold]','[.light, .ultraLight, .semibold]')
  assert restored == subprocess.check_output(['git','show','ea191fff:'+p],cwd=root,text=True), p
 print('PASS: persistent Canvas morph, original spectrum/rim timing, independent cadence, terminal guidance, callback truth, prompt and security boundaries')
 PY

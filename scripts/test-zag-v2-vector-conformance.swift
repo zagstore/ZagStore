@@ -79,31 +79,10 @@ struct ZagV2VectorConformance {
             await accepted(envelope) ? pass("signed positive case \(name) accepted") : fail("signed positive case \(name) rejected")
         }
 
-        // Every signed negative case must be rejected and leave no rollback
-        // state, except the documented known gaps below.
-        //
-        // Known gaps: the app (and the production signer) check only that
-        // ipaURL is https on github.com under the releases download path, and
-        // that minimumIOSVersion is non-empty, so these cases are still
-        // accepted. Exploiting them needs metadata signed by a trusted key, and
-        // the downloaded IPA must still match the signed SHA-256. See
-        // docs/UPDATE-METADATA-CONFORMANCE.md. When a fix makes one of them
-        // fail closed, this suite fails and prints the evidence; then move the
-        // case out of this list and the document in the same change.
-        // Any negative case not listed here is mandatory.
-        let knownGaps: [String: String] = [
-            "credentialedIPAURL": "ipaURL carries user:password credentials",
-            "emptyReleaseTag": "ipaURL has an empty release tag segment",
-            "encodedBackslash": "ipaURL path contains an encoded backslash",
-            "encodedDotDotTraversal": "ipaURL path contains an encoded ../ segment",
-            "encodedPathSeparator": "ipaURL path contains an encoded / separator",
-            "invalidMinimumIOS": "minimumIOSVersion is not a dotted numeric version",
-            "ipaPathTraversal": "ipaURL path contains ../ segments",
-            "ipaURLWithFragment": "ipaURL has a fragment",
-            "ipaURLWithQuery": "ipaURL has a query string",
-            "missingReleaseAsset": "ipaURL names a release tag but no asset",
-            "unexpectedIPAPort": "ipaURL has an explicit port"
-        ]
+        // Every signed negative case must be rejected
+        // without changing accepted rollback state.
+        // All eleven previously documented gaps are closed.
+        let knownGaps: [String: String] = [:]
         let negatives = vector["signedNegativeCases"] as! [String: Any]
         for name in knownGaps.keys.sorted() where negatives[name] == nil {
             fail("known gap \(name) is missing from the vector; update the known-gap inventory")

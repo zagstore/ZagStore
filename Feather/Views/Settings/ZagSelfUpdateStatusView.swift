@@ -16,10 +16,9 @@ struct ZagSelfUpdateStatusView: View {
     // Automatic discovery is independent from installation.
     @AppStorage("ZagStore.updatePreferences.automaticChecks.v1")
     private var zagAutoCheckEnabled = true
-    @AppStorage("ZagStore.updatePreferences.betaChannel.placeholder")
-    private var zagBetaChannel = "off"
+    @AppStorage(ZagSelfUpdateCoordinator.UpdateChannel.preferenceKey)
+    private var zagBetaChannel = ZagSelfUpdateCoordinator.UpdateChannel.defaultPreference
 
-    @State private var showsInstalledDetails = false
     @State private var upToDateLayout = ZagUpToDateLayout()
 
 
@@ -38,7 +37,7 @@ struct ZagSelfUpdateStatusView: View {
         Task { @MainActor in
             defer { v2TestBusy = false }
             guard let certificate = await ZagCertificateSelection.chooseForSigning() else {
-                v2TestStatus = "Cancelled — no signing certificate selected"
+                v2TestStatus = "Cancelled - no signing certificate selected"
                 return
             }
             v2TestStatus = "Authenticating Beta metadata and preparing signed candidate…"
@@ -626,7 +625,7 @@ struct ZagSelfUpdateStatusView: View {
                                    installerFraction: gate4MeasuredPercentage.map { Double($0) / 100 },
                                    preparingMessage: coordinator.preparationState.message)
         }
-        if selectingUpdateCertificate { return .progress(message: "Selecting signing certificate...", fraction: nil) }
+        if selectingUpdateCertificate { return .progress(message: "Checking signing identity...", fraction: nil) }
         if releaseDownloadBusy || installBusy || coordinator.userUpdateInProgress {
             return .progress(message: coordinator.preparationState.message,
                              fraction: coordinator.preparationState.fraction)
@@ -661,9 +660,27 @@ struct ZagSelfUpdateStatusView: View {
             }
             releaseCheckStatus = "Downloading and verifying update…"
             do {
-                guard let certificate = await ZagCertificateSelection.chooseForSigning() else {
-                    releaseCheckStatus = "Update cancelled — no signing certificate selected."
+                let certificate: CertificatePair
+                switch await ZagSelfUpdateSigningIdentity.resolve() {
+                case .unavailable(let reason):
+                    releaseCheckStatus = "Update cancelled - " + reason
                     return
+                #if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
+                case .appleID(let scope):
+                    selectingUpdateCertificate = false
+                    guard channel == ZagSelfUpdateCoordinator.UpdateChannel.selected else { throw CancellationError() }
+                    let entry = try await coordinator.prepareAppleIDSignedUpdate(release, scope: scope)
+                    guard channel == ZagSelfUpdateCoordinator.UpdateChannel.selected else { throw CancellationError() }
+                    preparedOfficialRelease = release
+                    installBusy = true
+                    releaseCheckStatus = "IPA verified - waiting for iOS handoff"
+                    try await coordinator.installAppleIDSignedUpdate(entry, release: release,
+                                                                    userConfirmedSelfReplacement: true)
+                    installStatus = "Installation handoff completed; reopen Zag Store to verify the installed version."
+                    return
+                #endif
+                case .certificate(let pair):
+                    certificate = pair
                 }
                 selectingUpdateCertificate = false
                 guard channel == ZagSelfUpdateCoordinator.UpdateChannel.selected else { throw CancellationError() }
@@ -688,9 +705,7 @@ struct ZagSelfUpdateStatusView: View {
         let _ = installerPresentation.stage
         Form {
             Section {
-                NavigationLink {
-                    ZagStoreUpdateAutomaticPreferencesView()
-                } label: {
+                NavigationLink(value: ZagSelfUpdateDestination.automaticUpdates) {
                     HStack {
                         Text("Automatic Updates")
                         Spacer()
@@ -698,9 +713,7 @@ struct ZagSelfUpdateStatusView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-                NavigationLink {
-                    ZagStoreUpdateBetaPreferencesView()
-                } label: {
+                NavigationLink(value: ZagSelfUpdateDestination.releaseChannel) {
                     HStack {
                         Text("Release Channel")
                         Spacer()
@@ -729,9 +742,7 @@ struct ZagSelfUpdateStatusView: View {
 
             if showsUpToDate {
                 Section {
-                    ZagSoftwareUpToDateView(release: coordinator.installedRelease) {
-                        showsInstalledDetails = true
-                    }
+                    ZagSoftwareUpToDateView(release: coordinator.installedRelease)
                     .zagUpToDateRow(upToDateLayout)
                 }
             } else {
@@ -969,9 +980,7 @@ struct ZagSelfUpdateStatusView: View {
         }
         .modifier(ZagSelfUpdateSectionSpacing())
         .refreshable { await checkSelectedChannel() }
-        .navigationDestination(isPresented: $showsInstalledDetails) {
-            ZagInstalledVersionView(release: coordinator.installedRelease)
-        }
+        .modifier(ZagSelfUpdateNavigationRegistration())
         .zagUpToDateForm($upToDateLayout)
         .fileImporter(isPresented: $showImportPicker, allowedContentTypes: [.json]) { result in
             inspectRecoveryFile(result)
@@ -1088,16 +1097,19 @@ private struct ZagStoreUpdateAutomaticPreferencesView: View {
 }
 
 private struct ZagStoreUpdateBetaPreferencesView: View {
-    @AppStorage("ZagStore.updatePreferences.betaChannel.placeholder")
-    private var channel = "off"
+    @AppStorage(ZagSelfUpdateCoordinator.UpdateChannel.preferenceKey)
+    private var channel = ZagSelfUpdateCoordinator.UpdateChannel.defaultPreference
 
     var body: some View {
         Form {
             Section {
                 ForEach(["off", "beta", "nightly"], id: \.self) { option in
                     Button {
-                        channel = option
-                        ZagSelfUpdateCoordinator.shared.preferencesChanged()
+                        Task { @MainActor in
+                            guard channel != option else { return }
+                            channel = option
+                            ZagSelfUpdateCoordinator.shared.preferencesChanged()
+                        }
                     } label: {
                         HStack {
                             Text(ZagUpdateChannelPresentation.title(for: option))
@@ -1129,6 +1141,45 @@ private struct ZagSelfUpdateSectionSpacing: ViewModifier {
             content.listSectionSpacing(.custom(16))
         } else {
             content
+        }
+    }
+}
+
+
+// Software Update destinations are registered at the account
+// navigation root. Other presentation hosts retain a local fallback.
+
+extension ZagSelfUpdateDestination {
+    @MainActor
+    @ViewBuilder
+    var screen: some View {
+        switch self {
+        case .automaticUpdates:
+            ZagStoreUpdateAutomaticPreferencesView()
+        case .releaseChannel:
+            ZagStoreUpdateBetaPreferencesView()
+        case .installedDetails:
+            ZagInstalledVersionView(
+                release: ZagSelfUpdateCoordinator.shared.installedRelease
+            )
+        }
+    }
+}
+
+private struct ZagSelfUpdateNavigationRegistration: ViewModifier {
+    @Environment(\.zagInsideAccountPopup)
+    private var insideAccountPopup
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if insideAccountPopup {
+            content
+        } else {
+            content.navigationDestination(
+                for: ZagSelfUpdateDestination.self
+            ) { destination in
+                destination.screen
+            }
         }
     }
 }

@@ -6,21 +6,34 @@
 //
 
 import Foundation
-import Security
-import CoreFoundation
+import ZsignSwift
+
+/// Files that passed validation, exactly as read: these bytes are what is
+/// stored, so a file cannot change between being checked and being saved.
+struct ZagValidatedCertificate: Sendable {
+    let p12: Data
+    let profile: Data
+    let password: String
+    /// The archive's signing certificate (DER), already verified.
+    let certificate: Data
+    let profileUUID: String
+}
 
 enum ZagCertificateImportValidation {
     struct Result: Sendable {
         let isValid: Bool
         let message: String
+        var validated: ZagValidatedCertificate? = nil
 
-        static func accept() -> Self {
-            .init(isValid: true, message: "Signing identity and profile match.")
+        static func accept(_ validated: ZagValidatedCertificate) -> Self {
+            .init(isValid: true, message: "Signing identity and profile match.", validated: validated)
         }
         static func reject(_ reason: String) -> Self {
             .init(isValid: false, message: reason)
         }
     }
+
+    static let fileLimit = 16 * 1024 * 1024
 
     static func validate(
         p12: URL, provision: URL, password: String, existingUUIDs: Set<String>
@@ -33,13 +46,22 @@ enum ZagCertificateImportValidation {
         }
 
         // Keep malformed or unexpectedly large imports out of the signing library.
-        guard let p12Bytes = _readLimited(p12, limit: 16 * 1024 * 1024) else {
+        guard let p12Bytes = _readLimited(p12, limit: fileLimit) else {
             return .reject("The P12 file is missing, unreadable or larger than 16 MB.")
         }
-        guard _readLimited(provision, limit: 16 * 1024 * 1024) != nil else {
+        guard let provisionBytes = _readLimited(provision, limit: fileLimit) else {
             return .reject("The provisioning file is missing, unreadable or larger than 16 MB.")
         }
-        guard let profile = CertificateReader(provision).decoded else {
+        return validate(p12: p12Bytes, profile: provisionBytes, password: password, existingUUIDs: existingUUIDs)
+    }
+
+    /// `inspection` is the archive's inspection when the caller already made
+    /// it with this password, so the archive is not decrypted twice.
+    static func validate(
+        p12 p12Bytes: Data, profile provisionBytes: Data, password: String, existingUUIDs: Set<String>,
+        inspection: Zsign.PKCS12Inspection? = nil
+    ) -> Result {
+        guard let profile = try? Certificate.decode(profileData: provisionBytes) else {
             return .reject("The provisioning profile could not be decoded.")
         }
         guard profile.CreationDate <= Date(), profile.ExpirationDate > Date() else {
@@ -52,39 +74,14 @@ enum ZagCertificateImportValidation {
             return .reject("The provisioning profile has no embedded developer certificates.")
         }
 
-        var imported: CFArray?
-        let options = [kSecImportExportPassphrase as String: password] as CFDictionary
-        let status = SecPKCS12Import(p12Bytes as CFData, options, &imported)
-        if status == errSecAuthFailed {
-            return .reject("The P12 password was rejected.")
-        }
-        guard status == errSecSuccess, let entries = imported as? [[String: Any]] else {
-            return .reject("The P12 archive could not be decoded with this password.")
-        }
-
-        // SecIdentity is a CoreFoundation type; verify its type before bridging.
-        guard let raw = entries.compactMap({ $0[kSecImportItemIdentity as String] }).first(where: {
-            CFGetTypeID($0 as CFTypeRef) == SecIdentityGetTypeID()
-        }) else {
-            return .reject("No signing identity was found in the P12 archive.")
-        }
-        let identity = raw as! SecIdentity
-
-        var key: SecKey?
-        guard SecIdentityCopyPrivateKey(identity, &key) == errSecSuccess, key != nil else {
-            return .reject("The P12 does not contain an accessible private key.")
-        }
-        var certificate: SecCertificate?
-        guard SecIdentityCopyCertificate(identity, &certificate) == errSecSuccess,
-              let certificate else {
-            return .reject("The P12 signing certificate could not be read.")
-        }
-        let der = SecCertificateCopyData(certificate) as Data
+        let decoded = inspection ?? ZagCertificateArchive.inspect(p12Bytes, password: password)
+        guard let der = decoded.certificate else { return .reject(ZagCertificateArchive.message(for: decoded.failure)) }
         guard authorized.contains(der) else {
             return .reject("The P12 signing certificate does not match the provisioning profile.")
         }
 
-        return .accept()
+        return .accept(ZagValidatedCertificate(p12: p12Bytes, profile: provisionBytes, password: password,
+                                               certificate: der, profileUUID: profile.UUID.lowercased()))
     }
 
     private static func _readLimited(_ url: URL, limit: Int) -> Data? {
