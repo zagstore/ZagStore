@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Reproducible local zLoader 1.0.0 (1) candidate. No publication, signing
+# Reproducible local Zag Loader 1.1.0 (3) candidate. No publication, signing
 # identity changes, device writes, or implicit pairing activation.
 set -Eeuo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
@@ -29,19 +29,36 @@ cargo test --locked --release --manifest-path tools/zag-loader/native-usb/Cargo.
 echo "=== NATIVE USB BUILD ==="
 cargo build --locked --release --manifest-path tools/zag-loader/native-usb/Cargo.toml --features native-install-dev
 HELPER="$ROOT/tools/zag-loader/native-usb/target/release/zag-usb"
+echo "=== PINNED OPENSSL 3 FOR TVOS TLS REGRESSION ==="
+ZAG_OPENSSL_PREFIX="$(bash tools/zag-loader/build-openssl-macos.sh)"
+export ZAG_OPENSSL_PREFIX
+export PATH="$ZAG_OPENSSL_PREFIX/bin:$PATH"
+echo "=== NATIVE TVOS TESTS AND BUILD ==="
+cargo test --locked --release --manifest-path tools/zag-loader/native-tvos/Cargo.toml --features native-install-dev
+cargo build --locked --release --manifest-path tools/zag-loader/native-tvos/Cargo.toml --features native-install-dev
+export ZAG_INSTALLER_TVOS_HELPER="$ROOT/tools/zag-loader/native-tvos/target/release/zag-tvos"
+/usr/bin/lipo "$ZAG_INSTALLER_TVOS_HELPER" -verify_arch "$(uname -m)"
+python3 - "$ZAG_INSTALLER_TVOS_HELPER" <<'PY_TVOS'
+import json, subprocess, sys
+c = json.loads(subprocess.check_output([sys.argv[1], "capabilities"], timeout=10))
+assert all(c.get(k) is True for k in ("ok", "native_install_dev", "tvos_app_extensions", "tvos_import_updates", "keychain")), c
+PY_TVOS
+export ZAG_TVOS_DEVELOPMENT=1 ZAG_TVOS_PUBLIC_RELEASE=1
+[[ "${ZAG_PUBLIC_DESKTOP_UPDATES:-0}" == 1 ]]
 bash tools/zag-loader/build-native-candidate.sh "$PYTHON_STAGE" "$HELPER" "$APP"
 python3 - "$APP" "$ZAG_PAIRING_HANDOFF_DEV" <<'PY'
 import plistlib, sys
 from pathlib import Path
 info = plistlib.loads((Path(sys.argv[1]) / "Contents/Info.plist").read_bytes())
-assert info["CFBundleShortVersionString"] == "1.0.1"
-assert info["CFBundleVersion"] == "2"
+assert info["CFBundleShortVersionString"] == "1.1.0"
+assert info["CFBundleVersion"] == "3"
 assert info["LSMinimumSystemVersion"] == "13.0"
 assert all(info.get(k) is True for k in ("ZagEngineBundled", "ZagNativeInstallDevelopment",
     "ZagSwiftUIMenuIsolation", "ZagSwiftUIMenuManual", "ZagSwiftUIMenuBackground", "ZagSwiftUIMenuVisibility"))
 assert bool(info.get("ZagPairingHandoffDevelopment")) == (sys.argv[2] == "1")
 assert not info.get("ZagPrivateDesktopUpdates")
-print("PASS: exact Zag Loader 1.0.1 (2) candidate configuration")
+assert all(info.get(k) is True for k in ("ZagTVOSDevelopment", "ZagTVOSAppExtensions", "ZagPublicUpdates", "ZagUpdatesReady"))
+print("PASS: exact Zag Loader 1.1.0 (3) candidate configuration")
 PY
 echo "PASS: local candidate only; physical acceptance and public distribution remain separate."
 echo "$APP"

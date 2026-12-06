@@ -69,7 +69,7 @@ class BundleTests(unittest.TestCase):
         tv.check_tvos_bundle(self.app(), device_os="17.0")
 
     def test_nested_bundles_and_unsigned_code_are_refused(self):
-        self.rejects("Nested apps", extra={"PlugIns/Top.appex": None})
+        self.rejects("Unsupported nested tvOS application or extension layout", extra={"PlugIns/Top.appex": None})
         self.rejects("is not signed", signed=True)
         self.rejects("sealed resources", signed=True, binary=macho(signed=True))
         ok = self.app(binary=macho(signed=True), extra={"_CodeSignature/CodeResources": b"x", "embedded.mobileprovision": b"x"})

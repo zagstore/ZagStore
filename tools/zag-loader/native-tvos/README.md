@@ -76,7 +76,7 @@ Payloads, PINs, keys, proofs, identifiers and the host name are never recorded. 
   - Records from other tools are never read.
   - Optional Keychain vault (`keychain-migrate`): secrets move to a non-synchronising login-Keychain item bound to the record id and host key, and the file keeps only public identity (`zag-tvos-pairing/2`). The vault write is read back before the file is rewritten; a failure leaves the file record untouched. The `SecretVault` trait lets an iOS build supply its own backend.
 - **Logging:**
-  - PINs come from the terminal only, never from arguments, and are never printed.
+  - PINs come from secure terminal entry or the GUI stdin pipe, never from arguments, and are never printed.
   - The fork no longer logs pairing files, decrypted TLVs, SRP proofs or plist values, and this crate still installs no `tracing` subscriber. A test enforces it.
 
 ## Development installation
@@ -84,9 +84,9 @@ Payloads, PINs, keys, proofs, identifiers and the host name are never recorded. 
 Built only with `--features native-install-dev`. `install` requires:
 - `--udid` equal to the saved pairing's UDID and to the UDID RSD reports over the authenticated tunnel;
 - `--sha256` equal to the IPA's digest; the same in-memory bytes are validated and uploaded;
-- an independent check of the signed IPA (`src/ipa.rs`): tvOS-only platforms and device family, every Mach-O a signed tvOS arm64 build, `MinimumOSVersion` no newer than the Apple TV, an embedded tvOS profile for this UDID and App ID that has not expired, no nested bundles;
-- a bundle identifier that is not installed (existing apps are never replaced);
-- the operator typing `INSTALL <bundle> ON <record id>` on the terminal.
+- an independent check of the signed IPA (`src/ipa.rs`): tvOS-only platforms and device family, every Mach-O a signed tvOS arm64 build, `MinimumOSVersion` no newer than the Apple TV, an embedded tvOS profile for this UDID and App ID that has not expired, only supported direct application extensions;
+- fresh installation, or an explicitly authorized in-place reinstall/update of the exact mapped imported bundle, with inventory rechecked before writing; downgrades are refused;
+- explicit operator confirmation via the terminal or GUI pipe.
 
 The Installation Proxy inventory must then show the bundle with the expected build. `fixture/build.sh` builds the unsigned, original test app (`app.zagstore.tvos.fixture`, renamed to `app.zagstore.tvos.<TEAM>.fixture` when signed); Xcode's tvOS SDK is a build-time tool only.
 
