@@ -17,20 +17,35 @@ import NimbleJSON
 @main
 struct FeatherApp: App {
     @StateObject private var launch = ZagPairingLaunchCoordinator()
+	@Environment(\.scenePhase) private var scenePhase
 	@UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
 	
 	let heartbeat = HeartbeatManager.shared
 	
 	@StateObject var downloadManager = DownloadManager.shared
 	let storage = Storage.shared
+	@AppStorage(ZagOnboardingProgress.completedKey) private var onboardingComplete = false
+	/// The Setup Guide at the pairing step, after the saved pairing was
+	/// removed. (Settings opens the full guide itself.)
+	@State private var setupGuide: ZagOnboardingModel.Step?
+
+	init() {
+		// Before this launch can add anything, so an update is recognised.
+		ZagOnboardingProgress.adoptExistingInstallation()
+	}
 	
 	var body: some Scene {
 		WindowGroup {
 			ZStack {
 				ZagWallpaperBackground()
 
-                if !launch.policy.canEnterMain {
-                    ZagWelcomeView(launch: launch)
+                // Shown once per installation; afterwards pairing stays optional,
+                // as in Settings.
+                if !onboardingComplete {
+                    ZagOnboardingView(pairingRejected: launch.policy.status == .invalid) {
+                        onboardingComplete = true
+                        if !launch.policy.canEnterMain { launch.skip() }
+                    }
                         .allowsHitTesting(launch.policy.splashFinished)
                         .accessibilityHidden(!launch.policy.splashFinished)
                 } else {
@@ -48,24 +63,73 @@ struct FeatherApp: App {
                 }
 				ZagAnimatedLaunchOverlay()
 			}
+            .fullScreenCover(item: $setupGuide) { start in
+                ZagOnboardingView(pairingRejected: launch.policy.status == .invalid, start: start, close: {
+                    if start == .pairing { ZagOnboardingProgress.pairingPending = false }
+                    setupGuide = nil
+                }) {
+                    setupGuide = nil
+                }
+            }
+            // Removing the pairing offers guided pairing at the next launch;
+            // the rest of setup stays completed.
+            .onChange(of: launch.policy.hasSavedPairing) { saved in
+                if !saved && onboardingComplete { ZagOnboardingProgress.pairingPending = true }
+            }
+            #if ZAG_BYOC_HANDOFF
+            .modifier(ZagCertificateHandoffPresenter())
+            #endif
+            #if os(iOS) && canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
+            .modifier(ZagAutomaticIdentitySetupModifier(ready: launch.policy.splashFinished))
+            #endif
             .onOpenURL { url in
                 guard url.absoluteString.utf8.count <= 4 * 1024 * 1024 else { return }
                 if ZagMobileDataToggleController.shared.handle(url) { return }
+                #if ZAG_BYOC_HANDOFF
+                if let link = ZagCertificateHandoff.Link.parse(url) {
+                    ZagCertificateHandoffCenter.shared.open(link)
+                    return
+                }
+                #endif
                 launch.enqueue(url)
                 drainPendingURLs()
             }
             .task {
+                // iOS 16 keeps the lockdown pairing alive with the heartbeat.
+                // Enabled by the device gateway; start only enqueues work.
+                if ZagRPPairingCore.shared.transport.isLegacy {
+                    HeartbeatManager.shared.start()
+                }
+                ZagMainThreadStallMonitor.shared.start()
+                // Apps rows' files load in the background, ready before Apps is opened.
+                ZagLibraryPresentation.shared.start()
+                launch.setSceneActive(scenePhase == .active)
                 launch.startIfNeeded()
+                // Setup was finished earlier: pairing stays optional, as in Settings.
+                if onboardingComplete && !launch.policy.canEnterMain { launch.skip() }
                 await ZagLaunchGate.shared.waitUntilSplashFinishes()
                 launch.finishSplash()
+                offerPairingGuideIfNeeded()
+				ZagBatchQuickActions.shared.setMainReady(launch.policy.canEnterMain)
                 drainPendingURLs()
             }
-            // Connection status refreshes on its own; a reconnect re-checks
-            // pairing once if the last check could not reach the device.
-            .onReceive(ZagLocalVPNMonitor.shared.$model.map(\.tunnel).removeDuplicates()) { tunnel in
-                if tunnel == .operational { launch.connectionAvailable() }
+            // Only a TCP-accepted RemotePairing endpoint is a recovery edge.
+            // A tunnel may be operational while the service refuses connections.
+            .onReceive(ZagLocalVPNMonitor.shared.$model.map { model -> Bool in
+                if case .reachable = model.service { return true }
+                return false
+            }.removeDuplicates()) { reachable in
+                launch.serviceReachabilityChanged(reachable)
             }
-            .onChange(of: launch.policy.canEnterMain) { _ in
+            .onChange(of: scenePhase) { phase in
+                launch.setSceneActive(phase == .active)
+				if phase == .active {
+					ZagBatchQuickActions.shared.drain()
+					ZagAppleIDExpirationNotifications.shared.reconcile()
+				}
+			}
+            .onChange(of: launch.policy.canEnterMain) { ready in
+				ZagBatchQuickActions.shared.setMainReady(ready && launch.policy.splashFinished)
                 Task { @MainActor in
                     await Task.yield()
                     drainPendingURLs()
@@ -106,6 +170,16 @@ struct FeatherApp: App {
 		}
 	}
 	
+    /// Once per removal (or once for an installation updated without a
+    /// pairing), the guide opens at the pairing step; Not Now ends it.
+    private func offerPairingGuideIfNeeded() {
+        guard onboardingComplete, !ZagRPPairingCore.shared.hasSavedPairing else { return }
+        let decided = UserDefaults.standard.object(forKey: ZagOnboardingProgress.pairingPendingKey) != nil
+        guard !decided || ZagOnboardingProgress.pairingPending else { return }
+        ZagOnboardingProgress.pairingPending = true
+        setupGuide = .pairing
+    }
+
     private func drainPendingURLs() {
         for url in launch.takeURLs() { _handleURL(url) }
     }
@@ -154,24 +228,24 @@ struct FeatherApp: App {
     }
 
     private func importLinkedCertificate(_ certificate: ZagDeepLink.Certificate) {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        let p12 = folder.appendingPathComponent("identity.p12")
-        let provision = folder.appendingPathComponent("identity.mobileprovision")
-        do {
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            try certificate.p12.write(to: p12, options: .atomic)
-            try certificate.provision.write(to: provision, options: .atomic)
-            guard FR.checkPasswordForCertificate(for: p12, with: certificate.password, using: provision) else {
-                throw CocoaError(.fileReadCorruptFile)
+        // The same validation as manual import (signing identity, profile,
+        // duplicates), off the main thread; the validated bytes are stored.
+        let existing = Set(Storage.shared.getAllCertificates().compactMap {
+            Storage.shared.getProvisionFileDecoded(for: $0)?.UUID.lowercased()
+        })
+        Task {
+            let result = await Task.detached(priority: .userInitiated) {
+                ZagCertificateImportValidation.validate(p12: certificate.p12, profile: certificate.provision,
+                                                        password: certificate.password, existingUUIDs: existing)
+            }.value
+            guard let validated = result.validated else {
+                showLinkError(result.message)
+                return
             }
-            FR.handleCertificateFiles(p12URL: p12, provisionURL: provision, p12Password: certificate.password) { error in
-                try? FileManager.default.removeItem(at: folder)
+            FR.handleCertificateFiles(validated) { error in
                 if let error { showLinkError(error.localizedDescription) }
                 else { UINotificationFeedbackGenerator().notificationOccurred(.success) }
             }
-        } catch {
-            try? FileManager.default.removeItem(at: folder)
-            showLinkError("The signing files could not be imported. Check the certificate and password.")
         }
     }
 
@@ -231,6 +305,10 @@ final class ZagLaunchGate {
         ZagFirstLaunchReporter.launchBecameInteractive()
         // Foreground usage activity; independent of the report above, returns at once.
         ZagActivityReporter.launchBecameInteractive()
+        #if ZAG_LIVE_EXPERIMENT
+        // G5 experiment builds only: the campaign's launch checks (E5, C1–C4, C7).
+        ZagLiveExperimentLaunch.run()
+        #endif
     }
 }
 
@@ -390,6 +468,25 @@ private struct ZagAnimatedLaunchOverlay: View {
 class AppDelegate: NSObject, UIApplicationDelegate {
 	func application(
 		_ application: UIApplication,
+		configurationForConnecting session: UISceneSession,
+		options: UIScene.ConnectionOptions
+	) -> UISceneConfiguration {
+		if let shortcut = options.shortcutItem { _ = ZagBatchQuickActions.shared.receive(shortcut) }
+		let configuration = session.configuration
+		configuration.delegateClass = ZagBatchSceneDelegate.self
+		return configuration
+	}
+
+	func application(
+		_ application: UIApplication,
+		performActionFor shortcutItem: UIApplicationShortcutItem,
+		completionHandler: @escaping (Bool) -> Void
+	) {
+		completionHandler(ZagBatchQuickActions.shared.receive(shortcutItem))
+	}
+
+	func application(
+		_ application: UIApplication,
 		didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
 	) -> Bool {
 		// This is the earliest stable app-delegate milestone. Store the
@@ -400,10 +497,18 @@ class AppDelegate: NSObject, UIApplicationDelegate {
 				ZagPerformanceMonitor.shared.markLaunchStarted(at: launchStarted)
 			}
 		}
+		let shortcut = launchOptions?[.shortcutItem] as? UIApplicationShortcutItem
+		if let shortcut { _ = ZagBatchQuickActions.shared.receive(shortcut) }
+		application.shortcutItems = [ZagBatchOperation.update, .refresh].map {
+			UIApplicationShortcutItem(type: $0.shortcutType, localizedTitle: $0.title,
+				localizedSubtitle: nil, icon: UIApplicationShortcutIcon(systemImageName: $0.icon), userInfo: nil)
+		}
 		_createPipeline()
 		_createDocumentsDirectories()
 		ResetView.clearWorkCache()
 		_addDefaultCertificates()
+		ZagCertificateArchive.migrateStoredRecords()
+		ZagAppleIDExpirationNotifications.shared.register()
 		ZagBackgroundUpdateRefresh.shared.register()
 		ZagBackgroundUpdateRefresh.shared.applySchedulingPreference()
 		application.isIdleTimerDisabled = UserDefaults.standard.bool(
@@ -483,16 +588,20 @@ class AppDelegate: NSObject, UIApplicationDelegate {
 					continue
 				}
 				
-				let password = try String(contentsOf: passwordUrl, encoding: .utf8)
+				guard let password = ZagSigningAssetPassword.decode(try Data(contentsOf: passwordUrl)) else {
+					Logger.misc.warning("Skipping \(certName): cert.txt is not UTF-8 text")
+					continue
+				}
 				
-				FR.handleCertificateFiles(
-					p12URL: p12Url,
-					provisionURL: provisionUrl,
-					p12Password: password,
-					certificateName: certName,
-					isDefault: true
-				) { _ in
-					
+				Task { @MainActor in
+					let result = await FR.validateCertificateFiles(p12URL: p12Url, provisionURL: provisionUrl, password: password)
+					guard let validated = result.validated else {
+						Logger.misc.warning("Skipping \(certName): \(result.message, privacy: .public)")
+						return
+					}
+					FR.handleCertificateFiles(validated, certificateName: certName, isDefault: true) { error in
+						if let error { Logger.misc.error("Could not add \(certName): \(error.localizedDescription)") }
+					}
 				}
 			}
 			UserDefaults.standard.set(true, forKey: "feather.didImportDefaultCertificates")
@@ -510,6 +619,8 @@ class AppDelegate: NSObject, UIApplicationDelegate {
 	}
 
 	func applicationDidBecomeActive(_ application: UIApplication) {
+		ZagBatchQuickActions.shared.drain()
+		ZagAppleIDExpirationNotifications.shared.reconcile()
 		if ZagRPPairingCore.shared.isRunning {
 			ZagRPPairingCore.shared.refreshPairingBackgroundTime()
 		}
@@ -532,6 +643,11 @@ final class ZagBackgroundUpdateRefresh {
 
 	private init() {}
 
+	private var schedulingEnabled: Bool {
+		UserDefaults.standard.bool(forKey: Self.enabledKey) ||
+		UserDefaults.standard.bool(forKey: ZagAppleIDMaintenancePolicy.automaticKey)
+	}
+
 	func register() {
 		BGTaskScheduler.shared.register(
 			forTaskWithIdentifier: taskIdentifier,
@@ -546,7 +662,7 @@ final class ZagBackgroundUpdateRefresh {
 	}
 
 	func applySchedulingPreference() {
-		if UserDefaults.standard.bool(forKey: Self.enabledKey) {
+		if schedulingEnabled {
 			schedule()
 		} else {
 			cancel()
@@ -561,7 +677,7 @@ final class ZagBackgroundUpdateRefresh {
 	}
 
 	func schedule() {
-		guard UserDefaults.standard.bool(forKey: Self.enabledKey) else {
+		guard schedulingEnabled else {
 			cancel()
 			return
 		}
@@ -601,8 +717,19 @@ final class ZagBackgroundUpdateRefresh {
 		}
 
 		let work = Task {
-			let success = await refreshRepositoriesAndUpdates()
-			completion.complete(success: success && !Task.isCancelled)
+			let defaults = UserDefaults.standard
+			var refreshSucceeded = true
+			if defaults.bool(forKey: ZagAppleIDMaintenancePolicy.automaticKey), !Task.isCancelled {
+				let result = await ZagBatchCoordinator.shared.run(.refresh, origin: .automatic)
+				refreshSucceeded = !result.needsAttention
+			}
+			let success: Bool
+			if defaults.bool(forKey: Self.enabledKey), !Task.isCancelled {
+				success = await refreshRepositoriesAndUpdates()
+			} else {
+				success = true
+			}
+			completion.complete(success: success && refreshSucceeded && !Task.isCancelled)
 		}
 
 		task.expirationHandler = {
@@ -685,16 +812,13 @@ final class ZagBackgroundUpdateRefresh {
 			for update in updates {
 				guard !Task.isCancelled else { return false }
 				do {
-					let signedUUID = try await ZagUpdateTransactionManager.shared.prepareAsync(update)
+					let signedUUID = try await ZagUpdateTransactionManager.shared.prepareAsync(update, interactive: false)
 					Logger.misc.info("[Zag Store Background] Prepared update for \(update.app.currentName)")
 
 					if UserDefaults.standard.bool(forKey: Self.automaticInstallationKey) {
-						guard #available(iOS 17.0, *) else {
-							Logger.misc.warning("[Zag Store Background] Automatic installation requires iOS 17 or later")
-							continue
+						if try await ZagUpdateTransactionManager.shared.installPreparedUpdate(signedUUID: signedUUID) {
+							Logger.misc.info("[Zag Store Background] Installed update for \(update.app.currentName)")
 						}
-						try await ZagUpdateTransactionManager.shared.installPreparedUpdate(signedUUID: signedUUID)
-						Logger.misc.info("[Zag Store Background] Installed update for \(update.app.currentName)")
 					}
 				} catch {
 					Logger.misc.error("[Zag Store Background] Automatic update failed for \(update.app.currentName): \(error.localizedDescription)")

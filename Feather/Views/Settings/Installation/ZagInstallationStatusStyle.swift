@@ -15,3 +15,42 @@ struct ZagInstallationStatusIndicator: View {
             .frame(width: ZagInstallationStatusStyle.indicatorColumn, alignment: .center)
     }
 }
+
+/// A status row on the Installation screens: tinted leading icon and title,
+/// trailing status text and indicator.
+struct ZagInstallationStatusRow: View {
+    let title: String
+    var systemImage = "circle"
+    var usesPairingIcon = false
+    var developerModeIcon = false
+    let value: String
+    let indicator: String
+    let color: Color
+
+    var body: some View {
+        HStack {
+            Label {
+                Text(title).foregroundStyle(.primary)
+            } icon: {
+                if usesPairingIcon {
+                    ZagPairingIcon().frame(width: 25, height: 25).foregroundStyle(.tint)
+                } else if developerModeIcon {
+                    ZagDeveloperModeIcon().frame(width: 25, height: 25).foregroundStyle(.tint)
+                } else {
+                    Image(systemName: systemImage)
+                        .frame(width: 25, height: 25, alignment: .center)
+                        .foregroundStyle(.tint)
+                }
+            }
+            .labelStyle(.titleAndIcon)
+            Spacer()
+            Text(value)
+                .font(ZagInstallationStatusStyle.font)
+                .foregroundStyle(color)
+            ZagInstallationStatusIndicator(systemName: indicator)
+                .foregroundStyle(color)
+                .frame(width: 22, alignment: .center)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}

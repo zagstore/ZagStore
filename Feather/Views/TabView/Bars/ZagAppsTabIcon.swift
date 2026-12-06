@@ -25,19 +25,24 @@ struct ZagAppsTabIcon: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    /// Each frame re-renders this bitmap and the native tab bar re-snapshots
+    /// it on the main thread. On iOS 16 hardware the badge keeps its
+    /// spectrum without rotating.
+    private static let animatesSpectrum = !ZagUpdateDecorationPolicy.isLegacyHardware
+
     // Native tab bars snapshot the Label image and discard SwiftUI overlays.
     // Draw both the outline and update badge into the same UIImage.
     var body: some View {
         TimelineView(.animation(
             minimumInterval: 1.0 / 10.0,
-            paused: !hasStoreUpdate || reduceMotion
+            paused: !hasStoreUpdate || reduceMotion || !Self.animatesSpectrum
         )) { timeline in
             Image(
                 uiImage: Self.render(
                     hasUpdates: hasUpdates || hasStoreUpdate,
                     drawRedBadge: hasUpdates && !hasStoreUpdate,
                     drawSpectrumBadge: hasStoreUpdate,
-                    spectrumPhase: reduceMotion ? 0 :
+                    spectrumPhase: reduceMotion || !Self.animatesSpectrum ? 0 :
                         timeline.date.timeIntervalSinceReferenceDate
                             .truncatingRemainder(dividingBy: 5) / 5,
                     outlineColor: outlineColor
@@ -199,7 +204,7 @@ struct ZagSelfUpdateSpectrumDot: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 15.0, paused: reduceMotion)) { timeline in
+        TimelineView(.animation(minimumInterval: ZagUpdateDecorationPolicy.ambientInterval(1.0 / 15.0), paused: reduceMotion)) { timeline in
             Circle()
                 .fill(
                     AngularGradient(

@@ -20,20 +20,29 @@ extension Storage {
 		isDefault: Bool = false,
 		completion: @escaping (Error?) -> Void
 	) {
-		let generator = UIImpactFeedbackGenerator(style: .light)
-		
-		let new = CertificatePair(context: context)
-		new.uuid = uuid
-		new.date = Date()
-		new.password = password
-		new.ppQCheck = ppq
-		new.expiration = expiration
-		new.nickname = nickname
-		new.isDefault = isDefault
-		Storage.shared.revokagedCertificate(for: new)
-		saveContext()
-		generator.impactOccurred()
-		completion(nil)
+		// The handler calls from a detached task. Core Data writes must execute
+		// on the view context's queue, and completion must reflect the actual save.
+		context.perform {
+			let new = CertificatePair(context: self.context)
+			new.uuid = uuid
+			new.date = Date()
+			new.password = password
+			new.ppQCheck = ppq
+			new.expiration = expiration
+			new.nickname = nickname
+			new.isDefault = isDefault
+			do {
+				try self.context.save()
+			} catch {
+				// Remove only the failed insertion, never roll back other edits.
+				self.context.delete(new)
+				completion(error)
+				return
+			}
+			self.revokagedCertificate(for: new)
+			UIImpactFeedbackGenerator(style: .light).impactOccurred()
+			completion(nil)
+		}
 	}
 	
 	func deleteCertificate(for cert: CertificatePair) {
@@ -115,10 +124,47 @@ extension Storage {
 
 enum ZagCertificateSelection {
 	static let askEveryTimeKey = "ZagStore.askCertificateEveryTime"
-	static let allowCustomisationKey = "ZagStore.allowSigningCustomisation"
+
+	static var preference: ZagSigningPreference {
+		let defaults = UserDefaults.standard
+		return .resolve(saved: defaults.string(forKey: ZagSigningPreference.key), legacyAsk: defaults.bool(forKey: askEveryTimeKey))
+	}
+
+	@MainActor
+	static func activeCertificate() -> CertificatePair? {
+		let certificates = Storage.shared.getAllCertificates()
+		let index = UserDefaults.standard.integer(forKey: "feather.selectedCert")
+		return certificates.indices.contains(index) ? certificates[index] : nil
+	}
+
+	@MainActor
+	static func chooseMethod() async -> ZagSigningMethod? {
+		switch preference {
+		case .appleAccount: return .freeAppleAccount
+		case .importedCertificate: return .importedCertificate
+		case .trollStore:
+			if ZagTrollStorePreference.enabled { return .trollStore }
+		case .askEveryTime: break
+		}
+		guard let presenter = UIApplication.topViewController() else { return nil }
+		return await withCheckedContinuation { continuation in
+			let alert = UIAlertController(title: "Signing Method", message: nil, preferredStyle: .actionSheet)
+			if ZagSigningMethodAvailability.freeAccountEnabled {
+				alert.addAction(UIAlertAction(title: "Apple ID", style: .default) { _ in continuation.resume(returning: .freeAppleAccount) })
+			}
+			alert.addAction(UIAlertAction(title: ZagSigningMethod.importedCertificate.title, style: .default) { _ in continuation.resume(returning: .importedCertificate) })
+			if ZagTrollStorePreference.enabled {
+				alert.addAction(UIAlertAction(title: "TrollStore", style: .default) { _ in continuation.resume(returning: .trollStore) })
+			}
+			alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in continuation.resume(returning: nil) })
+			alert.popoverPresentationController?.sourceView = presenter.view
+			alert.popoverPresentationController?.sourceRect = CGRect(x: presenter.view.bounds.midX, y: presenter.view.bounds.midY, width: 1, height: 1)
+			presenter.present(alert, animated: true)
+		}
+	}
 
 	static var asksEveryTime: Bool {
-		UserDefaults.standard.bool(forKey: askEveryTimeKey)
+		preference == .askEveryTime
 	}
 
 	@MainActor

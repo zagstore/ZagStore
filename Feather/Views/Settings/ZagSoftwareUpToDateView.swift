@@ -4,15 +4,25 @@ import SwiftUI
 /// checkmark disc, the heading, the installed release and More Details.
 /// Measured against iOS 26 Settings (iPhone, Dynamic Type xLarge): disc 43 pt,
 /// heading Title 3 bold, release Title 3 secondary, More Details body.
+enum ZagSelfUpdateDestination: Hashable {
+    case automaticUpdates, releaseChannel, installedDetails
+}
+
 struct ZagSoftwareUpToDateView: View {
     let release: ZagInstalledRelease
-    let showDetails: () -> Void
+    var showDetails: (() -> Void)? = nil
     @ScaledMetric(relativeTo: .title3) private var disc: CGFloat = 39
     @ScaledMetric(relativeTo: .title3) private var check: CGFloat = 20
     @ScaledMetric(relativeTo: .title3) private var discToHeading: CGFloat = 21
     /// To the More Details label's 44 pt tap area, which adds ~11 pt above the text.
     @ScaledMetric(relativeTo: .title3) private var releaseToDetails: CGFloat = 17
 
+    private var detailsLabel: some View {
+        Text("More Details")
+            .padding(.horizontal, 8)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+    }
     var body: some View {
         VStack(spacing: 0) {
             Image(systemName: "checkmark")
@@ -28,11 +38,12 @@ struct ZagSoftwareUpToDateView: View {
                 .font(.title3)
                 .foregroundStyle(Color(uiColor: .secondaryLabel))
                 .padding(.top, 4)
-            Button(action: showDetails) {
-                Text("More Details")
-                    .padding(.horizontal, 8)
-                    .frame(minHeight: 44)
-                    .contentShape(Rectangle())
+            Group {
+                if let showDetails {
+                    Button(action: showDetails) { detailsLabel }
+                } else {
+                    NavigationLink(value: ZagSelfUpdateDestination.installedDetails) { detailsLabel }
+                }
             }
                 .font(.body)
                 .foregroundStyle(Color(uiColor: .systemBlue))
@@ -284,12 +295,36 @@ private struct ZagUpToDateScrollTracking: ViewModifier {
 
 extension View {
     /// On the Form that holds the up-to-date state.
-    func zagUpToDateForm(_ layout: Binding<ZagUpToDateLayout>) -> some View {
-        modifier(ZagUpToDateForm(layout: layout))
+    @ViewBuilder
+    func zagUpToDateForm(
+        _ layout: Binding<ZagUpToDateLayout>
+    ) -> some View {
+        if #available(iOS 17.0, *) {
+            modifier(ZagUpToDateForm(layout: layout))
+        } else {
+            self
+        }
     }
 
     /// On the up-to-date state itself: a transparent, full-width row.
-    func zagUpToDateRow(_ layout: ZagUpToDateLayout) -> some View {
+    @ViewBuilder
+    func zagUpToDateRow(
+        _ layout: ZagUpToDateLayout
+    ) -> some View {
+        if #available(iOS 17.0, *) {
+            zagModernUpToDateRow(layout)
+        } else {
+            self
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 28)
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+        }
+    }
+
+    private func zagModernUpToDateRow(
+        _ layout: ZagUpToDateLayout
+    ) -> some View {
         frame(maxWidth: .infinity)
             .frame(minHeight: layout.height)
             .padding(.top, layout.height == nil ? 0 : ZagUpToDateLayout.topInset)

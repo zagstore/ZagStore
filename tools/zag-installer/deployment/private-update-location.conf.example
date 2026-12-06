@@ -1,0 +1,22 @@
+# Include ONLY inside the HTTPS server for zloader.zagstore.app.
+# Replace the commented allow line with the tester's actual public IPv4/IPv6 CIDR.
+# Default is deny all; do not expose private rehearsal files to the public.
+location ^~ /updates/private-test/ {
+    # allow TESTER_PUBLIC_IP/32;
+    deny all;
+    alias /var/www/zloader-private/;
+    autoindex off;
+    disable_symlinks on;
+    limit_except GET { deny all; }
+    add_header Cache-Control "private, no-store" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    types {
+        application/xml xml;
+        application/zip zip;
+        text/html html;
+    }
+    default_type application/octet-stream;
+}
+# Production paths stay unavailable until release approval.
+location ^~ /updates/beta/ { return 404; }
+location ^~ /updates/stable/ { return 404; }

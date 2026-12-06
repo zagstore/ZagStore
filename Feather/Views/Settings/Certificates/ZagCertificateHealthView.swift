@@ -146,6 +146,7 @@ struct ZagCertificateHealthView: View {
                 Text("Checks use local files, dates and previously recorded status. A passing result does not verify Apple revocation or successful app installation.")
             }
         }
+        .zagDeferredDestinations(for: Self.self)
         .navigationTitle("Certificate Health")
         .navigationBarTitleDisplayMode(.inline)
         .task {
@@ -177,7 +178,7 @@ struct ZagCertificateHealthView: View {
                 .padding(.vertical, 2)
             }
 
-            NavigationLink {
+            ZagDeferredNavigationLink(scope: Self.self) {
                 CertificatesInfoView(cert: cert)
             } label: {
                 Label("Inspect & Verify Identity", systemImage: "checkmark.shield")

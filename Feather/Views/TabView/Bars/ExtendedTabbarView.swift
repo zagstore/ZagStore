@@ -45,6 +45,7 @@ struct ExtendedTabbarView: View {
 		Binding(
 			get: { selectedTabRawValue },
 			set: { newValue in
+				ZagTabSwitchProbe.selectionWillChange(from: selectedTabRawValue, to: newValue)
 				ZagPageSlide.dockSelectionWillChange(
 					from: selectedTabRawValue,
 					to: newValue,
@@ -91,7 +92,7 @@ struct ExtendedTabbarView: View {
                     }
                 } else if tab == .discover || tab == .games || tab == .activity {
                     Tab(value: tab.rawValue) {
-                        TabEnum.view(for: tab)
+                        TabEnum.view(for: tab, isSelected: selectedTabRawValue == tab.rawValue)
                     } label: {
                         Label {
                             Text(tab.title)
@@ -165,6 +166,7 @@ struct ExtendedTabbarView: View {
 		.tabViewCustomization($customization)
 		.modifier(ZagDockShrinkOnScroll())
 		.onAppear {
+            ZagTabSwitchProbe.markVisited(selectedTabRawValue)
             ZagPageSlide.attachToDock()
             if let route = ZagStoreRouter.pendingRoute, let tab = TabEnum(rawValue: route.tab), ZagDockConfiguration.tabs.contains(tab) {
                 selectedTab.wrappedValue = tab.rawValue
@@ -182,7 +184,8 @@ struct ExtendedTabbarView: View {
 			selectedTab.wrappedValue = route.tab
             if route.isTabRoot { ZagStoreRouter.consume(route) }
 		}
-		.sheet(isPresented: $_isAddingPresenting) {
+		.zagHidesProfileBadge(while: _isAddingPresenting)
+		.sheet(isPresented: $_isAddingPresenting, onDismiss: SourcesAddView.loadCatalogues) {
 			SourcesAddView()
 				.presentationDetents([.medium])
 		}

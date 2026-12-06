@@ -53,8 +53,23 @@ check "ephemeral session without cookies, bounded timeouts" \
 	bash -c "grep -q 'URLSessionConfiguration.ephemeral' '$REPORTER' && grep -q 'timeoutIntervalForRequest = 10' '$REPORTER' && grep -q 'timeoutIntervalForResource = 15' '$REPORTER'"
 check "bounded requests in flight, no event queue" \
 	bash -c "grep -q 'private static let maxInFlight = 2' '$REPORTER' && ! grep -nE '\\[ZagActivityReport.Session.Step\\]|queue\\.append|pending\\.append' '$REPORTER'"
-check "Privacy row in every copy" \
-	bash -c "grep -B1 'ZagFirstLaunchPrivacyView()' '$SETTINGS' | grep -q NavigationLink && ! grep -B2 'ZagFirstLaunchPrivacyView()' '$SETTINGS' | grep -q 'hasReport'"
+privacy_route_available() {
+    python3 - "$SETTINGS" <<'PYCHECK'
+import re,sys
+s=open(sys.argv[1]).read()
+registry=s.split("enum ZagSettingsDestination: Hashable {",1)[1].split("private struct ZagSettingsAppIconDestination",1)[0]
+assert re.search(r"case \.privacy:\s*ZagFirstLaunchPrivacyView\(\)\.zagSettingsDestinationAvatar\(\)",registry)
+rows=s.split("private func _settingsSection(_ section:",1)[1]
+section=rows.split("case .diagnostics:",1)[1].split("case .health:",1)[0]
+assert re.search(r'(?s)^\s*Section\s*\{\s*NavigationLink\(value: ZagSettingsDestination\.privacy\)\s*\{\s*Label\("Privacy",',section)
+assert "hasReport" not in section
+order=s.split("private let zagDefaultSettingsSectionOrder:",1)[1].split("]",2)[1]
+# Array type annotation contains the first closing bracket; the next is the values.
+assert ".diagnostics" in order
+assert re.search(r"ForEach\(_settingsSectionOrder\)\s*\{ section in\s*_settingsSection\(section\)",s)
+PYCHECK
+}
+check "Privacy row in every copy" privacy_route_available
 check "usage toggle on by default, in Settings › Privacy" \
 	bash -c "grep -q '@AppStorage(ZagActivityReporter.optOutKey) private var _activityOptedOut = false' '$PRIVACY' && grep -q 'ZagActivityReporter.setSharing(\$0)' '$PRIVACY'"
 check "disclosure states the default, the opt-out and retention" \

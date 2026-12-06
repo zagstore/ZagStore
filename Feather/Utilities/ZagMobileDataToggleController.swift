@@ -171,36 +171,42 @@ final class ZagMobileDataToggleController: ObservableObject {
 		}
 	}
 
-	/// Up to three connect-only checks of the RemotePairing port, then the
-	/// full health check as the only readiness verdict.
+	/// Up to three connect-only checks of the selected transport's port
+	/// (RemotePairing, or lockdown on iOS 16), then the full health check as
+	/// the only readiness verdict.
 	private func checkReadiness() {
 		activity = .checkingReadiness
 		followUpTask = Task { @MainActor [weak self] in
 			for (index, delay) in [0.5, 2.0, 5.0].enumerated() {
 				try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
 				guard let self, !Task.isCancelled, self.activity == .checkingReadiness else { return }
-				let probe = await ZagEndpointProbe.connect(timeout: 2)
-				self.log("Check \(index + 1): \(self.networkSummary()); RemotePairing \(ZagTransportTrace.describe(probe))")
+				let transport = ZagDeviceTransport.current
+				let probe = await ZagEndpointProbe.connect(port: transport.servicePort, timeout: 2)
+				self.log("Check \(index + 1): \(self.networkSummary()); \(Self.serviceName) \(ZagTransportTrace.describe(probe))")
 				if case .accepted = probe {
 					self.runHealthCheck()
 					return
 				}
 			}
 			guard let self, self.activity == .checkingReadiness else { return }
-			self.finishReadiness("RemotePairing did not become reachable. Mobile Data may still be on.")
+			self.finishReadiness("\(Self.serviceName) did not become reachable. Mobile Data may still be on.")
 		}
+	}
+
+	private static var serviceName: String {
+		ZagDeviceTransport.current.isLegacy ? "Device services" : "RemotePairing"
 	}
 
 	private func runHealthCheck() {
 		let core = ZagRPPairingCore.shared
 		guard core.pairingFileExists, !core.isTransportBusy, !core.isGate2Running else {
-			finishReadiness("RemotePairing answers, but the health check could not run now.")
+			finishReadiness("\(Self.serviceName) answers, but the health check could not run now.")
 			return
 		}
 		log("Running the full health check")
 		healthWatch = core.$gate2State.dropFirst().sink { [weak self] state in
 			switch state {
-			case .complete: self?.finishReadiness("RPPairing is ready.")
+			case .complete: self?.finishReadiness("\(ZagDeviceTransport.current.isLegacy ? "Lockdown pairing" : "RPPairing") is ready.")
 			case .failed(let message): self?.finishReadiness("Health check failed: \(message)")
 			default: break
 			}

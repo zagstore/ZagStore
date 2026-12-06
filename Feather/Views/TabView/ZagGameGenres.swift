@@ -97,19 +97,27 @@ struct ZagGameGenrePills: View {
 		.accessibilityElement(children: .contain)
 		.accessibilityLabel("Game Genres")
 	}
+}
+
+enum ZagGameGenreClassification {
+	struct Rule: Sendable {
+		let name: String
+		let keywords: [String]
+	}
 
 	/// Genre names for each game: Apple's sub-genres when its catalogue
 	/// knows the game, and keywords in the description.
-	static func tags(
+	nonisolated static func tags(
 		for games: [SourceAppsView.SourceAppRoute],
-		appleGenres: [String: [String]] = [:]
+		appleGenres: [String: [String]],
+		rules: [Rule]
 	) -> [String: [String]] {
 		var tags: [String: [String]] = [:]
 		for entry in games {
 			var names = (entry.app.id.flatMap { appleGenres[$0.lowercased()] } ?? [])
 				.compactMap { appleGenreNames[$0] }
 			let text = (entry.app.currentDescription ?? entry.app.localizedDescription ?? "").lowercased()
-			for genre in ZagGameGenre.all where !names.contains(genre.name) &&
+			for genre in rules where !names.contains(genre.name) &&
 				genre.keywords.contains(where: { text.contains($0) }) {
 				names.append(genre.name)
 			}
@@ -388,51 +396,6 @@ struct ZagGameRow: View {
 	}
 }
 
-/// A Games section title as on the App Store ("Must-Play Games >"): bold
-/// Title 2 with a chevron, the whole title opening the section's page.
-struct ZagGamesSectionTitle: View {
-	let title: String
-	/// Shown in the count badge between the title and the chevron.
-	var count: Int? = nil
-	/// Opens the section's page; without one the title has no chevron.
-	var action: (() -> Void)? = nil
-
-	/// Between a Featured card or shelf column and the next.
-	static let columnGap: CGFloat = 10
-
-	var body: some View {
-		if let action {
-			Button(action: action) { label(chevron: true) }
-				.buttonStyle(.plain)
-				.accessibilityLabel(title)
-				.accessibilityHint("Shows all")
-		} else {
-			label(chevron: false)
-				.accessibilityAddTraits(.isHeader)
-		}
-	}
-
-	private func label(chevron: Bool) -> some View {
-		// Title 2, so it follows the reader's text size like the App Store.
-		HStack(spacing: 5) {
-			Text(title)
-				.font(.title2.weight(.bold))
-				.foregroundStyle(.primary)
-				.lineLimit(1)
-			if let count {
-				ZagCountBadge(count: count)
-			}
-			if chevron {
-				Image(systemName: "chevron.forward")
-					.font(.title2.weight(.bold))
-					.imageScale(.small)
-					.foregroundStyle(.secondary)
-			}
-		}
-		.contentShape(Rectangle())
-	}
-}
-
 /// A section of games scrolling sideways in columns of three rows, like the
 /// App Store's game shelves, with a See All link.
 struct ZagGameShelf: View {
@@ -458,7 +421,7 @@ struct ZagGameShelf: View {
 		// As on the App Store: a column is as wide as a Featured card (the
 		// page less its margins), and 10 points of the next one show after
 		// a 10-point gap.
-		let columnWidth = max(width - margin * 2, 260)
+		let columnWidth = ZagCarousel.itemWidth(page: width)
 
 		VStack(alignment: .leading, spacing: 2) {
 			ZagGamesSectionTitle(title: title, action: seeAll)
@@ -481,19 +444,24 @@ struct ZagGameShelf: View {
 						.frame(width: columnWidth, alignment: .top)
 					}
 				}
-				.zagScrollTargetLayout()
+				.zagCarouselTargets()
 				.padding(.horizontal, margin)
 			}
-			.zagViewAlignedScrolling()
+			.zagCarouselSnapping()
 		}
 		.frame(maxWidth: .infinity, alignment: .leading)
 		.background {
 			GeometryReader { proxy in
 				Color.clear
-					.onAppear { width = proxy.size.width }
-					.onChange(of: proxy.size.width) { width = $0 }
+					.onAppear { updateWidth(proxy.size.width) }
+					.onChange(of: proxy.size.width, perform: updateWidth)
 			}
 		}
+	}
+
+	private func updateWidth(_ measured: CGFloat) {
+		guard measured.isFinite, measured > 0, abs(measured - width) >= 0.25 else { return }
+		width = measured
 	}
 
 	/// On a genre's shelf, name the game's other genre if it has one.
@@ -505,23 +473,56 @@ struct ZagGameShelf: View {
 	}
 }
 
-private extension View {
-	/// Columns settle at the leading margin after a swipe (iOS 17 and later).
-	@ViewBuilder
-	func zagViewAlignedScrolling() -> some View {
-		if #available(iOS 17.0, *) {
-			scrollTargetBehavior(.viewAligned)
-		} else {
-			self
+/// A shelf whose games are still loading: the section title and three rows
+/// in `ZagGameRow`'s exact geometry, under one shared shimmer, so the real
+/// shelf replaces it without moving anything.
+struct ZagGameShelfSkeleton: View {
+	let margin: CGFloat
+	var rows = 3
+	var showsTitle = true
+
+	var body: some View {
+		VStack(alignment: .leading, spacing: 2) {
+			if showsTitle {
+				Capsule().fill(ZagSkeletonFill.element)
+					.frame(width: 148, height: 16)
+					.frame(height: 32, alignment: .leading)
+			}
+			VStack(spacing: 0) {
+				ForEach(0..<rows, id: \.self) { index in
+					row(showsSeparator: index < rows - 1)
+				}
+			}
 		}
+		.padding(.horizontal, margin)
+		.zagShimmer()
+		.compositingGroup()
+		.accessibilityElement()
+		.accessibilityLabel("Loading games")
 	}
 
-	@ViewBuilder
-	func zagScrollTargetLayout() -> some View {
-		if #available(iOS 17.0, *) {
-			scrollTargetLayout()
-		} else {
-			self
+	private func row(showsSeparator: Bool) -> some View {
+		HStack(spacing: 10) {
+			RoundedRectangle(cornerRadius: 62 * 0.2337, style: .continuous)
+				.fill(ZagSkeletonFill.element)
+				.frame(width: 62, height: 62)
+			VStack(alignment: .leading, spacing: 9) {
+				Capsule().fill(ZagSkeletonFill.element).frame(width: 140, height: 12)
+				Capsule().fill(ZagSkeletonFill.element).frame(width: 96, height: 10)
+			}
+			.frame(maxWidth: .infinity, alignment: .leading)
+			Capsule().fill(ZagSkeletonFill.element)
+				.frame(width: 74, height: ZagListLayout.actionHeight)
+				.frame(width: ZagListLayout.actionWidth, alignment: .trailing)
+		}
+		.frame(height: ZagListLayout.compactRowHeight)
+		.overlay(alignment: .bottom) {
+			if showsSeparator {
+				Rectangle()
+					.fill(Color(uiColor: .separator).opacity(0.5))
+					.frame(height: ZagListLayout.separatorHeight)
+					.padding(.leading, ZagListLayout.separatorLeadingInset)
+			}
 		}
 	}
 }

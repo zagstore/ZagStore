@@ -59,7 +59,15 @@ uses = [(path.name, m.start()) for path in (root / "Feather").rglob("*.swift")
 assert [name for name, _ in uses] == ["SettingsView.swift"], uses
 settings = (root / "Feather/Views/Settings/SettingsView.swift").read_text()
 section = settings[settings.index("private var _advancedSettingsSections"):settings.index("// Search covers")]
-assert "ZagFreeAccountDebugSignInView()" in section
+assert "NavigationLink(value: ZagSettingsDestination.debugSignIn)" in section
+assert re.search(r"#if DEBUG\s*NavigationLink\(value: ZagSettingsDestination\.debugSignIn\)", section)
+registry = settings.split("enum ZagSettingsDestination: Hashable {", 1)[1].split("private struct ZagSettingsAppIconDestination", 1)[0]
+assert re.search(r"#if DEBUG\s*case debugSignIn\s*#endif", registry)
+assert re.search(r"#if DEBUG\s*case \.debugSignIn:\s*ZagFreeAccountDebugSignInView\(\)\.zagSettingsDestinationAvatar\(\)\s*#endif", registry)
+assert len(re.findall(r"\.debugSignIn\b", settings)) == 2
+for path in (root / "Feather").rglob("*.swift"):
+    if path.name == "SettingsView.swift": continue
+    assert not re.search(r"\bZagSettingsDestination\.debugSignIn\b", path.read_text()), path
 print("PASS: the only entry point is Settings > Advanced > Experimental Features")
 # The simulation and the debug screen have no path to the network: no
 # transport, no URLs, no anisette broker, no live service.

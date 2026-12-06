@@ -26,6 +26,9 @@ enum ZagTransportError: Error, Equatable, Sendable {
 	case cancelled
 	case offline
 	case responseTooLarge
+	/// A request was refused by the read-only boundary before it was sent. The
+	/// string is a short, non-sensitive reason (endpoint kind), never request data.
+	case readOnlyBlocked(String)
 	/// Any other failure; the code is URLError's, never a message that could
 	/// contain request data.
 	case failed(code: Int)
@@ -66,6 +69,15 @@ struct ZagTransportPolicy: Sendable {
 /// URLSession without cookies, cache or stored credentials. Server trust is
 /// left to the system: no delegate method overrides TLS validation. Redirects
 /// are followed only to allowed HTTPS hosts.
+extension ZagURLSessionTransport {
+	/// The developer-account method's transport: HTTPS to the App Store
+	/// Connect API host only (redirects must stay on it), the system's TLS
+	/// validation, and the shared request rules. The one place it is made.
+	static func appStoreConnect() -> ZagURLSessionTransport {
+		ZagURLSessionTransport(policy: ZagTransportPolicy(allowedHosts: [ZagASCClient.host]))
+	}
+}
+
 final class ZagURLSessionTransport: NSObject, ZagHTTPTransport, URLSessionTaskDelegate, @unchecked Sendable {
 	let policy: ZagTransportPolicy
 	private var session: URLSession!

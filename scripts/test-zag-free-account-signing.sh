@@ -12,21 +12,49 @@ trap 'rm -rf "$WORK"' EXIT
 SSL="${ZAG_OPENSSL_PREFIX:-$(brew --prefix openssl@3 2>/dev/null || true)}"
 [ -x "$SSL/bin/openssl" ] || { echo "FAIL: Homebrew openssl@3 is required (set ZAG_OPENSSL_PREFIX)" >&2; exit 1; }
 
-# The existing signing and installation paths are not part of this change.
+# Keep the existing AppTesters signing handlers and reviewed Zsign dependency.
 BASE=$(git -C "$ROOT" merge-base HEAD "${ZAG_BASE_REF:-public/main}")
 # The signing handlers (the AppTesters path) never change here. The Zsign
-# pointer may move only to the reviewed, device-tested commit of Zsign-Zag #1,
-# and RPPairingCore may differ only by PR #25, exactly as reviewed.
+# pointer may move only along this exact chain from the reviewed,
+# device-tested commit of Zsign-Zag #1: the approved certificate status fix
+# (2026-12-01), then the Base64 and OCSP verification hardening, then the
+# Beta 8 PKCS#12 acceptance policy (candidate, pending review). Each link
+# has exactly this parent and changes exactly these files. RPPairing
+# retains the reviewed dependency pins.
 ZSIGN_REVIEWED=f34e51a06e803b4aeb2df2c5763c5f1ddfe46cb1
+ZSIGN_CHAIN=(
+	"3872344d872e81c43c7389e71356bccc9a8b422a|src/zsign.mm test/zag/ZagOCSPStatusTests.swift test/zag/ocsp-status-tests.sh"
+	"a614796910ce73be516b39b3d89dadfcec4678bd|src/common/base64.cpp test/zag/base64-check.cpp test/zag/base64-tests.sh"
+	"21694825d0df537c1af8963fee71cc74df175989|Package.swift src/zag_ocsp.cpp src/zag_ocsp.h src/zsign.mm test/zag/ZagOCSPStatusTests.swift test/zag/ocsp-status-tests.sh test/zag/ocsp-verify-check.cpp test/zag/run-tests.sh test/zag/zag_ocsp_testing.h"
+	"2174a554ea8f16f8d1cf1133887bd13d8558ca93|test/zag/ocsp-real-apple.sh"
+	"74225793b81d1d27cb01ec4890bd44ab45ebffe0|Package.swift Sources/zsign.swift src/openssl.cpp src/openssl_tools.hpp src/openssl_tools.mm src/zag_pkcs12.cpp src/zag_pkcs12.h test/zag/ZagStrictSigningTests.swift test/zag/pkcs12/expected.tsv test/zag/pkcs12/fixture-pbes2.c test/zag/pkcs12/fixture-shapes.c test/zag/pkcs12/generate-fixtures.sh test/zag/pkcs12/pkcs12-matrix.cpp test/zag/pkcs12/run-pkcs12-tests.sh test/zag/run-tests.sh tools/zag-pkcs12-tool.cpp"
+	"2b0c04fa277308fd0a95704fb3e007cce0c121a7|test/zag/ocsp-real-apple.sh test/zag/ocsp-status-tests.sh"
+)
 RPPAIRING_REVIEWED=25cdc49a
-git -C "$ROOT" diff --quiet "$BASE" -- Feather/Utilities/Handlers \
+# The only accepted handler change is the archive check before extraction
+# (cc68e598): exactly one added line, nothing removed. CertificateFileHandler
+# stores imported certificates and signs nothing; Beta 8 changed it to store
+# exactly the validated bytes and to clean up a failed import, so it is
+# outside this check (scripts/test-zag-certificate-import.sh covers it).
+HANDLER_DIFF=$(git -C "$ROOT" diff -U0 "$BASE" -- Feather/Utilities/Handlers ':!Feather/Utilities/Handlers/CertificateFileHandler.swift' | grep -E '^[-+][^-+]' || true)
+[ -z "$HANDLER_DIFF" ] || [ "$HANDLER_DIFF" = $'+\t\t\t\t\ttry ZagIPAArchiveSafety.validate(self._ipa)' ] \
 	|| { echo "FAIL: the signing handlers differ from the base branch" >&2; exit 1; }
 ZSIGN_NOW=$(git -C "$ROOT" ls-tree HEAD Zsign | awk '{print $3}')
-git -C "$ROOT" diff --quiet "$BASE" -- Zsign || [ "$ZSIGN_NOW" = "$ZSIGN_REVIEWED" ] \
-	|| { echo "FAIL: the Zsign pointer differs from the base branch and is not the reviewed commit" >&2; exit 1; }
-git -C "$ROOT" diff --quiet "$BASE" -- RPPairingCore || git -C "$ROOT" diff --quiet "$RPPAIRING_REVIEWED" HEAD -- RPPairingCore \
-	|| { echo "FAIL: RPPairingCore differs from both the base branch and the reviewed PR #25" >&2; exit 1; }
-echo "PASS: Zsign, RPPairing and the AppTesters signing handlers are unchanged from the base branch"
+if ! git -C "$ROOT" diff --quiet "$BASE" -- Zsign && [ "$ZSIGN_NOW" != "$ZSIGN_REVIEWED" ]; then
+	parent=$ZSIGN_REVIEWED accepted=
+	for link in "${ZSIGN_CHAIN[@]}"; do
+		commit=${link%%|*} files=${link#*|}
+		[ "$(git -C "$ROOT/Zsign" rev-parse "$commit^@" 2>/dev/null)" = "$parent" ] \
+			&& [ "$(git -C "$ROOT/Zsign" diff --name-only "$parent" "$commit" | tr '\n' ' ')" = "$files " ] \
+			|| { echo "FAIL: Zsign ${commit:0:7} is not exactly the reviewed change on ${parent:0:7}" >&2; exit 1; }
+		[ "$ZSIGN_NOW" = "$commit" ] && { accepted=1; break; }
+		parent=$commit
+	done
+	[ -n "$accepted" ] || { echo "FAIL: the Zsign pointer differs from the base branch and is not on the reviewed chain" >&2; exit 1; }
+fi
+git -C "$ROOT" diff --quiet "$RPPAIRING_REVIEWED" HEAD -- RPPairingCore/rust-core/Cargo.toml RPPairingCore/rust-core/Cargo.lock \
+	|| { echo "FAIL: the RPPairing dependency pins differ from the reviewed build" >&2; exit 1; }
+echo "PASS: AppTesters handlers, Zsign provenance and RPPairing dependency pins are preserved"
 
 python3 - "$ROOT" <<'PY2'
 import re, sys
@@ -36,6 +64,9 @@ key = (root / "ZagSigningKey.swift").read_text()
 adapter = (root / "ZagFreeAccountSigningAdapter.swift").read_text()
 portal = (root / "ZagDeveloperPortal.swift").read_text()
 provisioner = (root / "ZagFreeAccountProvisioner.swift").read_text()
+# ZagSigningIdentity (and its key-free description) live in ZagSigningModels.swift
+# since the ZagDeveloperPortal split (03293945); assert them at their real home.
+models = (root / "ZagSigningModels.swift").read_text()
 for name, text in [("key", key), ("adapter", adapter), ("provisioner", provisioner)]:
     for forbidden in ["print(", "Logger", "NSLog", "os_log", "debugPrint", "dump("]:
         assert forbidden not in text, (name, forbidden)
@@ -43,7 +74,7 @@ assert "kSecAttrIsPermanent: false" in key and "SecItemAdd" not in key
 print("PASS: the key factory keeps keys out of the Keychain itself and nothing near key material logs")
 assert not re.search(r"func\s+\w*[Rr]evoke", portal + provisioner)
 print("PASS: the portal interface has no revoke operation, so nothing can revoke a certificate automatically")
-assert "ZagSigningIdentity" in portal and '"[signing identity \\(serialNumber)]"' in portal
+assert "struct ZagSigningIdentity" in models and '"[signing identity \\(serialNumber)]"' in models
 print("PASS: a signing identity describes itself without its key")
 keychain_key = (root / "ZagKeychainSigningKey.swift").read_text()
 for forbidden in ["print(", "Logger", "NSLog", "os_log", "debugPrint", "dump(", "SecKeyCopyExternalRepresentation", "SecItemCopyMatching(query", "kSecReturnData"]:

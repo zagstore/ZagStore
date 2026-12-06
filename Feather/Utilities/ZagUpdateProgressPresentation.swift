@@ -41,6 +41,8 @@ enum ZagUpdatePreparationState: Equatable {
     case verifying
     case importing
     case signing
+    /// Free Apple ID signing, by native pipeline stage (`ZagNativeSigningProgress`).
+    case signingWithAppleID(Int)
     case readyForHandoff
 
     var message: String {
@@ -50,6 +52,12 @@ enum ZagUpdatePreparationState: Equatable {
         case .verifying: return "Verifying IPA..."
         case .importing: return "Verifying and importing IPA..."
         case .signing: return "Preparing signed update..."
+        case .signingWithAppleID(let stage):
+            switch stage {
+            case 0: return "Preparing Apple ID signing..."
+            case 1: return "Renewing Personal Team profiles..."
+            default: return "Signing with your Apple ID..."
+            }
         case .readyForHandoff: return "Preparing installation handoff..."
         }
     }
@@ -167,6 +175,20 @@ enum ZagUpdateControlGeometry {
 enum ZagUpdateDecorationPolicy {
     static func animates(progress: Bool, active: Bool, reduceMotion: Bool, lowPower: Bool) -> Bool {
         progress && active && !reduceMotion && !lowPower
+    }
+
+    /// iOS 16 runs on the oldest supported hardware (A9 to A12). Decorations
+    /// keep their look there at a lower frame rate; iOS 17 and later are
+    /// unchanged.
+    static let isLegacyHardware: Bool = {
+        if #available(iOS 17.0, *) { return false }
+        return true
+    }()
+
+    static let legacyMinimumInterval = 1.0 / 12.0
+
+    static func ambientInterval(_ modern: Double) -> Double {
+        isLegacyHardware ? max(modern, legacyMinimumInterval) : modern
     }
 }
 

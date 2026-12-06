@@ -65,7 +65,7 @@ actor ZagGameArtworkClient {
 
     private var cache: [String: CacheEntry] = [:]
     // Join simultaneous catalogue lookups from gallery and featured artwork.
-    private var inFlightLookups: [String: Task<ZagGameArtworkResponse, Never>] = [:]
+    private let requests = ZagGamesRequests<String, ZagGameArtworkResponse>(limit: 4)
     private let session: URLSession
     private let endpoint: URL?
 
@@ -98,19 +98,21 @@ actor ZagGameArtworkClient {
 
         let key = storefront + ":" + bundle.lowercased() + ":" + name
         if let hit = cache[key], hit.expires > Date() { return hit.value }
-        if let pending = inFlightLookups[key] {
-            return await pending.value
-        }
+        guard let value = await requests.run(key, operation: {
+            await self.cachedLookup(key, bundle: bundle, name: name, storefront: storefront)
+        }), !Task.isCancelled else { throw CancellationError() }
+        return value
+    }
 
-        let pending = Task {
-            await self.lookupUnshared(bundle: bundle, name: name, storefront: storefront)
-        }
-        inFlightLookups[key] = pending
-        let result = await pending.value
-        inFlightLookups[key] = nil
-
+    private func cachedLookup(_ key: String, bundle: String, name: String, storefront: String) async -> ZagGameArtworkResponse {
+        if let hit = cache[key], hit.expires > Date() { return hit.value }
+        let result = await lookupUnshared(bundle: bundle, name: name, storefront: storefront)
+        guard !Task.isCancelled else { return result }
         let lifetime: TimeInterval = result.artworkURLs.isEmpty ? 15 * 60 : 6 * 3600
         cache[key] = CacheEntry(value: result, expires: Date().addingTimeInterval(lifetime))
+        if cache.count > 512, let oldest = cache.min(by: { $0.value.expires < $1.value.expires }) {
+            cache.removeValue(forKey: oldest.key)
+        }
         return result
     }
 
@@ -134,7 +136,7 @@ actor ZagGameArtworkClient {
 
         // A title may exist only in the US storefront. Still insist on an
         // exact title match: never show artwork from a similarly named app.
-        if found == nil && storefront != "us" {
+        if !Task.isCancelled && found == nil && storefront != "us" {
             async let exactUS: ZagGameArtworkResponse? = bundle.isEmpty ? nil :
                 (try? await fetchAppleScreenshots(bundle: bundle, country: "us"))
             async let titleUS: ZagGameArtworkResponse? =
@@ -148,7 +150,7 @@ actor ZagGameArtworkClient {
 
         // Retain support for a future curated Zag artwork catalogue, without
         // letting today's empty production response delay ordinary screenshots.
-        let bridgeResult: ZagGameArtworkResponse? = found == nil && !bundle.isEmpty ?
+        let bridgeResult: ZagGameArtworkResponse? = !Task.isCancelled && found == nil && !bundle.isEmpty ?
             (try? await fetchFromBridge(bundle: bundle, name: name, country: storefront)) : nil
         let result = found ?? bridgeResult ?? ZagGameArtworkResponse(
             schemaVersion: 1,
@@ -315,6 +317,7 @@ actor ZagGameArtworkClient {
 
 /// Compressed image bytes and pixel metadata safely cross actor boundaries.
 struct ZagFeaturedImageBytes: Sendable {
+    let url: URL
     let data: Data
     let width: Int
     let height: Int
@@ -331,7 +334,7 @@ actor ZagFeaturedImageCache {
     private var retryAfter: [URL: Date] = [:]
     // Coalesce concurrent requests for one image across Games, app details,
     // gallery thumbnails, and full-screen preview.
-    private var inFlight: [URL: Task<ZagFeaturedImageBytes?, Never>] = [:]
+    private let requests = ZagGamesRequests<URL, ZagFeaturedImageBytes?>(limit: 8)
 
     // Persistent verified bytes; iOS may purge this cache whenever it needs space.
     private static let diskDirectory: URL = {
@@ -346,14 +349,14 @@ actor ZagFeaturedImageCache {
         return diskDirectory.appendingPathComponent(hash + ".image")
     }
 
-    private static func validImage(_ data: Data) -> ZagFeaturedImageBytes? {
+    private static func validImage(_ data: Data, url: URL) -> ZagFeaturedImageBytes? {
         guard (2_048...12_000_000).contains(data.count),
               let source = CGImageSourceCreateWithData(data as CFData, nil),
               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [String: Any],
               let width = (properties[kCGImagePropertyPixelWidth as String] as? NSNumber)?.intValue,
               let height = (properties[kCGImagePropertyPixelHeight as String] as? NSNumber)?.intValue,
               width >= 300, height >= 170 else { return nil }
-        return ZagFeaturedImageBytes(data: data, width: width, height: height)
+        return ZagFeaturedImageBytes(url: url, data: data, width: width, height: height)
     }
 
     private func remember(_ image: ZagFeaturedImageBytes, for url: URL) {
@@ -364,7 +367,7 @@ actor ZagFeaturedImageCache {
         }
         cacheOrder.append(url)
         cached[url] = image
-        while cacheOrder.count > 16 {
+        while cacheOrder.count > 16 || cached.values.reduce(0, { $0 + $1.data.count }) > 32_000_000 {
             cached.removeValue(forKey: cacheOrder.removeFirst())
         }
         retryAfter[url] = nil
@@ -400,18 +403,7 @@ actor ZagFeaturedImageCache {
         guard url.scheme?.lowercased() == "https", url.host != nil else { return nil }
         if let result = cachedImage(for: url) { return result }
 
-        if let pending = inFlight[url] {
-            return await pending.value
-        }
-
-        // A detached network request would duplicate the actor's memory/disk
-        // cache bookkeeping. Keep the existing validated loader actor-isolated,
-        // but share its single task with all concurrent callers.
-        let request = Task { await self.loadUnshared(url) }
-        inFlight[url] = request
-        let image = await request.value
-        inFlight[url] = nil
-        return image
+        return await requests.run(url) { await self.loadUnshared(url) } ?? nil
     }
 
     private func loadUnshared(_ url: URL) async -> ZagFeaturedImageBytes? {
@@ -419,7 +411,7 @@ actor ZagFeaturedImageCache {
         if let result = cachedImage(for: url) { return result }
         let file = Self.fileURL(for: url)
         if let data = try? Data(contentsOf: file),
-           let verified = Self.validImage(data) {
+           let verified = Self.validImage(data, url: url) {
             remember(verified, for: url)
             return verified
         }
@@ -435,10 +427,14 @@ actor ZagFeaturedImageCache {
             request.cachePolicy = .returnCacheDataElseLoad
 
             do {
-                let (data, response) = try await URLSession.shared.data(for: request)
-                guard let http = response as? HTTPURLResponse,
+                let (download, response) = try await URLSession.shared.download(for: request)
+                defer { try? FileManager.default.removeItem(at: download) }
+                guard !Task.isCancelled, let http = response as? HTTPURLResponse,
                       (200..<300).contains(http.statusCode),
-                      let result = Self.validImage(data) else { continue }
+                      let size = try download.resourceValues(forKeys: [.fileSizeKey]).fileSize,
+                      (2_048...12_000_000).contains(size),
+                      let data = try? Data(contentsOf: download),
+                      let result = Self.validImage(data, url: url) else { continue }
 
                 remember(result, for: url)
                 try? FileManager.default.createDirectory(
@@ -461,6 +457,9 @@ actor ZagFeaturedImageCache {
         }
         if !Task.isCancelled {
             retryAfter[url] = Date().addingTimeInterval(90)
+            if retryAfter.count > 512, let oldest = retryAfter.min(by: { $0.value < $1.value }) {
+                retryAfter.removeValue(forKey: oldest.key)
+            }
         }
         return nil
     }
@@ -499,6 +498,22 @@ struct ZagVerifiedFeaturedArtwork: Sendable {
     }
     let layout: Layout
     let images: [ZagFeaturedImageBytes]
+}
+
+/// Reopen the verified originals on demand without retaining their encoded
+/// bytes for every carousel card.
+struct ZagFeaturedArtworkSource: Sendable {
+    let layout: ZagVerifiedFeaturedArtwork.Layout
+    let urls: [URL]
+
+    func load() async -> ZagVerifiedFeaturedArtwork? {
+        var images: [ZagFeaturedImageBytes] = []
+        for url in urls {
+            guard !Task.isCancelled, let image = await ZagFeaturedImageCache.shared.load(url) else { return nil }
+            images.append(image)
+        }
+        return ZagVerifiedFeaturedArtwork(layout: layout, images: images)
+    }
 }
 
 /// Resolve repository screenshots and exact-identity/title App Store images

@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import ImageIO
 
 enum ZagWallpaperStore {
 	static let enabledKey = "zagStore.wallpaper.enabled"
@@ -34,9 +35,59 @@ enum ZagWallpaperStore {
 		NotificationCenter.default.post(name: .zagWallpaperChanged, object: nil)
 	}
 
-	static func image() -> UIImage? {
-		guard let data = try? Data(contentsOf: url) else { return nil }
-		return UIImage(data: data)
+}
+
+/// The wallpaper every page draws, decoded once, off the main thread and at
+/// screen size. Pages read it without disk access, so switching tabs does no
+/// file I/O or JPEG decoding, and all pages share one bitmap.
+@MainActor
+final class ZagWallpaperCache: ObservableObject {
+	static let shared = ZagWallpaperCache()
+
+	@Published private(set) var image: UIImage?
+	private var loadedRevision = -1
+	private var revision = 0
+
+	private init() {
+		NotificationCenter.default.addObserver(forName: .zagWallpaperChanged, object: nil, queue: .main) { _ in
+			MainActor.assumeIsolated {
+				ZagWallpaperCache.shared.revision += 1
+				ZagWallpaperCache.shared.loadIfNeeded()
+			}
+		}
+	}
+
+	func loadIfNeeded() {
+		guard UserDefaults.standard.bool(forKey: ZagWallpaperStore.enabledKey) else {
+			// Publish only a real change: every page's background observes this.
+			if image != nil { image = nil }
+			loadedRevision = -1
+			return
+		}
+		guard loadedRevision != revision else { return }
+		loadedRevision = revision
+		let target = revision
+		let screen = UIScreen.main
+		let maxPixels = max(screen.nativeBounds.width, screen.nativeBounds.height)
+		let url = ZagWallpaperStore.url
+		Task.detached(priority: .userInitiated) {
+			let decoded = Self.decode(url, maxPixelSize: maxPixels)
+			await MainActor.run {
+				guard ZagWallpaperCache.shared.revision == target else { return }
+				ZagWallpaperCache.shared.image = decoded
+			}
+		}
+	}
+
+	nonisolated private static func decode(_ url: URL, maxPixelSize: CGFloat) -> UIImage? {
+		guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+			  let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+				  kCGImageSourceCreateThumbnailFromImageAlways: true,
+				  kCGImageSourceCreateThumbnailWithTransform: true,
+				  kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
+				  kCGImageSourceShouldCacheImmediately: true
+			  ] as CFDictionary) else { return nil }
+		return UIImage(cgImage: cgImage)
 	}
 }
 
@@ -50,11 +101,11 @@ struct ZagWallpaperBackground: View {
 	@AppStorage(ZagWallpaperStore.blurAmountKey) private var blurAmount: Double = 16
 	@AppStorage(ZagWallpaperStore.brightnessKey) private var brightnessEnabled = false
 	@AppStorage(ZagWallpaperStore.brightnessAmountKey) private var brightnessAmount: Double = 1
-	@State private var image: UIImage?
+	@ObservedObject private var cache = ZagWallpaperCache.shared
 
 	var body: some View {
 		GeometryReader { proxy in
-			if enabled, let image {
+			if enabled, let image = cache.image {
 				Image(uiImage: image)
 					.resizable()
 					.scaledToFill()
@@ -73,14 +124,8 @@ struct ZagWallpaperBackground: View {
 		}
 		.ignoresSafeArea()
 		.allowsHitTesting(false)
-		.onAppear(perform: reload)
-		.onReceive(NotificationCenter.default.publisher(for: .zagWallpaperChanged)) { _ in
-			reload()
-		}
-	}
-
-	private func reload() {
-		image = ZagWallpaperStore.image()
+		.onAppear { cache.loadIfNeeded() }
+		.onChange(of: enabled) { _ in cache.loadIfNeeded() }
 	}
 }
 

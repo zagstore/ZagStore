@@ -78,7 +78,7 @@ struct ZagProvisioningProfileInspectorView: View {
 
                         if certificates.indices.contains(referenceIndex),
                            let stored = Storage.shared.getProvisionFileDecoded(for: certificates[referenceIndex]) {
-                            NavigationLink {
+                            ZagDeferredNavigationLink(scope: Self.self) {
                                 ZagProfileComparisonView(
                                     first: stored, second: profile,
                                     firstLabel: "Stored", secondLabel: "Imported"
@@ -98,6 +98,7 @@ struct ZagProvisioningProfileInspectorView: View {
                 }
             }
         }
+        .zagDeferredDestinations(for: Self.self)
         .navigationTitle("Profile Inspector")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
@@ -160,7 +161,7 @@ struct ZagStoredProfileComparisonView: View {
                 Section {
                     Label("Two stored identities are required", systemImage: "info.circle")
                         .foregroundStyle(.secondary)
-                    NavigationLink {
+                    ZagDeferredNavigationLink(scope: Self.self) {
                         ZagProvisioningProfileInspectorView()
                     } label: {
                         Label("Inspect an External Profile", systemImage: "doc.text.magnifyingglass")
@@ -194,7 +195,7 @@ struct ZagStoredProfileComparisonView: View {
                               certificates.indices.contains(secondIndex),
                               let first = Storage.shared.getProvisionFileDecoded(for: certificates[firstIndex]),
                               let second = Storage.shared.getProvisionFileDecoded(for: certificates[secondIndex]) {
-                        NavigationLink {
+                        ZagDeferredNavigationLink(scope: Self.self) {
                             ZagProfileComparisonView(
                                 first: first, second: second,
                                 firstLabel: "First", secondLabel: "Second"
@@ -214,6 +215,7 @@ struct ZagStoredProfileComparisonView: View {
                 }
             }
         }
+        .zagDeferredDestinations(for: Self.self)
         .navigationTitle("Compare Profiles")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {

@@ -17,11 +17,92 @@ struct DownloadButtonView: View {
 	var source: ASRepository? = nil
 	var title: String = .localized("Get")
 
-	@ObservedObject private var downloadManager = DownloadManager.shared
-	@ObservedObject private var pairingCore = ZagRPPairingCore.shared
+	private let downloadManager = DownloadManager.shared
+	private let pairingCore = ZagRPPairingCore.shared
 	/// The authoritative per-job state; survives scrolling and Shortcuts handoffs.
-	@ObservedObject private var jobs = ZagInstallJobs.shared
+	private let jobs = ZagInstallJobs.shared
 	@Environment(\.colorScheme) private var colorScheme
+	#if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
+	private typealias NativeRowEntry = ZagNativeAppInventory.Entry
+	@State private var nativeInventoryReady = false
+	@State private var nativeInventoryEntry: NativeRowEntry?
+	@State private var nativeRetryPending = false
+	#else
+	private typealias NativeRowEntry = Never
+	#endif
+
+	private struct RowJobs: Equatable {
+		var repository: ZagInstallJob?
+		var native: ZagInstallJob?
+	}
+
+	private struct RowPairing: Equatable {
+		var installed: Set<String> = []
+		var info: [String: ZagRPPairingCore.InstalledAppInfo] = [:]
+	}
+
+	private struct LegacyRowKey: Equatable {
+		let bundle: String?
+		let installed: String?
+		let retryImported: String?
+	}
+
+	private struct LegacyRowValues: Equatable {
+		var candidates: [ZagRepositoryRowInventory.SignedValue] = []
+		var installedExpiration: Date?
+		var importedRetry: ZagRepositoryRowInventory.ImportedValue?
+	}
+
+	private struct LegacyRowSelection: Equatable {
+		let key: LegacyRowKey
+		let values: LegacyRowValues
+	}
+
+	@State private var legacySelection: LegacyRowSelection?
+	private var legacyRow: LegacyRowValues? {
+		guard let legacySelection, legacySelection.key == legacyKey else { return nil }
+		return legacySelection.values
+	}
+
+	private var legacyKey: LegacyRowKey {
+		LegacyRowKey(bundle: app.id, installed: installedBundleID, retryImported: retryImportedUUID)
+	}
+
+	@MainActor
+	private func observeLegacyRow() async {
+		let inventory = ZagRepositoryRowInventory.shared
+		let key = legacyKey
+		inventory.start()
+		for await value in inventory.$snapshot.compactMap({ $0 }).map({ snapshot in
+			LegacyRowValues(
+				candidates: key.bundle.flatMap { snapshot.signed[$0] } ?? [],
+				installedExpiration: key.installed.flatMap { snapshot.signed[$0]?.first?.expiration },
+				importedRetry: key.retryImported.flatMap { snapshot.imported[$0] }
+			)
+		}).removeDuplicates().values {
+			guard !Task.isCancelled else { return }
+			let selection = LegacyRowSelection(key: key, values: value)
+			if legacySelection != selection { legacySelection = selection }
+		}
+	}
+
+	private var presentedSignedCopy: ZagRepositoryRowInventory.SignedValue? {
+		legacyRow?.candidates.first { candidate in
+			matchesSignedRelease(version: candidate.version) { candidate.build }
+		}
+	}
+
+	@State private var rowJobs = RowJobs()
+	@State private var rowPairing = RowPairing()
+	@State private var observedDownload: ObjectIdentifier?
+
+	private var mappedNativeID: String? {
+		#if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
+		nativeInventoryEntry?.installation.record.bundleIdentifier
+		#else
+		nil
+		#endif
+	}
 
 	@State private var downloadProgress: Double = 0
 	@State private var cancellable: AnyCancellable?
@@ -106,10 +187,13 @@ struct DownloadButtonView: View {
 		actionClaimed = false
 	}
 
-	private var pillBackground: Color {
-		colorScheme == .dark
-			? Color(hex: "#1C1C1E")
-			: Color(hex: "#F2F2F7")
+	@Environment(\.zagSurface) private var surface
+	/// On a raised card (Today's Picks) the pill is a step lighter than the
+	/// card; elsewhere nil keeps ZagInstallControl's own fill. Resolved per
+	/// appearance here, because the control draws it on a UIKit layer.
+	private var cardPillFill: Color? {
+		guard surface == .card else { return nil }
+		return colorScheme == .dark ? Color(hex: "#313135") : Color(hex: "#EEEEEF")
 	}
 
 	// Resolve the same dynamic accent used by the app's tinted controls.
@@ -123,15 +207,26 @@ struct DownloadButtonView: View {
 		ZStack {
 			// One control in one place: Get / Install / Update contracts into
 			// the progress circle and expands into Open, Resume or back.
-			let control = _control
+			#if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
+			let entry = _nativeInstalledEntry
+			#else
+			let entry: NativeRowEntry? = nil
+			#endif
+			// Read the row-scoped published values to drive SwiftUI updates.
+			// Tap handlers still consult the authoritative managers.
+			let _ = rowJobs
+			let _ = rowPairing
+			let _ = observedDownload
+			let control = _control(nativeEntry: entry)
 			ZagInstallControl(
 				mode: control.mode,
 				tint: pillForeground,
+				fill: cardPillFill,
 				action: control.action,
 				cancelAction: _canCancelFromControl ? { _cancelJob(downloadManager.getDownload(by: app.currentUniqueId)) } : nil
 			)
 
-			if let caption = _actionCaption {
+			if let caption = _actionCaption(nativeEntry: entry) {
 				Text(caption.text)
 					.font(.system(size: 8, weight: .regular))
 					.foregroundStyle(caption.color)
@@ -142,6 +237,12 @@ struct DownloadButtonView: View {
 			}
 		}
 		.frame(width: 88, height: 84, alignment: .center)
+		.task(id: legacyKey) { await observeLegacyRow() }
+		#if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
+		.task(id: NativeRowKey(bundle: installedBundleID, original: app.id, retry: retrySignedUUID)) {
+			await observeNativeInventory()
+		}
+		#endif
 		.onAppear {
 			_refreshDownloadHistory()
 			setupObserver()
@@ -162,8 +263,27 @@ struct DownloadButtonView: View {
 		} message: {
 			Text("This app uses Apple's alternative marketplace distribution system and can't be installed directly by Zag Store. You can install it through its supported PAL marketplace, if available in your region.")
 		}
-		.onChange(of: downloadManager.downloads.description) { _ in
+		.onReceive(downloadManager.$downloads.map { downloads in
+			downloads.first { $0.id == app.currentUniqueId }.map(ObjectIdentifier.init)
+		}.receive(on: DispatchQueue.main)) { identity in
+			guard observedDownload != identity else { return }
+			observedDownload = identity
 			setupObserver()
+		}
+		.onReceive(jobs.$jobs.map { values in
+			RowJobs(repository: values[_jobKey], native: mappedNativeID.flatMap {
+				values[ZagUpdateTransactionManager.jobID($0)]
+			})
+		}) { selected in
+			if rowJobs != selected { rowJobs = selected }
+		}
+		.onReceive(Publishers.CombineLatest(pairingCore.$installedBundleIDs, pairingCore.$installedApps).map { ids, apps in
+			let relevant = Set([app.id, installedBundleID, mappedNativeID].compactMap { $0 })
+			return RowPairing(installed: ids.intersection(relevant), info: relevant.reduce(into: [:]) { result, id in
+				result[id] = apps[id]
+			})
+		}) { selected in
+			if rowPairing != selected { rowPairing = selected }
 		}
 		.onChange(of: zagPhase) { phase in
 			if phase == .idle {
@@ -198,16 +318,37 @@ struct DownloadButtonView: View {
 		action()
 	}
 
-	private var _actionCaption: (text: String, color: Color)? {
+	private func _actionCaption(nativeEntry: NativeRowEntry?) -> (text: String, color: Color)? {
+		if let caption = jobs.job(_jobKey)?.nativeCaption, !jobs.isCancelRequested(_jobKey) {
+			return (caption, .secondary)
+		}
+		#if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
+		if let entry = nativeEntry,
+		   let caption = jobs.job(ZagUpdateTransactionManager.jobID(entry.installation.record.bundleIdentifier))?.nativeCaption {
+			return (caption, .secondary)
+		}
+		#endif
 		if !_stageCaption.isEmpty {
 			return (_stageCaption, .secondary)
 		}
 
+		#if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
+		if let entry = nativeEntry {
+			let expiry = entry.installation.record.expiresAt
+			let color: Color
+			switch ZagAppleIDProfileValidity(expiresAt: expiry, now: Date()) {
+			case .valid: color = .green
+			case .soon: color = .orange
+			case .urgent, .expired: color = .red
+			}
+			return (expiry.expirationInfo().formatted, color)
+		}
+		#endif
 		if
 			let bundleID = app.id,
 			pairingCore.isInstalled(bundleID: bundleID),
 			_matchesTrackedVariant(bundleID: bundleID),
-			let expiration = _installedCertificateExpiration(bundleID: bundleID)
+			let expiration = legacyRow?.candidates.first?.expiration
 		{
 			let info = expiration.expirationInfo()
 			return (info.formatted, info.color)
@@ -227,52 +368,23 @@ struct DownloadButtonView: View {
 		}
 
 		if let certificate = Storage.shared.getCertificate(from: signed) {
-			return certificate.expiration
+			return ZagCertificateProfileReceipt.load(for: signed)?.effectiveExpiration ?? certificate.expiration
 		}
 
-		let certificates = Storage.shared.getAllCertificates()
-		let selectedIndex = UserDefaults.standard.integer(forKey: "feather.selectedCert")
-		if certificates.indices.contains(selectedIndex) {
-			return certificates[selectedIndex].expiration
-		}
-		return certificates.first?.expiration
+		return nil
 	}
 
-	private var _modificationLabel: String? {
-		let fields: [String] = [
-			app.currentAppVersion?.localizedDescription,
-			app.versionDescription,
-			app.subtitle,
-			app.localizedDescription,
-			app.description
-		].compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
-		let text = fields.joined(separator: "\n").lowercased()
-
-		// Source metadata has no standardized modification flag. Keep these
-		// matches deliberately explicit: this label reports what the source
-		// declares, rather than claiming Zag Store inspected the IPA itself.
-		let rules: [(String, String)] = [
-			("tweak injected", "Tweak Injected"),
-			("tweaks injected", "Tweak Injected"),
-			("injected with", "Injected"),
-			("injected", "Injected"),
-			("cracked", "Cracked"),
-			("patched", "Patched"),
-			("modified", "Modified"),
-			("modded", "Modified")
-		]
-		return rules.first { text.contains($0.0) }?.1
-	}
+	private var _modificationLabel: String? { ZagAppModification.label(for: app) }
 
 	private var _stageCaption: String {
 		if let job = jobs.job(_jobKey) {
-			if job.cancelRequested { return .localized("Cancelling…") }
+			if job.cancelRequested { return .localized("Preparing") }
 			if job.stage == .paused { return .localized("Paused") }
 		}
 		switch zagPhase {
-		case .downloading: return .localized("Downloading…")
-		case .signing: return .localized("Preparing…")
-		case .installing: return .localized("Installing…")
+		case .downloading: return .localized("Downloading")
+		case .signing: return .localized("Preparing")
+		case .installing: return .localized("Installing")
 		default: return ""
 		}
 	}
@@ -349,52 +461,22 @@ struct DownloadButtonView: View {
 		)
 	}
 
-	private var _hasLocalSignedCopy: Bool {
-		_existingSignedCopy() != nil
-	}
-
 	private func _existingSignedCopy() -> Signed? {
-		guard
-			let bundleID = app.id,
-			!bundleID.isEmpty,
-			let repositoryVersion = app.currentVersion,
-			!repositoryVersion.isEmpty
-		else {
-			return nil
-		}
-
+		guard let bundleID = app.id, !bundleID.isEmpty else { return nil }
 		let request = NSFetchRequest<Signed>(entityName: "Signed")
 		request.predicate = NSPredicate(format: "identifier == %@", bundleID)
-
-		guard let candidates = try? Storage.shared.context.fetch(request) else {
-			return nil
+		return (try? Storage.shared.context.fetch(request))?.first { signed in
+			matchesSignedRelease(version: signed.version) { _signedBuildVersion(signed) }
 		}
+	}
 
-		return candidates.first { signed in
-			guard
-				let signedVersion = signed.version,
-				!signedVersion.isEmpty,
-				_compareReleaseValue(signedVersion, repositoryVersion) == .orderedSame
-			else {
-				return false
-			}
-
-			guard
-				let repositoryBuild = app.currentAppVersion?.build,
-				!repositoryBuild.isEmpty,
-				let signedBuild = _signedBuildVersion(signed),
-				!signedBuild.isEmpty
-			else {
-				// A matching version is sufficient when either side does not
-				// expose a build number.
-				return true
-			}
-
-			return _compareReleaseValue(
-				signedBuild,
-				repositoryBuild
-			) == .orderedSame
-		}
+	private func matchesSignedRelease(version: String?, build: () -> String?) -> Bool {
+		guard let version, !version.isEmpty, let repositoryVersion = app.currentVersion,
+			  !repositoryVersion.isEmpty,
+			  _compareReleaseValue(version, repositoryVersion) == .orderedSame else { return false }
+		guard let repositoryBuild = app.currentAppVersion?.build, !repositoryBuild.isEmpty,
+			  let signedBuild = build(), !signedBuild.isEmpty else { return true }
+		return _compareReleaseValue(signedBuild, repositoryBuild) == .orderedSame
 	}
 
 	private func _signedBuildVersion(_ signed: Signed) -> String? {
@@ -417,10 +499,6 @@ struct DownloadButtonView: View {
         guard retrySignedUUID == nil,
               let uuid = UserDefaults.standard.string(forKey: _retryStorageKey) else { return }
         retrySignedUUID = uuid
-        if _retrySignedCopy() == nil {
-            retrySignedUUID = nil
-            UserDefaults.standard.removeObject(forKey: _retryStorageKey)
-        }
     }
 
     private var _signingRetryStorageKey: String {
@@ -443,10 +521,6 @@ struct DownloadButtonView: View {
         guard retryImportedUUID == nil,
               let uuid = UserDefaults.standard.string(forKey: _signingRetryStorageKey) else { return }
         retryImportedUUID = uuid
-        if _retryImportedCopy() == nil {
-            retryImportedUUID = nil
-            UserDefaults.standard.removeObject(forKey: _signingRetryStorageKey)
-        }
     }
 
     private func _retrySigning() {
@@ -646,9 +720,100 @@ struct DownloadButtonView: View {
 		.pill(ZagInstallPill(title: title, systemImage: image, filled: filled, enabled: enabled, compactLabel: compactLabel, accessibilityLabel: label))
 	}
 
+	#if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
+	private struct NativeRowKey: Equatable {
+		let bundle: String?
+		let original: String?
+		let retry: String?
+	}
+
+	private struct NativeRowInventory: Equatable {
+		let entry: NativeRowEntry?
+		let retryPending: Bool
+	}
+
+	@MainActor
+	private func observeNativeInventory() async {
+		let inventory = ZagNativeInventoryPresentation.shared
+		let bundle = installedBundleID
+		let original = app.id
+		let retry = retrySignedUUID
+		inventory.start()
+		for await value in inventory.$snapshot.compactMap({ $0 })
+			.map({ snapshot in
+				NativeRowInventory(entry: snapshot.entry(installed: bundle, original: original),
+				                   retryPending: retry.map(snapshot.pendingIDs.contains) ?? false)
+			}).removeDuplicates().values {
+			guard !Task.isCancelled else { return }
+			if nativeInventoryEntry != value.entry { nativeInventoryEntry = value.entry }
+			if nativeRetryPending != value.retryPending { nativeRetryPending = value.retryPending }
+			if !nativeInventoryReady { nativeInventoryReady = true }
+		}
+	}
+
+	private var _nativeInstalledEntry: NativeRowEntry? {
+		validInstalledEntry(nativeInventoryEntry)
+	}
+
+	private func validInstalledEntry(_ entry: NativeRowEntry?) -> NativeRowEntry? {
+		guard let entry, entry.pendingInstall == nil, entry.installation.record.expiryVerified == true,
+			  pairingCore.isInstalled(bundleID: entry.installation.record.bundleIdentifier) else { return nil }
+		return entry
+	}
+
+	private func rereadInstalledEntry(_ displayed: NativeRowEntry) -> NativeRowEntry? {
+		let entry = installedBundleID.flatMap { ZagNativeAppInventory.entry(bundleIdentifier: $0) }
+			?? app.id.flatMap { ZagNativeAppInventory.entry(originalIdentifier: $0) }
+		return validInstalledEntry(entry) == displayed ? entry : nil
+	}
+
+	private func _startNativeRepositoryUpdate(_ entry: ZagNativeAppInventory.Entry) {
+		let id = entry.installation.record.bundleIdentifier
+		let updates = UpdateManager.shared.updates.filter { $0.installedBundleID == id && $0.app.currentUniqueId == app.currentUniqueId }
+		guard updates.count == 1, let update = updates.first else {
+			_failTransaction("Open Apps to update this installed copy.")
+			return
+		}
+		let manager = ZagUpdateTransactionManager.shared
+		if let stage = manager.stage(for: update), case .failed = stage {
+			// The coordinator can reuse the existing staged update.
+		} else if manager.stage(for: update) != nil {
+			actionClaimed = false
+			return
+		}
+		zagPhase = .signing
+		manager.prepare(update) { result in
+			Task { @MainActor in
+				defer { zagPhase = .idle; actionClaimed = false }
+				do {
+					let uuid = try result.get()
+					if try await manager.installPreparedUpdate(signedUUID: uuid) { installedBundleID = id }
+				} catch is ZagInstallCancelled {
+				} catch {
+					if case .success = result { manager.failInstallation(update: update, error: error) }
+					ZagNativeAccountInstall.showInlineFailure(error, fallback: (try? result.get()) == nil ? .signing : .installation)
+				}
+			}
+		}
+	}
+
+	private func _refreshNativeRepositoryApp(_ entry: ZagNativeAppInventory.Entry) {
+		guard let row = _signedApp(uuid: entry.uuid) else { actionClaimed = false; return }
+		zagPhase = .signing
+		Task { @MainActor in
+			defer { zagPhase = .idle; actionClaimed = false }
+			do {
+				_ = try await ZagNativeAccountInstall.runInline(row, job: _jobKey,
+					options: OptionsManager.shared.appleIDSigningDefaults, renew: true)
+			} catch is ZagInstallCancelled {
+			} catch { ZagNativeAccountInstall.showInlineFailure(error, fallback: .refresh) }
+		}
+	}
+	#endif
+
 	/// The row's action as one mode plus its tap, in the same order as the
 	/// previous branches.
-	private var _control: (mode: ZagInstallControlMode, action: () -> Void) {
+	private func _control(nativeEntry: NativeRowEntry?) -> (mode: ZagInstallControlMode, action: () -> Void) {
 		if let currentDownload = downloadManager.getDownload(by: app.currentUniqueId), currentDownload.canRetry, zagPhase == .idle, !_isPALApp, !_isCurrentVariantInstalled {
 			return (_pill(.localized("Retry"), enabled: !actionClaimed, label: "Retry downloading \(app.currentName)"),
 					{ _performAction { _startGetAndInstall() } })
@@ -662,18 +827,26 @@ struct DownloadButtonView: View {
 					{ _primaryTap(job: jobs.job(_jobKey), download: currentDownload) })
 		}
 		switch zagPhase {
-		case .downloading, .signing:
+		case .signing:
+			if let job = jobs.job(_jobKey), job.nativeCaption != nil, job.progress > 0 {
+				return (.progress(job.progress, .none), {})
+			}
+			return (.spinner(.none), {})
+		case .downloading:
 			return (.spinner(.none), {})
 		case .installing:
 			return (installationProgress > 0.03 ? .progress(installationProgress, .none) : .spinner(.none), {})
 		case .idle:
 			break
 		}
-		if retrySignedUUID != nil, _retrySignedCopy() != nil {
-			return (_pill(.localized("Retry"), enabled: !actionClaimed, label: "Retry installing \(app.currentName)"),
+		if let retrySignedUUID, presentedSignedCopy?.uuid == retrySignedUUID {
+			let title = _pendingNativeRetry ? "Install" : .localized("Retry")
+			return (_pill(title, enabled: !actionClaimed, label: "Retry installing \(app.currentName)"),
 					{ _performAction { _retryInstallation() } })
 		}
-		if retryImportedUUID != nil, _retryImportedCopy() != nil {
+		if let imported = legacyRow?.importedRetry,
+		   let bundle = imported.bundle, bundle == app.id,
+		   let version = imported.version, version == app.currentVersion {
 			return (_pill(.localized("Retry"), enabled: !actionClaimed, label: "Retry signing \(app.currentName)"),
 					{ _performAction { _retrySigning() } })
 		}
@@ -681,31 +854,57 @@ struct DownloadButtonView: View {
 			return (_pill("PAL", label: "About AltStore PAL distribution for \(app.currentName)"),
 					{ UIImpactFeedbackGenerator(style: .light).impactOccurred(); isPALInfoPresented = true })
 		}
-		if let bundleID = app.id, installedBundleID == bundleID {
+		#if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
+		if !nativeInventoryReady, app.id != nil {
+			return (.spinner(.none), {})
+		}
+		if let entry = nativeEntry {
+			let bundleID = entry.installation.record.bundleIdentifier
+			let action = ZagAppRowAction.resolve(installed: true, hasUpdate: _installedReleaseRelationship(bundleID: bundleID) == .newer,
+				signed: true, launchable: entry.installation.record.expiresAt > Date(), canRefresh: true)
+			return (_pill(action.rawValue, label: "\(action.rawValue) \(app.currentName)"), {
+				guard let current = rereadInstalledEntry(entry) else { return }
+				switch action {
+				case .update: _performAction { _startNativeRepositoryUpdate(current) }
+				case .refresh: _performAction { _refreshNativeRepositoryApp(current) }
+				default: _performAction(claim: false) { UIApplication.openApp(with: bundleID) }
+				}
+			})
+		}
+		#endif
+		if legacyRow == nil, app.id != nil { return (.spinner(.none), {}) }
+		if let bundleID = installedBundleID, pairingCore.isInstalled(bundleID: bundleID),
+		   legacyRow?.installedExpiration.map({ $0 > Date() }) != false {
 			return (_pill(.localized("Open"), label: "Open \(app.currentName)"),
-					{ _performAction(claim: false) { UIApplication.openApp(with: bundleID) } })
+					{ _openLegacyApp(bundleID) })
 		}
 		if let bundleID = app.id, pairingCore.isInstalled(bundleID: bundleID), _matchesTrackedVariant(bundleID: bundleID) {
-			switch _installedReleaseRelationship(bundleID: bundleID) {
+			let relationship = _installedReleaseRelationship(bundleID: bundleID)
+			if relationship != .newer, legacyRow?.candidates.first?.expiration.map({ $0 <= Date() }) == true {
+				return (_pill("Refresh", label: "Refresh \(app.currentName)"), {
+					_failTransaction("Open Apps to recover this app’s expired signing profile.")
+				})
+			}
+			switch relationship {
 			case .newer:
 				return (_pill(.localized("Update"), enabled: !actionClaimed, label: "Update \(app.currentName)"),
 						{ _performAction { _startGetAndInstall() } })
 			case .same:
 				return (_pill(.localized("Open"), label: "Open \(app.currentName)"),
-						{ _performAction(claim: false) { UIApplication.openApp(with: bundleID) } })
+						{ _openLegacyApp(bundleID) })
 			case .older:
 				return (_pill(.localized("Revert"), enabled: !actionClaimed, label: "Revert \(app.currentName)"),
 						{ _performAction { _startGetAndInstall() } })
 			case .unknown:
 				return (_pill(.localized("Open"), label: "Open \(app.currentName)"),
-						{ UIApplication.openApp(with: bundleID) })
+						{ _openLegacyApp(bundleID) })
 			}
 		}
 		if let bundleID = app.id, _hasInstalledTrackedAlternative(bundleID: bundleID) {
 			return (_pill(.localized("Switch"), enabled: !actionClaimed, label: "Switch to \(app.currentName)"),
 					{ _performAction { _startGetAndInstall() } })
 		}
-		if _hasLocalSignedCopy {
+		if presentedSignedCopy != nil {
 			return (_pill(.localized("Install"), enabled: !actionClaimed, label: "Install \(app.currentName)"),
 					{ _performAction { _installExistingSignedCopy() } })
 		}
@@ -715,6 +914,15 @@ struct DownloadButtonView: View {
 		}
 		return (_pill(title, enabled: !actionClaimed, label: "\(title) \(app.currentName)"),
 				{ _performAction { _startGetAndInstall() } })
+	}
+
+	private func _openLegacyApp(_ bundleID: String) {
+		guard pairingCore.isInstalled(bundleID: bundleID) else { return }
+		guard _installedCertificateExpiration(bundleID: bundleID).map({ $0 > Date() }) != false else {
+			_failTransaction("Open Apps to recover this app’s expired signing profile.")
+			return
+		}
+		_performAction(claim: false) { UIApplication.openApp(with: bundleID) }
 	}
 
 	private func _startGetAndInstall() {
@@ -729,13 +937,17 @@ struct DownloadButtonView: View {
 		Task { @MainActor in
 			guard zagPhase == .idle else { return }
                 // Installation transport is selected automatically.
-			guard let certificate = await ZagCertificateSelection.chooseForSigning() else {
-				if Storage.shared.getAllCertificates().isEmpty {
-					_failTransaction(.localized("Add a signing certificate before downloading this app."))
-				} else {
-					zagPhase = .idle
-					actionClaimed = false
-				}
+			guard let method = await ZagCertificateSelection.chooseMethod() else {
+				actionClaimed = false
+				return
+			}
+			if method == .trollStore, _trollStoreKnownInstalled {
+				_failTransaction(ZagTrollStoreImportedInstall.Failure.protectedInstallation.localizedDescription)
+				return
+			}
+			let certificate = method == .importedCertificate ? ZagCertificateSelection.activeCertificate() : nil
+			if method == .importedCertificate, certificate == nil {
+				_failTransaction("Select an imported certificate in Settings.")
 				return
 			}
 			guard zagPhase == .idle else { actionClaimed = false; return }
@@ -767,25 +979,88 @@ struct DownloadButtonView: View {
 							_finishCancelled()
 							return
 						}
+						if method == .trollStore {
+							_handoffTrollStore(imported)
+							return
+						}
 						retryImportedUUID = uuid
 						UserDefaults.standard.set(uuid, forKey: _signingRetryStorageKey)
-						_signAndInstall(imported, certificate: certificate)
+						if let certificate { _signAndInstall(imported, certificate: certificate) }
+						else { _signNative(imported) }
 					}
 				}
 			)
 		}
 	}
 
+	/// Existing managed/observed installs keep their original signing route.
+	private var _trollStoreKnownInstalled: Bool {
+		if installedBundleID != nil { return true }
+		if let id = app.id, pairingCore.isInstalled(bundleID: id) { return true }
+		if let id = app.id, UserDefaults.standard.dictionary(forKey: "zagStore.repositoryOrigins")?[id] != nil { return true }
+		#if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
+		if nativeInventoryEntry != nil { return true }
+		if let id = app.id, ZagNativeAppInventory.entry(originalIdentifier: id) != nil { return true }
+		#endif
+		return false
+	}
+
+	private func _handoffTrollStore(_ imported: Imported) {
+		zagPhase = .installing
+		Task { @MainActor in
+			defer { zagPhase = .idle; actionClaimed = false }
+			do {
+				try await ZagTrollStoreImportedInstall.present(imported, knownInstalled: _trollStoreKnownInstalled) {
+					try jobs.checkpoint(_jobKey)
+				}
+				// The chooser is not proof of installation; keep Imported and do not write installed origins.
+				retryImportedUUID = nil
+				UserDefaults.standard.removeObject(forKey: _signingRetryStorageKey)
+			} catch is ZagInstallCancelled {
+				_finishCancelled()
+			} catch { _failTransaction(error.localizedDescription) }
+		}
+	}
+
+	private func _signNative(_ imported: Imported) {
+		#if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
+		zagPhase = .signing
+		Task { @MainActor in
+			defer { zagPhase = .idle; actionClaimed = false }
+			let options = OptionsManager.shared.appleIDSigningDefaults
+			do {
+				let outcome = try await ZagNativeAccountInstall.runInline(imported, job: _jobKey, options: options,
+					onSaved: { @MainActor id in installedBundleID = id })
+				if outcome == .signedOnly, let original = imported.identifier,
+				   let entry = ZagNativeAppInventory.entry(originalIdentifier: original, pending: true) {
+					retrySignedUUID = entry.uuid
+					UserDefaults.standard.set(entry.uuid, forKey: _retryStorageKey)
+				}
+				retryImportedUUID = nil
+				UserDefaults.standard.removeObject(forKey: _signingRetryStorageKey)
+				if options.deleteImportAfterSigning { Storage.shared.deleteApp(for: imported) }
+			} catch is ZagInstallCancelled {
+			} catch {
+				if let original = imported.identifier,
+				   let entry = ZagNativeAppInventory.entry(originalIdentifier: original, pending: true) {
+					retrySignedUUID = entry.uuid
+					UserDefaults.standard.set(entry.uuid, forKey: _retryStorageKey)
+				}
+				ZagNativeAccountInstall.showInlineFailure(error)
+			}
+		}
+		#else
+		_failTransaction("Apple Account signing is unavailable in this build.")
+		#endif
+	}
+
 	private func _signAndInstall(_ imported: Imported) {
 		Task { @MainActor in
-			guard let certificate = await ZagCertificateSelection.chooseForSigning() else {
-				if Storage.shared.getAllCertificates().isEmpty {
-					_failTransaction(
-						.localized("The app was downloaded and kept in Imported, but no signing certificate is selected.")
-					)
-				} else {
-					zagPhase = .idle
-				}
+			guard let method = await ZagCertificateSelection.chooseMethod() else { zagPhase = .idle; actionClaimed = false; return }
+			if method == .trollStore { _handoffTrollStore(imported); return }
+			if method == .freeAppleAccount { _signNative(imported); return }
+			guard let certificate = ZagCertificateSelection.activeCertificate() else {
+				_failTransaction("Select an imported certificate in Settings.")
 				return
 			}
 			_signAndInstall(imported, certificate: certificate)
@@ -833,38 +1108,68 @@ struct DownloadButtonView: View {
 				return
 			}
 			ZagLogger.shared.info("Signing", "Signing completed: \(app.currentName) | signedUUID=\(signedUUID ?? "unknown")")
-			guard let signedUUID, let signed = _signedApp(uuid: signedUUID) else {
-				_failTransaction(.localized("Signing completed, but Zag Store could not locate the signed app."))
+			if !options.post_installAppAfterSigned {
+				retryImportedUUID = nil
+				UserDefaults.standard.removeObject(forKey: _signingRetryStorageKey)
+				zagPhase = .idle
+				actionClaimed = false
+				if options.post_deleteAppAfterSigned { Storage.shared.deleteApp(for: imported) }
 				return
 			}
-			// Safe point: signing committed the Signed record; keep it and stop.
-			if jobs.isCancelRequested(_jobKey) {
-				_finishCancelled()
-				return
-			}
-			retryImportedUUID = nil
-			UserDefaults.standard.removeObject(forKey: _signingRetryStorageKey)
-			retrySignedUUID = signedUUID
-			UserDefaults.standard.set(signedUUID, forKey: _retryStorageKey)
-			zagPhase = .installing
-			installationProgress = 0
-			_installInline(signed, imported: imported)
+			_signedCopyReady(signedUUID, imported: imported)
 		}
 	}
 
-	private func _installInline(_ signed: Signed, imported: Imported? = nil) {
-		let method: Int
-		if #available(iOS 17.0, *) {
-			method = 2 // Native RPPairing
-		} else {
-			method = 1 // Legacy InstallationProxy
+	private func _signedCopyReady(_ uuid: String?, imported: Imported) {
+		guard let uuid, let signed = _signedApp(uuid: uuid) else {
+			_failTransaction(.localized("Signing completed, but Zag Store could not locate the signed app."))
+			return
 		}
-		ZagLogger.shared.info("Installation", "Install started: \(signed.name ?? app.currentName) | id=\(signed.identifier ?? "unknown") | method=\(method)")
+		if jobs.isCancelRequested(_jobKey) {
+			_finishCancelled()
+			return
+		}
+		retryImportedUUID = nil
+		UserDefaults.standard.removeObject(forKey: _signingRetryStorageKey)
+		retrySignedUUID = uuid
+		UserDefaults.standard.set(uuid, forKey: _retryStorageKey)
+		zagPhase = .installing
+		installationProgress = 0
+		_installInline(signed, imported: imported)
+	}
+
+	private var _pendingNativeRetry: Bool {
+		#if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
+		return nativeRetryPending
+		#else
+		return false
+		#endif
+	}
+
+	private func _installInline(_ signed: Signed, imported: Imported? = nil) {
+		#if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
+		if let entry = ZagNativeAppInventory.entry(signed), entry.pendingInstall != nil {
+			zagPhase = .installing
+			Task { @MainActor in
+				defer { zagPhase = .idle; actionClaimed = false }
+				do {
+					try await ZagNativeAccountInstall.installSaved(entry: entry, job: _jobKey)
+					retrySignedUUID = nil
+					UserDefaults.standard.removeObject(forKey: _retryStorageKey)
+					installedBundleID = entry.installation.record.bundleIdentifier
+				} catch is ZagInstallCancelled {
+				} catch { ZagNativeAccountInstall.showInlineFailure(error, fallback: .installation) }
+			}
+			return
+		}
+		#endif
+		// The device gateway selects the transport (RPPairing or lockdown).
+		ZagLogger.shared.info("Installation", "Install started: \(signed.name ?? app.currentName) | id=\(signed.identifier ?? "unknown") | transport=\(ZagDeviceTransport.current.rawValue)")
 
 		let key = _jobKey
 		Task {
 			do {
-				let status = InstallerStatusViewModel(isIdevice: method == 1)
+				let status = InstallerStatusViewModel(isIdevice: false)
 				let archive = ArchiveHandler(app: signed, viewModel: status)
 				try await archive.move()
 				let packageURL = try await archive.archive()
@@ -873,12 +1178,7 @@ struct DownloadButtonView: View {
 				// Safe point: packaging finished.
 				try jobs.checkpoint(key)
 
-				if method == 1 {
-					try jobs.beginInstalling(key)
-					let proxy = InstallationProxy(viewModel: status)
-					try await proxy.install(at: packageURL, suspend: false)
-					installationProgress = 1
-				} else {
+				do {
 					// Mobile Data Fix wraps the existing installer when Mobile Data blocks it.
 					jobs.advance(key, to: .preparingMobileDataFix)
 					let coordinator = ZagMobileDataInstallCoordinator.shared
@@ -1069,3 +1369,32 @@ private extension UIDevice {
 	}
 }
 
+/// The modification caption under a Get button ("Injected", "Patched",
+/// "Cracked"…), shared by every row and the Games Featured cards.
+enum ZagAppModification {
+		static func label(for app: ASRepository.App) -> String? {
+			let fields: [String] = [
+				app.currentAppVersion?.localizedDescription,
+				app.versionDescription,
+				app.subtitle,
+				app.localizedDescription,
+				app.description
+			].compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+			let text = fields.joined(separator: "\n").lowercased()
+
+			// Source metadata has no standardized modification flag. Keep these
+			// matches deliberately explicit: this label reports what the source
+			// declares, rather than claiming Zag Store inspected the IPA itself.
+			let rules: [(String, String)] = [
+				("tweak injected", "Tweak Injected"),
+				("tweaks injected", "Tweak Injected"),
+				("injected with", "Injected"),
+				("injected", "Injected"),
+				("cracked", "Cracked"),
+				("patched", "Patched"),
+				("modified", "Modified"),
+				("modded", "Modified")
+			]
+			return rules.first { text.contains($0.0) }?.1
+		}
+}

@@ -265,8 +265,11 @@ private final class ZagProfileBadgeCoordinator {
     private var entries: [ObjectIdentifier: Entry] = [:]
     private var labels: [ObjectIdentifier: UILabel] = [:]
     private var visibleStates: [ObjectIdentifier: Bool] = [:]
-    private var updatesSheetPresented = false
+    /// Sheets the badge is hidden behind, by presenter: the avatar's updates
+    /// sheet ("updates", which posts no id), Add Source and setup sheets.
+    private var badgeHidingSheets: Set<String> = []
     private var importBannerPresented = false
+    /// Setup and onboarding sheets currently in front (see zagSuppressesProfileBadge).
     private var launchSplashVisible = ZagSplashPreferences.isEnabled
     // The avatar can move when iOS inserts a temporary transfer banner.
     // Window-level labels must follow its presentation position, not only
@@ -292,7 +295,12 @@ private final class ZagProfileBadgeCoordinator {
             forName: .zagUpdatesSheetVisibilityDidChange, object: nil, queue: .main
         ) { [weak self] notification in
             guard let self else { return }
-            self.updatesSheetPresented = notification.userInfo?["presented"] as? Bool ?? false
+            let id = notification.userInfo?["id"] as? String ?? "updates"
+            if notification.userInfo?["presented"] as? Bool == true {
+                self.badgeHidingSheets.insert(id)
+            } else {
+                self.badgeHidingSheets.remove(id)
+            }
             self.refresh()
         }
         NotificationCenter.default.addObserver(
@@ -375,7 +383,7 @@ private final class ZagProfileBadgeCoordinator {
                 }
                 let count = chosen.1.count
                 label.text = count.description
-                setBadgeVisible(count > 0 && !chosen.1.hidden && !updatesSheetPresented && !importBannerPresented && !launchSplashVisible, for: key, label: label)
+                setBadgeVisible(count > 0 && !chosen.1.hidden && badgeHidingSheets.isEmpty && !importBannerPresented && !launchSplashVisible, for: key, label: label)
                 let width = max(23.5, CGFloat(count.description.count * 8) + 8.5)
                 let targetFrame = CGRect(x: chosen.2.maxX - width + 7,
                                          y: chosen.2.minY - 7, width: width, height: 18)
@@ -459,8 +467,28 @@ struct ZagProfileToolbarButton: View {
 			ZagGlobalProfileAvatar(revision: avatarRevision)
 				.frame(width: 40, height: 40)
 				.background {
-                    ZagProfileBadgeAnchor(count: updateManager.updateCount,
-                                          hidden: isAccountPresenting)
+                    if #available(iOS 17.0, *) {
+                        ZagProfileBadgeAnchor(
+                            count: updateManager.updateCount,
+                            hidden: isAccountPresenting
+                        )
+                    }
+                }
+                .overlay(alignment: .topTrailing) {
+                    if #available(iOS 17.0, *) {
+                        EmptyView()
+                    } else if updateManager.updateCount > 0,
+                              !isAccountPresenting {
+                        Text(updateManager.updateCount.description)
+                            .font(.system(size: 12))
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 5)
+                            .frame(minWidth: 20, minHeight: 18)
+                            .background(Color.red, in: Capsule())
+                            .offset(x: 5, y: -4)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
                 }
 		}
 		.buttonStyle(ZagProfilePressStyle())
@@ -541,7 +569,7 @@ struct ZagAccountPopup: View {
     @Environment(\.colorScheme) private var colorScheme
     @AppStorage("Feather.userTintColor") private var themeColorHex: String = "#0090FF"
     @State private var avatarRevision = UUID()
-    @State private var accountPath: [AccountDestination] = []
+    @State private var accountPath = NavigationPath()
 
     private enum AccountDestination: Hashable {
         case profile, updates, certificates, installation, signing, notifications, devices, selfUpdate, settings
@@ -663,6 +691,16 @@ struct ZagAccountPopup: View {
                     .accessibilityLabel("Close")
                 }
             }
+            .navigationDestination(
+                for: ZagSettingsDestination.self
+            ) { destination in
+                destination.screen
+            }
+            .navigationDestination(
+                for: ZagSelfUpdateDestination.self
+            ) { destination in
+                destination.screen
+            }
             .navigationDestination(for: AccountDestination.self) { destination in
                 Group {
                     switch destination {
@@ -679,13 +717,16 @@ struct ZagAccountPopup: View {
                             embeddedInAccountNavigation: true,
                             onAccountBack: {
                                 if !accountPath.isEmpty { accountPath.removeLast() }
+                            },
+                            onAccountNavigate: { destination in
+                                accountPath.append(destination)
                             }
                         )
                         .navigationBarBackButtonHidden(true)
                     }
                 }
                 .toolbar {
-                    if destination != .settings {
+                    if destination != .settings && destination != .certificates {
                         ToolbarItem(placement: .topBarTrailing) {
                             Button(action: onClose) {
                                 Image(systemName: "xmark")
