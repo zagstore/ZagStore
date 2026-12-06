@@ -43,9 +43,28 @@ SAFE_STDERR = re.compile(
     r"In architecture: [a-zA-Z0-9_]+|"
     r"invalid requirement specification|No such file or directory|"
     r"code object is not signed at all|code or signature modified|"
-    r"a sealed resource is missing or invalid|binary contains an invalid entitlements blob",
+    r"a sealed resource is missing or invalid|binary contains an invalid entitlements blob|"
+    r"main executable failed strict validation|nested code is modified or invalid|"
+    r"invalid signature \(code or signature have been modified\)|"
+    r"unsealed contents present in the bundle root|"
+    r"resource fork, Finder information, or similar detritus not allowed|"
+    r"invalid Info\.plist \(plist or signature have been modified\)",
     re.IGNORECASE,
 )
+
+
+class ComponentCheckFailure(ValueError):
+    """A signed component failed an external check. It carries only bounded
+    fields: the fixed stage, the component's path inside the app, the tool,
+    its exit code and the fixed tool phrases matched by SAFE_STDERR. The
+    interface rebuilds its message from these fields (ui_protocol)."""
+    component_check = True
+
+    def __init__(self, stage, component, tool, code, details):
+        self.stage, self.component, self.tool, self.code, self.details = stage, component, tool, code, tuple(details)
+        summary = "; ".join(self.details) if self.details else "no recognised detail"
+        target = f" [{component}]" if component else ""
+        super().__init__(f"{stage}{target}: {tool} exited {code}; stderr: {summary}")
 
 
 def require(condition, message):
@@ -65,13 +84,9 @@ def command(*args, stage=None, component=None):
     result = subprocess.run(args, capture_output=True, check=False, timeout=120)
     tool = Path(args[0]).name
     if result.returncode:
-        context = stage or tool
-        if component is not None:
-            safe_path = re.sub(r"[^A-Za-z0-9._ /-]", "_", str(component))[:240]
-            context += f" [{safe_path}]"
+        safe_path = re.sub(r"[^A-Za-z0-9._ /-]", "_", str(component))[:240] if component is not None else ""
         details = list(dict.fromkeys(SAFE_STDERR.findall(result.stderr.decode("utf-8", "replace"))))[:8]
-        summary = "; ".join(details) if details else "unrecognised output redacted" if result.stderr else "empty"
-        raise ValueError(f"{context}: {tool} exited {result.returncode}; stderr: {summary}")
+        raise ComponentCheckFailure(stage or tool, safe_path, tool, result.returncode, details)
     return result.stdout
 
 
