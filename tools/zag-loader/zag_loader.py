@@ -1339,12 +1339,17 @@ def main():
         print("Zag Loader cancelled.", file=sys.stderr)
         return 130
     except (OSError, ValueError, KeyError, TypeError, EOFError, subprocess.SubprocessError, zipfile.BadZipFile) as error:
-        message = str(error) if type(error) is ValueError or isinstance(error, ui_protocol.AppIDCapacityFailure) else type(error).__name__
+        if getattr(error, "component_check", False) is True:
+            message = ui_protocol.Channel.component_message(error)
+        else:
+            message = str(error) if type(error) is ValueError or isinstance(error, ui_protocol.AppIDCapacityFailure) else type(error).__name__
         if channel is not None:
             if isinstance(error, ui_protocol.AppleFailure):
                 channel.apple_failure(error)
             elif isinstance(error, ui_protocol.AppIDCapacityFailure):
                 channel.app_id_capacity_failure(error)
+            elif getattr(error, "component_check", False) is True:
+                channel.component_failure(error)
             else:
                 channel.failure(message, error=error)
         print(f"Zag Loader stopped. {message}", file=sys.stderr)

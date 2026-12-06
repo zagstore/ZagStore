@@ -300,6 +300,34 @@ private struct RefractionSelectedDot: View {
 }
 
 // Attach hover to the control itself, not to a decorative overlay.
+private enum RefractionZagMenuBarMark {
+    static func image() -> NSImage {
+        // Canonical ZagSourcesTabIcon: 30pt canvas, 5.8pt rounded stroke.
+        let image = NSImage(size: NSSize(width: 20, height: 20), flipped: true) { rect in
+            guard let context = NSGraphicsContext.current?.cgContext else { return false }
+            context.saveGState()
+            defer { context.restoreGState() }
+            let scale = min(rect.width, rect.height) / 30.0
+            context.translateBy(x: rect.midX - 15 * scale, y: rect.midY - 15 * scale)
+            context.scaleBy(x: scale, y: scale)
+            context.setStrokeColor(CGColor(gray: 0, alpha: 1))
+            context.setLineWidth(5.8)
+            context.setLineCap(.round)
+            context.setLineJoin(.round)
+            let path = CGMutablePath()
+            path.move(to: CGPoint(x: 5.1, y: 6.6))
+            path.addLine(to: CGPoint(x: 24.7, y: 6.6))
+            path.addLine(to: CGPoint(x: 5.1, y: 23.4))
+            path.addLine(to: CGPoint(x: 24.7, y: 23.4))
+            context.addPath(path)
+            context.strokePath()
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }
+}
+
 private struct RefractionZagDockMark: Shape {
     func path(in rect: CGRect) -> Path {
         let scale = min(rect.width, rect.height) / 30
@@ -7068,9 +7096,13 @@ struct ZagLoaderApp: App {
             }
         }
 
-        MenuBarExtra("Zag Loader", systemImage: "iphone.and.arrow.forward", isInserted: Binding(
+        MenuBarExtra(isInserted: Binding(
             get: { menuBar && !fullUpdateTest }, set: { menuBar = $0 })) {
             DesktopMaintenanceMenu(maintenance: maintenance, installer: installer)
+        } label: {
+            Image(nsImage: RefractionZagMenuBarMark.image())
+                .renderingMode(.template)
+                .accessibilityLabel("Zag Loader")
         }
 
         Window("Zag Loader Activity", id: "zloader-activity") {
@@ -7287,20 +7319,32 @@ struct ZagLoaderApp: App {
         }
 
         #if ZLOADER_SWIFTUI_MENU_VISIBILITY
-        MenuBarExtra("Zag Loader", systemImage: "iphone", isInserted: menuVisibility) {
+        MenuBarExtra(isInserted: menuVisibility) {
             DesktopManualMenu(maintenance: DesktopMaintenance.manualPreview)
+        } label: {
+            Image(nsImage: RefractionZagMenuBarMark.image())
+                .renderingMode(.template)
+                .accessibilityLabel("Zag Loader")
         }
         .menuBarExtraStyle(.menu)
         #elseif ZLOADER_SWIFTUI_MENU_MANUAL
         // Keep the same static insertion used in the responsive isolation
         // candidate. Test the observer independently of AppStorage/scene updates.
-        MenuBarExtra("Zag Loader", systemImage: "iphone") {
+        MenuBarExtra {
             DesktopManualMenu(maintenance: DesktopMaintenance.manualPreview)
+        } label: {
+            Image(nsImage: RefractionZagMenuBarMark.image())
+                .renderingMode(.template)
+                .accessibilityLabel("Zag Loader")
         }
         .menuBarExtraStyle(.menu)
         #elseif ZLOADER_SWIFTUI_MENU_TEST
-        MenuBarExtra("Zag Loader", systemImage: "iphone") {
+        MenuBarExtra {
             DesktopIsolatedMenu()
+        } label: {
+            Image(nsImage: RefractionZagMenuBarMark.image())
+                .renderingMode(.template)
+                .accessibilityLabel("Zag Loader")
         }
         .menuBarExtraStyle(.menu)
         #endif

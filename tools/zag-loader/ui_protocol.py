@@ -7,6 +7,7 @@ the log stream. This is an opt-in replacement for interactive Terminal prompts.
 """
 
 import json
+import re
 import os
 import sys
 import selectors
@@ -205,6 +206,45 @@ class Channel:
         if type(error.code) is int and -(2**31) <= error.code < 2**31:
             message += f" (Apple code {error.code})"
         self.send({"type": "error", "message": message})
+
+    COMPONENT_STAGES = {
+        "Apple Development certificate requirement": "The signing certificate check",
+        "Verify signed bundle and nested code": "Signature verification of the app and its nested code",
+        "Verify Mach-O executable": "Signature verification",
+        "codesign": "A code signature check",
+        "openssl": "A certificate or profile check",
+    }
+    COMPONENT_PATH = re.compile(r"(?!/)(?!.*(?:^|/)\.\.(?:/|$))[A-Za-z0-9._ /-]{1,240}")
+    COMPONENT_PHRASES = re.compile(
+        r"CSSMERR_[A-Z0-9_]+|errSec[A-Za-z0-9_]+|In architecture: [a-zA-Z0-9_]+|"
+        r"invalid requirement specification|No such file or directory|"
+        r"code object is not signed at all|code or signature modified|"
+        r"a sealed resource is missing or invalid|binary contains an invalid entitlements blob|"
+        r"main executable failed strict validation|nested code is modified or invalid|"
+        r"invalid signature \(code or signature have been modified\)|"
+        r"unsealed contents present in the bundle root|"
+        r"resource fork, Finder information, or similar detritus not allowed|"
+        r"invalid Info\.plist \(plist or signature have been modified\)", re.IGNORECASE)
+
+    @classmethod
+    def component_message(cls, error):
+        """Rebuilt only from validated fields; anything unexpected is dropped, never shown."""
+        stage = cls.COMPONENT_STAGES.get(getattr(error, "stage", None), "A signed component check")
+        component = getattr(error, "component", "")
+        component = component if isinstance(component, str) and cls.COMPONENT_PATH.fullmatch(component) else ""
+        code = getattr(error, "code", None)
+        code = code if type(code) is int and -255 <= code <= 255 else None
+        details = [d for d in getattr(error, "details", ()) if isinstance(d, str) and cls.COMPONENT_PHRASES.fullmatch(d)][:8]
+        text = stage + " failed"
+        if component:
+            text += f" for {component}"
+        if code is not None:
+            text += f" (exit {code})"
+        text += ": " + ("; ".join(details) if details else "no recognised detail") + "."
+        return text + " Nothing was installed. The signed copy was rejected before installation."
+
+    def component_failure(self, error):
+        self.send({"type": "error", "message": self.component_message(error)})
 
     def app_id_capacity_failure(self, error):
         # Construct only from bounded numeric fields, never forward arbitrary error text.

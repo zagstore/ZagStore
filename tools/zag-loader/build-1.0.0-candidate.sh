@@ -34,14 +34,14 @@ python3 - "$APP" "$ZAG_PAIRING_HANDOFF_DEV" <<'PY'
 import plistlib, sys
 from pathlib import Path
 info = plistlib.loads((Path(sys.argv[1]) / "Contents/Info.plist").read_bytes())
-assert info["CFBundleShortVersionString"] == "1.0.0"
-assert info["CFBundleVersion"] == "1"
+assert info["CFBundleShortVersionString"] == "1.0.1"
+assert info["CFBundleVersion"] == "2"
 assert info["LSMinimumSystemVersion"] == "13.0"
 assert all(info.get(k) is True for k in ("ZagEngineBundled", "ZagNativeInstallDevelopment",
     "ZagSwiftUIMenuIsolation", "ZagSwiftUIMenuManual", "ZagSwiftUIMenuBackground", "ZagSwiftUIMenuVisibility"))
 assert bool(info.get("ZagPairingHandoffDevelopment")) == (sys.argv[2] == "1")
 assert not info.get("ZagPrivateDesktopUpdates")
-print("PASS: exact zLoader 1.0.0 (1) candidate configuration")
+print("PASS: exact Zag Loader 1.0.1 (2) candidate configuration")
 PY
 echo "PASS: local candidate only; physical acceptance and public distribution remain separate."
 echo "$APP"

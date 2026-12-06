@@ -371,7 +371,7 @@ assert info["CFBundleIdentifier"] == "app.zagstore.installer"
 assert info["ZagEngineBundled"] is True and info["ZagNativeInstallDevelopment"] is True
 assert info["ZagUpdatesReady"] is False and "SUFeedURL" not in info
 assert not info.get("ZagPrivateDesktopUpdates")
-info.update(CFBundleShortVersionString="1.0.0", CFBundleVersion="1",
+info.update(CFBundleShortVersionString="1.0.1", CFBundleVersion="2",
     LSMinimumSystemVersion="13.0", ZagLaunchPreview=True, ZagUpdatesReady=True,
     SUFeedURL="https://zloader.zagstore.app/updates/private-test/launch-appcast.xml",
     SUPublicEDKey=sys.argv[2], SURequireSignedFeed=True, SUVerifyUpdateBeforeExtraction=True,

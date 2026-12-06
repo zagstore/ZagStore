@@ -1,8 +1,11 @@
-name: zLoader ARM64 1.0.0 candidate
+name: Zag Loader ARM64 1.0.1 candidate
 
 # Start when the Intel build's exact dependency lockfile is supplied.
 # No source or production release is changed by this workflow.
 on:
+  push:
+    branches:
+      - 'release/zag-loader-1.0.1-public'
   workflow_dispatch:
 
 
@@ -10,7 +13,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: zag-loader-public-arm64-1-0-0
+  group: zag-loader-public-arm64-1-0-1
   cancel-in-progress: false
 
 jobs:
@@ -99,8 +102,8 @@ jobs:
           app = pathlib.Path(sys.argv[1])
           p = plistlib.loads((app / "Contents/Info.plist").read_bytes())
           assert p["SUPublicEDKey"] == os.environ["ZAG_LAUNCH_PUBLIC_KEY"]
-          assert p["CFBundleShortVersionString"] == "1.0.0"
-          assert p["CFBundleVersion"] == "1"
+          assert p["CFBundleShortVersionString"] == "1.0.1"
+          assert p["CFBundleVersion"] == "2"
           assert p["ZagLaunchPreview"] is True
           assert p["ZagPairingHandoffDevelopment"] is True
           assert p["ZagLoaderAnalyticsEnabled"] is True
@@ -130,10 +133,10 @@ jobs:
 
           # The inner ditto ZIP preserves executable modes and framework links
           # when transported through the outer GitHub Actions artifact.
-          /usr/bin/ditto -c -k --sequesterRsrc --keepParent "$APP" "$OUT/zLoader-1.0.0-build.1-arm64.zip"
+          /usr/bin/ditto -c -k --sequesterRsrc --keepParent "$APP" "$OUT/Zag-Loader-1.0.1-build.2-arm64.zip"
           (
             cd "$OUT"
-            /usr/bin/shasum -a 256 zLoader-1.0.0-build.1-arm64.zip > SHA256SUMS
+            /usr/bin/shasum -a 256 Zag-Loader-1.0.1-build.2-arm64.zip > SHA256SUMS
             /usr/bin/shasum -a 256 -c SHA256SUMS
           )
           printf '%s\n' "$ZLOADER_SOURCE_REVISION" > "$OUT/source-revision.txt"
@@ -144,9 +147,9 @@ jobs:
       - name: Upload ARM64 build artifact (no release or feed publication)
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: zLoader-1.0.0-arm64-candidate
+          name: zag-loader-1.0.1-arm64-candidate
           path: |
-            ${{ runner.temp }}/zloader-ci/zLoader-1.0.0-build.1-arm64.zip
+            ${{ runner.temp }}/zloader-ci/Zag-Loader-1.0.1-build.2-arm64.zip
             ${{ runner.temp }}/zloader-ci/SHA256SUMS
             ${{ runner.temp }}/zloader-ci/source-revision.txt
             ${{ runner.temp }}/zloader-ci/submodules.txt
