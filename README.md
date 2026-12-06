@@ -10,13 +10,13 @@
 <br>
 
 [![Public beta](https://img.shields.io/badge/status-public%20beta-4777f8?style=flat-square)](https://zagstore.app/how-it-works/)
-[![Latest: 1.0.0 Beta 7](https://img.shields.io/badge/latest-1.0.0%20Beta%207-e35cd6?style=flat-square)](https://github.com/zagstore/zag-store/releases/tag/v1.0.0-beta.7)
+[![Latest: 1.0.0 Beta 8](https://img.shields.io/badge/latest-1.0.0%20Beta%208-e35cd6?style=flat-square)](https://github.com/zagstore/zag-store/releases/tag/v1.0.0-beta.8)
 [![iOS 16.4+](https://img.shields.io/badge/iOS%20%26%20iPadOS-16.4%2B-0f1729?style=flat-square&logo=apple&logoColor=white)](docs/INSTALL.md#requirements)
 [![SwiftUI](https://img.shields.io/badge/SwiftUI-Liquid%20Glass-13d5ed?style=flat-square&logo=swift&logoColor=white)](docs/FEATURES.md)
 [![Rust pairing core](https://img.shields.io/badge/pairing%20core-Rust-bc44e5?style=flat-square&logo=rust&logoColor=white)](RPPairingCore)
 [![GPL-3.0](https://img.shields.io/badge/licence-GPL--3.0-35cba5?style=flat-square)](LICENSE)
 
-[**zagstore.app**](https://zagstore.app) &nbsp;·&nbsp; [Discord](https://discord.zagstore.app) &nbsp;·&nbsp; [Install](https://zagstore.app/install/) &nbsp;·&nbsp; [Zag Loader](https://zagloader.zagstore.app/) &nbsp;·&nbsp; [Beta 7 release](https://github.com/zagstore/zag-store/releases/tag/v1.0.0-beta.7) &nbsp;·&nbsp; [Features](docs/FEATURES.md) &nbsp;·&nbsp; [From Feather](docs/FROM-FEATHER.md) &nbsp;·&nbsp; [Build](docs/BUILDING.md) &nbsp;·&nbsp; [Security](SECURITY.md)
+[**zagstore.app**](https://zagstore.app) &nbsp;·&nbsp; [Discord](https://discord.zagstore.app) &nbsp;·&nbsp; [Install](https://zagstore.app/install/) &nbsp;·&nbsp; [Zag Loader](https://zagloader.zagstore.app/) &nbsp;·&nbsp; [Beta 8 release](https://github.com/zagstore/zag-store/releases/tag/v1.0.0-beta.8) &nbsp;·&nbsp; [Features](docs/FEATURES.md) &nbsp;·&nbsp; [From Feather](docs/FROM-FEATHER.md) &nbsp;·&nbsp; [Build](docs/BUILDING.md) &nbsp;·&nbsp; [Security](SECURITY.md)
 
 </div>
 
@@ -63,6 +63,15 @@ Free Apple ID signing remains subject to Apple's Personal Team limits, verificat
 
 <br>
 
+## What's new in Beta 8
+
+- Unified PKCS#12 certificate acceptance policy across the app and Safari signing service, including modern and legacy formats and PBMAC1.
+- Support for empty-password certificates and clearer signing error reporting.
+- Corrected signing issues affecting certain universal Mach-O binaries.
+- Optional archive handoff to TrollStore and TrollStore Lite (external installation; native integration is not included).
+
+[Read the release notes](https://github.com/zagstore/zag-store/releases/tag/v1.0.0-beta.8).
+
 ## Download Zag Loader
 
 <a href="https://zagloader.zagstore.app/">
@@ -95,7 +104,7 @@ Free Apple ID signing remains subject to Apple's Personal Team limits, verificat
 
 Use Zag Loader to sign and install Zag Store with your own Apple ID. Supported Signing Setup handoff prepares your signing identity on the device automatically. The current desktop release is ad-hoc signed and not notarised; see the official website for details.
 
-**Already have a compatible signing certificate?** [Install Zag Store directly from Safari](https://zagstore.app/install/) or [download the unsigned IPA](https://github.com/zagstore/zag-store-releases/releases/tag/v1.0.0-beta.7).
+**Already have a compatible signing certificate?** [Install Zag Store directly from Safari](https://zagstore.app/install/) or [download the unsigned IPA](https://github.com/zagstore/zag-store-releases/releases/tag/v1.0.0-beta.8).
 
 <br>
 
@@ -283,7 +292,7 @@ The website installer is backed by a dedicated signing service that is part of t
 | | Status |
 | --- | --- |
 | In-app update detection, release notes and update indicators | ✅ Available |
-| Channels: **Stable** (default), **Beta** and **Nightly** | ✅ Available |
+| Channels: **Stable**, **Beta** (default for new users) and **Nightly** | ✅ Available |
 | Automatic checks on launch and on return, with Wi-Fi-only automatic downloads | ✅ Available |
 | SHA-256 verification of every downloaded update | ✅ Available |
 | **Ed25519-signed update metadata**, with sequence numbers, expiry, rollback protection and strict schema checks | ✅ Active on the **Beta** channel · Stable and Nightly planned |
@@ -294,7 +303,7 @@ Signing and installing an update always waits for your approval.
 
 - **Opt-in, on-device instrumentation.** Records launch milestones and per-phase repository refresh timings, with median and p95 reports. It's [off by default and sends nothing](docs/PERFORMANCE-DIAGNOSTICS.md).
 - **Less unnecessary work.** Repository refreshes no longer re-render views that don't read them. Startup reconciliation runs independently of navigation, and screenshot galleries decode thumbnails instead of full-size images.
-- **A smaller package.** Release asset storage and Swift code size were optimised. The [measured comparison](docs/IPA-SIZE-INVESTIGATION-2026-11-03.md) saved 1.14 MiB. The current unsigned release IPA is about **58 MiB**.
+- **A smaller package.** Release asset storage and Swift code size were optimised. The [measured comparison](docs/IPA-SIZE-INVESTIGATION-2026-11-03.md) saved 1.14 MiB. The current unsigned release IPA is about **60 MiB**.
 
 <br>
 
@@ -350,7 +359,7 @@ Jailbreak statistics are published only as weekly totals of at least 10 devices,
 | Ed25519-signed metadata for the Stable and Nightly channels | 🔵 Planned |
 | Native Apple ID signing and multiple remembered accounts | 🟣 Public beta |
 | Zag Loader desktop companion | 🟣 Released: macOS Intel and Apple Silicon; Windows and Linux planned |
-| A downloadable unsigned IPA, with its SHA-256 checksum | 🟣 Public beta: [1.0.0 Beta 7](https://github.com/zagstore/zag-store/releases/tag/v1.0.0-beta.7) |
+| A downloadable unsigned IPA, with its SHA-256 checksum | 🟣 Public beta: [1.0.0 Beta 8](https://github.com/zagstore/zag-store/releases/tag/v1.0.0-beta.8) |
 | Installing catalogue apps directly from zagstore.app | 🔵 Planned |
 | Pages for every repository app on the website | 🔵 Planned |
 | Optional accounts and settings sync | 🔵 Planned |
@@ -402,7 +411,7 @@ Download [Zag Loader](https://zagloader.zagstore.app/) for your Mac (macOS 13+, 
 
 The [installation guide](docs/INSTALL.md) covers requirements, mobile data, older iOS versions and troubleshooting.
 
-**Prefer to sign it yourself?** Download the unsigned IPA from the **[1.0.0 Beta 7 distribution release](https://github.com/zagstore/zag-store-releases/releases/tag/v1.0.0-beta.7)**, check its SHA-256 checksum, and sign and install it with any tool you trust. The [installation guide](docs/INSTALL.md#alternative-sign-the-unsigned-ipa-yourself) explains how.
+**Prefer to sign it yourself?** Download the unsigned IPA from the **[1.0.0 Beta 8 distribution release](https://github.com/zagstore/zag-store-releases/releases/tag/v1.0.0-beta.8)**, check its SHA-256 checksum, and sign and install it with any tool you trust. The [installation guide](docs/INSTALL.md#alternative-sign-the-unsigned-ipa-yourself) explains how.
 
 ## Build from source
 
