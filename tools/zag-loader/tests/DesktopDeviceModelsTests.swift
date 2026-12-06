@@ -24,6 +24,14 @@ enum DesktopDeviceModelsTests {
         precondition(lookup("iPad99,9").name == "iPad99,9")
         precondition(lookup("iPad99,9").face == .neutral)
         precondition(lookup(nil).name == "Device")
+        precondition(lookup("AppleTV5,3").name == "Apple TV HD")
+        precondition(lookup("AppleTV5,3").face == .tvHD)
+        precondition(lookup("AppleTV6,2").face == .tv4KFirst)
+        precondition(lookup("AppleTV11,1").face == .tv4KSecond)
+        precondition(lookup("AppleTV14,1").face == .tv4KThird)
+        precondition(lookup("AppleTV18,1").face == .tv4KFourth)
+        precondition(lookup("AppleTV3,1") == lookup("AppleTV3,2"))
+        precondition(lookup("AppleTV99,9").face == .tvUnknown)
         let legacy = DesktopLegacySetupPolicy.supportsIOS16Setup
         for version in ["16.4", "16.7.6", "16.7.12"] {
             precondition(legacy(version, true))

@@ -633,7 +633,23 @@ def install_imported(source, expected_bundle, expected_version, expected_build, 
         "Installation cancelled")
     def check_snapshot(_):
         artifact.require(artifact.sha(snapshot) == staged["sha256"], "Selected IPA snapshot changed")
+    import hashlib
+    prior_app = None
+    prior_receipt = None
+    install_action = "Install"
+
+    class ImportedProvisioning(desktop.Provisioning):
+        def handle(self, message):
+            result = super().handle(message)
+            if message.get("event") == "team" and prior_receipt is not None:
+                artifact.require(self.account_id == prior_receipt["account_id"] and self.team == prior_receipt["team"],
+                                 "The installed application belongs to a different Apple ID or Personal Team")
+                self.identity.expected_leaf = prior_receipt["signer_sha256"]
+                artifact.require(self.identity.upgrade, "Existing app signing identity was not locked")
+            return result
+
     def choose_team(teams):
+        nonlocal prior_app, prior_receipt, install_action
         teams = [entry for entry in teams if isinstance(entry.get("id"), str) and artifact.TEAM.fullmatch(entry["id"])]
         artifact.require(teams, "Apple returned no matching Personal Team")
         if len(teams) == 1:
@@ -646,17 +662,45 @@ def install_imported(source, expected_bundle, expected_version, expected_build, 
             team = teams[int(choice) - 1]["id"]
         destination = ipa_preview.mapped_import_bundle(original, team)
         artifact.require(device.usb_device() == (target, udid), "The trusted USB device changed")
-        artifact.require(installed_app(device, target, destination) is None, "Imported destination already installed")
+        prior_app = installed_app(device, target, destination)
+        if prior_app is not None:
+            raw = store.read(desktop.renewal_receipt_scope(udid, destination))
+            artifact.require(raw is not None and len(raw) <= 65536,
+                             "Existing application has no verified local signing receipt. Its data has been left untouched.")
+            receipt = json.loads(raw)
+            artifact.require(isinstance(receipt, dict) and receipt.get("schema") == 1
+                             and receipt.get("device") == udid.casefold()
+                             and receipt.get("bundle") == destination and receipt.get("team") == team
+                             and receipt.get("account_id") == portal.account_id
+                             and receipt.get("version") == prior_app["version"]
+                             and receipt.get("build") == prior_app["bundleVersion"]
+                             and isinstance(receipt.get("signer_sha256"), str)
+                             and re.fullmatch(r"[a-f0-9]{64}", receipt["signer_sha256"]),
+                             "Existing application signing receipt does not match the installed application or active account")
+            current = version_number(prior_app["version"]), version_number(prior_app["bundleVersion"])
+            candidate = version_number(release["version"]), version_number(release["build"])
+            artifact.require(candidate >= current, "Imported application downgrade is not enabled")
+            install_action = "Reinstall" if candidate == current else "Update"
+            prior_receipt = receipt
+            portal.upgrade = True
+            artifact.require(confirm_action(approve,
+                f"{install_action} {display_name} in place? Installed: {prior_app['version']} ({prior_app['bundleVersion']}); "
+                f"selected: {release['version']} ({release['build']}). No app will be uninstalled. "
+                "The original signing certificate must be reused.", "IMPORT-REUSE", "Continue") == "IMPORT-REUSE",
+                "Installation cancelled")
         check_snapshot(release)
         channel.progress("provisioning")
         return team
     auth, helper, openssl, anisette = cache.installer_tools(ROOT, native=True)
     store = desktop.Keychain(helper)
-    portal = desktop.Provisioning(None, udid, store, openssl, choose_team, approve, anisette,
+    portal = ImportedProvisioning(None, udid, store, openssl, choose_team, approve, anisette,
                                   components=components, imported_bundle=original, imported_name=display_name)
     channel.progress("authentication")
     team, identity, profiles = portal.run(auth)
     destination = ipa_preview.mapped_import_bundle(original, team)
+    if prior_receipt is not None:
+        artifact.require(hashlib.sha256(identity.certificate).hexdigest() == prior_receipt["signer_sha256"],
+                         "The original signing certificate is not available; application data has been left untouched")
     channel.progress("signing")
     signed = desktop.sign(artifact, staged["app"], staged["relative"], team, udid, identity,
                           profiles, components, root, helper, scratch, imported_bundle=original)
@@ -665,16 +709,22 @@ def install_imported(source, expected_bundle, expected_version, expected_build, 
     artifact.require(evidence["bundle_identifier"] == destination and evidence["build"] == release["build"],
                      "Signed imported identity mismatch")
     channel.progress("installation")
+    previous = ({"version": prior_app["version"], "build": prior_app["bundleVersion"]}
+                if prior_app is not None else None)
     earlier = device.preflight_signed(signed, release, team, root, identity.certificate,
-                                       check_authorization=check_snapshot, imported_bundle=original)
+                                       previous=previous, check_authorization=check_snapshot, imported_bundle=original)
     artifact.require(earlier["sha256"] == evidence["sha256"], "Signed imported IPA changed after component verification")
-    artifact.require(confirm_action(approve, f"Install {display_name} as a separate application?",
-                                     "IMPORT-INSTALL", "Install") == "IMPORT-INSTALL", "Installation cancelled")
+    prompt = (f"Install {display_name} as a separate application?" if previous is None else
+              f"{install_action} {display_name} in place without uninstalling the existing application?")
+    confirmation = "IMPORT-INSTALL" if previous is None else "IMPORT-" + install_action.upper()
+    artifact.require(confirm_action(approve, prompt, confirmation, install_action) == confirmation,
+                     "Installation cancelled")
     artifact.require(device.usb_device() == (target, udid), "The trusted USB device changed")
     device.check_compatibility(info)
-    artifact.require(installed_app(device, target, destination) is None, "Imported destination already installed")
+    artifact.require(installed_app(device, target, destination) == prior_app,
+                     "Destination inventory changed. Installation cancelled.")
     device.install_signed_developer(target, signed, release, team, root, identity.certificate,
-                                   check_authorization=check_snapshot, earlier=earlier, imported_bundle=original)
+                                   previous=previous, check_authorization=check_snapshot, earlier=earlier, imported_bundle=original)
     observed = installed_app(device, target, destination)
     artifact.require(observed and observed["version"] == release["version"]
                      and observed["bundleVersion"] == release["build"], "Imported installation readback failed")

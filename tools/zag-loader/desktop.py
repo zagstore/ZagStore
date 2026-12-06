@@ -606,7 +606,14 @@ class NativeAnisette:
 
 class Provisioning:
     def __init__(self, endpoint, udid, store, openssl, choose_team, approve, native_helper=None,
-                 upgrade=False, components=None, *, imported_bundle=None, imported_name=None):
+                 upgrade=False, components=None, *, imported_bundle=None, imported_name=None, platform="ios"):
+        require(platform in ("ios", "tvos"), "Unsupported provisioning platform")
+        if platform == "tvos":
+            # tvOS reuses the account's development certificate and never
+            # replaces or revokes one; imported apps stay iOS-only.
+            require(native_helper is not None and endpoint is None and imported_bundle is None,
+                    "tvOS provisioning requires native anisette and a tvOS test app")
+        self.platform = platform
         self.endpoint = endpoint
         self.native = NativeAnisette(native_helper, store, approve) if native_helper else None
         self.udid = udid
@@ -676,7 +683,10 @@ class Provisioning:
             if self.native:
                 self.native.item = scope("anisette", "clean-room-mac-legacy-v1", email.casefold())
                 config = {"provider": "native", "email": email, "udid": self.udid, "suffixes": list(self.components.values()),
-                          "allow_certificate_replacement": not self.upgrade}
+                          "allow_certificate_replacement": not self.upgrade and self.platform == "ios"}
+                if self.platform == "tvos":
+                    require(not self.account_bootstrap, "tvOS provisioning cannot transfer accounts")
+                    config["platform"] = "tvos"
                 if self.imported_bundle is not None:
                     from ipa_preview import mapped_import_bundle
                     require(not self.account_bootstrap, "Imported apps cannot receive account bootstrap")

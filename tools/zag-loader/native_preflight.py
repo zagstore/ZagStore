@@ -24,8 +24,6 @@ def create(signed, release, team, udid, certificate, root, artifact,
     options = {}
     if imported_bundle is not None:
         from ipa_preview import mapped_import_bundle
-        if previous is not None:
-            raise ValueError("Imported upgrades are not supported")
         bundle = mapped_import_bundle(imported_bundle, team)
         options["imported_destination"] = bundle
     else:

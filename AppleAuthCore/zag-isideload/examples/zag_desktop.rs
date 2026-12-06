@@ -19,7 +19,7 @@ use isideload::{
         certificates::CertificatesApi,
         developer_session::DeveloperSession,
         device_type::{
-            DeveloperDeviceType::{Any, Ios},
+            DeveloperDeviceType::{self, Any, Ios, Tvos},
             dev_url,
         },
         devices::DevicesApi,
@@ -728,6 +728,78 @@ mod imported_id_tests {
     }
 }
 
+/// Platform-specific provisioning names. tvOS shares the development
+/// certificate with iOS but registers the Apple TV, its App IDs and profiles
+/// under the tvOS developer services, in a separate `app.zagstore.tvos`
+/// namespace. It is limited to the plain native flow: no imported apps,
+/// inventories, profile refreshes, certificate management or replacement.
+struct Platform {
+    devices: DeveloperDeviceType,
+    device_name: &'static str,
+    prefix: &'static str,
+    app_name: &'static str,
+}
+
+fn platform(config: &Value) -> Result<Platform, Report> {
+    let tvos = match config.get("platform") {
+        None => false,
+        Some(value) if value == "ios" => false,
+        Some(value) if value == "tvos" => true,
+        Some(_) => bail!("Invalid platform"),
+    };
+    if !tvos {
+        return Ok(Platform { devices: Ios, device_name: "Zag Loader USB Device", prefix: "app.zagstore.ios", app_name: "Zag Store" });
+    }
+    if config["provider"] != "native" || config["allow_certificate_replacement"] != false
+        || ["inventory_only", "authentication_only", "profile_refresh", "certificates_only", "certificate_revoke"]
+            .iter().any(|key| config[*key] == true)
+        || config.get("imported_prefix").is_some() || config.get("imported_name").is_some()
+    {
+        bail!("Invalid tvOS provisioning configuration");
+    }
+    Ok(Platform { devices: Tvos, device_name: "Zag Loader Apple TV", prefix: "app.zagstore.tvos", app_name: "Zag Store TV" })
+}
+
+#[cfg(test)]
+mod platform_tests {
+    use super::*;
+
+    fn base() -> Value {
+        json!({"provider": "native", "udid": "x", "suffixes": [""], "allow_certificate_replacement": false, "platform": "tvos"})
+    }
+
+    #[test]
+    fn ios_is_the_default_and_tvos_is_explicit() {
+        assert_eq!(platform(&json!({})).unwrap().prefix, "app.zagstore.ios");
+        assert_eq!(platform(&json!({"platform": "ios"})).unwrap().device_name, "Zag Loader USB Device");
+        let tv = platform(&base()).unwrap();
+        assert!(matches!(tv.devices, Tvos));
+        assert_eq!(tv.prefix, "app.zagstore.tvos");
+        assert!(platform(&json!({"platform": "watchos"})).is_err());
+        assert!(platform(&json!({"platform": 3})).is_err());
+    }
+
+    #[test]
+    fn tvos_refuses_certificate_changes_and_side_modes() {
+        for (key, value) in [
+            ("allow_certificate_replacement", json!(true)),
+            ("provider", json!("remote")),
+            ("certificate_revoke", json!(true)),
+            ("certificates_only", json!(true)),
+            ("inventory_only", json!(true)),
+            ("profile_refresh", json!(true)),
+            ("imported_prefix", json!("app.zloader.imported.00000000000000000000000000000000")),
+        ] {
+            let mut config = base();
+            config[key] = value;
+            assert!(platform(&config).is_err(), "{key}");
+        }
+        let mut missing = base();
+        missing.as_object_mut().unwrap().remove("allow_certificate_replacement");
+        assert!(platform(&missing).is_err());
+    }
+}
+
 async fn run(stage: &mut &'static str) -> Result<(), Report> {
     if !net_policy::LIVE_NETWORK {
         bail!("Desktop networking was disabled at build time");
@@ -756,6 +828,7 @@ async fn run(stage: &mut &'static str) -> Result<(), Report> {
         bail!("Invalid read-only App ID inventory configuration");
     }
     let udid = field(&config, "udid")?;
+    let platform = platform(&config)?;
     let suffixes = config["suffixes"]
         .as_array()
         .filter(|v| !v.is_empty() && v.len() <= 32)
@@ -1108,7 +1181,7 @@ async fn run(stage: &mut &'static str) -> Result<(), Report> {
 
     *stage = "Apple device registration";
     check_session()?;
-    let devices = session.list_devices(&team, Ios).await?;
+    let devices = session.list_devices(&team, platform.devices.clone()).await?;
     if let Some(device) = devices
         .iter()
         .find(|device| device.device_number.eq_ignore_ascii_case(udid))
@@ -1120,7 +1193,7 @@ async fn run(stage: &mut &'static str) -> Result<(), Report> {
         }
     } else {
         let device = session
-            .add_device(&team, "Zag Loader USB Device", udid, Ios)
+            .add_device(&team, platform.device_name, udid, platform.devices.clone())
             .await?;
         if !device.device_number.eq_ignore_ascii_case(udid) {
             bail!("Device registration returned a different UDID");
@@ -1130,14 +1203,14 @@ async fn run(stage: &mut &'static str) -> Result<(), Report> {
     check_session()?;
     let response = session
         .send_dev_request_no_response(
-            &dev_url("listAppIds", Ios),
+            &dev_url("listAppIds", platform.devices.clone()),
             plist!(dict {"teamId": team_id}),
         )
         .await?;
     for suffix in suffixes {
         *stage = "Apple app identifier registration";
         check_session()?;
-        let identifier = format!("{}.{team_id}{suffix}", imported_prefix.unwrap_or("app.zagstore.ios"));
+        let identifier = format!("{}.{team_id}{suffix}", imported_prefix.unwrap_or(platform.prefix));
         let mut app_id = None;
         if let Some(list) = response.get("appIds") {
             let rows = list
@@ -1178,11 +1251,11 @@ async fn run(stage: &mut &'static str) -> Result<(), Report> {
                     format!("{base} {short}")
                 }
             } else if suffix.is_empty() {
-                "Zag Store".to_string()
+                platform.app_name.to_string()
             } else {
-                format!("Zag Store {}", suffix[1..].replace(['.', '-'], " "))
+                format!("{} {}", platform.app_name, suffix[1..].replace(['.', '-'], " "))
             };
-            let app = session.add_app_id(&team, &name, &identifier, Ios).await?;
+            let app = session.add_app_id(&team, &name, &identifier, platform.devices.clone()).await?;
             if app.identifier != identifier {
                 bail!("Unexpected app identifier");
             }
@@ -1192,8 +1265,20 @@ async fn run(stage: &mut &'static str) -> Result<(), Report> {
         check_session()?;
         let result = session
             .send_dev_request_no_response(
-                &dev_url("downloadTeamProvisioningProfile", Ios),
-                plist!(dict {"teamId": team_id, "appIdId": &app_id}),
+                &dev_url("downloadTeamProvisioningProfile", platform.devices.clone()),
+                {
+    let mut body = plist!(dict {
+        "teamId": team_id,
+        "appIdId": &app_id,
+    });
+
+    if matches!(&(platform.devices.clone()), isideload::dev::device_type::DeveloperDeviceType::Tvos) {
+        body.insert("DTDK_Platform".into(), Plist::String("tvos".into()));
+        body.insert("subPlatform".into(), Plist::String("tvOS".into()));
+    }
+
+    body
+},
             )
             .await?;
         let profile = result
@@ -1207,6 +1292,56 @@ async fn run(stage: &mut &'static str) -> Result<(), Report> {
         )?;
     }
     Ok(())
+}
+
+fn http_diagnostic(report: &Report)
+    -> (Option<u16>, Option<&'static str>)
+{
+    for node in report.iter_reports() {
+        let direct = node.downcast_current_context::<reqwest::Error>();
+        let wrapped = node
+            .downcast_current_context::<reqwest_middleware::Error>()
+            .and_then(|error| match error {
+                reqwest_middleware::Error::Reqwest(reqwest) => Some(reqwest),
+                _ => None,
+            });
+
+        let Some(error) = direct.or(wrapped) else {
+            continue;
+        };
+
+        let Some(status) = error.status() else {
+            continue;
+        };
+
+        let endpoint = error.url().and_then(|url| {
+            if url.host_str() != Some("developerservices2.apple.com") {
+                return None;
+            }
+
+            let path = url.path();
+
+            if path.ends_with("/tvos/listDevices.action") {
+                Some("tvos/listDevices")
+            } else if path.ends_with("/tvos/addDevice.action") {
+                Some("tvos/addDevice")
+            } else if path.ends_with("/ios/listDevices.action") {
+                Some("ios/listDevices")
+            } else if path.ends_with("/ios/addDevice.action") {
+                Some("ios/addDevice")
+            } else if path.ends_with("/listDevices.action") {
+                Some("listDevices")
+            } else if path.ends_with("/addDevice.action") {
+                Some("addDevice")
+            } else {
+                None
+            }
+        });
+
+        return (Some(status.as_u16()), endpoint);
+    }
+
+    (None, None)
 }
 
 fn network_hint(report: &Report) -> Option<&'static str> {
@@ -1262,7 +1397,7 @@ async fn main() {
         let _ = writeln!(
             io::stdout(),
             "{}",
-            json!({"event":"failure","stage":stage,"code":code,"network_hint":network_hint(&error)})
+            json!({"event":"failure","stage":stage,"code":code,"network_hint":network_hint(&error), "http_status":http_diagnostic(&error).0, "operation":http_diagnostic(&error).1})
         );
         std::process::exit(1);
     }

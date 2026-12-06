@@ -6,6 +6,7 @@ import Foundation
 enum DesktopDeviceModels {
     enum Face: Equatable {
         case homeButton, notch, island, compactIsland, foldable, tabletHome, tabletPortrait, tabletLandscape, neutral
+        case tvLegacySilver, tvLegacyBlack, tvHD, tv4KFirst, tv4KSecond, tv4KThird, tv4KFourth, tvUnknown
     }
     struct Model: Equatable {
         let name: String
@@ -27,6 +28,16 @@ enum DesktopDeviceModels {
         func phone(_ ids: String, _ name: String, _ face: Face, _ width: Double = 27, _ height: Double = 49) {
             add(ids, name, face, width, height)
         }
+        // Chassis and original remote style are presentation metadata only.
+        // A matching model identifier never authorizes installation.
+        add("AppleTV1,1", "Apple TV (1st generation)", .tvLegacySilver, 30, 17)
+        add("AppleTV2,1", "Apple TV (2nd generation)", .tvLegacyBlack, 27, 22)
+        add("AppleTV3,1 AppleTV3,2", "Apple TV (3rd generation)", .tvLegacyBlack, 27, 22)
+        add("AppleTV5,3", "Apple TV HD", .tvHD, 28, 24)
+        add("AppleTV6,2", "Apple TV 4K (1st generation)", .tv4KFirst, 28, 26)
+        add("AppleTV11,1", "Apple TV 4K (2nd generation)", .tv4KSecond, 28, 26)
+        add("AppleTV14,1", "Apple TV 4K (3rd generation)", .tv4KThird, 26, 23)
+        add("AppleTV18,1", "Apple TV 4K (4th generation)", .tv4KFourth, 26, 23)
         pad("iPad1,1", "iPad (1st generation)", .tabletHome)
         pad("iPad2,1 iPad2,2 iPad2,3 iPad2,4", "iPad 2", .tabletHome)
         pad("iPad3,1 iPad3,2 iPad3,3", "iPad (3rd generation)", .tabletHome)
@@ -131,6 +142,9 @@ enum DesktopDeviceModels {
     }()
     static func model(_ identifier: String?) -> Model {
         guard let identifier else { return Model(name: "Device", face: .neutral, width: 27, height: 49) }
+        if identifier.hasPrefix("AppleTV"), models[identifier] == nil {
+            return Model(name: identifier, face: .tvUnknown, width: 28, height: 24)
+        }
         return models[identifier] ?? Model(name: identifier, face: .neutral,
             width: identifier.hasPrefix("iPad") ? 36 : 27, height: 49)
     }

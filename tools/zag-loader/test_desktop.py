@@ -1,6 +1,7 @@
 import base64
 import io
 import json
+import os
 import datetime as dt
 from pathlib import Path
 import plistlib
@@ -16,6 +17,28 @@ from test_zag_loader import RELEASE
 import zag_loader as installer
 
 TEAM = "FTB8PRW638"
+
+
+def product_openssl():
+    """The OpenSSL the installer itself accepts: ZAG_OPENSSL_PREFIX or OpenSSL 3
+    (never LibreSSL, whose `req` rejects the explicit `-config /dev/null`)."""
+    configured = os.environ.get("ZAG_OPENSSL_PREFIX")
+    if configured:
+        candidates = [Path(configured) / "bin/openssl"]
+    else:
+        candidates = [shutil.which("openssl")] + [Path(p) / "bin/openssl" for p in (
+            "/opt/homebrew/opt/openssl@3", "/usr/local/opt/openssl@3")]
+    for candidate in filter(None, candidates):
+        try:
+            version = subprocess.run([str(candidate), "version"], capture_output=True, timeout=10).stdout
+        except OSError:
+            continue
+        if version.startswith(b"OpenSSL 3"):
+            return str(candidate)
+    return None
+
+
+OPENSSL = product_openssl()
 BUNDLE = installer.artifact.mapped_bundle(TEAM)
 
 
@@ -290,7 +313,7 @@ class ReadOnlyAppIDInventoryTests(unittest.TestCase):
 
 
 class IdentityTests(unittest.TestCase):
-    @unittest.skipUnless(shutil.which("openssl"), "OpenSSL is required")
+    @unittest.skipUnless(OPENSSL, "OpenSSL 3 is required (set ZAG_OPENSSL_PREFIX)")
     def test_csr_without_installed_openssl_configuration(self):
         values = {}
         store = Mock()
@@ -299,14 +322,14 @@ class IdentityTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             missing = str(Path(directory) / "missing-openssl.cnf")
             with patch.dict("os.environ", {"OPENSSL_CONF": missing}):
-                identity = desktop.Identity(store, "test-account", TEAM, "openssl",
+                identity = desktop.Identity(store, "test-account", TEAM, OPENSSL,
                                             Mock(return_value="CREATE"))
                 request = identity.select([])
-                subprocess.run(["openssl", "req", "-config", "/dev/null", "-verify", "-noout"],
+                subprocess.run([OPENSSL, "req", "-config", "/dev/null", "-verify", "-noout"],
                                input=request["csr"].encode("ascii"), capture_output=True, check=True)
         self.assertEqual(store.read(identity.pending_item), b"pending")
 
-    @unittest.skipUnless(shutil.which("openssl"), "OpenSSL is required")
+    @unittest.skipUnless(OPENSSL, "OpenSSL 3 is required (set ZAG_OPENSSL_PREFIX)")
     def test_only_matching_inventory_resolves_an_uncertain_request(self):
         def der(key):
             # macOS OpenSSL 3 cannot reliably reopen /dev/stdin while loading
@@ -316,7 +339,7 @@ class IdentityTests(unittest.TestCase):
                 key_file.write(key)
                 key_file.flush()
                 return subprocess.check_output(
-                    ["openssl", "req", "-config", "/dev/null", "-new", "-x509", "-key", key_file.name,
+                    [OPENSSL, "req", "-config", "/dev/null", "-new", "-x509", "-key", key_file.name,
                      "-subj", "/CN=Test", "-days", "1", "-outform", "DER"],
                     stderr=subprocess.DEVNULL)
 
@@ -325,17 +348,17 @@ class IdentityTests(unittest.TestCase):
         store.read.side_effect = values.get
         store.write.side_effect = values.__setitem__
         approve = Mock(return_value="CREATE")
-        identity = desktop.Identity(store, "authenticated-account", TEAM, "openssl", approve)
+        identity = desktop.Identity(store, "authenticated-account", TEAM, OPENSSL, approve)
         request = identity.select([])
         self.assertIn("BEGIN CERTIFICATE REQUEST", request["csr"])
         self.assertEqual(store.read(identity.pending_item), b"pending")
         other_key = subprocess.check_output(
-            ["openssl", "genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048"],
+            [OPENSSL, "genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048"],
             stderr=subprocess.DEVNULL)
         other = base64.b64encode(der(other_key))
         own = base64.b64encode(der(identity.key))
         stop = Mock(return_value="stop")
-        restarted = desktop.Identity(store, "authenticated-account", TEAM, "openssl", stop)
+        restarted = desktop.Identity(store, "authenticated-account", TEAM, OPENSSL, stop)
         self.assertIsNone(restarted.reconcile_issued([other]))
         self.assertEqual(restarted.reconcile_issued([other, own]), {"index": 1})
         self.assertEqual(restarted.reconcile_issued([own, own]), {"index": 1})
@@ -348,20 +371,20 @@ class IdentityTests(unittest.TestCase):
         self.assertEqual(restarted.select([other, own]), {"index": 1})
         self.assertTrue(restarted.bind(own))
         self.assertEqual(store.read(identity.pending_item), b"")
-        other_account = desktop.Identity(store, "different-account", TEAM, "openssl", approve)
+        other_account = desktop.Identity(store, "different-account", TEAM, OPENSSL, approve)
         self.assertIsNone(other_account.key)
         approve.assert_called_once()
         stop.assert_called_once()
 
 
-    @unittest.skipUnless(shutil.which("openssl"), "OpenSSL is required")
+    @unittest.skipUnless(OPENSSL, "OpenSSL 3 is required (set ZAG_OPENSSL_PREFIX)")
     def test_recovery_imports_only_exact_inventory_leaf_and_preserves_primary_key(self):
         values = {}
         store = Mock()
         store.read.side_effect = values.get
         store.write.side_effect = values.__setitem__
         account = "authenticated-account"
-        identity = desktop.Identity(store, account, TEAM, "openssl", Mock(return_value="CREATE"))
+        identity = desktop.Identity(store, account, TEAM, OPENSSL, Mock(return_value="CREATE"))
         identity.select([])
         primary = identity.key
         self.assertEqual(values[identity.pending_item], b"pending")
@@ -370,15 +393,15 @@ class IdentityTests(unittest.TestCase):
             key = path / "key.pem"
             cert = path / "cert.pem"
             p12 = path / "identity.p12"
-            subprocess.run(["openssl", "req", "-config", "/dev/null", "-new", "-x509", "-newkey", "rsa:2048", "-nodes",
+            subprocess.run([OPENSSL, "req", "-config", "/dev/null", "-new", "-x509", "-newkey", "rsa:2048", "-nodes",
                             "-keyout", str(key), "-out", str(cert), "-subj", "/CN=Recovery",
                             "-days", "1"], check=True, capture_output=True)
-            subprocess.run(["openssl", "pkcs12", "-export", "-inkey", str(key), "-in", str(cert),
+            subprocess.run([OPENSSL, "pkcs12", "-export", "-inkey", str(key), "-in", str(cert),
                             "-out", str(p12), "-passout", "stdin"], input=b"test-export-password\n",
                            check=True, capture_output=True)
-            leaf = subprocess.check_output(["openssl", "x509", "-in", str(cert), "-outform", "DER"])
+            leaf = subprocess.check_output([OPENSSL, "x509", "-in", str(cert), "-outform", "DER"])
             encoded = base64.b64encode(leaf)
-            fresh = desktop.Identity(store, account, TEAM, "openssl",
+            fresh = desktop.Identity(store, account, TEAM, OPENSSL,
                                      Mock(side_effect=["import", str(p12)]))
             with patch.object(desktop, "secret", return_value="test-export-password"):
                 self.assertEqual(fresh.select([encoded]), {"index": 0})
@@ -387,18 +410,18 @@ class IdentityTests(unittest.TestCase):
             self.assertEqual(values[identity.key_item], primary)
             self.assertNotEqual(fresh.key_item, identity.key_item)
             self.assertEqual(values[fresh.key_item], fresh.key)
-            again = desktop.Identity(store, account, TEAM, "openssl", Mock())
+            again = desktop.Identity(store, account, TEAM, OPENSSL, Mock())
             self.assertEqual(again.select([encoded]), {"index": 0})
             self.assertEqual(again.key_item, fresh.key_item)
-            upgrade = desktop.Identity(store, account, TEAM, "openssl", Mock(), upgrade=True,
+            upgrade = desktop.Identity(store, account, TEAM, OPENSSL, Mock(), upgrade=True,
                                        expected_leaf=__import__("hashlib").sha256(leaf).hexdigest())
             self.assertEqual(upgrade.select([encoded]), {"index": 0})
-            other = desktop.Identity(store, "other-account", TEAM, "openssl", Mock())
+            other = desktop.Identity(store, "other-account", TEAM, OPENSSL, Mock())
             self.assertIsNone(other.existing([encoded]))
             self.assertIsNone(other.key)
-            wrong_team = desktop.Identity(store, account, "OTHERTEAM1", "openssl", Mock())
+            wrong_team = desktop.Identity(store, account, "OTHERTEAM1", OPENSSL, Mock())
             self.assertIsNone(wrong_team.existing([encoded]))
-            rejected = desktop.Identity(store, account, TEAM, "openssl", Mock(return_value=str(p12)))
+            rejected = desktop.Identity(store, account, TEAM, OPENSSL, Mock(return_value=str(p12)))
             writes = store.write.call_count
             with patch.object(desktop, "secret", return_value="wrong-password"):
                 with self.assertRaisesRegex(ValueError, "Could not unlock"):
@@ -409,56 +432,56 @@ class IdentityTests(unittest.TestCase):
                     rejected.import_existing([])
             self.assertEqual(store.write.call_count, writes)
 
-    @unittest.skipUnless(shutil.which("openssl"), "OpenSSL is required")
+    @unittest.skipUnless(OPENSSL, "OpenSSL 3 is required (set ZAG_OPENSSL_PREFIX)")
     def test_pending_retry_requires_confirmation_and_reuses_original_key_and_machine(self):
         values = {}
         store = Mock()
         store.read.side_effect = values.get
         store.write.side_effect = values.__setitem__
-        identity = desktop.Identity(store, "account", TEAM, "openssl", Mock(return_value="CREATE"))
+        identity = desktop.Identity(store, "account", TEAM, OPENSSL, Mock(return_value="CREATE"))
         original = identity.select([])
         key = identity.key
-        denied = desktop.Identity(store, "account", TEAM, "openssl", Mock(side_effect=["retry", "stop"]))
+        denied = desktop.Identity(store, "account", TEAM, OPENSSL, Mock(side_effect=["retry", "stop"]))
         with self.assertRaisesRegex(ValueError, "cancelled"):
             denied.select([])
         self.assertFalse(denied.retrying_pending)
         self.assertEqual(values[identity.pending_item], b"pending")
         self.assertIsNone(denied.select([], recovery=True))
-        retry = desktop.Identity(store, "account", TEAM, "openssl", Mock(side_effect=["retry", "RETRY-CERTIFICATE"]))
+        retry = desktop.Identity(store, "account", TEAM, OPENSSL, Mock(side_effect=["retry", "RETRY-CERTIFICATE"]))
         repeated = retry.select([])
         self.assertTrue(retry.retrying_pending)
         self.assertEqual(repeated["machine_id"], original["machine_id"])
         self.assertEqual(retry.key, key)
         self.assertEqual(values[identity.pending_item], b"pending")
 
-    @unittest.skipUnless(shutil.which("openssl"), "OpenSSL is required")
+    @unittest.skipUnless(OPENSSL, "OpenSSL 3 is required (set ZAG_OPENSSL_PREFIX)")
     def test_local_keychain_recovery_matches_exact_leaf_without_replacing_primary(self):
         values = {}
         store = Mock()
         store.read.side_effect = values.get
         store.write.side_effect = values.__setitem__
-        identity = desktop.Identity(store, "account", TEAM, "openssl", Mock(return_value="CREATE"))
+        identity = desktop.Identity(store, "account", TEAM, OPENSSL, Mock(return_value="CREATE"))
         identity.select([])
         primary = identity.key
         with tempfile.TemporaryDirectory() as directory:
             key = Path(directory) / "key.pem"
             cert = Path(directory) / "cert.der"
-            subprocess.run(["openssl", "req", "-config", "/dev/null", "-new", "-x509", "-newkey", "rsa:2048",
+            subprocess.run([OPENSSL, "req", "-config", "/dev/null", "-new", "-x509", "-newkey", "rsa:2048",
                             "-nodes", "-keyout", str(key), "-subj", "/CN=Local Recovery",
                             "-days", "1", "-outform", "DER", "-out", str(cert)],
                            check=True, capture_output=True)
             leaf = cert.read_bytes()
             encoded = base64.b64encode(leaf)
-            raw = subprocess.check_output(["openssl", "rsa", "-in", str(key), "-outform", "DER"])
+            raw = subprocess.check_output([OPENSSL, "rsa", "-in", str(key), "-outform", "DER"])
             store.recover_key.return_value = raw
-            recovered = desktop.Identity(store, "account", TEAM, "openssl", Mock())
+            recovered = desktop.Identity(store, "account", TEAM, OPENSSL, Mock())
             self.assertEqual(recovered.recover_local([encoded]), {"index": 0})
             store.recover_key.assert_called_once_with(leaf)
             self.assertTrue(recovered.bind(encoded))
             self.assertEqual(values[identity.key_item], primary)
             self.assertEqual(values[identity.pending_item], b"pending")
             self.assertNotEqual(recovered.key_item, identity.key_item)
-            wrong = desktop.Identity(store, "account", TEAM, "openssl", Mock(), upgrade=True,
+            wrong = desktop.Identity(store, "account", TEAM, OPENSSL, Mock(), upgrade=True,
                                      expected_leaf="0" * 64)
             writes = store.write.call_count
             self.assertIsNone(wrong.recover_local([encoded]))
@@ -473,7 +496,7 @@ class IdentityTests(unittest.TestCase):
         output = io.BytesIO()
         channel = Channel(input_stream=io.BytesIO(b'{"value":"mac"}\n{"value":"stop"}\n'),
                           event_stream=output, isolate_output=False)
-        identity = desktop.Identity(store, "account", TEAM, "openssl", channel.ask)
+        identity = desktop.Identity(store, "account", TEAM, OPENSSL, channel.ask)
         message = "Apple development certificate recovery: "
         self.assertEqual(identity.certificate_choice(message, [base64.b64encode(b"leaf")]), (None, "stop"))
         events = [json.loads(line) for line in output.getvalue().splitlines()]
@@ -481,43 +504,43 @@ class IdentityTests(unittest.TestCase):
                          [message, message + "No matching exportable key on this Mac."])
         store.write.assert_not_called()
 
-    @unittest.skipUnless(shutil.which("openssl"), "OpenSSL is required")
+    @unittest.skipUnless(OPENSSL, "OpenSSL 3 is required (set ZAG_OPENSSL_PREFIX)")
     def test_replacement_requires_exact_choice_and_preserves_primary_key(self):
         values = {}
         store = Mock()
         store.read.side_effect = values.get
         store.write.side_effect = values.__setitem__
-        identity = desktop.Identity(store, "account", TEAM, "openssl", Mock(return_value="CREATE"))
+        identity = desktop.Identity(store, "account", TEAM, OPENSSL, Mock(return_value="CREATE"))
         original = identity.select([])
         primary = identity.key
         with tempfile.TemporaryDirectory() as directory:
             cert = Path(directory) / "cert.der"
             key = Path(directory) / "key.pem"
-            subprocess.run(["openssl", "req", "-config", "/dev/null", "-new", "-x509", "-newkey", "rsa:2048", "-nodes",
+            subprocess.run([OPENSSL, "req", "-config", "/dev/null", "-new", "-x509", "-newkey", "rsa:2048", "-nodes",
                             "-keyout", str(key), "-subj", "/CN=Other Signing Identity",
                             "-set_serial", "0xA123", "-days", "1", "-outform", "DER",
                             "-out", str(cert)], check=True, capture_output=True)
             row = {"serial": "00a123", "der": base64.b64encode(cert.read_bytes()).decode(),
                    "name": "Other signer\nnot a second option"}
-            cancelled = desktop.Identity(store, "account", TEAM, "openssl", Mock(return_value="stop"))
+            cancelled = desktop.Identity(store, "account", TEAM, OPENSSL, Mock(return_value="stop"))
             writes = store.write.call_count
             self.assertEqual(cancelled.select([row["der"]], allow_replacement=True), {"replacement": True})
             cancelled.approve.assert_not_called()
             self.assertIsNone(cancelled.authorize_replacement([row]))
             self.assertFalse(cancelled.replacement_authorized)
             self.assertEqual(store.write.call_count, writes)
-            invalid = desktop.Identity(store, "account", TEAM, "openssl", Mock(return_value="revoke:1"))
+            invalid = desktop.Identity(store, "account", TEAM, OPENSSL, Mock(return_value="revoke:1"))
             with self.assertRaisesRegex(ValueError, "Invalid certificate replacement choice"):
                 invalid.authorize_replacement([row])
             self.assertEqual(store.write.call_count, writes)
             with self.assertRaisesRegex(ValueError, "serial does not match"):
                 invalid.authorize_replacement([{**row, "serial": "A124"}])
             self.assertEqual(store.write.call_count, writes)
-            upgrade = desktop.Identity(store, "account", TEAM, "openssl", Mock(), upgrade=True)
+            upgrade = desktop.Identity(store, "account", TEAM, OPENSSL, Mock(), upgrade=True)
             with self.assertRaisesRegex(ValueError, "unavailable"):
                 upgrade.authorize_replacement([row])
             upgrade.approve.assert_not_called()
-            approved = desktop.Identity(store, "account", TEAM, "openssl", Mock(return_value="revoke:0"))
+            approved = desktop.Identity(store, "account", TEAM, OPENSSL, Mock(return_value="revoke:0"))
             reply = approved.authorize_replacement([row])
             self.assertEqual(reply["revoke"], 0)
             self.assertEqual(reply["machine_id"], original["machine_id"])
@@ -532,7 +555,7 @@ class IdentityTests(unittest.TestCase):
         store = Mock()
         store.read.return_value = None
         approve = Mock()
-        identity = desktop.Identity(store, "account", TEAM, "openssl", approve)
+        identity = desktop.Identity(store, "account", TEAM, OPENSSL, approve)
         self.assertIsNone(identity.select([], recovery=True))
         approve.assert_not_called()
         store.write.assert_not_called()

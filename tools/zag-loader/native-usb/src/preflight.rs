@@ -48,7 +48,7 @@ fn udid_ok(value: &str) -> bool {
 fn validate(plan: &PreflightPlan) -> Result<(), Box<dyn Error>> {
     match plan.schema {
         1 if crate::installation::is_personal_team_bundle(&plan.bundle_identifier) => (),
-        2 if crate::installation::is_imported_bundle(&plan.bundle_identifier) && plan.previous.is_none() => (),
+        2 if crate::installation::is_imported_bundle(&plan.bundle_identifier) => (),
         _ => return Err("Invalid native preflight destination or schema".into()),
     }
     if !udid_ok(&plan.device_udid) { return Err("Invalid target device UDID".into()); }
@@ -58,6 +58,16 @@ fn validate(plan: &PreflightPlan) -> Result<(), Box<dyn Error>> {
     if let Some(prior) = &plan.previous {
         if !version_ok(&prior.version) || !version_ok(&prior.build) {
             return Err("Invalid previous installed version".into());
+        }
+        if plan.schema == 2 {
+            let parts = |value: &str| {
+                let mut out = [0u32; 4];
+                for (i, p) in value.split('.').enumerate() { out[i] = p.parse().expect("validated version"); }
+                out
+            };
+            if (parts(&plan.version), parts(&plan.build)) < (parts(&prior.version), parts(&prior.build)) {
+                return Err("Imported application downgrade is not enabled".into());
+            }
         }
     }
     if plan.ipa_bytes == 0 || plan.ipa_bytes > MAX_IPA {
@@ -179,13 +189,15 @@ mod tests {
         assert!(validate(&req).is_err());
     }
     #[test]
-    fn imported_plan_requires_distinct_schema_and_fresh_install() {
+    fn imported_plan_requires_distinct_schema_and_accepts_bound_upgrade() {
         let mut req = plan();
         req.bundle_identifier = "app.zloader.imported.0123456789abcdef0123456789abcdef.FTB8PRW638".into();
         assert!(validate(&req).is_err());
         req.schema = 2;
         assert!(validate(&req).is_ok());
         req.previous = Some(Prior {version:"1.0.0".into(), build:"1".into()});
+        assert!(validate(&req).is_ok());
+        req.previous = Some(Prior {version:"invalid".into(), build:"1".into()});
         assert!(validate(&req).is_err());
         req.previous = None;
         req.bundle_identifier = "app.zagstore.ios.FTB8PRW638".into();

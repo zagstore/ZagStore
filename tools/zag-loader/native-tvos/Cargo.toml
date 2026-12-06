@@ -1,0 +1,46 @@
+[package]
+name = "zag-tvos"
+version = "0.1.0"
+edition = "2021"
+description = "Read-only native Apple TV transport for Zag Loader (Bonjour, RemotePairing, RSD)"
+
+[workspace]
+
+[lib]
+name = "zag_tvos"
+path = "src/lib.rs"
+
+[[bin]]
+name = "zag-tvos"
+path = "src/main.rs"
+
+[features]
+# Development-only native installation (`zag-tvos install`). Off by default:
+# release builds cannot install.
+native-install-dev = []
+
+[dependencies]
+# IDeviceKit-Zag branch zag-tvos-security: RPPairingCore's revision 191f36c plus
+# enforced TLS-PSK Finished verification, hardened record decryption, bounded
+# plist frames and no secret-bearing debug logs. Kept as a submodule so the
+# USB helper and the iOS app keep their own pinned revision.
+idevice = { path = "deps/IDeviceKit-Zag/idevice", default-features = false, features = ["remote_pairing", "tunnel_tcp_stack", "rsd", "tcp", "xpc", "installation_proxy", "afc", "aws-lc"] }
+tokio = { version = "1.43", features = ["rt-multi-thread", "net", "time", "macros", "io-util"] }
+plist = "1.10.1"
+serde_json = "1"
+base64 = "0.22"
+sha2 = "0.10"
+hkdf = "0.12"
+chacha20poly1305 = "0.10"
+x25519-dalek = "2"
+ed25519-dalek = { version = "2", features = ["rand_core"] }
+idevice-srp = "0.6"
+rand_core = { version = "0.6", features = ["getrandom"] }
+libc = "0.2"
+flate2 = "1"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+security-framework = "3"
+
+[dev-dependencies]
+tokio = { version = "1.43", features = ["test-util"] }

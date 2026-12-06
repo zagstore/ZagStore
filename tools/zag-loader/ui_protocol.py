@@ -93,7 +93,7 @@ class Channel:
             raise ValueError("Invalid installer prompt")
         payload = {"type": "prompt", "message": message, "secure": bool(secret)}
         if confirmation is not None:
-            if secret or not isinstance(confirmation, str) or not confirmation or len(confirmation) > 256 or not (action in ("Install", "Upgrade", "Replace", "Continue", "Resume Setup", "Create Certificate") or (action == "Revoke Certificate" and confirmation == "REVOKE-CERTIFICATE")):
+            if secret or not isinstance(confirmation, str) or not confirmation or len(confirmation) > 256 or not (action in ("Install", "Upgrade", "Replace", "Continue", "Resume Setup", "Create Certificate", "Update", "Reinstall") or (action == "Remove extensions" and confirmation == "REMOVE EXTENSIONS") or (action == "Revoke Certificate" and confirmation == "REVOKE-CERTIFICATE")):
                 raise ValueError("Invalid confirmation contract")
             payload.update(confirmation=confirmation, action=action)
         self.send(payload)
@@ -292,6 +292,13 @@ class Channel:
             "IPA metadata changed after selection", "Invalid or unavailable version in device or release metadata",
             "Device iOS version is below the release minimum", "Release does not support the connected device family",
             "Imported destination already installed", "Unexpected imported components",
+            "Existing application has no verified local signing receipt. Its data has been left untouched.",
+            "Existing application signing receipt does not match the installed application or active account",
+            "The installed application belongs to a different Apple ID or Personal Team",
+            "Existing app signing identity was not locked",
+            "The original signing certificate is not available; application data has been left untouched",
+            "Imported application downgrade is not enabled",
+            "Destination inventory changed. Installation cancelled.",
             "Signed imported identity mismatch", "Imported signed identity mismatch",
             "Signed imported component inventory changed", "Signed imported IPA changed after component verification",
             "Native signed IPA/device preflight failed without device writes",

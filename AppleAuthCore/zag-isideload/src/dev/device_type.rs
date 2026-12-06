@@ -11,7 +11,7 @@ impl DeveloperDeviceType {
         match self {
             DeveloperDeviceType::Any => "",
             DeveloperDeviceType::Ios => "ios/",
-            DeveloperDeviceType::Tvos => "tvos/",
+            DeveloperDeviceType::Tvos => "ios/",
             DeveloperDeviceType::Watchos => "watchos/",
         }
     }

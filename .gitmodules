@@ -6,3 +6,7 @@
 	path = IDeviceKitten
 	url = https://github.com/zagorskey/IDeviceKit-Zag
 	branch = zag-ios16.4-v0.1.68-clean
+[submodule "tools/zag-loader/native-tvos/deps/IDeviceKit-Zag"]
+	path = tools/zag-loader/native-tvos/deps/IDeviceKit-Zag
+	url = https://github.com/zagorskey/IDeviceKit-Zag
+	branch = release/zag-loader-1.1.0-tvos

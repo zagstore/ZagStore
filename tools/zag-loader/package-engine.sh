@@ -18,6 +18,12 @@ mkdir -p "$TEMP/package/tools/zag-loader" "$TEMP/package/scripts" "$TEMP/package
 for name in zag_loader.py desktop.py handoff.py releases.py ui_protocol.py native_preflight.py ipa_preview.py renewal.py; do
     cp "$ROOT/tools/zag-loader/$name" "$TEMP/package/tools/zag-loader/$name"
 done
+if [[ -n "${ZAG_INSTALLER_TVOS_HELPER:-}" ]]; then
+    [[ -x "$ZAG_INSTALLER_TVOS_HELPER" && -f "$ZAG_INSTALLER_TVOS_HELPER" && ! -L "$ZAG_INSTALLER_TVOS_HELPER" ]]
+    for name in tvos_signing.py tvos_gui.py tvos_extensions.py; do
+        cp "$ROOT/tools/zag-loader/$name" "$TEMP/package/tools/zag-loader/$name"
+    done
+fi
 cp "$ROOT/scripts/zag-personal-ota.py" "$TEMP/package/scripts/zag-personal-ota.py"
 cp "$ROOT/AppleAuthCore/zag-isideload/src/assets/apple_root.cer" \
    "$TEMP/package/AppleAuthCore/zag-isideload/src/assets/apple_root.cer"
@@ -29,6 +35,11 @@ if [[ -n "$USB_HELPER" ]]; then
     }
     cp -p "$USB_HELPER" "$TEMP/package/helpers/zag-usb"
     /usr/bin/otool -L "$TEMP/package/helpers/zag-usb"
+fi
+
+if [[ -n "${ZAG_INSTALLER_TVOS_HELPER:-}" ]]; then
+    cp -p "$ZAG_INSTALLER_TVOS_HELPER" "$TEMP/package/helpers/zag-tvos"
+    /usr/bin/otool -L "$TEMP/package/helpers/zag-tvos"
 fi
 
 # Verify the copied artifact validator and desktop modules without executing the

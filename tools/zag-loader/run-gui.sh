@@ -380,6 +380,36 @@ path.write_bytes(plistlib.dumps(info))
 PY
 fi
 
+if [[ "${ZAG_TVOS_PUBLIC_RELEASE:-0}" == 1 ]]; then
+    [[ "${ZAG_TVOS_DEVELOPMENT:-0}" == 1 && "${ZAG_PUBLIC_DESKTOP_UPDATES:-0}" == 1 && "$BUILD_DEFINE" == ZLOADER_LAUNCH_CANDIDATE ]]
+elif [[ "${ZAG_TVOS_PUBLIC_RELEASE:-0}" != 0 ]]; then
+    echo 'Invalid public tvOS release flag' >&2; exit 1
+fi
+if [[ "${ZAG_TVOS_DEVELOPMENT:-0}" == 1 ]]; then
+    [[ "$NATIVE_DEV" == 1 && -x "$ENGINE_DEST/helpers/zag-tvos" && -f "$ENGINE_DEST/tools/zag-loader/tvos_gui.py" ]]
+    python3 - "$APP/Contents/Info.plist" "$ENGINE_DEST/helpers/zag-tvos" <<'PY_TVOS_INFO'
+import json,plistlib,subprocess,sys
+from pathlib import Path
+path=Path(sys.argv[1]); info=plistlib.loads(path.read_bytes())
+info.update(CFBundleShortVersionString="1.1.0", CFBundleVersion="3", ZagTVOSDevelopment=True,
+            ZagUpdatesReady=False, SUEnableAutomaticChecks=False, SUAutomaticallyUpdate=False,
+            ZagLoaderAnalyticsEnabled=False)
+caps=json.loads(subprocess.check_output([sys.argv[2], "capabilities"], timeout=10))
+assert caps.get("ok") is True and caps.get("native_install_dev") is True
+if caps.get("tvos_app_extensions") is True:
+    assert (Path(sys.argv[2]).parent.parent / "tools/zag-loader/tvos_extensions.py").is_file()
+    info["ZagTVOSAppExtensions"] = True
+info.pop("SUFeedURL",None)
+info.pop("ZagPublicUpdates",None)
+# The subsequent analytics flag owns this key; do not leave a false value in a public build.
+info.pop("ZagLoaderAnalyticsEnabled",None)
+path.write_bytes(plistlib.dumps(info))
+PY_TVOS_INFO
+    if [[ "${ZAG_TVOS_PUBLIC_RELEASE:-0}" != 1 ]]; then
+        [[ "${ZAG_PUBLIC_DESKTOP_UPDATES:-0}" == 0 && "${ZAG_LOADER_ANALYTICS_ENABLED:-0}" == 0 ]]
+    fi
+fi
+
 # BEGIN PUBLIC DESKTOP UPDATE CONFIGURATION
 case "${ZAG_PUBLIC_DESKTOP_UPDATES:-0}" in
     0) ;;

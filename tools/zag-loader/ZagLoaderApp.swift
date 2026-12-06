@@ -601,7 +601,20 @@ private struct RefractionDeviceMenuLink: View {
         let palette = RefractionPalette(dark: scheme == .dark)
         Button(action: action) {
             HStack(spacing: 9) {
-                Image(systemName: systemImage).frame(width: 18)
+                Group {
+                    if systemImage == "zag.appletv.forget" {
+                        Image(systemName: NSImage(systemSymbolName: "appletv", accessibilityDescription: nil) != nil ? "appletv" : "tv")
+                            .overlay(alignment: .bottomTrailing) {
+                                Image(systemName: "minus.circle.fill")
+                                    .font(.system(size: 8, weight: .semibold))
+                                    .offset(x: 3, y: 2)
+                            }
+                    } else {
+                        Image(systemName: systemImage)
+                    }
+                }
+                .frame(width: 18)
+                .accessibilityHidden(true)
                 Text(title).lineLimit(1)
                 Spacer(minLength: 0)
             }
@@ -1807,7 +1820,7 @@ final class InstallerController: ObservableObject {
     private var receivedError = false
     private var cancellationRequested = false
 
-    fileprivate func begin(upgrade: Bool, team: String, resumeSetup: Bool = false, channel: String = "beta", targetID: String? = nil, targetTransport: String? = nil, localCandidate: (URL, ImportedApplication, String)? = nil, importedURL: URL? = nil, importedMetadata: ImportedApplication? = nil, customization: ImportedCustomization? = nil, appIDsOnly: Bool = false, signOut: String? = nil, signInOnly: Bool = false, certificatesOnly: Bool = false, certificateImport: PortalCertificateSnapshot? = nil, certificateExport: (String, URL)? = nil, certificateRevoke: String? = nil, reuseSession: LocalAppleSessionStatus? = nil) {
+    fileprivate func begin(upgrade: Bool, team: String, resumeSetup: Bool = false, channel: String = "beta", targetID: String? = nil, targetTransport: String? = nil, localCandidate: (URL, ImportedApplication, String)? = nil, importedURL: URL? = nil, importedMetadata: ImportedApplication? = nil, customization: ImportedCustomization? = nil, appIDsOnly: Bool = false, signOut: String? = nil, signInOnly: Bool = false, certificatesOnly: Bool = false, certificateImport: PortalCertificateSnapshot? = nil, certificateExport: (String, URL)? = nil, certificateRevoke: String? = nil, reuseSession: LocalAppleSessionStatus? = nil, tvRecord: String? = nil, tvOS: String? = nil) {
         guard !busy, !externalDeviceOperation, !fullUpdateTest else { return }
         guard updateOperationBlocked?() != true else {
             postNotice(.init(id: "update-in-progress", scope: .operation, kind: .information,
@@ -1824,6 +1837,13 @@ final class InstallerController: ObservableObject {
         let environment = ProcessInfo.processInfo.environment
         let bundled = Bundle.main.object(forInfoDictionaryKey: "ZagEngineBundled") as? Bool == true
         let nativeDev = bundled && Bundle.main.object(forInfoDictionaryKey: "ZagNativeInstallDevelopment") as? Bool == true
+        if let tvRecord {
+            guard nativeDev, Bundle.main.object(forInfoDictionaryKey: "ZagTVOSDevelopment") as? Bool == true,
+                  tvRecord.range(of: #"^[a-f0-9]{16}$"#, options: .regularExpression) != nil,
+                  tvOS != nil, targetTransport == "network", importedURL != nil,
+                  importedMetadata?.platforms == ["AppleTVOS"], importedMetadata?.deviceFamilies == [3],
+                  !upgrade, !resumeSetup, !appIDsOnly, signOut == nil, localCandidate == nil else { return }
+        }
         guard !resumeSetup || nativeDev else { return }
         if localCandidate != nil {
             guard nativeDev, targetTransport == "usb", !resumeSetup,
@@ -1893,7 +1913,12 @@ final class InstallerController: ObservableObject {
             process.arguments = [script, "--ui-pipe", "--precompiled-helpers",
                                  root + "/helpers", "--usb-transport", "standalone"]
                 + (nativeDev && !appIDsOnly && signOut == nil ? ["--native-gui-dev", "--target-udid", targetID ?? "", "--target-transport", targetTransport ?? ""] : [])
-            if let signOut {
+            if let tvRecord, let tvOS, let importedURL, let importedMetadata, let targetID {
+                process.arguments = [root + "/tools/zag-loader/tvos_gui.py", "--helpers", root + "/helpers",
+                    "--record", tvRecord, "--udid", targetID, "--os", tvOS, "--ipa", importedURL.path,
+                    "--bundle", importedMetadata.bundle, "--version", importedMetadata.version, "--build", importedMetadata.build]
+                    + (customization?.removeExtensions == true ? ["--remove-extensions"] : [])
+            } else if let signOut {
                 process.arguments = (process.arguments ?? []) + ["sign-out", "--account", signOut]
             } else if appIDsOnly {
                 process.arguments = (process.arguments ?? []) + [inventoryCommand]
@@ -2127,7 +2152,7 @@ final class InstallerController: ObservableObject {
                 }
                 let confirmation = object["confirmation"] as? String
                 let action = object["action"] as? String
-                guard (confirmation == nil && action == nil) || (!secure && confirmation?.isEmpty == false && (["Install", "Upgrade", "Replace", "Continue", "Resume Setup", "Create Certificate"].contains(action ?? "") || (checkingCertificates && action == "Revoke Certificate" && confirmation == "REVOKE-CERTIFICATE"))) else {
+                guard (confirmation == nil && action == nil) || (!secure && confirmation?.isEmpty == false && (["Install", "Upgrade", "Replace", "Continue", "Resume Setup", "Create Certificate", "Update", "Reinstall"].contains(action ?? "") || (action == "Remove extensions" && confirmation == "REMOVE EXTENSIONS") || (checkingCertificates && action == "Revoke Certificate" && confirmation == "REVOKE-CERTIFICATE"))) else {
                     status = "Invalid installer confirmation"
                     task?.terminate()
                     return
@@ -2660,6 +2685,7 @@ final class InstallerController: ObservableObject {
 private struct DeviceIllustration: View {
     let identifier: String?
     private var isPad: Bool { identifier?.hasPrefix("iPad") == true }
+    private var isTV: Bool { identifier?.hasPrefix("AppleTV") == true }
     private var model: DesktopDeviceModels.Model { DesktopDeviceModels.model(identifier) }
     private var homeButton: Bool { model.face == .homeButton }
     private var island: Bool { model.face == .island || model.face == .compactIsland }
@@ -2751,9 +2777,92 @@ private struct DeviceIllustration: View {
         .frame(width: model.width, height: model.height)
     }
 
+    // Original vector hardware illustration. The remote is intentionally omitted
+    // so the chassis and top mark remain legible at device-tile size.
+    private var appleTV: some View {
+        Canvas { context, _ in
+            let silver = model.face == .tvLegacySilver
+            let early = model.face == .tvLegacyBlack
+            let tall = model.face == .tv4KFirst || model.face == .tv4KSecond
+            let compact = model.face == .tv4KThird || model.face == .tv4KFourth
+            let unknown = model.face == .tvUnknown
+            let w: CGFloat = early ? 33 : (compact ? 36 : 39)
+            let topHeight: CGFloat = silver ? 24 : (early ? 26 : 29)
+            let depth: CGFloat = silver ? 4 : (tall ? 6 : 4.5)
+            let x = (42 - w) / 2
+            let top = (54 - topHeight - depth) / 2
+            let faceY = top + topHeight
+            let bottom = faceY + depth
+            let r: CGFloat = silver ? 3.5 : 6
+            let inset: CGFloat = 2.2
+            let lineWidth: CGFloat = 1.6 // Same outer stroke as tablet artwork.
+            let spectrum = GraphicsContext.Shading.linearGradient(
+                Gradient(colors: [ZagPalette.blue, ZagPalette.magenta]),
+                startPoint: CGPoint(x: 1, y: 6), endPoint: CGPoint(x: 41, y: 49))
+
+            // A gently tapered, rounded top plane viewed from higher above.
+            let topPlane = Path { p in
+                p.move(to: CGPoint(x: x+inset+r, y: top))
+                p.addLine(to: CGPoint(x: x+w-inset-r, y: top))
+                p.addQuadCurve(to: CGPoint(x: x+w-inset, y: top+r), control: CGPoint(x: x+w-inset, y: top))
+                p.addLine(to: CGPoint(x: x+w, y: faceY-r))
+                p.addQuadCurve(to: CGPoint(x: x+w-r, y: faceY), control: CGPoint(x: x+w, y: faceY))
+                p.addLine(to: CGPoint(x: x+r, y: faceY))
+                p.addQuadCurve(to: CGPoint(x: x, y: faceY-r), control: CGPoint(x: x, y: faceY))
+                p.addLine(to: CGPoint(x: x+inset, y: top+r))
+                p.addQuadCurve(to: CGPoint(x: x+inset+r, y: top), control: CGPoint(x: x+inset, y: top))
+                p.closeSubpath()
+            }
+            let front = Path { p in
+                p.move(to: CGPoint(x: x, y: faceY-r))
+                p.addQuadCurve(to: CGPoint(x: x+r, y: faceY), control: CGPoint(x: x, y: faceY))
+                p.addLine(to: CGPoint(x: x+w-r, y: faceY))
+                p.addQuadCurve(to: CGPoint(x: x+w, y: faceY-r), control: CGPoint(x: x+w, y: faceY))
+                p.addLine(to: CGPoint(x: x+w, y: bottom-r))
+                p.addQuadCurve(to: CGPoint(x: x+w-r, y: bottom), control: CGPoint(x: x+w, y: bottom))
+                p.addLine(to: CGPoint(x: x+r, y: bottom))
+                p.addQuadCurve(to: CGPoint(x: x, y: bottom-r), control: CGPoint(x: x, y: bottom))
+                p.closeSubpath()
+            }
+            // One continuous perimeter; the shared front seam is drawn once.
+            let outline = Path { p in
+                p.move(to: CGPoint(x: x+inset+r, y: top))
+                p.addLine(to: CGPoint(x: x+w-inset-r, y: top))
+                p.addQuadCurve(to: CGPoint(x: x+w-inset, y: top+r), control: CGPoint(x: x+w-inset, y: top))
+                p.addLine(to: CGPoint(x: x+w, y: faceY-r))
+                p.addLine(to: CGPoint(x: x+w, y: bottom-r))
+                p.addQuadCurve(to: CGPoint(x: x+w-r, y: bottom), control: CGPoint(x: x+w, y: bottom))
+                p.addLine(to: CGPoint(x: x+r, y: bottom))
+                p.addQuadCurve(to: CGPoint(x: x, y: bottom-r), control: CGPoint(x: x, y: bottom))
+                p.addLine(to: CGPoint(x: x, y: faceY-r))
+                p.addLine(to: CGPoint(x: x+inset, y: top+r))
+                p.addQuadCurve(to: CGPoint(x: x+inset+r, y: top), control: CGPoint(x: x+inset, y: top))
+                p.closeSubpath()
+            }
+            let seam = Path { p in
+                p.move(to: CGPoint(x: x, y: faceY-r))
+                p.addQuadCurve(to: CGPoint(x: x+r, y: faceY), control: CGPoint(x: x, y: faceY))
+                p.addLine(to: CGPoint(x: x+w-r, y: faceY))
+                p.addQuadCurve(to: CGPoint(x: x+w, y: faceY-r), control: CGPoint(x: x+w, y: faceY))
+            }
+            context.fill(topPlane, with: .color(ZagPalette.blue.opacity(silver ? 0.07 : 0.12)))
+            context.fill(front, with: .color(ZagPalette.blue.opacity(silver ? 0.12 : 0.21)))
+            context.stroke(outline, with: spectrum, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round))
+            context.stroke(seam, with: spectrum, style: StrokeStyle(lineWidth: 1.0, lineCap: .round, lineJoin: .round))
+            let mark = unknown ? "tv" : "tv"
+            context.draw(Text(mark).font(.system(size: early ? 11.5 : 13.5, weight: .semibold))
+                .foregroundColor(ZagPalette.blue), at: CGPoint(x: 21, y: (top+faceY)/2))
+            // Static decorative indicator, not a reported power state.
+            let led = Path(ellipseIn: CGRect(x: x+w-7, y: faceY+depth/2-0.7, width: 1.4, height: 1.4))
+            context.fill(led, with: .color(ZagPalette.blue.opacity(0.85)))
+        }
+        .frame(width: 42, height: 54)
+    }
+
     var body: some View {
         Group {
-            if isPad { tablet }
+            if isTV { appleTV }
+            else if isPad { tablet }
             else if model.face == .foldable { foldedPhone }
             else { phone }
         }
@@ -2821,6 +2930,479 @@ private actor DesktopDiscovery {
     }
 }
 
+// Reuse the actual Apple ID verification editors and Digital Seal surface.
+// The PIN is held only for the local helper's stdin, never in a report or log.
+@MainActor
+private final class DesktopTVPairingDialogModel: ObservableObject, Identifiable {
+    nonisolated let id = UUID()
+    let deviceTitle: String
+    enum Phase: Equatable { case entry, verifying, cancelling, success, failure }
+    @Published private(set) var phase: Phase = .entry
+    @Published private(set) var message = ""
+    private var pendingPIN: String?
+    init(deviceTitle: String) { self.deviceTitle = deviceTitle }
+    var cancelled: Bool { phase == .cancelling }
+    func submit(_ pin: String) {
+        guard phase == .entry, pin.utf8.count == 6,
+              pin.utf8.allSatisfy({ $0 >= 48 && $0 <= 57 }) else { return }
+        pendingPIN = pin
+        phase = .verifying
+    }
+    func takePIN() -> String? {
+        defer { pendingPIN = nil }
+        return pendingPIN
+    }
+    func cancel() {
+        guard phase == .entry else { return }
+        pendingPIN = nil
+        phase = .cancelling
+    }
+    func finish(_ result: String) {
+        pendingPIN = nil
+        message = result
+        phase = result == DesktopTVPairingUI.pairedMessage ? .success : .failure
+    }
+}
+
+@MainActor
+private struct DesktopTVPairingSheet: View {
+    @ObservedObject var model: DesktopTVPairingDialogModel
+    let close: () -> Void
+    @State private var digits = Array(repeating: "", count: 6)
+    @State private var invalidPaste = false
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private var palette: RefractionPalette { .init(dark: scheme == .dark) }
+    private var valid: Bool { RefractionCodeEdit.valid(digits) }
+    private var tvSymbol: String {
+        NSImage(systemSymbolName: "appletv", accessibilityDescription: nil) != nil ? "appletv" : "tv"
+    }
+    private func submit() {
+        guard valid, model.phase == .entry else { return }
+        let pin = digits.joined()
+        // Enter verifying synchronously before clearing the editor so a
+        // simultaneous Return or click cannot submit another PIN.
+        model.submit(pin)
+        digits = Array(repeating: "", count: 6)
+        invalidPaste = false
+    }
+    var body: some View {
+        VStack(spacing: 16) {
+            RefractionDialogHeader(title: "Pair Apple TV",
+                                   detail: model.phase == .entry ? "Enter the six-digit PIN shown on your Apple TV.\n" + model.deviceTitle : model.deviceTitle,
+                                   symbol: tvSymbol)
+            if model.phase == .entry {
+                VStack(spacing: 10) {
+                    RefractionCodeInput(digits: $digits, invalidPaste: $invalidPaste, palette: palette,
+                                        onVerify: submit)
+                        .frame(height: RefractionPalette.fieldHeight)
+                        .accessibilityHint("Pairing starts automatically after all six digits are entered.")
+                    if invalidPaste {
+                        Text("Enter exactly six digits.").font(.caption).foregroundStyle(.red)
+                    }
+                }
+            } else if model.phase == .success {
+                Text("Your Apple TV has been paired successfully.")
+                    .font(.system(size: 14)).foregroundStyle(palette.secondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if model.phase == .failure {
+                Text(model.message)
+                    .font(.system(size: 14)).foregroundStyle(palette.secondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text(model.phase == .cancelling ? "Closing the pairing session…" : "Verifying the PIN and saving the authenticated pairing…")
+                    .font(.system(size: 14)).foregroundStyle(palette.secondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            // One stable control throughout the flow, with the same independent
+            // green wave as the website-inspired signing seal. No fake percent.
+            ZStack {
+                RefractionSealSurface(progress: model.phase == .verifying ? 0.55 : (model.phase == .success ? 1 : 0),
+                                      working: model.phase == .verifying,
+                                      success: model.phase == .success)
+                switch model.phase {
+                case .entry:
+                    Button(action: submit) {
+                        Text("Pair").font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(.white.opacity(valid ? 1 : 0.55))
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .contentShape(RoundedRectangle(cornerRadius: RefractionPalette.radius, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .modifier(RefractionHandCursor(actionable: valid))
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(!valid)
+                case .verifying, .cancelling:
+                    HStack(spacing: 10) {
+                        ProgressView().controlSize(.small).tint(.white)
+                        Text(model.phase == .verifying ? "Pairing…" : "Cancelling…")
+                            .font(.system(size: 16, weight: .semibold))
+                    }.foregroundStyle(.white)
+                case .success:
+                    Label("Successfully paired", systemImage: "checkmark.circle.fill")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .transition(reduceMotion ? .identity : .opacity.combined(with: .scale(scale: 0.97)))
+                case .failure:
+                    Label("Pairing not completed", systemImage: "exclamationmark.circle")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(.white)
+                }
+            }
+            .frame(height: RefractionPalette.sealHeight)
+            if model.phase == .entry {
+                RefractionCancelLink(title: "Cancel", role: .cancel) {
+                    digits = Array(repeating: "", count: 6)
+                    model.cancel()
+                }.keyboardShortcut(.cancelAction)
+            } else if model.phase == .success || model.phase == .failure {
+                RefractionCancelLink(title: "Done", action: close)
+                    .keyboardShortcut(.defaultAction)
+            } else {
+                Text(" ").font(.system(size: 14))
+                    .accessibilityHidden(true)
+            }
+        }
+        .modifier(RefractionDialogChrome())
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.24), value: model.phase)
+        // A completed typed or pasted PIN uses exactly the manual Pair action.
+        // The model's entry-phase guard prevents duplicate submission.
+        .onChange(of: valid) { complete in
+            if complete && !invalidPaste { submit() }
+        }
+        .onDisappear { digits = Array(repeating: "", count: 6); model.cancel() }
+        .interactiveDismissDisabled()
+    }
+}
+
+// One sheet for the entire Apple TV workflow. The existing PIN sheet is
+// embedded unchanged, so no competing modal presentations or PIN storage.
+@MainActor
+private final class DesktopTVFlowModel: ObservableObject, Identifiable {
+    nonisolated let id = UUID()
+    enum Stage: Equatable {
+        case instructions, discovering, selection, connecting, replace, forget, forgetting, pin, success, failure
+    }
+    @Published private(set) var stage: Stage = .instructions
+    @Published private(set) var candidates: [DesktopTVPairingUI.Candidate] = []
+    @Published var selectedTarget: String? = nil
+    @Published private(set) var deviceTitle = ""
+    @Published private(set) var message = ""
+    @Published private(set) var pin: DesktopTVPairingDialogModel?
+    let forgetting: Bool
+    private var decision: CheckedContinuation<Bool, Never>?
+    private var nextStage: Stage = .connecting
+
+    init(forgetting: Bool = false, deviceTitle: String = "") {
+        self.forgetting = forgetting
+        self.deviceTitle = deviceTitle
+        self.stage = forgetting ? .forget : .instructions
+    }
+    var selected: DesktopTVPairingUI.Candidate? {
+        candidates.first { $0.target == selectedTarget }
+    }
+    func setCandidates(_ values: [DesktopTVPairingUI.Candidate]) {
+        candidates = values
+        selectedTarget = values.count == 1 ? values.first?.target : nil
+    }
+    func chooseDevice(_ value: DesktopTVPairingUI.Candidate) { deviceTitle = value.title }
+    func ask(_ stage: Stage, next: Stage) async -> Bool {
+        guard !Task.isCancelled else { return false }
+        return await withCheckedContinuation { continuation in
+            self.decision = continuation
+            self.nextStage = next
+            self.stage = stage
+        }
+    }
+    func respond(_ accepted: Bool) {
+        guard let decision else { return }
+        if accepted && stage == .selection && selected == nil { return }
+        self.decision = nil
+        if accepted { stage = nextStage }
+        decision.resume(returning: accepted)
+    }
+    func showPIN(_ model: DesktopTVPairingDialogModel) {
+        pin = model
+        stage = .pin
+    }
+    func finish(_ message: String, success: Bool) {
+        self.message = message
+        stage = success ? .success : .failure
+    }
+}
+
+@MainActor
+private struct DesktopTVFlowSheet: View {
+    @ObservedObject var model: DesktopTVFlowModel
+    let close: () -> Void
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private var palette: RefractionPalette { .init(dark: scheme == .dark) }
+    private var tvSymbol: String {
+        NSImage(systemSymbolName: "appletv", accessibilityDescription: nil) != nil ? "appletv" : "tv"
+    }
+    private var title: String {
+        if model.forgetting { return "Forget Apple TV" }
+        return model.stage == .replace ? "Pair Apple TV Again" : "Pair Apple TV"
+    }
+    private var detail: String {
+        switch model.stage {
+        case .instructions: return "Connect your Mac and Apple TV to the same network."
+        case .discovering: return "Looking for Apple TVs available for PIN pairing."
+        case .selection: return "Choose your Apple TV. A six-digit PIN will appear on its screen."
+        case .connecting: return model.deviceTitle.isEmpty ? "Opening a secure pairing session…" : model.deviceTitle
+        case .replace: return "A saved pairing already exists for this Apple TV."
+        case .forget: return model.deviceTitle
+        case .forgetting: return "Removing the saved pairing from this Mac…"
+        case .success, .failure: return model.deviceTitle
+        case .pin: return model.deviceTitle
+        }
+    }
+    private var working: Bool {
+        model.stage == .discovering || model.stage == .connecting || model.stage == .forgetting
+    }
+    private var awaitingChoice: Bool {
+        model.stage == .instructions || model.stage == .selection || model.stage == .replace || model.stage == .forget
+    }
+    private var actionTitle: String {
+        switch model.stage {
+        case .instructions: return "Find Apple TVs"
+        case .selection: return "Pair"
+        case .replace: return "Pair Again"
+        case .forget: return "Forget"
+        default: return "Continue"
+        }
+    }
+    private var workingTitle: String {
+        switch model.stage {
+        case .discovering: return "Discovering…"
+        case .forgetting: return "Forgetting…"
+        default: return "Connecting…"
+        }
+    }
+    private var canProceed: Bool { model.stage != .selection || model.selected != nil }
+    private func bodyText(_ value: String) -> some View {
+        Text(value).font(.system(size: 14)).foregroundStyle(palette.secondary)
+            .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+    }
+    private func choiceRow(_ candidate: DesktopTVPairingUI.Candidate) -> some View {
+        let selected = model.selectedTarget == candidate.target
+        return Button { model.selectedTarget = candidate.target } label: {
+            HStack(spacing: 12) {
+                Image(systemName: tvSymbol).font(.system(size: 24, weight: .light)).foregroundStyle(palette.accent)
+                    .frame(width: 36).accessibilityHidden(true)
+                Text(candidate.title).font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(palette.primary).multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 8)
+                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 20)).foregroundStyle(selected ? palette.focus : palette.secondary)
+                    .accessibilityHidden(true)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, minHeight: RefractionPalette.fieldHeight)
+            .background(palette.ghost, in: RoundedRectangle(cornerRadius: RefractionPalette.radius, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: RefractionPalette.radius, style: .continuous)
+                .strokeBorder(selected ? palette.focus : palette.border, lineWidth: selected ? 2 : 1).allowsHitTesting(false))
+            .contentShape(RoundedRectangle(cornerRadius: RefractionPalette.radius, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .modifier(RefractionHandCursor())
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+    @ViewBuilder private var flowContent: some View {
+        VStack(spacing: 16) {
+            RefractionDialogHeader(title: title, detail: detail, symbol: tvSymbol)
+            switch model.stage {
+            case .instructions:
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("On your Apple TV").font(.system(size: 14, weight: .semibold))
+                    Text("Settings → Remotes and Devices → Remote App and Devices")
+                        .font(.system(size: 15, weight: .medium)).foregroundStyle(palette.primary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text("Leave this screen open while Zag Loader searches.")
+                        .font(.system(size: 14)).foregroundStyle(palette.secondary)
+                }
+                .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+                .background(palette.ghost, in: RoundedRectangle(cornerRadius: RefractionPalette.radius, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: RefractionPalette.radius, style: .continuous)
+                    .strokeBorder(palette.border).allowsHitTesting(false))
+            case .selection:
+                ScrollView {
+                    VStack(spacing: 8) {
+                        ForEach(model.candidates, id: \.target) { candidate in choiceRow(candidate) }
+                    }.padding(2)
+                }
+                .frame(height: min(CGFloat(model.candidates.count) * 76 + 4, 280))
+                bodyText("Existing pairings will not be replaced without your permission.")
+            case .replace:
+                bodyText("\(model.deviceTitle)\n\nPair Again replaces the local record only after successful PIN authentication. Installed apps and signing accounts are unchanged.")
+            case .forget:
+                bodyText("Remove this Apple TV’s saved pairing from your Mac? Installed apps, certificates and Apple IDs are not affected. To revoke remote authorization as well, use Remote App and Devices on Apple TV.")
+            case .success, .failure:
+                bodyText(model.message)
+            default:
+                EmptyView()
+            }
+            if awaitingChoice {
+                Button { model.respond(true) } label: { Text(actionTitle) }
+                    .buttonStyle(RefractionSealButtonStyle())
+                    .modifier(RefractionHandCursor(actionable: canProceed))
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(!canProceed)
+                RefractionCancelLink(title: "Cancel", role: .cancel) { model.respond(false) }
+                    .keyboardShortcut(.cancelAction)
+            } else {
+                ZStack {
+                    RefractionSealSurface(progress: working ? 0.55 : (model.stage == .success ? 1 : 0),
+                                          working: working, success: model.stage == .success)
+                    if working {
+                        HStack(spacing: 10) {
+                            ProgressView().controlSize(.small).tint(.white)
+                            Text(workingTitle).font(.system(size: 16, weight: .semibold))
+                        }.foregroundStyle(.white)
+                    } else {
+                        Label(model.stage == .success ? (model.forgetting ? "Successfully forgotten" : "Successfully paired") : (model.forgetting ? "Could not forget" : "Pairing not completed"),
+                              systemImage: model.stage == .success ? "checkmark.circle.fill" : "exclamationmark.circle")
+                            .font(.system(size: 16, weight: .semibold)).foregroundStyle(.white)
+                    }
+                }.frame(height: RefractionPalette.sealHeight)
+                if !working {
+                    RefractionCancelLink(title: "Done", action: close).keyboardShortcut(.defaultAction)
+                } else {
+                    Text(" ").font(.system(size: 14)).accessibilityHidden(true)
+                }
+            }
+        }
+        .modifier(RefractionDialogChrome())
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.24), value: model.stage)
+    }
+    var body: some View {
+        Group {
+            if model.stage == .pin, let pin = model.pin {
+                DesktopTVPairingSheet(model: pin, close: close)
+            } else {
+                flowContent
+            }
+        }
+        .interactiveDismissDisabled()
+        .onDisappear { model.respond(false) }
+    }
+}
+
+private enum DesktopTVPairingUI {
+    struct Candidate: Sendable {
+        let target: String
+        let title: String
+    }
+
+    static var helper: URL? {
+        guard Bundle.main.object(forInfoDictionaryKey: "ZagTVOSDevelopment") as? Bool == true,
+              let url = Bundle.main.resourceURL?.appendingPathComponent("DesktopEngine/helpers/zag-tvos"),
+              FileManager.default.isExecutableFile(atPath: url.path) else { return nil }
+        return url
+    }
+
+    static func candidates(_ helper: URL) -> [Candidate] {
+        guard let data = DesktopReadCommand.run(helper, ["discover", "--seconds", "3"], timeout: 18, maxBytes: 524288),
+              let report = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              report["schema"] as? String == "zag-tvos-diagnostics/1", report["ok"] as? Bool == true,
+              let rows = report["manual_pairing"] as? [[String: Any]], rows.count <= 32 else { return [] }
+        var found: [Candidate] = []
+        var seen = Set<String>()
+        for row in rows {
+            guard row["eligible"] as? Bool == true, let model = row["model"] as? String, model.hasPrefix("AppleTV") else { continue }
+            let target = (row["identifier"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? (row["instance"] as? String ?? "")
+            guard !target.isEmpty, target.utf8.count <= 128, !target.contains("…"), !target.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }), seen.insert(target).inserted else { continue }
+            let name = (row["name"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? (row["instance"] as? String ?? "Apple TV")
+            found.append(Candidate(target: target, title: String(name.prefix(100)) + " · " + WiredDevice.friendlyModel(model)))
+        }
+        return found
+    }
+
+    static let existingPairing = "A saved pairing already exists for this Apple TV."
+    static let pairedMessage = "Apple TV paired. Refreshing the authenticated device connection."
+
+    @MainActor static func pair(_ helper: URL, _ candidate: Candidate, replacing: Bool = false,
+                                presentPIN: (DesktopTVPairingDialogModel) -> Void) async -> String {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("zag-tv-pair-" + UUID().uuidString, isDirectory: true)
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+            defer { try? FileManager.default.removeItem(at: directory) }
+            let resultURL = directory.appendingPathComponent("report.json")
+            guard FileManager.default.createFile(atPath: resultURL.path, contents: nil, attributes: [.posixPermissions: 0o600]) else { return "Could not start pairing." }
+            let output = try FileHandle(forWritingTo: resultURL)
+            defer { try? output.close() }
+            let input = Pipe()
+            let process = Process()
+            process.executableURL = helper
+            process.arguments = ["pair", "--target", candidate.target, "--seconds", "4", "--ui-pipe"] + (replacing ? ["--replace"] : [])
+            process.standardInput = input
+            process.standardOutput = output
+            process.standardError = FileHandle.nullDevice
+            try process.run()
+            defer {
+                try? input.fileHandleForWriting.close()
+                if process.isRunning { process.terminate() }
+            }
+            let deadline = ProcessInfo.processInfo.systemUptime + 235
+            var requestedPIN = false
+            var submittedPIN = false
+            var dialog: DesktopTVPairingDialogModel?
+            var eventLength = 0
+            func readReport() -> Data? {
+                guard let size = try? FileManager.default.attributesOfItem(atPath: resultURL.path)[.size] as? NSNumber,
+                      size.intValue <= 524288 else { return nil }
+                return try? Data(contentsOf: resultURL)
+            }
+            while process.isRunning && ProcessInfo.processInfo.systemUptime < deadline && !Task.isCancelled {
+                guard let bytes = readReport() else { return "Pairing returned an invalid report. Refresh devices before retrying." }
+                if !requestedPIN, let newline = bytes.firstIndex(of: 10), newline < 128,
+                   let event = try? JSONSerialization.jsonObject(with: Data(bytes.prefix(upTo: newline))) as? [String: String],
+                   event == ["event": "pairing_pin_requested"] {
+                    requestedPIN = true
+                    eventLength = newline + 1
+                    let model = DesktopTVPairingDialogModel(deviceTitle: candidate.title)
+                    dialog = model
+                    presentPIN(model)
+                }
+                if let dialog {
+                    if dialog.cancelled { return "Pairing cancelled. No PIN was submitted." }
+                    if !submittedPIN, let value = dialog.takePIN() {
+                        guard process.isRunning else { return "The PIN expired. Try pairing again with the current PIN." }
+                        // PIN is never a command-line argument, file, or diagnostic field.
+                        try input.fileHandleForWriting.write(contentsOf: Data((value + "\n").utf8))
+                        try input.fileHandleForWriting.close()
+                        submittedPIN = true
+                    }
+                }
+                try await Task.sleep(nanoseconds: 150_000_000)
+            }
+            guard !process.isRunning, let bytes = readReport(), bytes.count >= eventLength,
+                  let report = try? JSONSerialization.jsonObject(with: Data(bytes.dropFirst(eventLength))) as? [String: Any],
+                  report["schema"] as? String == "zag-tvos-diagnostics/1", report["operation"] as? String == "pair" else {
+                return "Pairing did not complete. Refresh devices and check the Apple TV before retrying."
+            }
+            if process.terminationStatus == 0, requestedPIN, submittedPIN, report["ok"] as? Bool == true,
+               let record = report["record"] as? [String: Any], let id = record["id"] as? String,
+               id.range(of: #"^[a-f0-9]{16}$"#, options: .regularExpression) != nil {
+                return pairedMessage
+            }
+            let error = report["error"] as? [String: Any]
+            switch error?["code"] as? String {
+            case "already_paired": return existingPairing
+            case "invalid_pin", "authentication_failed": return "The PIN was rejected or expired. Try pairing again with the current PIN."
+            case "not_found", "ambiguous_target": return "The selected Apple TV is no longer uniquely available. Open Remote App and Devices on the Apple TV and try again."
+            case "timeout": return "Pairing timed out. Check the Apple TV and refresh devices."
+            default: return "Pairing did not complete. Check the Apple TV and try again. Existing pairings were not deliberately replaced."
+            }
+        } catch { return "Pairing was interrupted. Refresh devices before trying again." }
+    }
+}
+
 private struct WiredDevice: Sendable, Equatable {
     let title: String
     let detail: String
@@ -2833,8 +3415,10 @@ private struct WiredDevice: Sendable, Equatable {
     var usb = false
     var wifi = false
     var systemVersion: String? = nil
+    var tvRecordID: String? = nil
+    var isAppleTV: Bool { tvRecordID != nil }
     var requiresLegacyPairing: Bool {
-        DesktopLegacySetupPolicy.supportsIOS16Setup(version: systemVersion, trusted: trusted)
+        !isAppleTV && DesktopLegacySetupPolicy.supportsIOS16Setup(version: systemVersion, trusted: trusted)
     }
     var stableID: String { udid?.lowercased() ?? "" }
 
@@ -2842,10 +3426,59 @@ private struct WiredDevice: Sendable, Equatable {
         DesktopDeviceModels.model(identifier).name
     }
 
+    static func discoverAppleTVs() -> [WiredDevice] {
+        guard Bundle.main.object(forInfoDictionaryKey: "ZagTVOSDevelopment") as? Bool == true,
+              let helper = Bundle.main.resourceURL?.appendingPathComponent("DesktopEngine/helpers/zag-tvos"),
+              FileManager.default.isExecutableFile(atPath: helper.path) else { return [] }
+        let deadline = ProcessInfo.processInfo.systemUptime + 16
+        func query(_ args: [String]) -> [String: Any]? {
+            let remaining = deadline - ProcessInfo.processInfo.systemUptime
+            guard remaining > 0,
+                  let data = DesktopReadCommand.run(helper, args, timeout: min(8, remaining), maxBytes: 524288),
+                  let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  object["ok"] as? Bool == true else { return nil }
+            return object
+        }
+        guard let rows = query(["list"])?["records"] as? [[String: Any]], rows.count <= 64 else { return [] }
+        var result: [WiredDevice] = []
+        for row in rows.prefix(16) {
+            guard let record = row["id"] as? String,
+                  record.range(of: #"^[a-f0-9]{16}$"#, options: .regularExpression) != nil,
+                  let savedID = row["saved_udid"] as? String,
+                  savedID.range(of: #"^(?:[a-fA-F0-9]{40}|[a-fA-F0-9]{8}-[a-fA-F0-9]{16})$"#, options: .regularExpression) != nil,
+                  let savedModel = row["model"] as? String, savedModel.hasPrefix("AppleTV") else { continue }
+            let savedName = (row["name"] as? String).flatMap { $0.isEmpty ? nil : String($0.prefix(128)) } ?? friendlyModel(savedModel)
+            let remembered = WiredDevice(title: savedName, detail: friendlyModel(savedModel) + " · Pairing not verified",
+                ready: false, trusted: false, modelIdentifier: savedModel, udid: savedID,
+                usb: false, wifi: false, systemVersion: nil, tvRecordID: record)
+            guard let report = query(["inspect", "--device", record, "--seconds", "1"]),
+                  let returned = report["record"] as? [String: Any], returned["id"] as? String == record,
+                  let info = report["device"] as? [String: Any], info["device_class"] as? String == "AppleTV",
+                  let id = info["udid"] as? String,
+                  id.range(of: #"^(?:[a-fA-F0-9]{40}|[a-fA-F0-9]{8}-[a-fA-F0-9]{16})$"#, options: .regularExpression) != nil,
+                  let model = info["product_type"] as? String, model.hasPrefix("AppleTV"),
+                  let version = info["tvos_version"] as? String,
+                  version.range(of: #"^[0-9]+(?:\.[0-9]+){1,2}$"#, options: .regularExpression) != nil,
+                  id.lowercased() == savedID.lowercased() else {
+                result.append(remembered)
+                continue
+            }
+            // Use the authenticated inspect response on every refresh. Never
+            // substitute the name in the saved pairing-list record here.
+            let reportedName = (info["name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let name = reportedName.flatMap { $0.isEmpty ? nil : String($0.prefix(128)) } ?? friendlyModel(model)
+            result.append(WiredDevice(title: name, detail: friendlyModel(model) + " · tvOS " + version + " · Network reachable",
+                ready: true, trusted: true, modelIdentifier: model, udid: id,
+                usb: false, wifi: true, systemVersion: version, tvRecordID: record))
+        }
+        return result
+    }
+
     static func discover() -> [WiredDevice]? {
         let bundled = Bundle.main.object(forInfoDictionaryKey: "ZagEngineBundled") as? Bool == true
         let helper = bundled ? Bundle.main.resourceURL?.appendingPathComponent("DesktopEngine/helpers/zag-usb") : URL(fileURLWithPath: ProcessInfo.processInfo.environment["ZAG_INSTALLER_ROOT"] ?? NSHomeDirectory() + "/Documents/ZagStore-claude").appendingPathComponent("tools/zag-loader/native-usb/target/release/zag-usb")
-        guard let helper, FileManager.default.isExecutableFile(atPath: helper.path) else { return nil }
+        let televisions = discoverAppleTVs()
+        guard let helper, FileManager.default.isExecutableFile(atPath: helper.path) else { return televisions.isEmpty ? nil : televisions }
         let deadline = ProcessInfo.processInfo.systemUptime + 24
         func query(_ args: [String]) -> [String: Any]? {
             let remaining = deadline - ProcessInfo.processInfo.systemUptime
@@ -2854,7 +3487,7 @@ private struct WiredDevice: Sendable, Equatable {
                   let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
             return object
         }
-        guard let rows = query(["discover-grouped"])?["devices"] as? [[String: Any]], rows.count <= 64 else { return nil }
+        guard let rows = query(["discover-grouped"])?["devices"] as? [[String: Any]], rows.count <= 64 else { return televisions.isEmpty ? nil : televisions }
         var result: [WiredDevice] = []
         for row in rows {
             guard let id = row["udid"] as? String, let usb = row["usb"] as? Bool,
@@ -2878,7 +3511,8 @@ private struct WiredDevice: Sendable, Equatable {
             let support = trusted && !supported ? "Installation not supported" : nil
             result.append(WiredDevice(title: name, detail: [model.map { friendlyModel($0) }, version.map { platform + " " + $0 }, connection, support].compactMap { $0 }.joined(separator: " · "), ready: ready, developerModeRequired: developerMode == false, trusted: trusted, modelIdentifier: model, udid: id, usb: usb, wifi: wifi, systemVersion: trusted ? version : nil))
         }
-        return result
+        // Prefer the dedicated Apple TV record over an unverified mobile discovery of the same UDID.
+        return televisions + result
     }
 
     private static func inspectUSB() -> WiredDevice {
@@ -3186,6 +3820,12 @@ private struct RefractionRefreshButton: View {
     let surface: Color
     let border: Color
     let foreground: Color
+    var symbol: String = "arrow.clockwise"
+    var text: String = "Refresh"
+    var expandedWidth: CGFloat = 94
+    var accessibilityTitle: String = "Refresh all devices"
+    var alwaysExpanded = false
+    var appleTVPairingGlyph = false
     let action: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isEnabled) private var enabled
@@ -3194,25 +3834,41 @@ private struct RefractionRefreshButton: View {
     var body: some View {
         Button(action: action) {
             ZStack(alignment: .leading) {
-                Image(systemName: "arrow.clockwise")
-                    .font(.system(size: 16, weight: .semibold))
-                    .frame(width: 32, height: 32)
-                Text("Refresh")
+                Group {
+                    if appleTVPairingGlyph {
+                        // Apple TV hardware silhouette with a small pairing/add badge.
+                        Image(systemName: NSImage(systemSymbolName: "appletv", accessibilityDescription: nil) != nil ? "appletv" : "tv")
+                            .font(.system(size: 18, weight: .semibold))
+                            .overlay(alignment: .bottomTrailing) {
+                                Image(systemName: "plus.circle.fill")
+                                    .font(.system(size: 9, weight: .semibold))
+                                    .padding(1)
+                                    .background(surface, in: Circle())
+                                    .offset(x: 3, y: 2)
+                            }
+                    } else {
+                        Image(systemName: symbol)
+                            .font(.system(size: 16, weight: .semibold))
+                    }
+                }
+                .frame(width: 32, height: 32)
+                .accessibilityHidden(true)
+                Text(text)
                     .font(.system(size: 13, weight: .semibold))
                     .fixedSize()
                     .padding(.leading, 32)
-                    .opacity(hovered ? 1 : 0)
+                    .opacity(alwaysExpanded || hovered ? 1 : 0)
             }
             .foregroundStyle(foreground)
-            .frame(width: hovered ? 94 : 32, height: 32, alignment: .leading)
+            .frame(width: (alwaysExpanded || hovered) ? expandedWidth : 32, height: 32, alignment: .leading)
             .clipped()
-            .background(surface.opacity(hovered ? 1 : 0.5), in: Capsule())
+            .background(surface.opacity(hovered || alwaysExpanded ? 1 : 0.5), in: Capsule())
             .overlay { Capsule().strokeBorder(border, lineWidth: 1) }
             .contentShape(Capsule())
             .animation(reduceMotion ? nil : desktopAnimation(duration: 0.32), value: hovered)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Refresh all devices")
+        .accessibilityLabel(accessibilityTitle)
         .onHover { inside in
             hovered = inside
             if inside && enabled { NSCursor.pointingHand.set() }
@@ -3653,7 +4309,7 @@ private struct DesktopProfileEvidence {
 
 private enum DeviceManagement {
     static func request(_ device: WiredDevice, _ arguments: [String], pairingValidation: Bool = false) -> Data? {
-        guard (pairingValidation ? device.usb && ["validate-pairing", "import-pairing", "pair-device"].contains(arguments.first ?? "") : device.trusted),
+        guard !device.isAppleTV, (pairingValidation ? device.usb && ["validate-pairing", "import-pairing", "pair-device"].contains(arguments.first ?? "") : device.trusted),
               let id = device.udid, device.usb || device.wifi,
               let helper = Bundle.main.resourceURL?.appendingPathComponent("DesktopEngine/helpers/zag-usb"),
               FileManager.default.isExecutableFile(atPath: helper.path) else { return nil }
@@ -3716,7 +4372,7 @@ private enum DeviceManagement {
     }
 
     static func renew(_ device: WiredDevice, bundles: [String], dueHours: Int? = nil) -> DesktopRenewalResponse? {
-        guard !fullUpdateTest, device.trusted, let id = device.udid, device.usb || device.wifi,
+        guard !fullUpdateTest, !device.isAppleTV, device.trusted, let id = device.udid, device.usb || device.wifi,
               Bundle.main.object(forInfoDictionaryKey: "ZagEngineBundled") as? Bool == true,
               Bundle.main.object(forInfoDictionaryKey: "ZagNativeInstallDevelopment") as? Bool == true,
               !bundles.isEmpty, bundles.count <= 256, Set(bundles).count == bundles.count,
@@ -3752,7 +4408,7 @@ private enum DeviceManagement {
     }
 
     static func expiryInventory(_ device: WiredDevice, includeOwner: Bool = false) -> DesktopExpiryResponse? {
-        guard !fullUpdateTest, device.trusted, let id = device.udid, device.usb || device.wifi,
+        guard !fullUpdateTest, !device.isAppleTV, device.trusted, let id = device.udid, device.usb || device.wifi,
               Bundle.main.object(forInfoDictionaryKey: "ZagEngineBundled") as? Bool == true,
               Bundle.main.object(forInfoDictionaryKey: "ZagNativeInstallDevelopment") as? Bool == true,
               let root = Bundle.main.resourceURL?.appendingPathComponent("DesktopEngine") else { return nil }
@@ -4048,6 +4704,11 @@ private struct InstallerView: View {
     private var successfulSetup: Bool { completed && (installer.identityImported || installer.importedInstallation) }
     private var actionTitle: String {
         if completed { return "Done" }
+        if device.isAppleTV {
+            if inspectingIPA { return "Reading IPA…" }
+            if let importedApplication { return "Install \(importedApplication.name)" }
+            return "Import a tvOS IPA"
+        }
         if inspectingIPA { return "Reading IPA…" }
         if localCandidateSHA != nil { return "Install Local Zag Store" }
         if let importedApplication { return "Install \(importedCustomization.name.isEmpty ? importedApplication.name : importedCustomization.name)" }
@@ -4079,8 +4740,47 @@ private struct InstallerView: View {
         }
         return false
     }
+    // The pill and its explanation share exactly the same eligibility state.
+    private var tvInstallBlocker: String? {
+        guard device.isAppleTV else { return "Select an Apple TV." }
+        guard !discoveryFailed, device.ready, device.trusted, device.udid != nil,
+              device.tvRecordID != nil, device.systemVersion != nil else {
+            return "The Apple TV connection is not verified. Refresh devices."
+        }
+        guard nativeDevelopment,
+              Bundle.main.object(forInfoDictionaryKey: "ZagTVOSDevelopment") as? Bool == true else {
+            return "This build does not have native tvOS installation enabled."
+        }
+        guard !updates.updateSessionActive, !installer.externalDeviceOperation else {
+            return "Another operation is in progress."
+        }
+        guard !inspectingIPA else { return "Reading application metadata…" }
+        guard importedIPA != nil else { return "Import a tvOS IPA to continue." }
+        guard importedApplication != nil else { return "Unable to read the IPA. Choose another application package." }
+        guard localCandidateSHA == nil else { return "Zag Store for iOS cannot be installed on Apple TV." }
+        return importedCompatibilityIssue
+    }
+    private var tvInstallReady: Bool { tvInstallBlocker == nil }
     private var importedCompatibilityIssue: String? {
         guard let app = importedApplication else { return nil }
+        if device.isAppleTV {
+            guard app.platforms == ["AppleTVOS"], app.deviceFamilies == [3] else {
+                return "Apple TV requires a genuine tvOS application. iOS and iPadOS IPAs are not compatible."
+            }
+            if localCandidateSHA != nil { return "Zag Store for iOS cannot be installed on Apple TV." }
+            if (app.unreadableExtensions ?? 0) > 0 {
+                return "This tvOS IPA contains invalid extension metadata. Choose a valid IPA."
+            }
+            if !(app.extensions ?? []).isEmpty &&
+                Bundle.main.object(forInfoDictionaryKey: "ZagTVOSAppExtensions") as? Bool != true {
+                return "This build does not support tvOS application extensions."
+            }
+            if let minimum = app.minimumOS, let actual = device.systemVersion,
+               Self.osVersionPrecedes(actual, minimum) {
+                return "This application requires tvOS \(minimum) or later."
+            }
+            return nil
+        }
         if let platforms = app.platforms, !platforms.isEmpty, platforms != ["iPhoneOS"] {
             return "This IPA targets a different Apple platform. This build installs iOS and iPadOS applications only."
         }
@@ -4107,7 +4807,12 @@ private struct InstallerView: View {
         if discoveryFailed { return ("Discovery unavailable", "Check the connection and use Refresh devices.") }
         if discoveringDevices && devices.isEmpty { return nil }
         if device.udid == nil {
-            return ("Select a device", devices.isEmpty ? "Connect and unlock an iPhone or iPad." : "Select the device you want to install on.")
+            return ("Select a device", devices.isEmpty ? "Connect an iPhone, iPad or paired Apple TV." : "Select the device you want to install on.")
+        }
+        if device.isAppleTV {
+            if inspectingIPA { return nil }
+            if let issue = tvInstallBlocker { return ("Apple TV installation", issue) }
+            return nil
         }
         if !device.trusted { return ("Trust required", "Unlock the device and approve Trust. Connect by USB if pairing is needed.") }
         if device.developerModeRequired { return ("Developer Mode required", "Enable Developer Mode on the device and refresh its connection.") }
@@ -4148,6 +4853,117 @@ private struct InstallerView: View {
     @State private var discoveryFailed = false
     @State private var discoveringDevices = false
     @State private var menuDeviceID: String?
+
+    @MainActor private func forgetAppleTV(_ item: WiredDevice) {
+        guard !fullUpdateTest, !installer.busy, !installer.externalDeviceOperation,
+              !updates.blocksInstallerOperation, appleTVPairingDialog == nil, let helper = DesktopTVPairingUI.helper,
+              let record = item.tvRecordID, devices.contains(where: { $0.tvRecordID == record }),
+              record.range(of: #"^[a-f0-9]{16}$"#, options: .regularExpression) != nil else { return }
+        let flow = DesktopTVFlowModel(forgetting: true, deviceTitle: item.title)
+        installer.externalDeviceOperation = true
+        appleTVPairingDialog = flow
+        Task {
+            guard await flow.ask(.forget, next: .forgetting) else {
+                installer.externalDeviceOperation = false
+                appleTVPairingDialog = nil
+                return
+            }
+            // refreshDevices already discards its results while an external
+            // operation is active and clears discoveringDevices on exit.
+            for _ in 0..<300 {
+                if !discoveringDevices || Task.isCancelled { break }
+                try? await Task.sleep(nanoseconds: 100_000_000)
+            }
+            guard !fullUpdateTest, !discoveringDevices, !Task.isCancelled, !installer.busy,
+                  !updates.blocksInstallerOperation,
+                  devices.contains(where: { $0.tvRecordID == record }) else {
+                installer.externalDeviceOperation = false
+                flow.finish("Device discovery has not settled or the device state changed. Refresh and try again. No pairing was removed.", success: false)
+                return
+            }
+            let ok = await Task.detached(priority: .userInitiated) {
+                guard let data = DesktopReadCommand.run(helper, ["forget", "--device", record], timeout: 12, maxBytes: 32768),
+                      let report = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return false }
+                return report["schema"] as? String == "zag-tvos-diagnostics/1" &&
+                    report["operation"] as? String == "forget" && report["ok"] as? Bool == true &&
+                    report["forgotten_record"] as? String == record
+            }.value
+            if ok {
+                devices.removeAll { $0.tvRecordID == record }
+                if device.tvRecordID == record {
+                    preferredDeviceHash = ""
+                    selectedDeviceID = nil
+                    device = WiredDevice(title: "No device selected", detail: "", ready: false)
+                }
+            }
+            installer.externalDeviceOperation = false
+            flow.finish(ok ? "Apple TV pairing forgotten on this Mac." : "Could not confirm that the saved pairing was removed. Refresh devices before retrying.", success: ok)
+            await refreshDevices()
+        }
+    }
+
+    @MainActor private func beginAppleTVPairing() {
+        guard !fullUpdateTest, !discoveringDevices, !installer.busy, !installer.externalDeviceOperation,
+              !updates.blocksInstallerOperation, appleTVPairingDialog == nil,
+              let helper = DesktopTVPairingUI.helper else { return }
+        let flow = DesktopTVFlowModel()
+        installer.externalDeviceOperation = true
+        appleTVPairingDialog = flow
+        Task {
+            guard await flow.ask(.instructions, next: .discovering) else {
+                installer.externalDeviceOperation = false
+                appleTVPairingDialog = nil
+                return
+            }
+            let candidates = await Task.detached(priority: .userInitiated) { DesktopTVPairingUI.candidates(helper) }.value
+            guard !candidates.isEmpty else {
+                installer.externalDeviceOperation = false
+                flow.finish("No Apple TV offering PIN pairing was found. Check the network and leave Remote App and Devices open.", success: false)
+                return
+            }
+            flow.setCandidates(candidates)
+            guard await flow.ask(.selection, next: .connecting), let candidate = flow.selected else {
+                installer.externalDeviceOperation = false
+                appleTVPairingDialog = nil
+                return
+            }
+            flow.chooseDevice(candidate)
+            guard !Task.isCancelled, !installer.busy, !updates.blocksInstallerOperation else {
+                installer.externalDeviceOperation = false
+                flow.finish("Device state changed. Try pairing again.", success: false)
+                return
+            }
+            var shownDialog: DesktopTVPairingDialogModel?
+            var message = await DesktopTVPairingUI.pair(helper, candidate) { model in
+                shownDialog = model
+                flow.showPIN(model)
+            }
+            if message == DesktopTVPairingUI.existingPairing, shownDialog == nil {
+                guard await flow.ask(.replace, next: .connecting) else {
+                    installer.externalDeviceOperation = false
+                    appleTVPairingDialog = nil
+                    return
+                }
+                guard !Task.isCancelled, !installer.busy, !updates.blocksInstallerOperation else {
+                    installer.externalDeviceOperation = false
+                    flow.finish("Device state changed. Existing pairing preserved.", success: false)
+                    return
+                }
+                message = await DesktopTVPairingUI.pair(helper, candidate, replacing: true) { model in
+                    shownDialog = model
+                    flow.showPIN(model)
+                }
+            }
+            installer.externalDeviceOperation = false
+            if let shownDialog {
+                if shownDialog.cancelled { appleTVPairingDialog = nil }
+                else { shownDialog.finish(message) }
+            } else {
+                flow.finish(message, success: message == DesktopTVPairingUI.pairedMessage)
+            }
+            await refreshDevices()
+        }
+    }
 
     @MainActor private func beginPairing(_ device: WiredDevice, importing: Bool) {
         guard !fullUpdateTest, nativeDevelopment, device.usb, !device.trusted, !installer.busy, !installer.externalDeviceOperation, !updates.updateSessionActive, !exportingPairing, !discoveryFailed else { return }
@@ -4315,13 +5131,20 @@ private struct InstallerView: View {
     }
 
     @MainActor private func refreshDevices() async {
-        guard !fullUpdateTest, !discoveringDevices, !installer.busy else { return }
+        guard !fullUpdateTest, !discoveringDevices, !installer.busy, !installer.externalDeviceOperation else { return }
         discoveringDevices = true
         defer { discoveringDevices = false }
         let result = await DesktopDiscovery.shared.scan()
-        guard !Task.isCancelled, !installer.busy else { return }
+        guard !Task.isCancelled, !installer.busy, !installer.externalDeviceOperation else { return }
         guard let result else {
             discoveryFailed = true
+            // No fresh authenticated TV reports exist. Do not keep a remembered
+            // network tile marked as connected after a failed discovery pass.
+            if devices.contains(where: { $0.isAppleTV }) {
+                withAnimation(reduceMotion ? nil : desktopAnimation(duration: 0.25)) {
+                    devices.removeAll { $0.isAppleTV }
+                }
+            }
             device = WiredDevice(title: "Discovery unavailable", detail: "Refresh to retry.", ready: false)
             installer.postNotice(.init(id: "device-discovery", scope: .devices, kind: .warning,
                                        title: "Device discovery unavailable", detail: "Refresh to verify the connection.",
@@ -4385,6 +5208,7 @@ private struct InstallerView: View {
     @State private var inventoryDevice: WiredDevice?
     @State private var exportingPairing = false
     @State private var pairingExportResult: String?
+    @State private var appleTVPairingDialog: DesktopTVFlowModel?
     @State private var inspectedDeviceID: String?
     @State private var showAdvanced = false
 
@@ -4517,6 +5341,7 @@ private struct InstallerView: View {
     @State private var dropTargeted = false
 
     @MainActor private func selectLocalCandidate() {
+        guard !device.isAppleTV else { return }
         guard localCandidateEnabled, !installer.busy, !completed,
               !installer.externalDeviceOperation,
               !updates.blocksInstallerOperation else { return }
@@ -4990,6 +5815,17 @@ private struct InstallerView: View {
                     .help("Refresh devices (⌘R)")
                     .padding(.leading, 17)
                     Spacer()
+                    if DesktopTVPairingUI.helper != nil {
+                        RefractionRefreshButton(surface: surface, border: border, foreground: muted,
+                                                text: "Pair Apple TV", expandedWidth: 136,
+                                                accessibilityTitle: "Pair Apple TV", alwaysExpanded: true,
+                                                appleTVPairingGlyph: true) {
+                            beginAppleTVPairing()
+                        }
+                        .disabled(installer.busy || installer.externalDeviceOperation || updates.blocksInstallerOperation)
+                        .allowsHitTesting(!discoveringDevices)
+                        .help("Pair a new Apple TV over the local network")
+                    }
                 }
                 if devices.isEmpty {
                     HStack(spacing: 12) {
@@ -5021,7 +5857,14 @@ private struct InstallerView: View {
                                 }
                             } label: {
                                 HStack(spacing: 12) {
-                                    DeviceIllustration(identifier: item.modelIdentifier)
+                                    if item.modelIdentifier == nil && !item.trusted {
+                                        Image(systemName: "questionmark.square.dashed")
+                                            .font(.system(size: 28, weight: .regular))
+                                            .foregroundStyle(muted)
+                                            .frame(width: 44, height: 56)
+                                    } else {
+                                        DeviceIllustration(identifier: item.modelIdentifier)
+                                    }
                                     VStack(alignment: .leading, spacing: 4) {
                                         Text(item.title)
                                             .font(.system(size: 19, weight: .semibold))
@@ -5037,15 +5880,15 @@ private struct InstallerView: View {
                                             .help("USB available")
                                             .accessibilityLabel("USB available")
                                     }
-                                    if item.wifi {
-                                        // The native transport reports availability, not the device's RSSI.
-                                        // Never render guessed signal bars from Mac Wi-Fi or connection latency.
-                                        Image(systemName: "wifi")
+                                    if item.wifi && !discoveryFailed {
+                                        // The TV helper verifies the network transport, not Wi-Fi vs Ethernet,
+                                        // signal strength, or whether the HDMI display is awake.
+                                        Image(systemName: item.isAppleTV ? "network" : "wifi")
                                             .font(.system(size: 17, weight: .medium))
                                             .foregroundStyle(muted)
                                             .frame(width: 24, height: 24, alignment: .center)
-                                            .help("Wi-Fi available · Device signal strength unavailable")
-                                            .accessibilityLabel("Wi-Fi available; signal strength unavailable")
+                                            .help(item.isAppleTV ? "Authenticated network connection · Power state not reported" : "Wi-Fi available · Device signal strength unavailable")
+                                            .accessibilityLabel(item.isAppleTV ? "Apple TV network reachable; power state unknown" : "Wi-Fi available; signal strength unavailable")
                                     }
                                     ZStack {
                                         Circle().strokeBorder(border, lineWidth: 1.5)
@@ -5089,6 +5932,12 @@ private struct InstallerView: View {
                                     NSPasteboard.general.clearContents()
                                     NSPasteboard.general.setString(id, forType: .string)
                                 }.disabled(item.udid == nil)
+                                if item.isAppleTV {
+                                    deviceMenuLink("Forget Apple TV…", systemImage: "zag.appletv.forget") {
+                                        forgetAppleTV(item)
+                                    }.disabled(installer.busy || installer.externalDeviceOperation || updates.blocksInstallerOperation)
+                                }
+                                if !item.isAppleTV {
                                 deviceMenuLink("Installed Apps…", systemImage: "square.grid.2x2") {
                                     inventoryDevice = item
                                     showInstalledApps = true
@@ -5140,6 +5989,7 @@ private struct InstallerView: View {
                                 deviceMenuLink("Export Pairing File…", systemImage: "square.and.arrow.up") {
                                     exportPairingFile(item)
                                 }.disabled(!item.trusted || discoveryFailed || installer.busy || installer.externalDeviceOperation || exportingPairing || updates.blocksInstallerOperation)
+                                }
                                 Divider()
                                 deviceMenuLink("Check Connection", systemImage: "arrow.clockwise") {
                                     inspectedDeviceID = item.stableID
@@ -5183,7 +6033,7 @@ private struct InstallerView: View {
                 }
             }
             Spacer(minLength: 0)
-            if importedIPA == nil {
+            if importedIPA == nil && !device.isAppleTV {
             VStack(spacing: 6) {
             HStack(spacing: 4) {
                 ForEach(["stable", "beta", "nightly"], id: \.self) { channel in
@@ -5275,7 +6125,7 @@ private struct InstallerView: View {
             }
             Spacer(minLength: 0)
             VStack(alignment: .leading, spacing: 12) {
-                if localCandidateEnabled && !completed {
+                if localCandidateEnabled && !completed && !device.isAppleTV {
                     Button {
                         selectLocalCandidate()
                     } label: {
@@ -5319,7 +6169,7 @@ private struct InstallerView: View {
                                          progress: installer.externalDeviceOperation ? 0 : installer.progressFraction,
                                          measuredPercent: installer.externalDeviceOperation || installer.prompt != nil ? nil : installer.measuredPercent,
                                          busy: installer.busy,
-                                         enabled: completed || (device.ready && !discoveryFailed && !nativeUSBPreview && importedCompatibilityIssue == nil && (importedIPA == nil || (nativeDevelopment && importedApplication != nil && (importedApplication?.unreadableExtensions ?? 0) == 0 && !inspectingIPA && (localCandidateSHA != nil ? device.usb : importedCustomization.valid)))),
+                                         enabled: completed || (device.isAppleTV ? tvInstallReady : (device.ready && !discoveryFailed && !nativeUSBPreview && importedCompatibilityIssue == nil && (importedIPA == nil || (nativeDevelopment && importedApplication != nil && (importedApplication?.unreadableExtensions ?? 0) == 0 && !inspectingIPA && (localCandidateSHA != nil ? device.usb : importedCustomization.valid))))),
                                          success: completed,
                                          failed: !installer.busy && !installer.safeFailure.isEmpty && !completed,
                                          cancellable: !installer.externalDeviceOperation,
@@ -5327,6 +6177,12 @@ private struct InstallerView: View {
                     if completed {
                         installer.dismissCompletion()
                         clearIPA()
+                    } else if device.isAppleTV {
+                        guard tvInstallReady, let record = device.tvRecordID, let os = device.systemVersion,
+                              let url = importedIPA, let metadata = importedApplication else { return }
+                        installer.begin(upgrade: false, team: "", targetID: device.udid, targetTransport: "network",
+                            importedURL: url, importedMetadata: metadata, customization: importedCustomization,
+                            reuseSession: activeReusableSession, tvRecord: record, tvOS: os)
                     } else if let digest = localCandidateSHA {
                         guard localCandidateEnabled, device.ready, device.usb,
                               !discoveryFailed, importedCompatibilityIssue == nil,
@@ -5391,7 +6247,8 @@ private struct InstallerView: View {
                                 Text([app.version.isEmpty ? nil : "Version " + app.version,
                                       app.bundle].compactMap { $0 }.joined(separator: " · "))
                                     .font(.system(size: 12)).foregroundStyle(muted).lineLimit(1)
-                                Text((app.unreadableExtensions ?? 0) > 0 ? "Invalid extension metadata · Signing unavailable" :
+                                Text(device.isAppleTV ? (tvInstallBlocker ?? "Ready for Apple ID signing") :
+                                     (app.unreadableExtensions ?? 0) > 0 ? "Invalid extension metadata · Signing unavailable" :
                                      localCandidateSHA != nil ? "Local Zag Store build · Checksum required" :
                                      nativeDevelopment ? "Selected · Ready for Apple ID signing" : "Selected · Installation not enabled in this build")
                                     .font(.caption).foregroundStyle(muted)
@@ -5488,7 +6345,17 @@ private struct InstallerView: View {
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                         Text("Installs separately using a protected, team-specific bundle identifier.").font(.caption).foregroundStyle(.secondary)
-                        if nativeDevelopment {
+                        if device.isAppleTV && app.platforms == ["AppleTVOS"] && nativeDevelopment &&
+                            Bundle.main.object(forInfoDictionaryKey: "ZagTVOSAppExtensions") as? Bool == true &&
+                            !(app.extensions ?? []).isEmpty {
+                            Toggle("Remove all application extensions", isOn: $importedCustomization.removeExtensions)
+                            if importedCustomization.removeExtensions {
+                                Text("Top Shelf and other extension features may stop working.").font(.caption).foregroundStyle(attention)
+                            } else {
+                                Text("Extensions will be signed separately using their own App IDs and profiles.").font(.caption).foregroundStyle(muted)
+                            }
+                        }
+                        if nativeDevelopment && app.platforms != ["AppleTVOS"] {
                             TextField("Display name", text: $importedCustomization.name)
                             HStack {
                                 TextField("Version", text: $importedCustomization.version)
@@ -5827,28 +6694,34 @@ private struct InstallerView: View {
         .sheet(isPresented: $showInstalledApps) {
             if let inventoryDevice { DesktopInstalledAppsView(device: inventoryDevice, installer: installer, updates: updates) }
         }
-        .alert("Pairing File", isPresented: Binding(get: { pairingExportResult != nil }, set: { if !$0 { pairingExportResult = nil } })) {
+        .alert("Device Pairing", isPresented: Binding(get: { pairingExportResult != nil }, set: { if !$0 { pairingExportResult = nil } })) {
             Button("OK", role: .cancel) { pairingExportResult = nil }
         } message: {
             Text(pairingExportResult ?? "")
         }
         .sheet(isPresented: $showDeviceDetails) {
             VStack(alignment: .leading, spacing: 16) {
-                RefractionDialogHeader(title: "Device Information", detail: "Connection diagnostics", symbol: "iphone")
+                RefractionDialogHeader(title: "Device Information", detail: "Connection diagnostics", symbol: devices.first(where: { $0.stableID == inspectedDeviceID })?.isAppleTV == true ? "appletv" : "info.circle")
                 if let item = devices.first(where: { $0.stableID == inspectedDeviceID }), !discoveryFailed {
                     Text(item.title).font(.title2.bold())
                     Text(item.detail).foregroundStyle(.secondary)
                     LabeledContent("USB", value: item.usb ? "Available" : "Not detected")
-                    LabeledContent("Wi-Fi", value: item.wifi ? "Available" : "Not detected")
+                    LabeledContent(item.isAppleTV ? "Network" : "Wi-Fi", value: item.wifi ? (item.isAppleTV ? "Reachable" : "Available") : "Not detected")
                     LabeledContent("Trust", value: item.trusted ? "Verified" : "Not verified")
-                    LabeledContent("Developer Mode", value: item.developerModeRequired ? "Required" : item.ready ? "Verified" : "Not verified")
+                    if item.isAppleTV {
+                        LabeledContent("Platform", value: "tvOS")
+                        LabeledContent("Pairing", value: item.trusted ? "Authenticated" : "Saved · Not verified")
+                        LabeledContent("Power state", value: "Not reported")
+                    } else {
+                        LabeledContent("Developer Mode", value: item.developerModeRequired ? "Required" : item.ready ? "Verified" : "Not verified")
+                    }
                     if let id = item.udid {
                         Text("UDID: " + id).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
                     }
                     if item.developerModeRequired {
                         Text("Enable Developer Mode in Settings → Privacy & Security on your device, then restart and confirm.")
                             .font(.caption).foregroundStyle(.secondary)
-                    } else if !item.trusted {
+                    } else if !item.trusted && !item.isAppleTV {
                         Text("Unlock the device, connect by USB and accept Trust This Computer if prompted.")
                             .font(.caption).foregroundStyle(.secondary)
                     }
@@ -5867,6 +6740,9 @@ private struct InstallerView: View {
         }
         .sheet(isPresented: $showAppIDInventory) {
             appIDInventorySheet
+        }
+        .sheet(item: $appleTVPairingDialog) { model in
+            DesktopTVFlowSheet(model: model, close: { appleTVPairingDialog = nil })
         }
         .sheet(item: $installer.prompt) { prompt in
             let persistentCombined = prompt.secure && prompt.message == "Apple ID session credentials: "
@@ -6137,7 +7013,7 @@ private final class DesktopMaintenance: ObservableObject {
             attempts = attempts.filter { timestamp - $0.value < 86400 }
             var renewedCount = 0
             var unconfirmedCount = 0
-            for device in found where device.trusted && !device.stableID.isEmpty {
+            for device in found where !device.isAppleTV && device.trusted && !device.stableID.isEmpty {
                 // Stop starting new unattended operations as soon as the user
                 // returns or disables all background features.
                 if automatic && (NSApp.isActive || !backgroundEnabled) { break }

@@ -86,7 +86,7 @@ pub async fn install_authorized(
     provider: &dyn IdeviceProvider,
     request: &AuthorizedInstall<'_>,
 ) -> Result<VersionStamp, Box<dyn Error>> {
-    if !is_personal_team_bundle(request.bundle) && !(is_imported_bundle(request.bundle) && request.previous.is_none()) {
+    if !is_personal_team_bundle(request.bundle) && !is_imported_bundle(request.bundle) {
         return Err("Only a mapped Zag Store Personal Team bundle is allowed".into());
     }
     if !request.authorization_verified {

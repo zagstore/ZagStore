@@ -48,11 +48,18 @@ pub trait DevicesApi {
         udid: &str,
         device_type: impl Into<Option<DeveloperDeviceType>> + Send,
     ) -> Result<DeveloperDevice, Report> {
-        let body = plist!(dict {
+        let device_type: Option<DeveloperDeviceType> = device_type.into();
+
+        let mut body = plist!(dict {
             "teamId": &team.team_id,
             "name": name,
             "deviceNumber": udid,
         });
+
+        if matches!(device_type.as_ref(), Some(DeveloperDeviceType::Tvos)) {
+            body.insert("DTDK_Platform".into(), plist::Value::String("tvos".into()));
+            body.insert("subPlatform".into(), plist::Value::String("tvOS".into()));
+        }
 
         let device: DeveloperDevice = self
             .developer_session()
