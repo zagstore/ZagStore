@@ -2315,13 +2315,14 @@ private struct ZagUpdateIconAppearanceModifier: ViewModifier {
 	@ViewBuilder
 	func body(content: Content) -> some View {
 		if shouldTint {
-			// Typed so Swift 6.4 (iOS 27 SDK) picks Color.opacity, as older
-			// toolchains already did, instead of reporting View.opacity as ambiguous.
-			let tint: Color = Color(hex: tintHex).opacity(0.82)
+			// Spelled out so Swift 6.4 (iOS 27 SDK) resolves the same overloads
+			// older toolchains chose implicitly: Color.opacity, ShapeStyle.blendMode
+			// and the shape-style overlay, rather than reporting them as ambiguous.
+			let tint: some ShapeStyle = Color(hex: tintHex).opacity(0.82).blendMode(.color)
 			content
 				.saturation(0)
 				.contrast(1.25)
-				.overlay(tint.blendMode(.color))
+				.overlay(tint, ignoresSafeAreaEdges: .all)
 		} else {
 			content
 		}
