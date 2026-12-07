@@ -106,7 +106,16 @@ Use Zag Loader to sign and install Zag Store with your own Apple ID. Supported S
 
 **Already have a compatible signing certificate?** [Install Zag Store directly from Safari](https://zagstore.app/install/) or [download the unsigned IPA](https://github.com/zagstore/zag-store-releases/releases/tag/v1.0.0-beta.8).
 
-**Already using a compatible sideloading application?** Add the [Official Zag Store Source](https://zagstore.app/source/) using `https://zagstore.app/repo.json`. Third-party installation and refresh compatibility is still being validated. Safari and Zag Loader remain the recommended installation methods.
+<a href="https://zagstore.app/source/">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/official-source-dark.svg">
+  <img src="docs/assets/readme/official-source-light.svg" width="100%" alt="Official Zag Store Source. Already using a compatible sideloading application? Add Zag Store directly from our official source. View source.">
+</picture>
+</a>
+
+**Source URL:** `https://zagstore.app/repo.json` ([View official source](https://zagstore.app/source/)).
+
+<sub>Third-party installation and refresh compatibility is still being validated. Safari and Zag Loader remain the recommended installation methods.</sub>
 
 <br>
 
