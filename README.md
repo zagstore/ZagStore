@@ -106,6 +106,8 @@ Use Zag Loader to sign and install Zag Store with your own Apple ID. Supported S
 
 **Already have a compatible signing certificate?** [Install Zag Store directly from Safari](https://zagstore.app/install/) or [download the unsigned IPA](https://github.com/zagstore/zag-store-releases/releases/tag/v1.0.0-beta.8).
 
+**Already using a compatible sideloading application?** Add the [Official Zag Store Source](https://zagstore.app/source/) using `https://zagstore.app/repo.json`. Third-party installation and refresh compatibility is still being validated. Safari and Zag Loader remain the recommended installation methods.
+
 <br>
 
 It began as a fork of [Feather](https://github.com/claration/Feather). Since then it has been rebuilt into its own product: a redesigned SwiftUI app, an on-device pairing core written in Rust, a website that can sign and deliver the app straight to Safari, and a release system with cryptographically signed update metadata.
