@@ -68,7 +68,7 @@ enum ZagNativeSigningRecovery: Equatable, Sendable {
 		case .enableLiveBuild:        return "Native Apple Account sign-in is not enabled in this build; it requires the supervised live-test build. Use an imported certificate for now."
 		case .signIn:                 return "Sign in with your free Apple Account to begin."
 		case .confirmADIProvisioning: return "Register this device with Apple once. You confirm before anything is sent."
-		case .provisionCertificate:   return "Request a development certificate for this iPhone's signing key."
+		case .provisionCertificate:   return "Request a development certificate for this \(ZagDeviceWording.noun)'s signing key."
 		case .enableSigningBuild:     return "This build does not enable native signing execution."
 		case .ready:                  return "A certificate and provisioning are in place; apps can be signed on-device."
 		}

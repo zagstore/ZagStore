@@ -186,7 +186,7 @@
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Zag Store uses Photos access to let you choose images for app and repository artwork.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Zag Store uses the local network to pair securely with this iPhone for direct app installation.</string>
+	<string>Zag Store uses the local network to pair securely with this device for direct app installation.</string>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_remotepairing-pairable-host._tcp</string>

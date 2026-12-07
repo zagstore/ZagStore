@@ -7,6 +7,7 @@ extension Tests {
 		await testMixedRefreshBatch()
 		await testProfileOnlyRenewal()
 		await testDesktopAccountImport()
+		await testTransferredIdentityLifecycle()
 		testSigningPresentation()
 		let clock = TestClock()
 		let secrets = MemorySecrets()
@@ -101,7 +102,7 @@ extension Tests {
 				&& ZagSigningPreference.resolve(saved: "importedCertificate", legacyAsk: true) == .importedCertificate,
 				"signing preference migrates legacy Ask Every Time and respects an explicit method")
 
-			check(ZagSigningPreference.allCases.map(\.title) == ["Apple ID", "Certificate", "Always Ask"],
+			check(ZagSigningPreference.allCases.map(\.title) == ["Apple ID", "Certificate", "TrollStore", "Always Ask"],
 				"signing method labels leave preference storage values unchanged")
 			let preferenceSuite = "ZagSigningOptionTests." + UUID().uuidString
 			let preferences = UserDefaults(suiteName: preferenceSuite)!
@@ -312,6 +313,10 @@ private final class HostedAppleIDVault: ZagNativeAppleIDVault {
 		if failSessionDelete == scope { throw ZagNativeAppleIDs.Failure.storage }
 		sessions[scope] = nil
 	}
+	var identities: [UUID: Data] = [:]
+	func transferredIdentity(_ id: UUID) throws -> Data? { identities[id] }
+	func saveTransferredIdentity(_ value: Data, for id: UUID) throws { identities[id] = value }
+	func deleteTransferredIdentity(_ id: UUID) throws { identities[id] = nil }
 }
 
 extension Tests {
@@ -359,6 +364,54 @@ extension Tests {
 		let expiredDesktop = ZagPersistedDeveloperToken(accountID: "503", token: "old", expiresAtMs: 1)
 		check((try? directory.importValidatedDesktopToken(expiredDesktop, email: nil, teams: [])) == nil,
 			"an expired desktop token is refused")
+	}
+
+	/// The desktop identity a transferred token is bound to is stored with
+	/// that token only, survives nothing that replaces the token, and is
+	/// restored when the import fails.
+	@MainActor
+	static func testTransferredIdentityLifecycle() async {
+		let future = Int64((Date().timeIntervalSince1970 + 3_600) * 1000)
+		let vault = HostedAppleIDVault()
+		let directory = ZagNativeAppleIDs(vault: vault)
+		let desktop = ZagPersistedDeveloperToken(accountID: "601", token: "desktop", expiresAtMs: future)
+		let id = desktop.nativeAccountID
+		let identityA = Data("identity-a".utf8), identityB = Data("identity-b".utf8)
+
+		check((try? directory.importValidatedDesktopToken(desktop, email: nil, teams: [], identity: identityA)) == id
+			&& vault.identities[id] == identityA, "a transferred token is stored with its desktop identity")
+		check((try? directory.importValidatedDesktopToken(
+			ZagPersistedDeveloperToken(accountID: "601", token: "other", expiresAtMs: future), email: nil, teams: [],
+			identity: identityB)) == id && vault.identities[id] == identityA && directory.connectedToken(id) == desktop,
+			"a usable token and its identity are never replaced by another transfer")
+
+		vault.tokens[ZagNativeAppleIDs.scope(id)] = ZagPersistedDeveloperToken(accountID: "601", token: "old", expiresAtMs: 1)
+		vault.failCatalogWrite = true
+		let renewal = ZagPersistedDeveloperToken(accountID: "601", token: "renewed", expiresAtMs: future)
+		check((try? directory.importValidatedDesktopToken(renewal, email: nil, teams: [], identity: identityB)) == nil
+			&& vault.identities[id] == identityA, "a failed import restores the previous identity")
+		vault.failCatalogWrite = false
+		check((try? directory.importValidatedDesktopToken(renewal, email: nil, teams: [], identity: identityB)) == id
+			&& vault.identities[id] == identityB && directory.connectedToken(id) == renewal,
+			"an expired transfer is renewed together with its new identity")
+
+		vault.tokens[ZagNativeAppleIDs.scope(id)] = ZagPersistedDeveloperToken(accountID: "601", token: "old", expiresAtMs: 1)
+		check((try? directory.importValidatedDesktopToken(desktop, email: nil, teams: [])) == id && vault.identities[id] == nil,
+			"a token-only transfer removes an identity that no longer matches the token")
+
+		_ = try? directory.importValidatedDesktopToken(desktop, email: nil, teams: [], identity: identityA)
+		vault.tokens[ZagNativeAppleIDs.scope(id)] = ZagPersistedDeveloperToken(accountID: "601", token: "old", expiresAtMs: 1)
+		_ = try? directory.importValidatedDesktopToken(desktop, email: nil, teams: [], identity: identityA)
+		vault.tokens["staging-native"] = ZagPersistedDeveloperToken(accountID: "601", token: "native", expiresAtMs: future)
+		vault.sessions["staging-native"] = Data([9])
+		check((try? directory.completeAuthentication(temporaryScope: "staging-native", email: "", expected: id,
+			attempt: .init())) == id && vault.identities[id] == nil,
+			"signing in on the device replaces the transferred identity with the device's own")
+
+		_ = try? directory.importValidatedDesktopToken(desktop, email: nil, teams: [], identity: identityA)
+		vault.identities[id] = identityA
+		try? directory.signOut(id)
+		check(vault.identities[id] == nil && directory.connectedToken(id) == nil, "signing out removes the transferred identity")
 	}
 
 	@MainActor

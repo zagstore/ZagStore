@@ -68,7 +68,7 @@ final class ZagLiveExperimentModel: ObservableObject {
 		("A3", "2FA on; codes reach a device or number the owner controls"),
 		("A4", "Account details kept on paper only"),
 		("A5", "Existing certificates, devices and App IDs stay; Zag Store changes only what is approved below"),
-		("A6", "This iPhone only, this campaign only"),
+		("A6", "This \(ZagDeviceWording.noun) only, this campaign only"),
 	]
 
 	@Published private(set) var assessment: ZagExistingAccountPreflight.Assessment?
@@ -81,7 +81,7 @@ final class ZagLiveExperimentModel: ObservableObject {
 		("A3", "2FA on, with a trusted device the owner controls; recovery confirmed"),
 		("A4", "Account details kept on paper only"),
 		("A5", "Expected: no certificates, App IDs or registered devices"),
-		("A6", "This iPhone only, this campaign only"),
+		("A6", "This \(ZagDeviceWording.noun) only, this campaign only"),
 	]
 	#endif
 
@@ -120,7 +120,7 @@ final class ZagLiveExperimentModel: ObservableObject {
 			state = campaign.state
 		}
 		guard case .paired(_, _, let udid) = ZagRPPairingCore.shared.state, !udid.isEmpty else {
-			outcome = "Pair this iPhone first (Settings › Pairing)."
+			outcome = "Pair this \(ZagDeviceWording.noun) first (Settings › Pairing)."
 			return
 		}
 		guard let record = await directory.registry.accounts.first, let team = record.teams.first else {
@@ -205,7 +205,7 @@ final class ZagLiveExperimentModel: ObservableObject {
 			state = campaign.state
 		}
 		guard case .paired(_, _, let udid) = ZagRPPairingCore.shared.state, !udid.isEmpty else {
-			outcome = "Pair this iPhone first (Settings › Pairing)."
+			outcome = "Pair this \(ZagDeviceWording.noun) first (Settings › Pairing)."
 			return
 		}
 		guard let app = try? unpack(source) else {

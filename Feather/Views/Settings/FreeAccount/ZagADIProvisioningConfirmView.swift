@@ -60,7 +60,7 @@ struct ZagADIProvisioningConfirmView: View {
 				Label {
 					VStack(alignment: .leading, spacing: 3) {
 						Text("Register this device with Apple").font(.subheadline.weight(.medium))
-						Text("Native signing needs a one-time anisette/ADI provisioning for this iPhone. It identifies this device to Apple so a development profile can later be issued.")
+						Text("Native signing needs a one-time anisette/ADI provisioning for this \(ZagDeviceWording.noun). It identifies this device to Apple so a development profile can later be issued.")
 							.font(.caption).foregroundStyle(.secondary)
 					}
 				} icon: { Image(systemName: "cpu").foregroundStyle(tint) }

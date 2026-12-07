@@ -7,25 +7,49 @@
 
 import CoreData
 import Foundation
+import Combine
+import OSLog
 
 // MARK: - Storage
 final class Storage: ObservableObject {
 	static let shared = Storage()
 	let container: NSPersistentContainer
 	
-	private let _name: String = "Feather"
+	// Never reset the library automatically after a store-load failure.
+	private(set) var storeLoadSucceeded = false
 
-	init(inMemory: Bool = false) {
-		container = NSPersistentContainer(name: _name)
-
+	convenience init(inMemory: Bool = false) {
+		let container = NSPersistentContainer(name: "Feather")
 		if inMemory {
-			container.persistentStoreDescriptions.first?.url =
-				URL(fileURLWithPath: "/dev/null")
+			container.persistentStoreDescriptions.first?.url = URL(fileURLWithPath: "/dev/null")
 		}
+		self.init(container: container)
+	}
 
-		_loadPersistentStoreAggressively()
-		container.viewContext.automaticallyMergesChangesFromParent = true
-		container.viewContext.mergePolicy = NSMergeByPropertyObjectTrumpMergePolicy
+	// Injectable container for the recovery regression test.
+	init(container: NSPersistentContainer) {
+		self.container = container
+		ZagStartupDiagnostics.mark("storage.begin")
+		let descriptions = container.persistentStoreDescriptions
+		// The root UI must know the final result before it can access storage.
+		for description in descriptions { description.shouldAddStoreAsynchronously = false }
+		var failures = 0
+		var callbacks = 0
+		container.loadPersistentStores { _, error in
+			callbacks += 1
+			if let error {
+				failures += 1
+				ZagStartupDiagnostics.storageFailed(code: (error as NSError).code)
+			}
+		}
+		storeLoadSucceeded = !descriptions.isEmpty && failures == 0 && callbacks == descriptions.count && container.persistentStoreCoordinator.persistentStores.count == descriptions.count
+		if storeLoadSucceeded {
+			container.viewContext.automaticallyMergesChangesFromParent = true
+			container.viewContext.mergePolicy = NSMergeByPropertyObjectTrumpMergePolicy
+			ZagStartupDiagnostics.mark("storage.ready")
+		} else {
+			ZagStartupDiagnostics.mark("storage.recovery-required")
+		}
 	}
 
 	var context: NSManagedObjectContext {
@@ -34,54 +58,30 @@ final class Storage: ObservableObject {
 	
 	func saveContext() {
 		DispatchQueue.main.async {
-			if self.context.hasChanges {
+			if self.storeLoadSucceeded && self.context.hasChanges {
 				try? self.context.save()
 			}
 		}
 	}
 	
 	func clearContext<T: NSManagedObject>(request: NSFetchRequest<T>) {
-		let deleteRequest = NSBatchDeleteRequest(fetchRequest: (request as? NSFetchRequest<NSFetchRequestResult>)!)
+		guard storeLoadSucceeded, let request = request as? NSFetchRequest<NSFetchRequestResult> else { return }
+		let deleteRequest = NSBatchDeleteRequest(fetchRequest: request)
 		_ = try? context.execute(deleteRequest)
 	}
 	
 	func countContent<T: NSManagedObject>(for type: T.Type) -> String {
+		guard storeLoadSucceeded else { return "0" }
 		let request = T.fetchRequest()
 		return "\((try? context.count(for: request)) ?? 0)"
 	}
 
-	private func _loadPersistentStoreAggressively() {
-		container.loadPersistentStores { description, error in
-			if error != nil {
-				self._destroyStore(at: description.url)
-				self.container.loadPersistentStores { _, error in
-					if let error {
-						fatalError("Core Data unrecoverable: \(error)")
-					}
-				}
-			}
-		}
-	}
+}
 
-	private func _destroyStore(at url: URL?) {
-		guard let url else { return }
-
-		let base = url.deletingPathExtension()
-		let fm = FileManager.default
-
-		let files = [
-			base.appendingPathExtension("sqlite"),
-			base.appendingPathExtension("sqlite-wal"),
-			base.appendingPathExtension("sqlite-shm")
-		]
-
-		for file in files {
-			try? fm.removeItem(at: file)
-		}
-		
-		try? FileManager.default.removeFileIfNeeded(at: FileManager.default.signed)
-		try? FileManager.default.removeFileIfNeeded(at: FileManager.default.unsigned)
-		try? FileManager.default.removeFileIfNeeded(at: FileManager.default.certificates)
-		UserDefaults.standard.set(0, forKey: "feather.selectedCert")
-	}
+// Fixed local-only launch markers. No account, certificate, device, URL,
+// database path or other identifying data is recorded or transmitted.
+enum ZagStartupDiagnostics {
+	private static let log = Logger(subsystem: "app.zagstore.ios", category: "Startup")
+	static func mark(_ stage: String) { log.notice("\(stage, privacy: .public)") }
+	static func storageFailed(code: Int) { log.error("storage.load-failed code=\(code, privacy: .public)") }
 }

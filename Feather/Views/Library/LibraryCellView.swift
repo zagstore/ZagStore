@@ -290,7 +290,7 @@ struct LibraryCellView: View {
 		} message: {
 			Text(
 				String(
-					format: .localized("Delete %@ from Zag Store? This removes Zag Store's stored copy, but does not uninstall the app from your iPhone."),
+					format: .localized("Delete %@ from Zag Store? This removes Zag Store's stored copy, but does not uninstall the app from your \(ZagDeviceWording.noun)."),
 					app.name ?? .localized("this app")
 				)
 			)

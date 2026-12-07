@@ -16,26 +16,54 @@ import NimbleJSON
 
 @main
 struct FeatherApp: App {
+	@UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
+	private let storage = Storage.shared
+
+	init() {
+		if storage.storeLoadSucceeded { ZagOnboardingProgress.adoptExistingInstallation() }
+	}
+
+	var body: some Scene {
+		WindowGroup {
+			if storage.storeLoadSucceeded {
+				FeatherOperationalRoot(storage: storage)
+			} else {
+				VStack(spacing: 18) {
+					Image(systemName: "externaldrive.badge.exclamationmark")
+						.font(.system(size: 44)).foregroundStyle(.secondary)
+					Text("Library Unavailable").font(.title2.bold())
+					Text("Zag Store could not open its local library. Your existing apps, certificates and library files have not been automatically deleted. Unlock your device, check available storage, then close and reopen Zag Store. If the issue persists, contact support before deleting the app.")
+						.font(.body).foregroundStyle(.secondary).multilineTextAlignment(.center)
+				}
+				.padding(28)
+				.frame(maxWidth: 480)
+				.frame(maxWidth: .infinity, maxHeight: .infinity)
+				.onAppear { ZagStartupDiagnostics.mark("ui.storage-recovery") }
+			}
+		}
+	}
+}
+
+// The operational hierarchy (including its StateObjects and handoff
+// modifiers) is never constructed while the persistent library is unavailable.
+private struct FeatherOperationalRoot: View {
     @StateObject private var launch = ZagPairingLaunchCoordinator()
 	@Environment(\.scenePhase) private var scenePhase
-	@UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
 	
 	let heartbeat = HeartbeatManager.shared
 	
 	@StateObject var downloadManager = DownloadManager.shared
-	let storage = Storage.shared
+	let storage: Storage
 	@AppStorage(ZagOnboardingProgress.completedKey) private var onboardingComplete = false
 	/// The Setup Guide at the pairing step, after the saved pairing was
 	/// removed. (Settings opens the full guide itself.)
 	@State private var setupGuide: ZagOnboardingModel.Step?
 
-	init() {
-		// Before this launch can add anything, so an update is recognised.
-		ZagOnboardingProgress.adoptExistingInstallation()
+	init(storage: Storage) {
+		self.storage = storage
 	}
 	
-	var body: some Scene {
-		WindowGroup {
+	var body: some View {
 			ZStack {
 				ZagWallpaperBackground()
 
@@ -95,6 +123,7 @@ struct FeatherApp: App {
                 drainPendingURLs()
             }
             .task {
+                ZagStartupDiagnostics.mark("ui.operational-task")
                 // iOS 16 keeps the lockdown pairing alive with the heartbeat.
                 // Enabled by the device gateway; start only enqueues work.
                 if ZagRPPairingCore.shared.transport.isLegacy {
@@ -109,6 +138,7 @@ struct FeatherApp: App {
                 if onboardingComplete && !launch.policy.canEnterMain { launch.skip() }
                 await ZagLaunchGate.shared.waitUntilSplashFinishes()
                 launch.finishSplash()
+                ZagStartupDiagnostics.mark("ui.splash-finished")
                 offerPairingGuideIfNeeded()
 				ZagBatchQuickActions.shared.setMainReady(launch.policy.canEnterMain)
                 drainPendingURLs()
@@ -167,7 +197,6 @@ struct FeatherApp: App {
 				
 				UIApplication.topViewController()?.view.window?.tintColor = UIColor(Color(hex: UserDefaults.standard.string(forKey: "Feather.userTintColor") ?? "#3F8EF7"))
 			}
-		}
 	}
 	
     /// Once per removal (or once for an installation updated without a
@@ -291,6 +320,7 @@ final class ZagLaunchGate {
 
     func finish() {
         guard !completed else { return }
+        ZagStartupDiagnostics.mark("ui.interactive")
         ZagPerformanceMonitor.shared.markInteractive()
         completed = true
         let pending = waiters
@@ -471,9 +501,11 @@ class AppDelegate: NSObject, UIApplicationDelegate {
 		configurationForConnecting session: UISceneSession,
 		options: UIScene.ConnectionOptions
 	) -> UISceneConfiguration {
-		if let shortcut = options.shortcutItem { _ = ZagBatchQuickActions.shared.receive(shortcut) }
 		let configuration = session.configuration
-		configuration.delegateClass = ZagBatchSceneDelegate.self
+		if Storage.shared.storeLoadSucceeded {
+			if let shortcut = options.shortcutItem { _ = ZagBatchQuickActions.shared.receive(shortcut) }
+			configuration.delegateClass = ZagBatchSceneDelegate.self
+		}
 		return configuration
 	}
 
@@ -482,6 +514,7 @@ class AppDelegate: NSObject, UIApplicationDelegate {
 		performActionFor shortcutItem: UIApplicationShortcutItem,
 		completionHandler: @escaping (Bool) -> Void
 	) {
+		guard Storage.shared.storeLoadSucceeded else { completionHandler(false); return }
 		completionHandler(ZagBatchQuickActions.shared.receive(shortcutItem))
 	}
 
@@ -489,6 +522,11 @@ class AppDelegate: NSObject, UIApplicationDelegate {
 		_ application: UIApplication,
 		didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
 	) -> Bool {
+		ZagStartupDiagnostics.mark("delegate.begin")
+		guard Storage.shared.storeLoadSucceeded else {
+			ZagStartupDiagnostics.mark("delegate.recovery-only")
+			return true
+		}
 		// This is the earliest stable app-delegate milestone. Store the
 		// monotonic timestamp only if diagnostics were enabled previously.
 		if UserDefaults.standard.bool(forKey: ZagPerformanceSettings.enabledKey) {
@@ -504,13 +542,17 @@ class AppDelegate: NSObject, UIApplicationDelegate {
 				localizedSubtitle: nil, icon: UIApplicationShortcutIcon(systemImageName: $0.icon), userInfo: nil)
 		}
 		_createPipeline()
+		ZagStartupDiagnostics.mark("delegate.pipeline-ready")
 		_createDocumentsDirectories()
 		ResetView.clearWorkCache()
+		ZagStartupDiagnostics.mark("delegate.directories-ready")
 		_addDefaultCertificates()
 		ZagCertificateArchive.migrateStoredRecords()
+		ZagStartupDiagnostics.mark("delegate.certificate-migration-scheduled")
 		ZagAppleIDExpirationNotifications.shared.register()
 		ZagBackgroundUpdateRefresh.shared.register()
 		ZagBackgroundUpdateRefresh.shared.applySchedulingPreference()
+		ZagStartupDiagnostics.mark("delegate.background-ready")
 		application.isIdleTimerDisabled = UserDefaults.standard.bool(
 			forKey: "ZagStore.disableIdleTimeout"
 		)
@@ -612,6 +654,7 @@ class AppDelegate: NSObject, UIApplicationDelegate {
 
 	
 	func applicationDidEnterBackground(_ application: UIApplication) {
+		guard Storage.shared.storeLoadSucceeded else { return }
 		ZagBackgroundUpdateRefresh.shared.applySchedulingPreference()
 		if ZagRPPairingCore.shared.isRunning {
 			ZagRPPairingCore.shared.refreshPairingBackgroundTime()
@@ -619,6 +662,7 @@ class AppDelegate: NSObject, UIApplicationDelegate {
 	}
 
 	func applicationDidBecomeActive(_ application: UIApplication) {
+		guard Storage.shared.storeLoadSucceeded else { return }
 		ZagBatchQuickActions.shared.drain()
 		ZagAppleIDExpirationNotifications.shared.reconcile()
 		if ZagRPPairingCore.shared.isRunning {
@@ -635,6 +679,8 @@ final class ZagBackgroundUpdateRefresh {
 	static let shared = ZagBackgroundUpdateRefresh()
 
 	private let taskIdentifier = "com.cwd43.gu29.background-update-check"
+	private var registrationAttempted = false
+	private var registered = false
 	private let refreshInterval: TimeInterval = 60 * 60 * 4
 	private let dataService = NBFetchService()
 	static let enabledKey = "ZagStore.backgroundUpdatesEnabled"
@@ -649,7 +695,14 @@ final class ZagBackgroundUpdateRefresh {
 	}
 
 	func register() {
-		BGTaskScheduler.shared.register(
+		guard !registrationAttempted else { return }
+		registrationAttempted = true
+		let permitted = Bundle.main.object(forInfoDictionaryKey: ZagBackgroundTaskIdentifiers.permittedKey) as? [String] ?? []
+		guard permitted.contains(taskIdentifier) else {
+			ZagStartupDiagnostics.mark("background.refresh-not-permitted")
+			return
+		}
+		registered = BGTaskScheduler.shared.register(
 			forTaskWithIdentifier: taskIdentifier,
 			using: nil
 		) { task in
@@ -659,6 +712,7 @@ final class ZagBackgroundUpdateRefresh {
 			}
 			self.handle(refreshTask)
 		}
+		ZagStartupDiagnostics.mark(registered ? "background.refresh-registered" : "background.refresh-refused")
 	}
 
 	func applySchedulingPreference() {
@@ -670,6 +724,7 @@ final class ZagBackgroundUpdateRefresh {
 	}
 
 	func cancel() {
+		guard registered else { return }
 		BGTaskScheduler.shared.cancel(
 			taskRequestWithIdentifier: taskIdentifier
 		)
@@ -677,6 +732,7 @@ final class ZagBackgroundUpdateRefresh {
 	}
 
 	func schedule() {
+		guard registered else { return }
 		guard schedulingEnabled else {
 			cancel()
 			return

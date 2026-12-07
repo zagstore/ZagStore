@@ -3,11 +3,11 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 WORK=$(mktemp -d "${TMPDIR:-/tmp/}zag-onboarding.XXXXXX")
 trap 'rm -rf "$WORK"' EXIT
-swiftc -warnings-as-errors -parse-as-library "$ROOT/Feather/Utilities/ZagOnboardingPolicy.swift" \
+swiftc -warnings-as-errors -parse-as-library "$ROOT/Feather/Utilities/ZagOnboardingPolicy.swift" "$ROOT/Feather/Utilities/ZagDeviceWording.swift" "$ROOT/Feather/Utilities/ZagDeviceFamilyPolicy.swift" \
     "$ROOT/Feather/Utilities/ZagPairingLaunchCoordinator.swift" \
     "$ROOT/scripts/ZagOnboardingPolicyTests.swift" -o "$WORK/tests"
 "$WORK/tests"
-swiftc -warnings-as-errors -parse-as-library "$ROOT/Feather/Utilities/ZagOnboardingPolicy.swift" \
+swiftc -warnings-as-errors -parse-as-library "$ROOT/Feather/Utilities/ZagOnboardingPolicy.swift" "$ROOT/Feather/Utilities/ZagDeviceWording.swift" "$ROOT/Feather/Utilities/ZagDeviceFamilyPolicy.swift" \
     "$ROOT/Feather/Utilities/ZagPairingLaunchCoordinator.swift" \
     "$ROOT/Feather/Utilities/ZagRPPairingLaunchService.swift" \
     "$ROOT/Feather/Utilities/ZagDeviceLink.swift" \

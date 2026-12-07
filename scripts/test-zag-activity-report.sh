@@ -76,7 +76,7 @@ check "disclosure states the default, the opt-out and retention" \
 	bash -c "grep -q 'On by default' '$PRIVACY' && grep -q 'Turn this off and nothing more is sent' '$PRIVACY' && grep -q '30 days and hourly totals after 90 days' '$PRIVACY'"
 
 export ZAG_ACTIVITY_BODIES_OUT="$WORK"
-if swiftc -warnings-as-errors -parse-as-library "$CORE" "$ROOT/scripts/ZagActivityReportTests.swift" \
+if swiftc -warnings-as-errors -parse-as-library "$CORE" "$ROOT/scripts/ZagActivityReportTests.swift" "$ROOT/Feather/Utilities/ZagDeviceWording.swift" "$ROOT/Feather/Utilities/ZagDeviceFamilyPolicy.swift" \
 	-o "$WORK/activity-tests" 2>"$WORK/swiftc.log"; then
 	if "$WORK/activity-tests"; then echo "PASS  activity report unit tests"; else FAILURES=$((FAILURES + 1)); fi
 else

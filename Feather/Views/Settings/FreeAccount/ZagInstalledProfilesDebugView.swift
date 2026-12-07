@@ -171,7 +171,7 @@ struct ZagInstalledProfilesDebugView: View {
 				VStack(alignment: .leading, spacing: 10) {
 					Label("Read Only", systemImage: "lock.doc")
 						.font(.headline)
-					Text("Lists the provisioning profiles iOS reports as installed, then checks this app's own profile against them. Nothing on the iPhone is changed.")
+					Text("Lists the provisioning profiles iOS reports as installed, then checks this app's own profile against them. Nothing on the \(ZagDeviceWording.noun) is changed.")
 						.font(.subheadline)
 						.foregroundStyle(.secondary)
 					Button {

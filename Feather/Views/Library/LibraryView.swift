@@ -105,7 +105,7 @@ struct LibraryView: View {
 
 	@StateObject private var updateManager = UpdateManager.shared
 	@ObservedObject private var _presentation = ZagLibraryPresentation.shared
-    @StateObject private var selfUpdateCoordinator = ZagSelfUpdateCoordinator.shared
+    @ObservedObject private var storeUpdateAvailability = ZagSelfUpdateAvailability.shared
 	@StateObject private var rppairingCore = ZagRPPairingCore.shared
 
 
@@ -455,7 +455,7 @@ struct LibraryView: View {
     // Installed-app update counts live in the global avatar.
     @ViewBuilder
     private var zagUpdatesContent: some View {
-        if let release = selfUpdateCoordinator.availableRelease {
+        if let release = storeUpdateAvailability.availableRelease {
             Button {
                 _isSelfUpdatePresenting = true
             } label: {
@@ -562,7 +562,7 @@ struct LibraryView: View {
 	private func _removeAppSheetContent(_ app: AnyApp) -> some View {
         ZagRemovalConfirmationSheet(
             title: String(format: .localized("Remove “%@”?"), app.base.name ?? .localized("this app")),
-            message: .localized("This will uninstall the app from your iPhone. Its stored copy will remain in Zag Store so you can install it again later."),
+            message: .localized("This will uninstall the app from your \(ZagDeviceWording.noun). Its stored copy will remain in Zag Store so you can install it again later."),
             destructiveTitle: .localized("Delete App"),
             confirm: {
                 let target = app.base
@@ -727,7 +727,7 @@ struct LibraryView: View {
 							isManagedInstalled: true,
 							showsSeparator: !snapshot.installed.isEmpty,
 							runningInstallation: runningInstallation,
-							runningHasUpdate: selfUpdateCoordinator.availableRelease != nil,
+							runningHasUpdate: storeUpdateAvailability.availableRelease != nil,
 							onRunningUpdate: { _isSelfUpdatePresenting = true },
 							selectedInfoAppPresenting: $_selectedInfoAppPresenting,
 							selectedSigningAppPresenting: $_selectedSigningAppPresenting,

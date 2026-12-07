@@ -370,7 +370,7 @@ final class ZagBatchCoordinator: ObservableObject {
 				let pairing = ZagRPPairingCore.shared
 				let (device, _) = try await pairing.signingDeviceInventory()
 				guard Self.coversDevice(replacementProfile, udid: device.udid) else {
-					throw RefreshSkip("The replacement profile does not include this iPhone.")
+					throw RefreshSkip("The replacement profile does not include this \(ZagDeviceWording.noun).")
 				}
 				let verifier = ZagRPPairingFreeAccountInstaller()
 				guard case .verified(let oldExpiry, let oldCertExpiry) = await verifier.verify(current),
@@ -387,7 +387,7 @@ final class ZagBatchCoordinator: ObservableObject {
 				let readback: [Data]
 				do { readback = try await ZagNativeAccountInstall.RefreshCoordinator.installAndReadBack([replacementBytes]) }
 				catch where error.localizedDescription.localizedCaseInsensitiveContains("misagent over RSD failed: service not found") {
-					guard record != nil else { throw RefreshSkip("This iPhone cannot update the running app’s profile in place. Use the original signing identity to recover.") }
+					guard record != nil else { throw RefreshSkip("This \(ZagDeviceWording.noun) cannot update the running app’s profile in place. Use the original signing identity to recover.") }
 					// An explicitly unsupported service can use the established full-signing path.
 					jobs.advance(job, to: .signing)
 					try await renewBySigning(job: job)
@@ -423,7 +423,7 @@ final class ZagBatchCoordinator: ObservableObject {
 				let pairing = ZagRPPairingCore.shared
 				let (device, _) = try await pairing.signingDeviceInventory()
 				guard Self.coversDevice(replacementProfile, udid: device.udid) else {
-					throw RefreshSkip("The replacement profile does not include this iPhone.")
+					throw RefreshSkip("The replacement profile does not include this \(ZagDeviceWording.noun).")
 				}
 				let verifier = ZagRPPairingFreeAccountInstaller()
 				guard case .verified(let oldExpiry, let oldCertExpiry) = await verifier.verify(current),

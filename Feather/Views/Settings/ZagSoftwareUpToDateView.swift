@@ -10,19 +10,13 @@ enum ZagSelfUpdateDestination: Hashable {
 
 struct ZagSoftwareUpToDateView: View {
     let release: ZagInstalledRelease
-    var showDetails: (() -> Void)? = nil
+    let showDetails: () -> Void
     @ScaledMetric(relativeTo: .title3) private var disc: CGFloat = 39
     @ScaledMetric(relativeTo: .title3) private var check: CGFloat = 20
     @ScaledMetric(relativeTo: .title3) private var discToHeading: CGFloat = 21
     /// To the More Details label's 44 pt tap area, which adds ~11 pt above the text.
     @ScaledMetric(relativeTo: .title3) private var releaseToDetails: CGFloat = 17
 
-    private var detailsLabel: some View {
-        Text("More Details")
-            .padding(.horizontal, 8)
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
-    }
     var body: some View {
         VStack(spacing: 0) {
             Image(systemName: "checkmark")
@@ -38,12 +32,13 @@ struct ZagSoftwareUpToDateView: View {
                 .font(.title3)
                 .foregroundStyle(Color(uiColor: .secondaryLabel))
                 .padding(.top, 4)
-            Group {
-                if let showDetails {
-                    Button(action: showDetails) { detailsLabel }
-                } else {
-                    NavigationLink(value: ZagSelfUpdateDestination.installedDetails) { detailsLabel }
-                }
+            // A Button, never a NavigationLink: a link anywhere in this row
+            // turns the whole row into a navigation cell.
+            Button(action: showDetails) {
+                Text("More Details")
+                    .padding(.horizontal, 8)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
             }
                 .font(.body)
                 .foregroundStyle(Color(uiColor: .systemBlue))

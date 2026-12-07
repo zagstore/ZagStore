@@ -12,6 +12,7 @@ struct ZagSelfUpdateStatusView: View {
     @ObservedObject private var coordinator = ZagSelfUpdateCoordinator.shared
     private let gate4 = ZagRPPairingCore.shared
     @StateObject private var installerPresentation = ZagUpdateInstallerPresentation()
+    @StateObject private var frameSampler = ZagUpdateStageFrameSampler()
 
     // Automatic discovery is independent from installation.
     @AppStorage("ZagStore.updatePreferences.automaticChecks.v1")
@@ -19,6 +20,7 @@ struct ZagSelfUpdateStatusView: View {
     @AppStorage(ZagSelfUpdateCoordinator.UpdateChannel.preferenceKey)
     private var zagBetaChannel = ZagSelfUpdateCoordinator.UpdateChannel.defaultPreference
 
+    @State private var showsInstalledDetails = false
     @State private var upToDateLayout = ZagUpToDateLayout()
 
 
@@ -399,6 +401,24 @@ struct ZagSelfUpdateStatusView: View {
         }
     }
 
+    /// The stage Performance Diagnostics attributes frame gaps to; nil when idle.
+    private var frameSamplingStage: String? {
+        switch installerPresentation.stage {
+        case .idle, .complete, .failed: break
+        case .transfer: return "transfer"
+        case .installing, .staged, .submitted: return "installation"
+        default: return "installer setup"
+        }
+        switch coordinator.preparationState {
+        case .idle: return nil
+        case .downloading: return "download"
+        case .verifying: return "verification"
+        case .importing: return "import"
+        case .signing, .signingWithAppleID: return "signing"
+        case .readyForHandoff: return "handoff preparation"
+        }
+    }
+
     private var gate4ProgressTitle: String {
         switch gate4.gate4State {
         case .idle: return "Waiting to start"
@@ -440,7 +460,7 @@ struct ZagSelfUpdateStatusView: View {
     private var gate4StageDescription: String {
         switch gate4.gate4State {
         case .uploading:
-            return "Transferring the signed update to your iPhone"
+            return "Transferring the signed update to your \(ZagDeviceWording.noun)"
         case .staged, .upgradeSubmitted:
             return "Update transferred. iOS is preparing to replace Zag Store."
         case .progress:
@@ -742,7 +762,9 @@ struct ZagSelfUpdateStatusView: View {
 
             if showsUpToDate {
                 Section {
-                    ZagSoftwareUpToDateView(release: coordinator.installedRelease)
+                    ZagSoftwareUpToDateView(release: coordinator.installedRelease) {
+                        showsInstalledDetails = true
+                    }
                     .zagUpToDateRow(upToDateLayout)
                 }
             } else {
@@ -981,6 +1003,13 @@ struct ZagSelfUpdateStatusView: View {
         .modifier(ZagSelfUpdateSectionSpacing())
         .refreshable { await checkSelectedChannel() }
         .modifier(ZagSelfUpdateNavigationRegistration())
+        .onChange(of: frameSamplingStage) { frameSampler.enter($0) }
+        .onDisappear { frameSampler.enter(nil) }
+        // A NavigationLink in the up-to-date row would make the whole row a
+        // navigation cell (chevron, full-row highlight, off-centre label).
+        .navigationDestination(isPresented: $showsInstalledDetails) {
+            ZagInstalledVersionView(release: coordinator.installedRelease)
+        }
         .zagUpToDateForm($upToDateLayout)
         .fileImporter(isPresented: $showImportPicker, allowedContentTypes: [.json]) { result in
             inspectRecoveryFile(result)

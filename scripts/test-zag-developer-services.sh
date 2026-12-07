@@ -20,7 +20,7 @@ struct ZagIssuedCertificate: Sendable, Equatable {
 // ZagFreeAccountTransport references ZagASCClient.host in one extension.
 enum ZagASCClient { static let host = "api.appstoreconnect.apple.com" }
 SHIM
-swiftc -O -o "$OUT/dsvc" \
+swiftc -O -o "$OUT/dsvc" "$ROOT/Feather/Utilities/ZagDeviceWording.swift" "$ROOT/Feather/Utilities/ZagDeviceFamilyPolicy.swift" \
   "$ROOT/Feather/Utilities/FreeAccount/ZagPortalError.swift" \
   "$ROOT/Feather/Utilities/FreeAccount/ZagDeveloperServicesProtocol.swift" \
   "$ROOT/Feather/Utilities/FreeAccount/ZagFreeAccountTransport.swift" \

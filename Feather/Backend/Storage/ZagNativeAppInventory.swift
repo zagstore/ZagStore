@@ -26,7 +26,7 @@ enum ZagNativeAppInventory {
 
 		var errorDescription: String? {
 			switch self {
-			case .missingSource: "Import the original IPA, then choose it from the Resign screen. The installed app and its data can stay on this iPhone."
+			case .missingSource: "Import the original IPA, then choose it from the Resign screen. The installed app and its data can stay on this \(ZagDeviceWording.noun)."
 			case .staleArtifact: "The signed IPA expired or was replaced. Sign the app again before exporting."
 			case .missingArtifact: "The verified signed IPA is unavailable. Sign the app again with Install After Signing off."
 			case .wrongAccount: "Connect the Apple Account that originally signed this app."

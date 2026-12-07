@@ -557,15 +557,15 @@ enum ZagRPPairingFailure {
 		case .pairingFile:
 			return "The saved pairing file is missing or unreadable. Import or create a pairing file, then try again."
 		case .deviceUnreachable:
-			return "Zag Store could not reach the iPhone's device services at \(ZagDeviceLink.peerAddress). Check that LocalDevVPN is connected, then try again."
+			return "Zag Store could not reach the \(ZagDeviceWording.noun)'s device services at \(ZagDeviceLink.peerAddress). Check that LocalDevVPN is connected, then try again."
 		case .connectionInterrupted:
-			return "The connection to the iPhone's device services closed before installation began, for example during a network change. Nothing was installed."
+			return "The connection to the \(ZagDeviceWording.noun)'s device services closed before installation began, for example during a network change. Nothing was installed."
 		case .pairingRejected:
-			return "The iPhone rejected the saved pairing credentials. You may need to pair Zag Store again."
+			return "The \(ZagDeviceWording.noun) rejected the saved pairing credentials. You may need to pair Zag Store again."
 		case .sessionSetup:
 			return "The secure device session could not be set up. Nothing was installed. Try again; if it persists, check LocalDevVPN."
 		case .installation:
-			return "The connection failed after installation began on the iPhone. Zag Store does not retry this automatically; check whether the app installed, then try again."
+			return "The connection failed after installation began on the \(ZagDeviceWording.noun). Zag Store does not retry this automatically; check whether the app installed, then try again."
 		case .other:
 			return "The installation could not be completed."
 		}
@@ -752,7 +752,7 @@ enum ZagDiagnosticReport {
 		switch tunnel {
 		case .unknown: return "Unknown"
 		case .interfaceDetected: return "Interface detected, no answer yet"
-		case .operational: return "Operational (the iPhone answered through it)"
+		case .operational: return "Operational (the \(ZagDeviceWording.noun) answered through it)"
 		case .disconnected: return "Disconnected"
 		}
 	}

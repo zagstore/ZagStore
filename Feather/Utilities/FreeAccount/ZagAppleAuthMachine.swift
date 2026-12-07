@@ -362,11 +362,44 @@ actor ZagAppleAuthMachine {
 	/// existing `device`-scope profile is reused; only the on-the-wire client-info
 	/// changes. One factory keeps provisioning, sign-in and inventory on the same
 	/// platform and scope, with no cross-phase drift.
+	///
+	/// An Apple ID transferred from the desktop keeps the desktop's identity in
+	/// its own machine scope: Apple binds its token to the identity that
+	/// authenticated it and rejects it from any other (resultCode 1100).
 	static func nativeAccount(accountID: UUID? = nil) -> ZagAppleAuthMachine {
-		ZagAppleAuthMachine(scope: "device", credentialScope: accountID.map(Self.nativeCredentialScope), platform: .macLegacy)
+		let transferred = accountID.map(Self.transferredIdentityScope).flatMap { scope -> String? in
+			// A Keychain read failure must not silently fall back to this
+			// device's identity: Apple would reject the token as expired.
+			do { return try ZagAppleAuthMachineStore().load(scope: scope) == nil ? nil : scope } catch { return scope }
+		}
+		return ZagAppleAuthMachine(scope: transferred ?? "device", credentialScope: accountID.map(Self.nativeCredentialScope),
+								   platform: .macLegacy)
 	}
 
 	static func nativeCredentialScope(_ id: UUID) -> String { "native-account-\(id.uuidString)" }
+
+	static func transferredIdentityScope(_ id: UUID) -> String { "account-\(id.uuidString)" }
+
+	static let maxTransferredIdentitySize = 32 * 1024
+
+	/// A desktop identity is accepted only as an apple-auth snapshot holding
+	/// exactly its machine identity and ADI record: never a GrandSlam or Store
+	/// session. It is never logged.
+	static func transferredIdentity(_ data: Data) -> Data? {
+		guard !data.isEmpty, data.count <= maxTransferredIdentitySize,
+			  let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+			  object["kind"] as? String == "apple-auth-state", object["version"] as? Int == 1,
+			  let files = object["files"] as? [String: Any], Set(files.keys) == ["identity.json", "adi.pb"],
+			  files.values.allSatisfy({ ($0 as? String).flatMap { Data(base64Encoded: $0) }?.isEmpty == false })
+		else { return nil }
+		return data
+	}
+
+	/// A machine for validating a transferred token against its own identity
+	/// before anything is stored for the account.
+	static func transferValidation(scope: String) -> ZagAppleAuthMachine {
+		ZagAppleAuthMachine(scope: scope, platform: .macLegacy)
+	}
 
 	static func nativeLogin(temporaryScope: String) -> ZagAppleAuthMachine {
 		ZagAppleAuthMachine(scope: "device", credentialScope: temporaryScope, platform: .macLegacy)

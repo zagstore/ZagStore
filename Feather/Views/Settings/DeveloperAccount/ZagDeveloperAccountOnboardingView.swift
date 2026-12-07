@@ -179,7 +179,7 @@ private struct ZagDeveloperAccountInstallSection: View {
 		} header: {
 			Text("Install")
 		} footer: {
-			Text("Registers this iPhone, creates or reuses a development certificate, bundle ID and profile in your team, then signs on this device and installs over the existing pairing.")
+			Text("Registers this \(ZagDeviceWording.noun), creates or reuses a development certificate, bundle ID and profile in your team, then signs on this device and installs over the existing pairing.")
 		}
 		.onAppear { choices = apps() }
 		.onChange(of: installer.phase) { phase in

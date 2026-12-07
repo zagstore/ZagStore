@@ -69,6 +69,50 @@ struct ZagSetupHeader: View {
 	}
 }
 
+/// A setup step in progress: the native spinner and status line on a grouped
+/// card, centred at about half the row's width.
+struct ZagSetupProgressRow: View {
+	let title: String
+
+	var body: some View {
+		ZagSetupProgressLayout {
+			ProgressView(title)
+				.multilineTextAlignment(.center)
+				.frame(maxWidth: .infinity)
+				.padding(.vertical, 14)
+				.padding(.horizontal, 16)
+				.background(Color(uiColor: .secondarySystemGroupedBackground),
+							in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+		}
+		.listRowBackground(Color.clear)
+		.listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+	}
+}
+
+/// Half the available width, widened only as far as the content needs to stay
+/// on one line, and never wider than the row.
+struct ZagSetupProgressLayout: Layout {
+	static func width(available: CGFloat, ideal: CGFloat) -> CGFloat {
+		min(available, max(available * 0.5, ideal))
+	}
+
+	func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+		guard let child = subviews.first else { return .zero }
+		let ideal = child.sizeThatFits(.unspecified).width
+		let available = proposal.width ?? ideal
+		let width = Self.width(available: available, ideal: ideal)
+		let height = child.sizeThatFits(ProposedViewSize(width: width, height: nil)).height
+		return CGSize(width: available, height: height)
+	}
+
+	func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+		guard let child = subviews.first else { return }
+		let width = Self.width(available: bounds.width, ideal: child.sizeThatFits(.unspecified).width)
+		child.place(at: CGPoint(x: bounds.midX, y: bounds.midY), anchor: .center,
+					proposal: ProposedViewSize(width: width, height: bounds.height))
+	}
+}
+
 /// The one action a setup sheet shows on the right for its current state.
 enum ZagSetupToolbarAction {
 	case verify(enabled: Bool, action: () -> Void)

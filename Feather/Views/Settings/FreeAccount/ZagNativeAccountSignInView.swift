@@ -172,7 +172,7 @@ final class ZagNativeSignInModel: ObservableObject {
 		// refused before any password is sent. The round-trip is local and fast
 		// once provisioned; the first time it establishes this iPhone's identity.
 		let firstTime = !(await machine.isProvisioned())
-		notice = firstTime ? "Setting up this iPhone with Apple (one-time)…" : "Preparing this iPhone…"
+		notice = firstTime ? "Setting up this \(ZagDeviceWording.noun) with Apple (one-time)…" : "Preparing this \(ZagDeviceWording.noun)…"
 		do {
 			_ = try await machine.anisetteHeaders(allowProvisioning: true)
 			notice = nil
@@ -425,7 +425,7 @@ struct ZagNativeAccountSignInContent: View {
 
 	private var sessionSection: some View {
 		Section("Session") {
-			Label("Signed in. The developer session is held in this iPhone's Keychain.", systemImage: "checkmark.seal")
+			Label("Signed in. The developer session is held in this \(ZagDeviceWording.noun)'s Keychain.", systemImage: "checkmark.seal")
 				.font(.footnote).foregroundStyle(.green)
 			if !model.teams.isEmpty {
 				ForEach(model.teams, id: \.identifier) { team in
@@ -442,7 +442,7 @@ struct ZagNativeAccountSignInContent: View {
 
 	private var disclaimerSection: some View {
 		Section {} footer: {
-			Text("Your Apple Account password, two-factor codes and developer token stay on this iPhone and are never logged. Authentication is performed on-device; nothing is revoked, signed or installed from this screen.")
+			Text("Your Apple Account password, two-factor codes and developer token stay on this \(ZagDeviceWording.noun) and are never logged. Authentication is performed on-device; nothing is revoked, signed or installed from this screen.")
 		}
 	}
 

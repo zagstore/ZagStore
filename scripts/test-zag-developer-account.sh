@@ -14,7 +14,7 @@ trap 'rm -rf "$WORK"' EXIT
 EXTRA=("$ROOT/Feather/Utilities/ZagEntitlementCompatibility.swift" "$ROOT/Feather/Utilities/CertificateReader/Models/CertificateModel.swift" "$ROOT/Feather/Utilities/AnyCodable.swift")
 
 # 1. Offline logic + mock-transport tests.
-swiftc -warnings-as-errors -parse-as-library -D DEBUG -target "$(uname -m)-apple-macos13" \
+swiftc -warnings-as-errors -parse-as-library -D DEBUG -target "$(uname -m)-apple-macos13" "$ROOT/Feather/Utilities/ZagDeviceWording.swift" "$ROOT/Feather/Utilities/ZagDeviceFamilyPolicy.swift" \
 	"$ROOT"/Feather/Utilities/FreeAccount/*.swift \
 	"${EXTRA[@]}" \
 	"$ROOT/scripts/ZagDeveloperAccountTests.swift" -o "$WORK/tests"
@@ -31,7 +31,7 @@ fi
 
 # 2. The SwiftUI onboarding screen type-checks against the model, on the iOS
 # SDK the app ships on (and this also compiles the sources without -D DEBUG).
-xcrun -sdk iphonesimulator swiftc -typecheck -parse-as-library -target "$(uname -m)-apple-ios16.4-simulator" \
+xcrun -sdk iphonesimulator swiftc -typecheck -parse-as-library -target "$(uname -m)-apple-ios16.4-simulator" "$ROOT/Feather/Utilities/ZagDeviceWording.swift" "$ROOT/Feather/Utilities/ZagDeviceFamilyPolicy.swift" \
 	-module-cache-path "$WORK/module-cache" \
 	"$ROOT"/Feather/Utilities/FreeAccount/*.swift \
 	"${EXTRA[@]}" \

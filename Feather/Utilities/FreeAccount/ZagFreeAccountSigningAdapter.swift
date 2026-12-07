@@ -110,7 +110,7 @@ enum ZagFreeAccountSigningError: LocalizedError, Equatable {
 		case .signer(let reason): "Zsign could not sign the app. \(reason)"
 		case .verification(let reason): "The signed app failed verification. \(reason)"
 		case .keychainSigningUnavailable: "Keychain signing is unavailable in this build."
-		case .keychainKeyMissing: "The signing key could not be read from this iPhone’s Keychain."
+		case .keychainKeyMissing: "The signing key could not be read from this \(ZagDeviceWording.noun)’s Keychain."
 		case .keyFilesNotAllowed: "This signing method requires a Keychain-backed signing key."
 		}
 	}
@@ -519,7 +519,7 @@ enum ZagProfileOnlyRenewal {
 			switch self {
 			case .needsResign: "This app needs to be signed again to refresh its current signing identity."
 			case .noExtension: "Apple did not issue compatible profiles with a later expiration."
-			case .readback: "The iPhone did not report all renewed profiles. Try Refresh again."
+			case .readback: "The \(ZagDeviceWording.noun) did not report all renewed profiles. Try Refresh again."
 			case .appUnavailable: "Zag Store could not match the installed app to its saved signing identity."
 			}
 		}

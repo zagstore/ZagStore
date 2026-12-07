@@ -968,7 +968,7 @@ import Foundation
 		let w = serviceWorld()
 		let model = ZagDeveloperAccountInstallModel(service: w.service())
 		model.start(libraryApp(), on: nil)
-		check(model.phase == .finished("Pair this iPhone first (Settings › Pairing).", succeeded: false), "install model: an unpaired iPhone is asked to pair")
+		check(model.phase == .finished("Pair this \(ZagDeviceWording.noun) first (Settings › Pairing).", succeeded: false), "install model: an unpaired device is asked to pair")
 
 		model.start(libraryApp(), on: iPhone)
 		check(model.isRunning, "install model: an install runs")

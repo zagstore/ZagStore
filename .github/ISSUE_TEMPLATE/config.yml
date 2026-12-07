@@ -1,7 +1,7 @@
 blank_issues_enabled: false
 contact_links:
   - name: Report a security vulnerability
-    url: https://github.com/zagstore/zag-store/security/advisories/new
+    url: https://github.com/zagstore/ZagStore/security/advisories/new
     about: Please report security problems privately, never in a public issue.
   - name: Zag Store website
     url: https://zagstore.app

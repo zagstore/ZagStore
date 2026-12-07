@@ -32,7 +32,7 @@ struct ZagExistingAccountSection: View {
 	static func title(_ mutation: ZagExistingAccountMutation) -> String {
 		switch mutation {
 		case .certificate: "Approve: request one new development certificate"
-		case .device: "Approve: register this iPhone"
+		case .device: "Approve: register this \(ZagDeviceWording.noun)"
 		case .appID: "Approve: register the test app's App ID"
 		case .profile: "Approve: request the test app's provisioning profile"
 		}

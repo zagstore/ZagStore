@@ -18,7 +18,7 @@ private struct ZagPairingRepairPrompt: ViewModifier {
                 Button("Repair Pairing") { showsRepair = true }
                 Button("Not Now", role: .cancel) {}
             } message: {
-                Text("This iPhone did not accept Zag Store's saved pairing. You can keep browsing; pair again to install apps directly. Nothing has been removed.")
+                Text("This \(ZagDeviceWording.noun) did not accept Zag Store's saved pairing. You can keep browsing; pair again to install apps directly. Nothing has been removed.")
             }
             .sheet(isPresented: $showsRepair) {
                 NavigationStack {

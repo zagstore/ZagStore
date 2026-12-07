@@ -81,7 +81,7 @@ check "no background tasks or wake-ups" \
 
 export ZAG_FIRST_LAUNCH_BODY_OUT="$WORK/body.json"
 export ZAG_FIRST_LAUNCH_V2_BODIES_OUT="$WORK"
-if swiftc -warnings-as-errors -parse-as-library "$CORE" "$ROOT/scripts/ZagFirstLaunchReportTests.swift" \
+if swiftc -warnings-as-errors -parse-as-library "$CORE" "$ROOT/scripts/ZagFirstLaunchReportTests.swift" "$ROOT/Feather/Utilities/ZagDeviceWording.swift" "$ROOT/Feather/Utilities/ZagDeviceFamilyPolicy.swift" \
 	-o "$WORK/report-tests" 2>"$WORK/swiftc.log"; then
 	if "$WORK/report-tests"; then echo "PASS  first-launch report unit tests"; else FAILURES=$((FAILURES + 1)); fi
 else

@@ -34,7 +34,7 @@ text = open(sys.argv[1]).read()
 block = re.search(r"enum ZagWideGamutTint \{.*?\n\}\n", text, re.S).group(0)
 open(sys.argv[2], "w").write("import SwiftUI\nimport UIKit\n\n" + block.replace("return Color(hex: hex)", "return .accentColor"))
 PY2
-xcrun -sdk iphonesimulator swiftc -target "$(uname -m)-apple-ios16.4-simulator" -parse-as-library -D DEBUG \
+xcrun -sdk iphonesimulator swiftc -target "$(uname -m)-apple-ios16.4-simulator" -parse-as-library -D DEBUG "$ROOT/Feather/Utilities/ZagDeviceWording.swift" "$ROOT/Feather/Utilities/ZagDeviceFamilyPolicy.swift" \
 	-module-cache-path "$WORK/module-cache" \
 	"$ROOT"/Feather/Utilities/FreeAccount/*.swift \
 	"$ROOT/Feather/Utilities/ZagEntitlementCompatibility.swift" "$ROOT/Feather/Utilities/CertificateReader/Models/CertificateModel.swift" "$ROOT/Feather/Utilities/AnyCodable.swift" \

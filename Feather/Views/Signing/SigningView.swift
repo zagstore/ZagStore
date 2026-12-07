@@ -104,9 +104,9 @@ struct SigningView: View {
 					if _renewing == nil, !ZagNativeAccountInstall.hasSession {
 						NavigationLink("Add Apple ID") { ZagAppleSigningSettingsView() }
 					} else if !_accountPairing.hasSavedPairing {
-						Text("Pair this iPhone in Settings to install apps.").foregroundStyle(.secondary)
+						Text("Pair this \(ZagDeviceWording.noun) in Settings to install apps.").foregroundStyle(.secondary)
 					} else if _accountPairing.pairedIdentity == nil {
-						Text("Zag Store will identify this iPhone using its saved pairing when you start.").foregroundStyle(.secondary)
+						Text("Zag Store will identify this \(ZagDeviceWording.noun) using its saved pairing when you start.").foregroundStyle(.secondary)
 					}
 					if let entry = _renewing {
 						if let scope = entry.installation.record.owner?.scope,
@@ -1025,7 +1025,7 @@ extension SigningView {
 					}
 				}
 				_certificateIssue = nil
-				_accountInstallMessage = "Installed and verified on this iPhone. Open the app from the Home Screen."
+				_accountInstallMessage = "Installed and verified on this \(ZagDeviceWording.noun). Open the app from the Home Screen."
 			} catch is ZagInstallCancelled {
 				_nativeProgress = nil
 			} catch let issue as ZagNativeAccountInstall.CertificateIssue {

@@ -564,7 +564,7 @@ struct ZagAccountPopup: View {
     let onClose: () -> Void
     let onOpenActivity: () -> Void
     @ObservedObject private var updateManager = UpdateManager.shared
-    @ObservedObject private var selfUpdateCoordinator = ZagSelfUpdateCoordinator.shared
+    @ObservedObject private var storeUpdateAvailability = ZagSelfUpdateAvailability.shared
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
     @AppStorage("Feather.userTintColor") private var themeColorHex: String = "#0090FF"
@@ -652,12 +652,12 @@ struct ZagAccountPopup: View {
                 Section {
                     NavigationLink(value: AccountDestination.selfUpdate) {
                         HStack(spacing: 10) {
-                            ZagSelfUpdateRotatingIcon(isAnimating: selfUpdateCoordinator.availableRelease != nil)
+                            ZagSelfUpdateRotatingIcon(isAnimating: storeUpdateAvailability.availableRelease != nil)
                                 .frame(width: 28, height: 28)
                                 .foregroundStyle(themeTint)
                             Text("Zag Store Update").foregroundStyle(themeTint)
                             Spacer(minLength: 8)
-                            if selfUpdateCoordinator.availableRelease != nil {
+                            if storeUpdateAvailability.availableRelease != nil {
                                 ZagSelfUpdateSpectrumDot(diameter: 10)
                             }
                         }
@@ -978,7 +978,7 @@ private struct ZagLocalVPNDetailsView: View {
            !monitor.physicalNetworks.contains("Wi-Fi"),
            ZagMobileDataToggle.canRunAutomatically(ZagMobileDataToggleController.shared.record),
            ZagMobileDataInstallCoordinator.shared.automaticHandling == true {
-            return "The iPhone refuses device services while Mobile Data is on. Installs and removals turn Mobile Data off briefly with Mobile Data Fix."
+            return "The \(ZagDeviceWording.noun) refuses device services while Mobile Data is on. Installs and removals turn Mobile Data off briefly with Mobile Data Fix."
         }
         if case .failed(let kind, _) = model.pairing, model.indicator == .warning {
             return ZagRPPairingFailure.explanation(kind)
@@ -989,7 +989,7 @@ private struct ZagLocalVPNDetailsView: View {
                 ? "LocalDevVPN does not appear to be connected. Connect it, then return to Zag Store."
                 : "Nothing answered through the tunnel. Reconnect LocalDevVPN and refresh."
         case .unreachable:
-            return "The tunnel works, but the iPhone did not accept the RemotePairing connection. Run the RPPairing health check for details."
+            return "The tunnel works, but the \(ZagDeviceWording.noun) did not accept the RemotePairing connection. Run the RPPairing health check for details."
         default:
             return nil
         }
@@ -1040,7 +1040,7 @@ private struct ZagLocalVPNDetailsView: View {
                     .font(.caption)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Text("Checks that the iPhone accepts the RemotePairing connection through the local tunnel, on Wi-Fi or mobile data. RPPairing shows the latest health check or installation.")
+            Text("Checks that the \(ZagDeviceWording.noun) accepts the RemotePairing connection through the local tunnel, on Wi-Fi or mobile data. RPPairing shows the latest health check or installation.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

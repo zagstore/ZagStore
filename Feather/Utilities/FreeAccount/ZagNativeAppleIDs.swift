@@ -45,9 +45,17 @@ protocol ZagNativeAppleIDVault {
 	func saveSession(_ value: Data, scope: String) throws
 	func deleteToken(_ scope: String) throws
 	func deleteSession(_ scope: String) throws
+	/// The desktop authentication identity a transferred token is bound to.
+	func transferredIdentity(_ id: UUID) throws -> Data?
+	func saveTransferredIdentity(_ value: Data, for id: UUID) throws
+	func deleteTransferredIdentity(_ id: UUID) throws
 }
 
 extension ZagNativeAppleIDVault {
+	func transferredIdentity(_ id: UUID) throws -> Data? { nil }
+	func saveTransferredIdentity(_ value: Data, for id: UUID) throws {}
+	func deleteTransferredIdentity(_ id: UUID) throws {}
+
 	func deleteCredentials(_ scope: String) throws {
 		var failure: Error?
 		do { try deleteToken(scope) } catch { failure = error }
@@ -79,6 +87,15 @@ struct ZagNativeAppleIDKeychain: ZagNativeAppleIDVault {
 	}
 	func deleteToken(_ scope: String) throws { try ZagDeveloperTokenStore().delete(scope: scope) }
 	func deleteSession(_ scope: String) throws { try ZagAppleAuthSessionStore().delete(scope: scope) }
+	func transferredIdentity(_ id: UUID) throws -> Data? {
+		try ZagAppleAuthMachineStore().load(scope: ZagAppleAuthMachine.transferredIdentityScope(id))
+	}
+	func saveTransferredIdentity(_ value: Data, for id: UUID) throws {
+		try ZagAppleAuthMachineStore().save(value, scope: ZagAppleAuthMachine.transferredIdentityScope(id))
+	}
+	func deleteTransferredIdentity(_ id: UUID) throws {
+		try ZagAppleAuthMachineStore().delete(scope: ZagAppleAuthMachine.transferredIdentityScope(id))
+	}
 }
 
 /// Serialises catalog writes on the main actor. Engine requests carry a
@@ -192,12 +209,16 @@ struct ZagNativeAppleIDs {
 		if let expected, expected != id { throw Failure.wrongAccount }
 		let destination = Self.scope(id)
 		let previous = (try vault.token(destination), try vault.session(destination))
-		try copyCredentials(to: destination, token: token, session: session, previous: previous) {
-			try attempt.checkpoint()
-			catalog.register(id: id, email: email.isEmpty ? nil : email)
-			try updateActiveSelection(&catalog)
-			catalog.migratedLegacy = true
-			try vault.saveCatalog(catalog)
+		// This token was issued to this device's own identity, which replaces
+		// any identity an earlier desktop transfer left for the account.
+		try replacingTransferredIdentity(id, with: nil) {
+			try copyCredentials(to: destination, token: token, session: session, previous: previous) {
+				try attempt.checkpoint()
+				catalog.register(id: id, email: email.isEmpty ? nil : email)
+				try updateActiveSelection(&catalog)
+				catalog.migratedLegacy = true
+				try vault.saveCatalog(catalog)
+			}
 		}
 		return id
 	}
@@ -210,8 +231,12 @@ struct ZagNativeAppleIDs {
 	///   longer be used (expired session recovery); its session is kept;
 	/// - a usable token for the same Apple ID is left untouched;
 	/// - signed-out identities are never resurrected.
+	///
+	/// `identity` is the desktop authentication identity the token was
+	/// validated with. It is stored with the token, or a stale one removed, so
+	/// later requests present the token from the identity Apple bound it to.
 	func importValidatedDesktopToken(_ token: ZagPersistedDeveloperToken, email: String?,
-									 teams: [ZagDeveloperTeam]) throws -> UUID {
+									 teams: [ZagDeveloperTeam], identity: Data? = nil) throws -> UUID {
 		var catalog = try catalog()
 		let id = token.nativeAccountID
 		let destination = Self.scope(id)
@@ -228,17 +253,32 @@ struct ZagNativeAppleIDs {
 			guard previousToken == nil, previousSession == nil else { throw Failure.storage }
 		}
 		let wasEmpty = catalog.accounts.isEmpty
-		try copyCredentials(to: destination, token: token, session: previousSession,
-							previous: (previousToken, previousSession)) {
-			if !listed { catalog.register(id: id, email: email) }
-			if let index = catalog.accounts.firstIndex(where: { $0.id == id }) {
-				catalog.accounts[index].teams = teams
+		try replacingTransferredIdentity(id, with: identity) {
+			try copyCredentials(to: destination, token: token, session: previousSession,
+								previous: (previousToken, previousSession)) {
+				if !listed { catalog.register(id: id, email: email) }
+				if let index = catalog.accounts.firstIndex(where: { $0.id == id }) {
+					catalog.accounts[index].teams = teams
+				}
+				if wasEmpty { catalog.activeID = id }
+				catalog.migratedLegacy = true
+				try vault.saveCatalog(catalog)
 			}
-			if wasEmpty { catalog.activeID = id }
-			catalog.migratedLegacy = true
-			try vault.saveCatalog(catalog)
 		}
 		return id
+	}
+
+	/// Writes the identity before the token, so an interruption leaves at
+	/// worst a new identity beside an unusable old token, never a new token
+	/// without its identity. Restores the previous identity if `body` fails.
+	private func replacingTransferredIdentity(_ id: UUID, with identity: Data?, _ body: () throws -> Void) throws {
+		let previous = try vault.transferredIdentity(id)
+		guard previous != identity else { return try body() }
+		if let identity { try vault.saveTransferredIdentity(identity, for: id) } else { try vault.deleteTransferredIdentity(id) }
+		do { try body() } catch {
+			if let previous { try? vault.saveTransferredIdentity(previous, for: id) } else { try? vault.deleteTransferredIdentity(id) }
+			throw error
+		}
 	}
 
 	private func copyCredentials(to scope: String, token: ZagPersistedDeveloperToken, session: Data?,
@@ -291,6 +331,7 @@ struct ZagNativeAppleIDs {
 
 	private func clearCredentials(_ id: UUID) throws {
 		try vault.deleteCredentials(Self.scope(id))
+		try vault.deleteTransferredIdentity(id)
 		if try vault.token("device")?.nativeAccountID == id {
 			// Keep the token as attribution if the session deletion needs retrying.
 			try vault.deleteSession("device")

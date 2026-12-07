@@ -26,6 +26,7 @@ enum ZagOnboardingProgress {
 	@MainActor static func adoptExistingInstallation() {
 		guard !isComplete else { return }
 		let storage = Storage.shared
+		guard storage.storeLoadSucceeded else { return }
 		func any(_ entity: String) -> Bool {
 			let request = NSFetchRequest<NSManagedObject>(entityName: entity)
 			request.fetchLimit = 1

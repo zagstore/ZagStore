@@ -40,6 +40,15 @@ final class SourcesViewModel: ObservableObject {
 		return rowMetadataByURL[url]
 	}
 
+	/// A repository Add Source has just fetched and saved: used as this
+	/// session's snapshot, so the following load doesn't download it again.
+	@MainActor
+	func adoptFetchedRepository(_ repository: ASRepository, metadata: ZagSourceRowMetadata, for source: AltSource) {
+		guard let url = source.sourceURL?.absoluteString, sources[source] == nil else { return }
+		rowMetadataByURL[url] = metadata
+		sources[source] = repository
+	}
+
 	@MainActor
 	func fetchSources<Records: Collection>(
 		_ sources: Records,

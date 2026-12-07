@@ -3,7 +3,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 WORK=$(mktemp -d "${TMPDIR:-/tmp/}zag-developer-mode.XXXXXX")
 trap 'rm -rf "$WORK"' EXIT
-swiftc -warnings-as-errors -parse-as-library "$ROOT/Feather/Utilities/ZagDeveloperModeGuidance.swift" \
+swiftc -warnings-as-errors -parse-as-library "$ROOT/Feather/Utilities/ZagDeveloperModeGuidance.swift" "$ROOT/Feather/Utilities/ZagDeviceWording.swift" "$ROOT/Feather/Utilities/ZagDeviceFamilyPolicy.swift" \
     "$ROOT/scripts/ZagDeveloperModeGuidanceTests.swift" -o "$WORK/tests"
 "$WORK/tests"
 python3 - "$ROOT" <<'PY'

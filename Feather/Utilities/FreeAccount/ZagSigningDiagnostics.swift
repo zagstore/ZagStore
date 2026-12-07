@@ -72,7 +72,7 @@ struct ZagFreeAppLimitReached: LocalizedError {
 	var reportedIdentifiers: [String] = []
 	var errorDescription: String? { Self.message }
 	static let title = "Free App Limit Reached"
-	static let message = "This iPhone already has the maximum number of installed apps signed with free developer profiles, even across different Apple IDs. Remove one of those apps before trying Install again."
+	static let message = "This \(ZagDeviceWording.noun) already has the maximum number of installed apps signed with free developer profiles, even across different Apple IDs. Remove one of those apps before trying Install again."
 
 	static func classify(_ error: Error) -> Self? {
 		if let limit = error as? Self { return limit }

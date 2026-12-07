@@ -75,7 +75,7 @@ enum ZagNativeSignInClassifier {
 		case .transportFailed:
 			return ZagNativeSignInFailure(message: "Could not reach Apple. Check the network connection.", recovery: .retry)
 		case .notProvisioned:
-			return ZagNativeSignInFailure(message: "This iPhone has no on-device provisioning profile yet.", recovery: .provisionADI)
+			return ZagNativeSignInFailure(message: "This \(ZagDeviceWording.noun) has no on-device provisioning profile yet.", recovery: .provisionADI)
 		}
 	}
 
@@ -83,7 +83,7 @@ enum ZagNativeSignInClassifier {
 	static func failure(error: ZagAppleAuthError) -> ZagNativeSignInFailure {
 		switch error {
 		case .unavailable:        return ZagNativeSignInFailure(message: "The native Apple engine is not linked in this build.", recovery: .unsupportedBuild)
-		case .notProvisioned:     return ZagNativeSignInFailure(message: "This iPhone has no on-device provisioning profile yet.", recovery: .provisionADI)
+		case .notProvisioned:     return ZagNativeSignInFailure(message: "This \(ZagDeviceWording.noun) has no on-device provisioning profile yet.", recovery: .provisionADI)
 		case .provisioningFailed: return ZagNativeSignInFailure(message: "On-device provisioning failed.", recovery: .provisionADI)
 		case .transportBlocked:   return ZagNativeSignInFailure(message: "Could not reach Apple. Check the network connection.", recovery: .retry)
 		case .malformedHeaders:   return ZagNativeSignInFailure(message: "The device identity headers were malformed.", recovery: .retry)
@@ -138,7 +138,7 @@ enum ZagNativeSignInClassifier {
 		case .transportFailed:
 			return ZagNativeSignInFailure(message: "Could not reach Apple. Check the network connection.", recovery: .retry, detail: detail)
 		case .notProvisioned:
-			return ZagNativeSignInFailure(message: "This iPhone has no on-device provisioning profile yet.", recovery: .provisionADI, detail: detail)
+			return ZagNativeSignInFailure(message: "This \(ZagDeviceWording.noun) has no on-device provisioning profile yet.", recovery: .provisionADI, detail: detail)
 		}
 	}
 

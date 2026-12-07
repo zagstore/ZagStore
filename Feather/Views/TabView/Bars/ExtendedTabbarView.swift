@@ -17,7 +17,7 @@ struct ExtendedTabbarView: View {
 	// reads repository state, so it must not re-render on every publication.
 	private let viewModel = SourcesViewModel.shared
 	@StateObject private var updateManager = UpdateManager.shared
-	@StateObject private var selfUpdateCoordinator = ZagSelfUpdateCoordinator.shared
+	@ObservedObject private var storeUpdateAvailability = ZagSelfUpdateAvailability.shared
 	@AppStorage("Feather.userTintColor") private var themeTintHex = "#0090FF"
 	@AppStorage(ZagPageStartupPolicy.rememberLastPageKey) private var rememberLastPage = true
 	@AppStorage(ZagDockConfiguration.storageKey) private var dockTabs = ""
@@ -84,7 +84,7 @@ struct ExtendedTabbarView: View {
                         } icon: {
                             ZagAppsTabIcon(
                                 hasUpdates: updateManager.hasVisibleUpdates,
-                                hasStoreUpdate: selfUpdateCoordinator.availableRelease != nil,
+                                hasStoreUpdate: storeUpdateAvailability.availableRelease != nil,
                                 isSelected: selectedTabRawValue == tab.rawValue,
                                 tintHex: themeTintHex
                             )
