@@ -149,7 +149,10 @@ It began as a fork of [Feather](https://github.com/claration/Feather). Since the
 
 <br>
 
-<img src="docs/assets/readme/showcase-beta6.png" width="100%" alt="Zag Store Beta 6 showcase: Update, Apps with custom wallpaper, Games and Zag Account on four iPhone-style mockups.">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/editorial-spread-dark.png">
+  <img src="docs/assets/readme/editorial-spread-light.png" width="100%" alt="Zag Store and Zag Loader product showcase: six iPhone screens and the Zag Loader 1.1.0 interface with Apple TV support.">
+</picture>
 
 <p align="center"><sub>Promotional mockup based on Zag Store screenshots. Interface details may differ from the actual app.</sub></p>
 
