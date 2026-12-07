@@ -163,6 +163,7 @@ struct ExtendedTabbarView: View {
 			.hidden(horizontalSizeClass == .compact)
 		}
 		.tabViewStyle(.sidebarAdaptable)
+		.zagVerticalToolbar()
 		.tabViewCustomization($customization)
 		.modifier(ZagDockShrinkOnScroll())
 		.onAppear {

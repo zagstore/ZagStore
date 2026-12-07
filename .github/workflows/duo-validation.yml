@@ -1,0 +1,138 @@
+name: Duo native validation (Xcode 27)
+
+# Manually triggered validation of native iPhone Duo support with the iOS 27
+# SDK, which needs Apple Silicon and cannot be installed on the maintainers'
+# Intel Mac. Builds an UNSIGNED app only to inspect it: nothing is packaged,
+# signed, uploaded as an app, released or published. No secrets are used.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: duo-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: xcode-27
+    timeout-minutes: 90
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Toolchain, SDK and simulator inventory
+        run: |
+          echo "DERIVED=$RUNNER_TEMP/DerivedData" >> "$GITHUB_ENV"
+          echo "REPORT=$RUNNER_TEMP/duo-report" >> "$GITHUB_ENV"
+          REPORT="$RUNNER_TEMP/duo-report"
+          mkdir -p "$REPORT"
+          {
+            echo "== Runner";       uname -m; sw_vers
+            echo "== Xcode";        xcodebuild -version
+            echo "== SDKs";         xcodebuild -showsdks
+            echo "== iOS SDK";      xcrun --sdk iphoneos --show-sdk-version; xcrun --sdk iphoneos --show-sdk-build-version
+            echo "== Swift";        xcrun swift --version
+            echo "== Runtimes";     xcrun simctl list runtimes
+            echo "== Foldable device types"; xcrun simctl list devicetypes | grep -iE "duo|fold" || echo "(none listed)"
+            echo "== simctl fold/hinge commands"; xcrun simctl help 2>&1 | grep -iE "hinge|fold|posture" || echo "(none listed)"
+          } | tee "$REPORT/inventory.txt"
+          test "$(uname -m)" = arm64
+          xcodebuild -version | grep -q "Xcode 27\."
+          SDK=$(xcrun --sdk iphoneos --show-sdk-version)
+          test "$(printf '%s\n27.1\n' "$SDK" | sort -V | head -1)" = 27.1 || { echo "iOS SDK $SDK is older than 27.1"; exit 1; }
+
+      - name: Install Rust targets
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+
+      # The same native dependencies a local `make iphoneos` prepares. Only the
+      # device slice of IDevice.xcframework is needed, as in local builds.
+      - name: Build native dependencies
+        run: |
+          (cd IDeviceKitten/ffi && \
+            BINDGEN_EXTRA_CLANG_ARGS="--sysroot=$(xcrun --sdk iphoneos --show-sdk-path)" \
+            IPHONEOS_DEPLOYMENT_TARGET=16.4 \
+            cargo build --release --target aarch64-apple-ios --features obfuscate)
+          rm -rf IDeviceKitten/swift/IDevice.xcframework
+          xcodebuild -create-xcframework \
+            -library IDeviceKitten/target/aarch64-apple-ios/release/libidevice_ffi.a \
+            -headers IDeviceKitten/swift/include \
+            -output IDeviceKitten/swift/IDevice.xcframework
+          bash RPPairingCore/build-rust.sh
+          make apple-bridge-iphoneos
+
+      - name: Build unsigned app with the iOS 27 SDK
+        run: |
+          status=0
+          xcodebuild -project Feather.xcodeproj -scheme Feather -configuration Release \
+            -destination generic/platform=iOS -derivedDataPath "$DERIVED" \
+            -skipPackagePluginValidation CODE_SIGNING_ALLOWED=NO \
+            ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES=NO \
+            build > "$REPORT/build.log" 2>&1 || status=$?
+          grep -E "error:|warning: .*Zag(Foldable|Orientation|SceneAppearance)|BUILD (SUCCEEDED|FAILED)" "$REPORT/build.log" | sort -u || true
+          test "$status" -eq 0
+          grep -q -- "-D ZAG_FOLDABLE_SDK" "$REPORT/build.log" || { echo "ZAG_FOLDABLE_SDK was not defined for the iOS 27 SDK"; exit 1; }
+          echo "ZAG_FOLDABLE_SDK active: native foldable APIs compiled"
+
+      - name: Inspect linked SDK, deployment target and Info.plist
+        run: |
+          APP=$(find "$DERIVED/Build/Products/Release-iphoneos" -maxdepth 1 -name "*.app" | head -1)
+          P="$APP/Info.plist"
+          EXE="$APP/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$P")"
+          {
+            for k in CFBundleIdentifier MinimumOSVersion DTSDKName DTPlatformVersion DTXcode UIDeviceFamily \
+                     UISupportedInterfaceOrientations "UISupportedInterfaceOrientations~ipad" \
+                     UIApplicationSceneManifest UILaunchStoryboardName UILaunchScreen UIRequiresFullScreen; do
+              printf '%s: ' "$k"; /usr/libexec/PlistBuddy -c "Print :$k" "$P" 2>&1 | tr '\n' ' ' | tr -s ' '; echo
+            done
+            echo "== LC_BUILD_VERSION"; otool -l "$EXE" | grep -A4 LC_BUILD_VERSION
+            echo "== LC_RPATH";         otool -l "$EXE" | grep -A2 LC_RPATH | grep path | sort | uniq -c
+          } | tee "$REPORT/binary.txt"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$P")" = app.zagstore.ios
+          test "$(/usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$P")" = 16.4
+          ! /usr/libexec/PlistBuddy -c 'Print :UILaunchScreen' "$P" >/dev/null 2>&1
+          SDK=$(otool -l "$EXE" | awk '/LC_BUILD_VERSION/{f=1} f&&/ sdk /{print $2; exit}')
+          MINOS=$(otool -l "$EXE" | awk '/LC_BUILD_VERSION/{f=1} f&&/minos/{print $2; exit}')
+          echo "linked SDK $SDK, minimum OS $MINOS"
+          test "$MINOS" = 16.4
+          test "$(printf '%s\n27.1\n' "$SDK" | sort -V | head -1)" = 27.1
+          test -z "$(otool -l "$EXE" | grep -A2 LC_RPATH | grep path | sort | uniq -d)"
+
+      - name: Choose simulators
+        run: |
+          pick() { xcrun simctl list devices available | grep -E "$1" | grep -m1 -oE '[0-9A-F-]{36}' || true; }
+          IPHONE=$(pick 'iPhone [0-9]+ Pro \(')
+          IPAD=$(pick 'iPad Pro 11')
+          DUO_TYPE=$(xcrun simctl list devicetypes | grep -iE "duo|fold" | grep -m1 -oE 'com\.apple\.CoreSimulator\.SimDeviceType\.[A-Za-z0-9-]+' || true)
+          DUO=""
+          if [ -n "$DUO_TYPE" ]; then
+            RUNTIME=$(xcrun simctl list runtimes | grep -m1 -oE 'com\.apple\.CoreSimulator\.SimRuntime\.iOS-27[-0-9]*')
+            DUO=$(xcrun simctl create "Zag Duo validation" "$DUO_TYPE" "$RUNTIME")
+          fi
+          echo "iPhone=$IPHONE iPad=$IPAD Duo=${DUO:-none (no foldable device type in this Xcode)}" | tee -a "$REPORT/inventory.txt"
+          echo "SIMS=$DUO $IPHONE $IPAD" >> "$GITHUB_ENV"
+          echo "IPHONE_SIM=$IPHONE" >> "$GITHUB_ENV"
+
+      - name: Foldable display harness (screenshots)
+        run: OUT="$REPORT/foldable" SIMULATOR_IDS="$SIMS" bash scripts/test-zag-foldable-display.sh
+
+      - name: Regressions on iPhone and iPad simulators
+        run: |
+          SIMULATOR_ID="$IPHONE_SIM" bash scripts/test-zag-orientation-policy.sh
+          SIMULATOR_IDS="$SIMS" bash scripts/test-zag-scene-presentation.sh
+          bash scripts/test-zag-onboarding.sh
+
+      - name: Upload report (logs and screenshots only)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: duo-validation-report
+          path: ${{ runner.temp }}/duo-report
+          retention-days: 14

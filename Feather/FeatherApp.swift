@@ -87,6 +87,7 @@ private struct FeatherOperationalRoot: View {
 						// resizing the tab/navigation hierarchy.
 						DownloadHeaderView(downloadManager: downloadManager)
 							.padding(.top, 4)
+							.zagFoldAvoiding()
 							.transition(.move(edge: .top).combined(with: .opacity))
 						}
                 }
@@ -191,6 +192,7 @@ private struct FeatherOperationalRoot: View {
 				}
 			}
 			.zagSceneAppearance()
+			.zagHingePostureReader()
 			.onDisappear { launch.setScene(sceneID, active: false) }
 	}
 	
