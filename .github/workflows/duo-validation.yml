@@ -67,6 +67,8 @@ jobs:
             BINDGEN_EXTRA_CLANG_ARGS="--sysroot=$(xcrun --sdk iphoneos --show-sdk-path)" \
             IPHONEOS_DEPLOYMENT_TARGET=16.4 \
             cargo build --release --target aarch64-apple-ios --features obfuscate)
+          # As IDeviceKitten's justfile does: the build writes the C header to ffi/.
+          cp IDeviceKitten/ffi/idevice.h IDeviceKitten/swift/include/idevice.h
           rm -rf IDeviceKitten/swift/IDevice.xcframework
           xcodebuild -create-xcframework \
             -library IDeviceKitten/target/aarch64-apple-ios/release/libidevice_ffi.a \
@@ -121,7 +123,9 @@ jobs:
           DUO=$(xcrun simctl list devices available | awk '/^-- iOS 27/{ok=1;next} /^--/{ok=0} ok && /Duo/' | tail -1 | grep -oE '[0-9A-F-]{36}' || true)
           if [ -z "$DUO" ]; then
             DUO_TYPE=$(xcrun simctl list devicetypes | grep -iE "duo|fold" | grep -m1 -oE 'com\.apple\.CoreSimulator\.SimDeviceType\.[A-Za-z0-9-]+' || true)
-            RUNTIME=$(xcrun simctl list runtimes | grep -oE 'com\.apple\.CoreSimulator\.SimRuntime\.iOS-27-[0-9-]+' | sort -V | tail -1 || true)
+            # Xcode 27.2 ships a Duo-specific runtime (iOS-27-2-iPhone19-4); prefer it.
+            RUNTIMES=$(xcrun simctl list runtimes | grep -oE 'com\.apple\.CoreSimulator\.SimRuntime\.iOS-27-[A-Za-z0-9-]+' || true)
+            RUNTIME=$(echo "$RUNTIMES" | grep -m1 'iPhone19-4' || echo "$RUNTIMES" | sort -V | tail -1)
             if [ -n "$DUO_TYPE" ] && [ -n "$RUNTIME" ]; then
               DUO=$(xcrun simctl create "Zag Duo validation" "$DUO_TYPE" "$RUNTIME")
             fi
