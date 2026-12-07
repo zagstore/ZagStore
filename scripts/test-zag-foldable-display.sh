@@ -59,9 +59,11 @@ for SIM in $SIMULATOR_IDS; do
 	LOG="$(xcrun simctl get_app_container "$SIM" "$BUNDLE_ID" data)/tmp/foldable.log"
 	rm -f "$LOG"
 	xcrun simctl launch --terminate-running-process "$SIM" "$BUNDLE_ID" >/dev/null
-	for _ in $(seq 1 40); do grep -q READY "$LOG" 2>/dev/null && break; sleep 0.5; done
+	# Wait for the first page to appear, not just for launch.
+	for _ in $(seq 1 120); do grep -q "^PAGE" "$LOG" 2>/dev/null && break; sleep 0.5; done
+	sleep 1
 	echo "== $name"
-	if grep -q READY "$LOG" 2>/dev/null; then
+	if grep -q "^PAGE" "$LOG" 2>/dev/null; then
 		grep -vE '^READY' "$LOG" | sort -u
 		xcrun simctl io "$SIM" screenshot "$OUT/$slug.png" >/dev/null 2>&1 && echo "screenshot: $OUT/$slug.png"
 		if [ ${#FLAGS[@]} -gt 0 ] && ! grep -q "compiled=true" "$LOG"; then
@@ -69,7 +71,7 @@ for SIM in $SIMULATOR_IDS; do
 		fi
 		cp "$LOG" "$OUT/$slug.log"
 	else
-		echo "FAIL: harness did not start"; failures=$((failures + 1))
+		echo "FAIL: the first page did not appear"; failures=$((failures + 1))
 	fi
 	xcrun simctl terminate "$SIM" "$BUNDLE_ID" 2>/dev/null || true
 	xcrun simctl uninstall "$SIM" "$BUNDLE_ID" || true
