@@ -213,6 +213,10 @@ enum Driver {
 			}
 			await pause(2.5)
 			let all = windows
+			for window in all {
+				let root = window.rootViewController.map { String(describing: type(of: $0)) } ?? "nil"
+				probe.log("WINDOW \(type(of: window)) scene=\(window.windowScene?.session.persistentIdentifier.prefix(8) ?? "-") root=\(root.prefix(60)) style=\(window.overrideUserInterfaceStyle.rawValue) tint=\(window.tintColor.isEqual(UIColor(Color(hex: "#FF0000"))) ? "red" : "other")")
+			}
 			probe.check(all.count >= 2, "second window opened (\(all.count))")
 			if all.count >= 2 {
 				probe.check(all.allSatisfy { $0.overrideUserInterfaceStyle == .dark }, "Dark style applied to every window")

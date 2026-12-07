@@ -53,6 +53,20 @@ cat > "$APP/Info.plist" <<PLIST
 </dict></plist>
 PLIST
 codesign --force --sign - "$APP" >/dev/null 2>&1
+# A foldable simulator has more than one screen; when the default capture
+# fails, capture each screen simctl enumerates, and keep simctl's error.
+screens() { xcrun simctl io "$1" enumerate 2>/dev/null | grep -oiE 'screen id:? *[0-9]+|^ *id:? *[0-9]+' | grep -oE '[0-9]+' | sort -u; }
+shoot() {
+	if xcrun simctl io "$1" screenshot "$OUT/$2.png" >/dev/null 2>"$WORK/shot.err"; then
+		echo "screenshot: $OUT/$2.png"; return
+	fi
+	echo "default screenshot failed: $(tr '\n' ' ' < "$WORK/shot.err")"
+	for id in $(screens "$1"); do
+		xcrun simctl io "$1" screenshot --display="$id" "$OUT/$2-screen$id.png" >/dev/null 2>"$WORK/shot.err" \
+			&& echo "screenshot: $OUT/$2-screen$id.png" \
+			|| echo "screen $id screenshot failed: $(tr '\n' ' ' < "$WORK/shot.err")"
+	done
+}
 failures=0
 for SIM in $SIMULATOR_IDS; do
 	name=$(xcrun simctl list devices | grep "$SIM" | head -1 | sed -E 's/^ *//; s/ \([0-9A-F-]{36}\).*//')
@@ -73,7 +87,7 @@ for SIM in $SIMULATOR_IDS; do
 		echo "== $name${posture:+ (posture injected: $posture)}"
 		if grep -q "^PAGE" "$LOG" 2>/dev/null; then
 			grep -vE '^READY' "$LOG" | sort -u
-			xcrun simctl io "$SIM" screenshot "$OUT/$tag.png" >/dev/null 2>&1 && echo "screenshot: $OUT/$tag.png"
+			shoot "$SIM" "$tag"
 			if [ ${#FLAGS[@]} -gt 0 ] && ! grep -q "compiled=true" "$LOG"; then
 				echo "FAIL: built with SDK $SDK_VERSION but the foldable APIs were not compiled in"; failures=$((failures + 1))
 			fi
@@ -86,6 +100,26 @@ for SIM in $SIMULATOR_IDS; do
 		fi
 		xcrun simctl terminate "$SIM" "$BUNDLE_ID" 2>/dev/null || true
 	done
+	# Exploratory, never fails the run: list the screens and try powering each
+	# on, in case that is how the simulator unfolds, then record what the real
+	# hinge reading and screen size become.
+	if [ "${#postures[@]}" -gt 1 ]; then
+		xcrun simctl io "$SIM" enumerate > "$OUT/$slug-screens.txt" 2>&1 || true
+		echo "-- screens of $name"; cat "$OUT/$slug-screens.txt"
+		for id in $(screens "$SIM"); do
+			echo "-- power on screen $id: $(xcrun simctl io "$SIM" screenConfig --display="$id" power on 2>&1 || true)"
+		done
+		LOG="$(xcrun simctl get_app_container "$SIM" "$BUNDLE_ID" data)/tmp/foldable.log"
+		rm -f "$LOG"
+		xcrun simctl launch --terminate-running-process "$SIM" "$BUNDLE_ID" >/dev/null || true
+		for _ in $(seq 1 60); do grep -q "^PAGE" "$LOG" 2>/dev/null && break; sleep 0.5; done
+		sleep 2
+		echo "== $name (after powering screens on)"
+		grep -vE '^READY' "$LOG" 2>/dev/null | sort -u || true
+		cp "$LOG" "$OUT/$slug-screens-on.log" 2>/dev/null || true
+		shoot "$SIM" "$slug-screens-on"
+		xcrun simctl terminate "$SIM" "$BUNDLE_ID" 2>/dev/null || true
+	fi
 	xcrun simctl uninstall "$SIM" "$BUNDLE_ID" || true
 done
 [ "$failures" -eq 0 ] && echo "SUCCESS: foldable display harness ran" || { echo "FAILED: foldable display"; exit 1; }

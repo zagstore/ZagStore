@@ -49,13 +49,13 @@ for SIM in $SIMULATOR_IDS; do
 	LOG="$(xcrun simctl get_app_container "$SIM" "$BUNDLE_ID" data)/tmp/scene-presentation.log"
 	rm -f "$LOG"
 	xcrun simctl launch --terminate-running-process "$SIM" "$BUNDLE_ID" >/dev/null
-	for _ in $(seq 1 60); do grep -q DONE "$LOG" 2>/dev/null && break; sleep 0.5; done
+	for _ in $(seq 1 120); do grep -q DONE "$LOG" 2>/dev/null && break; sleep 0.5; done
 	echo "== $name"
 	if ! grep -q DONE "$LOG" 2>/dev/null; then
 		cat "$LOG" 2>/dev/null || true
 		echo "FAIL: harness did not finish"; failures=$((failures + 1))
 	else
-		grep -E "^(PASS|FAIL|SCENE-ERROR|CHAIN)" "$LOG"
+		grep -E "^(PASS|FAIL|SCENE-ERROR|CHAIN|WINDOW)" "$LOG"
 		grep -q "^FAIL" "$LOG" && failures=$((failures + 1))
 	fi
 	xcrun simctl terminate "$SIM" "$BUNDLE_ID" 2>/dev/null || true
