@@ -1,10 +1,16 @@
 name: Duo native validation (Xcode 27)
 
-# Manually triggered validation of native iPhone Duo support with the iOS 27
-# SDK, which needs Apple Silicon and cannot be installed on the maintainers'
-# Intel Mac. Builds an UNSIGNED app only to inspect it: nothing is packaged,
-# signed, uploaded as an app, released or published. No secrets are used.
+# Validation of native iPhone Duo support with the iOS 27 SDK, which needs
+# Apple Silicon and cannot be installed on the maintainers' Intel Mac. Builds
+# an UNSIGNED app only to inspect it: nothing is packaged, signed, uploaded as
+# an app, released or published. No secrets are used.
+#
+# Runs on pushes to the Duo review branch only. workflow_dispatch is kept for
+# later use; GitHub offers it only once this file exists on the default branch.
 on:
+  push:
+    branches:
+      - beta9/duo-native
   workflow_dispatch:
 
 permissions:
@@ -21,7 +27,8 @@ jobs:
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     steps:
-      - uses: actions/checkout@v4
+      # actions/checkout v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           submodules: recursive
           persist-credentials: false
@@ -110,12 +117,16 @@ jobs:
           pick() { xcrun simctl list devices available | grep -E "$1" | grep -m1 -oE '[0-9A-F-]{36}' || true; }
           IPHONE=$(pick 'iPhone [0-9]+ Pro \(')
           IPAD=$(pick 'iPad Pro 11')
-          DUO_TYPE=$(xcrun simctl list devicetypes | grep -iE "duo|fold" | grep -m1 -oE 'com\.apple\.CoreSimulator\.SimDeviceType\.[A-Za-z0-9-]+' || true)
-          DUO=""
-          if [ -n "$DUO_TYPE" ]; then
-            RUNTIME=$(xcrun simctl list runtimes | grep -m1 -oE 'com\.apple\.CoreSimulator\.SimRuntime\.iOS-27[-0-9]*')
-            DUO=$(xcrun simctl create "Zag Duo validation" "$DUO_TYPE" "$RUNTIME")
+          # Prefer a ready-made Duo device on the newest iOS 27 runtime.
+          DUO=$(xcrun simctl list devices available | awk '/^-- iOS 27/{ok=1;next} /^--/{ok=0} ok && /Duo/' | tail -1 | grep -oE '[0-9A-F-]{36}' || true)
+          if [ -z "$DUO" ]; then
+            DUO_TYPE=$(xcrun simctl list devicetypes | grep -iE "duo|fold" | grep -m1 -oE 'com\.apple\.CoreSimulator\.SimDeviceType\.[A-Za-z0-9-]+' || true)
+            RUNTIME=$(xcrun simctl list runtimes | grep -oE 'com\.apple\.CoreSimulator\.SimRuntime\.iOS-27-[0-9-]+' | sort -V | tail -1 || true)
+            if [ -n "$DUO_TYPE" ] && [ -n "$RUNTIME" ]; then
+              DUO=$(xcrun simctl create "Zag Duo validation" "$DUO_TYPE" "$RUNTIME")
+            fi
           fi
+          echo "DUO_SIM=$DUO" >> "$GITHUB_ENV"
           echo "iPhone=$IPHONE iPad=$IPAD Duo=${DUO:-none (no foldable device type in this Xcode)}" | tee -a "$REPORT/inventory.txt"
           echo "SIMS=$DUO $IPHONE $IPAD" >> "$GITHUB_ENV"
           echo "IPHONE_SIM=$IPHONE" >> "$GITHUB_ENV"
@@ -131,7 +142,8 @@ jobs:
 
       - name: Upload report (logs and screenshots only)
         if: always()
-        uses: actions/upload-artifact@v4
+        # actions/upload-artifact v7.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: duo-validation-report
           path: ${{ runner.temp }}/duo-report
