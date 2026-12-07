@@ -78,7 +78,7 @@ jobs:
             build > "$REPORT/build.log" 2>&1 || status=$?
           grep -E "error:|warning: .*Zag(Foldable|Orientation|SceneAppearance)|BUILD (SUCCEEDED|FAILED)" "$REPORT/build.log" | sort -u || true
           test "$status" -eq 0
-          grep -q -- "-D ZAG_FOLDABLE_SDK" "$REPORT/build.log" || { echo "ZAG_FOLDABLE_SDK was not defined for the iOS 27 SDK"; exit 1; }
+          grep -qE -- "-D ?ZAG_FOLDABLE_SDK" "$REPORT/build.log" || { echo "ZAG_FOLDABLE_SDK was not defined for the iOS 27 SDK"; exit 1; }
           echo "ZAG_FOLDABLE_SDK active: native foldable APIs compiled"
 
       - name: Inspect linked SDK, deployment target and Info.plist
