@@ -608,16 +608,6 @@ struct LibraryView: View {
 			.compatNavigationTransition(id: app.base.uuid ?? "", ns: _namespace)
 	}
 
-	@ViewBuilder
-	private var _importSheetContent: some View {
-		FileImporterRepresentableView(
-			allowedContentTypes: [.ipa, .tipa],
-			allowsMultipleSelection: true,
-			onDocumentsPicked: _handleImportedDocuments
-		)
-		.ignoresSafeArea()
-	}
-
 	private func _handleImportedDocuments(_ urls: [URL]) {
 		guard !urls.isEmpty else { return }
 
@@ -1168,9 +1158,12 @@ struct LibraryView: View {
 				_signingCoverContent(app)
 			}
 
-			.sheet(isPresented: $_isImportingPresenting) {
-				_importSheetContent
-			}
+			.documentPicker(
+				isPresented: $_isImportingPresenting,
+				allowedContentTypes: [.ipa, .tipa],
+				allowsMultipleSelection: true,
+				onDocumentsPicked: _handleImportedDocuments
+			)
 
 			.alert(.localized("Import from URL"), isPresented: $_isDownloadingPresenting) {
 				_downloadAlertActions

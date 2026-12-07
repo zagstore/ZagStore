@@ -43,6 +43,15 @@ final class ZagBatchSceneDelegate: NSObject, UIWindowSceneDelegate {
 	func sceneDidBecomeActive(_ scene: UIScene) {
 		Task { @MainActor in ZagBatchQuickActions.shared.drain() }
 	}
+
+	func windowScene(
+		_ windowScene: UIWindowScene,
+		didUpdate previousCoordinateSpace: UICoordinateSpace,
+		interfaceOrientation previousInterfaceOrientation: UIInterfaceOrientation,
+		traitCollection previousTraitCollection: UITraitCollection
+	) {
+		ZagOrientationPolicy.sceneGeometryDidChange(windowScene)
+	}
 }
 
 struct ZagRefreshAllAppsIntent: AppIntent {

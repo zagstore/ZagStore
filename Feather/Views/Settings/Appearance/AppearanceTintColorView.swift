@@ -69,8 +69,5 @@ struct AppearanceTintColorView: View {
 				_selectedColorHex = "#008F11"
 			}
 		}
-		.onChange(of: _selectedColorHex) { value in
-			UIApplication.topViewController()?.view.window?.tintColor = UIColor(Color(hex: value))
-		}
 	}
 }

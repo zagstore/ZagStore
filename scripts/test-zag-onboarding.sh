@@ -56,7 +56,8 @@ assert sorted(users) == ['Feather/FeatherApp.swift', 'Feather/Utilities/ZagOnboa
 # RPPairing keeps its credential check; iOS 16 checks the lockdown record.
 assert 'return !localPairingCleanupPending && Self.savedPairing.hasCredentials' in (root / 'Feather/RPPairing/ZagRPPairingCore.swift').read_text()
 assert 'if transport.isLegacy { return legacyRecord != nil }' in (root / 'Feather/RPPairing/ZagRPPairingCore.swift').read_text()
-assert 'launch.setSceneActive(phase == .active)' in app
+assert 'launch.setScene(sceneID, active: phase == .active)' in app
+assert 'ZagPairingLaunchCoordinator.shared' in app and 'StateObject private var launch' not in app
 assert 'guard sceneActive, pendingSetupSuccess else { return }' in coordinator
 core = (root / 'Feather/RPPairing/ZagRPPairingCore.swift').read_text()
 assert core.count('guard pairingFileExists else') >= 5 and 'guard !localPairingCleanupPending' in core

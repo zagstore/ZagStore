@@ -23,6 +23,7 @@ import Combine
     private var deadline: Task<Void, Never>?
     private var lastServiceReachable = false
     private var sceneActive = true
+    private var activeScenes = Set<UUID>()
     private var pendingSetupSuccess = false
 
     init(service: any ZagLaunchPairingService, timeoutNanoseconds: UInt64 = 15_000_000_000) {
@@ -49,6 +50,12 @@ import Combine
     func setSceneActive(_ active: Bool) {
         sceneActive = active
         applySetupSuccessIfActive()
+    }
+
+    /// With several windows, the app counts as foreground while any of them is.
+    func setScene(_ scene: UUID, active: Bool) {
+        if active { activeScenes.insert(scene) } else { activeScenes.remove(scene) }
+        setSceneActive(!activeScenes.isEmpty)
     }
 
     private func applySetupSuccessIfActive() {

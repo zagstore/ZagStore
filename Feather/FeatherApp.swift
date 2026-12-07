@@ -47,7 +47,8 @@ struct FeatherApp: App {
 // The operational hierarchy (including its StateObjects and handoff
 // modifiers) is never constructed while the persistent library is unavailable.
 private struct FeatherOperationalRoot: View {
-    @StateObject private var launch = ZagPairingLaunchCoordinator()
+    @ObservedObject private var launch = ZagPairingLaunchCoordinator.shared
+    @State private var sceneID = UUID()
 	@Environment(\.scenePhase) private var scenePhase
 	
 	let heartbeat = HeartbeatManager.shared
@@ -132,7 +133,7 @@ private struct FeatherOperationalRoot: View {
                 ZagMainThreadStallMonitor.shared.start()
                 // Apps rows' files load in the background, ready before Apps is opened.
                 ZagLibraryPresentation.shared.start()
-                launch.setSceneActive(scenePhase == .active)
+                launch.setScene(sceneID, active: scenePhase == .active)
                 launch.startIfNeeded()
                 // Setup was finished earlier: pairing stays optional, as in Settings.
                 if onboardingComplete && !launch.policy.canEnterMain { launch.skip() }
@@ -152,7 +153,7 @@ private struct FeatherOperationalRoot: View {
                 launch.serviceReachabilityChanged(reachable)
             }
             .onChange(of: scenePhase) { phase in
-                launch.setSceneActive(phase == .active)
+                launch.setScene(sceneID, active: phase == .active)
 				if phase == .active {
 					ZagBatchQuickActions.shared.drain()
 					ZagAppleIDExpirationNotifications.shared.reconcile()
@@ -189,14 +190,8 @@ private struct FeatherOperationalRoot: View {
 					)
 				}
 			}
-			// dear god help me
-			.onAppear {
-				if let style = UIUserInterfaceStyle(rawValue: UserDefaults.standard.integer(forKey: "Feather.userInterfaceStyle")) {
-					UIApplication.topViewController()?.view.window?.overrideUserInterfaceStyle = style
-				}
-				
-				UIApplication.topViewController()?.view.window?.tintColor = UIColor(Color(hex: UserDefaults.standard.string(forKey: "Feather.userTintColor") ?? "#3F8EF7"))
-			}
+			.zagSceneAppearance()
+			.onDisappear { launch.setScene(sceneID, active: false) }
 	}
 	
     /// Once per removal (or once for an installation updated without a
@@ -507,6 +502,13 @@ class AppDelegate: NSObject, UIApplicationDelegate {
 			configuration.delegateClass = ZagBatchSceneDelegate.self
 		}
 		return configuration
+	}
+
+	func application(
+		_ application: UIApplication,
+		supportedInterfaceOrientationsFor window: UIWindow?
+	) -> UIInterfaceOrientationMask {
+		ZagOrientationPolicy.supportedOrientations(for: window)
 	}
 
 	func application(

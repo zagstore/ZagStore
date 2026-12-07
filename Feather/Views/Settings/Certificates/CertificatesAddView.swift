@@ -147,27 +147,21 @@ struct CertificatesAddView: View {
             } message: {
                 Text(_importError ?? "")
             }
-            .sheet(isPresented: $_isImportingP12Presenting) {
-                FileImporterRepresentableView(
-                    allowedContentTypes: UTType.pkcs12Archives,
-                    onDocumentsPicked: { urls in
-                        guard let selectedFileURL = urls.first else { return }
-                        if _p12URL == selectedFileURL { _scheduleValidation() }
-                        else { _p12URL = selectedFileURL }
-                    }
-                )
-                .ignoresSafeArea()
+            .documentPicker(
+                isPresented: $_isImportingP12Presenting,
+                allowedContentTypes: UTType.pkcs12Archives
+            ) { urls in
+                guard let selectedFileURL = urls.first else { return }
+                if _p12URL == selectedFileURL { _scheduleValidation() }
+                else { _p12URL = selectedFileURL }
             }
-            .sheet(isPresented: $_isImportingMobileProvisionPresenting) {
-                FileImporterRepresentableView(
-                    allowedContentTypes: [.mobileProvision],
-                    onDocumentsPicked: { urls in
-                        guard let selectedFileURL = urls.first else { return }
-                        if _provisionURL == selectedFileURL { _scheduleValidation() }
-                        else { _provisionURL = selectedFileURL }
-                    }
-                )
-                .ignoresSafeArea()
+            .documentPicker(
+                isPresented: $_isImportingMobileProvisionPresenting,
+                allowedContentTypes: [.mobileProvision]
+            ) { urls in
+                guard let selectedFileURL = urls.first else { return }
+                if _provisionURL == selectedFileURL { _scheduleValidation() }
+                else { _provisionURL = selectedFileURL }
             }
         }
     }

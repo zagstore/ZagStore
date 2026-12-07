@@ -63,5 +63,9 @@ import Combine
 }
 
 extension ZagPairingLaunchCoordinator {
+    /// One per process: every window shares the launch policy, so a second
+    /// scene never starts its own pairing verification or URL queue.
+    static let shared = ZagPairingLaunchCoordinator()
+
     convenience init() { self.init(service: ZagRPPairingLaunchService.shared) }
 }

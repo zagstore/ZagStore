@@ -343,26 +343,21 @@ struct SourcesView: View {
 			) {
 				SourcesAddView()
 			}
-			.sheet(
+			.documentPicker(
 				isPresented:
-					$_isImportingRepositoryFile
-			) {
-				FileImporterRepresentableView(
-					allowedContentTypes: [
-						UTType(
-							filenameExtension: "zagrepos"
-						) ?? .data,
-						.json,
-						.plainText
-					],
-					allowsMultipleSelection: false,
-					onDocumentsPicked: { urls in
-						handleRepositoryFileImport(
-							.success(urls)
-						)
-					}
+					$_isImportingRepositoryFile,
+				allowedContentTypes: [
+					UTType(
+						filenameExtension: "zagrepos"
+					) ?? .data,
+					.json,
+					.plainText
+				],
+				allowsMultipleSelection: false
+			) { urls in
+				handleRepositoryFileImport(
+					.success(urls)
 				)
-				.ignoresSafeArea()
 			}
 		}
 		.onAppear {
