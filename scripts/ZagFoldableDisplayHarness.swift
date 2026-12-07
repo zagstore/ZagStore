@@ -50,6 +50,36 @@ struct Page: View {
 	}
 }
 
+/// `-ZagPosture closed|partiallyOpen|fullyOpen` renders the production layout
+/// as if the hinge reported that posture, because simctl cannot fold the
+/// simulator. The real reading is still logged (REAL) beside it.
+private let injectedPosture: ZagHingePosture? = {
+	let args = ProcessInfo.processInfo.arguments
+	guard let i = args.firstIndex(of: "-ZagPosture"), i + 1 < args.count else { return nil }
+	switch args[i + 1] {
+	case "closed": return ZagHingePosture(status: .closed, angleDegrees: 0)
+	case "partiallyOpen": return ZagHingePosture(status: .partiallyOpen, angleDegrees: 90)
+	case "fullyOpen": return ZagHingePosture(status: .fullyOpen, angleDegrees: 180)
+	default: return nil
+	}
+}()
+
+private struct RealPostureLogger: View {
+	@Environment(\.zagHingePosture) private var posture
+	var body: some View {
+		Color.clear
+			.onAppear { log("REAL hinge=\(posture.status) injected=\(injectedPosture.map { "\($0.status)" } ?? "none")") }
+			.onChange(of: posture) { log("REAL HINGE \($0.status) angle=\($0.angleDegrees ?? -1)") }
+	}
+}
+
+private extension View {
+	@ViewBuilder
+	func injectingPosture() -> some View {
+		if let injectedPosture { environment(\.zagHingePosture, injectedPosture) } else { self }
+	}
+}
+
 struct Root: View {
 	var body: some View {
 		Group {
@@ -71,6 +101,8 @@ struct Root: View {
 		.overlay(alignment: .top) {
 			Banner().padding(.top, 4).zagFoldAvoiding()
 		}
+		.injectingPosture()
+		.background(RealPostureLogger())
 		.zagHingePostureReader()
 		.background(GeometryReader { proxy in
 			Color.clear.onAppear { log("CANVAS \(Int(proxy.size.width))x\(Int(proxy.size.height))") }

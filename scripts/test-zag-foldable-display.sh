@@ -7,6 +7,10 @@
 # Signs, installs on devices and publishes nothing.
 #
 #   SIMULATOR_IDS="<udid> ..."   default: iPhone 17 Pro and an iPad Pro 11-inch
+#
+# On a foldable (Duo) simulator it also renders each posture: simctl cannot
+# fold the simulator, so the harness injects closed, partially open and fully
+# open into the production modifiers and logs the real reading beside it.
 #   OUT=<dir>                    screenshots and logs (default: a temp folder)
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -56,24 +60,32 @@ for SIM in $SIMULATOR_IDS; do
 	xcrun simctl boot "$SIM" 2>/dev/null || true
 	xcrun simctl bootstatus "$SIM" >/dev/null
 	xcrun simctl install "$SIM" "$APP"
-	LOG="$(xcrun simctl get_app_container "$SIM" "$BUNDLE_ID" data)/tmp/foldable.log"
-	rm -f "$LOG"
-	xcrun simctl launch --terminate-running-process "$SIM" "$BUNDLE_ID" >/dev/null
-	# Wait for the first page to appear, not just for launch.
-	for _ in $(seq 1 120); do grep -q "^PAGE" "$LOG" 2>/dev/null && break; sleep 0.5; done
-	sleep 1
-	echo "== $name"
-	if grep -q "^PAGE" "$LOG" 2>/dev/null; then
-		grep -vE '^READY' "$LOG" | sort -u
-		xcrun simctl io "$SIM" screenshot "$OUT/$slug.png" >/dev/null 2>&1 && echo "screenshot: $OUT/$slug.png"
-		if [ ${#FLAGS[@]} -gt 0 ] && ! grep -q "compiled=true" "$LOG"; then
-			echo "FAIL: built with SDK $SDK_VERSION but the foldable APIs were not compiled in"; failures=$((failures + 1))
+	postures=("")
+	case "$name" in *Duo*|*Fold*) postures=("" closed partiallyOpen fullyOpen) ;; esac
+	for posture in "${postures[@]}"; do
+		tag="$slug${posture:+-$posture}"
+		LOG="$(xcrun simctl get_app_container "$SIM" "$BUNDLE_ID" data)/tmp/foldable.log"
+		rm -f "$LOG"
+		xcrun simctl launch --terminate-running-process "$SIM" "$BUNDLE_ID" ${posture:+-ZagPosture "$posture"} >/dev/null
+		# Wait for the first page to appear, not just for launch.
+		for _ in $(seq 1 120); do grep -q "^PAGE" "$LOG" 2>/dev/null && break; sleep 0.5; done
+		sleep 1
+		echo "== $name${posture:+ (posture injected: $posture)}"
+		if grep -q "^PAGE" "$LOG" 2>/dev/null; then
+			grep -vE '^READY' "$LOG" | sort -u
+			xcrun simctl io "$SIM" screenshot "$OUT/$tag.png" >/dev/null 2>&1 && echo "screenshot: $OUT/$tag.png"
+			if [ ${#FLAGS[@]} -gt 0 ] && ! grep -q "compiled=true" "$LOG"; then
+				echo "FAIL: built with SDK $SDK_VERSION but the foldable APIs were not compiled in"; failures=$((failures + 1))
+			fi
+			if [ -n "$posture" ] && ! grep -q "hinge=$posture" "$LOG"; then
+				echo "FAIL: the injected posture $posture did not reach the page"; failures=$((failures + 1))
+			fi
+			cp "$LOG" "$OUT/$tag.log"
+		else
+			echo "FAIL: the first page did not appear"; failures=$((failures + 1))
 		fi
-		cp "$LOG" "$OUT/$slug.log"
-	else
-		echo "FAIL: the first page did not appear"; failures=$((failures + 1))
-	fi
-	xcrun simctl terminate "$SIM" "$BUNDLE_ID" 2>/dev/null || true
+		xcrun simctl terminate "$SIM" "$BUNDLE_ID" 2>/dev/null || true
+	done
 	xcrun simctl uninstall "$SIM" "$BUNDLE_ID" || true
 done
 [ "$failures" -eq 0 ] && echo "SUCCESS: foldable display harness ran" || { echo "FAILED: foldable display"; exit 1; }
