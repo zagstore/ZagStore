@@ -6522,7 +6522,7 @@ private struct InstallerView: View {
                     RefractionCommunityLink(title: "Zag Store website",
                         destination: URL(string: "https://zagstore.app")!, symbol: "globe")
                     RefractionCommunityLink(title: "Zag Loader on GitHub",
-                        destination: URL(string: "https://github.com/zagstore/zloader")!,
+                        destination: URL(string: "https://github.com/zagstore/ZagLoader")!,
                         symbol: "chevron.left.forwardslash.chevron.right", artwork: "zloader-github")
                     RefractionCommunityLink(title: "Join the Zag Store Reddit Community",
                         destination: URL(string: "https://www.reddit.com/r/ZagStoreApp/")!,

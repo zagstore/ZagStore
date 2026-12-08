@@ -253,8 +253,17 @@ impl GrandSlam {
         let builder = ClientBuilder::new()
             .add_root_certificate(reqwest::Certificate::from_der(APPLE_ROOT)?)
             .http1_title_case_headers();
-        crate::net_policy::guarded_client(builder, crate::net_policy::apple_hosts())
+        crate::net_policy::guarded_client(single_use_connections(builder), crate::net_policy::apple_hosts())
     }
+}
+
+/// Zag Store fork: one connection per request. gsa.apple.com answers only two
+/// requests per connection and the third with HTTP 503 text/html. The
+/// `Connection: close` header alone does not ensure that: HTTP/2 forbids it
+/// and multiplexes every request onto one connection. So the client speaks
+/// HTTP/1.1 only and keeps no idle connection for reuse.
+pub fn single_use_connections(builder: ClientBuilder) -> ClientBuilder {
+    builder.http1_only().pool_max_idle_per_host(0)
 }
 
 /// The wait before retry `attempt` (0-based) after a 429: Apple's
@@ -316,6 +325,13 @@ mod tests {
         assert_eq!(retry_delay(0, Some(&header("0"))), Duration::from_secs(1), "never at once");
         assert_eq!(retry_delay(0, Some(&header("86400"))), Duration::from_secs(120), "capped");
         assert_eq!(retry_delay(1, Some(&header("Wed, 21 Oct 2026 07:28:00 GMT"))), Duration::from_secs(4), "dates fall back to backoff");
+    }
+
+    #[test]
+    fn apple_client_uses_single_use_connections() {
+        let source = include_str!("grandslam.rs");
+        let builder = &source[source.find("pub fn build_reqwest_client").unwrap()..];
+        assert!(builder[..builder.find("\n    }").unwrap()].contains("guarded_client(single_use_connections(builder)"));
     }
 
     #[test]

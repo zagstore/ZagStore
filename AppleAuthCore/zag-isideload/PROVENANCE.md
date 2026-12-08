@@ -34,6 +34,7 @@ Status, 18 November 2026: **a preliminary technical and licence audit, prepared 
 | `http://` anisette servers allowed (`ws://` socket) | Refused. Only https and wss. |
 | Any host; redirects followed | `net_policy.rs` allows only `gsa.apple.com` and `developerservices2.apple.com` for the Apple client, and only the configured host for the anisette client. Every request is checked; no redirects, no credentials or ports in URLs. |
 | Up to 10 automatic retries after HTTP 429 | No automatic retries; the caller decides. |
+| Pooled connections, HTTP/2 negotiated | HTTP/1.1 only and no idle pool (`single_use_connections`): every request opens its own connection, because gsa.apple.com answers the third request on one connection with HTTP 503. |
 | Default storage: OS keyring or files | No default. The caller supplies storage (Zag Store: its this-device-only Keychain). |
 | Password-derived buffers left in memory | Wiped on drop, on every path (`zeroize::Zeroizing`). The password itself is borrowed (`&str`) and never stored by this crate. |
 | Network | Every request and socket is refused unless the `live-network` cargo feature is enabled. It is off by default and not enabled by Zag Store without the owner's approval. |

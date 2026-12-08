@@ -331,6 +331,34 @@ class ProtocolTests(unittest.TestCase):
         channel.apple_failure(AppleFailure("private-token", "private-code", "private-hint"))
         self.assertNotIn(b"private-", out.getvalue())
 
+    def test_post_two_factor_503_guidance(self):
+        # The 90005 sequence: the code was accepted, the final SRP step got 503.
+        trace = ("lookup 200 (text/x-xml-plist, 30482 B, http/1.1, 858 ms) > srp-init 200 (text/x-xml-plist) > "
+                 "srp-complete 200 (text/x-xml-plist) > verification-request 200 (text/html) > "
+                 "code-submission 200 (text/x-xml-plist) > reauth-srp-init 200 (text/x-xml-plist) > "
+                 "reauth-srp-complete 503 (text/html, 190 B, http/1.1, 55 ms, skew -1s)")
+        failure = AppleFailure("Apple sign-in or verification", None,
+                               "The server is temporarily unavailable. Try again later.", trace, None)
+        self.assertEqual(failure.failed_request(), ("reauth-srp-complete", 503))
+        channel, out = self.make_channel(b"")
+        channel.apple_failure(failure)
+        message = json.loads(out.getvalue())["message"]
+        for expected in ("verification code was accepted", "Nothing on this Mac", "may not ask for another code"):
+            self.assertIn(expected, message)
+        self.assertNotIn("reset", message.lower())
+
+    def test_retry_after_is_stated_and_validated(self):
+        trace = "lookup 200 (text/x-xml-plist) > srp-init 503 (text/html, retry-after 300, 190 B, http/1.1, 40 ms)"
+        channel, out = self.make_channel(b"")
+        channel.apple_failure(AppleFailure("Apple sign-in or verification", None, None, trace, "300"))
+        self.assertIn("Apple asked to wait 5 minutes", json.loads(out.getvalue())["message"])
+        dated = AppleFailure("Apple sign-in or verification", None, None, trace, "Tue, 08 Dec 2026 11:00:00 GMT")
+        self.assertIn("until Tue, 08 Dec 2026 11:00:00 GMT", dated.guidance())
+        unsafe = AppleFailure("Apple sign-in or verification", None, None, 'x"<script>', "soon; token=abc")
+        self.assertIsNone(unsafe.trace)
+        self.assertIsNone(unsafe.retry_after)
+        self.assertIsNone(unsafe.guidance())
+
     def test_app_id_quota_guidance_is_specific_and_safe(self):
         channel, out = self.make_channel(b"")
         channel.apple_failure(AppleFailure("Apple app identifier registration", 9120, "private-hint"))

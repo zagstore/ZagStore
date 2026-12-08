@@ -92,7 +92,7 @@ pub fn guarded_client(builder: ClientBuilder, allowed: Vec<String>) -> Result<Cl
         .https_only(true)
         .redirect(redirect::Policy::none())
         .build()?;
-    Ok(MwClientBuilder::new(client).with(Guard { allowed }).build())
+    Ok(MwClientBuilder::new(client).with(Guard { allowed }).with(crate::auth::trace::Tracer).build())
 }
 
 struct Guard {

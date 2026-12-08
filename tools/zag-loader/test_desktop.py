@@ -1,3 +1,4 @@
+import contextlib
 import base64
 import io
 import json
@@ -265,6 +266,28 @@ class ImportedAppIDLabelTests(unittest.TestCase):
         import ipa_preview
         self.assertEqual(config["imported_prefix"] + "." + TEAM,
                          ipa_preview.mapped_import_bundle("com.magicv.AirBrush", TEAM))
+
+class SignInTraceTests(unittest.TestCase):
+    def make_portal(self):
+        return desktop.Provisioning(None, "udid", Mock(), "openssl", Mock(),
+                                    Mock(return_value="test@example.com"), native_helper="native")
+
+    def test_failure_carries_sanitized_trace_and_retry_after(self):
+        from ui_protocol import AppleFailure
+        trace = "lookup 200 (text/x-xml-plist) > srp-complete 503 (text/html, retry-after 60, 190 B, http/1.1, 55 ms)"
+        with contextlib.redirect_stderr(io.StringIO()) as err, self.assertRaises(AppleFailure) as raised:
+            self.make_portal().handle({"event": "failure", "stage": "Apple sign-in or verification", "code": None,
+                                       "network_hint": None, "trace": trace, "retry_after": "60"})
+        self.assertEqual((raised.exception.trace, raised.exception.retry_after), (trace, "60"))
+        self.assertIn("Apple sign-in failed. requests: lookup 200", err.getvalue())
+
+    def test_success_trace_is_logged_and_unsafe_trace_refused(self):
+        portal = self.make_portal()
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertTrue(portal.handle({"event": "sign_in_trace", "trace": "lookup 200 (text/x-xml-plist, http/1.1, 9 ms)"}))
+        self.assertIn("Apple sign-in succeeded. requests: lookup 200", err.getvalue())
+        with self.assertRaises(ValueError):
+            portal.handle({"event": "sign_in_trace", "trace": "token=\"secret\""})
 
 class ReadOnlyAppIDInventoryTests(unittest.TestCase):
     def make_portal(self):
@@ -725,6 +748,22 @@ class DesktopTests(unittest.TestCase):
             self.assertEqual(native.headers(prepare=False), {"source": "offline"})
             self.assertEqual(command.call_args.args[:2], (["helper", "headers"], b"state"))
         store.write.assert_called_once_with(native.item, b"state")
+
+    def test_native_failure_keeps_stored_identity_and_logs_trace(self):
+        store = Mock()
+        store.read.return_value = b"stored"
+        native = desktop.NativeAnisette("helper", store, Mock())
+        native.item = desktop.scope("native", "one-account")
+        failed = (b'{"status":4,"requests":2,"network_hint":"Apple is unavailable.",'
+                  b'"trace":"lookup 200 (text/x-xml-plist, 30482 B, new, http/1.1, tx 1, 9 ms) > '
+                  b'start-provisioning 503 (text/html, 190 B, new, http/1.1, tx 1, 5 ms)"}')
+        with patch.object(desktop, "command", return_value=failed), \
+                contextlib.redirect_stderr(io.StringIO()) as err, self.assertRaisesRegex(ValueError, "status 4 after 2"):
+            native.headers(prepare=True)
+        self.assertIn("start-provisioning 503 (text/html, 190 B", err.getvalue())
+        store.write.assert_not_called()
+        store.delete_session.assert_not_called()
+        self.assertEqual(native.state, b"stored")
 
     def test_remote_selection_requires_explicit_approval_before_provider_exchange(self):
         portal = desktop.Provisioning("https://ani.example", "udid", Mock(), "openssl", Mock(),

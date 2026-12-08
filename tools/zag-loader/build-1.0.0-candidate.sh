@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Reproducible local Zag Loader 1.1.0 (3) candidate. No publication, signing
+# Reproducible local Zag Loader candidate: 1.1.0 (3) unless ZAG_LOADER_VERSION
+# and ZAG_LOADER_BUILD say otherwise. No publication, signing
 # identity changes, device writes, or implicit pairing activation.
 set -Eeuo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
@@ -46,19 +47,19 @@ PY_TVOS
 export ZAG_TVOS_DEVELOPMENT=1 ZAG_TVOS_PUBLIC_RELEASE=1
 [[ "${ZAG_PUBLIC_DESKTOP_UPDATES:-0}" == 1 ]]
 bash tools/zag-loader/build-native-candidate.sh "$PYTHON_STAGE" "$HELPER" "$APP"
-python3 - "$APP" "$ZAG_PAIRING_HANDOFF_DEV" <<'PY'
+python3 - "$APP" "$ZAG_PAIRING_HANDOFF_DEV" "${ZAG_LOADER_VERSION:-1.1.0}" "${ZAG_LOADER_BUILD:-3}" <<'PY'
 import plistlib, sys
 from pathlib import Path
 info = plistlib.loads((Path(sys.argv[1]) / "Contents/Info.plist").read_bytes())
-assert info["CFBundleShortVersionString"] == "1.1.0"
-assert info["CFBundleVersion"] == "3"
+assert info["CFBundleShortVersionString"] == sys.argv[3]
+assert info["CFBundleVersion"] == sys.argv[4]
 assert info["LSMinimumSystemVersion"] == "13.0"
 assert all(info.get(k) is True for k in ("ZagEngineBundled", "ZagNativeInstallDevelopment",
     "ZagSwiftUIMenuIsolation", "ZagSwiftUIMenuManual", "ZagSwiftUIMenuBackground", "ZagSwiftUIMenuVisibility"))
 assert bool(info.get("ZagPairingHandoffDevelopment")) == (sys.argv[2] == "1")
 assert not info.get("ZagPrivateDesktopUpdates")
 assert all(info.get(k) is True for k in ("ZagTVOSDevelopment", "ZagTVOSAppExtensions", "ZagPublicUpdates", "ZagUpdatesReady"))
-print("PASS: exact Zag Loader 1.1.0 (3) candidate configuration")
+print(f"PASS: exact Zag Loader {sys.argv[3]} ({sys.argv[4]}) candidate configuration")
 PY
 echo "PASS: local candidate only; physical acceptance and public distribution remain separate."
 echo "$APP"

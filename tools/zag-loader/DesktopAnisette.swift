@@ -7,24 +7,76 @@ let identity = [
     "User-Agent": "akd/1.0 CFNetwork/811.5.4 Darwin/16.7.0",
 ]
 
-final class ProvisioningTransport: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
-    let allowed: Bool
-    private(set) var count = 0
-    private(set) var networkHint: String?
-    init(allowed: Bool) { self.allowed = allowed }
-
-    private lazy var session: URLSession = {
-        let config = URLSessionConfiguration.ephemeral
-        config.httpShouldSetCookies = false
-        config.timeoutIntervalForRequest = 20
-        config.timeoutIntervalForResource = 25
-        return URLSession(configuration: config, delegate: self, delegateQueue: nil)
-    }()
+/// One request's session delegate: refuses redirects and records whether the
+/// request reused a connection, its protocol, duration and transaction count,
+/// as Zag Store's ZagAppleAuthTransport does.
+private final class RequestDelegate: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    private(set) var facts: [String] = []
+    let metricsReady = DispatchSemaphore(value: 0)
 
     func urlSession(_ session: URLSession, task: URLSessionTask,
                     willPerformHTTPRedirection response: HTTPURLResponse, newRequest: URLRequest,
                     completionHandler: @escaping (URLRequest?) -> Void) {
         completionHandler(nil)
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didFinishCollecting metrics: URLSessionTaskMetrics) {
+        if let last = metrics.transactionMetrics.last {
+            facts.append(last.isReusedConnection ? "reused" : "new")
+            if let name = last.networkProtocolName, name.count <= 16,
+               name.allSatisfy({ $0.isLetter || $0.isNumber || "/.-".contains($0) }) { facts.append(name) }
+        }
+        facts.append("tx \(metrics.transactionMetrics.count)")
+        facts.append("\(Int((metrics.taskInterval.duration * 1000).rounded())) ms")
+        metricsReady.signal()
+    }
+}
+
+final class ProvisioningTransport: NSObject, @unchecked Sendable {
+    let allowed: Bool
+    private(set) var count = 0
+    private(set) var networkHint: String?
+    /// Each attempted request: operation, status, content type, size,
+    /// Retry-After and connection facts. Nothing from a body or header beyond those.
+    private(set) var trace: [String] = []
+    static let operations = ["lookup", "start-provisioning", "finish-provisioning"]
+    /// Test hook: adjusts each per-request session configuration.
+    private let configure: ((URLSessionConfiguration) -> Void)?
+    init(allowed: Bool, configure: ((URLSessionConfiguration) -> Void)? = nil) {
+        self.allowed = allowed
+        self.configure = configure
+    }
+
+    /// A fresh session, and so a fresh connection (HTTP/1.1 or HTTP/2), for
+    /// each attempt. gsa.apple.com answers only two requests per connection and
+    /// the third with HTTP 503 text/html, so a shared session failed
+    /// provisioning at finish. Matches Zag Store's ZagAppleAuthTransport.
+    private func makeSession(delegate: RequestDelegate) -> URLSession {
+        let config = URLSessionConfiguration.ephemeral
+        config.httpShouldSetCookies = false
+        config.timeoutIntervalForRequest = 20
+        config.timeoutIntervalForResource = 25
+        configure?(config)
+        return URLSession(configuration: config, delegate: delegate, delegateQueue: nil)
+    }
+
+    /// A short, plain header value, or nil.
+    static func plain(_ value: String?) -> String? {
+        guard let text = value?.split(separator: ";").first?.trimmingCharacters(in: .whitespaces),
+              !text.isEmpty, text.count <= 40,
+              text.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || " ,:/+.-".contains($0)) }) else { return nil }
+        return text
+    }
+
+    /// "start-provisioning 503 (text/html, 190 B, new, http/1.1, tx 1, 55 ms)"
+    static func entry(operation: String, status: Int, contentType: String?, retryAfter: String?,
+                      bytes: Int, connection: [String]) -> String {
+        var meta: [String] = []
+        if let type = plain(contentType) { meta.append(type) }
+        if let wait = plain(retryAfter) { meta.append("retry-after \(wait)") }
+        meta.append("\(bytes) B")
+        meta += connection
+        return "\(operation) \(status) (\(meta.joined(separator: ", ")))"
     }
 
     func request(_ url: URL, method: String, headers: [String: String], body: Data?) -> (Int, Data, [[String]])? {
@@ -38,6 +90,7 @@ final class ProvisioningTransport: NSObject, URLSessionTaskDelegate, @unchecked 
         ]
         guard count < sequence.count, sequence[count].0 == method,
               sequence[count].1.contains(parts.percentEncodedPath) else { return nil }
+        let operation = Self.operations[count]
         count += 1
         var request = URLRequest(url: url)
         request.httpMethod = method
@@ -49,6 +102,8 @@ final class ProvisioningTransport: NSObject, URLSessionTaskDelegate, @unchecked 
         for attempt in 0..<maximumAttempts {
             let pending = Response()
             let semaphore = DispatchSemaphore(value: 0)
+            let delegate = RequestDelegate()
+            let session = makeSession(delegate: delegate)
             let task = session.dataTask(with: request) { data, response, error in
                 defer { semaphore.signal() }
                 if let error {
@@ -65,12 +120,16 @@ final class ProvisioningTransport: NSObject, URLSessionTaskDelegate, @unchecked 
                 }
                 if response.statusCode != 200 {
                     pending.failure = DesktopNetworkError.httpMessage(response.statusCode, release: false)
-                    pending.retryable = [502, 503, 504].contains(response.statusCode)
+                    // A 503 on a fresh connection is Apple's answer: not retried.
+                    pending.retryable = [502, 504].contains(response.statusCode)
                 }
                 let headers = response.allHeaderFields.map { [String(describing: $0.key), String(describing: $0.value)] }
                 pending.value = (response.statusCode, data, headers)
+                pending.described = (response.value(forHTTPHeaderField: "Content-Type"),
+                                     response.value(forHTTPHeaderField: "Retry-After"))
             }
             task.resume()
+            session.finishTasksAndInvalidate()
             guard semaphore.wait(timeout: .now() + 28) == .success else {
                 task.cancel()
                 networkHint = "Apple provisioning timed out. Reconnect and retry."
@@ -78,6 +137,11 @@ final class ProvisioningTransport: NSObject, URLSessionTaskDelegate, @unchecked 
                 return nil
             }
             networkHint = pending.failure
+            if let value = pending.value {
+                _ = delegate.metricsReady.wait(timeout: .now() + 1)
+                trace.append(Self.entry(operation: operation, status: value.0, contentType: pending.described?.0,
+                                        retryAfter: pending.described?.1, bytes: value.1.count, connection: delegate.facts))
+            }
             if pending.retryable && attempt + 1 < maximumAttempts {
                 Thread.sleep(forTimeInterval: 1)
                 continue
@@ -93,6 +157,7 @@ private final class Response: @unchecked Sendable {
     var value: (Int, Data, [[String]])?
     var failure: String?
     var retryable = false
+    var described: (String?, String?)?
 }
 
 func copy(_ data: Data, into buffer: inout aauth_client_buffer) -> Bool {
@@ -158,6 +223,7 @@ func run() throws -> Bool {
     guard status == AAUTH_OK else {
         var failure: [String: Any] = ["status": status.rawValue, "requests": transport.count]
         if let hint = transport.networkHint { failure["network_hint"] = hint }
+        if !transport.trace.isEmpty { failure["trace"] = transport.trace.joined(separator: " > ") }
         try output(failure)
         return true
     }
@@ -171,7 +237,9 @@ func run() throws -> Bool {
           aauth_client_state(client, &snapshot) == AAUTH_OK, let stateBytes = snapshot.data,
           let values = try JSONSerialization.jsonObject(with: Data(bytes: headerBytes, count: headers.size)) as? [String: String]
     else { return false }
-    try output(["headers": values, "state": Data(bytes: stateBytes, count: snapshot.size).base64EncodedString()])
+    var provisioned: [String: Any] = ["headers": values, "state": Data(bytes: stateBytes, count: snapshot.size).base64EncodedString()]
+    if !transport.trace.isEmpty { provisioned["trace"] = transport.trace.joined(separator: " > ") }
+    try output(provisioned)
     return true
 }
 

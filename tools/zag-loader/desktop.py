@@ -595,8 +595,17 @@ class NativeAnisette:
             require(type(status) is int and type(count) is int, "Invalid local ADI status")
             hint = result.get("network_hint")
             detail = f" {hint}" if isinstance(hint, str) else ""
+            from ui_protocol import sanitized_trace
+            trace = sanitized_trace(result.get("trace"))
+            if trace:
+                print(f"Apple ADI provisioning failed. requests: {trace}", file=__import__("sys").stderr, flush=True)
+            # The stored identity, if any, is untouched: nothing is written on failure.
             raise ValueError(f"Apple ADI failed with status {status} after {count} Apple requests.{detail}")
         if mode == "provision":
+            from ui_protocol import sanitized_trace
+            trace = sanitized_trace(result.get("trace"))
+            if trace:
+                print(f"Apple ADI provisioning succeeded. requests: {trace}", file=__import__("sys").stderr, flush=True)
             state = base64.b64decode(result["state"], validate=True)
             require(state and len(state) <= 1024 * 1024, "Invalid local ADI state")
             self.store.write(self.item, state)
@@ -890,7 +899,17 @@ class Provisioning:
         if event == "failure":
             code = message.get("code")
             from ui_protocol import AppleFailure
-            raise AppleFailure(message.get("stage"), code, message.get("network_hint"))
+            failure = AppleFailure(message.get("stage"), code, message.get("network_hint"),
+                                   message.get("trace"), message.get("retry_after"))
+            if failure.trace:
+                print(f"Apple sign-in failed. requests: {failure.trace}", file=__import__("sys").stderr, flush=True)
+            raise failure
+        if event == "sign_in_trace":
+            from ui_protocol import sanitized_trace
+            trace = sanitized_trace(message.get("trace"))
+            require(trace is not None, "Invalid sign-in trace")
+            print(f"Apple sign-in succeeded. requests: {trace}", file=__import__("sys").stderr, flush=True)
+            return True
         require(self.identity is not None, "Missing authenticated signing identity")
         if event in ("certificate", "certificate_recovery", "certificate_reconcile"):
             certificates = message["certificates"]
@@ -1151,7 +1170,7 @@ class AppIDInventory(Provisioning):
                 available = None
             self.inventory = {"maximum": maximum, "available": available, "rows": rows}
             return True
-        require(event in ("native_identity", "native_headers", "password", "two_factor", "failure",
+        require(event in ("native_identity", "native_headers", "password", "two_factor", "failure", "sign_in_trace",
                           "saved_session", "session_rejected", "session_validated"),
                 "Read-only App ID inventory refused a provisioning event")
         return super().handle(message)

@@ -896,6 +896,8 @@ async fn run(stage: &mut &'static str) -> Result<(), Report> {
         }
         _ => bail!("Unknown anisette provider"),
     };
+    // Building the account fetches GrandSlam's URL bag, the first traced request.
+    isideload::auth::trace::reset();
     let mut account = builder.build().await?;
     account
         .anisette_generator
@@ -953,6 +955,8 @@ async fn run(stage: &mut &'static str) -> Result<(), Report> {
             account.grandslam_client.clone(), account.anisette_generator.clone());
         let dict = session.send_dev_request_no_response(&dev_url("listTeams", Any), None).await?;
         let teams: Vec<TeamRow> = dict.get_struct("teams")?;
+        let trace = isideload::auth::trace::entries();
+        relay(json!({"event":"sign_in_trace","trace":isideload::auth::trace::summary(&trace)}))?;
         (adsid, token, session, teams)
     };
     drop(account);
@@ -1397,7 +1401,8 @@ async fn main() {
         let _ = writeln!(
             io::stdout(),
             "{}",
-            json!({"event":"failure","stage":stage,"code":code,"network_hint":network_hint(&error), "http_status":http_diagnostic(&error).0, "operation":http_diagnostic(&error).1})
+            json!({"event":"failure","stage":stage,"code":code,"network_hint":network_hint(&error), "http_status":http_diagnostic(&error).0, "operation":http_diagnostic(&error).1,
+                "trace":isideload::auth::trace::summary(&isideload::auth::trace::entries()), "retry_after":isideload::auth::trace::retry_after()})
         );
         std::process::exit(1);
     }

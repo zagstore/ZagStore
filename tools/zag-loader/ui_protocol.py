@@ -17,10 +17,46 @@ import time
 MAX_REPLY = 4096
 
 
+# A sign-in trace names each request's operation and status with its content
+# type, size, protocol, duration and clock offset: no other characters occur.
+TRACE_PATTERN = re.compile(r"[A-Za-z0-9 ()>,./+:-]{1,4000}")
+RETRY_AFTER_PATTERN = re.compile(r"\d{1,6}|[A-Z][a-z]{2}, \d{2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}:\d{2} GMT")
+
+
+def sanitized_trace(value):
+    return value if isinstance(value, str) and TRACE_PATTERN.fullmatch(value) else None
+
+
 class AppleFailure(ValueError):
-    def __init__(self, stage, code, hint):
+    def __init__(self, stage, code, hint, trace=None, retry_after=None):
         super().__init__("Apple operation failed")
         self.stage, self.code, self.hint = stage, code, hint
+        self.trace = sanitized_trace(trace)
+        self.retry_after = retry_after if isinstance(retry_after, str) and RETRY_AFTER_PATTERN.fullmatch(retry_after) else None
+
+    def failed_request(self):
+        """The failing request's operation and status, from the trace."""
+        if not self.trace:
+            return None, None
+        last = self.trace.split(" > ")[-1].split(" ")
+        return (last[0], int(last[1])) if len(last) > 1 and last[1].isdigit() else (None, None)
+
+    def guidance(self):
+        """What Apple's answer means for the person, or None. Nothing local
+        was changed by a failed sign-in, so it never suggests a reset."""
+        operation, status = self.failed_request()
+        parts = []
+        if operation and operation.startswith("reauth-srp") and " code-submission 200 " in f" {self.trace} ":
+            parts.append("Your verification code was accepted, but Apple did not complete the final sign-in step. "
+                         "Nothing on this Mac or your devices was changed. Sign in again later: "
+                         "Apple may not ask for another code.")
+        if self.retry_after and self.retry_after.isdigit():
+            seconds = int(self.retry_after)
+            wait = f"{seconds // 60} minutes" if seconds >= 120 else f"{seconds} seconds"
+            parts.append(f"Apple asked to wait {wait} before trying again.")
+        elif self.retry_after:
+            parts.append(f"Apple asked to wait until {self.retry_after} before trying again.")
+        return " ".join(parts) or None
 
 
 class AppIDCapacityFailure(ValueError):
@@ -201,7 +237,10 @@ class Channel:
             message = ("Apple refused another development certificate, possibly because the Personal Team has reached its certificate limit. "
                        "Reuse a matching existing certificate and private key, or use an eligible account with available capacity. "
                        "No certificate was revoked and no second issuance was attempted.")
-        if isinstance(error.hint, str) and error.hint in NETWORK_GUIDANCE:
+        guidance = error.guidance() if isinstance(error, AppleFailure) else None
+        if guidance:
+            message += " " + guidance
+        elif isinstance(error.hint, str) and error.hint in NETWORK_GUIDANCE:
             message += " " + error.hint
         if type(error.code) is int and -(2**31) <= error.code < 2**31:
             message += f" (Apple code {error.code})"

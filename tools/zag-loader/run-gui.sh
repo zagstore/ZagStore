@@ -387,11 +387,12 @@ elif [[ "${ZAG_TVOS_PUBLIC_RELEASE:-0}" != 0 ]]; then
 fi
 if [[ "${ZAG_TVOS_DEVELOPMENT:-0}" == 1 ]]; then
     [[ "$NATIVE_DEV" == 1 && -x "$ENGINE_DEST/helpers/zag-tvos" && -f "$ENGINE_DEST/tools/zag-loader/tvos_gui.py" ]]
-    python3 - "$APP/Contents/Info.plist" "$ENGINE_DEST/helpers/zag-tvos" <<'PY_TVOS_INFO'
-import json,plistlib,subprocess,sys
+    python3 - "$APP/Contents/Info.plist" "$ENGINE_DEST/helpers/zag-tvos" "${ZAG_LOADER_VERSION:-1.1.0}" "${ZAG_LOADER_BUILD:-3}" <<'PY_TVOS_INFO'
+import json,plistlib,re,subprocess,sys
 from pathlib import Path
 path=Path(sys.argv[1]); info=plistlib.loads(path.read_bytes())
-info.update(CFBundleShortVersionString="1.1.0", CFBundleVersion="3", ZagTVOSDevelopment=True,
+assert re.fullmatch(r"[1-9][0-9]*\.[0-9]+\.[0-9]+", sys.argv[3]) and re.fullmatch(r"[1-9][0-9]*", sys.argv[4])
+info.update(CFBundleShortVersionString=sys.argv[3], CFBundleVersion=sys.argv[4], ZagTVOSDevelopment=True,
             ZagUpdatesReady=False, SUEnableAutomaticChecks=False, SUAutomaticallyUpdate=False,
             ZagLoaderAnalyticsEnabled=False)
 caps=json.loads(subprocess.check_output([sys.argv[2], "capabilities"], timeout=10))
