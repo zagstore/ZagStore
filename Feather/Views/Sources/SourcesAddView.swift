@@ -16,11 +16,15 @@ struct SourcesAddView: View {
 	@Environment(\.dismiss) private var dismiss
 	@AppStorage("Feather.userTintColor") private var userTintColor: String = "#3F8EF7"
 	@StateObject private var featured = ZagFeaturedSourcesStore.shared
+	@StateObject private var recognizer = ZagSourceRecognizer()
 	@FocusState private var fieldFocused: Bool
+	@Environment(\.accessibilityReduceMotion) private var reduceMotion
 
 	@State private var sourceURL = ""
 	@State private var adding = false
 	@State private var addError: String?
+	/// The repository last added from its preview, shown as Added.
+	@State private var addedPreview: ZagSourceRecognizer.Preview?
 	@State private var addingFeatured: Set<URL> = []
 	/// Repositories already in Sources, read once per change rather than per row.
 	@State private var addedIdentifiers: Set<String> = []
@@ -42,33 +46,31 @@ struct SourcesAddView: View {
 
 	private var tint: Color { ZagWideGamutTint.color(hex: userTintColor) }
 
-	// MARK: Validation
+	// MARK: Recognition
 
-	private enum Entry: Equatable {
-		case empty, invalid, alreadyAdded, valid(URL)
-	}
-
-	private var entry: Entry {
-		let text = sourceURL.trimmingCharacters(in: .whitespacesAndNewlines)
-		guard !text.isEmpty else { return .empty }
-		// A bare host gets https://, as Safari does.
-		let candidate = text.contains("://") ? text : "https://" + text
-		guard let url = URL(string: candidate), let scheme = url.scheme?.lowercased(),
-			  scheme == "https" || scheme == "http",
-			  let host = url.host, host.contains("."), !host.hasPrefix("."), !host.hasSuffix(".") else { return .invalid }
-		return addedURLs.contains(Self.normalized(url)) ? .alreadyAdded : .valid(url)
-	}
-
-	private var validationMessage: (text: String, isError: Bool)? {
-		if let addError { return (addError, true) }
-		switch entry {
-		case .invalid where !fieldFocused:
-			return ("Enter a web address, such as https://example.com/apps.json.", true)
-		case .alreadyAdded:
-			return ("This repository is already in Sources.", false)
+	/// Inline status under the address; the preview card is shown separately.
+	private var statusMessage: (text: String, symbol: String, isError: Bool)? {
+		if let addError { return (addError, "exclamationmark.circle.fill", true) }
+		switch recognizer.phase {
+		case .invalid:
+			return ("Enter a web address, such as https://example.com/apps.json.", "exclamationmark.circle.fill", true)
+		case .unreachable(_, let reason):
+			return (reason, "wifi.exclamationmark", true)
+		case .alreadyAdded(let url, let name) where addedPreview?.url != url:
+			return (name.map { "\u{201C}\($0)\u{201D} is already in Sources." } ?? "This repository is already in Sources.",
+					"checkmark.circle.fill", false)
 		default:
 			return nil
 		}
+	}
+
+	private var cardTransition: AnyTransition {
+		reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .top)).combined(with: .scale(scale: 0.97, anchor: .top))
+	}
+
+	private func recognize() {
+		addError = nil
+		recognizer.update(sourceURL, addedURLs: addedURLs, addedIdentifiers: addedIdentifiers)
 	}
 
 	/// Every featured repository in the curated order (the store keeps it);
@@ -78,12 +80,7 @@ struct SourcesAddView: View {
 	}
 
 	private func isAdded(_ item: ZagFeaturedSourcesStore.Item) -> Bool {
-		addedIdentifiers.contains(item.id) || addedURLs.contains(Self.normalized(item.url))
-	}
-
-	private var entryIsAddable: Bool {
-		if case .valid = entry { return !adding }
-		return false
+		addedIdentifiers.contains(item.id) || addedURLs.contains(ZagSourceRecognizer.normalized(item.url))
 	}
 
 	// MARK: Body
@@ -93,12 +90,7 @@ struct SourcesAddView: View {
 			Form {
 				Section {
 					urlField
-					if let message = validationMessage {
-						Label(message.text, systemImage: message.isError ? "exclamationmark.circle.fill" : "checkmark.circle.fill")
-							.font(.footnote)
-							.foregroundStyle(message.isError ? Color.red : Color.secondary)
-							.transition(.opacity)
-					}
+					recognitionContent
 				} header: {
 					Text("Source URL")
 				} footer: {
@@ -128,21 +120,12 @@ struct SourcesAddView: View {
 					}
 				}
 			}
-			.animation(.easeOut(duration: 0.2), value: validationMessage?.text)
+			.animation(reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.38, dampingFraction: 0.86), value: recognizer.phase.key)
+			.animation(.easeOut(duration: 0.2), value: statusMessage?.text)
 			.animation(.easeOut(duration: 0.25), value: addedURLs)
 			.navigationTitle("Add Source")
 			.navigationBarTitleDisplayMode(.inline)
 			.toolbar {
-				ToolbarItem(placement: .topBarLeading) {
-					if adding {
-						ProgressView()
-					} else {
-						Button("Add") { Task { await addEntered() } }
-							.fontWeight(.semibold)
-							.foregroundStyle(entryIsAddable ? tint : Color.secondary)
-							.disabled(!entryIsAddable)
-					}
-				}
 				ToolbarItem(placement: .topBarTrailing) {
 					Button { dismiss() } label: {
 						Image(systemName: "xmark")
@@ -164,7 +147,8 @@ struct SourcesAddView: View {
 				reloadAdded()
 				featured.refreshIfStale()
 			}
-			.onChange(of: sourceURL) { _ in addError = nil }
+			.onChange(of: sourceURL) { _ in recognize() }
+			.onDisappear { recognizer.cancel() }
 		}
 	}
 
@@ -181,7 +165,9 @@ struct SourcesAddView: View {
 				.autocorrectionDisabled()
 				.submitLabel(.done)
 				.focused($fieldFocused)
-				.onSubmit { Task { await addEntered() } }
+				.onSubmit {
+					if case .recognized(let preview) = recognizer.phase { addRecognized(preview) }
+				}
 				.accessibilityLabel("Source URL")
 			if !sourceURL.isEmpty {
 				Button {
@@ -195,6 +181,106 @@ struct SourcesAddView: View {
 			}
 		}
 		.frame(minHeight: 30)
+	}
+
+	// MARK: Preview
+
+	@ViewBuilder
+	private var recognitionContent: some View {
+		switch recognizer.phase {
+		case .checking:
+			featuredSkeleton
+				.accessibilityLabel("Checking repository")
+				.transition(cardTransition)
+		case .recognized(let preview):
+			previewCard(preview, added: false)
+				.transition(cardTransition)
+		case .alreadyAdded(let url, _) where addedPreview?.url == url:
+			if let addedPreview { previewCard(addedPreview, added: true) }
+		default:
+			EmptyView()
+		}
+		if let message = statusMessage {
+			HStack(alignment: .firstTextBaseline, spacing: 8) {
+				Label(message.text, systemImage: message.symbol)
+					.font(.footnote)
+					.foregroundStyle(message.isError ? Color.red : Color.secondary)
+					.frame(maxWidth: .infinity, alignment: .leading)
+				if case .unreachable = recognizer.phase {
+					Button("Try Again") {
+						recognizer.retry(addedURLs: addedURLs, addedIdentifiers: addedIdentifiers)
+					}
+					.font(.footnote.weight(.semibold))
+					.tint(tint)
+					.buttonStyle(.borderless)
+				}
+			}
+			.transition(.opacity)
+		}
+	}
+
+	/// The recognised repository, laid out as a featured row so both read as
+	/// one list; its own tint washes the row and colours Add when legible.
+	private func previewCard(_ preview: ZagSourceRecognizer.Preview, added: Bool) -> some View {
+		let repositoryTint = preview.repository.tintColor
+		let pillTint = ZagSourceTint.accessible(repositoryTint)
+		return HStack(spacing: 12) {
+			LazyImage(url: preview.repository.currentIconURL) { state in
+				if let image = state.image {
+					image.appIconStyle(size: 62)
+				} else {
+					Image("App_Unknown").appIconStyle(size: 62)
+				}
+			}
+			.frame(width: 62, height: 62)
+			.accessibilityHidden(true)
+			VStack(alignment: .leading, spacing: 2) {
+				Text(preview.name)
+					.zagContentTitleStyle()
+					.lineLimit(1)
+				Text(preview.detail ?? preview.url.host ?? preview.url.absoluteString)
+					.font(.system(size: 15, weight: .regular))
+					.foregroundStyle(Color(uiColor: .secondaryLabel))
+					.lineLimit(2)
+				Label(preview.appCount == 1 ? "1 App" : "\(preview.appCount) Apps", systemImage: "square.stack.3d.up.fill")
+					.font(.footnote)
+					.foregroundStyle(Color(uiColor: .secondaryLabel))
+					.padding(.top, 2)
+				if preview.isUnencrypted {
+					Label("Not encrypted. Add only if you trust this source.", systemImage: "exclamationmark.shield.fill")
+						.font(.footnote.weight(.medium))
+						.foregroundStyle(.orange)
+						.fixedSize(horizontal: false, vertical: true)
+						.padding(.top, 2)
+				}
+			}
+			.frame(maxWidth: .infinity, alignment: .leading)
+			Group {
+				if added {
+					ZagActionPill(title: "Added") {}
+						.disabled(true)
+						.accessibilityLabel("\(preview.name), added")
+				} else {
+					ZagActionPill(title: "Add", showsProgress: adding,
+								  backgroundColor: pillTint, foregroundColor: pillTint == nil ? nil : .white) {
+						addRecognized(preview)
+					}
+					.disabled(adding)
+					.accessibilityLabel("Add \(preview.name)")
+				}
+			}
+			.fixedSize()
+			.layoutPriority(1)
+			.transition(.opacity)
+		}
+		.padding(.vertical, 2)
+		.accessibilityElement(children: .contain)
+		.listRowBackground(
+			ZStack {
+				Color(uiColor: .secondarySystemGroupedBackground)
+				(repositoryTint ?? tint).opacity(0.12)
+			}
+		)
 	}
 
 	// MARK: Featured
@@ -289,16 +375,10 @@ struct SourcesAddView: View {
 
 	// MARK: Adding
 
-	private static func normalized(_ url: URL) -> String {
-		var text = url.absoluteString.lowercased()
-		while text.hasSuffix("/") { text.removeLast() }
-		return text
-	}
-
 	private func reloadAdded() {
 		let sources = Storage.shared.getSources()
 		addedIdentifiers = Set(sources.compactMap(\.identifier))
-		addedURLs = Set(sources.compactMap { $0.sourceURL.map(Self.normalized) })
+		addedURLs = Set(sources.compactMap { $0.sourceURL.map(ZagSourceRecognizer.normalized) })
 	}
 
 	/// A featured repository is saved from its known details, then loads
@@ -327,34 +407,32 @@ struct SourcesAddView: View {
 		}
 	}
 
-	private func addEntered() async {
-		guard case .valid(let url) = entry, !adding else { return }
-		adding = true
-		defer { adding = false }
-		let result: Result<ASRepository, Error> = await withCheckedContinuation { continuation in
-			NBFetchService().fetch(from: url) { (result: Result<ASRepository, Error>) in
-				continuation.resume(returning: result)
-			}
+	/// Saves the previewed repository from the details already fetched, and
+	/// hands them to Sources so it isn't downloaded a second time.
+	private func addRecognized(_ preview: ZagSourceRecognizer.Preview) {
+		guard !adding else { return }
+		guard !Storage.shared.sourceExists(preview.identifier),
+			  !addedURLs.contains(ZagSourceRecognizer.normalized(preview.url)) else {
+			reloadAdded()
+			recognizer.markAdded(preview)
+			return
 		}
-		switch result {
-		case .success(let repository):
-			let id = repository.id ?? url.absoluteString
-			guard !Storage.shared.sourceExists(id) else {
-				addError = "This repository is already in Sources."
+		adding = true
+		Storage.shared.addSource(preview.url, repository: preview.repository, id: preview.identifier) { error in
+			adding = false
+			if let error {
+				addError = error.localizedDescription
+				UINotificationFeedbackGenerator().notificationOccurred(.error)
 				return
 			}
-			let saved: Error? = await withCheckedContinuation { continuation in
-				Storage.shared.addSource(url, repository: repository, id: id) { continuation.resume(returning: $0) }
+			if let source = Storage.shared.getSources().first(where: { $0.identifier == preview.identifier }) {
+				SourcesViewModel.shared.adoptFetchedRepository(preview.repository, metadata: preview.metadata, for: source)
 			}
-			if let saved {
-				addError = saved.localizedDescription
-			} else {
-				UINotificationFeedbackGenerator().notificationOccurred(.success)
-				dismiss()
-			}
-		case .failure:
-			addError = "Zag Store couldn't read an AltStore-compatible repository at this address."
-			UINotificationFeedbackGenerator().notificationOccurred(.error)
+			UINotificationFeedbackGenerator().notificationOccurred(.success)
+			addedPreview = preview
+			recognizer.markAdded(preview)
+			reloadAdded()
+			Self.loadCatalogues()
 		}
 	}
 }

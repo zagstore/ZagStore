@@ -172,10 +172,16 @@ final class ZagNativeSignInModel: ObservableObject {
 		// refused before any password is sent. The round-trip is local and fast
 		// once provisioned; the first time it establishes this iPhone's identity.
 		let firstTime = !(await machine.isProvisioned())
-		notice = firstTime ? "Setting up this iPhone with Apple (one-time)…" : "Preparing this iPhone…"
+		notice = firstTime ? "Setting up this \(ZagDeviceWording.noun) with Apple (one-time)…" : "Preparing this \(ZagDeviceWording.noun)…"
 		do {
 			_ = try await machine.anisetteHeaders(allowProvisioning: true)
 			notice = nil
+			// Whether this sign-in runs on a newly provisioned identity is a
+			// variable of every later stage, so it is logged with its trace.
+			let setup = await (machine.lastRequestCount, machine.lastHTTPTrace, machine.lastProvisionRecovered)
+			ZagLogger.shared.warning("Apple Sign-In", "Device identity \(firstTime ? "provisioned now" : "existing")"
+				+ (setup.2 ? ", replaced" : "") + ". requests \(setup.0)"
+				+ (setup.1.isEmpty ? "" : ": " + ZagNativeSignInClassifier.traceSummary(setup.1)))
 		} catch let error as ZagAppleAuthError {
 			var failure = ZagNativeSignInClassifier.failure(error: error)
 			// Expose the actual sanitized native fault (operation, status code,
@@ -214,7 +220,10 @@ final class ZagNativeSignInModel: ObservableObject {
 			return
 		}
 		let developerOK = report.developerOutcome == .ok
+		let trace = "requests \(report.requestCount): " + ZagNativeSignInClassifier.traceSummary(report.httpTrace)
+			+ " · developer session \(report.developerOutcome.map { "\($0)" } ?? "none")"
 		if let f = ZagNativeSignInClassifier.failure(report: report, developerOK: developerOK) {
+			ZagLogger.shared.warning("Apple Sign-In", "Sign-in failed. \(trace)")
 			finish(failure: f)
 			return
 		}
@@ -228,6 +237,7 @@ final class ZagNativeSignInModel: ObservableObject {
 		#if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
 		if let accountID { ZagNativeAppInventory.resolveAuthenticationFailure(account: accountID) }
 		#endif
+		ZagLogger.shared.warning("Apple Sign-In", "Sign-in succeeded. \(trace)")
 		ZagAppleIDExpirationNotifications.shared.reconcile()
 		await refreshInventory()
 		finishSignedIn()
@@ -310,7 +320,12 @@ final class ZagNativeSignInModel: ObservableObject {
 		#if canImport(ZagAppleAuth)
 		guard let accountID, let token = ZagNativeAppleIDs.shared.connectedToken(accountID) else { teams = []; return }
 		let native = ZagNativeDeveloperPortal.readOnlyInventory(machine: .nativeAccount(accountID: accountID), expectedAccountID: token.accountID)
-		guard let discovered = try? await native.teams(), ZagNativeAppleIDs.shared.connectedToken(accountID) == token else { return }
+		guard let discovered = try? await native.teams(), ZagNativeAppleIDs.shared.connectedToken(accountID) == token else {
+			ZagLogger.shared.warning("Apple Sign-In", "Team inventory unavailable")
+			return
+		}
+		ZagLogger.shared.warning("Apple Sign-In", "Teams \(discovered.count), Personal Team "
+			+ (discovered.contains { $0.isPersonalTeam } ? "present" : "absent"))
 		teams = discovered.map(\.signingTeam)
 		try? ZagNativeAppleIDs.shared.storeTeams(teams, for: accountID)
 		#endif
@@ -425,7 +440,7 @@ struct ZagNativeAccountSignInContent: View {
 
 	private var sessionSection: some View {
 		Section("Session") {
-			Label("Signed in. The developer session is held in this iPhone's Keychain.", systemImage: "checkmark.seal")
+			Label("Signed in. The developer session is held in this \(ZagDeviceWording.noun)'s Keychain.", systemImage: "checkmark.seal")
 				.font(.footnote).foregroundStyle(.green)
 			if !model.teams.isEmpty {
 				ForEach(model.teams, id: \.identifier) { team in
@@ -442,7 +457,7 @@ struct ZagNativeAccountSignInContent: View {
 
 	private var disclaimerSection: some View {
 		Section {} footer: {
-			Text("Your Apple Account password, two-factor codes and developer token stay on this iPhone and are never logged. Authentication is performed on-device; nothing is revoked, signed or installed from this screen.")
+			Text("Your Apple Account password, two-factor codes and developer token stay on this \(ZagDeviceWording.noun) and are never logged. Authentication is performed on-device; nothing is revoked, signed or installed from this screen.")
 		}
 	}
 

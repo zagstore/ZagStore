@@ -13,7 +13,7 @@ enum ZagMutationConsequence {
 		switch action {
 		case .addDevice:
 			return ("Register this device",
-					"Adds this iPhone's identifier to your free Apple Account team. Free accounts allow only a limited number of devices.")
+					"Adds this \(ZagDeviceWording.noun)'s identifier to your free Apple Account team. Free accounts allow only a limited number of devices.")
 		case .addAppID:
 			return ("Create an App ID",
 					"Registers the app's bundle identifier with your team. Free accounts allow only a few App IDs per week.")

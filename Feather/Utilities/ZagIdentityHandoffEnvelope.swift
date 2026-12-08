@@ -12,6 +12,16 @@ enum ZagIdentityHandoffEnvelope {
     static let setupResponsePath = "Library/Caches/ZagSetupResponse.json"
     static let acknowledgementPath = "Library/Caches/ZagSetupAcknowledgement.json"
     static let maxWireSize = 24 * 1024
+    /// Account transfer v2 carries the desktop authentication identity with
+    /// the token, so it has its own, still bounded, sizes. All other labels
+    /// keep the limits above.
+    static let accountTransferVersion = 2
+    static let accountRequestV2Label = "account-request-v2"
+    /// Token + email (4 KiB) plus the base64 of a 32 KiB identity, then the
+    /// sealed response and the authenticated wire, each base64 again.
+    static let maxAccountPayload = 48 * 1024
+    static let maxAccountResponse = 72 * 1024
+    static let maxAccountWireSize = 112 * 1024
 
     struct Bootstrap: Decodable, Equatable {
         let id: String
@@ -29,6 +39,9 @@ enum ZagIdentityHandoffEnvelope {
         /// Optional pairing extensions the Mac understands, for answers sent
         /// before any request (ZagPairingHandoff.retainedCapability).
         var pairingCapabilities: [String]? = nil
+        /// The highest desktop account transfer version the Mac supports;
+        /// absent from a Mac that sends the token alone.
+        var accountTransferVersion: Int? = nil
 
         func validate(now: Date = .now) throws {
             guard UUID(uuidString: id) != nil, secret.count == 32 else { throw Failure.invalid }
@@ -139,22 +152,23 @@ enum ZagIdentityHandoffEnvelope {
             sharedInfo: Data("Zag Store signing identity handoff v1".utf8), outputByteCount: 32)
     }
 
-    static func seal(_ identity: Data, for requestBytes: Data, now: Date = .now) throws -> Data {
+    static func seal(_ identity: Data, for requestBytes: Data, now: Date = .now, limit: Int = 4096) throws -> Data {
         let request = try decodeRequest(requestBytes, now: now)
-        guard !identity.isEmpty, identity.count <= 4096 else { throw Failure.invalid }
+        guard !identity.isEmpty, identity.count <= limit else { throw Failure.invalid }
         let ephemeral = Curve25519.KeyAgreement.PrivateKey()
         let key = try derive(privateKey: ephemeral, peer: request.recipient, request: requestBytes)
         guard let box = try AES.GCM.seal(identity, using: key, authenticating: requestBytes).combined else { throw Failure.invalid }
         return try JSONEncoder().encode(Response(sender: ephemeral.publicKey.rawRepresentation, box: box))
     }
 
-    static func open(_ bytes: Data, request: Data, recipient: Curve25519.KeyAgreement.PrivateKey, now: Date = .now) throws -> Data {
+    static func open(_ bytes: Data, request: Data, recipient: Curve25519.KeyAgreement.PrivateKey, now: Date = .now,
+                     limit: Int = 4096, responseLimit: Int = maxSize) throws -> Data {
         let parsed = try decodeRequest(request, now: now)
-        guard bytes.count <= maxSize, parsed.recipient == recipient.publicKey.rawRepresentation else { throw Failure.binding }
+        guard bytes.count <= responseLimit, parsed.recipient == recipient.publicKey.rawRepresentation else { throw Failure.binding }
         let response = try JSONDecoder().decode(Response.self, from: bytes)
         let key = try derive(privateKey: recipient, peer: response.sender, request: request)
         let identity = try AES.GCM.open(AES.GCM.SealedBox(combined: response.box), using: key, authenticating: request)
-        guard !identity.isEmpty, identity.count <= 4096 else { throw Failure.invalid }
+        guard !identity.isEmpty, identity.count <= limit else { throw Failure.invalid }
         return identity
     }
 }

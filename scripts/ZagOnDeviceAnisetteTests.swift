@@ -128,7 +128,7 @@ struct ZagOnDeviceAnisetteTests {
 		// Oversized: bounded with an ellipsis.
 		let oversized = ZagAppleAuthTransport.sanitizeHeaderValue(String(repeating: "A", count: 500), limit: 32) ?? ""
 		check(oversized.count <= 33 && oversized.hasSuffix("…"), "oversized header value is length-bounded")
-		check(ZagAppleAuthTransport.allowedResponseHeaders == ["retry-after"], "only Retry-After is allowlisted")
+		check(ZagAppleAuthTransport.allowedResponseHeaders == ["retry-after", "content-type"], "only Retry-After and Content-Type are allowlisted")
 		// Stage mapping + trace builder.
 		check(ZagAppleAuthMachine.provisionStage(requestCount: 1) == "lookup"
 			  && ZagAppleAuthMachine.provisionStage(requestCount: 2) == "start-provisioning"
@@ -228,6 +228,154 @@ struct ZagOnDeviceAnisetteTests {
 		check(choices.count == 1 && choices.first?.id == 42, "phone choices parsed from JSON")
 		#endif
 
+		// 7j. Apple's edge answers two requests per connection (AltStore#1782).
+		//     A local stub reproduces it per session; nothing leaves the host.
+		let gsa = "https://gsa.apple.com/grandslam/GsService2"
+		func srp(_ o: String) -> Data {
+			(try? PropertyListSerialization.data(fromPropertyList: ["Header": ["Version": "1.0.1"], "Request": ["o": o, "u": "redacted"]],
+												 format: .xml, options: 0)) ?? Data()
+		}
+		let signInSequence: [(String, String, Data)] = [("\(gsa)/lookup", "GET", Data()), (gsa, "POST", srp("init")), (gsa, "POST", srp("complete"))]
+		func run(_ transport: ZagAppleAuthTransport, _ requests: [(String, String, Data)]) -> [Int] {
+			requests.map { transport.perform(url: $0.0, method: $0.1, headers: [:], body: $0.2)?.0 ?? -1 }
+		}
+		// Control: one connection for the whole sign-in reproduces the reported failure.
+		let shared = ZagAppleAuthTransport(allowNetwork: true, maxRequests: 3, configure: { ZagEdgeStub.attach($0, connection: "shared") })
+		check(run(shared, signInSequence) == [200, 200, 503], "edge stub: third request on one connection gets 503")
+		let sharedReport = ZagAppleAuthMachine.httpTrace(shared.httpTrace, stageFor: shared.operation(forRequest:))
+		check(sharedReport.map(\.stage) == ["lookup", "srp-init", "srp-complete"] && shared.currentOperation == "srp-complete"
+			  && sharedReport[2].metadata["content-type"] == "text/html", "a 503 at request 3 is labelled srp-complete with its HTML content type")
+		// The transport itself opens one connection per request.
+		ZagEdgeStub.reset()
+		let fresh = ZagAppleAuthTransport(allowNetwork: true, maxRequests: 8, allowedMethods: ["GET", "POST", "PUT"],
+										  configure: { ZagEdgeStub.attach($0, connection: UUID().uuidString) })
+		let full = signInSequence + [("https://gsa.apple.com/auth/verify/phone", "PUT", Data("{}".utf8)),
+									 ("https://gsa.apple.com/auth/verify/phone/securitycode", "POST", Data("{}".utf8)),
+									 (gsa, "POST", srp("init")), (gsa, "POST", srp("complete")), (gsa, "POST", srp("apptokens"))]
+		check(run(fresh, full) == Array(repeating: 200, count: 8) && ZagEdgeStub.connections == 8,
+			  "every request, 2FA and apptokens included, gets its own connection and HTTP 200")
+		let labels = (1...8).map(fresh.operation(forRequest:))
+		check(labels == ["lookup", "srp-init", "srp-complete", "sms-delivery", "code-submission",
+						 "reauth-srp-init", "reauth-srp-complete", "apptokens"], "requests after the third are named by operation, not srp-complete")
+		check(!labels.joined().contains("redacted"), "operation labels carry no request content")
+		check(ZagAppleAuthTransport.operation(url: "https://gsa.apple.com/grandslam/GsService2/validate", method: "GET", body: Data(),
+											  hasSecurityCodeHeader: true, afterVerification: true) == "code-submission"
+			  && ZagAppleAuthTransport.operation(url: "https://gsa.apple.com/grandslam/MidService/finishMachineProvisioning", method: "POST",
+												 body: Data(), hasSecurityCodeHeader: false, afterVerification: false) == "finish-provisioning",
+			  "trusted-device code and provisioning requests are named")
+
+		// 7l. The 90005 trusted-device sequence through the transport. apple-auth
+		//     keeps the SRP, 2FA and session state in process; the transport's
+		//     part is to deliver each request unchanged and return each
+		//     response whole, so that is what is checked, stage by stage.
+		let trustedSequence: [(String, String, Data, [String: String])] = [
+			("\(gsa)/lookup", "GET", Data(), [:]), (gsa, "POST", srp("init"), [:]), (gsa, "POST", srp("complete"), [:]),
+			("https://gsa.apple.com/auth/verify/trusteddevice", "GET", Data(), ["X-Apple-Identity-Token": "identity"]),
+			("https://gsa.apple.com/grandslam/GsService2/validate", "GET", Data(), ["X-Apple-Identity-Token": "identity", "security-code": "000000"]),
+			(gsa, "POST", srp("init"), [:]), (gsa, "POST", srp("complete"), [:]), (gsa, "POST", srp("apptokens"), [:])]
+		let presented = ["X-MMe-Client-Info": "<MacBookPro13,3> <Mac OS X;26.6;25F84> <com.apple.AuthKit/1 (com.apple.akd/1.0)>",
+						 "User-Agent": "akd/1.0 CFNetwork/811.5.4 Darwin/16.7.0", "X-Apple-I-MD": "otp"]
+		func play(failAt: Int?) -> (statuses: [Int], transport: ZagAppleAuthTransport, configs: [URLSessionConfiguration]) {
+			ZagGSAScript.reset(failAt: failAt)
+			var configs: [URLSessionConfiguration] = []
+			let transport = ZagAppleAuthTransport(allowNetwork: true, maxRequests: 8, configure: {
+				configs.append($0); ZagGSAScript.attach($0)
+			})
+			var statuses: [Int] = []
+			for (url, method, body, extra) in trustedSequence {
+				guard let response = transport.perform(url: url, method: method, headers: presented.merging(extra) { $1 }, body: body) else { break }
+				statuses.append(response.0)
+				// apple-auth stops at the first non-200; so does this replay.
+				if response.0 != 200 { break }
+			}
+			return (statuses, transport, configs)
+		}
+		let complete = play(failAt: nil)
+		check(complete.statuses == Array(repeating: 200, count: 8) && ZagGSAScript.connections == 8,
+			  "trusted-device sign-in: 8 requests, 8 connections, all delivered")
+		check((1...8).map(complete.transport.operation(forRequest:)) == ["lookup", "srp-init", "srp-complete", "verification-request",
+			  "code-submission", "reauth-srp-init", "reauth-srp-complete", "apptokens"], "the 90005 sequence is labelled as observed")
+		let seen = ZagGSAScript.requests
+		check(seen.count == 8 && seen.allSatisfy { $0["X-MMe-Client-Info"] == presented["X-MMe-Client-Info"] && $0["User-Agent"] == presented["User-Agent"] },
+			  "client-info and User-Agent reach Apple unchanged on every request")
+		check(seen.count == 8 && seen[1].keys.sorted() == seen[5].keys.sorted() && seen[2].keys.sorted() == seen[6].keys.sorted(),
+			  "re-authentication sends the same header set as the first SRP exchange")
+		check(seen.count == 8 && seen[3]["X-Apple-Identity-Token"] != nil && seen[4]["security-code"] != nil && seen[6]["security-code"] == nil,
+			  "2FA headers reach their requests and do not leak into re-authentication")
+		check(seen.allSatisfy { $0["Cookie"] == nil }, "no cookie is sent, as in Beta 8")
+		check(complete.configs.count == 8 && complete.configs.allSatisfy { !$0.httpShouldSetCookies && $0.requestCachePolicy == .reloadIgnoringLocalAndRemoteCacheData
+										 && $0.timeoutIntervalForRequest == 30 && !$0.waitsForConnectivity },
+			  "each per-request session keeps Beta 8's single-session settings")
+		check(complete.transport.httpTrace.allSatisfy { $0.metadata.keys.allSatisfy { !$0.lowercased().contains("cookie") } },
+			  "response cookies are not recorded")
+		for stage in 1...8 {
+			let failed = play(failAt: stage)
+			check(failed.statuses.count == stage && failed.statuses.last == 503 && failed.transport.requestCount == stage,
+				  "a 503 at request \(stage) is returned once and nothing follows it")
+		}
+		let failedReauth = play(failAt: 7)
+		let failure = ZagAppleAuthMachine.httpTrace(failedReauth.transport.httpTrace, stageFor: failedReauth.transport.operation(forRequest:)).last
+		check(failure?.stage == "reauth-srp-complete" && failure?.status == 503 && failure?.metadata["bytes"] == "190"
+			  && failure?.metadata["content-type"] == "text/html" && failure?.metadata["transactions"] != nil && failure?.metadata["ms"] != nil
+			  && ["+0", "+1", "-1"].contains(failure?.metadata["skew"] ?? ""),
+			  "a reauth 503 records its body size, transactions, duration and clock skew: \(failure?.metadata ?? [:])")
+		check(ZagAppleAuthTransport.timingFacts(duration: 0.0554, transactions: 1, redirects: 0) == ["ms": "55", "transactions": "1"]
+			  && ZagAppleAuthTransport.timingFacts(duration: 0, transactions: 2, redirects: 1)["redirects"] == "1",
+			  "duration, transactions and redirects are counted")
+		let clock = Date(timeIntervalSince1970: 1_796_724_038)
+		check(ZagAppleAuthTransport.responseFacts(bodyLength: 477, serverDate: "Tue, 08 Dec 2026 10:00:45 GMT", now: clock) == ["bytes": "477", "skew": "+7"]
+			  && ZagAppleAuthTransport.responseFacts(bodyLength: 0, serverDate: "Tue, 08 Dec 2026 10:00:30 GMT", now: clock)["skew"] == "-8"
+			  && ZagAppleAuthTransport.responseFacts(bodyLength: 0, serverDate: "not a date", now: clock) == ["bytes": "0"],
+			  "body size and clock skew are recorded, nothing else from the response")
+
+		// 7k. Only a stored state apple-auth cannot load is replaced, by one
+		//     fresh provisioning that deletes nothing; only a successful result
+		//     is saved (as anisetteHeaders does). A loadable state is never
+		//     replaced, whatever the failure.
+		let stored = Data("stored-identity".utf8)
+		var keychain: Data? = stored
+		var attempts: [Data?] = []
+		let (failed, _, recovered) = await ZagAppleAuthMachine.provisioningWithRecovery(
+			persisted: stored, persistedReadable: false, allowProvisioning: true) { state in
+			attempts.append(state)
+			// The fresh provisioning meets a 503 at finish-provisioning.
+			return (Result<Data, ZagAppleAuthError>.failure(.provisioningFailed(4)), ZagAppleAuthTransport(allowNetwork: false))
+		}
+		if case .success(let replacement) = failed { keychain = replacement }
+		check(recovered && attempts == [nil] && keychain == stored,
+			  "unloadable state: one fresh attempt; if it fails the stored item is kept")
+		let (replaced, _, _) = await ZagAppleAuthMachine.provisioningWithRecovery(
+			persisted: stored, persistedReadable: false, allowProvisioning: true) { state in
+			(state == nil ? .success(Data("new-identity".utf8)) : .failure(.provisioningFailed(1)), ZagAppleAuthTransport(allowNetwork: false))
+		}
+		if case .success(let replacement) = replaced { keychain = replacement }
+		check(keychain == Data("new-identity".utf8), "a successful fresh provisioning replaces an unloadable state")
+		keychain = stored
+		for code in [1, 2, 4, 5, 6] {
+			var loadable: [Data?] = []
+			let (result, _, again) = await ZagAppleAuthMachine.provisioningWithRecovery(
+				persisted: stored, persistedReadable: true, allowProvisioning: true) { state in
+				loadable.append(state)
+				return (Result<Data, ZagAppleAuthError>.failure(.provisioningFailed(code)), ZagAppleAuthTransport(allowNetwork: false))
+			}
+			if case .success(let replacement) = result { keychain = replacement }
+			check(!again && loadable == [stored] && keychain == stored,
+				  "a loadable identity is never replaced after provisioning status \(code) (503, 429, lost connection or unexpected 200)")
+		}
+		var offlineAttempts = 0
+		_ = await ZagAppleAuthMachine.provisioningWithRecovery(persisted: stored, persistedReadable: false, allowProvisioning: false) { _ in
+			offlineAttempts += 1
+			return (Result<Data, ZagAppleAuthError>.failure(.provisioningFailed(1)), ZagAppleAuthTransport(allowNetwork: false))
+		}
+		check(offlineAttempts == 1, "no re-provisioning unless provisioning is allowed")
+		let machineSource = (try? String(contentsOfFile: CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "", encoding: .utf8)) ?? ""
+		if let start = machineSource.range(of: "func anisetteHeaders(allowProvisioning: Bool)"),
+		   let end = machineSource.range(of: "\n\t}\n", range: start.upperBound..<machineSource.endIndex) {
+			check(!machineSource[start.lowerBound..<end.lowerBound].contains("store.delete"), "anisetteHeaders never deletes the stored identity")
+		} else {
+			check(false, "anisetteHeaders source located")
+		}
+
 		// 8. The gated sign-in experiment is inert when the module is unlinked.
 		let signInMachine = ZagAppleAuthMachine()
 		do { _ = try await signInMachine.signInExperiment(email: "test@example.com", password: "x", allowNetwork: false)
@@ -238,4 +386,72 @@ struct ZagOnDeviceAnisetteTests {
 		print(failures == 0 ? "ALL PASS" : "\(failures) FAILED")
 		exit(failures == 0 ? 0 : 1)
 	}
+}
+
+/// Answers like gsa.apple.com: 200 with a plist for the first two requests on
+/// a connection, then 503 text/html. A connection is identified by a header
+/// the test adds to each session's configuration.
+final class ZagEdgeStub: URLProtocol {
+	private static let lock = NSLock()
+	private static var served: [String: Int] = [:]
+	static var connections: Int { lock.withLock { served.count } }
+	static func reset() { lock.withLock { served = [:] } }
+	static func attach(_ configuration: URLSessionConfiguration, connection: String) {
+		configuration.protocolClasses = [ZagEdgeStub.self]
+		configuration.httpAdditionalHeaders = ["X-Zag-Test-Connection": connection]
+	}
+
+	override class func canInit(with request: URLRequest) -> Bool { true }
+	override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+	override func startLoading() {
+		let connection = request.value(forHTTPHeaderField: "X-Zag-Test-Connection") ?? "missing"
+		let n = Self.lock.withLock { Self.served[connection, default: 0] += 1; return Self.served[connection]! }
+		let ok = n <= 2 && connection != "missing"
+		let response = HTTPURLResponse(url: request.url!, statusCode: ok ? 200 : 503, httpVersion: "HTTP/1.1",
+									   headerFields: ["Content-Type": ok ? "text/x-xml-plist" : "text/html", "Connection": "keep-alive"])!
+		client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+		client?.urlProtocol(self, didLoad: Data((ok ? "<plist/>" : "<html>503</html>").utf8))
+		client?.urlProtocolDidFinishLoading(self)
+	}
+	override func stopLoading() {}
+}
+
+/// A scripted gsa.apple.com for the full sign-in: every request on its own
+/// connection gets 200, except request `failAt`, which gets the edge's
+/// 190-byte HTML 503. Records the headers each request arrived with.
+final class ZagGSAScript: URLProtocol {
+	private static let lock = NSLock()
+	private static var failAt: Int?
+	private static var seen: [[String: String]] = []
+	private static var connectionIDs: Set<String> = []
+	static var requests: [[String: String]] { lock.withLock { seen } }
+	static var connections: Int { lock.withLock { connectionIDs.count } }
+	static func reset(failAt: Int?) { lock.withLock { Self.failAt = failAt; seen = []; connectionIDs = [] } }
+	static func attach(_ configuration: URLSessionConfiguration) {
+		configuration.protocolClasses = [ZagGSAScript.self]
+		configuration.httpAdditionalHeaders = ["X-Zag-Test-Connection": UUID().uuidString]
+	}
+
+	override class func canInit(with request: URLRequest) -> Bool { true }
+	override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+	override func startLoading() {
+		var headers = request.allHTTPHeaderFields ?? [:]
+		let connection = headers.removeValue(forKey: "X-Zag-Test-Connection") ?? "missing"
+		let n = Self.lock.withLock { () -> Int in
+			Self.seen.append(headers); Self.connectionIDs.insert(connection); return Self.seen.count
+		}
+		let ok = n != Self.lock.withLock { Self.failAt }
+		let formatter = DateFormatter()
+		formatter.locale = Locale(identifier: "en_US_POSIX")
+		formatter.timeZone = TimeZone(identifier: "GMT")
+		formatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss 'GMT'"
+		let body = ok ? Data("<plist/>".utf8) : Data(repeating: 0x20, count: 190)
+		let response = HTTPURLResponse(url: request.url!, statusCode: ok ? 200 : 503, httpVersion: "HTTP/1.1",
+									   headerFields: ["Content-Type": ok ? "text/x-xml-plist" : "text/html",
+													  "Date": formatter.string(from: Date()), "Set-Cookie": "edge=1"])!
+		client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+		client?.urlProtocol(self, didLoad: body)
+		client?.urlProtocolDidFinishLoading(self)
+	}
+	override func stopLoading() {}
 }

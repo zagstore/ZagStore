@@ -127,6 +127,7 @@ struct ZagActionPill: View {
 	var width: CGFloat? = 88
 	var horizontalPadding: CGFloat = 14
 	var backgroundColor: Color? = nil
+	var foregroundColor: Color? = nil
 	let action: () -> Void
 
 	@Environment(\.colorScheme)
@@ -155,7 +156,7 @@ struct ZagActionPill: View {
 			}
 			.padding(.horizontal, width == nil ? horizontalPadding : 0)
 			.frame(width: width, height: 34)
-			.foregroundStyle(ZagWideGamutTint.color(hex: actionTintHex))
+			.foregroundStyle(foregroundColor ?? ZagWideGamutTint.color(hex: actionTintHex))
 			.background(pillBackground)
 			.clipShape(Capsule())
 			.contentShape(Capsule())

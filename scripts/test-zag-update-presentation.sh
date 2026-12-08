@@ -30,7 +30,8 @@ assert oldCheck == newCheck, (oldCheck, newCheck)
 assert 'Task { @MainActor in await checkSelectedChannel() }' in view and '.refreshable { await checkSelectedChannel() }' in view
 normal = view.split('private func beginUpdate(', 1)[1].split('    var body: some View {', 1)[0]
 assert 'showInstallConfirmation = true' not in normal
-assert normal.index('chooseForSigning()') < normal.index('prepareSignedUpdate(') < normal.index('installVerifiedSignedUpdate(')
+# Beta 8: the update keeps its own signing identity (ZagSelfUpdateSigningIdentity).
+assert normal.index('ZagSelfUpdateSigningIdentity.resolve()') < normal.index('prepareSignedUpdate(') < normal.index('installVerifiedSignedUpdate(')
 assert 'userConfirmedSelfReplacement: true' in normal
 assert 'coordinator.beginUserUpdateOperation()' in normal and 'coordinator.finishUserUpdateOperation()' in normal
 assert 'guard channel == ZagSelfUpdateCoordinator.UpdateChannel.selected' in normal
@@ -92,6 +93,19 @@ approved = subprocess.check_output(['git', 'show', '30741eaf:' + path], cwd=root
 # The only change: Software Update's close button on both pages, beside Back.
 preferences = view.split('private struct ZagStoreUpdateAutomaticPreferencesView:', 1)[1]
 assert preferences.count('        .navigationBarTitleDisplayMode(.inline)\n        .zagAccountCloseButton()\n') == 2
+# Later approved changes, removed exactly before comparing: the real channel
+# preference key, the deferred channel write (Beta 6) and the destination
+# registration appended after the preference views (Beta 6 navigation).
+preferences = preferences.split('\n\n\n// Software Update destinations are registered', 1)[0] + '\n'
+approved_deltas = [
+    ('    @AppStorage(ZagSelfUpdateCoordinator.UpdateChannel.preferenceKey)\n    private var channel = ZagSelfUpdateCoordinator.UpdateChannel.defaultPreference\n',
+     '    @AppStorage("ZagStore.updatePreferences.betaChannel.placeholder")\n    private var channel = "off"\n'),
+    ('                        Task { @MainActor in\n                            guard channel != option else { return }\n                            channel = option\n                            ZagSelfUpdateCoordinator.shared.preferencesChanged()\n                        }\n',
+     '                        channel = option\n                        ZagSelfUpdateCoordinator.shared.preferencesChanged()\n'),
+]
+for new, old in approved_deltas:
+    assert preferences.count(new) == 1, new
+    preferences = preferences.replace(new, old)
 assert preferences.replace('        .zagAccountCloseButton()\n', '') == approved.split('private struct ZagStoreUpdateAutomaticPreferencesView:', 1)[1]
 control = (root / 'Feather/Views/Settings/ZagSelfUpdateActionControl.swift').read_text()
 assert control.count('            Button {') == 1
@@ -108,6 +122,24 @@ assert 'Update successful. Reopen Zag Store to complete.' in (root / 'Feather/Ut
 assert 'verifiedUpdateCelebration' not in view and 'Installation verified successfully' not in view
 uptodate = (root / 'Feather/Views/Settings/ZagSoftwareUpToDateView.swift').read_text()
 assert 'ZagSelfUpdateActionControl(' not in uptodate and 'Zag Store is up to date' in uptodate
+# More Details is a Button in production, not only in the harnesses: any
+# NavigationLink in the row makes it a navigation cell (chevron, off-centre).
+state = uptodate.split('struct ZagSoftwareUpToDateView: View {', 1)[1].split('\n}\n', 1)[0]
+assert 'NavigationLink(' not in state and 'Button(action: showDetails)' in state
+assert 'let showDetails: () -> Void' in state
+assert 'ZagSoftwareUpToDateView(release: coordinator.installedRelease) {' in view
+assert '.navigationDestination(isPresented: $showsInstalledDetails)' in view
+# App chrome (tab bars, Library, account popup) must not observe the whole
+# coordinator: each download/signing progress publication would re-evaluate
+# the tab hierarchy on the main thread the progress animation runs on.
+for chrome in ['Feather/Views/TabView/Bars/TabbarView.swift', 'Feather/Views/TabView/Bars/ExtendedTabbarView.swift',
+               'Feather/Views/Library/LibraryView.swift', 'Feather/Views/TabView/VariedTabbarView.swift']:
+    text = (root / chrome).read_text()
+    assert 'Object private var storeUpdateAvailability = ZagSelfUpdateAvailability.shared' in text, chrome
+    assert not re.search(r'@(State|Observed)Object[^\n]*ZagSelfUpdateCoordinator\.shared', text), chrome
+coordinator = (root / 'Feather/Utilities/ZagSelfUpdateCoordinator.swift').read_text()
+availability = coordinator.split('final class ZagSelfUpdateAvailability: ObservableObject {', 1)[1].split('\n}\n', 1)[0]
+assert availability.count('@Published') == 1 and 'coordinator.$availableRelease' in availability and '.removeDuplicates' in availability
 shows = view.split('private var showsUpToDate: Bool {', 1)[1].split('\n    }\n', 1)[0]
 for term in ['coordinator.availableRelease == nil', 'coordinator.upToDateChannel == ZagSelfUpdateCoordinator.UpdateChannel.selected',
              'coordinator.pendingInstallation == nil', '!releaseDownloadBusy', '!installBusy',

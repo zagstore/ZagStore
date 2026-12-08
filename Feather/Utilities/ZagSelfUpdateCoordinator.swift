@@ -1415,6 +1415,25 @@ final class ZagSelfUpdateCoordinator: ObservableObject {
     }
 }
 
+/// Whether a Zag Store update is available, for the app's chrome: tab bars,
+/// Library and the account popup. Observing the whole coordinator re-evaluated
+/// the entire tab hierarchy for every download and signing progress
+/// publication, on the main thread the progress animation runs on.
+@MainActor
+final class ZagSelfUpdateAvailability: ObservableObject {
+    static let shared = ZagSelfUpdateAvailability()
+
+    @Published private(set) var availableRelease: ZagSelfUpdateCoordinator.Release?
+    private var subscription: AnyCancellable?
+
+    private init(coordinator: ZagSelfUpdateCoordinator = .shared) {
+        availableRelease = coordinator.availableRelease
+        subscription = coordinator.$availableRelease
+            .removeDuplicates { $0?.version == $1?.version && $0?.build == $1?.build && ($0 == nil) == ($1 == nil) }
+            .sink { [weak self] in self?.availableRelease = $0 }
+    }
+}
+
 #if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
 // MARK: - Free Apple ID self-update
 

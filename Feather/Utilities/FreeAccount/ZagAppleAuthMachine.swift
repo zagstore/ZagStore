@@ -78,7 +78,7 @@ struct ZagAppleAuthMachineStore: Sendable {
 /// no background. When `allowNetwork` is false it refuses every request, which
 /// guarantees no Apple contact while still letting an already-provisioned
 /// profile derive headers locally.
-final class ZagAppleAuthTransport: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+final class ZagAppleAuthTransport: NSObject, @unchecked Sendable {
 	let allowNetwork: Bool
 	private let lock = NSLock()
 	private var count = 0
@@ -101,12 +101,14 @@ final class ZagAppleAuthTransport: NSObject, URLSessionTaskDelegate, @unchecked 
 	init(allowNetwork: Bool, maxRequests: Int = 3,
 		 allowedMethods: Set<String> = ["GET", "POST"],
 		 twoFactorPolicy: ZagTwoFactorPolicy? = nil,
-		 consentGate: (() -> Bool)? = nil) {
+		 consentGate: (() -> Bool)? = nil,
+		 configure: ((URLSessionConfiguration) -> Void)? = nil) {
 		self.allowNetwork = allowNetwork
 		self.maxRequests = maxRequests
 		self.allowedMethods = allowedMethods
 		self.twoFactorPolicy = twoFactorPolicy
 		self.consentGate = consentGate
+		self.configure = configure
 	}
 
 	/// Per-class accepted-request counts, for the sanitized report. No URL,
@@ -124,7 +126,8 @@ final class ZagAppleAuthTransport: NSObject, URLSessionTaskDelegate, @unchecked 
 
 	/// The only response headers ever recorded — non-sensitive, for diagnosing a
 	/// 503/429 (transient vs persistent). Lower-cased for case-insensitive match.
-	static let allowedResponseHeaders: Set<String> = ["retry-after"]
+	/// The content type tells Apple's HTML edge page from a GrandSlam plist.
+	static let allowedResponseHeaders: Set<String> = ["retry-after", "content-type"]
 
 	/// Sanitizes an allowlisted header value: strips control characters (so a
 	/// value cannot inject newlines or escapes into the report), collapses
@@ -156,19 +159,113 @@ final class ZagAppleAuthTransport: NSObject, URLSessionTaskDelegate, @unchecked 
 	private var ceilingRefusals = 0
 	var hitCeiling: Bool { lock.withLock { ceilingRefusals > 0 } }
 
-	private lazy var session: URLSession = {
+	/// The operation of each traced request, parallel to `httpTrace`.
+	private var traceOperations: [String] = []
+	/// The operation of the last request sent, set before it leaves so a
+	/// transport failure still names the request in flight.
+	private var lastOperation: String?
+	/// Whether a verification request has been sent, so the SRP exchange
+	/// apple-auth repeats after 2FA is labelled as such.
+	private var verificationSent = false
+	/// Test hook: adjusts each per-request session configuration.
+	private let configure: ((URLSessionConfiguration) -> Void)?
+
+	/// The delegate of one request's session: refuses redirects and records
+	/// whether the request reused a connection and its protocol (`h2`,
+	/// `http/1.1`), the on-device proof of one connection per request.
+	private final class RequestDelegate: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+		private(set) var facts: [String: String] = [:]
+		let metricsReady = DispatchSemaphore(value: 0)
+
+		func urlSession(_ s: URLSession, task: URLSessionTask,
+						willPerformHTTPRedirection r: HTTPURLResponse, newRequest: URLRequest,
+						completionHandler: @escaping (URLRequest?) -> Void) {
+			completionHandler(nil)   // never follow a redirect
+		}
+
+		func urlSession(_ session: URLSession, task: URLSessionTask, didFinishCollecting metrics: URLSessionTaskMetrics) {
+			if let last = metrics.transactionMetrics.last {
+				facts["connection"] = last.isReusedConnection ? "reused" : "new"
+				if let name = ZagAppleAuthTransport.sanitizeHeaderValue(last.networkProtocolName, limit: 16) { facts["protocol"] = name }
+			}
+			facts.merge(ZagAppleAuthTransport.timingFacts(duration: metrics.taskInterval.duration,
+														  transactions: metrics.transactionMetrics.count,
+														  redirects: metrics.redirectCount)) { $1 }
+			metricsReady.signal()
+		}
+	}
+
+	/// The operation label of the most recent request, or nil before any.
+	var currentOperation: String? { lock.withLock { lastOperation } }
+
+	/// The operation label of the traced request `number` (1-based).
+	func operation(forRequest number: Int) -> String {
+		lock.withLock { traceOperations.indices.contains(number - 1) ? traceOperations[number - 1] : nil }
+			?? ZagAppleAuthMachine.signInStage(requestCount: number)
+	}
+
+	/// A fresh session, and so a fresh connection, for each request.
+	/// gsa.apple.com answers only two requests per keep-alive connection: the
+	/// third and later get HTTP 503 with an HTML body, while the second
+	/// response still advertises keep-alive (AltStore#1782). Sign-in is
+	/// lookup, SRP init, SRP complete, so a shared session fails at complete.
+	private func makeSession(delegate: RequestDelegate) -> URLSession {
 		let cfg = URLSessionConfiguration.ephemeral
 		cfg.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
 		cfg.httpShouldSetCookies = false
 		cfg.timeoutIntervalForRequest = 30
 		cfg.waitsForConnectivity = false
-		return URLSession(configuration: cfg, delegate: self, delegateQueue: nil)
-	}()
+		configure?(cfg)
+		return URLSession(configuration: cfg, delegate: delegate, delegateQueue: nil)
+	}
 
-	func urlSession(_ s: URLSession, task: URLSessionTask,
-					willPerformHTTPRedirection r: HTTPURLResponse, newRequest: URLRequest,
-					completionHandler: @escaping (URLRequest?) -> Void) {
-		completionHandler(nil)   // never follow a redirect
+	/// Counts from a request's task metrics. Redirects are refused, so a
+	/// nonzero count only appears if that guard ever changes.
+	static func timingFacts(duration: TimeInterval, transactions: Int, redirects: Int) -> [String: String] {
+		var facts = ["ms": String(Int((duration * 1000).rounded())), "transactions": String(transactions)]
+		if redirects > 0 { facts["redirects"] = String(redirects) }
+		return facts
+	}
+
+	/// Body size and clock offset of a response, never its content. Edge 503s
+	/// differ by body size (AltStore#1880: 190 bytes for the client-info filter;
+	/// AltStore#1782: 477 for the connection limit), and a clock offset is a
+	/// known GrandSlam rejection cause (AltStore#1842). Only the whole-second
+	/// difference between Apple's `Date` and this device's clock is kept.
+	static func responseFacts(bodyLength: Int, serverDate: String?, now: Date) -> [String: String] {
+		var facts = ["bytes": String(bodyLength)]
+		let formatter = DateFormatter()
+		formatter.locale = Locale(identifier: "en_US_POSIX")
+		formatter.timeZone = TimeZone(identifier: "GMT")
+		formatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss zzz"
+		if let serverDate, let date = formatter.date(from: serverDate) {
+			let skew = Int(date.timeIntervalSince(now).rounded())
+			facts["skew"] = skew >= 0 ? "+\(skew)" : String(skew)
+		}
+		return facts
+	}
+
+	/// A fixed, non-sensitive name for a request: only the URL path, method,
+	/// whether a code header is present and, for GsService2, the allowlisted
+	/// operation name `o`. Nothing from the request is retained.
+	static func operation(url: String, method: String, body: Data, hasSecurityCodeHeader: Bool,
+						  afterVerification: Bool) -> String {
+		let path = (URL(string: url)?.path ?? "").lowercased()
+		if path.hasSuffix("/grandslam/gsservice2/lookup") { return "lookup" }
+		if path.hasSuffix("/grandslam/gsservice2"), method == "POST" {
+			let plist = try? PropertyListSerialization.propertyList(from: body, format: nil) as? [String: Any]
+			switch (plist?["Request"] as? [String: Any])?["o"] as? String {
+			case "init": return afterVerification ? "reauth-srp-init" : "srp-init"
+			case "complete": return afterVerification ? "reauth-srp-complete" : "srp-complete"
+			case "apptokens": return "apptokens"
+			default: return "gsservice"
+			}
+		}
+		if path.contains("startmachineprovisioning") || path.contains("startprovisioning") { return "start-provisioning" }
+		if path.contains("finishmachineprovisioning") || path.contains("finishprovisioning") { return "finish-provisioning" }
+		if path.contains("securitycode") || hasSecurityCodeHeader { return "code-submission" }
+		if path.hasSuffix("/verify/phone"), method == "PUT" { return "sms-delivery" }
+		return "verification-request"
 	}
 
 	func perform(url: String, method: String, headers: [String: String], body: Data) -> (Int, Data, [[String]])? {
@@ -179,8 +276,8 @@ final class ZagAppleAuthTransport: NSObject, URLSessionTaskDelegate, @unchecked 
 		guard allowedMethods.contains(method) else {
 			lock.lock(); log.append("REFUSED (method)"); refusals.append(("transport", "method-\(method.lowercased())")); lock.unlock(); return nil
 		}
+		let hasCodeHeader = headers.contains { $0.key.lowercased() == "security-code" }
 		if let policy = twoFactorPolicy {
-			let hasCodeHeader = headers.contains { $0.key.lowercased() == "security-code" }
 			let cls = ZagAppleAuthRequestClass.classify(url: url, method: method, hasSecurityCodeHeader: hasCodeHeader)
 			// Consent gate (outside the lock, as it blocks on the UI): every
 			// verification-initiation request requires explicit consent. The first
@@ -203,6 +300,13 @@ final class ZagAppleAuthTransport: NSObject, URLSessionTaskDelegate, @unchecked 
 			count += 1
 			lock.unlock()
 		}
+		let operation = lock.withLock {
+			let op = Self.operation(url: url, method: method, body: body, hasSecurityCodeHeader: hasCodeHeader,
+									afterVerification: verificationSent)
+			if ["verification-request", "sms-delivery", "code-submission"].contains(op) { verificationSent = true }
+			lastOperation = op
+			return op
+		}
 		var req = URLRequest(url: u)
 		req.httpMethod = method
 		for (k, v) in headers { req.setValue(v, forHTTPHeaderField: k) }
@@ -210,6 +314,8 @@ final class ZagAppleAuthTransport: NSObject, URLSessionTaskDelegate, @unchecked 
 		let sem = DispatchSemaphore(value: 0)
 		var out: (Int, Data, [[String]])?
 		var captured: [String: String] = [:]
+		let delegate = RequestDelegate()
+		let session = makeSession(delegate: delegate)
 		session.dataTask(with: req) { data, resp, _ in
 			defer { sem.signal() }
 			guard let http = resp as? HTTPURLResponse else { return }
@@ -221,12 +327,23 @@ final class ZagAppleAuthTransport: NSObject, URLSessionTaskDelegate, @unchecked 
 			for name in ZagAppleAuthTransport.allowedResponseHeaders {
 				if let v = ZagAppleAuthTransport.sanitizeHeaderValue(http.value(forHTTPHeaderField: name)) { captured[name] = v }
 			}
+			captured.merge(ZagAppleAuthTransport.responseFacts(bodyLength: data?.count ?? 0,
+															   serverDate: http.value(forHTTPHeaderField: "Date"),
+															   now: Date())) { $1 }
 			out = (http.statusCode, data ?? Data(), pairs)
 		}.resume()
+		// Releases the session, and its connection, once the task finishes.
+		session.finishTasksAndInvalidate()
 		sem.wait()
+		// Metrics arrive separately from the completion handler; they are
+		// diagnostics only, so a late or missing delivery is not waited for long.
+		if delegate.metricsReady.wait(timeout: .now() + 1) == .success { captured.merge(delegate.facts) { $1 } }
 		lock.lock()
 		log.append("\(method) \(host) -> \(out.map { String($0.0) } ?? "err")")
-		if let out { httpTrace.append((status: out.0, metadata: captured)) }
+		if let out {
+			httpTrace.append((status: out.0, metadata: captured))
+			traceOperations.append(operation)
+		}
 		lock.unlock()
 		return out
 	}
@@ -362,11 +479,44 @@ actor ZagAppleAuthMachine {
 	/// existing `device`-scope profile is reused; only the on-the-wire client-info
 	/// changes. One factory keeps provisioning, sign-in and inventory on the same
 	/// platform and scope, with no cross-phase drift.
+	///
+	/// An Apple ID transferred from the desktop keeps the desktop's identity in
+	/// its own machine scope: Apple binds its token to the identity that
+	/// authenticated it and rejects it from any other (resultCode 1100).
 	static func nativeAccount(accountID: UUID? = nil) -> ZagAppleAuthMachine {
-		ZagAppleAuthMachine(scope: "device", credentialScope: accountID.map(Self.nativeCredentialScope), platform: .macLegacy)
+		let transferred = accountID.map(Self.transferredIdentityScope).flatMap { scope -> String? in
+			// A Keychain read failure must not silently fall back to this
+			// device's identity: Apple would reject the token as expired.
+			do { return try ZagAppleAuthMachineStore().load(scope: scope) == nil ? nil : scope } catch { return scope }
+		}
+		return ZagAppleAuthMachine(scope: transferred ?? "device", credentialScope: accountID.map(Self.nativeCredentialScope),
+								   platform: .macLegacy)
 	}
 
 	static func nativeCredentialScope(_ id: UUID) -> String { "native-account-\(id.uuidString)" }
+
+	static func transferredIdentityScope(_ id: UUID) -> String { "account-\(id.uuidString)" }
+
+	static let maxTransferredIdentitySize = 32 * 1024
+
+	/// A desktop identity is accepted only as an apple-auth snapshot holding
+	/// exactly its machine identity and ADI record: never a GrandSlam or Store
+	/// session. It is never logged.
+	static func transferredIdentity(_ data: Data) -> Data? {
+		guard !data.isEmpty, data.count <= maxTransferredIdentitySize,
+			  let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+			  object["kind"] as? String == "apple-auth-state", object["version"] as? Int == 1,
+			  let files = object["files"] as? [String: Any], Set(files.keys) == ["identity.json", "adi.pb"],
+			  files.values.allSatisfy({ ($0 as? String).flatMap { Data(base64Encoded: $0) }?.isEmpty == false })
+		else { return nil }
+		return data
+	}
+
+	/// A machine for validating a transferred token against its own identity
+	/// before anything is stored for the account.
+	static func transferValidation(scope: String) -> ZagAppleAuthMachine {
+		ZagAppleAuthMachine(scope: scope, platform: .macLegacy)
+	}
 
 	static func nativeLogin(temporaryScope: String) -> ZagAppleAuthMachine {
 		ZagAppleAuthMachine(scope: "device", credentialScope: temporaryScope, platform: .macLegacy)
@@ -396,18 +546,14 @@ actor ZagAppleAuthMachine {
 			}
 			return (r, transport)
 		}
-		var (result, transport) = await attempt(persisted)
-		// ADI lifecycle recovery: a stored profile that Apple no longer accepts —
-		// stale, incomplete, or written by an earlier build/platform — makes
-		// aauth_client_provision fail. When we hold such a profile and are allowed
-		// to provision, discard it and provision once from scratch. A provisioning
-		// failure with no stored profile to blame is reported as-is (not retried).
-		var recovered = false
-		if allowProvisioning, persisted != nil, case .failure(.provisioningFailed) = result {
-			try? store.delete(scope: scope)
-			(result, transport) = await attempt(nil)
-			recovered = true
-		}
+		// Loading the stored state is local: networking is refused.
+		let readable = persisted.map { state in
+			if case .failure = Self.withClient(persisted: state, transport: ZagAppleAuthTransport(allowNetwork: false), platform: platform,
+											   { _ in .success(()) }) { return false }
+			return true
+		} ?? true
+		let (result, transport, recovered) = await Self.provisioningWithRecovery(
+			persisted: persisted, persistedReadable: readable, allowProvisioning: allowProvisioning, attempt: attempt)
 		lastRequestCount = transport.requestCount
 		lastReachedApple = transport.reachedApple
 		lastHTTPStatuses = Self.httpStatuses(transport.log)
@@ -421,8 +567,32 @@ actor ZagAppleAuthMachine {
 		#endif
 	}
 
-	/// Whether the most recent `anisetteHeaders` call had to discard a stored ADI
-	/// profile and re-provision from scratch (stale/invalid-profile recovery).
+	/// ADI lifecycle recovery, for confirmed local corruption only: a stored
+	/// state apple-auth cannot load (aauth_client_create fails before any
+	/// request; status 2 or 6 for malformed state, checked against the library
+	/// on 2026-12-08) is provisioned once from scratch. Nothing is deleted: the
+	/// caller saves only a successful result, so the stored item stays until
+	/// its replacement exists.
+	///
+	/// A state that loads is never replaced automatically. apple-auth reports
+	/// a provisioning failure only as a coarse status, which cannot tell
+	/// Apple rejecting the identity from a 503, a 429, a lost connection or an
+	/// unexpected 200 response; replacing on any of those would discard the
+	/// identity Apple trusts after 2FA. The failure is reported as-is.
+	static func provisioningWithRecovery<T>(
+		persisted: Data?, persistedReadable: Bool, allowProvisioning: Bool,
+		attempt: (Data?) async -> (Result<T, ZagAppleAuthError>, ZagAppleAuthTransport)
+	) async -> (Result<T, ZagAppleAuthError>, ZagAppleAuthTransport, Bool) {
+		guard allowProvisioning, persisted != nil, !persistedReadable else {
+			let (result, transport) = await attempt(persisted)
+			return (result, transport, false)
+		}
+		let (fresh, freshTransport) = await attempt(nil)
+		return (fresh, freshTransport, true)
+	}
+
+	/// Whether the most recent `anisetteHeaders` call found the stored ADI
+	/// state unloadable and provisioned from scratch.
 	private(set) var lastProvisionRecovered = false
 
 	/// A sanitized provisioning diagnostic for the most recent `anisetteHeaders`
@@ -537,7 +707,9 @@ actor ZagAppleAuthMachine {
 	}
 
 	/// The sign-in stage from the request count: 1 lookup, 2 SRP init, 3 SRP
-	/// complete. Non-sensitive.
+	/// complete. Non-sensitive. Only a fallback: reports name each request
+	/// from the transport's operation labels, since requests after the third
+	/// (2FA, re-authentication, apptokens) are not SRP completion.
 	static func signInStage(requestCount: Int) -> String {
 		switch requestCount {
 		case ..<1: return "pre-request"
@@ -869,10 +1041,10 @@ actor ZagAppleAuthMachine {
 		}
 		let raw: RawSignIn = { if case .success(let r) = result { return r }; return RawSignIn(outcome: .transportFailed) }()
 		return ZagAppleAuthSignInReport(outcome: raw.outcome,
-										stage: Self.signInStage(requestCount: transport.requestCount),
+										stage: transport.currentOperation ?? Self.signInStage(requestCount: 0),
 										requestCount: transport.requestCount,
 										ec: raw.ec, httpStatus: raw.http, appleMessage: raw.message,
-										httpTrace: Self.httpTrace(transport.httpTrace, stageFor: Self.signInStage))
+										httpTrace: Self.httpTrace(transport.httpTrace, stageFor: transport.operation(forRequest:)))
 	}
 
 	#if canImport(SwiftUI)
@@ -914,7 +1086,7 @@ actor ZagAppleAuthMachine {
 				// Developer-session from the FRESH in-memory session (not the stored,
 				// possibly-aged one), immediately after authentication.
 				if includeDeveloperSession, sessionStored, !coordinator.didCancel {
-					dev = Self.exchangeDeveloper(client: client, account: session, transport: transport, stageFor: Self.signInStage, persistScope: scope)
+					dev = Self.exchangeDeveloper(client: client, account: session, transport: transport, stageFor: transport.operation(forRequest:), persistScope: scope)
 				}
 			}
 			if let session { aauth_account_session_free(session) }
@@ -933,10 +1105,10 @@ actor ZagAppleAuthMachine {
 		coordinator.finish()
 		let raw: RawSignIn = { if case .success(let r) = result { return r }; return RawSignIn(outcome: .transportFailed) }()
 		return ZagAppleAuthSignInReport(outcome: raw.outcome,
-										stage: Self.signInStage(requestCount: transport.requestCount),
+										stage: transport.currentOperation ?? Self.signInStage(requestCount: 0),
 										requestCount: transport.requestCount,
 										ec: raw.ec, httpStatus: raw.http, appleMessage: raw.message,
-										httpTrace: Self.httpTrace(transport.httpTrace, stageFor: Self.signInStage),
+										httpTrace: Self.httpTrace(transport.httpTrace, stageFor: transport.operation(forRequest:)),
 										twoFactorCompleted: raw.outcome == .authenticated,
 										sessionStored: raw.sessionStored,
 										acceptedByClass: transport.acceptedByClass,

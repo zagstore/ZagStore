@@ -105,7 +105,7 @@ struct LibraryView: View {
 
 	@StateObject private var updateManager = UpdateManager.shared
 	@ObservedObject private var _presentation = ZagLibraryPresentation.shared
-    @StateObject private var selfUpdateCoordinator = ZagSelfUpdateCoordinator.shared
+    @ObservedObject private var storeUpdateAvailability = ZagSelfUpdateAvailability.shared
 	@StateObject private var rppairingCore = ZagRPPairingCore.shared
 
 
@@ -240,12 +240,24 @@ struct LibraryView: View {
         let signed = filteredAndSortedApps(from: _signedApps).filter {
             !ZagRunningAppPolicy.isRunning($0.identifier, bundle: Bundle.main.bundleIdentifier) && _matchesSigningFilter($0)
         }
-        let installed = signed.filter { app in
+        let installedCandidates = signed.filter { app in
             guard let id = app.identifier, !id.isEmpty else { return false }
             return managed.contains(id) && !_isNativePending(app) &&
                 !ZagUpdateTransactionManager.shared.isPendingInstallationSigned(uuid: app.uuid)
         }
+        // One Installed row per installation; other records under the same
+        // identifier stay listed as signed copies (nothing is deleted).
+        let keptUUIDs = ZagInstalledRecordReconciliation.installedUUIDs(
+            installedCandidates.compactMap { app in
+                guard let uuid = app.uuid, let id = app.identifier else { return nil }
+                return .init(uuid: uuid, identifier: id, version: app.version, date: app.date)
+            },
+            deviceVersion: { rppairingCore.installedAppInfo(bundleID: $0)?.version }
+        )
+        let installed = installedCandidates.filter { $0.uuid.map(keptUUIDs.contains) ?? true }
+        let demotedUUIDs = Set(installedCandidates.compactMap(\.uuid)).subtracting(keptUUIDs)
         let signedOnly = signed.filter { app in
+            if let uuid = app.uuid, demotedUUIDs.contains(uuid) { return true }
             if _isNativePending(app) { return true }
             if let uuid = app.uuid, _transactionSignedUUIDs.contains(uuid) { return false }
             if ZagUpdateTransactionManager.shared.isPendingInstallationSigned(uuid: app.uuid) {
@@ -455,7 +467,7 @@ struct LibraryView: View {
     // Installed-app update counts live in the global avatar.
     @ViewBuilder
     private var zagUpdatesContent: some View {
-        if let release = selfUpdateCoordinator.availableRelease {
+        if let release = storeUpdateAvailability.availableRelease {
             Button {
                 _isSelfUpdatePresenting = true
             } label: {
@@ -562,7 +574,7 @@ struct LibraryView: View {
 	private func _removeAppSheetContent(_ app: AnyApp) -> some View {
         ZagRemovalConfirmationSheet(
             title: String(format: .localized("Remove “%@”?"), app.base.name ?? .localized("this app")),
-            message: .localized("This will uninstall the app from your iPhone. Its stored copy will remain in Zag Store so you can install it again later."),
+            message: .localized("This will uninstall the app from your \(ZagDeviceWording.noun). Its stored copy will remain in Zag Store so you can install it again later."),
             destructiveTitle: .localized("Delete App"),
             confirm: {
                 let target = app.base
@@ -727,7 +739,7 @@ struct LibraryView: View {
 							isManagedInstalled: true,
 							showsSeparator: !snapshot.installed.isEmpty,
 							runningInstallation: runningInstallation,
-							runningHasUpdate: selfUpdateCoordinator.availableRelease != nil,
+							runningHasUpdate: storeUpdateAvailability.availableRelease != nil,
 							onRunningUpdate: { _isSelfUpdatePresenting = true },
 							selectedInfoAppPresenting: $_selectedInfoAppPresenting,
 							selectedSigningAppPresenting: $_selectedSigningAppPresenting,
@@ -3514,8 +3526,17 @@ final class ZagUpdateTransactionManager: ObservableObject {
 	) {
 		rememberName(update)
 		guard stages[update.id] == nil || isRetryable(update) else {
+			completion(.failure(ZagUpdateTransactionError.alreadyUpdating(update.app.currentName)))
 			return
 		}
+		// One operation per installation, whichever entry point or update
+		// record (a source can list the same app twice) starts it.
+		let active = updateBundleIDs.filter { isActive(stages[$0.key]) }
+		if let busy = ZagUpdateOperationGuard.conflictingUpdateID(for: update.id, bundleID: update.installedBundleID, active: active) {
+			completion(.failure(ZagUpdateTransactionError.alreadyUpdating(updateNames[busy] ?? update.app.currentName)))
+			return
+		}
+		updateBundleIDs[update.id] = update.installedBundleID
 
 		#if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
 		if isRetryable(update),
@@ -3615,14 +3636,12 @@ final class ZagUpdateTransactionManager: ObservableObject {
 					guard let saved = ZagNativeAppInventory.pendingEntry(bundleIdentifier: target) else {
 						throw ZagUpdateTransactionError.signedRecordNotFound
 					}
-					if preferredOptions.installAfterSigning {
-						nativePendingUpdates[saved.uuid] = update.id
-						stages[update.id] = .readyToInstall
-						keepJob = interactive
-					} else {
-						savedOnlyUpdates.insert(saved.uuid)
-						stages[update.id] = nil
-					}
+					// An update always installs: Install After Signing governs
+					// manual signing only. A signed copy left uninstalled under the
+					// installed app's identifier was listed as a second installed app.
+					nativePendingUpdates[saved.uuid] = update.id
+					stages[update.id] = .readyToInstall
+					keepJob = interactive
 					if preferredOptions.deleteImportAfterSigning { Storage.shared.deleteApp(for: imported) }
 					try? FileManager.default.removeItem(at: localURL)
 					completion(.success(saved.uuid))
@@ -3658,14 +3677,7 @@ final class ZagUpdateTransactionManager: ObservableObject {
 				try? await signingHandler.clean()
 
 				let signedUUID = signingHandler.uuid
-				if !selectedOptions.post_installAppAfterSigned {
-					savedOnlyUpdates.insert(signedUUID)
-					stages[update.id] = nil
-					if selectedOptions.post_deleteAppAfterSigned { Storage.shared.deleteApp(for: imported) }
-					try? FileManager.default.removeItem(at: localURL)
-					completion(.success(signedUUID))
-					return
-				}
+				// An update always installs (see the Apple ID branch above).
 				guard let newSigned = signedApp(uuid: signedUUID) else {
 					throw ZagUpdateTransactionError.signedRecordNotFound
 				}
@@ -3707,8 +3719,14 @@ final class ZagUpdateTransactionManager: ObservableObject {
 		}
 	}
 
-	private var savedOnlyUpdates: Set<String> = []
 	private var nativePendingUpdates: [String: String] = [:]
+	private var updateBundleIDs: [String: String] = [:]
+
+	private func isActive(_ stage: Stage?) -> Bool {
+		guard let stage else { return false }
+		if case .failed = stage { return false }
+		return true
+	}
 
 	func prepareAsync(_ update: UpdateManager.AvailableUpdate, interactive: Bool = true) async throws -> String {
 		try await withCheckedThrowingContinuation { continuation in
@@ -3720,7 +3738,6 @@ final class ZagUpdateTransactionManager: ObservableObject {
 
 	@discardableResult
 	func installPreparedUpdate(signedUUID: String, verifyDevice: Bool = false) async throws -> Bool {
-		if savedOnlyUpdates.remove(signedUUID) != nil { return false }
 		#if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
 		if let updateID = nativePendingUpdates[signedUUID],
 		   let row = signedApp(uuid: signedUUID), let entry = ZagNativeAppInventory.entry(row) {
@@ -3915,9 +3932,11 @@ private enum ZagUpdateTransactionError: LocalizedError {
 	case missingCertificate
 	case importedRecordNotFound
 	case signedRecordNotFound
+	case alreadyUpdating(String)
 
 	var errorDescription: String? {
 		switch self {
+		case .alreadyUpdating(let name): return "\(name) is already being updated. Wait for that update to finish."
 		case .signingIdentityUnavailable: return "The installed app’s signing identity could not be confirmed. Use Customise to sign a separate copy."
 		case .installedVersionUnverified:
 			return "The device did not verify the updated app version."

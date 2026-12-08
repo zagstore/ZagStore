@@ -74,11 +74,11 @@ enum ZagCertificateConflictResolution {
 	static func message(_ resolution: Resolution) -> String {
 		switch resolution {
 		case .recoverExisting:
-			return "A development certificate this iPhone already has a key for is still valid; Zag Store will reuse it. Nothing new is requested and nothing is revoked."
+			return "A development certificate this \(ZagDeviceWording.noun) already has a key for is still valid; Zag Store will reuse it. Nothing new is requested and nothing is revoked."
 		case .resolvePendingRequest:
 			return "Apple reports an existing or pending development-certificate request, but this team lists no current certificate. An earlier request may still be outstanding — check again before requesting another. Nothing is revoked."
 		case .replacementRequired(let candidates):
-			return "This Apple Account already has \(candidates.count) development certificate\(candidates.count == 1 ? "" : "s") that this iPhone has no key for, and Apple will not issue another. To continue you must explicitly choose one to replace. Nothing is revoked until you do."
+			return "This Apple Account already has \(candidates.count) development certificate\(candidates.count == 1 ? "" : "s") that this \(ZagDeviceWording.noun) has no key for, and Apple will not issue another. To continue you must explicitly choose one to replace. Nothing is revoked until you do."
 		case .onlyActiveCertificatePresent:
 			return "The only existing development certificate is the one currently used for local signing, which Zag Store protects. Replacing it needs a separate, explicit authorization."
 		case .listingUnavailable:

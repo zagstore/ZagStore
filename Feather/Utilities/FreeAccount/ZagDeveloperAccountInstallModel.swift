@@ -30,7 +30,7 @@ final class ZagDeveloperAccountInstallModel: ObservableObject {
 	func start(_ app: ZagDeveloperAccountApp, on device: ZagTargetDevice?) {
 		guard !isRunning else { return }
 		guard let device else {
-			phase = .finished("Pair this iPhone first (Settings › Pairing).", succeeded: false)
+			phase = .finished("Pair this \(ZagDeviceWording.noun) first (Settings › Pairing).", succeeded: false)
 			return
 		}
 		phase = .running(appName: app.name)

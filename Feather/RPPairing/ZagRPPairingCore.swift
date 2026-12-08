@@ -3,6 +3,7 @@ import Combine
 import OSLog
 import UIKit
 import UserNotifications
+import dnssd
 import IDeviceSwift
 
 private let zagRPPairingLog = Logger(subsystem: "com.cwd43.gu29.rppairing", category: "Transport")
@@ -63,10 +64,10 @@ private func zagHouseArrestCallback(_ code: Int32, _ message: UnsafePointer<CCha
 	}
 }
 
-private func zagRPPairingCallback(_ code: Int32, _ message: UnsafePointer<CChar>?) {
+private func zagRPPairingCallback(_ session: UInt64, _ code: Int32, _ message: UnsafePointer<CChar>?) {
 	let text = message.map { String(cString: $0) } ?? ""
 	DispatchQueue.main.async {
-		ZagRPPairingCore.shared.receive(code: code, message: text)
+		ZagRPPairingCore.shared.receive(session: session, code: code, message: text)
 	}
 }
 
@@ -186,7 +187,7 @@ final class ZagRPPairingCore: ObservableObject {
 			} catch { continuation.resume(throwing: error) }
 		}
 		guard let pairedIdentity else {
-			throw InstalledAppsError.refreshFailed("The paired iPhone did not provide its device identifier. Check the LocalDevVPN connection and try again.")
+			throw InstalledAppsError.refreshFailed("The paired \(ZagDeviceWording.noun) did not provide its device identifier. Check the LocalDevVPN connection and try again.")
 		}
 		return (pairedIdentity, installedApps)
 	}
@@ -354,6 +355,8 @@ final class ZagRPPairingCore: ObservableObject {
 	private var gate2DeviceInfo: (name: String, model: String, version: String, build: String)?
 	private var gate2LastAppResult: (Int, Bool)?
 	private let advertiser = ZagPairableHostAdvertiser()
+    private var pairingSessionCounter: UInt64 = 0
+    private var activePairingSession: UInt64?
 	private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
 	private var backgroundTaskGeneration = UUID()
 
@@ -824,7 +827,7 @@ final class ZagRPPairingCore: ObservableObject {
 			}
 		case 403:
 			if installedAppsIdentityMismatch {
-				receiveInstalledApps(code: -6, message: "The connected iPhone does not match the saved pairing identity.")
+				receiveInstalledApps(code: -6, message: "The connected \(ZagDeviceWording.noun) does not match the saved pairing identity.")
 				return
 			}
 			releaseTransport("Installed apps inventory")
@@ -1109,7 +1112,7 @@ final class ZagRPPairingCore: ObservableObject {
 		case 107:
 			let fields = message.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
 			let info = (
-				name: fields.indices.contains(0) ? fields[0] : "This iPhone",
+				name: fields.indices.contains(0) ? fields[0] : "This \(ZagDeviceWording.noun)",
 				model: fields.indices.contains(1) ? fields[1] : "",
 				version: fields.indices.contains(2) ? fields[2] : "",
 				build: fields.indices.contains(3) ? fields[3] : ""
@@ -1138,7 +1141,7 @@ final class ZagRPPairingCore: ObservableObject {
 		case 113:
 			releaseTransport("Gate2 health probe")
 			ZagLogger.shared.info("RPPairing", "Gate2 health probe completed")
-			let previous = gate2DeviceInfo ?? (name: "This iPhone", model: "", version: "", build: "")
+			let previous = gate2DeviceInfo ?? (name: "This \(ZagDeviceWording.noun)", model: "", version: "", build: "")
 			let appResult: (Int, Bool)
 			switch gate2LastAppResult {
 			case .some(let result): appResult = result
@@ -1270,14 +1273,19 @@ final class ZagRPPairingCore: ObservableObject {
 		gate2Failure = nil
 		gate2State = .idle
 
+        pairingSessionCounter &+= 1
+        if pairingSessionCounter == 0 { pairingSessionCounter = 1 }
+        let session = pairingSessionCounter
+        activePairingSession = session
 		let started = "Zag Store".withCString { hostName in
 			Self.pairingFileURL.path.withCString { outputPath in
-				zag_rppairing_start(hostName, outputPath, zagRPPairingCallback)
+				zag_rppairing_start_scoped(hostName, outputPath, session, zagRPPairingCallback)
 			}
 		}
 		if !started {
+            activePairingSession = nil
 			endPairingBackgroundTime()
-			state = .failed("The RPPairing engine could not be started.")
+			state = .failed("The pairing engine is unavailable or a previous attempt is closing. Try again.")
 			return
 		}
 	}
@@ -1335,9 +1343,9 @@ final class ZagRPPairingCore: ObservableObject {
         publishReadiness(.failed(.pairingFile, Date()))
     }
 
-	fileprivate func receive(code: Int32, message: String) {
-		// Ignore duplicate or late callbacks after a terminal pairing result.
-		guard isRunning else { return }
+	fileprivate func receive(session: UInt64, code: Int32, message: String) {
+        // A callback from a cancelled or previous worker cannot affect this attempt.
+        guard activePairingSession == session, isRunning else { return }
 		switch code {
 		case 1:
 			state = .starting
@@ -1356,10 +1364,11 @@ final class ZagRPPairingCore: ObservableObject {
 				)
 			)
 		case 5:
+            activePairingSession = nil
 			ZagLogger.shared.info("RPPairing", "Pairing completed")
 			advertiser.stop()
 			let fields = message.split(separator: "|", omittingEmptySubsequences: false)
-			let deviceName = fields.first.map(String.init) ?? "This iPhone"
+			let deviceName = fields.first.map(String.init) ?? "This \(ZagDeviceWording.noun)"
 			if fields.count == 3, let identity = ZagPairedDeviceIdentity(name: deviceName, model: String(fields[1]), udid: String(fields[2])) {
 				savePairedIdentity(identity)
 			}
@@ -1399,6 +1408,9 @@ final class ZagRPPairingCore: ObservableObject {
 				self.endPairingBackgroundTime()
 			}
 		case -1:
+            activePairingSession = nil
+            UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["zag-rppairing-pin"])
+            UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ["zag-rppairing-pin"])
 			ZagLogger.shared.error("RPPairing", "Pairing failed: \(message)")
 			advertiser.stop()
 			endPairingBackgroundTime()
@@ -1411,12 +1423,12 @@ final class ZagRPPairingCore: ObservableObject {
 	private func startNativeBonjour(from payload: String) {
 		let lines = payload.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
 		guard lines.count >= 2, let rustPort = UInt16(lines[0]), rustPort > 0 else {
-			state = .failed("RPPairing returned invalid listener metadata.")
+			failPairingAdvertisement("RPPairing returned invalid listener metadata.")
 			return
 		}
 		let identifier = lines[1]
 		guard !identifier.isEmpty else {
-			state = .failed("RPPairing returned an empty service identifier.")
+			failPairingAdvertisement("RPPairing returned an empty service identifier.")
 			return
 		}
 
@@ -1433,19 +1445,32 @@ final class ZagRPPairingCore: ObservableObject {
 				rustPort: rustPort,
 				identifier: identifier,
 				txt: txt,
-				failure: { [weak self] message in
-					Task { @MainActor in
-						guard let self, self.isRunning else { return }
-						self.endPairingBackgroundTime()
-						self.state = .failed(message)
-					}
-				}
-			)
-			state = .advertising
-		} catch {
-			state = .failed("Native RPPairing advertisement failed: \(error.localizedDescription)")
-		}
-	}
+                ready: { [weak self] in
+                    guard let self, case .starting = self.state else { return }
+                    self.state = .advertising
+                },
+                failure: { [weak self] message in
+                    guard let self else { return }
+                    // Once a local TCP peer connected, loss of advertising
+                    // cannot invalidate its already-in-progress handshake.
+                    switch self.state {
+                    case .starting, .advertising: self.failPairingAdvertisement(message)
+                    default: break
+                    }
+                }
+            )
+        } catch {
+            failPairingAdvertisement(error.localizedDescription)
+        }
+    }
+
+    private func failPairingAdvertisement(_ message: String) {
+        if let session = activePairingSession { zag_rppairing_cancel_scoped(session) }
+        activePairingSession = nil
+        advertiser.stop()
+        endPairingBackgroundTime()
+        state = .failed(message)
+    }
 
 	private func beginPairingBackgroundTime() {
 		guard backgroundTask == .invalid else { return }
@@ -1669,60 +1694,117 @@ final class ZagRPPairingCore: ObservableObject {
 }
 
 @MainActor
-private final class ZagPairableHostAdvertiser: NSObject, @preconcurrency NetServiceDelegate {
-	private var service: NetService?
-	private var failure: ((String) -> Void)?
+/// Publishes the pairable host on the loopback interface (lo0) only.
+///
+/// kDNSServiceInterfaceIndexLocalOnly is not usable here: it registers, but a
+/// TXT-record browse (which the Developer Mode pairing list needs for the
+/// host's name, model and authTag) never returns LocalOnly services. A
+/// registration bound to lo0 is returned by such browses, resolves to lo0's
+/// addresses, and its multicast never leaves the device, so neighbouring
+/// devices cannot see it.
+private final class ZagPairableHostAdvertiser {
+    private var service: DNSServiceRef?
+    private var ready: (() -> Void)?
+    private var failure: ((String) -> Void)?
+    private var confirmation: DispatchWorkItem?
+    private static let confirmationTimeout: TimeInterval = 10
 
-	func publish(
-		rustPort: UInt16,
-		identifier: String,
-		txt: [String: String],
-		failure: @escaping (String) -> Void
-	) throws {
-		stop()
-		self.failure = failure
+    private static func description(_ code: DNSServiceErrorType) -> String {
+        switch code {
+        case -65570:
+            return "Device-local pairing advertisement blocked by Local Network policy (DNS-SD \(code)). Check Zag Store’s Local Network permission and retry."
+        case -65548:
+            return "A previous pairing advertisement is still registered (DNS-SD \(code)). Wait a few seconds and retry."
+        default:
+            return "Device-local pairing advertisement failed (DNS-SD \(code)). Retry from Zag Store."
+        }
+    }
 
-		var txtRecord: [String: Data] = [:]
-		for (key, value) in txt {
-			txtRecord[key] = Data(value.utf8)
-		}
+    func publish(rustPort: UInt16, identifier: String, txt: [String: String],
+                 ready: @escaping () -> Void, failure: @escaping (String) -> Void) throws {
+        stop()
+        let txtRecord = NetService.data(fromTXTRecord: txt.mapValues { Data($0.utf8) })
+        guard let length = UInt16(exactly: txtRecord.count) else {
+            throw NSError(domain: "ZagLocalBonjour", code: -1,
+                          userInfo: [NSLocalizedDescriptionKey: "Invalid pairing TXT record length."])
+        }
+        let loopback = if_nametoindex("lo0")
+        guard loopback != 0 else {
+            throw NSError(domain: "ZagLocalBonjour", code: -2,
+                          userInfo: [NSLocalizedDescriptionKey: "The device-local network interface is unavailable. Restart the device and retry."])
+        }
+        var registered: DNSServiceRef?
+        let status = txtRecord.withUnsafeBytes { bytes in
+            DNSServiceRegister(&registered, DNSServiceFlags(kDNSServiceFlagsNoAutoRename),
+                               loopback,
+                               identifier, "_remotepairing-pairable-host._tcp", "local.", nil,
+                               rustPort.bigEndian, length, bytes.baseAddress,
+                               { ref, _, error, _, _, _, context in
+                                   guard let context else { return }
+                                   // DNSServiceSetDispatchQueue below guarantees the main queue.
+                                   MainActor.assumeIsolated {
+                                       let owner = Unmanaged<ZagPairableHostAdvertiser>.fromOpaque(context).takeUnretainedValue()
+                                       owner.registrationResult(ref, error: error)
+                                   }
+                               }, Unmanaged.passUnretained(self).toOpaque())
+        }
+        guard status == 0, let registered else {
+            throw NSError(domain: "ZagLocalBonjour", code: Int(status),
+                          userInfo: [NSLocalizedDescriptionKey: Self.description(status)])
+        }
+        service = registered
+        self.ready = ready
+        self.failure = failure
+        let scheduled = DNSServiceSetDispatchQueue(registered, DispatchQueue.main)
+        if scheduled != 0 {
+            stop()
+            throw NSError(domain: "ZagLocalBonjour", code: Int(scheduled),
+                          userInfo: [NSLocalizedDescriptionKey: Self.description(scheduled)])
+        }
+        // mDNSResponder normally confirms within a second. Without a
+        // confirmation the service is not discoverable; fail instead of
+        // leaving the attempt to run silently until the engine deadline.
+        let pending = DispatchWorkItem { [weak self] in
+            guard let self, self.service == registered, self.ready != nil else { return }
+            let callback = self.failure
+            zagRPPairingLog.error("lo0 Bonjour registration unconfirmed after \(Self.confirmationTimeout, privacy: .public)s")
+            ZagLogger.shared.error("RPPairing", "Device-local advertisement unconfirmed | interface=lo0")
+            self.stop()
+            callback?("This device did not confirm the device-local pairing advertisement. Retry from Zag Store.")
+        }
+        confirmation = pending
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.confirmationTimeout, execute: pending)
+        zagRPPairingLog.notice("lo0 Bonjour registration requested; interface=\(loopback, privacy: .public) port=\(rustPort, privacy: .public)")
+    }
 
-		let service = NetService(
-			domain: "",
-			type: "_remotepairing-pairable-host._tcp.",
-			name: identifier,
-			port: Int32(rustPort)
-		)
-		service.delegate = self
-		if !txtRecord.isEmpty {
-			service.setTXTRecord(NetService.data(fromTXTRecord: txtRecord))
-		}
-		self.service = service
-		zagRPPairingLog.notice("publishing Rust listener directly on port \(rustPort)")
-		service.publish()
-	}
+    func stop() {
+        let previous = service
+        service = nil
+        ready = nil
+        failure = nil
+        confirmation?.cancel()
+        confirmation = nil
+        if let previous { DNSServiceRefDeallocate(previous) }
+    }
 
-	func stop() {
-		let previous = service
-		service = nil
-		failure = nil
-		previous?.delegate = nil
-		previous?.stop()
-	}
-
-	func netServiceDidPublish(_ sender: NetService) {
-		guard sender === service else { return }
-		zagRPPairingLog.notice("direct Bonjour published on port \(sender.port)")
-	}
-
-	func netService(_ sender: NetService, didNotPublish errorDict: [String: NSNumber]) {
-		guard sender === service else { return }
-		let code = errorDict[NetService.errorCode]?.intValue ?? -1
-		zagRPPairingLog.error("direct Bonjour failed: \(code)")
-		let callback = failure
-		stop()
-		callback?("RPPairing Bonjour advertisement failed (\(code)).")
-	}
+    private func registrationResult(_ ref: DNSServiceRef?, error: DNSServiceErrorType) {
+        guard let ref, ref == service else { return }
+        if error == 0 {
+            zagRPPairingLog.notice("lo0 Bonjour registration confirmed")
+            ZagLogger.shared.info("RPPairing", "Device-local advertisement confirmed | interface=lo0")
+            confirmation?.cancel()
+            confirmation = nil
+            let callback = ready
+            ready = nil
+            callback?()
+        } else {
+            let callback = failure
+            zagRPPairingLog.error("lo0 Bonjour registration failed: \(error, privacy: .public)")
+            ZagLogger.shared.error("RPPairing", "Device-local advertisement failed | dnssd=\(error)")
+            stop()
+            callback?(Self.description(error))
+        }
+    }
 }
 
 
@@ -1744,7 +1826,7 @@ private enum InstalledAppsError: LocalizedError {
 	var errorDescription: String? {
 		switch self {
 		case .alreadyRunning: return "An installed-app refresh is already running."
-		case .notPaired: return "Pair this iPhone with Zag Store before refreshing installed apps."
+		case .notPaired: return "Pair this \(ZagDeviceWording.noun) with Zag Store before refreshing installed apps."
 		case .couldNotStart: return "The installed-app refresh could not be started."
 		case .refreshFailed(let message): return message
 		}
@@ -1783,7 +1865,7 @@ private enum Gate4InstallError: LocalizedError, CustomNSError {
 		case .installFailed(let message):
 			if message.localizedCaseInsensitiveContains("pair-verify failed") &&
 				message.localizedCaseInsensitiveContains("socket io failed") {
-				return message + "\n\nThe iPhone's RPPairing connection closed before installation. " +
+				return message + "\n\nThe \(ZagDeviceWording.noun)'s RPPairing connection closed before installation. " +
 				"Check that LocalDevVPN is connected and the device is reachable at 10.7.0.1, " +
 				"then retry. If it persists, run the RPPairing health probe and verify the saved pairing file. " +
 				"No installation was confirmed."
@@ -1828,6 +1910,6 @@ private enum PairingExportError: LocalizedError {
 	case notPaired
 
 	var errorDescription: String? {
-		"Pair this iPhone before exporting its pairing file."
+		"Pair this \(ZagDeviceWording.noun) before exporting its pairing file."
 	}
 }

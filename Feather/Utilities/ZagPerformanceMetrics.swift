@@ -36,6 +36,7 @@ enum ZagPerformanceCategory: String, CaseIterable, Codable, Sendable {
     case galleryScroll
     case tabSwitchCold
     case tabSwitchWarm
+    case selfUpdateStage
 
     var title: String {
         switch self {
@@ -58,6 +59,7 @@ enum ZagPerformanceCategory: String, CaseIterable, Codable, Sendable {
         case .galleryScroll: return "Screenshot Scrolling"
         case .tabSwitchCold: return "Tab Switch (First Visit)"
         case .tabSwitchWarm: return "Tab Switch (Revisit)"
+        case .selfUpdateStage: return "Software Update Stage"
         }
     }
 }
@@ -242,6 +244,56 @@ final class ZagGalleryScrollFrameSampler: NSObject, ObservableObject {
             .galleryScroll,
             since: startUptime,
             result: "scroll interval",
+            longFrameGaps: longFrameGaps
+        )
+    }
+}
+
+// One sample per Software Update stage (download, verification, signing,
+// transfer, installation): its duration, frame gaps over 50 ms and the longest
+// gap, so a main-thread stall can be attributed to the stage that caused it.
+// Same frame-gap proxy as the gallery sampler; idle unless metrics are on.
+@MainActor
+final class ZagUpdateStageFrameSampler: NSObject, ObservableObject {
+    private var displayLink: CADisplayLink?
+    private var stage: String?
+    private var startUptime: TimeInterval = 0
+    private var previousTimestamp: CFTimeInterval?
+    private var longFrameGaps = 0
+    private var longestGap: CFTimeInterval = 0
+
+    func enter(_ next: String?) {
+        guard next != stage else { return }
+        finishStage()
+        guard let next, ZagPerformanceMonitor.shared.isEnabled else { return }
+        stage = next
+        startUptime = ZagPerformanceMonitor.now()
+        previousTimestamp = nil
+        longFrameGaps = 0
+        longestGap = 0
+        let link = CADisplayLink(target: self, selector: #selector(tick(_:)))
+        link.add(to: .main, forMode: .common)
+        displayLink = link
+    }
+
+    @objc private func tick(_ link: CADisplayLink) {
+        if let previousTimestamp {
+            let gap = link.timestamp - previousTimestamp
+            if gap > 0.050 { longFrameGaps += 1 }
+            longestGap = max(longestGap, gap)
+        }
+        previousTimestamp = link.timestamp
+    }
+
+    private func finishStage() {
+        displayLink?.invalidate()
+        displayLink = nil
+        guard let finished = stage else { return }
+        stage = nil
+        ZagPerformanceMonitor.shared.record(
+            .selfUpdateStage,
+            since: startUptime,
+            result: "\(finished), longest frame \(Int((longestGap * 1000).rounded()))ms",
             longFrameGaps: longFrameGaps
         )
     }

@@ -479,7 +479,7 @@ struct SettingsView: View {
 	}
 
     
-	private static let githubURL = URL(string: "https://github.com/zagstore/zag-store")!
+	private static let githubURL = URL(string: "https://github.com/zagstore/ZagStore")!
 	private static let githubIssuesURL = githubURL.appendingPathComponent("issues/new/choose")
 	private static let discordURL = URL(string: "https://discord.zagstore.app")!
     
@@ -578,7 +578,7 @@ struct SettingsView: View {
 					}
 					if !embeddedInAccountNavigation {
 						Button {
-							UIApplication.open("https://github.com/zagstore/zag-store")
+							UIApplication.open("https://github.com/zagstore/ZagStore")
 						} label: {
 							ZagGitHubToolbarGlyph()
 						}
@@ -894,21 +894,6 @@ extension SettingsView {
 				}
 			}
 			.accessibilityIdentifier("settings.appleSigning")
-			Button { _showsSetupGuide = true } label: {
-				Label {
-					VStack(alignment: .leading, spacing: 2) {
-						Text("Setup Guide").foregroundStyle(.primary)
-						Text("Signing, Apple IDs and pairing, step by step")
-							.font(.caption).foregroundStyle(.secondary)
-					}
-				} icon: {
-					Image(systemName: "sparkles")
-				}
-			}
-			.accessibilityIdentifier("settings.setupGuide")
-			.fullScreenCover(isPresented: $_showsSetupGuide) {
-				ZagOnboardingView(close: { _showsSetupGuide = false }) { _showsSetupGuide = false }
-			}
 		} header: {
 			Text(" Accounts")
 		}
@@ -1371,6 +1356,21 @@ extension SettingsView {
 
     @ViewBuilder
     private var _aboutRows: some View {
+			Button { _showsSetupGuide = true } label: {
+				Label {
+					VStack(alignment: .leading, spacing: 2) {
+						Text("Setup Guide").foregroundStyle(.primary)
+						Text("Signing, Apple IDs and pairing, step by step")
+							.font(.caption).foregroundStyle(.secondary)
+					}
+				} icon: {
+					Image(systemName: "sparkles")
+				}
+			}
+			.accessibilityIdentifier("settings.setupGuide")
+			.fullScreenCover(isPresented: $_showsSetupGuide) {
+				ZagOnboardingView(close: { _showsSetupGuide = false }) { _showsSetupGuide = false }
+			}
 			NavigationLink(value: ZagSettingsDestination.about) {
 				Label {
 					Text("Zag Store")
@@ -3368,7 +3368,7 @@ private struct ZagSplashScreenSettingsView: View {
                 Toggle("Splash Sound", isOn: $splashSoundEnabled)
                     .disabled(!animatedSplashEnabled)
             } footer: {
-                Text("The cinematic splash plays on cold launches. Tap during playback to skip. Sound respects the iPhone silent switch.")
+                Text("The cinematic splash plays on cold launches. Tap during playback to skip. Sound respects the \(ZagDeviceWording.noun) silent switch.")
             }
         }
         .navigationTitle("Splash Screen")

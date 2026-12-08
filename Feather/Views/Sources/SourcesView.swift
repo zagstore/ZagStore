@@ -400,7 +400,7 @@ struct SourcesView: View {
 				style: .default
 			) { _ in
 				UIApplication.open(
-					"https://github.com/zagstore/zag-store"
+					"https://github.com/zagstore/ZagStore"
 				)
 			}
 			let cancel = UIAlertAction(

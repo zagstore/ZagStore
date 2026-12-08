@@ -75,7 +75,7 @@ enum ZagNativeSignInClassifier {
 		case .transportFailed:
 			return ZagNativeSignInFailure(message: "Could not reach Apple. Check the network connection.", recovery: .retry)
 		case .notProvisioned:
-			return ZagNativeSignInFailure(message: "This iPhone has no on-device provisioning profile yet.", recovery: .provisionADI)
+			return ZagNativeSignInFailure(message: "This \(ZagDeviceWording.noun) has no on-device provisioning profile yet.", recovery: .provisionADI)
 		}
 	}
 
@@ -83,7 +83,7 @@ enum ZagNativeSignInClassifier {
 	static func failure(error: ZagAppleAuthError) -> ZagNativeSignInFailure {
 		switch error {
 		case .unavailable:        return ZagNativeSignInFailure(message: "The native Apple engine is not linked in this build.", recovery: .unsupportedBuild)
-		case .notProvisioned:     return ZagNativeSignInFailure(message: "This iPhone has no on-device provisioning profile yet.", recovery: .provisionADI)
+		case .notProvisioned:     return ZagNativeSignInFailure(message: "This \(ZagDeviceWording.noun) has no on-device provisioning profile yet.", recovery: .provisionADI)
 		case .provisioningFailed: return ZagNativeSignInFailure(message: "On-device provisioning failed.", recovery: .provisionADI)
 		case .transportBlocked:   return ZagNativeSignInFailure(message: "Could not reach Apple. Check the network connection.", recovery: .retry)
 		case .malformedHeaders:   return ZagNativeSignInFailure(message: "The device identity headers were malformed.", recovery: .retry)
@@ -106,7 +106,7 @@ enum ZagNativeSignInClassifier {
 	static func failure(report: ZagAppleAuthSignInReport, developerOK: Bool) -> ZagNativeSignInFailure? {
 		let detail = diagnostic(stage: report.stage, ec: report.ec, http: report.httpStatus,
 								message: report.appleMessage, requestCount: report.requestCount,
-								refusals: report.refusals ?? [])
+								refusals: report.refusals ?? [], trace: report.httpTrace)
 		switch report.outcome {
 		case .authenticated:
 			guard !developerOK else { return nil }
@@ -133,13 +133,36 @@ enum ZagNativeSignInClassifier {
 		case .twoFactorRequired, .twoFactorRequiredAtCeiling:
 			return ZagNativeSignInFailure(message: "Two-factor verification was not completed.", recovery: .retry, detail: detail)
 		case .httpError(let status):
-			if status == 429 { return ZagNativeSignInFailure(message: "Apple is rate-limiting sign-in.", recovery: .waitAndRetry, detail: detail) }
-			return ZagNativeSignInFailure(message: "Apple's sign-in service returned HTTP \(status).", recovery: .waitAndRetry, detail: detail)
+			var message = status == 429 ? "Apple is rate-limiting sign-in." : "Apple's sign-in service returned HTTP \(status)."
+			if acceptedCodeThenFailed(report.httpTrace) {
+				message = "Your verification code was accepted, but Apple did not complete the final sign-in step. "
+					+ "Nothing on this \(ZagDeviceWording.noun) was changed. Sign in again later: Apple may not ask for another code."
+			}
+			if let wait = retryAfterText(report.httpTrace.last?.metadata["retry-after"]) { message += " " + wait }
+			return ZagNativeSignInFailure(message: message, recovery: .waitAndRetry, detail: detail)
 		case .transportFailed:
 			return ZagNativeSignInFailure(message: "Could not reach Apple. Check the network connection.", recovery: .retry, detail: detail)
 		case .notProvisioned:
-			return ZagNativeSignInFailure(message: "This iPhone has no on-device provisioning profile yet.", recovery: .provisionADI, detail: detail)
+			return ZagNativeSignInFailure(message: "This \(ZagDeviceWording.noun) has no on-device provisioning profile yet.", recovery: .provisionADI, detail: detail)
 		}
+	}
+
+	/// Whether Apple accepted a 2FA code and the SRP exchange repeated after it
+	/// then failed. On 2026-11-24 and 2026-12-08 the next sign-in on the same
+	/// device identity after an accepted code needed no new code.
+	static func acceptedCodeThenFailed(_ trace: [ZagHTTPTraceEntry]) -> Bool {
+		guard let last = trace.last, last.status != 200, last.stage.hasPrefix("reauth-srp") else { return false }
+		return trace.contains { $0.stage == "code-submission" && $0.status == 200 }
+	}
+
+	/// Apple's requested wait, from a sanitized Retry-After (seconds or an
+	/// HTTP date), or nil when Apple gave none. No wait is ever invented.
+	static func retryAfterText(_ value: String?) -> String? {
+		guard let value, !value.isEmpty else { return nil }
+		if let seconds = Int(value), seconds >= 0 {
+			return "Apple asked to wait \(seconds >= 120 ? "\(seconds / 60) minutes" : "\(seconds) seconds") before trying again."
+		}
+		return "Apple asked to wait until \(value) before trying again."
 	}
 
 	/// A sanitized, human-readable one-line diagnostic. Contains only the stage,
@@ -147,16 +170,41 @@ enum ZagNativeSignInClassifier {
 	/// was refused before it left the device — the refusal's class and reason
 	/// (e.g. `verificationInitiation/no-consent`, `transport/method-put`). No
 	/// secrets: the refusal record is only a class name and a fixed reason string.
+	/// A failed request is numbered, and a trace with a failure lists every
+	/// request by operation and status, with any allowlisted content type and
+	/// Retry-After, so the failing operation is shown rather than inferred.
 	static func diagnostic(stage: String?, ec: Int?, http: Int?, message: String?, requestCount: Int,
-						   refusals: [[String: String]] = []) -> String? {
+						   refusals: [[String: String]] = [], trace: [ZagHTTPTraceEntry] = []) -> String? {
 		var parts: [String] = []
-		if let stage { parts.append("stage \(stage)") } else { parts.append("request \(requestCount)") }
+		if let stage { parts.append("request \(requestCount) \(stage)") } else { parts.append("request \(requestCount)") }
 		if let ec { parts.append("Apple ec \(ec)") }
 		if let http { parts.append("HTTP \(http)") }
 		if let message, !message.isEmpty { parts.append(message) }
 		if let r = refusals.first, let cls = r["class"], let reason = r["reason"] {
 			parts.append("refused: \(cls)/\(reason)")
 		}
+		if trace.contains(where: { $0.status != 200 }) {
+			parts.append("trace " + traceSummary(trace, connections: false))
+		}
 		return parts.isEmpty ? nil : parts.joined(separator: " · ")
+	}
+
+	/// Each request's operation and status, with any content type, Retry-After
+	/// and, when `connections`, whether its connection was new and its protocol.
+	/// Built only from the sanitized trace: no request or response content.
+	static func traceSummary(_ trace: [ZagHTTPTraceEntry], connections: Bool = true) -> String {
+		trace.map { entry in
+			let m = entry.metadata
+			let meta = [m["content-type"].map { String($0.split(separator: ";")[0]) },
+						m["retry-after"].map { "retry-after \($0)" },
+						connections ? m["bytes"].map { "\($0) B" } : nil,
+						connections ? m["connection"] : nil,
+						connections ? m["protocol"] : nil,
+						connections ? m["transactions"].map { "tx \($0)" } : nil,
+						connections ? m["redirects"].map { "redirects \($0)" } : nil,
+						connections ? m["ms"].map { "\($0) ms" } : nil,
+						connections ? m["skew"].map { "skew \($0)s" } : nil].compactMap { $0 }
+			return "\(entry.stage) \(entry.status)" + (meta.isEmpty ? "" : " (\(meta.joined(separator: ", ")))")
+		}.joined(separator: " > ")
 	}
 }

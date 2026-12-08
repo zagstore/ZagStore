@@ -110,7 +110,7 @@ enum ZagHandoffProfileCheck {
 			guard (try? PropertyListDecoder().decode(Certificate.self, from: payload)) != nil else {
 				return "Apple CMS verified, but the profile payload could not be decoded."
 			}
-			return "Apple profile verified on this iPhone."
+			return "Apple profile verified on this \(ZagDeviceWording.noun)."
 		case .failure(let reason):
 			return "Apple profile verification failed: \(reason)."
 		}

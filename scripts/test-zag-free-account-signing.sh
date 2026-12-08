@@ -100,7 +100,7 @@ mkdir -p "$WORK/authority" "$WORK/other-authority"
 	-keyout "$WORK/other-authority/ca.key" -out "$WORK/other-authority/ca.pem" 2>/dev/null
 printf 'int main(void) { return 0; }\n' | xcrun -sdk iphoneos clang -arch arm64 -mios-version-min=16.4 -x c - -o "$WORK/Notes"
 
-swiftc -parse-as-library -D DEBUG -D ZAG_ZSIGN_TESTS -target "$(uname -m)-apple-macos$(sw_vers -productVersion | cut -d. -f1)" \
+swiftc -parse-as-library -D DEBUG -D ZAG_ZSIGN_TESTS -target "$(uname -m)-apple-macos$(sw_vers -productVersion | cut -d. -f1)" "$ROOT/Feather/Utilities/ZagDeviceWording.swift" "$ROOT/Feather/Utilities/ZagDeviceFamilyPolicy.swift" \
 	-I "$WORK/zsign/include" \
 	"$ROOT"/Feather/Utilities/FreeAccount/*.swift \
 	"$ROOT/Feather/Utilities/ZagEntitlementCompatibility.swift" \

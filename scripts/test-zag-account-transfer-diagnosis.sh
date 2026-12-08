@@ -15,7 +15,7 @@ grep -q 'static func personalTeam' "$WORK/team.swift" || { echo "FAIL  ZagNative
 { echo "import Foundation"; awk '/^struct ZagPortalOperationFailure/,/^}/' "$F/ZagSigningDiagnostics.swift"; } > "$WORK/failure.swift"
 grep -q 'let underlying: ZagPortalError' "$WORK/failure.swift" || { echo "FAIL  ZagPortalOperationFailure not found"; exit 1; }
 printf 'enum ZagASCClient { static let host = "api.appstoreconnect.apple.com" }\n' > "$WORK/shim.swift"
-swiftc -parse-as-library -o "$WORK/tests" "$F/ZagAccountTransferDiagnosis.swift" "$F/ZagPortalError.swift" \
+swiftc -parse-as-library -o "$WORK/tests" "$F/ZagAccountTransferDiagnosis.swift" "$F/ZagPortalError.swift" "$ROOT/Feather/Utilities/ZagDeviceWording.swift" "$ROOT/Feather/Utilities/ZagDeviceFamilyPolicy.swift" \
 	"$F/ZagFreeAccountTransport.swift" "$WORK/failure.swift" "$F/ZagDeveloperServicesProtocol.swift" \
 	"$F/ZagFreeAccountState.swift" "$WORK/team.swift" "$WORK/shim.swift" "$ROOT/scripts/ZagAccountTransferDiagnosisTests.swift"
 "$WORK/tests"

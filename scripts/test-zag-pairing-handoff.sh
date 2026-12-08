@@ -17,7 +17,7 @@ RECEIVER="$ROOT/Feather/Utilities/ZagPairingHandoffReceiver.swift"
 CORE="$ROOT/Feather/RPPairing/ZagRPPairingCore.swift"
 SETUP="$ROOT/Feather/Utilities/ZagIdentityHandoff.swift"
 
-if xcrun swiftc -parse-as-library \
+if xcrun swiftc -parse-as-library "$ROOT/Feather/Utilities/ZagDeviceWording.swift" "$ROOT/Feather/Utilities/ZagDeviceFamilyPolicy.swift" \
 	"$ROOT/Feather/Utilities/ZagIdentityHandoffEnvelope.swift" \
 	"$ROOT/Feather/Utilities/ZagPairingHandoff.swift" \
 	"$ROOT/Feather/Utilities/ZagLegacyPairing.swift" \

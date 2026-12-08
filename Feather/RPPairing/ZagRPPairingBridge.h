@@ -2,17 +2,16 @@
 #define ZagRPPairingBridge_h
 
 #include <stdbool.h>
+#include <stdint.h>
 
 typedef void (*ZagRPPairingCallback)(int code, const char *message);
 
 char *zag_rppairing_core_version(void);
 void zag_rppairing_string_free(char *value);
 
-bool zag_rppairing_start(
-    const char *host_name,
-    const char *output_path,
-    ZagRPPairingCallback callback
-);
+typedef void (*ZagScopedPairingCallback)(uint64_t session, int32_t code, const char *message);
+bool zag_rppairing_start_scoped(const char *host_name, const char *output_path, uint64_t session, ZagScopedPairingCallback callback);
+void zag_rppairing_cancel_scoped(uint64_t session);
 
 bool zag_gate2_probe(
     const char *device_ip,

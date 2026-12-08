@@ -33,7 +33,7 @@ grep -oE 'zag_bridge_[a-z_]+\(' "$BRIDGE/include/zag_apple_bridge.h" | tr -d '('
 diff -u "$WORK/declared" "$WORK/exported" > /dev/null || { diff -u "$WORK/declared" "$WORK/exported"; echo "FAIL: header and exports differ"; exit 1; }
 echo "PASS: the C header declares exactly the $(wc -l < "$WORK/exported" | tr -d ' ') exported functions"
 
-swiftc -warnings-as-errors -parse-as-library -D DEBUG -D ZAG_APPLE_BRIDGE -target "$(uname -m)-apple-macos13" \
+swiftc -warnings-as-errors -parse-as-library -D DEBUG -D ZAG_APPLE_BRIDGE -target "$(uname -m)-apple-macos13" "$ROOT/Feather/Utilities/ZagDeviceWording.swift" "$ROOT/Feather/Utilities/ZagDeviceFamilyPolicy.swift" \
 	-import-objc-header "$BRIDGE/include/zag_apple_bridge.h" \
 	"$ROOT"/Feather/Utilities/FreeAccount/*.swift \
 	"$ROOT/Feather/Utilities/ZagEntitlementCompatibility.swift" "$ROOT/Feather/Utilities/CertificateReader/Models/CertificateModel.swift" "$ROOT/Feather/Utilities/AnyCodable.swift" \

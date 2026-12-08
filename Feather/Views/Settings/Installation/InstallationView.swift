@@ -101,7 +101,7 @@ private struct RPPairingView: View {
 					Text(
 						(pairingCore.pairingFileExists || pairingCore.localPairingCleanupPending)
 							? (pairingCore.localPairingCleanupPending ? "Retry Local Cleanup" : "Forget Local Pairing")
-							: (pairingCore.isRunning ? "Waiting for This iPhone…" : "Pair This iPhone")
+							: (pairingCore.isRunning ? "Waiting for This \(ZagDeviceWording.noun)…" : "Pair This \(ZagDeviceWording.noun)")
 					)
 				} icon: {
 					if (pairingCore.pairingFileExists || pairingCore.localPairingCleanupPending) {
@@ -406,9 +406,9 @@ private struct RPPairingView: View {
 		case .starting:
 			return "Starting pairing host…"
 		case .advertising:
-			return "Advertising — waiting for this iPhone"
+			return "Advertising — waiting for this \(ZagDeviceWording.noun)"
 		case .connected:
-			return "This iPhone connected"
+			return "This \(ZagDeviceWording.noun) connected"
 		case .pin:
 			return "Enter the code when iOS asks"
 		case .paired:
@@ -508,7 +508,7 @@ struct RPPairingDiagnosticsView: View {
 			} header: {
 				Text("RemotePairing Endpoint")
 			} footer: {
-				Text("Automatic mode keeps the last selected port and looks for this iPhone’s Bonjour advertisement when the connection fails. Apply Port or Use Default Port switches to manual mode. If discovery is unavailable, connect to Wi-Fi and allow Local Network access. Pairing credentials are preserved.")
+				Text("Automatic mode keeps the last selected port and looks for this \(ZagDeviceWording.noun)’s Bonjour advertisement when the connection fails. Apply Port or Use Default Port switches to manual mode. If discovery is unavailable, connect to Wi-Fi and allow Local Network access. Pairing credentials are preserved.")
 			}
 			.disabled(pairingCore.isRunning || pairingCore.isGate2Running || pairingCore.isTransportBusy || mobileDataInstall.isBusy)
 			.onChange(of: pairingCore.gate2ControlPort) { port in
@@ -549,7 +549,7 @@ struct RPPairingDiagnosticsView: View {
 
 				Button {
 					guard pairingCore.pairingFileExists else {
-						healthMessage = "Pair this iPhone first. The full health check needs saved RPPairing credentials before it can test LocalDevVPN, Pair-Verify, RSD, Installation Proxy and AFC."
+						healthMessage = "Pair this \(ZagDeviceWording.noun) first. The full health check needs saved RPPairing credentials before it can test LocalDevVPN, Pair-Verify, RSD, Installation Proxy and AFC."
 						return
 					}
 					pairingCore.startGate2Probe()
@@ -560,7 +560,7 @@ struct RPPairingDiagnosticsView: View {
 
 				Button {
 					guard pairingCore.pairingFileExists else {
-						healthMessage = "Pair this iPhone first."
+						healthMessage = "Pair this \(ZagDeviceWording.noun) first."
 						return
 					}
 					pairingCore.startGate2Probe(endpoint: .loopbackExperimental)
@@ -715,7 +715,7 @@ struct RPPairingDiagnosticsView: View {
 			} header: {
 				Text("Installed App Inventory")
 			} footer: {
-				Text("Reads the actual user-app inventory from installation_proxy and shows the bundle identifier, installed version and build reported by this iPhone.")
+				Text("Reads the actual user-app inventory from installation_proxy and shows the bundle identifier, installed version and build reported by this \(ZagDeviceWording.noun).")
 			}
 
 			Section {

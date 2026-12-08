@@ -9,13 +9,13 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 WORK=$(mktemp -d "${TMPDIR:-/tmp/}zag-free-account-sign-in.XXXXXX")
 trap 'rm -rf "$WORK"' EXIT
 SOURCES=("$ROOT"/Feather/Utilities/FreeAccount/*.swift "$ROOT/Feather/Utilities/ZagEntitlementCompatibility.swift" "$ROOT/Feather/Utilities/CertificateReader/Models/CertificateModel.swift" "$ROOT/Feather/Utilities/AnyCodable.swift")
-swiftc -warnings-as-errors -parse-as-library -D DEBUG -target "$(uname -m)-apple-macos13" \
+swiftc -warnings-as-errors -parse-as-library -D DEBUG -target "$(uname -m)-apple-macos13" "$ROOT/Feather/Utilities/ZagDeviceWording.swift" "$ROOT/Feather/Utilities/ZagDeviceFamilyPolicy.swift" \
 	"${SOURCES[@]}" "$ROOT/scripts/ZagFreeAccountSignInModelTests.swift" -o "$WORK/tests"
 "$WORK/tests"
 
 # Without DEBUG the simulation is not compiled at all.
 swiftc -parse-as-library -emit-library -target "$(uname -m)-apple-macos13" -module-name ZagRelease \
-	"${SOURCES[@]}" -o "$WORK/librelease.dylib" 2>/dev/null
+	"${SOURCES[@]}" "$ROOT/Feather/Utilities/ZagDeviceWording.swift" "$ROOT/Feather/Utilities/ZagDeviceFamilyPolicy.swift" -o "$WORK/librelease.dylib" 2>/dev/null
 nm "$WORK/librelease.dylib" > "$WORK/symbols.txt"
 grep -q ZagFreeAccountAuthenticator "$WORK/symbols.txt" || { echo "FAIL: release library is empty"; exit 1; }
 if grep -q -E 'ZagSimulatedAuthentication|ZagFreeAccountSimulation|ZagSimulationClock|ZagSimulatedDeveloperPortal|ZagSimulatedSigningKeyFactory|simulationOnly' "$WORK/symbols.txt"; then

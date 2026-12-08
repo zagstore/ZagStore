@@ -274,7 +274,7 @@ struct ZagCertificateReplacementView: View {
 
 	private var csrAuthorizationSection: some View {
 		Section("Request a new certificate") {
-			Text("The certificate was revoked. Requesting a new one is a separate, explicit step and uses the signing key already on this iPhone. It may still be refused if Apple considers the account at its limit.")
+			Text("The certificate was revoked. Requesting a new one is a separate, explicit step and uses the signing key already on this \(ZagDeviceWording.noun). It may still be refused if Apple considers the account at its limit.")
 				.font(.footnote)
 			Button { Task { await model.authorizeAndSubmitCSR() } } label: {
 				Text("Authorize and request a certificate")

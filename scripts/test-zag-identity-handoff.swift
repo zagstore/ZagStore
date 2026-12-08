@@ -64,6 +64,32 @@ struct HandoffTests {
         let proof = try setup.wrap(Data(SHA256.hash(data: bytes)), label: "verified")
         precondition(try! setup.unwrap(proof, label: "verified") == Data(SHA256.hash(data: bytes)))
         print("PASS: authenticated round trip and desktop-compatible scope")
+
+        // Account transfer v2: token + email + base64 identity, worst case.
+        let account = Data(repeating: 0x61, count: Envelope.maxAccountPayload)
+        reject("v2-sized payload under the default seal limit") { _ = try Envelope.seal(account, for: bytes, now: now) }
+        let accountSealed = try Envelope.seal(account, for: bytes, now: now, limit: Envelope.maxAccountPayload)
+        precondition(accountSealed.count <= Envelope.maxAccountResponse)
+        reject("v2 response under the default open limits") {
+            _ = try Envelope.open(accountSealed, request: bytes, recipient: recipient, now: now)
+        }
+        precondition(try! Envelope.open(accountSealed, request: bytes, recipient: recipient, now: now,
+            limit: Envelope.maxAccountPayload, responseLimit: Envelope.maxAccountResponse) == account)
+        reject("payload above the v2 limit") {
+            _ = try Envelope.seal(account + Data([0]), for: bytes, now: now, limit: Envelope.maxAccountPayload)
+        }
+        let accountWire = try setup.wrap(accountSealed, label: "account-response", limit: Envelope.maxAccountResponse)
+        precondition(accountWire.count <= Envelope.maxAccountWireSize)
+        reject("v2 wire under the default unwrap limits") { _ = try setup.unwrap(accountWire, label: "account-response") }
+        precondition(try! setup.unwrap(accountWire, label: "account-response", limit: Envelope.maxAccountResponse,
+            wireLimit: Envelope.maxAccountWireSize) == accountSealed)
+        func bootstrapJSON(_ extra: String) -> Data {
+            Data(#"{"id":"\#(setup.id)","expires":\#(setup.expires),"secret":"\#(setup.secret.base64EncodedString())","udid":"\#(identifier)","bundle":"\#(bundle)","team":"\#(team)","keyScope":"\#(scope)","certificate":"\#(certificate.base64EncodedString())"\#(extra)}"#.utf8)
+        }
+        precondition(try! JSONDecoder().decode(Envelope.Bootstrap.self, from: bootstrapJSON("")).accountTransferVersion == nil)
+        precondition(try! JSONDecoder().decode(Envelope.Bootstrap.self,
+            from: bootstrapJSON(#","accountTransferVersion":2"#)).accountTransferVersion == 2)
+        print("PASS: account transfer v2 bounds, defaults unchanged, version negotiation decodes")
     }
 }
 

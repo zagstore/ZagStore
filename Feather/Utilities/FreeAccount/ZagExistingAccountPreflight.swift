@@ -158,12 +158,12 @@ enum ZagExistingAccountPreflight {
 			func value<T>(_ v: T?) -> String { v.map { "\($0)" } ?? "unknown" }
 			return [
 				"Team: \(teamIsPersonal ? "Personal Team" : "not a Personal Team") (\(teamCount) team\(teamCount == 1 ? "" : "s"))",
-				"Certificates: \(value(certificates)) listed, \(value(validCertificates)) valid, \(value(foreignValidCertificates)) valid without a key on this iPhone",
+				"Certificates: \(value(certificates)) listed, \(value(validCertificates)) valid, \(value(foreignValidCertificates)) valid without a key on this \(ZagDeviceWording.noun)",
 				"Reusable certificate: \(reusableCertificateDaysLeft.map { "yes, \($0) days left" } ?? "none")",
-				"Devices: \(value(devices)) registered; this iPhone \(thisDeviceRegistered.map { $0 ? "registered" : "not registered" } ?? "unknown")",
+				"Devices: \(value(devices)) registered; this \(ZagDeviceWording.noun) \(thisDeviceRegistered.map { $0 ? "registered" : "not registered" } ?? "unknown")",
 				"App IDs: \(value(appIDs)) active; the test app's \(testAppIDRegistered.map { $0 ? "registered" : "not registered" } ?? "unknown")",
 				"Earlier certificate request with unknown outcome: \(unresolvedCertificateRequest ? "yes" : "no")",
-				"Signing keys on this iPhone: \(signingKeysReadable ? "read" : "could not be read (blocked)")",
+				"Signing keys on this \(ZagDeviceWording.noun): \(signingKeysReadable ? "read" : "could not be read (blocked)")",
 				"Profiles: not listed (a profile is requested only with approval)",
 			]
 		}

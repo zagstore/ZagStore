@@ -10,7 +10,7 @@ struct ZagPairedDeviceIdentity: Codable, Equatable, Sendable {
 		let parts = normalized.split(separator: "-", omittingEmptySubsequences: false)
 		let validShape = parts.map(\.count) == [8, 16] || parts.map(\.count) == [40]
 		guard validShape, parts.joined().utf8.allSatisfy({ (48...57).contains($0) || (65...70).contains($0) }) else { return nil }
-		self.name = name.isEmpty ? "This iPhone" : name
+		self.name = name.isEmpty ? "This \(ZagDeviceWording.noun)" : name
 		self.model = model
 		self.udid = normalized
 	}

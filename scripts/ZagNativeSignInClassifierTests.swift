@@ -39,7 +39,14 @@ struct ZagAppleAuthSignInReport: Equatable {
 	var httpStatus: Int? = nil
 	var appleMessage: String? = nil
 	var refusals: [[String: String]]? = nil
+	var httpTrace: [ZagHTTPTraceEntry] = []
 	var developerOutcome: ZagDeveloperSessionOutcome? = nil
+}
+
+struct ZagHTTPTraceEntry: Equatable {
+	let stage: String
+	let status: Int
+	let metadata: [String: String]
 }
 
 var failures = 0
@@ -112,6 +119,40 @@ enum ZagNativeSignInClassifierTestMain {
 			report: ZagAppleAuthSignInReport(outcome: .httpError(status: 503), stage: "srp-init", requestCount: 2, httpStatus: 503), developerOK: false)
 		check(httpR?.recovery == .waitAndRetry && (httpR?.detail?.contains("HTTP 503") ?? false),
 			  "report httpError 503 → wait; detail shows HTTP status")
+		check(httpR?.message == "Apple's sign-in service returned HTTP 503.", "without Retry-After no wait is invented")
+		// The 90005 sequence: the code was accepted, then the repeated SRP completion got 503.
+		let ok = ["content-type": "text/x-xml-plist"]
+		let after2FA = ZagNativeSignInClassifier.failure(report: ZagAppleAuthSignInReport(
+			outcome: .httpError(status: 503), stage: "reauth-srp-complete", requestCount: 7, httpStatus: 503,
+			httpTrace: [.init(stage: "lookup", status: 200, metadata: ok), .init(stage: "srp-init", status: 200, metadata: ok),
+						.init(stage: "srp-complete", status: 200, metadata: ok), .init(stage: "verification-request", status: 200, metadata: [:]),
+						.init(stage: "code-submission", status: 200, metadata: ok), .init(stage: "reauth-srp-init", status: 200, metadata: ok),
+						.init(stage: "reauth-srp-complete", status: 503, metadata: ["content-type": "text/html", "retry-after": "300"])]),
+			developerOK: false)
+		check(after2FA?.recovery == .waitAndRetry && (after2FA?.message.contains("verification code was accepted") ?? false)
+			  && (after2FA?.message.contains("Nothing on this") ?? false) && (after2FA?.message.hasSuffix("Apple asked to wait 5 minutes before trying again.") ?? false),
+			  "a 503 after an accepted code says so, keeps everything and states Apple's wait")
+		check(!ZagNativeSignInClassifier.acceptedCodeThenFailed([.init(stage: "code-submission", status: 200, metadata: [:]),
+																 .init(stage: "apptokens", status: 503, metadata: [:])])
+			  && ZagNativeSignInClassifier.retryAfterText("45") == "Apple asked to wait 45 seconds before trying again."
+			  && ZagNativeSignInClassifier.retryAfterText(nil) == nil,
+			  "the accepted-code guidance needs a failed re-authentication; Retry-After wording")
+		let detail = ZagNativeSignInClassifier.diagnostic(stage: "srp-complete", ec: nil, http: 503, message: nil, requestCount: 3,
+														  trace: [.init(stage: "lookup", status: 200, metadata: [:]),
+																  .init(stage: "srp-init", status: 200, metadata: [:]),
+																  .init(stage: "srp-complete", status: 503, metadata: ["content-type": "text/html; charset=utf-8", "retry-after": "60"])])
+		check(detail == "request 3 srp-complete · HTTP 503 · trace lookup 200 > srp-init 200 > srp-complete 503 (text/html, retry-after 60)",
+			  "diagnostic numbers the failed request and lists the sanitized trace")
+		check(ZagNativeSignInClassifier.traceSummary([.init(stage: "lookup", status: 200, metadata: ["connection": "new", "protocol": "h2"]),
+													 .init(stage: "srp-init", status: 200, metadata: ["connection": "new", "protocol": "h2"])])
+			  == "lookup 200 (new, h2) > srp-init 200 (new, h2)", "logged trace shows each request's connection and protocol")
+		let reauth = ZagHTTPTraceEntry(stage: "reauth-srp-complete", status: 503,
+									   metadata: ["content-type": "text/html", "bytes": "190", "connection": "new", "protocol": "http/1.1",
+												  "transactions": "1", "ms": "55", "skew": "+0"])
+		check(ZagNativeSignInClassifier.traceSummary([reauth]) == "reauth-srp-complete 503 (text/html, 190 B, new, http/1.1, tx 1, 55 ms, skew +0s)",
+			  "logged trace shows body size, transactions, duration and clock skew")
+		check(ZagNativeSignInClassifier.traceSummary([reauth], connections: false) == "reauth-srp-complete 503 (text/html)",
+			  "the on-screen detail stays short")
 		let devFail = ZagNativeSignInClassifier.failure(
 			report: ZagAppleAuthSignInReport(outcome: .authenticated, developerOutcome: .failed), developerOK: false)
 		check(devFail?.recovery == .retry && (devFail?.detail?.contains("failed") ?? false),

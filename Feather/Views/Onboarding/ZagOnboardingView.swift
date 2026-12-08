@@ -232,7 +232,7 @@ struct ZagOnboardingView: View {
 						"Browse AltStore-compatible sources with search, games and updates.")
 				feature("signature", "Signed your way",
 						"Use your own certificate or a free Apple ID.")
-				feature("iphone.gen3.radiowaves.left.and.right", "Installed on this iPhone",
+				feature("iphone.gen3.radiowaves.left.and.right", "Installed on this \(ZagDeviceWording.noun)",
 						"Apps install and renew directly, with no computer.")
 			}
 			.padding(22)
@@ -262,7 +262,7 @@ struct ZagOnboardingView: View {
 							   tone: model.appleIDReady ? .success : .accent,
 							   title: model.appleIDReady ? "Apple ID Ready" : "Sign In with Apple ID",
 							   message: model.appleIDName.map { "Signed in as \($0). Zag Store signs and renews your apps with it." }
-								?? "Your password and codes stay on this iPhone. Zag Store uses your Personal Team to sign apps.")
+								?? "Your password and codes stay on this \(ZagDeviceWording.noun). Zag Store uses your Personal Team to sign apps.")
 				if !model.appleIDReady {
 					note("macbook.and.iphone", "Installed Zag Store with Zag Loader? Your Apple ID transfers from your Mac automatically when you open Zag Store.")
 				}
@@ -286,19 +286,19 @@ struct ZagOnboardingView: View {
 		VStack(spacing: 22) {
 			ZagSetupHeader(symbol: model.pairingReady ? "checkmark.seal.fill" : "iphone.gen3.radiowaves.left.and.right",
 						   tone: model.pairingReady ? .success : .accent,
-						   title: model.pairingReady ? "Pairing Ready" : "Pair This iPhone",
+						   title: model.pairingReady ? "Pairing Ready" : "Pair This \(ZagDeviceWording.noun)",
 						   message: model.pairingReady
-							? "Zag Store can install and renew apps on this iPhone."
+							? "Zag Store can install and renew apps on this \(ZagDeviceWording.noun)."
 							: "Pairing lets Zag Store install and renew apps directly. You can browse and sign without it.")
 			if !model.pairingReady {
 				VStack(alignment: .leading, spacing: 16) {
 					if model.isLegacyDevice {
-						step(1, "Create a pairing file for this iPhone on a computer. Zag Loader can deliver it automatically during Signing Setup.")
-						step(2, "Save the file to Files on this iPhone, then import it in Pairing setup.")
-						step(3, "Connect LocalDevVPN so Zag Store can reach this iPhone's services.")
+						step(1, "Create a pairing file for this \(ZagDeviceWording.noun) on a computer. Zag Loader can deliver it automatically during Signing Setup.")
+						step(2, "Save the file to Files on this \(ZagDeviceWording.noun), then import it in Pairing setup.")
+						step(3, "Connect LocalDevVPN so Zag Store can reach this \(ZagDeviceWording.noun)'s services.")
 					} else {
 						step(1, "Install and connect LocalDevVPN.")
-						step(2, "Tap Set Up Pairing. This iPhone pairs with itself; no computer is needed.")
+						step(2, "Tap Set Up Pairing. This \(ZagDeviceWording.noun) pairs with itself; no computer is needed.")
 						step(3, "Keep LocalDevVPN connected while apps install or renew.")
 					}
 					if model.method == .appleID {

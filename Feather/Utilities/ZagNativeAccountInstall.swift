@@ -14,7 +14,7 @@ enum ZagNativeAccountInstall {
 			case .busy: "An Apple Account installation is already in progress."
 			case .signIn: "Sign in under Settings › Apple IDs."
 			case .personalTeam: "No active Personal Team was found for this Apple Account."
-			case .pairing: "Pair this iPhone in Settings before signing and installing."
+			case .pairing: "Pair this \(ZagDeviceWording.noun) in Settings before signing and installing."
 			case .unsupportedOptions(let changes): "Use Certificate to apply these customisations: \(changes.joined(separator: ", "))."
 			case .invalidApp: "Zag Store could not read the app or one of its extensions."
 			case .separateCopyConflict: "The destination bundle identifier is already in use or could not be verified. Choose a different Apple ID."
