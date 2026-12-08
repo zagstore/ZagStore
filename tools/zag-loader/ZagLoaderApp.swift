@@ -920,6 +920,116 @@ private struct RefractionQuietButtonStyle: ButtonStyle {
     }
 }
 
+// BEGIN REFRACTION STANDARD DIALOGS
+private struct RefractionStandardDialog: View {
+    let title: String
+    let detail: String
+    let symbol: String
+    let primary: String
+    var secondary: String? = nil
+    var cancel: String? = "Cancel"
+    var destructive = false
+    var defaultPrimary = true
+    var checksum = false
+    let respond: (Int, String) -> Void
+    @State private var input = ""
+    @FocusState private var focused: Bool
+
+    private var digest: String { input.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var valid: Bool {
+        !checksum || digest.range(of: #"^[0-9a-fA-F]{64}$"#, options: .regularExpression) != nil
+    }
+    private var primaryButton: some View {
+        Button { if valid { respond(0, digest.lowercased()) } } label: {
+            Text(primary).frame(maxWidth: .infinity)
+        }
+        .buttonStyle(RefractionSealButtonStyle())
+        .modifier(RefractionHandCursor(actionable: valid))
+        .disabled(!valid)
+        .accessibilityLabel(primary)
+    }
+    var body: some View {
+        VStack(spacing: 16) {
+            RefractionDialogHeader(title: title, detail: detail, symbol: symbol)
+            if checksum {
+                TextField("64-character SHA-256", text: $input)
+                    .focused($focused)
+                    .modifier(RefractionFieldChrome(focused: focused))
+                    .accessibilityLabel("SHA-256 checksum")
+                Text("Supply the complete 64-character checksum.")
+                    .font(.caption).foregroundStyle(.red)
+                    .opacity(input.isEmpty || valid ? 0 : 1)
+                    .accessibilityHidden(input.isEmpty || valid)
+            }
+            if destructive {
+                Button(role: .destructive) { respond(0, "") } label: {
+                    Text(primary).font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(.red).frame(maxWidth: .infinity, minHeight: RefractionPalette.sealHeight)
+                        .background(Color.red.opacity(0.10), in: RoundedRectangle(cornerRadius: RefractionPalette.radius))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .modifier(RefractionHandCursor())
+            } else if defaultPrimary {
+                primaryButton.keyboardShortcut(.defaultAction)
+            } else {
+                primaryButton
+            }
+            if let secondary {
+                RefractionCancelLink(title: secondary) { respond(1, "") }
+            }
+            if let cancel {
+                RefractionCancelLink(title: cancel, role: .cancel) { respond(2, "") }
+                    .keyboardShortcut(.cancelAction)
+            }
+        }
+        .modifier(RefractionDialogChrome())
+        .onAppear { if checksum { focused = true } }
+        .onExitCommand { respond(cancel != nil ? 2 : (defaultPrimary && !checksum ? 0 : 2), "") }
+    }
+}
+
+/// Retain existing synchronous confirmation semantics for menu commands,
+/// startup privacy and independent windows. A nested presentation cancels.
+@MainActor
+private enum RefractionModal {
+    private static var presenting = false
+    static func ask(title: String, detail: String, symbol: String = "info.circle",
+                    primary: String = "OK", secondary: String? = nil,
+                    cancel: String? = "Cancel", destructive: Bool = false,
+                    defaultPrimary: Bool = true, checksum: Bool = false) -> (choice: Int, text: String) {
+        guard !presenting else { return (2, "") }
+        presenting = true
+        defer { presenting = false }
+        var result = (choice: 2, text: "")
+        let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 480, height: 240),
+                            styleMask: [.titled, .fullSizeContentView],
+                            backing: .buffered, defer: false)
+        panel.title = title
+        panel.titleVisibility = .hidden
+        panel.titlebarAppearsTransparent = true
+        panel.isReleasedWhenClosed = false
+        panel.isFloatingPanel = false
+        let content = RefractionStandardDialog(title: title, detail: detail, symbol: symbol,
+            primary: primary, secondary: secondary, cancel: cancel, destructive: destructive,
+            defaultPrimary: defaultPrimary, checksum: checksum) { choice, text in
+                result = (choice, text)
+                NSApp.stopModal()
+            }
+        let host = NSHostingView(rootView: content)
+        panel.contentView = host
+        host.layoutSubtreeIfNeeded()
+        let size = host.fittingSize
+        panel.setContentSize(NSSize(width: max(480, size.width), height: max(240, size.height + 24)))
+        panel.center()
+        panel.makeKeyAndOrderFront(nil)
+        NSApp.runModal(for: panel)
+        panel.orderOut(nil)
+        return result
+    }
+}
+// END REFRACTION STANDARD DIALOGS
+
 // BEGIN REFRACTION CODE EDIT MODEL
 private enum RefractionCodeEdit {
     static func insert(_ raw: String, into digits: [String], at index: Int) -> (digits: [String], focus: Int)? {
@@ -4183,10 +4293,8 @@ private struct InstallerDiagnosticsWindow: View {
                     do {
                         try installer.safeDiagnosticSummary.write(to: url, atomically: true, encoding: .utf8)
                     } catch {
-                        let alert = NSAlert()
-                        alert.messageText = "Could not export diagnostic summary"
-                        alert.informativeText = "Choose a writable location and try again."
-                        alert.runModal()
+                        _ = RefractionModal.ask(title: "Could not export diagnostic summary",
+                            detail: "Choose a writable location and try again.", symbol: "exclamationmark.circle", cancel: nil)
                     }
                 }
             }
@@ -4515,12 +4623,9 @@ private struct DesktopInstalledAppsView: View {
     }
     @MainActor private func renew(_ bundles: [String]) {
         guard renewalAvailable, !blocked, !bundles.isEmpty, bundles.count <= 256 else { return }
-        let alert = NSAlert()
-        alert.messageText = bundles.count == 1 ? "Refresh this app?" : "Refresh \(bundles.count) apps?"
-        alert.informativeText = "Only apps with a verified original signing receipt and matching installed code identity can be refreshed. Missing or expired Apple ID sessions will be skipped. No app will be reinstalled."
-        alert.addButton(withTitle: "Refresh")
-        alert.addButton(withTitle: "Cancel")
-        guard alert.runModal() == .alertFirstButtonReturn, !blocked else { return }
+        guard RefractionModal.ask(title: bundles.count == 1 ? "Refresh this app?" : "Refresh \(bundles.count) apps?",
+            detail: "Only apps with a verified original signing receipt and matching installed code identity can be refreshed. Missing or expired Apple ID sessions will be skipped. No app will be reinstalled.",
+            symbol: "arrow.clockwise", primary: "Refresh").choice == 0, !blocked else { return }
         renewing = true
         installer.externalDeviceOperation = true
         installer.busy = true
@@ -4967,14 +5072,14 @@ private struct InstallerView: View {
 
     @MainActor private func beginPairing(_ device: WiredDevice, importing: Bool) {
         guard !fullUpdateTest, nativeDevelopment, device.usb, !device.trusted, !installer.busy, !installer.externalDeviceOperation, !updates.updateSessionActive, !exportingPairing, !discoveryFailed else { return }
-        let alert = NSAlert()
-        alert.messageText = importing ? "Import a pairing file?" : "Pair this device?"
-        alert.informativeText = importing
-            ? "Only import a pairing file you trust. Zag Loader verifies it against the connected device before saving it to macOS. A working existing pairing is preserved; an unusable local record may be replaced."
-            : "Unlock the selected device and approve Trust on its screen if prompted. A working pairing is preserved; an unusable local record may be replaced."
-        alert.addButton(withTitle: "Cancel")
-        alert.addButton(withTitle: importing ? "Import" : "Pair")
-        guard alert.runModal() == .alertSecondButtonReturn else { return }
+        let decision = RefractionModal.ask(title: importing ? "Import a pairing file?" : "Pair this device?",
+            detail: importing
+                ? "Only import a pairing file you trust. Zag Loader verifies it against the connected device before saving it to macOS. A working existing pairing is preserved; an unusable local record may be replaced."
+                : "Unlock the selected device and approve Trust on its screen if prompted. A working pairing is preserved; an unusable local record may be replaced.",
+            symbol: "link", primary: importing ? "Import" : "Pair", defaultPrimary: false)
+        guard decision.choice == 0, !installer.busy, !installer.externalDeviceOperation,
+              !updates.updateSessionActive, !exportingPairing, !discoveryFailed,
+              devices.contains(where: { $0.stableID == device.stableID && $0.usb && !$0.trusted }) else { return }
         var source: URL?
         if importing {
             let panel = NSOpenPanel()
@@ -5003,17 +5108,13 @@ private struct InstallerView: View {
               let target = devices.first(where: { $0.stableID == item.stableID }),
               target.trusted, !target.stableID.isEmpty,
               !forZagStore || (target.usb && target.requiresLegacyPairing) else { return }
-        let alert = NSAlert()
-        alert.messageText = forZagStore
-            ? "Prepare Zag Store pairing?"
-            : "Export sensitive pairing credentials?"
-        alert.informativeText = forZagStore
-            ? "Create a dedicated pairing identity for Zag Store on this iPhone or iPad. Unlock the device and approve Trust if prompted. No Apple ID, signing certificate or app installation is required. Your Mac's existing trust is preserved. Keep the resulting file private."
-            : "This file contains private keys that allow trusted access to the selected device. Save it privately and import it only into the intended app. Existing pairing records will not be changed."
-        alert.addButton(withTitle: "Cancel")
-        alert.addButton(withTitle: "Export")
-        guard alert.runModal() == .alertSecondButtonReturn else { return }
-        let panel = NSSavePanel()
+        let decision = RefractionModal.ask(title: forZagStore
+                ? "Prepare Zag Store pairing?" : "Export sensitive pairing credentials?",
+            detail: forZagStore
+                ? "Create a dedicated pairing identity for Zag Store on this iPhone or iPad. Unlock the device and approve Trust if prompted. No Apple ID, signing certificate or app installation is required. Your Mac's existing trust is preserved. Keep the resulting file private."
+                : "This file contains private keys that allow trusted access to the selected device. Save it privately and import it only into the intended app. Existing pairing records will not be changed.",
+            symbol: "lock.shield", primary: "Export", defaultPrimary: false)
+        guard decision.choice == 0 else { return }
         panel.nameFieldStringValue = forZagStore ? "ZagStore.mobiledevicepairing" : "device.mobiledevicepairing"
         panel.allowedContentTypes = [.init(filenameExtension: "mobiledevicepairing") ?? .data]
         panel.message = "Choose a private local folder; avoid shared or cloud-synced locations."
@@ -5354,17 +5455,11 @@ private struct InstallerView: View {
 
         guard panel.runModal() == .OK, let url = panel.url else { return }
 
-        let alert = NSAlert()
-        alert.messageText = "Verify Local Build"
-        alert.informativeText = "Enter the SHA-256 supplied independently by the build producer."
-        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 440, height: 24))
-        field.placeholderString = "64-character SHA-256"
-        alert.accessoryView = field
-        alert.addButton(withTitle: "Continue")
-        alert.addButton(withTitle: "Cancel")
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-
-        let digest = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        let decision = RefractionModal.ask(title: "Verify Local Build",
+            detail: "Enter the SHA-256 supplied independently by the build producer.",
+            symbol: "checkmark.shield", primary: "Continue", checksum: true)
+        guard decision.choice == 0 else { return }
+        let digest = decision.text
         guard digest.range(of: #"^[0-9a-fA-F]{64}$"#, options: .regularExpression) != nil else {
             installer.postNotice(.init(id: "ipa-import", scope: .application, kind: .error,
                 title: "Invalid SHA-256", detail: "Supply the complete 64-character checksum."))
@@ -6694,10 +6789,9 @@ private struct InstallerView: View {
         .sheet(isPresented: $showInstalledApps) {
             if let inventoryDevice { DesktopInstalledAppsView(device: inventoryDevice, installer: installer, updates: updates) }
         }
-        .alert("Device Pairing", isPresented: Binding(get: { pairingExportResult != nil }, set: { if !$0 { pairingExportResult = nil } })) {
-            Button("OK", role: .cancel) { pairingExportResult = nil }
-        } message: {
-            Text(pairingExportResult ?? "")
+        .sheet(isPresented: Binding(get: { pairingExportResult != nil }, set: { if !$0 { pairingExportResult = nil } })) {
+            RefractionStandardDialog(title: "Device Pairing", detail: pairingExportResult ?? "",
+                symbol: "link", primary: "OK", cancel: nil) { _, _ in pairingExportResult = nil }
         }
         .sheet(isPresented: $showDeviceDetails) {
             VStack(alignment: .leading, spacing: 16) {
@@ -7076,15 +7170,11 @@ private final class DesktopMaintenance: ObservableObject {
                   item.eligible && devices.contains(where: { $0 == item })
               }) else { return }
         let count = snapshot.reduce(0) { $0 + $1.renewable.count }
-        let alert = NSAlert()
-        alert.messageText = snapshot.count == 1
-            ? "Refresh apps on \(snapshot[0].device.title)?"
-            : "Refresh apps on \(snapshot.count) devices?"
-        alert.informativeText = "Up to \(count) verified apps with saved original Apple ID sessions will be attempted. Applications will not be reinstalled."
-        alert.addButton(withTitle: "Refresh All")
-        alert.addButton(withTitle: "Cancel")
-        guard alert.runModal() == .alertFirstButtonReturn,
-              snapshot.allSatisfy({ devices.contains($0) }), acquire() else { return }
+        let decision = RefractionModal.ask(title: snapshot.count == 1
+                ? "Refresh apps on \(snapshot[0].device.title)?" : "Refresh apps on \(snapshot.count) devices?",
+            detail: "Up to \(count) verified apps with saved original Apple ID sessions will be attempted. Applications will not be reinstalled.",
+            symbol: "arrow.clockwise", primary: "Refresh All")
+        guard decision.choice == 0, snapshot.allSatisfy({ devices.contains($0) }), acquire() else { return }
         status = "Refreshing apps…"
         Task {
             defer { release() }
@@ -7204,8 +7294,13 @@ private struct DesktopActivityWindow: View {
                 Button("Clear History…", role: .destructive) { confirmClear = true }.disabled(entries.isEmpty)
             }
         }.padding(20).frame(minWidth: 460, minHeight: 360)
-        .confirmationDialog("Clear local activity history?", isPresented: $confirmClear) {
-            Button("Clear History", role: .destructive) { data = Data() }
+        .sheet(isPresented: $confirmClear) {
+            RefractionStandardDialog(title: "Clear local activity history?",
+                detail: "Remove the installation and refresh history stored on this Mac.",
+                symbol: "trash", primary: "Clear History", destructive: true, defaultPrimary: false) { choice, _ in
+                    if choice == 0 { data = Data() }
+                    confirmClear = false
+                }
         }
     }
 }
@@ -7395,25 +7490,17 @@ private enum ZagLoaderAnalytics {
     static func configurePrivacy() {
         guard enabled else { return }
 
-        let alert = NSAlert()
-
-        alert.messageText = "Anonymous Usage Statistics"
-
-        alert.informativeText = consented
-            ? "Sharing is currently enabled. You can stop sharing at any time."
-            : "Sharing is currently disabled. You can help improve Zag Loader by sharing anonymous usage statistics."
-
-        alert.addButton(withTitle: "Share Statistics")
-        alert.addButton(withTitle: "Don't Share")
-        alert.addButton(withTitle: "Cancel")
-
-        let response = alert.runModal()
-
-        if response == .alertFirstButtonReturn {
+        let response = RefractionModal.ask(title: "Anonymous Usage Statistics",
+            detail: consented
+                ? "Sharing is currently enabled. You can stop sharing at any time."
+                : "Sharing is currently disabled. You can help improve Zag Loader by sharing anonymous usage statistics.",
+            symbol: "hand.raised", primary: "Share Statistics", secondary: "Don't Share",
+            defaultPrimary: false).choice
+        if response == 0 {
             defaults.set("allowed", forKey: consentKey)
             start()
 
-        } else if response == .alertSecondButtonReturn {
+        } else if response == 1 {
             defaults.set("declined", forKey: consentKey)
 
             if let queue {
@@ -7447,21 +7534,10 @@ private enum ZagLoaderAnalytics {
         guard enabled else { return }
 
         if defaults.string(forKey: consentKey) == nil {
-            let alert = NSAlert()
-
-            alert.messageText = "Share anonymous usage statistics?"
-
-            alert.informativeText =
-                "Help improve Zag Loader by sharing anonymous " +
-                "download, installation and activation statistics. " +
-                "Apple IDs, device identifiers, credentials and " +
-                "pairing files are never collected."
-
-            alert.addButton(withTitle: "Share Statistics")
-            alert.addButton(withTitle: "Don't Share")
-
-            let allowed =
-                alert.runModal() == .alertFirstButtonReturn
+            let allowed = RefractionModal.ask(title: "Share anonymous usage statistics?",
+                detail: "Help improve Zag Loader by sharing anonymous download, installation and activation statistics. Apple IDs, device identifiers, credentials and pairing files are never collected.",
+                symbol: "hand.raised", primary: "Share Statistics", secondary: "Don't Share",
+                cancel: nil, defaultPrimary: false).choice == 0
 
             defaults.set(
                 allowed ? "allowed" : "declined",
@@ -7927,15 +8003,15 @@ struct ZagLoaderApp: App {
                         updates.checkOnLaunchIfAllowed(installerBusy: installer.busy)
                     }
                 }
-                .alert("Desktop updates coming soon", isPresented: $updates.showingUnavailable) {
-                    Button("OK", role: .cancel) {}
-                } message: {
-                    Text("The Zag Loader update service is not configured in this development build. No update check was performed.")
+                .sheet(isPresented: $updates.showingUnavailable) {
+                    RefractionStandardDialog(title: "Desktop updates coming soon",
+                        detail: "The Zag Loader update service is not configured in this development build. No update check was performed.",
+                        symbol: "arrow.down.circle", primary: "OK", cancel: nil) { _, _ in updates.showingUnavailable = false }
                 }
-                .alert("Update available · Preview", isPresented: $updates.showingPreviewUpdate) {
-                    Button("OK", role: .cancel) {}
-                } message: {
-                    Text("This is a simulated update to version 0.2.1 (9). No archive will be downloaded or installed.")
+                .sheet(isPresented: $updates.showingPreviewUpdate) {
+                    RefractionStandardDialog(title: "Update available · Preview",
+                        detail: "This is a simulated update to version 0.2.1 (9). No archive will be downloaded or installed.",
+                        symbol: "arrow.down.circle", primary: "OK", cancel: nil) { _, _ in updates.showingPreviewUpdate = false }
                 }
         }
         .defaultSize(width: 1190, height: 800)
@@ -7946,13 +8022,9 @@ struct ZagLoaderApp: App {
                 Button("About Zag Loader") {
                     let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
                     let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—"
-                    let credits = NSAttributedString(string: "Install Zag Store using your own Apple ID.\n\nhttps://zagstore.app", attributes: [.font: NSFont.systemFont(ofSize: 12)])
-                    NSApp.orderFrontStandardAboutPanel(options: [
-                        .applicationName: "Zag Loader",
-                        .applicationVersion: version,
-                        .version: build,
-                        .credits: credits
-                    ])
+                    _ = RefractionModal.ask(title: "Zag Loader",
+                        detail: "Version \(version) (\(build))\n\nInstall Zag Store using your own Apple ID.\nhttps://zagstore.app",
+                        symbol: "info.circle", cancel: nil)
                 }
             }
             CommandGroup(after: .appInfo) {
@@ -8151,15 +8223,15 @@ struct ZagLoaderApp: App {
                         updates.checkOnLaunchIfAllowed(installerBusy: installer.busy)
                     }
                 }
-                .alert("Desktop updates coming soon", isPresented: $updates.showingUnavailable) {
-                    Button("OK", role: .cancel) {}
-                } message: {
-                    Text("The Zag Loader update service is not configured in this development build. No update check was performed.")
+                .sheet(isPresented: $updates.showingUnavailable) {
+                    RefractionStandardDialog(title: "Desktop updates coming soon",
+                        detail: "The Zag Loader update service is not configured in this development build. No update check was performed.",
+                        symbol: "arrow.down.circle", primary: "OK", cancel: nil) { _, _ in updates.showingUnavailable = false }
                 }
-                .alert("Update available · Preview", isPresented: $updates.showingPreviewUpdate) {
-                    Button("OK", role: .cancel) {}
-                } message: {
-                    Text("This is a simulated update to version 0.2.1 (9). No archive will be downloaded or installed.")
+                .sheet(isPresented: $updates.showingPreviewUpdate) {
+                    RefractionStandardDialog(title: "Update available · Preview",
+                        detail: "This is a simulated update to version 0.2.1 (9). No archive will be downloaded or installed.",
+                        symbol: "arrow.down.circle", primary: "OK", cancel: nil) { _, _ in updates.showingPreviewUpdate = false }
                 }
         }
         .defaultSize(width: 1190, height: 800)
@@ -8169,13 +8241,9 @@ struct ZagLoaderApp: App {
                 Button("About Zag Loader") {
                     let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
                     let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—"
-                    let credits = NSAttributedString(string: "Install Zag Store using your own Apple ID.\n\nhttps://zagstore.app", attributes: [.font: NSFont.systemFont(ofSize: 12)])
-                    NSApp.orderFrontStandardAboutPanel(options: [
-                        .applicationName: "Zag Loader",
-                        .applicationVersion: version,
-                        .version: build,
-                        .credits: credits
-                    ])
+                    _ = RefractionModal.ask(title: "Zag Loader",
+                        detail: "Version \(version) (\(build))\n\nInstall Zag Store using your own Apple ID.\nhttps://zagstore.app",
+                        symbol: "info.circle", cancel: nil)
                 }
             }
             CommandGroup(after: .appInfo) {
