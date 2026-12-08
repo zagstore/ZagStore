@@ -16,6 +16,7 @@ import CryptoKit
 	static func main() {
 		envelope()
 		protocolChecks()
+		modernProtocolChecks()
 		decisions()
 		failureNotices()
 		dispositions()
@@ -102,6 +103,26 @@ import CryptoKit
 		let wire = try! boot.wrap(Data("hello".utf8), label: H.requestLabel)
 		expect((try? boot.unwrap(wire, label: H.responseLabel)) == nil, "a request can never be read as a response (label binding)")
 		expect((try? bootstrap().unwrap(wire, label: H.requestLabel)) == nil, "another setup's secret cannot authenticate the file")
+	}
+
+	static func modernProtocolChecks() {
+		let boot = bootstrap()
+		let key = Curve25519.KeyAgreement.PrivateKey()
+		let request = H.Request(protocolVersion: 1, transaction: UUID(), bootstrap: boot.id,
+			expires: boot.expires, recipient: key.publicKey.rawRepresentation,
+			udid: boot.udid, bundle: boot.bundle, transport: .rppairing,
+			accepts: H.accepted(transport: .rppairing), current: nil)
+		let raw = try! H.encode(request)
+		let rec = Data("synthetic modern pairing bytes".utf8)
+		let payload = H.Payload(protocolVersion: 1, format: .remotePairRecordV1, udid: boot.udid, record: rec)
+		do {
+			let sealed = try H.seal(payload, for: raw)
+			let opened = try H.open(sealed, request: raw, recipient: key)
+			expect(opened.record == rec && opened.format == .remotePairRecordV1, "modern encrypted round trip")
+			expect((try? H.open(sealed, request: raw, recipient: Curve25519.KeyAgreement.PrivateKey())) == nil, "modern response rejects another recipient")
+		} catch { expect(false, "modern round trip failed") }
+		expect((try? H.seal(.init(protocolVersion: 1, format: .lockdownPairRecordV1, udid: boot.udid, record: rec), for: raw)) == nil, "modern request rejects lockdown response")
+		expect((try? H.seal(payload, for: appRequest(boot).bytes)) == nil, "legacy request rejects modern response")
 	}
 
 	static func protocolChecks() {

@@ -184,7 +184,7 @@ final class ZagPairingHandoffReceiver: ObservableObject {
 		guard phase == .offer || isRetryable else { return }
 		// A retry (no request reached the Mac) keeps the consent already given.
 		let consented = replacingCurrent || (isRetryable && replacementConsented)
-		guard ZagRPPairingCore.shared.legacyRecord == nil || consented else { return }
+		guard modern || ZagRPPairingCore.shared.legacyRecord == nil || consented else { return }
 		if modern && (ZagRPPairingCore.shared.pairingFileExists || ZagRPPairingCore.shared.localPairingCleanupPending || replacingCurrent) {
 			decline()
 			return
@@ -204,8 +204,8 @@ final class ZagPairingHandoffReceiver: ObservableObject {
 			udid: bootstrap.udid,
 			bundle: bootstrap.bundle,
 			transport: modern ? .rppairing : .lockdown,
-			accepts: modern ? [.remotePairRecordV1, .pairingFailureV1] : Handoff.accepted(),
-			current: core.legacyRecord.map { Handoff.Current(hostIDDigest: Handoff.digest(hostID: $0.hostID),
+			accepts: Handoff.accepted(transport: modern ? .rppairing : .lockdown),
+			current: modern ? nil : core.legacyRecord.map { Handoff.Current(hostIDDigest: Handoff.digest(hostID: $0.hostID),
 			                                                    verified: core.pairedIdentity != nil) })
 		do {
 			try request.validate()
@@ -299,8 +299,18 @@ final class ZagPairingHandoffReceiver: ObservableObject {
 				fail("Computer pairing could not be activated. Connect LocalDevVPN and restart Signing Setup. Existing pairing was preserved.", reason: .busy)
 				return
 			}
-			// Pairing activation and ownership verification are distinct.
-			await verifyInstallation()
+			// Pairing activation and ownership verification are distinct. Allow
+			// the initial health check to release the serialized transport.
+			let deadline = Date().addingTimeInterval(45)
+			while ZagRPPairingCore.shared.isTransportBusy && Date() < deadline &&
+			      generation == attempt && (try? bootstrap.validate()) != nil {
+				try? await Task.sleep(nanoseconds: 100_000_000)
+				if Task.isCancelled { return }
+			}
+			guard generation == attempt, phase == .activating else { return }
+			if !ZagRPPairingCore.shared.isTransportBusy, (try? bootstrap.validate()) != nil {
+				await verifyInstallation()
+			}
 			guard generation == attempt, phase == .activating else { return }
 			phase = .activated(device.name)
 			acknowledge(.activated, reason: nil, hostIDDigest: digest)

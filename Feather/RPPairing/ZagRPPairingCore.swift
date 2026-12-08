@@ -278,8 +278,9 @@ final class ZagRPPairingCore: ObservableObject {
     func activateModernDesktopPairing(_ record: Data, expectedUDID: String,
                                       permit: @escaping () -> Bool) async -> ZagPairedDeviceIdentity? {
         guard !isTransportBusy, !isRunning, !isGate2Running, !isGate4Running,
-              !pairingFileExists, !localPairingCleanupPending, permit(),
+              !transport.isLegacy, !pairingFileExists, pairedIdentity == nil, !localPairingCleanupPending, permit(),
               let data = try? PropertyListEncoder().encode(ModernCandidateEnvelope(schema: 1, expectedUDID: expectedUDID, pairing: record)) else { return nil }
+        modernCandidateActivated = false
         beginModernCandidate(data, activate: true, permit: permit)
         while modernCandidateRunning {
             if Task.isCancelled { modernCandidatePermit = { false }; return nil }

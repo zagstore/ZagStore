@@ -73,6 +73,10 @@ enum ZagPairingHandoff {
 	static let retainedCapability = "pairing-retained-v1"
 	static let modernCapability = "remote-pair-record-v1"
 
+	static func accepted(transport: Transport) -> [Format] {
+		transport == .rppairing ? [.remotePairRecordV1, .pairingFailureV1] : accepted()
+	}
+
 	enum Transport: String, Codable, Sendable {
 		case lockdown
 		case rppairing
