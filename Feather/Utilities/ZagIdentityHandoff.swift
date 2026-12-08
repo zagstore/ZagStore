@@ -556,7 +556,7 @@ private struct ZagAutomaticIdentitySetupView: View {
         return ("person.badge.key.fill", .accent)
     }
     private var offersPairing: Bool {
-        ZagPairingHandoffReceiver.isOffered(by: bootstrap) && ZagDeviceTransport.current.isLegacy
+        ZagPairingHandoffReceiver.isOffered(by: bootstrap) && pairingReceiver.phase != .unsupported
     }
 
     private func matchingAccount(_ id: UUID) -> Bool {
