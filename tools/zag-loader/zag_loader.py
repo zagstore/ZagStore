@@ -388,6 +388,50 @@ class StandaloneUSB:
                              "Encrypted signing response did not match native delivery")
         return receipt
 
+    def modern_pairing_available(self):
+        helper = self.executable.with_name("zag-modern-pairing-create")
+        try:
+            info = helper.lstat()
+            return (stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid()
+                    and info.st_mode & 0o022 == 0 and os.access(helper, os.X_OK))
+        except OSError:
+            return False
+
+    def prepare_modern_zag_pairing(self, identifier, destination):
+        artifact.require(self.native_install_dev and self.target_transport == "usb"
+                         and self.target_udid is not None and self.identity is not None
+                         and identifier.casefold() == self.identity.casefold()
+                         and self.modern_pairing_available(),
+                         "Modern pairing requires the original explicitly trusted USB device")
+        _, info, _ = self._run("status")
+        version = version_number(info["ProductVersion"])
+        artifact.require(version_number("17.4") <= version < version_number("27"),
+                         "Modern pairing is not enabled for this system version")
+        destination = Path(destination).absolute()
+        artifact.require(destination.suffix == ".plist" and not destination.exists()
+                         and not destination.is_symlink(),
+                         "Invalid modern pairing destination")
+        helper = self.executable.with_name("zag-modern-pairing-create")
+        try:
+            result = subprocess.run([str(helper), "--create", self.target_udid, str(destination)],
+                                    capture_output=True, timeout=95, check=False)
+            reply = json.loads(result.stdout) if len(result.stdout) <= 4096 else {}
+        except (subprocess.TimeoutExpired, ValueError, OSError):
+            raise ValueError("Modern pairing was not confirmed; no automatic retry") from None
+        artifact.require(result.returncode == 0 and isinstance(reply, dict)
+                         and all(reply.get(k) is True for k in (
+                             "ok", "device_identity_verified", "remote_peer_identity_matched",
+                             "pairing_created", "private_candidate_saved", "fresh_usb_pair_verify"))
+                         and reply.get("existing_pairings_removed") is False
+                         and reply.get("connection") == "usb"
+                         and reply.get("model") == info["ProductType"]
+                         and reply.get("os_version") == info["ProductVersion"],
+                         "Modern pairing was not confirmed; no automatic retry")
+        mode = destination.lstat()
+        artifact.require(stat.S_ISREG(mode.st_mode) and mode.st_uid == os.getuid()
+                         and mode.st_mode & 0o077 == 0 and 0 < mode.st_size <= 32768,
+                         "Invalid private modern pairing record")
+
     def prepare_zag_pairing(self, identifier, destination):
         artifact.require(self.native_install_dev and self.target_transport == "usb"
                          and self.target_udid is not None and self.identity is not None

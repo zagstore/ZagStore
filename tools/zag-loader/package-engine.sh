@@ -37,6 +37,12 @@ if [[ -n "$USB_HELPER" ]]; then
     /usr/bin/otool -L "$TEMP/package/helpers/zag-usb"
 fi
 
+if [[ -n "${ZAG_MODERN_PAIRING_HELPER:-}" ]]; then
+    [[ -f "$ZAG_MODERN_PAIRING_HELPER" && -x "$ZAG_MODERN_PAIRING_HELPER" && ! -L "$ZAG_MODERN_PAIRING_HELPER" ]]
+    cp -p "$ZAG_MODERN_PAIRING_HELPER" "$TEMP/package/helpers/zag-modern-pairing-create"
+    /usr/bin/otool -L "$TEMP/package/helpers/zag-modern-pairing-create"
+fi
+
 if [[ -n "${ZAG_INSTALLER_TVOS_HELPER:-}" ]]; then
     cp -p "$ZAG_INSTALLER_TVOS_HELPER" "$TEMP/package/helpers/zag-tvos"
     /usr/bin/otool -L "$TEMP/package/helpers/zag-tvos"

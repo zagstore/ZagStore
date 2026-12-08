@@ -40,6 +40,13 @@ WORK="$(mktemp -d /tmp/zag-candidate.XXXXXXXX)"
 trap 'rm -rf "$WORK"' EXIT
 cd "$ROOT"
 (cd tools/zag-loader && python3 -m unittest discover -q)
+if [[ "${ZAG_PAIRING_HANDOFF_DEV:-0}" == 1 ]]; then
+    RP="$ROOT/tools/zag-loader/modern-pairing-probe"
+    cargo test --manifest-path "$RP/Cargo.toml"
+    cargo build --release --manifest-path "$RP/Cargo.toml" --bin zag-modern-pairing-create
+    export ZAG_MODERN_PAIRING_HELPER="$RP/target/release/zag-modern-pairing-create"
+    /usr/bin/lipo "$ZAG_MODERN_PAIRING_HELPER" -verify_arch "$ARCH"
+fi
 bash tools/zag-loader/package-helpers.sh "$WORK/helpers"
 bash tools/zag-loader/relocate-helpers.sh "$WORK/helpers" "$WORK/relocated"
 ZAG_INSTALLER_USB_HELPER="$USB_HELPER" bash tools/zag-loader/package-engine.sh "$WORK/relocated" "$WORK/engine"

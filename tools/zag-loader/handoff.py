@@ -31,6 +31,8 @@ PAIRING_WIRE = 98_304
 PAIRING_PAYLOAD = 65_536
 PAIRING_FAILURE_CAPABILITY = "pairing-failure-v1"
 PAIRING_RETAINED_CAPABILITY = "pairing-retained-v1"
+MODERN_PAIRING_FORMAT = "remote-pair-record-v1"
+LEGACY_PAIRING_FORMAT = "lockdown-pair-record-v1"
 PAIRING_DISPOSITION_CAPABILITY = "pairing-disposition-v1"
 
 
@@ -306,7 +308,7 @@ def retry(repo, cache, scratch, device, team, *, phase_changed=lambda _: None):
                      phase_changed=phase_changed)
 
 
-def pairing_request(raw, bootstrap, udid, bundle, expires):
+def pairing_request(raw, bootstrap, udid, bundle, expires, *, modern=False):
     try:
         request = strict_pairing_json(raw)
         recipient = base64.b64decode(request["recipient"], validate=True)
@@ -316,8 +318,9 @@ def pairing_request(raw, bootstrap, udid, bundle, expires):
         accepts = request["accepts"]
         desktop.require(type(request["protocolVersion"]) is int and request["protocolVersion"] == 1
                         and request["bootstrap"] == bootstrap and request["udid"].casefold() == udid.casefold()
-                        and request["bundle"] == bundle and request["transport"] == "lockdown"
-                        and isinstance(accepts, list) and "lockdown-pair-record-v1" in accepts
+                        and request["bundle"] == bundle and request["transport"] == ("rppairing" if modern else "lockdown")
+                        and isinstance(accepts, list) and (MODERN_PAIRING_FORMAT if modern else LEGACY_PAIRING_FORMAT) in accepts
+                        and (not modern or request.get("current") is None)
                         and type(expiry) in (int, float) and math.isfinite(expiry)
                         and 0 < expiry - time.time() <= 600 and expiry <= expires + 1
                         and len(recipient) == 32 and valid_transaction,
@@ -373,13 +376,32 @@ def dedicated_record_host_digest(record, udid):
         raise ValueError("Invalid or mismatched dedicated pairing record") from None
 
 
+def modern_record_host_digest(record):
+    """Structural check only. The native helper proves device binding and live USB verification."""
+    try:
+        desktop.require(isinstance(record, bytes) and 0 < len(record) <= 32768,
+                        "Invalid modern pairing size")
+        parsed = plistlib.loads(record)
+        desktop.require(isinstance(parsed, dict)
+                        and set(parsed) == {"identifier", "public_key", "private_key", "alt_irk"}
+                        and isinstance(parsed["identifier"], str)
+                        and str(uuid.UUID(parsed["identifier"])).lower() == parsed["identifier"].lower()
+                        and all(isinstance(parsed[k], bytes) and len(parsed[k]) == n
+                                for k, n in (("public_key", 32), ("private_key", 32), ("alt_irk", 16))),
+                        "Invalid modern pairing record")
+        return hashlib.sha256(parsed["identifier"].encode()).hexdigest()
+    except (ValueError, TypeError, KeyError, AttributeError, plistlib.InvalidFileException, OverflowError):
+        raise ValueError("Invalid modern pairing record") from None
+
+
 def pairing_exchange(repo, cache, scratch, device, target, udid, bundle, secret,
-                     bootstrap, expires, deadline, check_target, notify, phase_changed=lambda _: None):
+                     bootstrap, expires, deadline, check_target, notify, phase_changed=lambda _: None,
+                     *, modern=False):
     """One dedicated host per authenticated request; never export Mac trust."""
     inbound = scratch / "pairing-inbound"
     request_file = scratch / "pairing-request.json"
     response_file = scratch / "pairing-response.json"
-    record_file = scratch / "dedicated.mobiledevicepairing"
+    record_file = scratch / ("dedicated-rp.plist" if modern else "dedicated.mobiledevicepairing")
     request_raw = None
     request = None
     expected_digest = None
@@ -401,7 +423,7 @@ def pairing_exchange(repo, cache, scratch, device, target, udid, bundle, secret,
 
     try:
         phase_changed("awaiting_pairing")
-        notify("On iOS 16, choose Use Pairing from This Mac in Signing Setup or Not Now.")
+        notify("Connect LocalDevVPN and choose Use Pairing from This Mac in Signing Setup." if modern else "On iOS 16, choose Use Pairing from This Mac in Signing Setup or Not Now.")
         while time.monotonic() < deadline:
             ack_raw = read(PAIRING_ACK, "pairing-ack")
             if ack_raw is not None:
@@ -442,7 +464,7 @@ def pairing_exchange(repo, cache, scratch, device, target, udid, bundle, secret,
             if request is None:
                 raw = read(PAIRING_REQUEST, "pairing-request")
                 if raw is not None:
-                    request = pairing_request(raw, bootstrap, udid, bundle, expires)
+                    request = pairing_request(raw, bootstrap, udid, bundle, expires, modern=modern)
                     request_raw = raw
                     check_target()
                     desktop.require(time.monotonic() < deadline and time.time() < request["expires"],
@@ -450,7 +472,10 @@ def pairing_exchange(repo, cache, scratch, device, target, udid, bundle, secret,
                     phase_changed("preparing_pairing")
                     notify("Preparing a separate Zag Store pairing. Approve Trust on the device if requested.")
                     try:
-                        device.prepare_zag_pairing(target, record_file)
+                        if modern:
+                            device.prepare_modern_zag_pairing(target, record_file)
+                        else:
+                            device.prepare_zag_pairing(target, record_file)
                     except (ValueError, OSError, subprocess.SubprocessError):
                         if PAIRING_FAILURE_CAPABILITY not in request["accepts"]:
                             raise
@@ -474,8 +499,8 @@ def pairing_exchange(repo, cache, scratch, device, target, udid, bundle, secret,
                                     "Pairing request expired during trust confirmation")
                     record = record_file.read_bytes()
                     try:
-                        expected_digest = dedicated_record_host_digest(record, udid)
-                        clear = json.dumps({"protocolVersion": 1, "format": "lockdown-pair-record-v1",
+                        expected_digest = modern_record_host_digest(record) if modern else dedicated_record_host_digest(record, udid)
+                        clear = json.dumps({"protocolVersion": 1, "format": MODERN_PAIRING_FORMAT if modern else LEGACY_PAIRING_FORMAT,
                             "udid": udid, "record": base64.b64encode(record).decode()}, separators=(",", ":")).encode()
                         private_write(request_file, request_raw, limit=PAIRING_PAYLOAD)
                         helper = cache.build_swift("handoff", [
@@ -527,17 +552,24 @@ def automatic(repo, cache, scratch, device, target, udid, team, item, certificat
                      and info["ProductType"].startswith(("iPhone", "iPad"))
                      and isinstance(info.get("ProductVersion"), str)
                      and re.fullmatch(r"16\.(?:[4-9]|[1-9][0-9]+)(?:\.[0-9]+)?", info["ProductVersion"]))
+    modern_mobile = (isinstance(info, dict)
+                     and isinstance(info.get("ProductType"), str)
+                     and info["ProductType"].startswith(("iPhone", "iPad"))
+                     and isinstance(info.get("ProductVersion"), str)
+                     and re.fullmatch(r"(?:17\.(?:[4-9]|[1-9][0-9]+)|(?:1[89]|2[0-6])\.[0-9]+)(?:\.[0-9]+)?", info["ProductVersion"])
+                     and callable(getattr(device, "modern_pairing_available", None))
+                     and device.modern_pairing_available())
     pairing_enabled = (os.environ.get("ZAG_PAIRING_HANDOFF_DEV") == "1"
-                       and bool(legacy_mobile)
+                       and bool(legacy_mobile or modern_mobile)
                        and getattr(device, "target_transport", None) == "usb"
                        and getattr(device, "native_install_dev", False) is True
-                       and callable(getattr(device, "prepare_zag_pairing", None)))
+                       and callable(getattr(device, "prepare_modern_zag_pairing" if modern_mobile else "prepare_zag_pairing", None)))
 
     def finish(result):
         if pairing_enabled:
             try:
                 result.update(pairing_exchange(repo, cache, scratch, device, target, udid, bundle,
-                                               secret, transaction, expires, deadline, check_target, notify, phase_changed))
+                                               secret, transaction, expires, deadline, check_target, notify, phase_changed, **({"modern": True} if modern_mobile else {})))
             except (ValueError, OSError, subprocess.SubprocessError):
                 notify("Dedicated pairing not confirmed. Retry Signing Setup or use manual pairing.")
                 result.update(pairing_transfer="unconfirmed", installation_verified=False)
@@ -606,7 +638,7 @@ def automatic(repo, cache, scratch, device, target, udid, team, item, certificat
                 "udid": udid, "bundle": bundle, "team": team, "keyScope": item,
                 "certificate": base64.b64encode(certificate).decode(),
                 "accountTransfer": account_credential is not None,
-                "pairingCapabilities": [PAIRING_RETAINED_CAPABILITY],
+                "pairingCapabilities": [PAIRING_RETAINED_CAPABILITY] + ([MODERN_PAIRING_FORMAT] if pairing_enabled and modern_mobile else []),
                 **({"pairingTransfer": 1} if pairing_enabled else {}),
             }).encode())
             device.copy_to_app(target, bundle, bootstrap, BOOTSTRAP)
