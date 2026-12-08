@@ -65,6 +65,38 @@ class HandoffTests(unittest.TestCase):
             with self.subTest(changes=changes), self.assertRaises(ValueError):
                 handoff.pairing_request(json.dumps({**data, **changes}).encode(), bootstrap, UDID, BUNDLE, expiry)
 
+    def test_modern_request_is_transport_bound_and_initial_only(self):
+        import uuid
+        bootstrap = str(uuid.uuid4())
+        expires = time.time() + 120
+        data = {"protocolVersion": 1, "bootstrap": bootstrap,
+                "transaction": str(uuid.uuid4()), "bundle": BUNDLE, "udid": UDID,
+                "transport": "rppairing", "accepts": ["remote-pair-record-v1", "pairing-failure-v1"],
+                "expires": expires, "recipient": base64.b64encode(b"x" * 32).decode()}
+        raw = json.dumps(data).encode()
+        self.assertEqual(handoff.pairing_request(raw, bootstrap, UDID, BUNDLE, expires, modern=True), data)
+        with self.assertRaises(ValueError):
+            handoff.pairing_request(raw, bootstrap, UDID, BUNDLE, expires)
+        for changes in ({"transport": "lockdown"}, {"accepts": ["lockdown-pair-record-v1"]},
+                        {"current": {"hostIDDigest": "a" * 64, "verified": True}},
+                        {"udid": "00008020-0000000000000000"}, {"expires": time.time() - 1}):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                handoff.pairing_request(json.dumps({**data, **changes}).encode(),
+                                        bootstrap, UDID, BUNDLE, expires, modern=True)
+
+    def test_modern_record_digest_requires_exact_shape(self):
+        import plistlib
+        import uuid
+        host = str(uuid.uuid4())
+        record = {"identifier": host, "public_key": b"p" * 32,
+                  "private_key": b"k" * 32, "alt_irk": b"i" * 16}
+        self.assertEqual(handoff.modern_record_host_digest(plistlib.dumps(record)),
+                         hashlib.sha256(host.encode()).hexdigest())
+        for change in ({"identifier": "invalid"}, {"private_key": b"short"},
+                       {"alt_irk": b""}, {"HostID": "legacy"}):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                handoff.modern_record_host_digest(plistlib.dumps({**record, **change}))
+
     def test_pairing_ack_does_not_confuse_staged_and_verified(self):
         transaction = "transaction"
         digest = "a" * 64
