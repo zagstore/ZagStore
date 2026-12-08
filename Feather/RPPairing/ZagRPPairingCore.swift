@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 import Combine
 import OSLog
 import UIKit
@@ -41,6 +42,14 @@ private func zagInstalledProfilesCallback(_ code: Int32, _ message: UnsafePointe
 	DispatchQueue.main.async {
 		ZagRPPairingCore.shared.receiveInstalledProfiles(code: code, message: text)
 	}
+}
+
+// Separate callback: a diagnostic candidate must never update active inventory or pairing.
+private func zagModernCandidateCallback(_ code: Int32, _ message: UnsafePointer<CChar>?) {
+    let text = message.map { String(cString: $0) } ?? ""
+    DispatchQueue.main.async {
+        ZagRPPairingCore.shared.receiveModernCandidate(code: code, message: text)
+    }
 }
 
 private func zagInstalledAppsCallback(_ code: Int32, _ message: UnsafePointer<CChar>?) {
@@ -226,6 +235,119 @@ final class ZagRPPairingCore: ObservableObject {
 	@Published private(set) var houseArrestPairingInstallStatus: String?
 	@Published private(set) var houseArrestPairingInstallError: String?
 	private var pendingInstalledApps: [String: InstalledAppInfo] = [:]
+
+    // Development spike: verify a desktop-created candidate without replacing
+    // the active record, touching signing state, or creating a new pairing.
+    @Published private(set) var modernCandidateRunning = false
+    @Published private(set) var modernCandidateResult: String?
+    private var modernCandidateDirectory: URL?
+    private var modernCandidateExpectedUDID: String?
+    private var modernCandidateUDIDMatches = false
+    private var modernCandidateSelfFound = false
+    private let modernCandidateOwner = "Modern pairing candidate verification"
+
+    private struct ModernCandidateEnvelope: Decodable {
+        let schema: Int
+        let expectedUDID: String
+        let pairing: Data
+        enum CodingKeys: String, CodingKey {
+            case schema, pairing
+            case expectedUDID = "expected_udid"
+        }
+    }
+
+    func verifyModernCandidate(from url: URL) {
+        guard !transport.isLegacy, !isRunning, !isGate2Running, !isGate4Running,
+              !isTransportBusy, !localPairingCleanupPending else {
+            modernCandidateResult = "Finish the current operation before checking a pairing file."
+            return
+        }
+        guard acquireTransport(modernCandidateOwner) else { return }
+        modernCandidateRunning = true
+        modernCandidateResult = "Checking candidate via LocalDevVPN…"
+        modernCandidateUDIDMatches = false
+        modernCandidateSelfFound = false
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        do {
+            let handle = try FileHandle(forReadingFrom: url)
+            defer { try? handle.close() }
+            let data = try handle.read(upToCount: 128 * 1024 + 1) ?? Data()
+            guard data.count <= 128 * 1024,
+                  let envelope = try? PropertyListDecoder().decode(ModernCandidateEnvelope.self, from: data),
+                  envelope.schema == 1,
+                  let identity = ZagPairedDeviceIdentity(name: "", model: "", udid: envelope.expectedUDID),
+                  !envelope.pairing.isEmpty, envelope.pairing.count <= 64 * 1024,
+                  let dict = try PropertyListSerialization.propertyList(from: envelope.pairing, options: [], format: nil) as? [String: Any],
+                  Set(dict.keys) == Set(["identifier", "public_key", "private_key", "alt_irk"]),
+                  let identifier = dict["identifier"] as? String, UUID(uuidString: identifier) != nil,
+                  let pub = dict["public_key"] as? Data, pub.count == 32,
+                  let key = dict["private_key"] as? Data, key.count == 32,
+                  let irk = dict["alt_irk"] as? Data, irk.count == 16,
+                  let privateKey = try? Curve25519.Signing.PrivateKey(rawRepresentation: key),
+                  privateKey.publicKey.rawRepresentation == pub else {
+                finishModernCandidate("Invalid or incompatible candidate file. Existing pairing unchanged.")
+                return
+            }
+            let directory = FileManager.default.temporaryDirectory.appendingPathComponent("zag-rp-candidate-" + UUID().uuidString, isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+            modernCandidateDirectory = directory
+            let candidate = directory.appendingPathComponent("candidate.plist")
+            try envelope.pairing.write(to: candidate, options: [.atomic, .completeFileProtection])
+            modernCandidateExpectedUDID = identity.udid
+            let started = ZagDeviceLink.controlEndpoint(address: ZagDeviceLink.peerAddress).withCString { ip in
+                candidate.path.withCString { path in
+                    zag_installed_apps(ip, path, zagModernCandidateCallback)
+                }
+            }
+            if !started { finishModernCandidate("Could not start candidate verification. Existing pairing unchanged.") }
+        } catch {
+            finishModernCandidate("Could not read or stage candidate. Existing pairing unchanged.")
+        }
+    }
+
+    fileprivate func receiveModernCandidate(code: Int32, message: String) {
+        guard modernCandidateRunning, transportOwner == modernCandidateOwner else { return }
+        switch code {
+        case 405:
+            modernCandidateUDIDMatches = message.uppercased() == modernCandidateExpectedUDID
+        case 402:
+            if let bundle = message.split(separator: "\t", omittingEmptySubsequences: false).first,
+               String(bundle) == Bundle.main.bundleIdentifier {
+                modernCandidateSelfFound = true
+            }
+        case 403:
+            if modernCandidateUDIDMatches && modernCandidateSelfFound {
+                finishModernCandidate("PASS: RemotePairing, LocalDevVPN tunnel, authenticated device identity and app inventory verified. Existing pairing unchanged.")
+            } else {
+                finishModernCandidate("FAIL: Device identity or running app did not match. Existing pairing unchanged.")
+            }
+        case -6:
+            let kind = ZagRPPairingFailure.classify(message, installationStarted: false)
+            finishModernCandidate("FAIL: Candidate tunnel or inventory check failed (" + String(describing: kind) + "). Existing pairing unchanged.")
+        default:
+            break
+        }
+    }
+
+    private func finishModernCandidate(_ result: String) {
+        if let directory = modernCandidateDirectory {
+            do { try FileManager.default.removeItem(at: directory) }
+            catch {
+                modernCandidateResult = result + " Temporary candidate cleanup failed; remove the private test file after closing the app."
+                modernCandidateDirectory = nil
+                modernCandidateExpectedUDID = nil
+                modernCandidateRunning = false
+                releaseTransport(modernCandidateOwner)
+                return
+            }
+        }
+        modernCandidateDirectory = nil
+        modernCandidateExpectedUDID = nil
+        modernCandidateRunning = false
+        modernCandidateResult = result
+        releaseTransport(modernCandidateOwner)
+    }
 
 	private var installedAppsEndpoint: String?
 	private var installedAppsIdentityMismatch = false

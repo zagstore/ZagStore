@@ -36,6 +36,7 @@ private struct RPPairingView: View {
 	@StateObject private var pairingCore = ZagRPPairingCore.shared
     @ObservedObject private var pairingVerification = ZagRPPairingLaunchService.shared
 	@State private var showGate4Importer = false
+    @State private var showModernCandidateImporter = false
 	@State private var showUnpairConfirmation = false
     @State private var cleanupFeedback: CleanupFeedback?
     private enum CleanupFeedback { case removed, failed(String) }
@@ -128,6 +129,22 @@ private struct RPPairingView: View {
                     cancel: { showUnpairConfirmation = false }
                 )
                 .modifier(ZagRemovalSheetPresentation())
+            }
+
+            Button {
+                showModernCandidateImporter = true
+            } label: {
+                Label("Verify Computer Pairing (Test)", systemImage: "checkmark.shield")
+            }
+            .disabled(pairingCore.modernCandidateRunning || pairingCore.isTransportBusy || pairingCore.isRunning || pairingCore.isGate2Running || pairingCore.localPairingCleanupPending)
+            .fileImporter(isPresented: $showModernCandidateImporter, allowedContentTypes: [.propertyList], allowsMultipleSelection: false) { result in
+                if case .success(let urls) = result, let url = urls.first {
+                    pairingCore.verifyModernCandidate(from: url)
+                }
+            }
+            if pairingCore.modernCandidateRunning { ProgressView("Verifying candidate…") }
+            if let result = pairingCore.modernCandidateResult {
+                Text(result).font(.footnote).textSelection(.enabled)
             }
 
 			HStack {
