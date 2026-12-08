@@ -5156,53 +5156,128 @@ private struct InstallerView: View {
         }
     }
 
-    private var legacySetupDevice: WiredDevice? {
-        if completed {
-            guard !installer.importedInstallation, let original = installer.installationTargetID else { return nil }
-            return devices.first { $0.stableID == original && $0.requiresLegacyPairing }
-        }
-        return device.requiresLegacyPairing && (importedIPA == nil || localCandidateSHA != nil) ? device : nil
+    private enum PairingManagerAction {
+        case pair, importTrust, validateTrust, exportTrust, prepareLegacy, transfer
     }
 
-    private var legacySetupGuide: some View {
-        HStack(alignment: .center, spacing: 16) {
-            if let target = legacySetupDevice {
-                VStack(alignment: .leading, spacing: 3) {
-                    Label("iOS 16 Pairing", systemImage: "link.circle")
-                        .font(.system(size: 18, weight: .semibold))
-                    Text("Already installed Zag Store? Prepare a dedicated pairing file for this device, regardless of whether you used an Apple ID or a paid certificate.")
-                        .font(.system(size: 12)).foregroundStyle(muted)
-                        .lineSpacing(0)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if !target.usb {
-                        Text("Connect by USB to prepare the pairing file.").font(.system(size: 12)).foregroundStyle(attention)
-                    }
-                    if completed && (!installer.identityImported ||
-                        (installer.pairingTransferStatus != nil && !installer.independentRenewalVerified)) {
-                        Button("Resume Signing Setup") { resumeInstalledSigningSetup() }
-                            .disabled(installer.busy || installer.externalDeviceOperation || updates.blocksInstallerOperation || !target.ready)
-                    }
-                    Text("Import the pairing file in Zag Store’s Installation settings, then connect LocalDevVPN. No reinstall is required.")
-                        .font(.system(size: 12)).foregroundStyle(muted)
-                        .lineSpacing(0)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                Button {
-                    exportPairingFile(target, forZagStore: true)
-                } label: {
-                    accountActionLabel("Prepare Pairing File", symbol: "link.badge.plus", horizontalPadding: 12)
-                }
-                .buttonStyle(.plain)
-                .modifier(RefractionHandCursor())
-                .fixedSize(horizontal: true, vertical: false)
-                .disabled(!target.usb || installer.busy || installer.externalDeviceOperation ||
-                          updates.blocksInstallerOperation || discoveryFailed || exportingPairing)
+    private var pairingManagerBlocked: Bool {
+        !nativeDevelopment || fullUpdateTest || discoveryFailed || installer.busy ||
+        installer.externalDeviceOperation || updates.blocksInstallerOperation || exportingPairing
+    }
+
+    private func supportsComputerPairing(_ item: WiredDevice) -> Bool {
+        guard !item.isAppleTV, let version = item.systemVersion else { return false }
+        return item.requiresLegacyPairing ||
+            (!Self.osVersionPrecedes(version, "17.4") && Self.osVersionPrecedes(version, "27"))
+    }
+
+    private func openPairingManager(_ item: WiredDevice) {
+        guard !pairingManagerBlocked, !item.isAppleTV, !item.stableID.isEmpty,
+              devices.contains(where: { $0.stableID == item.stableID }) else { return }
+        pairingManagerID = item.stableID
+        pendingPairingAction = nil
+        showPairingManager = true
+    }
+
+    private func choosePairingAction(_ action: PairingManagerAction) {
+        pendingPairingAction = action
+        showPairingManager = false
+    }
+
+    @MainActor private func validateTrustFile(_ item: WiredDevice) {
+        guard !pairingManagerBlocked, item.usb else { return }
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.allowedContentTypes = [.init(filenameExtension: "mobiledevicepairing") ?? .data, .propertyList]
+        panel.message = "Choose a Mac trust pairing file to verify against this USB-connected device. Existing pairing records will not be changed."
+        guard panel.runModal() == .OK, let url = panel.url,
+              !pairingManagerBlocked,
+              devices.contains(where: { $0.stableID == item.stableID && $0.usb }) else { return }
+        exportingPairing = true
+        installer.externalDeviceOperation = true
+        Task {
+            let ok = await Task.detached(priority: .userInitiated) { DeviceManagement.validatePairing(item, from: url) }.value
+            exportingPairing = false
+            installer.externalDeviceOperation = false
+            pairingExportResult = ok ? "Pairing file verified against this device. Existing pairing is unchanged." : "Could not verify this file against the selected device. Unlock the device and check the file. Existing pairing is unchanged."
+        }
+    }
+
+    @MainActor private func performPairingAction() {
+        defer { pendingPairingAction = nil; pairingManagerID = nil }
+        guard let action = pendingPairingAction, let id = pairingManagerID,
+              !pairingManagerBlocked,
+              let target = devices.first(where: { $0.stableID == id && !$0.isAppleTV }) else { return }
+        switch action {
+        case .pair: beginPairing(target, importing: false)
+        case .importTrust: beginPairing(target, importing: true)
+        case .validateTrust: validateTrustFile(target)
+        case .exportTrust: exportPairingFile(target)
+        case .prepareLegacy: exportPairingFile(target, forZagStore: true)
+        case .transfer:
+            guard Self.pairingHandoffEnabled, target.usb, target.trusted, target.ready,
+                  supportsComputerPairing(target) else { return }
+            if installer.installationTargetID == target.stableID,
+               installer.installedBundle.range(of: #"^app\.zagstore\.ios\.[A-Z0-9]{10}$"#, options: .regularExpression) != nil {
+                resumeInstalledSigningSetup()
+            } else {
+                // Reuse the receipt-checked rescue flow; never select an
+                // arbitrary installed destination or reinstall an app.
+                selectedDeviceID = target.udid
+                device = target
+                showAdvanced = true
+                showRecovery = true
+                findRecoveryCopies()
             }
         }
-        .padding(12)
-        .background(surface, in: RoundedRectangle(cornerRadius: RefractionPalette.radius))
-        .overlay { RoundedRectangle(cornerRadius: RefractionPalette.radius).strokeBorder(border, lineWidth: 1) }
+    }
+
+    @ViewBuilder private func pairingManagerSheet() -> some View {
+        VStack(spacing: 16) {
+            if let id = pairingManagerID, let target = devices.first(where: { $0.stableID == id }) {
+                RefractionDialogHeader(title: "Manage Pairing File", detail: target.title + " · " + (target.systemVersion ?? "Unknown system"), symbol: "link")
+                LabeledContent("Mac trust", value: target.trusted ? "Verified" : "Not verified")
+                LabeledContent("Connection", value: target.usb ? "USB" : "Connect by USB")
+                LabeledContent("Installation pairing", value: target.requiresLegacyPairing ? "Lockdown" : "RemotePairing")
+                Text("Mac trust and Zag Store installation pairing are separate. A working pairing is never replaced automatically.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Button("Transfer to Zag Store") { choosePairingAction(.transfer) }
+                    .buttonStyle(RefractionSealButtonStyle())
+                    .modifier(RefractionHandCursor())
+                    .disabled(pairingManagerBlocked || !Self.pairingHandoffEnabled || !target.usb || !target.ready || !supportsComputerPairing(target))
+                Text("Uses Signing Setup for a verified Personal Team copy. Keep USB connected and enable LocalDevVPN. No reinstall is required.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                if target.requiresLegacyPairing {
+                    Button("Prepare Pairing File") { choosePairingAction(.prepareLegacy) }
+                        .buttonStyle(RefractionQuietButtonStyle())
+                        .modifier(RefractionHandCursor())
+                        .disabled(pairingManagerBlocked || !target.usb || !target.trusted)
+                }
+                if !target.trusted {
+                    HStack {
+                        Button("Pair Device") { choosePairingAction(.pair) }
+                        Button("Import Mac Trust File") { choosePairingAction(.importTrust) }
+                    }
+                    .buttonStyle(RefractionQuietButtonStyle())
+                    .modifier(RefractionHandCursor())
+                    .disabled(pairingManagerBlocked || !target.usb)
+                }
+                HStack {
+                    Button("Validate Mac Trust File") { choosePairingAction(.validateTrust) }
+                        .buttonStyle(RefractionQuietButtonStyle()).modifier(RefractionHandCursor())
+                        .disabled(pairingManagerBlocked || !target.usb)
+                    Button("Export Mac Trust File") { choosePairingAction(.exportTrust) }
+                        .buttonStyle(RefractionQuietButtonStyle()).modifier(RefractionHandCursor())
+                        .disabled(pairingManagerBlocked || !target.trusted)
+                }
+            } else {
+                RefractionDialogHeader(title: "Manage Pairing File", detail: "Reconnect the selected device.", symbol: "link")
+            }
+            RefractionCancelLink(title: "Close", role: .cancel) { showPairingManager = false }
+                .keyboardShortcut(.cancelAction)
+        }
+        .modifier(RefractionDialogChrome())
     }
 
     private func deviceMenuLink(_ title: String, systemImage: String, action: @escaping () -> Void) -> some View {
@@ -5300,6 +5375,9 @@ private struct InstallerView: View {
     @State private var device = WiredDevice(title: "Checking USB connection…", detail: "", ready: false)
     @Environment(\.openWindow) private var openWindow
     @State private var showCertificates = false
+    @State private var showPairingManager = false
+    @State private var pairingManagerID: String?
+    @State private var pendingPairingAction: PairingManagerAction?
     @State private var requestPortalCertificates = false
     @State private var showPortalCertificates = false
     @State private var pendingCertificateImport: PortalCertificateSnapshot?
@@ -5835,6 +5913,12 @@ private struct InstallerView: View {
             .buttonStyle(.plain)
             .modifier(RefractionHandCursor())
             .disabled(installer.busy || completed)
+            Button { openPairingManager(device) } label: {
+                accountActionLabel("Manage Pairing File", symbol: "link")
+            }
+            .buttonStyle(.plain)
+            .modifier(RefractionHandCursor())
+            .disabled(pairingManagerBlocked || device.isAppleTV || device.stableID.isEmpty)
             Button {
                 showCertificates = true
             } label: {
@@ -6038,53 +6122,9 @@ private struct InstallerView: View {
                                     inventoryDevice = item
                                     showInstalledApps = true
                                 }.disabled(!item.trusted || discoveryFailed || installer.busy || exportingPairing || updates.blocksInstallerOperation)
-                                deviceMenuLink("Pair Device…", systemImage: "link") {
-                                    beginPairing(item, importing: false)
-                                }.disabled(!nativeDevelopment || !item.usb || item.trusted || discoveryFailed || installer.busy || exportingPairing || updates.updateSessionActive)
-                                deviceMenuLink("Import Pairing File…", systemImage: "square.and.arrow.down") {
-                                    beginPairing(item, importing: true)
-                                }.disabled(!nativeDevelopment || !item.usb || item.trusted || discoveryFailed || installer.busy || exportingPairing || updates.updateSessionActive)
-                                if item.requiresLegacyPairing {
-                                    deviceMenuLink(
-                                        "Prepare Pairing File",
-                                        systemImage: "link.badge.plus"
-                                    ) {
-                                        exportPairingFile(
-                                            item,
-                                            forZagStore: true
-                                        )
-                                    }
-                                    .disabled(
-                                        !nativeDevelopment ||
-                                        !item.usb ||
-                                        !item.trusted ||
-                                        discoveryFailed ||
-                                        installer.busy ||
-                                        installer.externalDeviceOperation ||
-                                        exportingPairing ||
-                                        updates.blocksInstallerOperation
-                                    )
-                                }
-                                deviceMenuLink("Validate Pairing File…", systemImage: "checkmark.shield") {
-                                    guard item.usb, !installer.busy, !updates.updateSessionActive, !exportingPairing else { return }
-                                    let panel = NSOpenPanel()
-                                    panel.canChooseDirectories = false
-                                    panel.allowsMultipleSelection = false
-                                    panel.allowedContentTypes = [.init(filenameExtension: "mobiledevicepairing") ?? .data, .propertyList]
-                                    panel.message = "Choose a pairing file to verify against this USB-connected device. Existing pairing records will not be changed."
-                                    guard panel.runModal() == .OK, let url = panel.url else { return }
-                                    exportingPairing = true
-                                    installer.externalDeviceOperation = true
-                                    Task {
-                                        let ok = await Task.detached(priority: .userInitiated) { DeviceManagement.validatePairing(item, from: url) }.value
-                                        exportingPairing = false
-                                        installer.externalDeviceOperation = false
-                                        pairingExportResult = ok ? "Pairing file verified against this device. Existing pairing is unchanged." : "Could not verify this file against the selected device. Unlock the device and check the file. Existing pairing is unchanged."
-                                    }
-                                }.disabled(!item.usb || discoveryFailed || installer.busy || exportingPairing || updates.updateSessionActive)
-                                deviceMenuLink("Export Pairing File…", systemImage: "square.and.arrow.up") {
-                                    exportPairingFile(item)
-                                }.disabled(!item.trusted || discoveryFailed || installer.busy || installer.externalDeviceOperation || exportingPairing || updates.blocksInstallerOperation)
+                                deviceMenuLink("Manage Pairing File…", systemImage: "link") {
+                                    openPairingManager(item)
+                                }.disabled(pairingManagerBlocked)
                                 }
                                 Divider()
                                 deviceMenuLink("Check Connection", systemImage: "arrow.clockwise") {
@@ -6309,9 +6349,6 @@ private struct InstallerView: View {
             if !installer.noticeLedger.notices.isEmpty {
                 fullWidthNotices
                     .transition(reduceMotion ? .identity : .move(edge: .top).combined(with: .opacity))
-            }
-            if nativeDevelopment && !fullUpdateTest && legacySetupDevice != nil {
-                legacySetupGuide
             }
             Divider()
             HStack(spacing: 12) {
@@ -6748,6 +6785,9 @@ private struct InstallerView: View {
         .desktopInitialChange(of: sessionStatusUnavailable) { unavailable in
             let summary = "Session status readback: \(unavailable ? "unavailable" : "available")"
             if installer.diagnosticSessionSummary != summary { installer.diagnosticSessionSummary = summary }
+        }
+        .sheet(isPresented: $showPairingManager, onDismiss: performPairingAction) {
+            pairingManagerSheet()
         }
         .sheet(isPresented: $showCertificates, onDismiss: {
             guard requestPortalCertificates else { return }
