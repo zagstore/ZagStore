@@ -37,6 +37,7 @@ private struct RPPairingView: View {
     @ObservedObject private var pairingVerification = ZagRPPairingLaunchService.shared
 	@State private var showGate4Importer = false
     @State private var showModernCandidateImporter = false
+    @State private var activateModernCandidate = false
 	@State private var showUnpairConfirmation = false
     @State private var cleanupFeedback: CleanupFeedback?
     private enum CleanupFeedback { case removed, failed(String) }
@@ -131,7 +132,17 @@ private struct RPPairingView: View {
                 .modifier(ZagRemovalSheetPresentation())
             }
 
+            if !pairingCore.pairingFileExists && !pairingCore.localPairingCleanupPending {
+                Button {
+                    activateModernCandidate = true
+                    showModernCandidateImporter = true
+                } label: {
+                    Label("Import Pairing File", systemImage: "doc.badge.plus")
+                }
+                .disabled(pairingCore.modernCandidateRunning || pairingCore.isTransportBusy || pairingCore.isRunning || pairingCore.isGate2Running)
+            }
             Button {
+                activateModernCandidate = false
                 showModernCandidateImporter = true
             } label: {
                 Label("Verify Computer Pairing (Test)", systemImage: "checkmark.shield")
@@ -139,7 +150,7 @@ private struct RPPairingView: View {
             .disabled(pairingCore.modernCandidateRunning || pairingCore.isTransportBusy || pairingCore.isRunning || pairingCore.isGate2Running || pairingCore.localPairingCleanupPending)
             .fileImporter(isPresented: $showModernCandidateImporter, allowedContentTypes: [.propertyList], allowsMultipleSelection: false) { result in
                 if case .success(let urls) = result, let url = urls.first {
-                    pairingCore.verifyModernCandidate(from: url)
+                    pairingCore.verifyModernCandidate(from: url, activate: activateModernCandidate)
                 }
             }
             if pairingCore.modernCandidateRunning { ProgressView("Verifying candidate…") }

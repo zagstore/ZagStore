@@ -244,6 +244,8 @@ final class ZagRPPairingCore: ObservableObject {
     private var modernCandidateExpectedUDID: String?
     private var modernCandidateUDIDMatches = false
     private var modernCandidateSelfFound = false
+    private var modernCandidateActivate = false
+    private var modernCandidateDigest: SHA256.Digest?
     private let modernCandidateOwner = "Modern pairing candidate verification"
 
     private struct ModernCandidateEnvelope: Decodable {
@@ -256,13 +258,19 @@ final class ZagRPPairingCore: ObservableObject {
         }
     }
 
-    func verifyModernCandidate(from url: URL) {
+    func verifyModernCandidate(from url: URL, activate: Bool = false) {
         guard !transport.isLegacy, !isRunning, !isGate2Running, !isGate4Running,
               !isTransportBusy, !localPairingCleanupPending else {
             modernCandidateResult = "Finish the current operation before checking a pairing file."
             return
         }
+        guard !activate || (!pairingFileExists && pairedIdentity == nil) else {
+            modernCandidateResult = "Existing pairing preserved. Replacement is not available yet."
+            return
+        }
         guard acquireTransport(modernCandidateOwner) else { return }
+        modernCandidateActivate = activate
+        modernCandidateDigest = nil
         modernCandidateRunning = true
         modernCandidateResult = "Checking candidate via LocalDevVPN…"
         modernCandidateUDIDMatches = false
@@ -295,6 +303,7 @@ final class ZagRPPairingCore: ObservableObject {
             let candidate = directory.appendingPathComponent("candidate.plist")
             try envelope.pairing.write(to: candidate, options: [.atomic, .completeFileProtection])
             modernCandidateExpectedUDID = identity.udid
+            modernCandidateDigest = SHA256.hash(data: envelope.pairing)
             let started = ZagDeviceLink.controlEndpoint(address: ZagDeviceLink.peerAddress).withCString { ip in
                 candidate.path.withCString { path in
                     zag_installed_apps(ip, path, zagModernCandidateCallback)
@@ -318,7 +327,11 @@ final class ZagRPPairingCore: ObservableObject {
             }
         case 403:
             if modernCandidateUDIDMatches && modernCandidateSelfFound {
-                finishModernCandidate("PASS: RemotePairing, LocalDevVPN tunnel, authenticated device identity and app inventory verified. Existing pairing unchanged.")
+                if modernCandidateActivate {
+                    activateVerifiedModernCandidate()
+                } else {
+                    finishModernCandidate("PASS: RemotePairing, LocalDevVPN tunnel, authenticated device identity and app inventory verified. Existing pairing unchanged.")
+                }
             } else {
                 finishModernCandidate("FAIL: Device identity or running app did not match. Existing pairing unchanged.")
             }
@@ -330,7 +343,42 @@ final class ZagRPPairingCore: ObservableObject {
         }
     }
 
+    private func activateVerifiedModernCandidate() {
+        guard modernCandidateRunning, modernCandidateActivate,
+              modernCandidateUDIDMatches, modernCandidateSelfFound,
+              !transport.isLegacy, !localPairingCleanupPending,
+              !pairingFileExists, pairedIdentity == nil,
+              let directory = modernCandidateDirectory,
+              let expected = modernCandidateExpectedUDID,
+              let digest = modernCandidateDigest,
+              let identity = ZagPairedDeviceIdentity(name: "", model: "", udid: expected) else {
+            finishModernCandidate("FAIL: Initial activation is unavailable. Existing pairing unchanged.")
+            return
+        }
+        let candidate = directory.appendingPathComponent("candidate.plist")
+        do {
+            let data = try Data(contentsOf: candidate)
+            guard data.count <= 64 * 1024, SHA256.hash(data: data) == digest else {
+                finishModernCandidate("FAIL: Candidate changed after verification.")
+                return
+            }
+            try Self.savedPairing.installVerifiedInitial(from: candidate, device: identity)
+            guard Self.savedPairing.restore(cleanupPending: false) == identity else {
+                finishModernCandidate("FAIL: Saved pairing could not be restored. Do not repeat activation until checked.")
+                return
+            }
+            pairedIdentity = identity
+            restorePairingStatus()
+            finishModernCandidate("PASS: Computer pairing verified, saved and activated.")
+            startGate2Probe()
+        } catch {
+            finishModernCandidate("FAIL: Initial activation could not be completed. Existing pairing was not overwritten.")
+        }
+    }
+
     private func finishModernCandidate(_ result: String) {
+        modernCandidateActivate = false
+        modernCandidateDigest = nil
         if let directory = modernCandidateDirectory {
             do { try FileManager.default.removeItem(at: directory) }
             catch {

@@ -57,6 +57,44 @@ struct ZagSavedPairing {
 		return ZagPairedDeviceIdentity(name: record.device.name, model: record.device.model, udid: record.device.udid)
 	}
 
+    /// Initial activation only. The caller must have authenticated the exact
+    /// candidate over the local transport and checked its expected device ID.
+    /// Commit the bound metadata first and the credentials last. A crash
+    /// between moves leaves no usable pairing, and only an identical verified
+    /// candidate can resume that incomplete initial activation.
+    func installVerifiedInitial(from candidate: URL, device: ZagPairedDeviceIdentity) throws {
+        let fm = FileManager.default
+        guard !fm.fileExists(atPath: credentials.path) else { throw CocoaError(.fileWriteFileExists) }
+        let parent = credentials.deletingLastPathComponent()
+        guard metadata.deletingLastPathComponent() == parent else { throw CocoaError(.fileWriteInvalidFileName) }
+        let source = ZagSavedPairing(credentials: candidate, metadata: metadata)
+        guard source.hasCredentials else { throw CocoaError(.fileReadCorruptFile) }
+        try fm.createDirectory(at: parent, withIntermediateDirectories: true)
+        let stage = parent.appendingPathComponent(".initial-pairing-" + UUID().uuidString, isDirectory: true)
+        try fm.createDirectory(at: stage, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        defer { try? fm.removeItem(at: stage) }
+        let staged = ZagSavedPairing(credentials: stage.appendingPathComponent("credentials.plist"), metadata: stage.appendingPathComponent("device.plist"))
+        try fm.copyItem(at: candidate, to: staged.credentials)
+        try staged.save(device)
+        for url in [staged.credentials, staged.metadata] {
+            try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+            #if os(iOS)
+            try fm.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication], ofItemAtPath: url.path)
+            #endif
+        }
+        guard staged.restore(cleanupPending: false) == device else { throw CocoaError(.fileReadCorruptFile) }
+        // Resume only if metadata already matches this exact host public key
+        // and live device identity. Never overwrite unrelated metadata.
+        if fm.fileExists(atPath: metadata.path) {
+            guard source.restore(cleanupPending: false) == device else { throw CocoaError(.fileWriteFileExists) }
+        } else {
+            try fm.moveItem(at: staged.metadata, to: metadata)
+        }
+        // FileManager.moveItem refuses an existing destination. This final
+        // move publishes the record only after matching metadata is present.
+        try fm.moveItem(at: staged.credentials, to: credentials)
+    }
+
 	func save(_ device: ZagPairedDeviceIdentity) throws {
 		guard let host = host() else { throw CocoaError(.fileReadCorruptFile) }
 		let record = DeviceRecord(hostIdentifier: host.identifier, hostPublicKey: host.publicKey, device: device)
