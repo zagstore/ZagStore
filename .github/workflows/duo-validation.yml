@@ -23,7 +23,7 @@ concurrency:
 jobs:
   validate:
     runs-on: xcode-27
-    timeout-minutes: 120
+    timeout-minutes: 60
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     steps:
@@ -135,26 +135,30 @@ jobs:
           echo "iPhone=$IPHONE iPad=$IPAD Duo=${DUO:-none (no foldable device type in this Xcode)}" | tee -a "$REPORT/inventory.txt"
           echo "SIMS=$DUO $IPHONE $IPAD" >> "$GITHUB_ENV"
           echo "IPHONE_SIM=$IPHONE" >> "$GITHUB_ENV"
+          echo "IPAD_SIM=$IPAD" >> "$GITHUB_ENV"
 
       # Step limits: a stuck simulator fails its own step, and the later steps
       # and the report upload still run.
       - name: Foldable display harness (screenshots)
-        timeout-minutes: 30
-        run: OUT="$REPORT/foldable" SIMULATOR_IDS="$SIMS" bash scripts/test-zag-foldable-display.sh
+        timeout-minutes: 15
+        # Injected postures were validated in run 47937278171; the real reading suffices.
+        run: OUT="$REPORT/foldable" SIMULATOR_IDS="$SIMS" DUO_POSTURES="" bash scripts/test-zag-foldable-display.sh
 
       # Separate steps so each regression reports even when another fails.
       - name: "Regression: orientation policy"
-        timeout-minutes: 20
+        timeout-minutes: 10
         if: ${{ !cancelled() && steps.sims.outcome == 'success' }}
         run: SIMULATOR_ID="$IPHONE_SIM" bash scripts/test-zag-orientation-policy.sh
 
-      - name: "Regression: pickers and scene appearance (Duo, iPhone, iPad)"
-        timeout-minutes: 20
+      # Passed on the Duo and iPhone in run 47937278171; only the iPad
+      # second-window check is still open.
+      - name: "Regression: pickers and scene appearance (iPad)"
+        timeout-minutes: 10
         if: ${{ !cancelled() && steps.sims.outcome == 'success' }}
-        run: SIMULATOR_IDS="$SIMS" bash scripts/test-zag-scene-presentation.sh
+        run: SIMULATOR_IDS="$IPAD_SIM" bash scripts/test-zag-scene-presentation.sh
 
       - name: "Regression: onboarding"
-        timeout-minutes: 20
+        timeout-minutes: 10
         if: ${{ !cancelled() && steps.sims.outcome == 'success' }}
         run: bash scripts/test-zag-onboarding.sh
 

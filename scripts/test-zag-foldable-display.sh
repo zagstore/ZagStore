@@ -7,6 +7,8 @@
 # Signs, installs on devices and publishes nothing.
 #
 #   SIMULATOR_IDS="<udid> ..."   default: iPhone 17 Pro and an iPad Pro 11-inch
+#   DUO_POSTURES="closed ..."    postures to inject on a foldable (default: all
+#                                three; empty for the real reading only)
 #
 # On a foldable (Duo) simulator it also renders each posture: simctl cannot
 # fold the simulator, so the harness injects closed, partially open and fully
@@ -78,7 +80,7 @@ for SIM in $SIMULATOR_IDS; do
 	simctl 600 bootstatus "$SIM" >/dev/null || { echo "FAIL: $name did not finish booting"; failures=$((failures + 1)); continue; }
 	simctl 300 install "$SIM" "$APP"
 	postures=("")
-	case "$name" in *Duo*|*Fold*) postures=("" closed partiallyOpen fullyOpen) ;; esac
+	case "$name" in *Duo*|*Fold*) read -ra extra <<<"${DUO_POSTURES-closed partiallyOpen fullyOpen}"; postures=("" ${extra[@]+"${extra[@]}"}) ;; esac
 	for posture in "${postures[@]}"; do
 		tag="$slug${posture:+-$posture}"
 		LOG="$(simctl 60 get_app_container "$SIM" "$BUNDLE_ID" data)/tmp/foldable.log"
