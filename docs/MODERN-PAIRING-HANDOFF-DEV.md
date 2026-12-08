@@ -1,0 +1,3 @@
+# Modern pairing handoff development
+
+Opt-in through existing bootstrap capability remote-pair-record-v1, existing v1 encrypted and HMAC-authenticated exchange. Modern requests accept only remote records; legacy requests retain lockdown. Initial activation only, using the already hardware-validated candidate verifier. Existing records (including unverified records) are retained. Require LocalDevVPN before requesting; no persistent staging in this iteration. Cancellation and expiry are checked at commit time. Acknowledgement reports host digest; installation ownership is separate. Development OS policy 17.4–26.x, tested manually only on 26.7.3. No release until interoperability, cancellation, expiry and device tests pass.

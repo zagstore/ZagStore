@@ -66,9 +66,14 @@ final class ZagPairingHandoffReceiver: ObservableObject {
 		(bootstrap.pairingTransfer ?? 0) >= Handoff.protocolVersion
 	}
 
+	private var modern: Bool { !ZagDeviceTransport.current.isLegacy }
+
 	init(bootstrap: Bootstrap) {
 		self.bootstrap = bootstrap
-		phase = ZagDeviceTransport.current.isLegacy ? .offer : .unsupported
+		let version = ProcessInfo.processInfo.operatingSystemVersion
+		let modernSupported = (version.majorVersion == 17 && version.minorVersion >= 4 || (18...26).contains(version.majorVersion))
+			&& bootstrap.pairingCapabilities?.contains(Handoff.modernCapability) == true
+		phase = ZagDeviceTransport.current.isLegacy || modernSupported ? .offer : .unsupported
 	}
 
 	/// Clears files from earlier transactions and answers at once when this
@@ -76,6 +81,13 @@ final class ZagPairingHandoffReceiver: ObservableObject {
 	func start() {
 		removeTransferFiles(includingAcknowledgement: true)
 		if phase == .unsupported { acknowledge(.unsupported, reason: nil); return }
+		// Initial modern activation only. Keep any existing local record,
+		// even if currently unreachable. Do not generate a replacement host.
+		if modern && (ZagRPPairingCore.shared.pairingFileExists || ZagRPPairingCore.shared.localPairingCleanupPending) {
+			phase = .kept
+			acknowledge(.declined, reason: nil)
+			return
+		}
 		// Checking from the first frame, so no offer is shown that ignores
 		// the installed pairing.
 		if ZagRPPairingCore.shared.legacyRecord != nil {
@@ -173,6 +185,10 @@ final class ZagPairingHandoffReceiver: ObservableObject {
 		// A retry (no request reached the Mac) keeps the consent already given.
 		let consented = replacingCurrent || (isRetryable && replacementConsented)
 		guard ZagRPPairingCore.shared.legacyRecord == nil || consented else { return }
+		if modern && (ZagRPPairingCore.shared.pairingFileExists || ZagRPPairingCore.shared.localPairingCleanupPending || replacingCurrent) {
+			decline()
+			return
+		}
 		replacementConsented = consented
 		let attempt = UUID()
 		generation = attempt
@@ -187,8 +203,8 @@ final class ZagPairingHandoffReceiver: ObservableObject {
 			recipient: recipient.publicKey.rawRepresentation,
 			udid: bootstrap.udid,
 			bundle: bootstrap.bundle,
-			transport: .lockdown,
-			accepts: Handoff.accepted(),
+			transport: modern ? .rppairing : .lockdown,
+			accepts: modern ? [.remotePairRecordV1, .pairingFailureV1] : Handoff.accepted(),
 			current: core.legacyRecord.map { Handoff.Current(hostIDDigest: Handoff.digest(hostID: $0.hostID),
 			                                                    verified: core.pairedIdentity != nil) })
 		do {
@@ -262,6 +278,32 @@ final class ZagPairingHandoffReceiver: ObservableObject {
 	private func handle(_ payload: Handoff.Payload) async {
 		guard ZagPairingHandoff.sameDevice(payload.udid, bootstrap.udid) else {
 			fail("The pairing from the Mac is for a different device.", reason: .device)
+			return
+		}
+		if modern {
+			guard payload.format == .remotePairRecordV1,
+			      let dict = try? PropertyListSerialization.propertyList(from: payload.record, options: [], format: nil) as? [String: Any],
+			      let identifier = dict["identifier"] as? String, UUID(uuidString: identifier) != nil else {
+				fail(Self.message(for: .record), reason: .record)
+				return
+			}
+			let digest = Handoff.digest(hostID: identifier)
+			let attempt = generation
+			phase = .activating
+			let device = await ZagRPPairingCore.shared.activateModernDesktopPairing(payload.record, expectedUDID: bootstrap.udid) { [weak self] in
+				guard let self else { return false }
+				return self.generation == attempt && self.phase == .activating && (try? self.bootstrap.validate()) != nil
+			}
+			guard generation == attempt, phase == .activating else { return }
+			guard let device else {
+				fail("Computer pairing could not be activated. Connect LocalDevVPN and restart Signing Setup. Existing pairing was preserved.", reason: .busy)
+				return
+			}
+			// Pairing activation and ownership verification are distinct.
+			await verifyInstallation()
+			guard generation == attempt, phase == .activating else { return }
+			phase = .activated(device.name)
+			acknowledge(.activated, reason: nil, hostIDDigest: digest)
 			return
 		}
 		guard let delivered = try? ZagLegacyPairingRecord.parse(payload.record) else {
@@ -475,7 +517,7 @@ struct ZagPairingHandoffSection: View {
 					Button("Request a New Pairing…") { confirmingNewRequest = true }
 					Button("Not Now", role: .cancel) { receiver.decline() }
 				case .none:
-					Text("The Mac can also set up installation pairing, so Zag Store can install and renew apps without a computer.")
+					Text("The Mac can also set up installation pairing, so Zag Store can install and renew apps without a computer. Connect LocalDevVPN before requesting the pairing.")
 					Button("Use Pairing from This Mac") { Task { await receiver.accept() } }
 					Button("Not Now", role: .cancel) { receiver.decline() }
 				}

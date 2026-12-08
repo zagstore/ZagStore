@@ -246,9 +246,11 @@ final class ZagRPPairingCore: ObservableObject {
     private var modernCandidateSelfFound = false
     private var modernCandidateActivate = false
     private var modernCandidateDigest: SHA256.Digest?
+    private var modernCandidatePermit: (() -> Bool)?
+    private var modernCandidateActivated = false
     private let modernCandidateOwner = "Modern pairing candidate verification"
 
-    private struct ModernCandidateEnvelope: Decodable {
+    private struct ModernCandidateEnvelope: Codable {
         let schema: Int
         let expectedUDID: String
         let pairing: Data
@@ -259,6 +261,37 @@ final class ZagRPPairingCore: ObservableObject {
     }
 
     func verifyModernCandidate(from url: URL, activate: Bool = false) {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        do {
+            let handle = try FileHandle(forReadingFrom: url)
+            defer { try? handle.close() }
+            let data = try handle.read(upToCount: 128 * 1024 + 1) ?? Data()
+            beginModernCandidate(data, activate: activate)
+        } catch {
+            modernCandidateResult = "Could not read candidate. Existing pairing unchanged."
+        }
+    }
+
+    /// Same validated activation path as manual import. No plaintext handoff
+    /// files in Documents and no activation after a cancelled/expired setup.
+    func activateModernDesktopPairing(_ record: Data, expectedUDID: String,
+                                      permit: @escaping () -> Bool) async -> ZagPairedDeviceIdentity? {
+        guard !isTransportBusy, !isRunning, !isGate2Running, !isGate4Running,
+              !pairingFileExists, !localPairingCleanupPending, permit(),
+              let data = try? PropertyListEncoder().encode(ModernCandidateEnvelope(schema: 1, expectedUDID: expectedUDID, pairing: record)) else { return nil }
+        beginModernCandidate(data, activate: true, permit: permit)
+        while modernCandidateRunning {
+            if Task.isCancelled { modernCandidatePermit = { false }; return nil }
+            do { try await Task.sleep(nanoseconds: 100_000_000) }
+            catch { modernCandidatePermit = { false }; return nil }
+        }
+        guard modernCandidateActivated, permit(),
+              pairedIdentity?.udid.caseInsensitiveCompare(expectedUDID) == .orderedSame else { return nil }
+        return pairedIdentity
+    }
+
+    private func beginModernCandidate(_ data: Data, activate: Bool, permit: (() -> Bool)? = nil) {
         guard !transport.isLegacy, !isRunning, !isGate2Running, !isGate4Running,
               !isTransportBusy, !localPairingCleanupPending else {
             modernCandidateResult = "Finish the current operation before checking a pairing file."
@@ -275,12 +308,9 @@ final class ZagRPPairingCore: ObservableObject {
         modernCandidateResult = "Checking candidate via LocalDevVPN…"
         modernCandidateUDIDMatches = false
         modernCandidateSelfFound = false
-        let scoped = url.startAccessingSecurityScopedResource()
-        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        modernCandidatePermit = permit
+        modernCandidateActivated = false
         do {
-            let handle = try FileHandle(forReadingFrom: url)
-            defer { try? handle.close() }
-            let data = try handle.read(upToCount: 128 * 1024 + 1) ?? Data()
             guard data.count <= 128 * 1024,
                   let envelope = try? PropertyListDecoder().decode(ModernCandidateEnvelope.self, from: data),
                   envelope.schema == 1,
@@ -345,6 +375,7 @@ final class ZagRPPairingCore: ObservableObject {
 
     private func activateVerifiedModernCandidate() {
         guard modernCandidateRunning, modernCandidateActivate,
+              modernCandidatePermit?() ?? true,
               modernCandidateUDIDMatches, modernCandidateSelfFound,
               !transport.isLegacy, !localPairingCleanupPending,
               !pairingFileExists, pairedIdentity == nil,
@@ -368,6 +399,7 @@ final class ZagRPPairingCore: ObservableObject {
                 return
             }
             pairedIdentity = identity
+            modernCandidateActivated = true
             restorePairingStatus()
             finishModernCandidate("PASS: Computer pairing verified, saved and activated.")
             startGate2Probe()
@@ -379,6 +411,7 @@ final class ZagRPPairingCore: ObservableObject {
     private func finishModernCandidate(_ result: String) {
         modernCandidateActivate = false
         modernCandidateDigest = nil
+        modernCandidatePermit = nil
         if let directory = modernCandidateDirectory {
             do { try FileManager.default.removeItem(at: directory) }
             catch {

@@ -43,6 +43,7 @@ enum ZagPairingHandoff {
 	enum Format: String, Codable, Sendable {
 		/// The plist a computer stores for a paired device (lockdownd).
 		case lockdownPairRecordV1 = "lockdown-pair-record-v1"
+		case remotePairRecordV1 = "remote-pair-record-v1"
 		/// Capability, not a record format: the app understands `FailureNotice`.
 		case pairingFailureV1 = "pairing-failure-v1"
 		/// Capability: the app may add `Disposition` evidence to `kept` and
@@ -70,6 +71,7 @@ enum ZagPairingHandoff {
 	/// Bootstrap capability (`pairingCapabilities`): the Mac understands
 	/// `setupOutcome` and `retained` on answers sent without a request.
 	static let retainedCapability = "pairing-retained-v1"
+	static let modernCapability = "remote-pair-record-v1"
 
 	enum Transport: String, Codable, Sendable {
 		case lockdown
@@ -462,7 +464,7 @@ enum ZagPairingHandoff {
 	/// tests; the app itself never seals.
 	static func seal(_ payload: Payload, for requestBytes: Data, now: Date = .now) throws -> Data {
 		let request = try decodeRequest(requestBytes, now: now)
-		guard payload.format == .lockdownPairRecordV1, request.accepts.contains(payload.format) else { throw Failure.unsupportedFormat }
+		guard payload.format == (request.transport == .lockdown ? .lockdownPairRecordV1 : .remotePairRecordV1), request.accepts.contains(payload.format) else { throw Failure.unsupportedFormat }
 		guard payload.record.count <= maxRecordSize else { throw Failure.recordTooLarge }
 		let clear = try JSONEncoder().encode(payload)
 		let ephemeral = Curve25519.KeyAgreement.PrivateKey()
@@ -489,7 +491,7 @@ enum ZagPairingHandoff {
 		defer { clear.resetBytes(in: clear.startIndex..<clear.endIndex) }
 		guard let payload = try? JSONDecoder().decode(Payload.self, from: clear),
 		      payload.protocolVersion == protocolVersion else { throw Failure.invalid }
-		guard payload.format == .lockdownPairRecordV1, request.accepts.contains(payload.format) else { throw Failure.unsupportedFormat }
+		guard payload.format == (request.transport == .lockdown ? .lockdownPairRecordV1 : .remotePairRecordV1), request.accepts.contains(payload.format) else { throw Failure.unsupportedFormat }
 		guard !payload.record.isEmpty, payload.record.count <= maxRecordSize else { throw Failure.recordTooLarge }
 		guard sameDevice(payload.udid, request.udid) else { throw Failure.binding }
 		return payload
