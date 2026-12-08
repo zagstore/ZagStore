@@ -137,6 +137,15 @@ jobs:
           echo "IPHONE_SIM=$IPHONE" >> "$GITHUB_ENV"
           echo "IPAD_SIM=$IPAD" >> "$GITHUB_ENV"
 
+      # Boot every simulator once, in parallel, before any test uses it: a
+      # first boot on a hosted runner can take several minutes.
+      - name: Boot simulators
+        id: boot
+        timeout-minutes: 15
+        run: |
+          for s in $SIMS; do xcrun simctl boot "$s" 2>/dev/null || true; done
+          for s in $SIMS; do xcrun simctl bootstatus "$s" -b >/dev/null; echo "booted $s"; done
+
       # Step limits: a stuck simulator fails its own step, and the later steps
       # and the report upload still run.
       - name: Foldable display harness (screenshots)
@@ -147,19 +156,19 @@ jobs:
       # Separate steps so each regression reports even when another fails.
       - name: "Regression: orientation policy"
         timeout-minutes: 10
-        if: ${{ !cancelled() && steps.sims.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.boot.outcome == 'success' }}
         run: SIMULATOR_ID="$IPHONE_SIM" bash scripts/test-zag-orientation-policy.sh
 
       # Passed on the Duo and iPhone in run 47937278171; only the iPad
       # second-window check is still open.
       - name: "Regression: pickers and scene appearance (iPad)"
         timeout-minutes: 10
-        if: ${{ !cancelled() && steps.sims.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.boot.outcome == 'success' }}
         run: SIMULATOR_IDS="$IPAD_SIM" bash scripts/test-zag-scene-presentation.sh
 
       - name: "Regression: onboarding"
         timeout-minutes: 10
-        if: ${{ !cancelled() && steps.sims.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.boot.outcome == 'success' }}
         run: bash scripts/test-zag-onboarding.sh
 
       - name: Upload report (logs and screenshots only)

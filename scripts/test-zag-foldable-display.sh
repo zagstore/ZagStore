@@ -76,16 +76,19 @@ failures=0
 for SIM in $SIMULATOR_IDS; do
 	name=$(xcrun simctl list devices | grep "$SIM" | head -1 | sed -E 's/^ *//; s/ \([0-9A-F-]{36}\).*//')
 	slug=$(echo "$name" | tr -c 'A-Za-z0-9\n' '-')
-	simctl 120 boot "$SIM" 2>/dev/null || true
+	# A first boot can take several minutes on a hosted runner.
+	simctl 600 boot "$SIM" 2>/dev/null || true
 	simctl 600 bootstatus "$SIM" >/dev/null || { echo "FAIL: $name did not finish booting"; failures=$((failures + 1)); continue; }
-	simctl 300 install "$SIM" "$APP"
+	simctl 300 install "$SIM" "$APP" || { echo "FAIL: could not install on $name"; failures=$((failures + 1)); continue; }
 	postures=("")
 	case "$name" in *Duo*|*Fold*) read -ra extra <<<"${DUO_POSTURES-closed partiallyOpen fullyOpen}"; postures=("" ${extra[@]+"${extra[@]}"}) ;; esac
 	for posture in "${postures[@]}"; do
 		tag="$slug${posture:+-$posture}"
-		LOG="$(simctl 60 get_app_container "$SIM" "$BUNDLE_ID" data)/tmp/foldable.log"
+		LOG="$(simctl 60 get_app_container "$SIM" "$BUNDLE_ID" data)/tmp/foldable.log" \
+			|| { echo "FAIL: no app container on $name"; failures=$((failures + 1)); continue; }
 		rm -f "$LOG"
-		simctl 120 launch --terminate-running-process "$SIM" "$BUNDLE_ID" ${posture:+-ZagPosture "$posture"} >/dev/null
+		simctl 120 launch --terminate-running-process "$SIM" "$BUNDLE_ID" ${posture:+-ZagPosture "$posture"} >/dev/null \
+			|| { echo "FAIL: launch failed on $name"; failures=$((failures + 1)); continue; }
 		# Wait for the first page to appear, not just for launch.
 		# Wait for the first page, then briefly for READY (4 s after launch;
 		# the Duo has not always logged it), so the screenshot shows the app
