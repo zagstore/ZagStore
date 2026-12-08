@@ -5115,6 +5115,7 @@ private struct InstallerView: View {
                 : "This file contains private keys that allow trusted access to the selected device. Save it privately and import it only into the intended app. Existing pairing records will not be changed.",
             symbol: "lock.shield", primary: "Export", defaultPrimary: false)
         guard decision.choice == 0 else { return }
+        let panel = NSSavePanel()
         panel.nameFieldStringValue = forZagStore ? "ZagStore.mobiledevicepairing" : "device.mobiledevicepairing"
         panel.allowedContentTypes = [.init(filenameExtension: "mobiledevicepairing") ?? .data]
         panel.message = "Choose a private local folder; avoid shared or cloud-synced locations."
