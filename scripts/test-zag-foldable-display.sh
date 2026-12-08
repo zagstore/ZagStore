@@ -55,14 +55,17 @@ PLIST
 codesign --force --sign - "$APP" >/dev/null 2>&1
 # A foldable simulator has more than one screen; when the default capture
 # fails, capture each screen simctl enumerates, and keep simctl's error.
-screens() { xcrun simctl io "$1" enumerate 2>/dev/null | awk '/Screen ID:/{id=$3} /Name: LCD/{print id}' | sort -u; }
+# Each simctl call gets a time limit (seconds), so a stuck simulator fails
+# that call instead of hanging the run. macOS has no timeout(1).
+simctl() { local limit=$1; shift; perl -e 'alarm shift; exec @ARGV' "$limit" xcrun simctl "$@"; }
+screens() { simctl 60 io "$1" enumerate 2>/dev/null | awk '/Screen ID:/{id=$3} /Name: LCD/{print id}' | sort -u; }
 shoot() {
-	if xcrun simctl io "$1" screenshot "$OUT/$2.png" >/dev/null 2>"$WORK/shot.err"; then
+	if simctl 60 io "$1" screenshot "$OUT/$2.png" >/dev/null 2>"$WORK/shot.err"; then
 		echo "screenshot: $OUT/$2.png"; return
 	fi
 	echo "default screenshot failed: $(tr '\n' ' ' < "$WORK/shot.err")"
 	for id in $(screens "$1"); do
-		xcrun simctl io "$1" screenshot --display="$id" "$OUT/$2-screen$id.png" >/dev/null 2>"$WORK/shot.err" \
+		simctl 60 io "$1" screenshot --display="$id" "$OUT/$2-screen$id.png" >/dev/null 2>"$WORK/shot.err" \
 			&& echo "screenshot: $OUT/$2-screen$id.png" \
 			|| echo "screen $id screenshot failed: $(tr '\n' ' ' < "$WORK/shot.err")"
 	done
@@ -71,20 +74,22 @@ failures=0
 for SIM in $SIMULATOR_IDS; do
 	name=$(xcrun simctl list devices | grep "$SIM" | head -1 | sed -E 's/^ *//; s/ \([0-9A-F-]{36}\).*//')
 	slug=$(echo "$name" | tr -c 'A-Za-z0-9\n' '-')
-	xcrun simctl boot "$SIM" 2>/dev/null || true
-	xcrun simctl bootstatus "$SIM" >/dev/null
-	xcrun simctl install "$SIM" "$APP"
+	simctl 120 boot "$SIM" 2>/dev/null || true
+	simctl 600 bootstatus "$SIM" >/dev/null || { echo "FAIL: $name did not finish booting"; failures=$((failures + 1)); continue; }
+	simctl 300 install "$SIM" "$APP"
 	postures=("")
 	case "$name" in *Duo*|*Fold*) postures=("" closed partiallyOpen fullyOpen) ;; esac
 	for posture in "${postures[@]}"; do
 		tag="$slug${posture:+-$posture}"
-		LOG="$(xcrun simctl get_app_container "$SIM" "$BUNDLE_ID" data)/tmp/foldable.log"
+		LOG="$(simctl 60 get_app_container "$SIM" "$BUNDLE_ID" data)/tmp/foldable.log"
 		rm -f "$LOG"
-		xcrun simctl launch --terminate-running-process "$SIM" "$BUNDLE_ID" ${posture:+-ZagPosture "$posture"} >/dev/null
+		simctl 120 launch --terminate-running-process "$SIM" "$BUNDLE_ID" ${posture:+-ZagPosture "$posture"} >/dev/null
 		# Wait for the first page to appear, not just for launch.
-		# Wait for the first page and for READY (4 s after launch), so the
-		# screenshot shows the app rather than a launch or boot screen.
-		for _ in $(seq 1 120); do grep -q "^PAGE" "$LOG" 2>/dev/null && grep -q READY "$LOG" 2>/dev/null && break; sleep 0.5; done
+		# Wait for the first page, then briefly for READY (4 s after launch;
+		# the Duo has not always logged it), so the screenshot shows the app
+		# rather than a launch or boot screen.
+		for _ in $(seq 1 120); do grep -q "^PAGE" "$LOG" 2>/dev/null && break; sleep 0.5; done
+		for _ in $(seq 1 20); do grep -q READY "$LOG" 2>/dev/null && break; sleep 0.5; done
 		sleep 2
 		echo "== $name${posture:+ (posture injected: $posture)}"
 		if grep -q "^PAGE" "$LOG" 2>/dev/null; then
@@ -100,8 +105,8 @@ for SIM in $SIMULATOR_IDS; do
 		else
 			echo "FAIL: the first page did not appear"; failures=$((failures + 1))
 		fi
-		xcrun simctl terminate "$SIM" "$BUNDLE_ID" 2>/dev/null || true
+		simctl 60 terminate "$SIM" "$BUNDLE_ID" 2>/dev/null || true
 	done
-	xcrun simctl uninstall "$SIM" "$BUNDLE_ID" || true
+	simctl 120 uninstall "$SIM" "$BUNDLE_ID" || true
 done
 [ "$failures" -eq 0 ] && echo "SUCCESS: foldable display harness ran" || { echo "FAILED: foldable display"; exit 1; }
