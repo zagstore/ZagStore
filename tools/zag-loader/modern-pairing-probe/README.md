@@ -24,3 +24,15 @@ A positive result establishes availability of the control channel, not successfu
 8. No release until real-device, regression, packaging and localised layout testing. Target Loader 1.2.0 and Store Beta 10.
 
 The probe has not yet been compiled or exercised on physical hardware at the time of this commit.
+
+## Dedicated identity creation test (explicit write)
+
+The capability probe passed on iPad11,6, iPadOS 26.7.3 (USB trust, identity and control channel). The new standalone binary is a separate development-only test. It reserves a new mode-0600 file in a private directory, creates a uniquely named pairing over the already-trusted USB service, checks peer UDID and model, writes the candidate locally and verifies the saved record in a fresh USB session. This creates an additional pairing on the device; it does not unpair, replace system trust, sign, install or transfer an app. It never guesses an external PIN or automatically retries creation. An interrupted operation can leave a partial file or an additional device-side pairing; do not retry blindly. A saved candidate is sensitive even if verification fails. Never paste its contents or upload it.
+
+    umask 077
+    PRIVATE_DIR="$(mktemp -d "${TMPDIR:-/tmp}/zag-rp-test.XXXXXXXX")"
+    cargo test
+    cargo build --release --bin zag-modern-pairing-create
+    ./target/release/zag-modern-pairing-create --create <UDID> "$PRIVATE_DIR/pairing.plist"
+
+The creation test is not packaged, compiled or hardware-verified at commit time. USB pair-verify does not prove local VPN tunnel compatibility. The version floor is a test policy, not a claim of exhaustive device support.
