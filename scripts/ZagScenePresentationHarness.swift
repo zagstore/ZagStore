@@ -211,7 +211,13 @@ enum Driver {
 			UIApplication.shared.requestSceneSessionActivation(nil, userActivity: nil, options: nil) { error in
 				Probe.shared.log("SCENE-ERROR \(error.localizedDescription)")
 			}
-			await pause(2.5)
+			// A loaded runner can take several seconds to connect the scene and
+			// apply its appearance; wait for both rather than a fixed delay.
+			for _ in 0..<100 {
+				let open = windows
+				if open.count >= 2, open.allSatisfy({ $0.overrideUserInterfaceStyle == .dark }) { break }
+				await pause(0.1)
+			}
 			let all = windows
 			for window in all {
 				let root = window.rootViewController.map { String(describing: type(of: $0)) } ?? "nil"
