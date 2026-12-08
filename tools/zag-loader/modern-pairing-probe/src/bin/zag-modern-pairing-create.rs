@@ -99,12 +99,19 @@ async fn create(id: &str, destination: &Path, stage: &Cell<&'static str>,
     }
     stage.set("creating_dedicated_identity");
     created.set("unknown");
-    // The trusted USB protocol handles its own normal consent flow. If an
-    // external PIN is requested, stop on the bounded timeout, never guess it.
+    // This is the fixed SRP input for the already authenticated USB
+    // lockdown control channel, not a user PIN or a device passcode.
+    // Reference: idevice_pair fc18e590, src/backend/pairing.rs remote_file;
+    // IDeviceKit-Zag 191f36ca, tools/src/remotepairing_lockdown.rs.
+    // Never reuse this callback on a network or untrusted transport.
     client.pair(&mut pairing, || {
-        stage.set("unexpected_pin_request");
-        std::future::pending::<String>()
-    }).await.map_err(|_| "remote_pairing_creation_failed")?;
+        stage.set("trusted_usb_protocol_exchange");
+        async { "000000".to_string() }
+    }).await.map_err(|err| match err {
+        IdeviceError::RemotePairing(RemotePairingError::PairingRejected(_)) => "device_rejected_pairing",
+        IdeviceError::RemotePairing(RemotePairingError::SrpAuthFailed) => "usb_protocol_authentication_failed",
+        _ => "remote_pairing_creation_failed",
+    })?;
     created.set("yes");
     let peer = client.paired_peer_device().map_err(|_| "peer_identity_missing")?;
     if !peer.remotepairing_udid.eq_ignore_ascii_case(id) || peer.model != model {

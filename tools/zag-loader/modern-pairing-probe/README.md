@@ -27,7 +27,7 @@ The probe has not yet been compiled or exercised on physical hardware at the tim
 
 ## Dedicated identity creation test (explicit write)
 
-The capability probe passed on iPad11,6, iPadOS 26.7.3 (USB trust, identity and control channel). The new standalone binary is a separate development-only test. It reserves a new mode-0600 file in a private directory, creates a uniquely named pairing over the already-trusted USB service, checks peer UDID and model, writes the candidate locally and verifies the saved record in a fresh USB session. This creates an additional pairing on the device; it does not unpair, replace system trust, sign, install or transfer an app. It never guesses an external PIN or automatically retries creation. An interrupted operation can leave a partial file or an additional device-side pairing; do not retry blindly. A saved candidate is sensitive even if verification fails. Never paste its contents or upload it.
+The capability probe passed on iPad11,6, iPadOS 26.7.3 (USB trust, identity and control channel). The new standalone binary is a separate development-only test. It reserves a new mode-0600 file in a private directory, creates a uniquely named pairing over the already-trusted USB service, checks peer UDID and model, writes the candidate locally and verifies the saved record in a fresh USB session. This creates an additional pairing on the device; it does not unpair, replace system trust, sign, install or transfer an app. It uses the documented fixed input for the already-trusted USB lockdown channel only; it never guesses a user PIN or automatically retries creation. An interrupted operation can leave a partial file or an additional device-side pairing; do not retry blindly. A saved candidate is sensitive even if verification fails. Never paste its contents or upload it.
 
     umask 077
     PRIVATE_DIR="$(mktemp -d "${TMPDIR:-/tmp}/zag-rp-test.XXXXXXXX")"
@@ -36,3 +36,7 @@ The capability probe passed on iPad11,6, iPadOS 26.7.3 (USB trust, identity and 
     ./target/release/zag-modern-pairing-create --create <UDID> "$PRIVATE_DIR/pairing.plist"
 
 The creation test is not packaged, compiled or hardware-verified at commit time. USB pair-verify does not prove local VPN tunnel compatibility. The version floor is a test policy, not a claim of exhaustive device support.
+
+### USB protocol exchange correction
+
+The first creation run on iPadOS 26.7.3 compiled successfully (3 tests passed), but timed out inside our deliberately pending PIN callback before SRP completion. No candidate was saved. The pinned library calls the callback when receiving direct pairingData, even over trusted USB. Upstream [idevice_pair remote_file](https://github.com/jkcoxson/idevice_pair/blob/fc18e590b54c3a152b060cb54cf84d36627baf36/src/backend/pairing.rs#L89-L114) and [the pinned IDeviceKit CLI](https://github.com/zagorskey/IDeviceKit-Zag/blob/191f36cae9b08b21b6610452fb1771880b4eae45/tools/src/remotepairing_lockdown.rs) use a fixed protocol input on this channel. The corrected test retains explicit creation consent, authenticated USB identity, a unique host identity, no overwrite, no automatic retry and fresh verification. No changes to network pairing or device passcode handling. The correction needs real-device testing.
