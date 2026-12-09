@@ -30,7 +30,7 @@ else
 	FAILURES=$((FAILURES + 1))
 fi
 
-check "nothing is requested before the user agrees" bash -c "! grep -q 'pairingReceiver.accept' '$SETUP' && [ \$(grep -c 'await receiver.accept()' '$RECEIVER') -eq 2 ] && grep -q 'Button(\"Use Pairing from This Mac\") { Task { await receiver.accept() } }' '$RECEIVER'"
+check "nothing is requested before the user agrees" bash -c "! grep -q 'pairingReceiver.accept' '$SETUP' && [ \$(grep -c 'await receiver.accept()' '$RECEIVER') -eq 2 ] && grep -q 'Text(\"Use Pairing from This Mac\")' '$RECEIVER'"
 check "a different pairing needs a second explicit confirmation" grep -q 'Button("Replace", role: .destructive) { Task { await receiver.confirmReplacement(true) } }' "$RECEIVER"
 check "closing setup during the replacement question keeps the current pairing" grep -q 'case .confirmReplace:' "$RECEIVER"
 check "each response is consumed once" grep -q 'One response per request' "$RECEIVER"

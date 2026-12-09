@@ -62,3 +62,21 @@ core = (root / 'Feather/RPPairing/ZagRPPairingCore.swift').read_text()
 assert core.count('guard pairingFileExists else') >= 5 and 'guard !localPairingCleanupPending' in core
 print('PASS: saved pairing opens main only; device operations keep native live verification; repair never deletes')
 PY
+
+python3 - "$ROOT" <<'PY'
+from pathlib import Path
+import sys
+root = Path(sys.argv[1])
+w = (root / 'Feather/Views/Onboarding/ZagOnboardingView.swift').read_text()
+for copy in ['Initial Setup', 'Your repositories', 'Altstore compatible sources.', 'Own certificate or free Apple IDs.', 'No computer needed.', 'Use a .p12 and .mobileprovision. Apps last as long as the certificate.', 'Sign with free Apple IDs. Apps renew every 7 days, up to 3 at a time.', 'Zag Store is ready!', 'on a computer with Zag Loader']:
+    assert copy in w, copy
+assert w.count('"Set up later"') == 2
+assert 'Set up later in Settings' not in w
+assert 'Welcome to Zag Store' not in w
+assert 'lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)' in w
+h = (root / 'Feather/Utilities/ZagIdentityHandoff.swift').read_text()
+assert 'Authorise Signing Identity' in h and 'Authorize Signing Identity' not in h
+assert 'authorised && handoff.message != nil' not in h
+assert 'if verifiedExisting || handoff.identityVerified' in h
+print('PASS: compact onboarding copy and truthful signing header')
+PY

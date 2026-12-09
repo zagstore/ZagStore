@@ -26,6 +26,7 @@ struct ZagOnboardingView: View {
 	@AppStorage("Feather.userTintColor") private var tintHex = "#0090FF"
 	@Environment(\.accessibilityReduceMotion) private var reduceMotion
 	@Environment(\.scenePhase) private var scenePhase
+	@Environment(\.dynamicTypeSize) private var dynamicTypeSize
 	@State private var showsCertificateImport = false
 	@State private var showsAppleIDSignIn = false
 	@State private var showsPairingSetup = false
@@ -35,11 +36,12 @@ struct ZagOnboardingView: View {
 	var body: some View {
 		NavigationStack {
 			GeometryReader { proxy in
+				let compact = proxy.size.width <= 375 || proxy.size.height < 600
 				ScrollView {
-					page
+					page(compact: compact)
 						.frame(maxWidth: 540)
-						.padding(.horizontal, 24)
-						.padding(.vertical, 20)
+						.padding(.horizontal, compact ? 16 : 24)
+						.padding(.vertical, compact ? 8 : 20)
 						.frame(maxWidth: .infinity, minHeight: proxy.size.height)
 				}
 				.scrollBounceBehavior(.basedOnSize)
@@ -204,21 +206,21 @@ struct ZagOnboardingView: View {
 
 	// MARK: Pages
 
-	@ViewBuilder private var page: some View {
+	@ViewBuilder private func page(compact: Bool) -> some View {
 		switch model.step {
-		case .welcome: welcome
-		case .signing: signing
+		case .welcome: welcome(compact: compact)
+		case .signing: signing(compact: compact)
 		case .account: account
 		case .pairing: pairingPage
 		case .done: done
 		}
 	}
 
-	private var welcome: some View {
-		VStack(spacing: 30) {
-			ZagOnboardingArtwork()
+	private func welcome(compact: Bool) -> some View {
+		VStack(spacing: compact ? 16 : 30) {
+			ZagOnboardingArtwork(compact: compact)
 			VStack(spacing: 10) {
-				Text("Welcome to Zag Store")
+				Text("Initial Setup")
 					.font(.largeTitle.weight(.bold))
 					.multilineTextAlignment(.center)
 					.accessibilityAddTraits(.isHeader)
@@ -227,29 +229,40 @@ struct ZagOnboardingView: View {
 					.foregroundStyle(.secondary)
 					.multilineTextAlignment(.center)
 			}
-			VStack(alignment: .leading, spacing: 20) {
-				feature("square.stack.3d.up.fill", "Your repositories, one store",
-						"Browse AltStore-compatible sources with search, games and updates.")
+			VStack(alignment: .leading, spacing: compact ? 12 : 20) {
+				feature("square.stack.3d.up.fill", "Your repositories",
+						"Altstore compatible sources.")
 				feature("signature", "Signed your way",
-						"Use your own certificate or a free Apple ID.")
+						"Own certificate or free Apple IDs.")
 				feature("iphone.gen3.radiowaves.left.and.right", "Installed on this \(ZagDeviceWording.noun)",
-						"Apps install and renew directly, with no computer.")
+						"No computer needed.")
 			}
-			.padding(22)
+			.padding(compact ? 14 : 22)
 			.background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
 		}
 	}
 
-	private var signing: some View {
-		VStack(spacing: 24) {
-			ZagSetupHeader(symbol: "signature", title: "Choose How to Sign",
-						   message: "Apps must be signed before they install. You can change this anytime in Settings.")
+	private func signing(compact: Bool) -> some View {
+		VStack(spacing: compact ? 16 : 24) {
+			VStack(spacing: 8) {
+				ZagSetupHeader(symbol: "signature", title: "Choose How to Sign")
+				VStack(spacing: 4) {
+					Text("Apps must be signed before they install.")
+						.lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+						.minimumScaleFactor(0.72)
+					Text("You can change this anytime in Settings.")
+				}
+				.font(.callout)
+				.foregroundStyle(.secondary)
+				.multilineTextAlignment(.center)
+				.fixedSize(horizontal: false, vertical: true)
+			}
 			VStack(spacing: 12) {
 				methodCard(.certificate, symbol: "checkmark.seal.fill", title: "Certificate",
-						   detail: "Use a .p12 certificate and provisioning profile, for example from your provider. Apps last as long as the certificate.",
+						   detail: "Use a .p12 and .mobileprovision. Apps last as long as the certificate.",
 						   status: model.certificateReady ? "Imported" : nil)
-				methodCard(.appleID, symbol: "person.crop.circle.fill", title: "Apple ID",
-						   detail: "Sign with a free Apple ID. Apps renew every 7 days, up to three at a time.",
+				methodCard(.appleID, symbol: "person.crop.circle.fill", title: "Apple IDs",
+						   detail: "Sign with free Apple IDs. Apps renew every 7 days, up to 3 at a time.",
 						   status: model.appleIDName.map { "Signed in as \($0)" })
 			}
 		}
@@ -293,7 +306,7 @@ struct ZagOnboardingView: View {
 			if !model.pairingReady {
 				VStack(alignment: .leading, spacing: 16) {
 					if model.isLegacyDevice {
-						step(1, "Create a pairing file for this \(ZagDeviceWording.noun) on a computer. Zag Loader can deliver it automatically during Signing Setup.")
+						step(1, "Create a pairing file for this \(ZagDeviceWording.noun == "iPhone" ? "phone" : ZagDeviceWording.noun) on a computer with Zag Loader")
 						step(2, "Save the file to Files on this \(ZagDeviceWording.noun), then import it in Pairing setup.")
 						step(3, "Connect LocalDevVPN so Zag Store can reach this \(ZagDeviceWording.noun)'s services.")
 					} else {
@@ -302,7 +315,7 @@ struct ZagOnboardingView: View {
 						step(3, "Keep LocalDevVPN connected while apps install or renew.")
 					}
 					if model.method == .appleID {
-						note("hammer.fill", "Apps signed with an Apple ID need Developer Mode: Settings › Privacy & Security › Developer Mode.")
+						note("hammer.fill", "Settings › Privacy & Security › Developer Mode.")
 					}
 				}
 				.padding(20)
@@ -314,12 +327,12 @@ struct ZagOnboardingView: View {
 	private var done: some View {
 		VStack(spacing: 26) {
 			ZagSetupHeader(symbol: "checkmark.seal.fill", tone: .success, title: "You're All Set",
-						   message: "Zag Store is ready. Everything here can be changed later in Settings.")
+						   message: "Zag Store is ready!")
 			VStack(spacing: 0) {
 				summaryRow("signature", "Signing", value: signingSummary.0, ready: signingSummary.1)
 				Divider().padding(.leading, 52)
 				summaryRow("iphone.gen3.radiowaves.left.and.right", "Pairing",
-						   value: model.pairingReady ? "Ready" : "Set up later in Settings", ready: model.pairingReady)
+						   value: model.pairingReady ? "Ready" : "Set up later", ready: model.pairingReady)
 			}
 			.background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
 		}
@@ -329,7 +342,7 @@ struct ZagOnboardingView: View {
 		switch model.method {
 		case .certificate where model.certificateReady: ("Certificate", true)
 		case .appleID where model.appleIDReady: (model.appleIDName ?? "Apple ID", true)
-		default: ("Set up later in Settings", false)
+		default: ("Set up later", false)
 		}
 	}
 
@@ -452,13 +465,14 @@ struct ZagOnboardingView: View {
 /// The original Zag Store artwork, sized to the screen so small iPhones keep
 /// room for the text, with a gentle entrance.
 private struct ZagOnboardingArtwork: View {
+	var compact = false
 	@Environment(\.colorScheme) private var colorScheme
 	@Environment(\.accessibilityReduceMotion) private var reduceMotion
 	@Environment(\.verticalSizeClass) private var verticalSizeClass
 	@State private var shown = false
 
 	var body: some View {
-		let size: CGFloat = verticalSizeClass == .compact ? 76 : min(124, max(88, UIScreen.main.bounds.height * 0.14))
+		let size: CGFloat = verticalSizeClass == .compact || compact ? 76 : min(124, max(88, UIScreen.main.bounds.height * 0.14))
 		Image(colorScheme == .dark ? "ZagOriginalDark" : "ZagOriginalLight")
 			.resizable()
 			.interpolation(.high)

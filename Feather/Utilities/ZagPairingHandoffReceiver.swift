@@ -528,11 +528,19 @@ struct ZagPairingHandoffSection: View {
 					Button("Not Now", role: .cancel) { receiver.decline() }
 				case .none:
 					Text("The Mac can also set up installation pairing, so Zag Store can install and renew apps without a computer. Connect LocalDevVPN before requesting the pairing.")
-					Button("Use Pairing from This Mac") { Task { await receiver.accept() } }
+					Button { Task { await receiver.accept() } } label: {
+						Text("Use Pairing from This Mac").multilineTextAlignment(.center)
+							.frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+					}
 					Button("Not Now", role: .cancel) { receiver.decline() }
 				}
 			case .waiting:
-				ProgressView("Waiting for the Mac…")
+				VStack(spacing: 8) {
+					ProgressView()
+					Text("Waiting for the Mac…").multilineTextAlignment(.center)
+				}
+				.frame(maxWidth: .infinity)
+				.padding(.vertical, 8)
 				Text("If this device asks whether to trust the computer, tap Trust and enter the passcode.")
 					.font(.footnote).foregroundStyle(.secondary)
 			case .confirmReplace:
@@ -540,7 +548,12 @@ struct ZagPairingHandoffSection: View {
 				Button("Replace Current Pairing", role: .destructive) { confirmingReplacement = true }
 				Button("Keep Current Pairing") { Task { await receiver.confirmReplacement(false) } }
 			case .activating:
-				ProgressView("Confirming pairing with this device…")
+				VStack(spacing: 8) {
+					ProgressView()
+					Text("Confirming pairing with this device…").multilineTextAlignment(.center)
+				}
+				.frame(maxWidth: .infinity)
+				.padding(.vertical, 8)
 			case .activated(let name):
 				Label("Pairing active for \(name)", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
 				installationLine

@@ -41,6 +41,8 @@ final class ZagIdentityHandoff: ObservableObject {
     @Published private(set) var code: String?
     @Published private(set) var busy = false
     @Published private(set) var message: String?
+    @Published private(set) var identityImported = false
+    @Published private(set) var identityVerified = false
     @Published private(set) var accountTransferFailure: String?
 
     static func file(_ path: String) throws -> URL {
@@ -333,6 +335,7 @@ final class ZagIdentityHandoff: ObservableObject {
                   ZagRPPairingCore.shared.pairedIdentity == context.device else { return false }
             let proof = try bootstrap.wrap(Data(SHA256.hash(data: bootstrap.certificate)), label: "existing")
             try proof.write(to: Self.file(Envelope.acknowledgementPath), options: [.atomic, .completeFileProtection])
+            identityVerified = true
             message = "Signing identity is already verified for this installation."
             return true
         } catch {
@@ -356,6 +359,8 @@ final class ZagIdentityHandoff: ObservableObject {
         cancel()
         let attempt = generation
         message = nil
+        identityImported = false
+        identityVerified = false
         do {
             let context = try await context(bootstrap: bootstrap)
             guard generation == attempt else { return false }
@@ -387,6 +392,8 @@ final class ZagIdentityHandoff: ObservableObject {
         busy = true
         defer { busy = false }
         message = nil
+        identityImported = false
+        identityVerified = false
         do {
             let response: Data
             if let bootstrap, let authenticatedResponse {
@@ -437,6 +444,8 @@ final class ZagIdentityHandoff: ObservableObject {
                 }
                 return context.device == nil
             }
+            guard generation == attempt else { return }
+            identityImported = true
             if bootstrap != nil, generation == attempt {
                 UserDefaults.standard.set(ZagSigningPreference.appleAccount.rawValue, forKey: ZagSigningPreference.key)
             }
@@ -455,6 +464,7 @@ final class ZagIdentityHandoff: ObservableObject {
                     guard generation == attempt else { return }
                     let proof = try bootstrap.wrap(Data(SHA256.hash(data: pending.bytes)), label: "verified")
                     try proof.write(to: Self.file(Envelope.acknowledgementPath), options: [.atomic, .completeFileProtection])
+                    identityVerified = true
                     message = "Signing identity received and this installation is verified for renewal."
                 } catch {
                     message = "Signing identity received. Installation ownership could not be confirmed. Reconnect and retry Signing Setup."
@@ -545,14 +555,16 @@ private struct ZagAutomaticIdentitySetupView: View {
     private var identityStepFinished: Bool { verifiedExisting || handoff.message != nil }
 
     private var identityTitle: String {
-        if verifiedExisting || (authorised && handoff.message != nil && notice == nil) { return "Signing Identity Ready" }
+        if verifiedExisting || handoff.identityVerified { return "Signing Identity Ready" }
+        if handoff.identityImported { return "Signing Identity Received" }
+        if notice != nil || handoff.message != nil { return "Signing Setup Incomplete" }
         if checkingExisting { return "Apple ID from Your Mac" }
-        return "Authorize Signing Identity"
+        return "Authorise Signing Identity"
     }
 
     private var identityGlyph: (symbol: String, tone: ZagSetupGlyph.Tone) {
-        if verifiedExisting || (authorised && handoff.message != nil && notice == nil) { return ("checkmark.seal.fill", .success) }
-        if notice != nil { return ("exclamationmark.triangle.fill", .warning) }
+        if verifiedExisting || handoff.identityVerified { return ("checkmark.seal.fill", .success) }
+        if handoff.identityImported || notice != nil || handoff.message != nil { return ("exclamationmark.triangle.fill", .warning) }
         return ("person.badge.key.fill", .accent)
     }
     private var offersPairing: Bool {
@@ -576,7 +588,7 @@ private struct ZagAutomaticIdentitySetupView: View {
     private func authorize() {
         guard let selectedAccount, matchingAccount(selectedAccount) else {
             self.selectedAccount = nil
-            notice = "Sign in with the original Apple ID before authorizing setup."
+            notice = "Sign in with the original Apple ID before authorising setup."
             return
         }
         do {
@@ -604,7 +616,7 @@ private struct ZagAutomaticIdentitySetupView: View {
                     ZagSetupProgressRow(title: bootstrap.accountTransfer == true && selectedAccount == nil
                         ? "Verifying Apple ID from Mac…" : "Checking existing signing identity…")
                 } else if !authorised && !verifiedExisting {
-                    Button("Authorize Signing Identity") { authorize() }
+                    Button("Authorise Signing Identity") { authorize() }
                         .disabled(selectedAccount == nil)
                 } else if handoff.message == nil && notice == nil {
                     ZagSetupProgressRow(title: "Verifying signing setup…")
