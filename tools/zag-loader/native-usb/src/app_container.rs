@@ -44,7 +44,9 @@ impl Message {
     }
 
     pub fn max_wire(self) -> usize {
-        if self.is_pairing() { 96 * 1024 } else { MAX_WIRE }
+        if self.is_pairing() { 96 * 1024 }
+        else if self == Self::SetupResponse { 112 * 1024 }
+        else { MAX_WIRE }
     }
 
     pub fn from_read_path(path: &str) -> Result<Self, Box<dyn Error>> {
@@ -187,6 +189,9 @@ mod tests {
         assert_eq!(Message::from_write_path(path).unwrap().max_wire(), 98_304);
         assert!(Message::from_read_path(path).is_err());
         assert_eq!(Message::SetupBootstrap.max_wire(), 24_576);
+        assert_eq!(Message::SetupRequest.max_wire(), 24_576);
+        assert_eq!(Message::ManualResponse.max_wire(), 24_576);
+        assert_eq!(Message::SetupResponse.max_wire(), 114_688);
         assert!(Message::from_write_path("Library/Caches/ZagPairingRecord.plist").is_err());
     }
     #[test]

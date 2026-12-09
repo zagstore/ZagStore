@@ -356,7 +356,9 @@ class StandaloneUSB:
             artifact.require((operation == "handoff-read" and remote in pairing_reads)
                              or (operation == "handoff-write" and remote == pairing_write),
                              "Invalid pairing handoff direction")
-        max_wire = 96 * 1024 if is_pairing else 24 * 1024
+        max_wire = (96 * 1024 if is_pairing else
+                    112 * 1024 if operation == "handoff-write" and remote == "Library/Caches/ZagSetupResponse.json"
+                    else 24 * 1024)
         # Check the original trusted iPhone immediately before every I/O operation.
         self._run("status")
         command = self._command(operation, identifier, bundle,

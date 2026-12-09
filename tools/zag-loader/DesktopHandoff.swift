@@ -42,18 +42,20 @@ struct DesktopHandoff {
                 try sealPairing(requestURL: URL(fileURLWithPath: args[2]))
                 return
             }
-            guard args.count == 2 else { throw ZagIdentityHandoffEnvelope.Failure.invalid }
-            let request = try Data(contentsOf: URL(fileURLWithPath: args[1]))
+            let accountV2 = args.count == 3 && args[1] == "--account-v2"
+            guard args.count == 2 || accountV2 else { throw ZagIdentityHandoffEnvelope.Failure.invalid }
+            let limit = accountV2 ? 48 * 1024 : 4096
+            let request = try Data(contentsOf: URL(fileURLWithPath: args[accountV2 ? 2 : 1]))
             var payload = Data()
             defer { payload.resetBytes(in: payload.startIndex..<payload.endIndex) }
             // A pipe read can be short. Read to EOF without exceeding the
             // envelope's plaintext limit (plus one byte to detect overflow).
-            while payload.count <= 4096 {
-                guard let chunk = try FileHandle.standardInput.read(upToCount: 4097 - payload.count),
+            while payload.count <= limit {
+                guard let chunk = try FileHandle.standardInput.read(upToCount: limit + 1 - payload.count),
                       !chunk.isEmpty else { break }
                 payload.append(chunk)
             }
-            let envelope = try ZagIdentityHandoffEnvelope.seal(payload, for: request)
+            let envelope = try ZagIdentityHandoffEnvelope.seal(payload, for: request, limit: limit)
             FileHandle.standardOutput.write(envelope)
         } catch {
             exit(1)

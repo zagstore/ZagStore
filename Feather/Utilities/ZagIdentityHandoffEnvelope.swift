@@ -132,22 +132,22 @@ enum ZagIdentityHandoffEnvelope {
             sharedInfo: Data("Zag Store signing identity handoff v1".utf8), outputByteCount: 32)
     }
 
-    static func seal(_ identity: Data, for requestBytes: Data, now: Date = .now) throws -> Data {
+    static func seal(_ identity: Data, for requestBytes: Data, now: Date = .now, limit: Int = 4096) throws -> Data {
         let request = try decodeRequest(requestBytes, now: now)
-        guard !identity.isEmpty, identity.count <= 4096 else { throw Failure.invalid }
+        guard !identity.isEmpty, identity.count <= limit else { throw Failure.invalid }
         let ephemeral = Curve25519.KeyAgreement.PrivateKey()
         let key = try derive(privateKey: ephemeral, peer: request.recipient, request: requestBytes)
         guard let box = try AES.GCM.seal(identity, using: key, authenticating: requestBytes).combined else { throw Failure.invalid }
         return try JSONEncoder().encode(Response(sender: ephemeral.publicKey.rawRepresentation, box: box))
     }
 
-    static func open(_ bytes: Data, request: Data, recipient: Curve25519.KeyAgreement.PrivateKey, now: Date = .now) throws -> Data {
+    static func open(_ bytes: Data, request: Data, recipient: Curve25519.KeyAgreement.PrivateKey, now: Date = .now, limit: Int = 4096) throws -> Data {
         let parsed = try decodeRequest(request, now: now)
         guard bytes.count <= maxSize, parsed.recipient == recipient.publicKey.rawRepresentation else { throw Failure.binding }
         let response = try JSONDecoder().decode(Response.self, from: bytes)
         let key = try derive(privateKey: recipient, peer: response.sender, request: request)
         let identity = try AES.GCM.open(AES.GCM.SealedBox(combined: response.box), using: key, authenticating: request)
-        guard !identity.isEmpty, identity.count <= 4096 else { throw Failure.invalid }
+        guard !identity.isEmpty, identity.count <= limit else { throw Failure.invalid }
         return identity
     }
 }

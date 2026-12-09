@@ -24,6 +24,9 @@ SETUP_REQUEST = "Library/Caches/ZagSetupRequest.json"
 SETUP_RESPONSE = "Library/Caches/ZagSetupResponse.json"
 ACKNOWLEDGEMENT = "Library/Caches/ZagSetupAcknowledgement.json"
 MAX_WIRE_SIZE = 24 * 1024
+ACCOUNT_V2_PAYLOAD = 48 * 1024
+ACCOUNT_V2_RESPONSE = 72 * 1024
+ACCOUNT_V2_WIRE = 112 * 1024
 PAIRING_REQUEST = "Library/Caches/ZagPairingRequest.json"
 PAIRING_RESPONSE = "Library/Caches/ZagPairingResponse.json"
 PAIRING_ACK = "Library/Caches/ZagPairingAcknowledgement.json"
@@ -239,13 +242,14 @@ def verify_key(openssl, key, certificate):
                                          certificate, "Check the iPhone signing certificate")
     desktop.require(public == certificate_public, "The desktop private key does not match the iPhone certificate")
 
-def encrypt_payload(repo, cache, request, payload):
-    desktop.require(isinstance(payload, bytes) and 0 < len(payload) <= 4096, "Invalid encrypted setup payload")
+def encrypt_payload(repo, cache, request, payload, *, account_v2=False):
+    desktop.require(isinstance(payload, bytes) and 0 < len(payload) <= (ACCOUNT_V2_PAYLOAD if account_v2 else 4096), "Invalid encrypted setup payload")
     helper = cache.build_swift("handoff", [
         Path(__file__).with_name("DesktopHandoff.swift"),
         repo / "Feather/Utilities/ZagIdentityHandoffEnvelope.swift",
     ])
-    return desktop.command([helper, request], payload, "Encrypt private setup payload for the iPhone")
+    args = [helper, "--account-v2", request] if account_v2 else [helper, request]
+    return desktop.command(args, payload, "Encrypt private setup payload for the iPhone")
 
 
 def encrypt(repo, cache, openssl, request, key):
@@ -618,11 +622,25 @@ def automatic(repo, cache, scratch, device, target, udid, team, item, certificat
                 time.sleep(2)
         raise ValueError("Zag Store did not respond to Signing Setup. Open the installed app on the original device and retry when it is usable. No reinstall is required.")
 
+    account_v2 = False
+    legacy_account_credential = None
     if account_credential is not None:
-        desktop.require(isinstance(account_credential, bytes) and 0 < len(account_credential) <= 4096,
+        desktop.require(isinstance(account_credential, bytes) and 0 < len(account_credential) <= ACCOUNT_V2_PAYLOAD,
                         "Invalid portable developer credential")
         try:
-            credential = json.loads(account_credential)["token"]
+            account_payload = strict_pairing_json(account_credential)
+            desktop.require(isinstance(account_payload, dict) and set(account_payload) in
+                            ({"token", "email"}, {"token", "email", "identity"}),
+                            "Invalid portable developer credential fields")
+            credential = account_payload["token"]
+            legacy_account_credential = json.dumps(
+                {"token": credential, "email": account_payload["email"]}, separators=(",", ":")).encode()
+            desktop.require(len(legacy_account_credential) <= 4096, "Invalid portable developer credential size")
+            if "identity" in account_payload:
+                raw_identity = base64.b64decode(account_payload["identity"], validate=True)
+                desktop.require(desktop.portable_authentication_identity(raw_identity) == account_payload["identity"],
+                                "Invalid portable authentication identity")
+                account_v2 = True
             desktop.require(item in (
                                 desktop.scope("signing-key", credential["accountID"], team),
                                 desktop.scope("imported-signing-key", credential["accountID"], team,
@@ -633,7 +651,7 @@ def automatic(repo, cache, scratch, device, target, udid, team, item, certificat
         except (KeyError, TypeError, ValueError):
             raise ValueError("Invalid or expired portable developer credential") from None
         finally:
-            credential = None
+            credential = account_payload = raw_identity = None
     try:
         secret = secrets.token_bytes(32)
         transaction = str(uuid.uuid4())
@@ -648,6 +666,7 @@ def automatic(repo, cache, scratch, device, target, udid, team, item, certificat
                 "udid": udid, "bundle": bundle, "team": team, "keyScope": item,
                 "certificate": base64.b64encode(certificate).decode(),
                 "accountTransfer": account_credential is not None,
+                **({"accountTransferVersion": 2} if account_v2 else {}),
                 "pairingCapabilities": [PAIRING_RETAINED_CAPABILITY] + ([PAIRING_WITHOUT_IDENTITY] if pairing_enabled else []) + ([MODERN_PAIRING_FORMAT] if pairing_enabled and modern_mobile else []),
                 **({"pairingTransfer": 1} if pairing_enabled else {}),
             }).encode())
@@ -663,8 +682,12 @@ def automatic(repo, cache, scratch, device, target, udid, team, item, certificat
         notify("Local installation pairing may still be required for renewal. Do not change pairing in the AppTesters copy.")
         phase_changed("awaiting_app")
         labels = ("request", "account-request") if account_credential is not None else ("request",)
+        if account_v2:
+            labels += ("account-request-v2",)
         phase, request_bytes = poll([(SETUP_REQUEST, labels), (ACKNOWLEDGEMENT, ("existing", "cancelled") + continuation_labels)])
-        if phase == "account-request":
+        if phase in ("account-request", "account-request-v2"):
+            use_v2 = phase == "account-request-v2"
+            desktop.require(not use_v2 or account_v2, "Account transfer version not negotiated")
             phase_changed("transferring_account")
             scope, leaf = validate_request(request_bytes, udid, bundle, team)
             desktop.require(scope == item and leaf == certificate, "Account request does not match the installed signing identity")
@@ -673,8 +696,13 @@ def automatic(repo, cache, scratch, device, target, udid, team, item, certificat
             account_response = scratch / "account-setup-response.json"
             try:
                 private_write(account_request, request_bytes)
-                ciphertext = encrypt_payload(repo, cache, account_request, account_credential)
-                private_write(account_response, wrap(secret, transaction, "account-response", ciphertext))
+                if use_v2:
+                    ciphertext = encrypt_payload(repo, cache, account_request, account_credential, account_v2=True)
+                    desktop.require(0 < len(ciphertext) <= ACCOUNT_V2_RESPONSE, "Invalid encrypted account response size")
+                else:
+                    ciphertext = encrypt_payload(repo, cache, account_request, legacy_account_credential)
+                private_write(account_response, wrap(secret, transaction, "account-response", ciphertext),
+                              limit=ACCOUNT_V2_WIRE if use_v2 else MAX_WIRE_SIZE)
                 while time.monotonic() < deadline:
                     try:
                         check_target()
@@ -684,11 +712,12 @@ def automatic(repo, cache, scratch, device, target, udid, team, item, certificat
                         time.sleep(2)
                 else:
                     raise ValueError("Could not deliver the encrypted Apple ID session")
-                notify("Encrypted Apple ID session delivered. Zag Store will validate it with Apple.")
+                notify("Encrypted Apple ID session and matching authentication profile delivered. Zag Store will validate them with Apple."
+                       if use_v2 else "Encrypted Apple ID session delivered. Zag Store will validate it with Apple.")
             finally:
                 account_request.unlink(missing_ok=True)
                 account_response.unlink(missing_ok=True)
-                account_credential = None
+                account_credential = legacy_account_credential = None
             phase_changed("awaiting_app")
             phase, request_bytes = poll([(SETUP_REQUEST, ("request",)), (ACKNOWLEDGEMENT, ("existing", "cancelled") + continuation_labels)])
         if phase == "pairing-only":
@@ -731,7 +760,7 @@ def automatic(repo, cache, scratch, device, target, udid, team, item, certificat
             return finish({"signing_setup": "incomplete", "signing_identity": "imported"})
         return finish({"signing_setup": "verified"})
     finally:
-        account_credential = None
+        account_credential = legacy_account_credential = None
         for name in ("setup-bootstrap.json", "setup-inbound", "account-setup-request.json",
                      "account-setup-response.json", "setup-request.json", "setup-response.json"):
             (scratch / name).unlink(missing_ok=True)

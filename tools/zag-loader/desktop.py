@@ -567,6 +567,31 @@ def two_factor(event, approve):
     raise ValueError("Choose a valid Apple verification option or enter the current six-digit code")
 
 
+def portable_authentication_identity(state):
+    """Validate the exact native snapshot already used for this account.
+    Never read unrelated Keychain items, provision a new profile or log bytes.
+    """
+    if not isinstance(state, bytes) or not 0 < len(state) <= 32 * 1024:
+        return None
+    try:
+        def unique(pairs):
+            result = dict(pairs)
+            if len(result) != len(pairs):
+                raise ValueError("Duplicate snapshot field")
+            return result
+        snapshot = json.loads(state, object_pairs_hook=unique)
+        files = snapshot["files"]
+        if (snapshot["kind"] != "apple-auth-state" or type(snapshot["version"]) is not int
+                or snapshot["version"] != 1 or not isinstance(files, dict)
+                or set(files) != {"identity.json", "adi.pb"}
+                or not all(isinstance(value, str) and base64.b64decode(value, validate=True)
+                           for value in files.values())):
+            return None
+        return base64.b64encode(state).decode("ascii")
+    except (ValueError, TypeError, KeyError, AttributeError, RecursionError):
+        return None
+
+
 class NativeAnisette:
     def __init__(self, helper, store, approve):
         self.helper = helper
@@ -892,8 +917,16 @@ class Provisioning:
                     and token["expiresAtMs"] > int(dt.datetime.now(dt.timezone.utc).timestamp() * 1000),
                     "Invalid portable developer credential")
             require(isinstance(self.email, str) and 0 < len(self.email) <= 320, "Invalid account label")
-            payload = json.dumps({"token": token, "email": self.email}, separators=(",", ":")).encode()
+            credential = {"token": token, "email": self.email}
+            payload = json.dumps(credential, separators=(",", ":")).encode()
             require(len(payload) <= 4096, "Portable developer credential exceeds handoff limit")
+            # Only the profile used by this native provisioning session.
+            if self.native.item == scope("anisette", "clean-room-mac-legacy-v1", self.email.casefold()):
+                identity = portable_authentication_identity(self.native.state)
+                if identity is not None:
+                    candidate = json.dumps({**credential, "identity": identity}, separators=(",", ":")).encode()
+                    if len(candidate) <= 48 * 1024:
+                        payload = candidate
             self.account_credential = payload
             return True
         if event == "failure":

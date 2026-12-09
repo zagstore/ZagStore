@@ -795,6 +795,16 @@ class DesktopTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Unexpected account"):
             portal.handle(event)
 
+    def test_portable_authentication_identity_accepts_only_native_snapshot(self):
+        import base64
+        raw = json.dumps({"kind": "apple-auth-state", "version": 1,
+                          "files": {"identity.json": "e30=", "adi.pb": "AQI="}}).encode()
+        self.assertEqual(desktop.portable_authentication_identity(raw), base64.b64encode(raw).decode())
+        for invalid in (None, b"", b"{}", b"x" * 32769,
+                        raw.replace(b"adi.pb", b"session.json"),
+                        raw.replace(b"AQI=", b"!!!!")):
+            self.assertIsNone(desktop.portable_authentication_identity(invalid))
+
     def test_portable_apple_token_is_opaque_not_restricted_to_ascii_graphics(self):
         import json
         store = Mock()
