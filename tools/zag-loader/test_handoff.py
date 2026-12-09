@@ -419,7 +419,8 @@ class HandoffTests(unittest.TestCase):
     def test_account_candidate_has_a_separate_authenticated_exchange(self):
         state = {"phase": "account-request"}
         credential = json.dumps({"token": {"accountID": "12345", "token": "synthetic",
-                                            "expiresAtMs": int((time.time() + 300) * 1000)}}).encode()
+                                            "expiresAtMs": int((time.time() + 300) * 1000)},
+                                 "email": "test@example.invalid"}).encode()
         def copy_to(target, bundle, local, remote):
             self.assertEqual((target, bundle), ("target", BUNDLE))
             if remote == handoff.BOOTSTRAP:
@@ -463,6 +464,54 @@ class HandoffTests(unittest.TestCase):
         self.assertEqual(seal.call_args.args[-1], credential)
         self.assertFalse((self.scratch / "account-setup-request.json").exists())
         self.assertFalse((self.scratch / "account-setup-response.json").exists())
+
+    def test_account_v2_transfers_identity_only_when_requested(self):
+        raw = json.dumps({"kind": "apple-auth-state", "version": 1,
+                          "files": {"identity.json": "e30=", "adi.pb": "AQI="}}).encode()
+        credential = {"token": {"accountID": "12345", "token": "synthetic",
+                                "expiresAtMs": int((time.time() + 300) * 1000)},
+                      "email": "test@example.invalid",
+                      "identity": base64.b64encode(raw).decode()}
+        for label in ("account-request-v2", "account-request"):
+            with self.subTest(label=label):
+                state = {"phase": label}
+                def copy_to(target, bundle, local, remote):
+                    if remote == handoff.BOOTSTRAP:
+                        boot = json.loads(local.read_bytes())
+                        self.assertEqual(boot["accountTransferVersion"], 2)
+                        self.assertNotIn("identity", boot)
+                        state["id"] = boot["id"]
+                        state["secret"] = base64.b64decode(boot["secret"])
+                        state["account"] = self.request_bytes(expires=boot["expires"] - 10)
+                        state["signing"] = self.request_bytes(expires=boot["expires"] - 10, nonce="new")
+                    elif state["phase"] == label:
+                        state["phase"] = "request"
+                    else:
+                        state["phase"] = "imported"
+                def copy_from(target, bundle, remote, local):
+                    phase = state["phase"]
+                    payload = (hashlib.sha256(state["signing"]).digest() if phase == "imported"
+                               else state["account"] if phase == label else state["signing"])
+                    local.write_bytes(handoff.wrap(state["secret"], state["id"], phase, payload))
+                self.device.copy_to_app.side_effect = copy_to
+                self.device.copy_from_app.side_effect = copy_from
+                with patch.object(handoff, "encrypt_payload", return_value=b"ciphertext") as seal, \
+                     patch.object(handoff, "encrypt", return_value=b"encrypted-key"):
+                    result = handoff.automatic(Path("."), self.cache, self.scratch, self.device,
+                                               "target", UDID, TEAM, self.scope, self.leaf, b"key",
+                                               "openssl", {"bundleIdentifier": BUNDLE}, notify=Mock(),
+                                               account_credential=json.dumps(credential).encode())
+                self.assertEqual(result["signing_setup"], "incomplete")
+                seal.assert_called_once()
+                sent = json.loads(seal.call_args.args[-1])
+                self.assertEqual(sent["token"], credential["token"])
+                if label == "account-request-v2":
+                    self.assertEqual(sent["identity"], credential["identity"])
+                    self.assertTrue(seal.call_args.kwargs["account_v2"])
+                else:
+                    self.assertNotIn("identity", sent)
+                    self.assertFalse(seal.call_args.kwargs.get("account_v2", False))
+                self.assertFalse((self.scratch / "account-setup-response.json").exists())
 
     def test_wrong_account_candidate_is_never_delivered(self):
         credential = json.dumps({"token": {"accountID": "99999", "token": "synthetic",

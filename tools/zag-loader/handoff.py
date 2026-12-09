@@ -633,8 +633,9 @@ def automatic(repo, cache, scratch, device, target, udid, team, item, certificat
                             ({"token", "email"}, {"token", "email", "identity"}),
                             "Invalid portable developer credential fields")
             credential = account_payload["token"]
-            legacy_account_credential = json.dumps(
+            legacy_account_credential = (json.dumps(
                 {"token": credential, "email": account_payload["email"]}, separators=(",", ":")).encode()
+                if "identity" in account_payload else account_credential)
             desktop.require(len(legacy_account_credential) <= 4096, "Invalid portable developer credential size")
             if "identity" in account_payload:
                 raw_identity = base64.b64decode(account_payload["identity"], validate=True)
