@@ -16,6 +16,9 @@ cancel = s.split("private struct RefractionCancelLink: View", 1)[1].split("priva
 assert "RefractionCursorRegion(active: enabled)" in cancel
 assert ".onSubmit { if valid { respond(0, digest.lowercased()) } }" in dialog
 assert 'symbol: "checkmark.shield", primary: "Continue", checksum: true' in s
-assert 'selectIPA(url, localSHA: digest.lowercased())' in s
+assert '.sheet(item: $localChecksumRequest, onDismiss: finishLocalChecksum)' in s
+assert 'guard localChecksumRequest?.id == request.id else { return }' in s
+assert 'selectIPA(approved.url, localSHA: approved.digest.lowercased())' in s
+assert 'RefractionModal.ask(title: "Verify Local Build"' not in s
 print("PASS: Refraction dialog source coverage and checksum guards")
 PY

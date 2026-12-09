@@ -1022,7 +1022,8 @@ private final class RefractionModal: NSObject, NSWindowDelegate {
                     defaultPrimary: Bool = true, checksum: Bool = false) async -> Answer {
         guard current == nil, !Task.isCancelled else { return (2, "") }
         return await withCheckedContinuation { continuation in
-            let owner = NSApp.keyWindow ?? NSApp.mainWindow
+            let owner = [NSApp.keyWindow, NSApp.mainWindow].compactMap { $0 }
+                .first(where: { $0.isVisible && !($0 is NSSavePanel) })
             let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: 240),
                                   styleMask: [.titled, .closable, .fullSizeContentView],
                                   backing: .buffered, defer: false)
@@ -5564,6 +5565,12 @@ private struct InstallerView: View {
             }
         }
     }
+    private struct LocalChecksumRequest: Identifiable {
+        let id = UUID()
+        let url: URL
+    }
+    @State private var localChecksumRequest: LocalChecksumRequest?
+    @State private var approvedLocalChecksum: (url: URL, digest: String)?
     @State private var localCandidateSHA: String?
     @State private var importedIPA: URL?
     @State private var importedApplication: ImportedApplication?
@@ -5576,11 +5583,12 @@ private struct InstallerView: View {
     @State private var importRequest = UUID()
     @State private var dropTargeted = false
 
-    @MainActor private func selectLocalCandidate() async {
+    @MainActor private func selectLocalCandidate() {
         guard !device.isAppleTV else { return }
         guard localCandidateEnabled, !installer.busy, !completed,
               !installer.externalDeviceOperation,
-              !updates.blocksInstallerOperation else { return }
+              !updates.blocksInstallerOperation, localChecksumRequest == nil,
+              !RefractionModal.isPresenting else { return }
 
         let panel = NSOpenPanel()
         panel.title = "Select a Local Zag Store Build"
@@ -5590,17 +5598,16 @@ private struct InstallerView: View {
 
         guard panel.runModal() == .OK, let url = panel.url else { return }
 
-        let decision = await RefractionModal.ask(title: "Verify Local Build",
-            detail: "Enter the SHA-256 supplied independently by the build producer.",
-            symbol: "checkmark.shield", primary: "Continue", checksum: true)
-        guard decision.choice == 0, localCandidateEnabled, !device.isAppleTV else { return }
-        let digest = decision.text
-        guard digest.range(of: #"^[0-9a-fA-F]{64}$"#, options: .regularExpression) != nil else {
-            installer.postNotice(.init(id: "ipa-import", scope: .application, kind: .error,
-                title: "Invalid SHA-256", detail: "Supply the complete 64-character checksum."))
-            return
-        }
-        selectIPA(url, localSHA: digest.lowercased())
+        approvedLocalChecksum = nil
+        localChecksumRequest = LocalChecksumRequest(url: url)
+    }
+
+    @MainActor private func finishLocalChecksum() {
+        let approved = approvedLocalChecksum
+        approvedLocalChecksum = nil
+        guard let approved, localCandidateEnabled, !device.isAppleTV,
+              approved.digest.range(of: #"^[0-9a-fA-F]{64}$"#, options: .regularExpression) != nil else { return }
+        selectIPA(approved.url, localSHA: approved.digest.lowercased())
     }
 
     @MainActor private func selectIPA(_ url: URL, localSHA: String? = nil) {
@@ -6319,7 +6326,7 @@ private struct InstallerView: View {
             VStack(alignment: .leading, spacing: 12) {
                 if localCandidateEnabled && !completed && !device.isAppleTV {
                     Button {
-                        Task { await selectLocalCandidate() }
+                        selectLocalCandidate()
                     } label: {
                         HStack(spacing: 5) {
                             RefractionZagDockMark()
@@ -6841,6 +6848,19 @@ private struct InstallerView: View {
         .desktopInitialChange(of: sessionStatusUnavailable) { unavailable in
             let summary = "Session status readback: \(unavailable ? "unavailable" : "available")"
             if installer.diagnosticSessionSummary != summary { installer.diagnosticSessionSummary = summary }
+        }
+        .sheet(item: $localChecksumRequest, onDismiss: finishLocalChecksum) { request in
+            RefractionStandardDialog(title: "Verify Local Build",
+                detail: "Enter the SHA-256 supplied independently by the build producer.",
+                symbol: "checkmark.shield", primary: "Continue", checksum: true) { choice, digest in
+                    guard localChecksumRequest?.id == request.id else { return }
+                    if choice == 0, digest.range(of: #"^[0-9a-fA-F]{64}$"#, options: .regularExpression) != nil {
+                        approvedLocalChecksum = (request.url, digest)
+                    } else {
+                        approvedLocalChecksum = nil
+                    }
+                    localChecksumRequest = nil
+                }
         }
         .sheet(isPresented: $showPairingManager, onDismiss: performPairingAction) {
             pairingManagerSheet()
