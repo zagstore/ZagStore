@@ -2109,17 +2109,14 @@ private struct ZagActivityPage: View {
                     }
                 }
             }
-            .searchable(text: $historySearchText, placement: .platform(), prompt: Text("Search Activity"))
-            .modifier(ZagRepositorySearchFocusModifier(isFocused: $searchFieldFocused))
-            .background {
-                ZagNativeSearchMicInstaller(
-                    isAvailable: dictationAvailable,
-                    action: startDictationFromSearchMic,
-                    prompt: "Search Activity",
-                    activePrompt: "Search Activity"
-                )
-                .frame(width: 0, height: 0)
-            }
+            .modifier(ZagMainPageSearchModifier(
+                text: $historySearchText,
+                isFocused: $searchFieldFocused,
+                dictationAvailable: dictationAvailable,
+                startDictation: startDictationFromSearchMic,
+                prompt: "Search Activity",
+                activePrompt: "Search Activity"
+            ))
             .onAppear {
                 #if DEBUG
                 ZagLogger.shared.info("Navigation", "Activity appeared; probing dictation")

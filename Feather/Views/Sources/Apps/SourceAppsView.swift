@@ -562,6 +562,79 @@ struct ZagNativeSearchMicInstaller: UIViewRepresentable {
 	}
 }
 
+// MARK: - Main-page search width
+/// iPad's navigation drawer may keep a narrower system-selected search width
+/// even when the tab navigation uses a compact environment. Host the same
+/// native editable field used by our internal search pages in a full-width
+/// top safe-area inset. iPhone retains its existing system search drawer.
+struct ZagMainPageSearchModifier: ViewModifier {
+    @Binding var text: String
+    let isFocused: FocusState<Bool>.Binding
+    let dictationAvailable: Bool
+    let startDictation: () -> Void
+    let prompt: String
+    let activePrompt: String
+    var onWideEditingChanged: (Bool) -> Void = { _ in }
+
+    @State private var wideEditing = false
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            content.safeAreaInset(edge: .top, spacing: 0) {
+                HStack(spacing: 12) {
+                    ZagCertificatesNativeBottomSearch(
+                        text: $text,
+                        prompt: wideEditing ? activePrompt : prompt,
+                        dictationAvailable: dictationAvailable,
+                        startDictation: startDictation,
+                        isEditing: $wideEditing
+                    )
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 48)
+                    .zagSearchGlass()
+
+                    if wideEditing || !text.isEmpty {
+                        Button {
+                            text = ""
+                            wideEditing = false
+                        } label: {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 20, weight: .medium))
+                                .foregroundStyle(.primary)
+                                .frame(width: 48, height: 48)
+                                .zagSearchGlass()
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Close Search")
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, ZagListLayout.horizontalInset)
+                .padding(.vertical, 6)
+                .onChange(of: wideEditing, perform: onWideEditingChanged)
+                .onDisappear {
+                    wideEditing = false
+                    onWideEditingChanged(false)
+                }
+            }
+        } else {
+            content
+                .searchable(text: $text, placement: .platform(), prompt: Text(prompt))
+                .modifier(ZagRepositorySearchFocusModifier(isFocused: isFocused))
+                .background {
+                    ZagNativeSearchMicInstaller(
+                        isAvailable: dictationAvailable,
+                        action: startDictation,
+                        prompt: prompt,
+                        activePrompt: activePrompt
+                    )
+                    .frame(width: 0, height: 0)
+                }
+        }
+    }
+}
+
 // MARK: - Native Search Focus Compatibility
 
 struct ZagRepositorySearchFocusModifier: ViewModifier {

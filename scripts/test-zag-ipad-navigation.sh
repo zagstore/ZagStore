@@ -30,5 +30,18 @@ assert "scene.requestGeometryUpdate(.iOS(interfaceOrientations: allowed))" in ap
 assert "completed = true\n        // All normal/skip/disabled/fallback exits share this release.\n        ZagLaunchOrientation.refresh()" in app
 assert "ZagSplashPreferences.isEnabled,\n           !ZagLaunchGate.shared.isFinished" in app
 assert "UIDevice.current.setValue" not in app
-print("PASS: sidebar removed, native compact tabs, full-width Apps rows, stacked search and one-shot orientation release")
+search_modifier = read("Feather/Views/Sources/Apps/SourceAppsView.swift").split("struct ZagMainPageSearchModifier:", 1)[1].split("// MARK: - Native Search Focus Compatibility", 1)[0]
+assert "safeAreaInset(edge: .top, spacing: 0)" in search_modifier
+assert ".padding(.horizontal, ZagListLayout.horizontalInset)" in search_modifier
+assert ".frame(maxWidth: .infinity)" in search_modifier
+assert "ZagCertificatesNativeBottomSearch(" in search_modifier
+assert ".searchable(text: $text, placement: .platform()" in search_modifier
+for path in ["Feather/Views/Sources/SourcesView.swift", "Feather/Views/Library/LibraryView.swift", "Feather/Views/TabView/TabEnum.swift"]:
+    assert ".modifier(ZagMainPageSearchModifier(" in read(path), path
+settings = read("Feather/Views/Settings/SettingsView.swift")
+about = settings.split("private var _aboutRows: some View", 1)[1].split("private func _directories()", 1)[0]
+assert about.index('Text("Zag Store")') < about.index('Text("Feedback")') < about.index('Text("Setup Guide")')
+assert settings.count(".labelStyle(ZagCentredSettingsLabelStyle())") == 2
+assert "HStack(alignment: .center, spacing: 12)" in settings.split("private struct ZagCentredSettingsLabelStyle:", 1)[1].split("// A shared Form cell", 1)[0]
+print("PASS: sidebar removed, native compact tabs, full-width Apps rows and main-page search, centred Settings labels and one-shot orientation release")
 PY

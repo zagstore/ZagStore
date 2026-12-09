@@ -183,6 +183,7 @@ struct LibraryView: View {
 
 	@State private var _dictationAvailable = false
 	@FocusState private var _searchFieldFocused: Bool
+	@State private var _wideSearchEditing = false
 
 
 
@@ -515,7 +516,7 @@ struct LibraryView: View {
                     .frame(width: 46, height: 46)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.top, _searchFieldFocused ? 0 : -16)
+                .padding(.top, (_searchFieldFocused || _wideSearchEditing) ? 0 : -16)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -886,25 +887,15 @@ struct LibraryView: View {
 			#endif
 			.zagWallpaperSurface()
 			.toolbarBackground(.hidden, for: .navigationBar)
-			.searchable(
-				text: $_searchText,
-				placement: .platform(),
-				prompt: Text("Apps, Games and More")
-			)
-			.modifier(
-				ZagRepositorySearchFocusModifier(
-					isFocused: $_searchFieldFocused
-				)
-			)
-			.background {
-				ZagNativeSearchMicInstaller(
-					isAvailable: _dictationAvailable,
-					action: _startDictationFromSearchMic,
-					prompt: "Apps, Games and More",
-					activePrompt: "Apps, Games and More"
-				)
-				.frame(width: 0, height: 0)
-			}
+			.modifier(ZagMainPageSearchModifier(
+			    text: $_searchText,
+			    isFocused: $_searchFieldFocused,
+			    dictationAvailable: _dictationAvailable,
+			    startDictation: _startDictationFromSearchMic,
+			    prompt: "Apps, Games and More",
+			    activePrompt: "Apps, Games and More",
+			    onWideEditingChanged: { _wideSearchEditing = $0 }
+			))
 
 
 

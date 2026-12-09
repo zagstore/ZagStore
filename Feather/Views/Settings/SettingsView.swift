@@ -715,6 +715,20 @@ struct SettingsView: View {
 	}
 }
 
+/// Multiline Settings labels must centre the glyph against the entire
+/// title/subtitle block, rather than the first text baseline on iOS 16.
+private struct ZagCentredSettingsLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(alignment: .center, spacing: 12) {
+            configuration.icon
+                .foregroundStyle(.tint)
+                .frame(width: 25, alignment: .center)
+            configuration.title
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
 // A shared Form cell keeps the background continuous across fractional row boundaries on iOS 26.
 @available(iOS 26.0, *)
 private struct ZagContinuousSettingsCard<Rows: View>: View {
@@ -896,6 +910,7 @@ extension SettingsView {
 				} icon: {
 					Image(systemName: "key.horizontal.fill")
 				}
+				.labelStyle(ZagCentredSettingsLabelStyle())
 			}
 			.accessibilityIdentifier("settings.appleSigning")
 		} header: {
@@ -1006,7 +1021,7 @@ extension SettingsView {
             if _settingsSearchMatches("Apple IDs Apple Accounts Apple Account Signing") {
                 _appleSigningSection
             }
-            if _settingsSearchMatches("About About Us Zag Store Feedback Bug Report") {
+            if _settingsSearchMatches("About About Us Zag Store Feedback Bug Report Setup Guide") {
                 _settingsSection(.aboutUs)
             }
             ForEach(_settingsSectionOrder.filter { section in
@@ -1360,21 +1375,6 @@ extension SettingsView {
 
     @ViewBuilder
     private var _aboutRows: some View {
-			Button { _showsSetupGuide = true } label: {
-				Label {
-					VStack(alignment: .leading, spacing: 2) {
-						Text("Setup Guide").foregroundStyle(.primary)
-						Text("Signing, Apple IDs and pairing, step by step")
-							.font(.caption).foregroundStyle(.secondary)
-					}
-				} icon: {
-					Image(systemName: "sparkles")
-				}
-			}
-			.accessibilityIdentifier("settings.setupGuide")
-			.fullScreenCover(isPresented: $_showsSetupGuide) {
-				ZagOnboardingView(close: { _showsSetupGuide = false }) { _showsSetupGuide = false }
-			}
 			NavigationLink(value: ZagSettingsDestination.about) {
 				Label {
 					Text("Zag Store")
@@ -1395,6 +1395,22 @@ extension SettingsView {
                         .frame(width: 25, height: 25)
                 }
             }
+			Button { _showsSetupGuide = true } label: {
+				Label {
+					VStack(alignment: .leading, spacing: 2) {
+						Text("Setup Guide").foregroundStyle(.primary)
+						Text("Signing, Apple IDs and pairing, step by step")
+							.font(.caption).foregroundStyle(.secondary)
+					}
+				} icon: {
+					Image(systemName: "sparkles")
+				}
+				.labelStyle(ZagCentredSettingsLabelStyle())
+			}
+			.accessibilityIdentifier("settings.setupGuide")
+			.fullScreenCover(isPresented: $_showsSetupGuide) {
+				ZagOnboardingView(close: { _showsSetupGuide = false }) { _showsSetupGuide = false }
+			}
     }
     
 	@ViewBuilder
