@@ -478,6 +478,10 @@ private struct ZagOnboardingArtwork: View {
 			.interpolation(.high)
 			.aspectRatio(contentMode: .fit)
 			.frame(width: size, height: size)
+			// The original 288px dark PNG has a bright edge at the right.
+			// Overscan by two source pixels per edge before the rounded mask.
+			// Keep the frame, corner radius and entrance animation unchanged.
+			.scaleEffect(colorScheme == .dark ? 288.0 / 284.0 : 1)
 			.clipShape(RoundedRectangle(cornerRadius: size * 0.2237, style: .continuous))
 			.shadow(color: .black.opacity(colorScheme == .dark ? 0.5 : 0.16), radius: 18, y: 8)
 			.scaleEffect(shown || reduceMotion ? 1 : 0.86)
