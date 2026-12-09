@@ -32,6 +32,7 @@ PAIRING_PAYLOAD = 65_536
 PAIRING_FAILURE_CAPABILITY = "pairing-failure-v1"
 PAIRING_RETAINED_CAPABILITY = "pairing-retained-v1"
 MODERN_PAIRING_FORMAT = "remote-pair-record-v1"
+PAIRING_WITHOUT_IDENTITY = "pairing-without-identity-v1"
 LEGACY_PAIRING_FORMAT = "lockdown-pair-record-v1"
 PAIRING_DISPOSITION_CAPABILITY = "pairing-disposition-v1"
 
@@ -575,6 +576,15 @@ def automatic(repo, cache, scratch, device, target, udid, team, item, certificat
                 result.update(pairing_transfer="unconfirmed", installation_verified=False)
         return result
 
+    def continue_pairing(payload):
+        desktop.require(pairing_enabled and payload == b"",
+                        "Pairing-only continuation was not negotiated or was malformed")
+        check_target()
+        notify("Signing identity not changed. Continuing with the separately authorised pairing step.")
+        return finish({"signing_setup": "incomplete"})
+
+    continuation_labels = ("pairing-only",) if pairing_enabled else ()
+
     def poll(paths):
         local = scratch / "setup-inbound"
         # Bound each interactive phase rather than leaving an unusable app
@@ -638,7 +648,7 @@ def automatic(repo, cache, scratch, device, target, udid, team, item, certificat
                 "udid": udid, "bundle": bundle, "team": team, "keyScope": item,
                 "certificate": base64.b64encode(certificate).decode(),
                 "accountTransfer": account_credential is not None,
-                "pairingCapabilities": [PAIRING_RETAINED_CAPABILITY] + ([MODERN_PAIRING_FORMAT] if pairing_enabled and modern_mobile else []),
+                "pairingCapabilities": [PAIRING_RETAINED_CAPABILITY] + ([PAIRING_WITHOUT_IDENTITY] if pairing_enabled else []) + ([MODERN_PAIRING_FORMAT] if pairing_enabled and modern_mobile else []),
                 **({"pairingTransfer": 1} if pairing_enabled else {}),
             }).encode())
             device.copy_to_app(target, bundle, bootstrap, BOOTSTRAP)
@@ -653,7 +663,7 @@ def automatic(repo, cache, scratch, device, target, udid, team, item, certificat
         notify("Local installation pairing may still be required for renewal. Do not change pairing in the AppTesters copy.")
         phase_changed("awaiting_app")
         labels = ("request", "account-request") if account_credential is not None else ("request",)
-        phase, request_bytes = poll([(SETUP_REQUEST, labels), (ACKNOWLEDGEMENT, ("existing", "cancelled"))])
+        phase, request_bytes = poll([(SETUP_REQUEST, labels), (ACKNOWLEDGEMENT, ("existing", "cancelled") + continuation_labels)])
         if phase == "account-request":
             phase_changed("transferring_account")
             scope, leaf = validate_request(request_bytes, udid, bundle, team)
@@ -680,7 +690,9 @@ def automatic(repo, cache, scratch, device, target, udid, team, item, certificat
                 account_response.unlink(missing_ok=True)
                 account_credential = None
             phase_changed("awaiting_app")
-            phase, request_bytes = poll([(SETUP_REQUEST, ("request",)), (ACKNOWLEDGEMENT, ("existing", "cancelled"))])
+            phase, request_bytes = poll([(SETUP_REQUEST, ("request",)), (ACKNOWLEDGEMENT, ("existing", "cancelled") + continuation_labels)])
+        if phase == "pairing-only":
+            return continue_pairing(request_bytes)
         if phase == "existing":
             desktop.require(hmac.compare_digest(request_bytes, hashlib.sha256(certificate).digest()),
                             "Existing setup acknowledgement does not match the installed certificate")
@@ -708,7 +720,9 @@ def automatic(repo, cache, scratch, device, target, udid, team, item, certificat
             raise ValueError("Could not deliver the signing identity. Reconnect and use setup to retry.")
 
         phase_changed("awaiting_confirmation")
-        completion, acknowledgement = poll([(ACKNOWLEDGEMENT, ("verified", "imported", "cancelled"))])
+        completion, acknowledgement = poll([(ACKNOWLEDGEMENT, ("verified", "imported", "cancelled") + continuation_labels)])
+        if completion == "pairing-only":
+            return continue_pairing(acknowledgement)
         desktop.require(hmac.compare_digest(acknowledgement, hashlib.sha256(request_bytes).digest()),
                         "The completion acknowledgement is for a different request")
         check_target()

@@ -355,6 +355,40 @@ class HandoffTests(unittest.TestCase):
         wait.assert_called_once_with(2)
         self.assertEqual(state.delivery_attempts, 2)
 
+    def test_pairing_only_continuation_after_identity_conflict(self):
+        # The device never acknowledges signing success; the separately
+        # authenticated continuation must still reach the pairing exchange.
+        self.device.device_info = {"ProductType": "iPhone10,1", "ProductVersion": "16.7.16"}
+        self.device.native_install_dev = True
+        self.device.target_transport = "usb"
+        state = {}
+        def copy_to(target, bundle, local, remote):
+            if remote == handoff.BOOTSTRAP:
+                boot = json.loads(local.read_bytes())
+                self.assertIn(handoff.PAIRING_WITHOUT_IDENTITY, boot["pairingCapabilities"])
+                state["id"] = boot["id"]
+                state["secret"] = base64.b64decode(boot["secret"])
+                state["request"] = self.request_bytes(expires=boot["expires"] - 10)
+            else:
+                self.assertEqual(remote, handoff.SETUP_RESPONSE)
+        def copy_from(target, bundle, remote, local):
+            if remote == handoff.SETUP_REQUEST:
+                label, payload = "request", state["request"]
+            else:
+                self.assertEqual(remote, handoff.ACKNOWLEDGEMENT)
+                label, payload = "pairing-only", b""
+            local.write_bytes(handoff.wrap(state["secret"], state["id"], label, payload))
+        self.device.copy_to_app.side_effect = copy_to
+        self.device.copy_from_app.side_effect = copy_from
+        with patch.dict(handoff.os.environ, {"ZAG_PAIRING_HANDOFF_DEV": "1"}), \
+             patch.object(handoff, "encrypt", return_value=b"ciphertext"), \
+             patch.object(handoff, "pairing_exchange", return_value={"pairing_transfer": "activated", "installation_verified": False}) as exchange:
+            result = handoff.automatic(Path("."), self.cache, self.scratch, self.device,
+                                       "target", UDID, TEAM, self.scope, self.leaf,
+                                       b"existing-key", "openssl", {"bundleIdentifier": BUNDLE}, notify=Mock())
+        self.assertEqual(result, {"signing_setup": "incomplete", "pairing_transfer": "activated", "installation_verified": False})
+        exchange.assert_called_once()
+
     def test_imported_identity_does_not_claim_renewal_verification(self):
         state = {}
         def copy_to(target, bundle, local, remote):
