@@ -59,3 +59,9 @@ check "pairing credentials are never logged" bash -c "! grep -nE 'ZagLogger.*(re
 
 if [ "$FAILURES" -gt 0 ]; then echo "$FAILURES pairing handoff check(s) failed"; exit 1; fi
 echo "All pairing handoff checks passed"
+
+# Negotiated identity-independent continuation must not masquerade as success.
+grep -q 'bootstrap.wrap(Data(), label: "pairing-only")' "$SETUP"
+grep -q 'bootstrap.pairingCapabilities?.contains(ZagPairingHandoff.independentCapability) == true' "$SETUP"
+grep -q 'verifiedExisting || handoff.setupAcknowledged || pairingOnly' "$SETUP"
+echo "PASS: negotiated pairing-only continuation source guards"

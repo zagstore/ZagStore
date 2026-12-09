@@ -72,6 +72,7 @@ enum ZagPairingHandoff {
 	/// `setupOutcome` and `retained` on answers sent without a request.
 	static let retainedCapability = "pairing-retained-v1"
 	static let modernCapability = "remote-pair-record-v1"
+	static let independentCapability = "pairing-without-identity-v1"
 
 	static func accepted(transport: Transport) -> [Format] {
 		transport == .rppairing ? [.remotePairRecordV1, .pairingFailureV1] : accepted()
