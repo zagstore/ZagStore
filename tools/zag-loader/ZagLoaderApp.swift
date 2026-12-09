@@ -894,14 +894,12 @@ private struct RefractionCancelLink: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .onHover { inside in
-            hovering = inside
-            if inside && enabled { NSCursor.pointingHand.set() }
-            else { NSCursor.arrow.set() }
+        .background {
+            RefractionCursorRegion(active: enabled)
+                .accessibilityHidden(true)
         }
-        .onDisappear {
-            if hovering { NSCursor.arrow.set() }
-        }
+        .onHover { hovering = $0 }
+        .onDisappear { hovering = false }
     }
 }
 
@@ -956,6 +954,7 @@ private struct RefractionStandardDialog: View {
                     .focused($focused)
                     .modifier(RefractionFieldChrome(focused: focused))
                     .accessibilityLabel("SHA-256 checksum")
+                    .onSubmit { if valid { respond(0, digest.lowercased()) } }
                 Text("Supply the complete 64-character checksum.")
                     .font(.caption).foregroundStyle(.red)
                     .opacity(input.isEmpty || valid ? 0 : 1)
@@ -984,48 +983,98 @@ private struct RefractionStandardDialog: View {
             }
         }
         .modifier(RefractionDialogChrome())
-        .onAppear { if checksum { focused = true } }
+        .onAppear {
+            if checksum { DispatchQueue.main.async { focused = true } }
+        }
         .onExitCommand { respond(cancel != nil ? 2 : (defaultPrimary && !checksum ? 0 : 2), "") }
     }
 }
 
-/// Retain existing synchronous confirmation semantics for menu commands,
-/// startup privacy and independent windows. A nested presentation cancels.
+/// Use the regular AppKit event loop. A SwiftUI-hosted sheet is attached
+/// to a normal key window when possible; menu/startup and already-sheeted
+/// contexts use an ordinary independently closable window instead.
 @MainActor
-private enum RefractionModal {
-    private static var presenting = false
+private final class RefractionModal: NSObject, NSWindowDelegate {
+    typealias Answer = (choice: Int, text: String)
+    private static var current: RefractionModal?
+    static var isPresenting: Bool { current != nil }
+
+    private let window: NSWindow
+    private weak var owner: NSWindow?
+    private weak var sheetParent: NSWindow?
+    private var completion: CheckedContinuation<Answer, Never>?
+
+    private init(window: NSWindow, owner: NSWindow?, completion: CheckedContinuation<Answer, Never>) {
+        self.window = window
+        self.owner = owner
+        self.completion = completion
+        super.init()
+        window.delegate = self
+        if let owner {
+            NotificationCenter.default.addObserver(self, selector: #selector(ownerWillClose(_:)),
+                name: NSWindow.willCloseNotification, object: owner)
+        }
+    }
+
     static func ask(title: String, detail: String, symbol: String = "info.circle",
                     primary: String = "OK", secondary: String? = nil,
                     cancel: String? = "Cancel", destructive: Bool = false,
-                    defaultPrimary: Bool = true, checksum: Bool = false) -> (choice: Int, text: String) {
-        guard !presenting else { return (2, "") }
-        presenting = true
-        defer { presenting = false }
-        var result = (choice: 2, text: "")
-        let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 480, height: 240),
-                            styleMask: [.titled, .fullSizeContentView],
-                            backing: .buffered, defer: false)
-        panel.title = title
-        panel.titleVisibility = .hidden
-        panel.titlebarAppearsTransparent = true
-        panel.isReleasedWhenClosed = false
-        panel.isFloatingPanel = false
-        let content = RefractionStandardDialog(title: title, detail: detail, symbol: symbol,
-            primary: primary, secondary: secondary, cancel: cancel, destructive: destructive,
-            defaultPrimary: defaultPrimary, checksum: checksum) { choice, text in
-                result = (choice, text)
-                NSApp.stopModal()
+                    defaultPrimary: Bool = true, checksum: Bool = false) async -> Answer {
+        guard current == nil, !Task.isCancelled else { return (2, "") }
+        return await withCheckedContinuation { continuation in
+            let owner = NSApp.keyWindow ?? NSApp.mainWindow
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: 240),
+                                  styleMask: [.titled, .closable, .fullSizeContentView],
+                                  backing: .buffered, defer: false)
+            window.title = title
+            window.titleVisibility = .hidden
+            window.titlebarAppearsTransparent = true
+            window.isReleasedWhenClosed = false
+            let session = RefractionModal(window: window, owner: owner, completion: continuation)
+            current = session
+            let content = RefractionStandardDialog(title: title, detail: detail, symbol: symbol,
+                primary: primary, secondary: secondary, cancel: cancel, destructive: destructive,
+                defaultPrimary: defaultPrimary, checksum: checksum) { [weak session] choice, text in
+                    session?.finish(choice: choice, text: text)
+                }
+            let host = NSHostingController(rootView: content)
+            window.contentViewController = host
+            host.view.layoutSubtreeIfNeeded()
+            let size = host.view.fittingSize
+            window.setContentSize(NSSize(width: max(480, size.width), height: max(240, size.height + 24)))
+            if let owner, owner.isVisible, owner.sheetParent == nil, owner.attachedSheet == nil {
+                session.sheetParent = owner
+                owner.beginSheet(window) { [weak session] _ in
+                    session?.finish(choice: 2, text: "")
+                }
+            } else {
+                window.center()
+                window.makeKeyAndOrderFront(nil)
             }
-        let host = NSHostingView(rootView: content)
-        panel.contentView = host
-        host.layoutSubtreeIfNeeded()
-        let size = host.fittingSize
-        panel.setContentSize(NSSize(width: max(480, size.width), height: max(240, size.height + 24)))
-        panel.center()
-        panel.makeKeyAndOrderFront(nil)
-        NSApp.runModal(for: panel)
-        panel.orderOut(nil)
-        return result
+        }
+    }
+
+    @objc private func ownerWillClose(_ notification: Notification) {
+        finish(choice: 2, text: "")
+    }
+
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        finish(choice: 2, text: "")
+        return false
+    }
+
+    private func finish(choice: Int, text: String) {
+        // Exactly one result, even when close and sheet completion coincide.
+        guard let completion else { return }
+        self.completion = nil
+        NotificationCenter.default.removeObserver(self)
+        window.delegate = nil
+        if let parent = sheetParent, parent.attachedSheet === window {
+            parent.endSheet(window)
+        }
+        window.orderOut(nil)
+        if Self.current === self { Self.current = nil }
+        completion.resume(returning: (choice, text))
     }
 }
 // END REFRACTION STANDARD DIALOGS
@@ -4293,8 +4342,10 @@ private struct InstallerDiagnosticsWindow: View {
                     do {
                         try installer.safeDiagnosticSummary.write(to: url, atomically: true, encoding: .utf8)
                     } catch {
-                        _ = RefractionModal.ask(title: "Could not export diagnostic summary",
-                            detail: "Choose a writable location and try again.", symbol: "exclamationmark.circle", cancel: nil)
+                        Task { @MainActor in
+                            _ = await RefractionModal.ask(title: "Could not export diagnostic summary",
+                                detail: "Choose a writable location and try again.", symbol: "exclamationmark.circle", cancel: nil)
+                        }
                     }
                 }
             }
@@ -4621,11 +4672,12 @@ private struct DesktopInstalledAppsView: View {
     private var blocked: Bool {
         loading || renewing || installer.busy || installer.externalDeviceOperation || updates.blocksInstallerOperation
     }
-    @MainActor private func renew(_ bundles: [String]) {
+    @MainActor private func renew(_ bundles: [String]) async {
         guard renewalAvailable, !blocked, !bundles.isEmpty, bundles.count <= 256 else { return }
-        guard RefractionModal.ask(title: bundles.count == 1 ? "Refresh this app?" : "Refresh \(bundles.count) apps?",
+        guard await RefractionModal.ask(title: bundles.count == 1 ? "Refresh this app?" : "Refresh \(bundles.count) apps?",
             detail: "Only apps with a verified original signing receipt and matching installed code identity can be refreshed. Missing or expired Apple ID sessions will be skipped. No app will be reinstalled.",
-            symbol: "arrow.clockwise", primary: "Refresh").choice == 0, !blocked else { return }
+            symbol: "arrow.clockwise", primary: "Refresh").choice == 0, !blocked,
+              bundles.allSatisfy({ candidates.contains($0) }) else { return }
         renewing = true
         installer.externalDeviceOperation = true
         installer.busy = true
@@ -4772,7 +4824,7 @@ private struct DesktopInstalledAppsView: View {
                                     Text([app.version, app.build.isEmpty ? "" : "(\(app.build))"].filter { !$0.isEmpty }.joined(separator: " "))
                                         .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                                     if renewalAvailable && app.renewalCandidate {
-                                        Button("Refresh") { renew([app.id]) }
+                                        Button("Refresh") { Task { await renew([app.id]) } }
                                             .disabled(blocked || !candidates.contains(app.id))
                                             .help(candidates.contains(app.id) ? "Refresh profiles using the verified original signing identity." : "Refresh requires verified ownership and an available original account and certificate.")
                                     }
@@ -4789,7 +4841,7 @@ private struct DesktopInstalledAppsView: View {
             HStack {
                 Button("Reload") { reload() }.disabled(blocked)
                 if renewalAvailable {
-                    Button("Refresh All") { renew(candidates) }
+                    Button("Refresh All") { Task { await renew(candidates) } }
                         .disabled(blocked || candidates.isEmpty || candidates.count > 256)
                 }
                 Spacer()
@@ -5070,9 +5122,9 @@ private struct InstallerView: View {
         }
     }
 
-    @MainActor private func beginPairing(_ device: WiredDevice, importing: Bool) {
+    @MainActor private func beginPairing(_ device: WiredDevice, importing: Bool) async {
         guard !fullUpdateTest, nativeDevelopment, device.usb, !device.trusted, !installer.busy, !installer.externalDeviceOperation, !updates.updateSessionActive, !exportingPairing, !discoveryFailed else { return }
-        let decision = RefractionModal.ask(title: importing ? "Import a pairing file?" : "Pair this device?",
+        let decision = await RefractionModal.ask(title: importing ? "Import a pairing file?" : "Pair this device?",
             detail: importing
                 ? "Only import a pairing file you trust. Zag Loader verifies it against the connected device before saving it to macOS. A working existing pairing is preserved; an unusable local record may be replaced."
                 : "Unlock the selected device and approve Trust on its screen if prompted. A working pairing is preserved; an unusable local record may be replaced.",
@@ -5089,6 +5141,8 @@ private struct InstallerView: View {
             guard panel.runModal() == .OK, let url = panel.url else { return }
             source = url
         }
+        guard !pairingManagerBlocked,
+              devices.contains(where: { $0.stableID == device.stableID && $0.usb && !$0.trusted }) else { return }
         let selectedSource = source
         exportingPairing = true
                                     installer.externalDeviceOperation = true
@@ -5102,26 +5156,28 @@ private struct InstallerView: View {
         }
     }
 
-    @MainActor private func exportPairingFile(_ item: WiredDevice, forZagStore: Bool = false) {
+    @MainActor private func exportPairingFile(_ item: WiredDevice, forZagStore: Bool = false) async {
         guard !fullUpdateTest, !discoveryFailed, !installer.busy, !installer.externalDeviceOperation,
               !updates.blocksInstallerOperation, !exportingPairing,
               let target = devices.first(where: { $0.stableID == item.stableID }),
               target.trusted, !target.stableID.isEmpty,
               !forZagStore || (target.usb && target.requiresLegacyPairing) else { return }
-        let decision = RefractionModal.ask(title: forZagStore
+        let decision = await RefractionModal.ask(title: forZagStore
                 ? "Prepare Zag Store pairing?" : "Export sensitive pairing credentials?",
             detail: forZagStore
                 ? "Create a dedicated pairing identity for Zag Store on this iPhone or iPad. Unlock the device and approve Trust if prompted. No Apple ID, signing certificate or app installation is required. Your Mac's existing trust is preserved. Keep the resulting file private."
                 : "This file contains private keys that allow trusted access to the selected device. Save it privately and import it only into the intended app. Existing pairing records will not be changed.",
             symbol: "lock.shield", primary: "Export", defaultPrimary: false)
-        guard decision.choice == 0 else { return }
+        guard decision.choice == 0, !pairingManagerBlocked,
+              devices.contains(where: { $0.stableID == target.stableID && $0.trusted && (!forZagStore || ($0.usb && $0.requiresLegacyPairing)) }) else { return }
         let panel = NSSavePanel()
         panel.nameFieldStringValue = forZagStore ? "ZagStore.mobiledevicepairing" : "device.mobiledevicepairing"
         panel.allowedContentTypes = [.init(filenameExtension: "mobiledevicepairing") ?? .data]
         panel.message = "Choose a private local folder; avoid shared or cloud-synced locations."
         guard panel.runModal() == .OK, let url = panel.url,
               !FileManager.default.fileExists(atPath: url.path),
-              !installer.busy, !installer.externalDeviceOperation, !updates.blocksInstallerOperation else { return }
+              !pairingManagerBlocked,
+              devices.contains(where: { $0.stableID == target.stableID && $0.trusted && (!forZagStore || ($0.usb && $0.requiresLegacyPairing)) }) else { return }
         exportingPairing = true
         installer.externalDeviceOperation = true
         installer.busy = true
@@ -5210,11 +5266,11 @@ private struct InstallerView: View {
               !pairingManagerBlocked,
               let target = devices.first(where: { $0.stableID == id && !$0.isAppleTV }) else { return }
         switch action {
-        case .pair: beginPairing(target, importing: false)
-        case .importTrust: beginPairing(target, importing: true)
+        case .pair: Task { await beginPairing(target, importing: false) }
+        case .importTrust: Task { await beginPairing(target, importing: true) }
         case .validateTrust: validateTrustFile(target)
-        case .exportTrust: exportPairingFile(target)
-        case .prepareLegacy: exportPairingFile(target, forZagStore: true)
+        case .exportTrust: Task { await exportPairingFile(target) }
+        case .prepareLegacy: Task { await exportPairingFile(target, forZagStore: true) }
         case .transfer:
             guard Self.pairingHandoffEnabled, target.usb, target.trusted, target.ready,
                   supportsComputerPairing(target) else { return }
@@ -5520,7 +5576,7 @@ private struct InstallerView: View {
     @State private var importRequest = UUID()
     @State private var dropTargeted = false
 
-    @MainActor private func selectLocalCandidate() {
+    @MainActor private func selectLocalCandidate() async {
         guard !device.isAppleTV else { return }
         guard localCandidateEnabled, !installer.busy, !completed,
               !installer.externalDeviceOperation,
@@ -5534,10 +5590,10 @@ private struct InstallerView: View {
 
         guard panel.runModal() == .OK, let url = panel.url else { return }
 
-        let decision = RefractionModal.ask(title: "Verify Local Build",
+        let decision = await RefractionModal.ask(title: "Verify Local Build",
             detail: "Enter the SHA-256 supplied independently by the build producer.",
             symbol: "checkmark.shield", primary: "Continue", checksum: true)
-        guard decision.choice == 0 else { return }
+        guard decision.choice == 0, localCandidateEnabled, !device.isAppleTV else { return }
         let digest = decision.text
         guard digest.range(of: #"^[0-9a-fA-F]{64}$"#, options: .regularExpression) != nil else {
             installer.postNotice(.init(id: "ipa-import", scope: .application, kind: .error,
@@ -6263,7 +6319,7 @@ private struct InstallerView: View {
             VStack(alignment: .leading, spacing: 12) {
                 if localCandidateEnabled && !completed && !device.isAppleTV {
                     Button {
-                        selectLocalCandidate()
+                        Task { await selectLocalCandidate() }
                     } label: {
                         HStack(spacing: 5) {
                             RefractionZagDockMark()
@@ -7082,7 +7138,7 @@ private final class DesktopMaintenance: ObservableObject {
 
     var blocked: Bool {
         running || installer?.busy != false || installer?.externalDeviceOperation != false ||
-        updates?.blocksInstallerOperation != false || NSApp.modalWindow != nil
+        updates?.blocksInstallerOperation != false || NSApp.modalWindow != nil || RefractionModal.isPresenting
     }
 
     func connect(installer: InstallerController, updates: InstallerUpdates) {
@@ -7201,21 +7257,24 @@ private final class DesktopMaintenance: ObservableObject {
         }
     }
 
-    func refresh(_ item: DesktopMaintenanceDevice) { refreshSelected([item]) }
+    func refresh(_ item: DesktopMaintenanceDevice) { Task { await refreshSelected([item]) } }
 
-    func refreshAll() { refreshSelected(devices.filter(\.eligible)) }
+    func refreshAll() {
+        let snapshot = devices.filter(\.eligible)
+        Task { await refreshSelected(snapshot) }
+    }
 
-    private func refreshSelected(_ snapshot: [DesktopMaintenanceDevice]) {
+    private func refreshSelected(_ snapshot: [DesktopMaintenanceDevice]) async {
         guard !blocked, !snapshot.isEmpty, Set(snapshot.map(\.id)).count == snapshot.count,
               snapshot.allSatisfy({ item in
                   item.eligible && devices.contains(where: { $0 == item })
               }) else { return }
         let count = snapshot.reduce(0) { $0 + $1.renewable.count }
-        let decision = RefractionModal.ask(title: snapshot.count == 1
+        let decision = await RefractionModal.ask(title: snapshot.count == 1
                 ? "Refresh apps on \(snapshot[0].device.title)?" : "Refresh apps on \(snapshot.count) devices?",
             detail: "Up to \(count) verified apps with saved original Apple ID sessions will be attempted. Applications will not be reinstalled.",
             symbol: "arrow.clockwise", primary: "Refresh All")
-        guard decision.choice == 0, snapshot.allSatisfy({ devices.contains($0) }), acquire() else { return }
+        guard decision.choice == 0, !blocked, snapshot.allSatisfy({ devices.contains($0) }), acquire() else { return }
         status = "Refreshing apps…"
         Task {
             defer { release() }
@@ -7528,10 +7587,10 @@ private enum ZagLoaderAnalytics {
 
     // BEGIN ZAG ANALYTICS PRIVACY CONTROL
 
-    static func configurePrivacy() {
+    static func configurePrivacy() async {
         guard enabled else { return }
 
-        let response = RefractionModal.ask(title: "Anonymous Usage Statistics",
+        let response = await RefractionModal.ask(title: "Anonymous Usage Statistics",
             detail: consented
                 ? "Sharing is currently enabled. You can stop sharing at any time."
                 : "Sharing is currently disabled. You can help improve Zag Loader by sharing anonymous usage statistics.",
@@ -7539,7 +7598,7 @@ private enum ZagLoaderAnalytics {
             defaultPrimary: false).choice
         if response == 0 {
             defaults.set("allowed", forKey: consentKey)
-            start()
+            await start()
 
         } else if response == 1 {
             defaults.set("declined", forKey: consentKey)
@@ -7571,17 +7630,18 @@ private enum ZagLoaderAnalytics {
 
     // END ZAG ANALYTICS PRIVACY CONTROL
 
-    static func start() {
+    static func start() async {
         guard enabled else { return }
 
         if defaults.string(forKey: consentKey) == nil {
-            let allowed = RefractionModal.ask(title: "Share anonymous usage statistics?",
+            let response = await RefractionModal.ask(title: "Share anonymous usage statistics?",
                 detail: "Help improve Zag Loader by sharing anonymous download, installation and activation statistics. Apple IDs, device identifiers, credentials and pairing files are never collected.",
                 symbol: "hand.raised", primary: "Share Statistics", secondary: "Don't Share",
-                cancel: nil, defaultPrimary: false).choice == 0
+                cancel: nil, defaultPrimary: false).choice
+            guard response == 0 || response == 1 else { return }
 
             defaults.set(
-                allowed ? "allowed" : "declined",
+                response == 0 ? "allowed" : "declined",
                 forKey: consentKey
             )
         }
@@ -7679,7 +7739,7 @@ private final class DesktopAppDelegate: NSObject, NSApplicationDelegate, UNUserN
     func applicationDidFinishLaunching(_ notification: Notification) {
         guard !fullUpdateTest else { return }
         Task { @MainActor in
-            ZagLoaderAnalytics.start()
+            await ZagLoaderAnalytics.start()
         }
         let center = UNUserNotificationCenter.current()
         center.delegate = self
@@ -8063,16 +8123,18 @@ struct ZagLoaderApp: App {
                 Button("About Zag Loader") {
                     let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
                     let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—"
-                    _ = RefractionModal.ask(title: "Zag Loader",
-                        detail: "Version \(version) (\(build))\n\nInstall Zag Store using your own Apple ID.\nhttps://zagstore.app",
-                        symbol: "info.circle", cancel: nil)
+                    Task { @MainActor in
+                        _ = await RefractionModal.ask(title: "Zag Loader",
+                            detail: "Version \(version) (\(build))\n\nInstall Zag Store using your own Apple ID.\nhttps://zagstore.app",
+                            symbol: "info.circle", cancel: nil)
+                    }
                 }
             }
             CommandGroup(after: .appInfo) {
                 if ZagLoaderAnalytics.available {
                     Button("Analytics Privacy…") {
                         Task { @MainActor in
-                            ZagLoaderAnalytics.configurePrivacy()
+                            await ZagLoaderAnalytics.configurePrivacy()
                         }
                     }
                     .disabled(installer.busy || installer.externalDeviceOperation)
@@ -8282,16 +8344,18 @@ struct ZagLoaderApp: App {
                 Button("About Zag Loader") {
                     let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
                     let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—"
-                    _ = RefractionModal.ask(title: "Zag Loader",
-                        detail: "Version \(version) (\(build))\n\nInstall Zag Store using your own Apple ID.\nhttps://zagstore.app",
-                        symbol: "info.circle", cancel: nil)
+                    Task { @MainActor in
+                        _ = await RefractionModal.ask(title: "Zag Loader",
+                            detail: "Version \(version) (\(build))\n\nInstall Zag Store using your own Apple ID.\nhttps://zagstore.app",
+                            symbol: "info.circle", cancel: nil)
+                    }
                 }
             }
             CommandGroup(after: .appInfo) {
                 if ZagLoaderAnalytics.available {
                     Button("Analytics Privacy…") {
                         Task { @MainActor in
-                            ZagLoaderAnalytics.configurePrivacy()
+                            await ZagLoaderAnalytics.configurePrivacy()
                         }
                     }
                     .disabled(installer.busy || installer.externalDeviceOperation)
