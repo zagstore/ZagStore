@@ -77,6 +77,7 @@ private struct ZagInstalledAppsStateObserver: View {
 }
 
 struct VariedTabbarView: View {
+    @Environment(\.horizontalSizeClass) private var windowSizeClass
 	@AppStorage("Feather.userTintColor") private var themeColorHex: String = "#0090FF"
 	@AppStorage(ZagWallpaperStore.enabledKey) private var wallpaperEnabled = false
 	// The root view only calls these models from handlers; its body never
@@ -109,6 +110,10 @@ struct VariedTabbarView: View {
 				TabbarView()
 			}
 		}
+        // Keep the real window width. Only the main navigation hierarchy
+        // adopts the phone-style size-class policy on iPad, so native tabs
+        // stay at the bottom and rows/search use the compact layout rules.
+        .environment(\.horizontalSizeClass, UIDevice.current.userInterfaceIdiom == .pad ? .compact : windowSizeClass)
         .sheet(isPresented: Binding(get: { linkedTab != nil }, set: { if !$0 { linkedTab = nil } })) {
             if let tab = linkedTab {
                 TabEnum.view(for: tab)

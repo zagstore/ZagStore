@@ -2404,6 +2404,14 @@ struct ZagDevicesPage: View {
             .refreshable { refreshInformation() }
             .navigationTitle("Devices")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .principal) { ZagLocalVPNToolbarStatus() }
+                ToolbarItem(placement: .topBarTrailing) {
+                    ZagProfileToolbarButton()
+                        .tint(.primary)
+                        .padding(.trailing, -2)
+                }
+            }
     }
 
     private func deviceMetric(_ title: String, value: String, symbol: String, caption: String) -> some View {

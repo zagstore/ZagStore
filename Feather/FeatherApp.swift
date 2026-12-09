@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import UIKit
 import Nuke
 import IDeviceSwift
 import OSLog
@@ -154,6 +155,7 @@ private struct FeatherOperationalRoot: View {
             .onChange(of: scenePhase) { phase in
                 launch.setSceneActive(phase == .active)
 				if phase == .active {
+                    if !ZagLaunchGate.shared.isFinished { ZagLaunchOrientation.refresh() }
 					ZagBatchQuickActions.shared.drain()
 					ZagAppleIDExpirationNotifications.shared.reconcile()
 				}
@@ -323,6 +325,8 @@ final class ZagLaunchGate {
         ZagStartupDiagnostics.mark("ui.interactive")
         ZagPerformanceMonitor.shared.markInteractive()
         completed = true
+        // All normal/skip/disabled/fallback exits share this release.
+        ZagLaunchOrientation.refresh()
         let pending = waiters
         waiters.removeAll()
         pending.forEach { $0.resume() }
@@ -407,6 +411,7 @@ private struct ZagAnimatedLaunchOverlay: View {
                 .ignoresSafeArea()
                 .opacity(opacity)
                 .allowsHitTesting(true)
+                .onAppear { ZagLaunchOrientation.refresh() }
                 // Keep the invisible Skip introduction button reachable to
                 // VoiceOver; the video itself has no announced elements.
             }
@@ -495,7 +500,44 @@ private struct ZagAnimatedLaunchOverlay: View {
     }
 }
 
+/// The system owns scene geometry. Request portrait while the cinematic
+/// intro is visible, without opting out of iPad multitasking or using KVC.
+/// After launch the original iPad orientation set is restored immediately.
+@MainActor
+private enum ZagLaunchOrientation {
+    static var mask: UIInterfaceOrientationMask {
+        guard UIDevice.current.userInterfaceIdiom == .pad else { return .portrait }
+        if Storage.shared.storeLoadSucceeded, ZagSplashPreferences.isEnabled,
+           !ZagLaunchGate.shared.isFinished { return .portrait }
+        return .all
+    }
+
+    static func refresh() {
+        guard UIDevice.current.userInterfaceIdiom == .pad else { return }
+        let allowed = mask
+        for scene in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
+            where scene.activationState == .foregroundActive || scene.activationState == .foregroundInactive {
+            for window in scene.windows {
+                var controller = window.rootViewController
+                while let current = controller {
+                    current.setNeedsUpdateOfSupportedInterfaceOrientations()
+                    controller = current.presentedViewController
+                }
+            }
+            // On windowed iPadOS this is a request, not a guaranteed lock.
+            // No retries or forced physical-device orientation.
+            scene.requestGeometryUpdate(.iOS(interfaceOrientations: allowed)) { _ in }
+        }
+    }
+}
+
 class AppDelegate: NSObject, UIApplicationDelegate {
+    @MainActor
+    func application(_ application: UIApplication,
+                     supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
+        ZagLaunchOrientation.mask
+    }
+
 	func application(
 		_ application: UIApplication,
 		configurationForConnecting session: UISceneSession,

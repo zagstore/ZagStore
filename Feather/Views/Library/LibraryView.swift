@@ -872,9 +872,13 @@ struct LibraryView: View {
 
 
 
-			NBListAdaptable(transparentBackground: true) {
+			List {
 				libraryListContent(snapshot)
 			}
+			.listStyle(.plain)
+			.listRowSeparator(.hidden)
+			.scrollContentBackground(.hidden)
+			.listRowBackground(Color.clear)
 			.modifier(ZagLibrarySectionSpacingModifier())
 			.zagDockClearance()
 			#if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT

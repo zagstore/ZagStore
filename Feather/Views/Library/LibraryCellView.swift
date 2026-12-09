@@ -20,7 +20,6 @@ struct LibraryCellView: View {
 		formatter.dateFormat = "d MMM yyyy"
 		return formatter
 	}()
-	@Environment(\.horizontalSizeClass) private var horizontalSizeClass
 	@Environment(\.editMode) private var editMode
 	// Repository state is observed only by the badge and menu label below,
 	// so a refreshed repository no longer re-renders every Apps row.
@@ -150,7 +149,6 @@ struct LibraryCellView: View {
 	// MARK: - Body
 
 	var body: some View {
-		let isRegular = horizontalSizeClass != .compact
 		let isEditing = editMode?.wrappedValue == .active
 
 		HStack(spacing: 18) {
@@ -212,8 +210,7 @@ struct LibraryCellView: View {
 				}
 			}
 		}
-		.frame(height: isRegular ? nil : ZagListLayout.compactRowHeight)
-		.padding(isRegular ? 12 : 0)
+		.frame(maxWidth: .infinity, minHeight: ZagListLayout.compactRowHeight, alignment: .leading)
 		.overlay(alignment: .bottom) {
 			if showsSeparator {
 				Rectangle()
@@ -221,24 +218,7 @@ struct LibraryCellView: View {
 					.frame(height: ZagListLayout.separatorHeight)
 			}
 		}
-		.listRowInsets(
-			isRegular
-				? EdgeInsets()
-				: EdgeInsets(top: 0, leading: ZagListLayout.horizontalInset, bottom: 0, trailing: ZagListLayout.horizontalInset)
-		)
-		.background(
-			isRegular
-				? RoundedRectangle(
-					cornerRadius: 18,
-					style: .continuous
-				)
-				.fill(
-					_isSelected && isEditing
-						? Color.accentColor.opacity(0.1)
-						: Color(.quaternarySystemFill)
-				)
-				: nil
-		)
+		.listRowInsets(EdgeInsets(top: 0, leading: ZagListLayout.horizontalInset, bottom: 0, trailing: ZagListLayout.horizontalInset))
 		.contentShape(Rectangle())
 		.onTapGesture {
 			if isEditing {
