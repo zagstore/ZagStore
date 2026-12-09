@@ -1046,6 +1046,7 @@ struct LibraryView: View {
 							ZagEditGlyph()
 						}
 					}
+					.foregroundStyle(.primary)
 					.accessibilityLabel(
 						_editMode.isEditing
 							? Text(.localized("Done"))
@@ -1089,6 +1090,7 @@ struct LibraryView: View {
                         Image(systemName: "ellipsis")
                             .font(.system(size: 20, weight: .semibold))
                     }
+                    .foregroundStyle(.primary)
                     .accessibilityLabel("App Management")
                 }
 
@@ -1108,6 +1110,7 @@ struct LibraryView: View {
                         } label: {
                             Image(systemName: "plus")
                         }
+                        .foregroundStyle(.primary)
                     }
                     ZagProfileToolbarButton()
                         .tint(.primary)

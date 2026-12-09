@@ -59,12 +59,16 @@ struct ZagAppsTabIcon: View {
         if isSelected {
             return UIColor(ZagWideGamutTint.color(hex: tintHex))
         }
-        // Match the other unselected dock icons: full-contrast white in dark
-        // appearance and black in light appearance (never secondary gray).
         let traits = UITraitCollection(
             userInterfaceStyle: colorScheme == .dark ? .dark : .light
         )
-        return UIColor.label.resolvedColor(with: traits)
+        // The original bitmap must match the native inactive template tint.
+        // Keep the current modern dock appearance; iOS 16/17 uses system gray.
+        if #available(iOS 18, *) {
+            return UIColor.label.resolvedColor(with: traits)
+        } else {
+            return UIColor.systemGray.resolvedColor(with: traits)
+        }
     }
 
     private static func render(

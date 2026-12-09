@@ -579,9 +579,17 @@ private struct ZagAutomaticIdentitySetupView: View {
             bootstrap.pairingCapabilities?.contains(ZagPairingHandoff.independentCapability) == true
     }
 
+    // Presentation only: the pairing receiver independently verifies the
+    // running installation after activation. Do not change either receipt.
+    private var setupComplete: Bool {
+        !pairingOnly && (verifiedExisting || handoff.identityVerified ||
+            (handoff.identityImported && handoff.setupAcknowledged && pairingReceiver.installationVerified))
+    }
+
     private var identityTitle: String {
+        if setupComplete { return "Signing Setup Complete" }
         if verifiedExisting || handoff.identityVerified { return "Signing Identity Ready" }
-        if pairingOnly { return "Installation Pairing" }
+        if pairingOnly { return pairingReceiver.installationVerified ? "Installation Pairing Ready" : "Installation Pairing" }
         if handoff.identityImported { return "Signing Identity Received" }
         if notice != nil || handoff.message != nil { return "Signing Setup Incomplete" }
         if checkingExisting { return "Apple ID from Your Mac" }
@@ -589,11 +597,21 @@ private struct ZagAutomaticIdentitySetupView: View {
     }
 
     private var identityGlyph: (symbol: String, tone: ZagSetupGlyph.Tone) {
-        if verifiedExisting || handoff.identityVerified { return ("checkmark.seal.fill", .success) }
+        if setupComplete || (pairingOnly && pairingReceiver.installationVerified) { return ("checkmark.seal.fill", .success) }
         if pairingOnly { return ("iphone.gen3.radiowaves.left.and.right", .accent) }
-        if handoff.identityImported || notice != nil || handoff.message != nil { return ("exclamationmark.triangle.fill", .warning) }
+        if handoff.identityImported && handoff.setupAcknowledged { return ("checkmark.seal.fill", .success) }
+        if notice != nil || handoff.message != nil { return ("exclamationmark.triangle.fill", .warning) }
         return ("person.badge.key.fill", .accent)
     }
+    private var headerMessage: String {
+        if setupComplete { return "Your signing identity is ready. This installation is verified for renewal." }
+        if pairingOnly { return "Set up installation pairing without changing your signing identity." }
+        if handoff.identityImported && handoff.setupAcknowledged {
+            return "Your signing identity has been transferred successfully."
+        }
+        return "Use the signing identity from your trusted USB connection. This copy keeps the certificate it was installed with."
+    }
+
     private var offersPairing: Bool {
         ZagPairingHandoffReceiver.isOffered(by: bootstrap) && pairingReceiver.phase != .unsupported
     }
@@ -632,50 +650,89 @@ private struct ZagAutomaticIdentitySetupView: View {
             Form {
                 Section {
                     ZagSetupHeader(symbol: identityGlyph.symbol, tone: identityGlyph.tone, title: identityTitle,
-                                   message: pairingOnly ? "Set up installation pairing without changing your signing identity." : "Use the signing identity from your trusted USB connection. This copy keeps the certificate it was installed with.")
+                                   message: headerMessage)
                         .padding(.vertical, 8)
                 }
                 .listRowBackground(Color.clear)
-                if selectedAccount == nil && !checkingExisting && !pairingOnly {
-                    Button("Sign In with the Original Apple ID") { signingIn = true }
-                }
                 if checkingExisting {
-                    ZagSetupProgressRow(title: bootstrap.accountTransfer == true && selectedAccount == nil
-                        ? "Verifying Apple ID from Mac…" : "Checking existing signing identity…")
-                } else if !authorised && !verifiedExisting && !pairingOnly {
-                    Button("Authorise Signing Identity") { authorize() }
-                        .disabled(selectedAccount == nil)
-                } else if !pairingOnly && !identityStepFinished && handoff.message == nil && notice == nil {
-                    ZagSetupProgressRow(title: "Verifying signing setup…")
+                    Section {
+                        ZagSetupProgressRow(title: bootstrap.accountTransfer == true && selectedAccount == nil
+                            ? "Verifying Apple ID from Mac…" : "Checking existing signing identity…")
+                            .listRowSeparator(.hidden)
+                    }
+                } else if !pairingOnly && !identityStepFinished && authorised && handoff.message == nil && notice == nil {
+                    Section {
+                        ZagSetupProgressRow(title: "Verifying signing setup…")
+                            .listRowSeparator(.hidden)
+                    }
                 }
-                if !pairingOnly, let notice = notice ?? handoff.message { Text(notice) }
-                if canContinueWithPairing {
-                    Button {
-                        do {
-                            try handoff.continueWithPairing(bootstrap)
-                            pairingOnly = true
-                            authorised = false
-                            notice = nil
-                        } catch {
-                            notice = "Could not continue with pairing. Restart setup on the Mac."
+                if !checkingExisting && !pairingOnly &&
+                    (selectedAccount == nil || (!authorised && !verifiedExisting) || canContinueWithPairing) {
+                    Section {
+                        Group {
+                            if selectedAccount == nil {
+                                Button { signingIn = true } label: {
+                                    Text("Sign In with the Original Apple ID")
+                                        .multilineTextAlignment(.center)
+                                        .frame(maxWidth: .infinity, minHeight: 44)
+                                        .contentShape(Rectangle())
+                                }
+                            }
+                            if !authorised && !verifiedExisting {
+                                Button { authorize() } label: {
+                                    Text("Authorise Signing Identity")
+                                        .multilineTextAlignment(.center)
+                                        .frame(maxWidth: .infinity, minHeight: 44)
+                                        .contentShape(Rectangle())
+                                }
+                                .disabled(selectedAccount == nil)
+                            }
+                            if canContinueWithPairing {
+                                Button {
+                                    do {
+                                        try handoff.continueWithPairing(bootstrap)
+                                        pairingOnly = true
+                                        authorised = false
+                                        notice = nil
+                                    } catch {
+                                        notice = "Could not continue with pairing. Restart setup on the Mac."
+                                    }
+                                } label: {
+                                    Text("Continue with Pairing")
+                                        .multilineTextAlignment(.center)
+                                        .frame(maxWidth: .infinity, minHeight: 44)
+                                        .contentShape(Rectangle())
+                                }
+                            }
                         }
-                    } label: {
-                        Text("Continue with Pairing")
-                            .multilineTextAlignment(.center)
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                            .contentShape(Rectangle())
+                        .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
+                        .alignmentGuide(.listRowSeparatorTrailing) { $0.width }
+                    }
+                }
+                if !pairingOnly, !setupComplete, let notice = notice ?? handoff.message {
+                    Section {
+                        if handoff.identityImported && handoff.setupAcknowledged {
+                            Label("Signing identity received", systemImage: "checkmark.circle.fill")
+                                .foregroundStyle(.green)
+                        } else {
+                            Text(notice)
+                        }
                     }
                 }
                 if pairingOnly {
-                    Text("Signing setup was left unchanged. You can configure signing later in Settings.")
-                        .font(.footnote).foregroundStyle(.secondary)
+                    Section {
+                        Text("Signing setup was left unchanged. You can configure signing later in Settings.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
                 }
                 if offersPairing && identityStepFinished {
                     ZagPairingHandoffSection(receiver: pairingReceiver)
                 }
                 // Manual import stays available whatever the Mac offers.
                 if !pairing.hasSavedPairing && !checkingExisting && !handoff.busy {
-                    NavigationLink("Set Up Installation Pairing") { InstallationView() }
+                    Section {
+                        NavigationLink("Set Up Installation Pairing") { InstallationView() }
+                    }
                 }
             }
             .navigationTitle("Signing Setup")

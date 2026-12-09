@@ -868,6 +868,7 @@ private struct ZagGamesPage: View {
         } label: {
             Image(systemName: "slider.horizontal.3")
         }
+        .foregroundStyle(.primary)
         .accessibilityLabel("Game Filters")
     }
 
@@ -1497,6 +1498,7 @@ private struct ZagGamesPage: View {
                         ZagPrimaryTabIcons.label(for: .collections)
                             .frame(width: 30, height: 30)
                     }
+                        .foregroundStyle(.primary)
                         .accessibilityLabel("Game Collections")
                 }
                 ToolbarItem(placement: .principal) { ZagLocalVPNToolbarStatus() }
@@ -1508,6 +1510,7 @@ private struct ZagGamesPage: View {
                         ZagPrimaryTabIcons.label(for: .games)
                             .frame(width: 30, height: 30)
                     }
+                        .foregroundStyle(.primary)
                         .accessibilityLabel("Game Library")
                     ZagProfileToolbarButton()
                         .tint(.primary)
@@ -2161,10 +2164,12 @@ private struct ZagActivityPage: View {
                     } label: {
                         Image(systemName: "slider.horizontal.3")
                     }
+                    .foregroundStyle(.primary)
                     .accessibilityLabel("Filter Activity")
                     Button { showStatistics = true } label: {
                         Image(systemName: "chart.bar.xaxis")
                     }
+                    .foregroundStyle(.primary)
                     .accessibilityLabel("Activity Statistics")
                 }
                 ToolbarItem(placement: .principal) { ZagLocalVPNToolbarStatus() }
@@ -2178,6 +2183,7 @@ private struct ZagActivityPage: View {
                     } label: {
                         Image(systemName: "arrow.up.arrow.down")
                     }
+                    .foregroundStyle(.primary)
                     .accessibilityLabel("Sort Activity")
                     ZagProfileToolbarButton()
                         .tint(.primary)

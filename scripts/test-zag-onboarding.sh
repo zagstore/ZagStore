@@ -77,6 +77,16 @@ assert 'lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)' in w
 h = (root / 'Feather/Utilities/ZagIdentityHandoff.swift').read_text()
 assert 'Authorise Signing Identity' in h and 'Authorize Signing Identity' not in h
 assert 'authorised && handoff.message != nil' not in h
-assert 'if verifiedExisting || handoff.identityVerified' in h
+assert 'if setupComplete { return "Signing Setup Complete" }' in h
+assert 'handoff.identityImported && handoff.setupAcknowledged && pairingReceiver.installationVerified' in h
+assert 'if handoff.identityImported && handoff.setupAcknowledged { return ("checkmark.seal.fill", .success) }' in h
+assert 'Text("Discover, sign and install apps")' in w
+assert 'Text("from your favourite repositories")' in w
+assert '.alignmentGuide(.listRowSeparatorLeading) { _ in 0 }' in h
+apps = (root / 'Feather/Views/TabView/Bars/ZagAppsTabIcon.swift').read_text()
+dock = (root / 'Feather/Views/TabView/VariedTabbarView.swift').read_text()
+assert 'UIColor.systemGray.resolvedColor(with: traits)' in apps
+assert 'items.normal.iconColor = .systemGray' in dock
+assert '.renderingMode(.original)' in apps
 print('PASS: compact onboarding copy and truthful signing header')
 PY

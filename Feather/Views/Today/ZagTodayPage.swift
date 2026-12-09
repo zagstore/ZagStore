@@ -89,11 +89,13 @@ struct ZagTodayPage: View {
 			Button { showFilters = true } label: {
 				Image(systemName: "slider.horizontal.3")
 			}
+			.foregroundStyle(.primary)
 			.accessibilityLabel("Today Filters")
 			Button(action: surpriseMe) {
 				Image(systemName: "shuffle")
 			}
 			.disabled(index?.isEmpty ?? true)
+			.foregroundStyle(.primary)
 			.accessibilityLabel("Surprise Me")
 		}
 		ToolbarItem(placement: .principal) { ZagLocalVPNToolbarStatus() }

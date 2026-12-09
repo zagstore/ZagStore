@@ -224,10 +224,17 @@ struct ZagOnboardingView: View {
 					.font(.largeTitle.weight(.bold))
 					.multilineTextAlignment(.center)
 					.accessibilityAddTraits(.isHeader)
-				Text("Discover, sign and install apps from your favourite repositories.")
-					.font(.title3)
-					.foregroundStyle(.secondary)
-					.multilineTextAlignment(.center)
+				VStack(spacing: 2) {
+					Text("Discover, sign and install apps")
+						.lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+						.minimumScaleFactor(0.8)
+					Text("from your favourite repositories")
+						.lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+						.minimumScaleFactor(0.8)
+				}
+				.font(.title3)
+				.foregroundStyle(.secondary)
+				.multilineTextAlignment(.center)
 			}
 			VStack(alignment: .leading, spacing: compact ? 12 : 20) {
 				feature("square.stack.3d.up.fill", "Your repositories",

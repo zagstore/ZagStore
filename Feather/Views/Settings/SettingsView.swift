@@ -582,6 +582,7 @@ struct SettingsView: View {
 						} label: {
 							ZagGitHubToolbarGlyph()
 						}
+						.foregroundStyle(.primary)
 						.accessibilityLabel("GitHub Repository")
 					}
 					if _isReorderingSettings {
@@ -592,6 +593,7 @@ struct SettingsView: View {
 						} label: {
 							Image(systemName: "checkmark")
 						}
+						.foregroundStyle(.primary)
 						.accessibilityLabel("Done Reordering")
 					} else {
 						Menu {
@@ -608,6 +610,7 @@ struct SettingsView: View {
 						} label: {
 							Image(systemName: "slider.horizontal.3")
 						}
+						.foregroundStyle(.primary)
 						.accessibilityLabel("Settings Options")
 
 					}
@@ -641,6 +644,7 @@ struct SettingsView: View {
 						} label: {
 							Image(systemName: _advancedSettingsUnlocked ? "lock.open.fill" : "lock.fill")
 						}
+						.foregroundStyle(.primary)
 						.accessibilityLabel(_advancedSettingsUnlocked ? "Lock Advanced Settings" : "Unlock Advanced Settings")
 						ZagProfileToolbarButton()
 							.tint(.primary)

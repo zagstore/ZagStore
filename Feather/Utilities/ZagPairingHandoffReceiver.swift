@@ -512,6 +512,7 @@ struct ZagPairingHandoffSection: View {
 
 	var body: some View {
 		Section {
+			Group {
 			switch receiver.phase {
 			case .checkingExisting:
 				ProgressView("Checking the current pairing…")
@@ -532,17 +533,24 @@ struct ZagPairingHandoffSection: View {
 						Text("Use Pairing from This Mac").multilineTextAlignment(.center)
 							.frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
 					}
-					Button("Not Now", role: .cancel) { receiver.decline() }
+					Button(role: .cancel) { receiver.decline() } label: {
+						Text("Not Now").multilineTextAlignment(.center)
+							.frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+					}
 				}
 			case .waiting:
-				VStack(spacing: 8) {
-					ProgressView()
-					Text("Waiting for the Mac…").multilineTextAlignment(.center)
+				VStack(alignment: .leading, spacing: 12) {
+					VStack(spacing: 8) {
+						ProgressView()
+						Text("Waiting for the Mac…").multilineTextAlignment(.center)
+					}
+					.frame(maxWidth: .infinity)
+					.padding(.vertical, 4)
+					Divider()
+					Text("If this device asks whether to trust the computer, tap Trust and enter the passcode.")
+						.font(.footnote).foregroundStyle(.secondary)
 				}
-				.frame(maxWidth: .infinity)
-				.padding(.vertical, 8)
-				Text("If this device asks whether to trust the computer, tap Trust and enter the passcode.")
-					.font(.footnote).foregroundStyle(.secondary)
+				.padding(.vertical, 4)
 			case .confirmReplace:
 				Text("This device already has a different installation pairing\(pairing.pairedIdentity.map { " (\($0.name))" } ?? ""). Replacing it is checked with the device first; if the check fails, the current pairing is kept.")
 				Button("Replace Current Pairing", role: .destructive) { confirmingReplacement = true }
@@ -555,8 +563,12 @@ struct ZagPairingHandoffSection: View {
 				.frame(maxWidth: .infinity)
 				.padding(.vertical, 8)
 			case .activated(let name):
-				Label("Pairing active for \(name)", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-				installationLine
+				VStack(alignment: .leading, spacing: 12) {
+					Label("Pairing active for \(name)", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+					Divider()
+					installationLine
+				}
+				.padding(.vertical, 4)
 			case .staged:
 				Text("Pairing received and validated. Connect LocalDevVPN so this device can confirm it; until then installation is not available.")
 				Button("Check Again") { Task { await receiver.retryVerification() } }
@@ -578,6 +590,9 @@ struct ZagPairingHandoffSection: View {
 			case .unsupported:
 				Text("This device pairs on the device itself. Set it up in Settings › Installation.")
 			}
+			}
+			.alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
+			.alignmentGuide(.listRowSeparatorTrailing) { $0.width }
 		} header: {
 			Text("Installation Pairing")
 		}

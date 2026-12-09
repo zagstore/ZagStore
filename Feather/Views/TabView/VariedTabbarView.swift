@@ -208,6 +208,12 @@ struct VariedTabbarView: View {
 		              appearance.compactInlineLayoutAppearance] {
 			items.selected.iconColor = color
 			items.selected.titleTextAttributes = [.foregroundColor: color]
+            if #available(iOS 18, *) {
+                // Keep the modern native appearance.
+            } else {
+                items.normal.iconColor = .systemGray
+                items.normal.titleTextAttributes = [.foregroundColor: UIColor.systemGray]
+            }
 		}
 		UITabBar.appearance().tintColor = color
 		UITabBar.appearance().standardAppearance = appearance
