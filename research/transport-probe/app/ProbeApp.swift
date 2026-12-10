@@ -4,11 +4,58 @@
 
 import SwiftUI
 import UniformTypeIdentifiers
+import Network
 
 struct ProbeTarget: Encodable {
 	let label: String
 	let addr: String
 	var scope_id: UInt32? = nil
+}
+
+/// On-device Bonjour discovery: does the device advertise any of its own
+/// developer services to an app on the loopback/local domain, and on what
+/// port? This answers whether a self-contained transport has any reachable
+/// endpoint to aim at without a tunnel, separate from whether that endpoint
+/// will then authenticate. Pure NWBrowser discovery; connects to nothing.
+enum ServiceDiscovery {
+	static let types = ["_remotepairing._tcp", "_apple-mobdev2._tcp", "_remoted._tcp", "_rdlink._tcp"]
+
+	static func scan(timeout seconds: Double = 3) async -> [String] {
+		await withTaskGroup(of: [String].self) { group in
+			for type in types { group.addTask { await browse(type: type, seconds: seconds) } }
+			var found: [String] = []
+			for await lines in group { found.append(contentsOf: lines) }
+			return found.isEmpty ? ["No device services discovered on the local domain"] : found.sorted()
+		}
+	}
+
+	private static func browse(type: String, seconds: Double) async -> [String] {
+		await withCheckedContinuation { continuation in
+			let browser = NWBrowser(for: .bonjour(type: type, domain: nil), using: .init())
+			let state = DiscoveryState()
+			browser.browseResultsChangedHandler = { results, _ in
+				for case let .service(name, _, _, _) in results.map({ $0.endpoint }) {
+					state.insert("\(type): \(name)")
+				}
+			}
+			browser.start(queue: .global())
+			DispatchQueue.global().asyncAfter(deadline: .now() + seconds) {
+				guard state.finish() else { return }
+				browser.cancel()
+				continuation.resume(returning: state.values())
+			}
+		}
+	}
+
+	/// Serialises the browser callback and the timeout reader.
+	private final class DiscoveryState: @unchecked Sendable {
+		private let lock = NSLock()
+		private var seen = Set<String>()
+		private var done = false
+		func insert(_ value: String) { lock.lock(); seen.insert(value); lock.unlock() }
+		func values() -> [String] { lock.lock(); defer { lock.unlock() }; return Array(seen) }
+		func finish() -> Bool { lock.lock(); defer { lock.unlock() }; if done { return false }; done = true; return true }
+	}
 }
 
 enum LocalInterfaces {
@@ -89,6 +136,12 @@ final class ProbeModel: ObservableObject {
 		if let wifi = entries.first(where: { $0.name == "en0" && !$0.isIPv6 }) {
 			targets.append(ProbeTarget(label: "Own Wi-Fi address (en0)", addr: wifi.address))
 		}
+		// IPv6 link-local on en0, scoped to the interface index. Lets us see
+		// whether the daemon treats a link-local peer differently from loopback.
+		if let linkLocal = entries.first(where: { $0.name == "en0" && $0.isIPv6 && $0.address.hasPrefix("fe80") }) {
+			let bare = linkLocal.address.split(separator: "%").first.map(String.init) ?? linkLocal.address
+			targets.append(ProbeTarget(label: "Own link-local IPv6 (en0)", addr: bare, scope_id: if_nametoindex("en0")))
+		}
 		let tunnel = LocalInterfaces.localDevTunnel(entries)
 		if let tunnel {
 			targets.append(ProbeTarget(label: "Own tunnel address (utun)", addr: tunnel.address))
@@ -98,18 +151,19 @@ final class ProbeModel: ObservableObject {
 		let request = Request(targets: targets, pairing_path: pairingImported ? pairingURL.path : nil, afc_write: afcWrite, throughput_mib: afcWrite && throughput ? 32 : 0)
 		guard let json = try? JSONEncoder().encode(request), let text = String(data: json, encoding: .utf8) else { return }
 
-		let header = [
-			"Zag Transport Probe report",
-			"Date: \(ISO8601DateFormatter().string(from: Date()))",
-			"iOS: \(UIDevice.current.systemVersion)",
-			"Wi-Fi interface present: \(entries.contains { $0.name == "en0" && !$0.isIPv6 } ? "yes" : "no")",
-			"Cellular interface present: \(entries.contains { $0.name.hasPrefix("pdp_ip") } ? "yes" : "no")",
-			"LocalDevVPN-style tunnel present: \(tunnel == nil ? "no" : "yes")",
-		].joined(separator: "\n")
-
 		running = true
 		summary = []
 		Task.detached {
+			let discovered = await ServiceDiscovery.scan()
+			let header = ([
+				"Zag Transport Probe report",
+				"Date: \(ISO8601DateFormatter().string(from: Date()))",
+				"iOS: \(await UIDevice.current.systemVersion)",
+				"Wi-Fi interface present: \(entries.contains { $0.name == "en0" && !$0.isIPv6 } ? "yes" : "no")",
+				"Cellular interface present: \(entries.contains { $0.name.hasPrefix("pdp_ip") } ? "yes" : "no")",
+				"LocalDevVPN-style tunnel present: \(tunnel == nil ? "no" : "yes")",
+				"Service discovery:",
+			] + discovered.map { "  \($0)" }).joined(separator: "\n")
 			let output: String = text.withCString { pointer in
 				guard let result = zag_probe_run(pointer) else { return "{}" }
 				defer { zag_probe_string_free(result) }
@@ -117,7 +171,7 @@ final class ProbeModel: ObservableObject {
 			}
 			await MainActor.run {
 				self.report = header + "\n\n" + output
-				self.summary = Self.summarise(output)
+				self.summary = ["Discovered: \(discovered.count == 1 && discovered[0].hasPrefix("No") ? "none" : "\(discovered.count) service(s)")"] + Self.summarise(output)
 				self.running = false
 			}
 		}
