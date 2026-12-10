@@ -10,6 +10,8 @@ default = []
 # Developer-only build: introduces native Installation Proxy writes; never
 # enable in public, packaged, or unattended Zag Loader builds.
 native-install-dev = []
+# Test-only: controlled pairing faults for physical-device validation. Never packaged.
+pairing-fault-injection = ["native-install-dev"]
 
 [dependencies]
 idevice = { path = "../../../IDeviceKitten/idevice", default-features = false, features = ["aws-lc", "usbmuxd", "installation_proxy", "amfi", "afc", "house_arrest", "pair", "misagent"] }

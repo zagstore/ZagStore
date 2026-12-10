@@ -5986,7 +5986,7 @@ private enum DeviceManagement {
         let arguments = source.map { ["import-pairing", $0.path, "IMPORT-PAIRING"] }
             ?? ["pair-device", UUID().uuidString, "PAIR-DEVICE"]
         let result = pairingResult(device, arguments)
-        return pairingMessage(result?.status, recovered: result?.recovered)
+        return pairingMessage(result?.status, recovered: result?.recovered, reason: result?.reason)
     }
 
     /// Resolves an interrupted Mac trust change for this device, if one is journalled.
@@ -5996,15 +5996,15 @@ private enum DeviceManagement {
         return pairingMessage(nil, recovered: status)
     }
 
-    private static func pairingResult(_ device: WiredDevice, _ arguments: [String]) -> (status: String, recovered: String?)? {
+    private static func pairingResult(_ device: WiredDevice, _ arguments: [String]) -> (status: String, recovered: String?, reason: String?)? {
         guard let data = request(device, arguments, pairingValidation: true),
               let result = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let id = result["udid"] as? String, id.lowercased() == device.stableID,
               let status = result["status"] as? String else { return nil }
-        return (status, result["recovered"] as? String)
+        return (status, result["recovered"] as? String, result["reason"] as? String)
     }
 
-    static func pairingMessage(_ status: String?, recovered: String?) -> String {
+    static func pairingMessage(_ status: String?, recovered: String?, reason: String? = nil) -> String {
         let earlier: String? = switch recovered {
         case "rolled_back": "An interrupted earlier Mac trust change was reverted to the previous record."
         case "committed": "An interrupted earlier Mac trust change was verified and completed."
@@ -6018,6 +6018,9 @@ private enum DeviceManagement {
         case "trusted": "Pairing saved and verified."
         case "already_trusted": "Existing device trust verified. No replacement was needed."
         case "unavailable": "The current Mac trust could not be checked because the device is locked, disconnected or busy. Nothing was changed. Unlock the device, keep USB connected and retry."
+        case "candidate_rejected" where reason == "device-locked": "Unlock the device and keep it unlocked while pairing. The existing Mac trust record was not changed."
+        case "candidate_rejected" where reason == "trust-pending": "Tap Trust on the device and enter its passcode, then retry. The existing Mac trust record was not changed."
+        case "candidate_rejected" where reason == "device-refused": "Trust was declined on the device. The existing Mac trust record was not changed."
         case "candidate_rejected": "The device did not accept the new pairing. The existing Mac trust record was not changed."
         case "rolled_back": "The new pairing could not be confirmed, so the previous Mac trust record was restored."
         case "not_confirmed": "The new pairing could not be confirmed and there was no previous record to restore. Check Trust on the device before retrying."

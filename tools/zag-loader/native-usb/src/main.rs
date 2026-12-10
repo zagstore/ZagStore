@@ -381,6 +381,24 @@ async fn validate_pairing(target: Target<'_>, source: &std::path::Path) -> Resul
     Ok(json!({"validated":true,"udid":provider.udid}))
 }
 
+/// Controlled faults for physical-device validation (`ZAG_PAIRING_FAULT`, comma
+/// separated). Compiled only into the test helper; packaged builds always say no.
+#[cfg(feature = "native-install-dev")]
+fn pairing_fault(point: &str) -> bool {
+    #[cfg(feature = "pairing-fault-injection")]
+    { std::env::var("ZAG_PAIRING_FAULT").is_ok_and(|v| v.split(',').any(|f| f == point)) }
+    #[cfg(not(feature = "pairing-fault-injection"))]
+    { let _ = point; false }
+}
+
+/// Whether the device accepts the live record right now, without any test faults.
+#[cfg(feature = "native-install-dev")]
+async fn live_session_verified(provider: &UsbmuxdProvider) -> bool {
+    let Ok(mut mux) = UsbmuxdAddr::default().connect(1).await else { return false };
+    let Ok(record) = mux.get_pair_record(&provider.udid).await else { return false };
+    verify_pairing_session(provider, &record).await.is_ok()
+}
+
 /// The live usbmuxd record and what the device says about it. `Missing` only when
 /// usbmuxd answers without a readable record; a lost connection is `Unavailable`.
 #[cfg(feature = "native-install-dev")]
@@ -398,10 +416,13 @@ async fn probe_system_pairing(provider: &UsbmuxdProvider) -> (pairing_transactio
     if record.udid.as_ref().is_some_and(|value| !value.eq_ignore_ascii_case(&provider.udid)) {
         return (Probe::Rejected, Some(record));
     }
-    match verify_pairing_session(provider, &record).await {
-        Ok(()) => (Probe::Verified, Some(record)),
-        Err(error) => (classify(error.as_ref()), Some(record)),
-    }
+    let probe = match verify_pairing_session(provider, &record).await {
+        Ok(()) => Probe::Verified,
+        Err(error) => classify(error.as_ref()),
+    };
+    if pairing_fault("unavailable") { return (Probe::Unavailable, Some(record)); }
+    if pairing_fault(&format!("reject:{}", pairing_transaction::identity(&record))) { return (Probe::Rejected, Some(record)); }
+    (probe, Some(record))
 }
 
 /// Resolve an interrupted or just-saved replacement for this device. Returns the
@@ -445,6 +466,7 @@ async fn manage_pairing(target: Target<'_>, source: Option<&std::path::Path>, ho
     let store = Store::open_default()?;
     let key = Store::key(&provider.udid);
     let Ok(_lock) = store.lock(&key) else { return Ok(json!({"status":"busy","udid":provider.udid})) };
+    if pairing_fault("hold-lock") { tokio::time::sleep(Duration::from_secs(20)).await; }
     let recovered = resolve_pairing_transaction(&provider, &store, &key).await?;
     let report = |status: &str| json!({"status":status,"udid":provider.udid,"recovered":recovered});
     if recovered == Some("recovery_pending") { return Ok(report("recovery_pending")); }
@@ -462,9 +484,20 @@ async fn manage_pairing(target: Target<'_>, source: Option<&std::path::Path>, ho
         if id.len() != 36 || !id.bytes().enumerate().all(|(i,b)| if matches!(i,8|13|18|23) { b == b'-' } else { b.is_ascii_hexdigit() }) {
             return Err("Invalid host identifier".into());
         }
-        let buid = UsbmuxdAddr::default().connect(1).await?.get_buid().await?;
-        let mut lockdown = LockdownClient::connect(&provider).await?;
-        lockdown.pair(id, buid, Some("zLoader")).await?
+        let created = async {
+            let buid = UsbmuxdAddr::default().connect(1).await?.get_buid().await?;
+            LockdownClient::connect(&provider).await?.pair(id, buid, Some("zLoader")).await
+        }.await;
+        match created {
+            Ok(candidate) => candidate,
+            Err(error) => return Ok(json!({"status":"candidate_rejected","udid":provider.udid,"recovered":recovered,
+                "reason": match error {
+                    idevice::IdeviceError::PasswordProtected => "device-locked",
+                    idevice::IdeviceError::PairingDialogResponsePending => "trust-pending",
+                    idevice::IdeviceError::UserDeniedPairing => "device-refused",
+                    _ => "device-unavailable",
+                }})),
+        }
     };
     candidate.udid = Some(provider.udid.clone());
     if let Err(error) = verify_pairing_session(&provider, &candidate).await {
@@ -491,7 +524,11 @@ async fn manage_pairing(target: Target<'_>, source: Option<&std::path::Path>, ho
         previous_sha256: previous.as_ref().map(|bytes| { use sha2::Digest; sha2::Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect() }),
     };
     store.begin(&key, &journal, previous.as_deref())?;
-    let saved = async { UsbmuxdAddr::default().connect(1).await?.save_pair_record(&provider.udid, payload).await }.await;
+    if pairing_fault("exit-before-save") { std::process::exit(70); }
+    let saved = if pairing_fault("save-fails") { Err(idevice::IdeviceError::UnexpectedResponse("injected".into())) } else {
+        async { UsbmuxdAddr::default().connect(1).await?.save_pair_record(&provider.udid, payload).await }.await };
+    if pairing_fault("exit-after-save") { std::process::exit(71); }
+    if pairing_fault("stall-after-save") { tokio::time::sleep(Duration::from_secs(120)).await; }
     let outcome = resolve_pairing_transaction(&provider, &store, &key).await?;
     let status = match (saved.is_ok(), outcome) {
         (true, Some("committed")) => "trusted",
@@ -499,7 +536,9 @@ async fn manage_pairing(target: Target<'_>, source: Option<&std::path::Path>, ho
         (_, Some(other)) => other,
         (_, None) => "recovery_pending",
     };
-    Ok(report(status))
+    let mut result = report(status);
+    result["live_session_verified"] = json!(live_session_verified(&provider).await);
+    Ok(result)
 }
 
 /// Resolve an interrupted Mac trust change, if one is journalled for this device.
@@ -512,7 +551,8 @@ async fn recover_pairing(target: Target<'_>) -> Result<serde_json::Value, Box<dy
     let provider = usb_pairing_target(target).await?;
     let Ok(_lock) = store.lock(&key) else { return Ok(json!({"status":"busy","udid":provider.udid})) };
     let outcome = resolve_pairing_transaction(&provider, &store, &key).await?;
-    Ok(json!({"status": outcome.unwrap_or("none"), "udid": provider.udid}))
+    Ok(json!({"status": outcome.unwrap_or("none"), "udid": provider.udid,
+              "live_session_verified": live_session_verified(&provider).await}))
 }
 
 /// Pairing operations that read the system record must not run while a Mac trust
@@ -949,6 +989,20 @@ async fn main() {
         match tokio::time::timeout(Duration::from_secs(90), manage_pairing(target, source, host_id)).await {
             Ok(Ok(result)) => println!("{}", result),
             _ => { eprintln!("Pairing not confirmed; check current device trust before retrying"); std::process::exit(1); }
+        }
+        return;
+    }
+    #[cfg(feature = "pairing-fault-injection")]
+    if args.len() == 1 && args[0] == "pairing-identity" && matches!(target, Some((_, "usb"))) {
+        let job = async {
+            let provider = usb_pairing_target(target).await?;
+            let record = UsbmuxdAddr::default().connect(1).await?.get_pair_record(&provider.udid).await?;
+            let verified = verify_pairing_session(&provider, &record).await.is_ok();
+            Ok::<_, Box<dyn std::error::Error>>(json!({"udid":provider.udid,"identity":pairing_transaction::identity(&record),"verified":verified}))
+        };
+        match tokio::time::timeout(Duration::from_secs(30), job).await {
+            Ok(Ok(result)) => println!("{}", result),
+            _ => { eprintln!("Pairing identity unavailable"); std::process::exit(1); }
         }
         return;
     }
