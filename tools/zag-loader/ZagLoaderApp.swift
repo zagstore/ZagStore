@@ -5853,7 +5853,7 @@ private struct DesktopProfileEvidence {
 
 private enum DeviceManagement {
     static func request(_ device: WiredDevice, _ arguments: [String], pairingValidation: Bool = false) -> Data? {
-        guard !device.isAppleTV, (pairingValidation ? device.usb && ["validate-pairing", "import-pairing", "pair-device", "recover-pairing"].contains(arguments.first ?? "") : device.trusted),
+        guard !device.isAppleTV, (pairingValidation ? device.usb && ["validate-pairing", "import-pairing", "pair-device", "recover-pairing", "pairing-check"].contains(arguments.first ?? "") : device.trusted),
               let id = device.udid, device.usb || device.wifi,
               let helper = Bundle.main.resourceURL?.appendingPathComponent("DesktopEngine/helpers/zag-usb"),
               FileManager.default.isExecutableFile(atPath: helper.path) else { return nil }
@@ -6004,32 +6004,44 @@ private enum DeviceManagement {
         return (status, result["recovered"] as? String, result["reason"] as? String)
     }
 
+    /// Read-only: whether Pair Device would replace anything ("already_trusted",
+    /// "replacement_required", "unavailable" or "recovery_pending").
+    static func pairingCheck(_ device: WiredDevice) -> String? {
+        pairingResult(device, ["pairing-check", "CHECK-PAIRING"])?.status
+    }
+
+    /// Each sentence is localised on its own so combined outcomes stay translated.
     static func pairingMessage(_ status: String?, recovered: String?, reason: String? = nil) -> String {
         let earlier: String? = switch recovered {
-        case "rolled_back": "An interrupted earlier Mac trust change was reverted to the previous record."
-        case "committed": "An interrupted earlier Mac trust change was verified and completed."
-        case "kept_working": "An interrupted earlier Mac trust change was superseded by working trust and discarded."
-        case "not_confirmed": "An interrupted earlier Mac trust change could not be confirmed and there was no previous record to restore. Check Trust on the device."
-        case "recovery_pending" where status == nil: "An interrupted Mac trust change is still unresolved. Unlock the device and keep it connected by USB; Zag Loader finishes or reverts it before any other pairing change."
+        case "committed": "An interrupted pairing change was verified and completed."
+        case "completed": "An interrupted pairing was completed. Existing pairing files for this device may no longer work."
+        case "kept_working": "Working trust for this device was found and kept."
+        case "rolled_back": "The previous Mac trust record was restored and the device accepts it."
+        case "previous_untrusted": "The previous Mac trust record was restored, but the device does not accept it. Pair the device again."
+        case "not_confirmed": "There was no previous Mac trust record to restore. Pair the device again."
+        case "not_paired": "An interrupted pairing was not accepted by the device. The Mac trust record is unchanged."
+        case "recovery_pending" where status == nil: "A pairing change is unresolved. Unlock the device and keep it connected by USB, then try again."
         default: nil
         }
-        let outcome: String? = switch status {
-        case nil: nil
-        case "trusted": "Pairing saved and verified."
-        case "already_trusted": "Existing device trust verified. No replacement was needed."
-        case "unavailable": "The current Mac trust could not be checked because the device is locked, disconnected or busy. Nothing was changed. Unlock the device, keep USB connected and retry."
-        case "candidate_rejected" where reason == "device-locked": "Unlock the device and keep it unlocked while pairing. The existing Mac trust record was not changed."
-        case "candidate_rejected" where reason == "trust-pending": "Tap Trust on the device and enter its passcode, then retry. The existing Mac trust record was not changed."
-        case "candidate_rejected" where reason == "device-refused": "Trust was declined on the device. The existing Mac trust record was not changed."
-        case "candidate_rejected": "The device did not accept the new pairing. The existing Mac trust record was not changed."
-        case "rolled_back": "The new pairing could not be confirmed, so the previous Mac trust record was restored."
-        case "not_confirmed": "The new pairing could not be confirmed and there was no previous record to restore. Check Trust on the device before retrying."
-        case "recovery_pending": "An interrupted Mac trust change is still unresolved, so nothing new was attempted. Unlock the device, keep USB connected and retry."
-        case "busy": "Another pairing operation is in progress for this device. Wait for it to finish."
-        default: "Pairing could not be confirmed. Check device trust before retrying."
+        let unconfirmed = "The imported pairing could not be confirmed."
+        let outcome: [String] = switch status {
+        case nil: []
+        case "trusted": ["Pairing saved and verified."]
+        case "already_trusted": ["Existing device trust verified. No replacement was needed."]
+        case "unavailable": ["The device is locked, disconnected or busy, so its trust could not be checked. Nothing was changed."]
+        case "candidate_rejected" where reason == "device-locked": ["Unlock the device and keep it unlocked while pairing. Nothing was changed."]
+        case "candidate_rejected" where reason == "trust-pending": ["Trust was not confirmed on the device. Nothing was changed."]
+        case "candidate_rejected" where reason == "device-unavailable": ["The device is locked, disconnected or busy, so its trust could not be checked. Nothing was changed."]
+        case "candidate_rejected": ["The device did not accept the new pairing. Nothing was changed."]
+        case "rolled_back": [unconfirmed, "The previous Mac trust record was restored and the device accepts it."]
+        case "previous_untrusted": [unconfirmed, "The previous Mac trust record was restored, but the device does not accept it. Pair the device again."]
+        case "not_confirmed": [unconfirmed, "There was no previous Mac trust record to restore. Pair the device again."]
+        case "recovery_pending": ["A pairing change is unresolved. Unlock the device and keep it connected by USB, then try again."]
+        case "busy": ["Another pairing operation is in progress for this device."]
+        default: ["Pairing could not be confirmed. Check device trust before retrying."]
         }
-        let parts = [earlier, outcome].compactMap { $0 }
-        return parts.isEmpty ? "Pairing could not be confirmed. Check device trust before retrying." : parts.joined(separator: " ")
+        let parts = ([earlier].compactMap { $0 } + outcome).map { DesktopLanguage.copy($0) }
+        return parts.isEmpty ? DesktopLanguage.copy("Pairing could not be confirmed. Check device trust before retrying.") : parts.joined(separator: " ")
     }
 
     static func prepareZagStorePairing(
@@ -6648,11 +6660,26 @@ private struct InstallerView: View {
 
     @MainActor private func beginPairing(_ device: WiredDevice, importing: Bool) async {
         guard !fullUpdateTest, nativeDevelopment, device.usb, !device.trusted, !installer.busy, !installer.externalDeviceOperation, !updates.updateSessionActive, !exportingPairing, !discoveryFailed else { return }
-        let decision = await RefractionModal.ask(title: importing ? "Import a pairing file?" : "Pair this device?",
-            detail: importing
-                ? "Only import a pairing file you trust. Zag Loader verifies it against the connected device before saving it to macOS. A working existing pairing is preserved; an unusable local record may be replaced."
-                : "Unlock the selected device and approve Trust on its screen if prompted. A working pairing is preserved; an unusable local record may be replaced.",
-            symbol: "link", primary: importing ? "Import" : "Pair", defaultPrimary: false)
+        let decision: RefractionModal.Answer
+        if importing {
+            decision = await RefractionModal.ask(title: "Import a pairing file?",
+                detail: "Only import a pairing file you trust. Zag Loader verifies it against the connected device before saving it to macOS. A working existing pairing is preserved; an unusable local record may be replaced.",
+                symbol: "link", primary: "Import", defaultPrimary: false)
+        } else {
+            // A new pairing replaces this Mac's trust on the device itself, so warn
+            // only when the helper finds that the current record no longer works.
+            exportingPairing = true
+            let check = await Task.detached(priority: .userInitiated) { DeviceManagement.pairingCheck(device) }.value
+            exportingPairing = false
+            guard check == "replacement_required" else {
+                pairingExportResult = DeviceManagement.pairingMessage(check, recovered: nil)
+                await refreshDevices()
+                return
+            }
+            decision = await RefractionModal.ask(title: "Replace Pairing?",
+                detail: "Creating a new pairing may invalidate existing pairing files for this device. You may need to export a new pairing file or reconnect Zag Store afterwards.",
+                symbol: "link", primary: "Replace Pairing", defaultPrimary: false)
+        }
         guard decision.choice == 0, !installer.busy, !installer.externalDeviceOperation,
               !updates.updateSessionActive, !exportingPairing, !discoveryFailed,
               devices.contains(where: { $0.stableID == device.stableID && $0.usb && !$0.trusted }) else { return }

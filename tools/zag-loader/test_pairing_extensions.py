@@ -206,7 +206,8 @@ class MacTrustSettlementTests(unittest.TestCase):
 
     def test_only_resolved_states_allow_dedicated_pairing(self):
         loader, device = self.adapter()
-        for status in ("none", "committed", "kept_working", "rolled_back", "not_confirmed"):
+        for status in ("none", "committed", "completed", "kept_working", "rolled_back",
+                       "previous_untrusted", "not_paired", "not_confirmed"):
             with self.subTest(status=status), patch.object(loader.subprocess, "run", return_value=self.completed(status)) as run:
                 self.assertEqual(device.settle_mac_trust(), status)
                 self.assertEqual(run.call_args.args[0][-2:], ["recover-pairing", "RECOVER-PAIRING"])

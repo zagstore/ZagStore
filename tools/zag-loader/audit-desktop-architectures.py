@@ -29,8 +29,13 @@ def minimum_versions(path, arch):
     return versions
 
 
+# Strings only the test-only `pairing-fault-injection` helper build contains.
+TEST_ONLY_MARKERS = (b"ZAG_PAIRING_FAULT", b"reject-after-save", b"stall-after-save")
+
+
 def audit(app, required=(), deployment=None, strict_deployment=False):
     groups = collections.Counter()
+    test_only = []
     missing = {"arm64": [], "x86_64": []}
     failures = []
     newer = []
@@ -52,6 +57,9 @@ def audit(app, required=(), deployment=None, strict_deployment=False):
                 continue
             slices = set(result.stdout.split())
             groups[" ".join(sorted(slices))] += 1
+            content = path.read_bytes()
+            if any(marker in content for marker in TEST_ONLY_MARKERS):
+                test_only.append(str(path.relative_to(app)))
             if deployment:
                 for arch in sorted(slices):
                     versions = minimum_versions(path, arch)
@@ -64,6 +72,9 @@ def audit(app, required=(), deployment=None, strict_deployment=False):
                     missing[arch].append(str(path.relative_to(app)))
     if failures or not groups:
         print("FAIL: architecture audit incomplete.")
+        return 1
+    if test_only:
+        print("FAIL: test-only pairing fault injection is present in: " + ", ".join(test_only))
         return 1
     print("=== MACH-O ARCHITECTURES ===")
     for slices, count in sorted(groups.items()):

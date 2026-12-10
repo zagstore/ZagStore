@@ -412,7 +412,9 @@ class StandaloneUSB:
         except (subprocess.TimeoutExpired, ValueError, OSError):
             reply = {}
         status = reply.get("status") if isinstance(reply, dict) else None
-        artifact.require(status in ("none", "committed", "kept_working", "rolled_back", "not_confirmed"),
+        # Any terminal outcome is settled; only a pending or contended change blocks.
+        artifact.require(status in ("none", "committed", "completed", "kept_working", "rolled_back",
+                                    "previous_untrusted", "not_paired", "not_confirmed"),
                          "An interrupted Mac trust change is unresolved. Unlock the device, keep USB "
                          "connected and open Manage Pairing File before retrying.")
         return status

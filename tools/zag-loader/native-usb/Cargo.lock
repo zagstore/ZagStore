@@ -1464,10 +1464,12 @@ dependencies = [
  "base64 0.22.1",
  "idevice",
  "plist",
+ "rsa",
  "serde",
  "serde_json",
  "sha2",
  "tokio",
+ "x509-cert",
 ]
 
 [[package]]

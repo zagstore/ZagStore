@@ -1,16 +1,20 @@
-//! Replacing the Mac's usbmuxd pair record as a recoverable transaction.
+//! Changing the Mac's usbmuxd pair record for one device, recoverably.
 //!
-//! Before a candidate record is saved, the previous record (if any) and a journal
-//! are written privately to ~/Library/Application Support/Zag Loader/PairingTransactions
-//! (0700 directory, 0600 files). Any process of this user can already read the same
-//! record from usbmuxd, so the backup adds no new exposure; it exists only while a
-//! change is in flight. Files are keyed by a digest of the UDID; journals hold only
-//! digests, never identifiers or key material.
+//! The two operations have different semantics because only one of them changes
+//! the device. iOS keeps one trusted entry per computer (SystemBUID), so Pair Device
+//! replaces the device's trust for this Mac the moment the user taps Trust; the old
+//! Mac record can never work again. Pair Device therefore recovers *forward*: the
+//! complete candidate record is written before the Pair request is sent, and once
+//! the device accepts it, it is kept. Import Mac Trust File does not touch the
+//! device, so it may roll back to the previous record; a rollback is only reported
+//! when the device accepts the restored record, never because bytes match.
 //!
-//! After the save, or on the next pairing operation if this helper was interrupted,
-//! the live record is checked against the device and `decide` either commits, keeps a
-//! working record someone else saved, or restores the previous record. A transient
-//! failure (locked, disconnected, timeout) never commits or rolls back.
+//! Files live in ~/Library/Application Support/Zag Loader/PairingTransactions (0700
+//! directory, 0600 files), keyed by a digest of the UDID, and only while a change is
+//! in flight; journals hold digests only. Any process of this user can already read
+//! the Mac record from usbmuxd, so the backup adds no new exposure. A locked,
+//! disconnected or unresponsive device never commits, rolls back or fails a change:
+//! the journal stays until the device can answer.
 // Public builds only check for an unresolved journal before exporting.
 #![cfg_attr(not(feature = "native-install-dev"), allow(dead_code))]
 use idevice::{IdeviceError, pairing_file::PairingFile};
@@ -18,7 +22,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{fs::{self, File, OpenOptions}, io::Write, os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt}, path::{Path, PathBuf}};
 
-/// What the device says about a stored record.
+/// What the device says about a record.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Probe {
     /// A session started and the live device identity matched.
@@ -31,47 +35,104 @@ pub enum Probe {
     Unavailable,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Decision {
-    /// The candidate is live and verified: drop the backup.
-    Commit,
-    /// A different record is live and verified (for example Finder trust): keep it.
-    KeepWorking,
-    /// The previous record is live again (never replaced, or already restored).
-    AlreadyPrevious,
-    /// Restore the backed-up previous record.
-    RestorePrevious,
-    /// Nothing to restore; records are never deleted.
-    NoPrevious,
-    /// Decide later, with the device available.
-    Pending,
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Operation { Pair, Import }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum State {
+    /// Pair Device: candidate captured, Pair request possibly sent, answer unknown.
+    Requested,
+    /// Pair Device: the device accepted; the record now includes its escrow bag.
+    Accepted,
+    /// Import Mac Trust File: about to save, or saved, the candidate.
+    Saving,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Journal {
     pub version: u32,
-    pub operation: String,
+    pub operation: Operation,
+    pub state: State,
     pub created: u64,
     /// Identity digest of the record being installed.
     pub candidate: String,
+    /// SHA-256 of the captured candidate file (Pair Device only).
+    pub candidate_sha256: Option<String>,
     /// Identity digest of the record being replaced, if usbmuxd had a readable one.
     pub previous: Option<String>,
     /// SHA-256 of the backup file bytes.
     pub previous_sha256: Option<String>,
 }
 
-pub fn decide(live: Probe, live_identity: Option<&str>, journal: &Journal) -> Decision {
-    let previous = journal.previous.as_deref();
+/// Resolution outcomes, as reported to the app.
+pub mod outcome {
+    pub const COMMITTED: &str = "committed";
+    /// Pair Device finished after an interruption: the device accepts the new record.
+    pub const COMPLETED: &str = "completed";
+    /// The device accepts the restored previous record.
+    pub const ROLLED_BACK: &str = "rolled_back";
+    /// The previous record is back but the device does not accept it.
+    pub const PREVIOUS_UNTRUSTED: &str = "previous_untrusted";
+    /// Pair Device: the device never accepted the candidate; the Mac record is as before.
+    pub const NOT_PAIRED: &str = "not_paired";
+    pub const KEPT_WORKING: &str = "kept_working";
+    pub const NOT_CONFIRMED: &str = "not_confirmed";
+    pub const PENDING: &str = "recovery_pending";
+}
+
+/// First step, from the live Mac record.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Step {
+    Pending,
+    Done(&'static str),
+    /// Pair Device: ask the device about the captured candidate itself.
+    ExamineCandidate,
+    /// Import: put the previous record back, then ask the device about it.
+    RestorePrevious,
+}
+
+pub fn plan(journal: &Journal, live: Probe, live_identity: Option<&str>) -> Step {
     match live {
-        Probe::Unavailable => Decision::Pending,
-        Probe::Verified if live_identity == Some(journal.candidate.as_str()) => Decision::Commit,
-        Probe::Verified => Decision::KeepWorking,
-        Probe::Rejected | Probe::Missing => match previous {
-            None => Decision::NoPrevious,
-            Some(p) if live_identity == Some(p) => Decision::AlreadyPrevious,
-            Some(_) => Decision::RestorePrevious,
+        Probe::Unavailable => Step::Pending,
+        Probe::Verified if live_identity == Some(journal.candidate.as_str()) =>
+            Step::Done(if journal.operation == Operation::Pair && journal.state == State::Requested { outcome::COMPLETED } else { outcome::COMMITTED }),
+        Probe::Verified if live_identity.is_some() && live_identity == journal.previous.as_deref() => Step::Done(outcome::ROLLED_BACK),
+        Probe::Verified => Step::Done(outcome::KEPT_WORKING),
+        Probe::Rejected | Probe::Missing => match (journal.operation, &journal.previous) {
+            (Operation::Pair, _) => Step::ExamineCandidate,
+            (Operation::Import, None) => Step::Done(outcome::NOT_CONFIRMED),
+            (Operation::Import, Some(_)) => Step::RestorePrevious,
         },
+    }
+}
+
+/// Pair Device, after asking the device about the candidate directly.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Examined {
+    /// The device trusts the candidate: save it (forward recovery).
+    Forward,
+    Pending,
+    /// The device never accepted it: leave (or put back) the previous Mac record.
+    NotAccepted,
+}
+
+pub fn examine(candidate: Probe) -> Examined {
+    match candidate {
+        Probe::Verified => Examined::Forward,
+        Probe::Unavailable => Examined::Pending,
+        Probe::Rejected | Probe::Missing => Examined::NotAccepted,
+    }
+}
+
+/// Import, after the previous record was restored: only the device's answer counts.
+pub fn after_restore(restored: Probe) -> &'static str {
+    match restored {
+        Probe::Verified => outcome::ROLLED_BACK,
+        Probe::Unavailable => outcome::PENDING,
+        Probe::Rejected | Probe::Missing => outcome::PREVIOUS_UNTRUSTED,
     }
 }
 
@@ -142,16 +203,39 @@ impl Store {
         Ok(Lock(file))
     }
 
-    /// The journal is written (and synced) last, so a journal always has its backup.
-    pub fn begin(&self, key: &str, journal: &Journal, previous: Option<&[u8]>) -> Result<(), Box<dyn std::error::Error>> {
+    /// The journal is written (and synced) last, so a journal always has its files.
+    pub fn begin(&self, key: &str, journal: &Journal, previous: Option<&[u8]>, candidate: Option<&[u8]>) -> Result<(), Box<dyn std::error::Error>> {
         if self.pending(key)?.is_some() { return Err("An earlier pairing change has not been resolved".into()); }
         if journal.previous.is_some() != previous.is_some()
             || journal.previous_sha256.as_deref() != previous.map(|b| hex(&Sha256::digest(b))).as_deref() {
             return Err("Inconsistent pairing transaction".into());
         }
-        let backup = self.path(key, "previous");
-        let _ = fs::remove_file(&backup); // stale backup from a finished transaction
-        if let Some(bytes) = previous { write_private(&backup, bytes)?; }
+        self.clear(key);
+        if let Some(bytes) = previous { write_private(&self.path(key, "previous"), bytes)?; }
+        self.commit_journal(key, journal, candidate)
+    }
+
+    /// Replace the captured candidate and state in one step (the journal names the file).
+    pub fn advance(&self, key: &str, journal: &Journal, candidate: &[u8]) -> Result<(), Box<dyn std::error::Error>> {
+        let (old, _, _) = self.pending(key)?.ok_or("No pairing transaction to advance")?;
+        self.commit_journal(key, journal, Some(candidate))?;
+        if let Some(sha) = old.candidate_sha256.filter(|s| Some(s) != journal.candidate_sha256.as_ref()) {
+            let _ = fs::remove_file(self.candidate_path(key, &sha));
+        }
+        Ok(())
+    }
+
+    fn candidate_path(&self, key: &str, sha: &str) -> PathBuf { self.path(key, &format!("candidate-{}", &sha[..16])) }
+
+    fn commit_journal(&self, key: &str, journal: &Journal, candidate: Option<&[u8]>) -> Result<(), Box<dyn std::error::Error>> {
+        if journal.candidate_sha256.as_deref() != candidate.map(|b| hex(&Sha256::digest(b))).as_deref() {
+            return Err("Inconsistent pairing transaction".into());
+        }
+        if let (Some(bytes), Some(sha)) = (candidate, &journal.candidate_sha256) {
+            let path = self.candidate_path(key, sha);
+            let _ = fs::remove_file(&path);
+            write_private(&path, bytes)?;
+        }
         let temporary = self.path(key, "journal.next");
         let _ = fs::remove_file(&temporary);
         write_private(&temporary, &serde_json::to_vec(journal)?)?;
@@ -160,8 +244,21 @@ impl Store {
         Ok(())
     }
 
-    /// A journal whose backup is missing or altered is reported, never acted on.
-    pub fn pending(&self, key: &str) -> Result<Option<(Journal, Option<Vec<u8>>)>, Box<dyn std::error::Error>> {
+    /// Stale files of a finished transaction for this device.
+    fn clear(&self, key: &str) {
+        let prefix = format!("{key}.");
+        if let Ok(entries) = fs::read_dir(&self.dir) {
+            for entry in entries.flatten() {
+                let name = entry.file_name().to_string_lossy().into_owned();
+                if name.starts_with(&prefix) && !name.ends_with(".lock") && !name.ends_with(".journal") {
+                    let _ = fs::remove_file(entry.path());
+                }
+            }
+        }
+    }
+
+    /// A journal whose files are missing or altered is reported, never acted on.
+    pub fn pending(&self, key: &str) -> Result<Option<(Journal, Option<Vec<u8>>, Option<Vec<u8>>)>, Box<dyn std::error::Error>> {
         let path = self.path(key, "journal");
         let raw = match read_private(&path, 4096) {
             Ok(raw) => raw,
@@ -169,31 +266,33 @@ impl Store {
             Err(e) => return Err(e),
         };
         let journal: Journal = serde_json::from_slice(&raw).map_err(|_| "Unreadable pairing transaction journal")?;
+        let pair = journal.operation == Operation::Pair;
         if journal.version != 1 || !is_digest(&journal.candidate)
             || journal.previous.as_deref().is_some_and(|p| !is_digest(p))
-            || journal.previous.is_some() != journal.previous_sha256.is_some() {
+            || journal.previous.is_some() != journal.previous_sha256.is_some()
+            || pair != journal.candidate_sha256.is_some()
+            || pair == (journal.state == State::Saving)
+            || journal.candidate_sha256.as_deref().is_some_and(|s| !is_digest(s)) {
             return Err("Unreadable pairing transaction journal".into());
         }
-        let previous = match &journal.previous_sha256 {
-            None => None,
-            Some(expected) => {
-                let bytes = read_private(&self.path(key, "previous"), 1024 * 1024)
-                    .map_err(|_| "Pairing transaction backup is missing")?;
-                if &hex(&Sha256::digest(&bytes)) != expected { return Err("Pairing transaction backup does not match its journal".into()); }
-                Some(bytes)
-            }
+        let load = |path: PathBuf, expected: &str| -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+            let bytes = read_private(&path, 1024 * 1024).map_err(|_| "Pairing transaction file is missing")?;
+            if hex(&Sha256::digest(&bytes)) != expected { return Err("Pairing transaction file does not match its journal".into()); }
+            Ok(bytes)
         };
-        Ok(Some((journal, previous)))
+        let previous = journal.previous_sha256.as_deref().map(|s| load(self.path(key, "previous"), s)).transpose()?;
+        let candidate = journal.candidate_sha256.as_deref().map(|s| load(self.candidate_path(key, s), s)).transpose()?;
+        Ok(Some((journal, previous, candidate)))
     }
 
-    /// Removing the journal is the commit point; the backup goes afterwards.
+    /// Removing the journal is the commit point; the record copies go afterwards.
     pub fn finish(&self, key: &str) -> Result<(), Box<dyn std::error::Error>> {
         match fs::remove_file(self.path(key, "journal")) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
             _ => {}
         }
         File::open(&self.dir)?.sync_all()?;
-        let _ = fs::remove_file(self.path(key, "previous"));
+        self.clear(key);
         Ok(())
     }
 }
@@ -231,28 +330,60 @@ fn read_private(path: &Path, limit: u64) -> Result<Vec<u8>, Box<dyn std::error::
 mod tests {
     use super::*;
 
-    fn journal(previous: Option<&str>) -> Journal {
-        Journal { version: 1, operation: "pair".into(), created: 1, candidate: "c".repeat(64),
-                  previous: previous.map(str::to_owned), previous_sha256: None }
+    fn journal(operation: Operation, state: State, previous: Option<&str>) -> Journal {
+        Journal { version: 1, operation, state, created: 1, candidate: "c".repeat(64),
+                  candidate_sha256: (operation == Operation::Pair).then(|| "d".repeat(64)),
+                  previous: previous.map(str::to_owned), previous_sha256: previous.map(|_| "e".repeat(64)) }
     }
 
     #[test]
-    fn decisions_commit_only_the_verified_candidate_and_never_act_while_unavailable() {
-        let p = "a".repeat(64); let c = "c".repeat(64); let other = "f".repeat(64);
-        let j = journal(Some(&p));
-        assert_eq!(decide(Probe::Verified, Some(&c), &j), Decision::Commit);
-        assert_eq!(decide(Probe::Verified, Some(&other), &j), Decision::KeepWorking);
-        assert_eq!(decide(Probe::Verified, Some(&p), &j), Decision::KeepWorking);
-        assert_eq!(decide(Probe::Rejected, Some(&c), &j), Decision::RestorePrevious);
-        assert_eq!(decide(Probe::Missing, None, &j), Decision::RestorePrevious);
-        assert_eq!(decide(Probe::Rejected, Some(&p), &j), Decision::AlreadyPrevious);
-        for identity in [None, Some(c.as_str()), Some(p.as_str())] {
-            assert_eq!(decide(Probe::Unavailable, identity, &j), Decision::Pending);
+    fn unavailable_devices_never_resolve_either_operation() {
+        let p = "a".repeat(64); let c = "c".repeat(64);
+        for j in [journal(Operation::Pair, State::Requested, Some(&p)), journal(Operation::Pair, State::Accepted, None),
+                  journal(Operation::Import, State::Saving, Some(&p))] {
+            for identity in [None, Some(c.as_str()), Some(p.as_str())] {
+                assert_eq!(plan(&j, Probe::Unavailable, identity), Step::Pending);
+            }
         }
-        let none = journal(None);
-        assert_eq!(decide(Probe::Rejected, Some(&c), &none), Decision::NoPrevious);
-        assert_eq!(decide(Probe::Missing, None, &none), Decision::NoPrevious);
-        assert_eq!(decide(Probe::Verified, Some(&c), &none), Decision::Commit);
+        assert_eq!(examine(Probe::Unavailable), Examined::Pending);
+        assert_eq!(after_restore(Probe::Unavailable), outcome::PENDING);
+    }
+
+    #[test]
+    fn pair_device_recovers_forward_and_never_rolls_back_device_trust() {
+        let p = "a".repeat(64); let c = "c".repeat(64); let other = "f".repeat(64);
+        let requested = journal(Operation::Pair, State::Requested, Some(&p));
+        let accepted = journal(Operation::Pair, State::Accepted, Some(&p));
+        assert_eq!(plan(&accepted, Probe::Verified, Some(&c)), Step::Done(outcome::COMMITTED));
+        assert_eq!(plan(&requested, Probe::Verified, Some(&c)), Step::Done(outcome::COMPLETED));
+        // A dead live record (old or candidate) always means: ask the device about the candidate.
+        for j in [&requested, &accepted] {
+            for (probe, identity) in [(Probe::Rejected, Some(p.as_str())), (Probe::Rejected, Some(c.as_str())), (Probe::Missing, None)] {
+                assert_eq!(plan(j, probe, identity), Step::ExamineCandidate);
+            }
+        }
+        assert_eq!(plan(&requested, Probe::Verified, Some(&p)), Step::Done(outcome::ROLLED_BACK));
+        assert_eq!(plan(&requested, Probe::Verified, Some(&other)), Step::Done(outcome::KEPT_WORKING));
+        assert_eq!(examine(Probe::Verified), Examined::Forward);
+        assert_eq!(examine(Probe::Rejected), Examined::NotAccepted);
+        assert_eq!(examine(Probe::Missing), Examined::NotAccepted);
+    }
+
+    #[test]
+    fn import_rolls_back_only_when_the_device_accepts_the_restored_record() {
+        let p = "a".repeat(64); let c = "c".repeat(64);
+        let j = journal(Operation::Import, State::Saving, Some(&p));
+        assert_eq!(plan(&j, Probe::Verified, Some(&c)), Step::Done(outcome::COMMITTED));
+        assert_eq!(plan(&j, Probe::Verified, Some(&p)), Step::Done(outcome::ROLLED_BACK));
+        // Matching fingerprints are not enough: a dead previous record is restored and asked again.
+        assert_eq!(plan(&j, Probe::Rejected, Some(&p)), Step::RestorePrevious);
+        assert_eq!(plan(&j, Probe::Rejected, Some(&c)), Step::RestorePrevious);
+        assert_eq!(plan(&j, Probe::Missing, None), Step::RestorePrevious);
+        assert_eq!(after_restore(Probe::Verified), outcome::ROLLED_BACK);
+        assert_eq!(after_restore(Probe::Rejected), outcome::PREVIOUS_UNTRUSTED);
+        assert_eq!(after_restore(Probe::Missing), outcome::PREVIOUS_UNTRUSTED);
+        let none = journal(Operation::Import, State::Saving, None);
+        assert_eq!(plan(&none, Probe::Rejected, Some(&c)), Step::Done(outcome::NOT_CONFIRMED));
     }
 
     #[test]
@@ -276,44 +407,88 @@ mod tests {
         dir.join("PairingTransactions")
     }
 
+    fn sha(bytes: &[u8]) -> String { hex(&Sha256::digest(bytes)) }
+
+    fn files(dir: &Path) -> Vec<String> {
+        let mut names: Vec<_> = fs::read_dir(dir).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+        names.sort();
+        names
+    }
+
     #[test]
-    fn journal_round_trip_backup_integrity_and_commit_point() {
+    fn pair_candidate_is_captured_before_the_request_and_advanced_atomically() {
         let dir = scratch();
         let store = Store::open(dir.clone()).unwrap();
         assert_eq!(fs::metadata(&dir).unwrap().permissions().mode() & 0o777, 0o700);
         let key = Store::key("00008030-001A2B3C4D5E6F70");
         assert_eq!(key, Store::key("00008030-001a2b3c4d5e6f70"));
         assert!(!key.contains("00008030"));
-        assert!(store.pending(&key).unwrap().is_none());
 
         let previous = b"previous record".to_vec();
-        let mut j = journal(Some(&"a".repeat(64)));
-        assert!(store.begin(&key, &j, Some(&previous)).is_err(), "backup hash must be recorded");
-        j.previous_sha256 = Some(hex(&Sha256::digest(&previous)));
-        store.begin(&key, &j, Some(&previous)).unwrap();
-        for suffix in ["journal", "previous"] {
-            assert_eq!(fs::metadata(store.path(&key, suffix)).unwrap().permissions().mode() & 0o777, 0o600);
+        let early = b"candidate without escrow".to_vec();
+        let late = b"candidate with escrow".to_vec();
+        let mut j = journal(Operation::Pair, State::Requested, Some(&"a".repeat(64)));
+        j.previous_sha256 = Some(sha(&previous));
+        assert!(store.begin(&key, &j, Some(&previous), Some(&early)).is_err(), "candidate hash must be recorded");
+        j.candidate_sha256 = Some(sha(&early));
+        store.begin(&key, &j, Some(&previous), Some(&early)).unwrap();
+        for name in files(&dir) {
+            assert_eq!(fs::metadata(dir.join(&name)).unwrap().permissions().mode() & 0o777, 0o600, "{name}");
         }
-        let journal_text = fs::read_to_string(store.path(&key, "journal")).unwrap();
-        assert!(!journal_text.contains("previous record") && !journal_text.to_ascii_lowercase().contains("00008030"));
-        assert_eq!(store.pending(&key).unwrap(), Some((j.clone(), Some(previous.clone()))));
-        assert!(store.begin(&key, &j, Some(&previous)).is_err(), "one transaction per device");
+        let text = fs::read_to_string(store.path(&key, "journal")).unwrap();
+        assert!(!text.contains("record") && !text.to_ascii_lowercase().contains("00008030"));
+        assert_eq!(store.pending(&key).unwrap(), Some((j.clone(), Some(previous.clone()), Some(early.clone()))));
+        assert!(store.begin(&key, &j, Some(&previous), Some(&early)).is_err(), "one transaction per device");
 
-        fs::write(store.path(&key, "previous"), b"tampered").unwrap();
-        assert!(store.pending(&key).is_err(), "altered backup is never restored");
-        fs::remove_file(store.path(&key, "previous")).unwrap();
-        assert!(store.pending(&key).is_err(), "missing backup is reported");
-        write_private(&store.path(&key, "previous"), &previous).unwrap();
+        let mut accepted = j.clone();
+        accepted.state = State::Accepted;
+        accepted.candidate_sha256 = Some(sha(&late));
+        store.advance(&key, &accepted, &late).unwrap();
+        assert_eq!(store.pending(&key).unwrap(), Some((accepted.clone(), Some(previous.clone()), Some(late.clone()))));
+        assert_eq!(files(&dir).iter().filter(|n| n.contains(".candidate-")).count(), 1, "the early capture is replaced");
+
+        fs::write(store.candidate_path(&key, accepted.candidate_sha256.as_ref().unwrap()), b"tampered").unwrap();
+        assert!(store.pending(&key).is_err(), "an altered capture is never saved");
+        fs::remove_file(store.candidate_path(&key, accepted.candidate_sha256.as_ref().unwrap())).unwrap();
+        assert!(store.pending(&key).is_err(), "a missing capture is reported");
 
         store.finish(&key).unwrap();
         assert!(store.pending(&key).unwrap().is_none());
-        assert!(!store.path(&key, "previous").exists());
+        assert!(files(&dir).is_empty(), "no record copies remain: {:?}", files(&dir));
         store.finish(&key).unwrap();
+        fs::remove_dir_all(dir.parent().unwrap()).unwrap();
+    }
 
-        let fresh = journal(None);
-        store.begin(&key, &fresh, None).unwrap();
-        assert_eq!(store.pending(&key).unwrap(), Some((fresh, None)));
+    #[test]
+    fn import_journal_keeps_only_the_previous_record_and_cleans_up() {
+        let dir = scratch();
+        let store = Store::open(dir.clone()).unwrap();
+        let key = Store::key("0123456789abcdef0123456789abcdef01234567");
+        let previous = b"previous record".to_vec();
+        let mut j = journal(Operation::Import, State::Saving, Some(&"a".repeat(64)));
+        j.previous_sha256 = Some(sha(&previous));
+        assert!(store.begin(&key, &j, Some(&previous), Some(b"x")).is_err(), "import captures no candidate");
+        store.begin(&key, &j, Some(&previous), None).unwrap();
+        fs::write(store.path(&key, "previous"), b"tampered").unwrap();
+        assert!(store.pending(&key).is_err(), "an altered backup is never restored");
         store.finish(&key).unwrap();
+        assert!(files(&dir).is_empty());
+        let fresh = journal(Operation::Import, State::Saving, None);
+        store.begin(&key, &fresh, None, None).unwrap();
+        assert_eq!(store.pending(&key).unwrap(), Some((fresh, None, None)));
+        store.finish(&key).unwrap();
+        fs::remove_dir_all(dir.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn journals_with_inconsistent_semantics_are_refused() {
+        let dir = scratch();
+        let store = Store::open(dir.clone()).unwrap();
+        let key = Store::key("0123456789abcdef0123456789abcdef01234567");
+        let mut wrong = journal(Operation::Import, State::Requested, None);
+        wrong.candidate_sha256 = None;
+        store.begin(&key, &wrong, None, None).unwrap();
+        assert!(store.pending(&key).is_err());
         fs::remove_dir_all(dir.parent().unwrap()).unwrap();
     }
 
