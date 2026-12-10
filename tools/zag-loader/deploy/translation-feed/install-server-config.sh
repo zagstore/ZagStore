@@ -8,7 +8,11 @@
 # Safety: refuses if nginx -t fails beforehand, if anything is already installed, or if the anchor
 # line is not found exactly once. Backs up the whole of /etc/nginx first. Any failure after the
 # first change (copy, edit, nginx -t, reload, or the post-reload health check) restores the
-# previous configuration, reloads it, and removes the new empty directories.
+# previous configuration, reloads it, and removes the new empty directories. Rollback restores only
+# the zagstore.app site file captured at the start of this run, so other sites (including the preview
+# site on its own zagwp-preview PHP-FPM socket) and every PHP-FPM pool are never rewritten.
+# Every file under /etc/nginx and /etc/php is fingerprinted before and after; the only permitted
+# differences are the site file and the two new files.
 set -Eeuo pipefail
 [[ $EUID == 0 ]] || { echo "Run with sudo." >&2; exit 1; }
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -41,6 +45,8 @@ install -d -m 0700 "$BACKUP"
 tar -C / -cpf "$BACKUP/etc-nginx.tar" etc/nginx
 cp -p "$SITE" "$BACKUP/zagstore.app"
 sha256sum "$SITE" > "$BACKUP/zagstore.app.sha256"
+fingerprint() { find /etc/nginx /etc/php -type f -print0 | sort -z | xargs -0 sha256sum; }
+fingerprint > "$BACKUP/config-before.sha256"
 
 rollback() {
     trap - ERR
@@ -81,4 +87,13 @@ systemctl reload nginx
 sleep 2
 health
 trap - ERR
+fingerprint > "$BACKUP/config-after.sha256"
+changes="$(diff "$BACKUP/config-before.sha256" "$BACKUP/config-after.sha256" | sed -n 's/^[<>] [0-9a-f]*  //p' | sort -u)"
+expected="$(printf '%s\n' "$ZONE" "$SNIPPET" "$SITE" | sort -u)"
+if [[ "$changes" == "$expected" ]]; then
+    echo "Configuration changes limited to: $(tr '\n' ' ' <<<"$changes")"
+else
+    echo "WARNING: unexpected configuration differences (not made by this script?):" >&2
+    comm -3 <(echo "$changes") <(echo "$expected") >&2
+fi
 echo "Installed. Backup of /etc/nginx and the previous site file: $BACKUP"

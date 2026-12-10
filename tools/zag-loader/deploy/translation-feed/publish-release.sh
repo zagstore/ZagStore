@@ -4,6 +4,10 @@
 # The directory is the output of `translation-feed.py prepare` (SHA256SUMS + translations/...);
 # verify-publication.py and translation-feed.py must sit next to this script.
 #
+# Everything is first copied into a private snapshot (root-owned, 0700, under /root when run with
+# sudo); verification and installation read only that snapshot, so the uploaded files cannot change
+# between signature verification and installation.
+#
 # Order: verify checksums and the Ed25519 signature with the pinned production key -> refuse a
 # sequence that is not newer -> add immutable artifacts (an existing artifact with different bytes
 # aborts) -> archive the live manifest -> replace the manifest by atomic rename -> verify the live
@@ -17,16 +21,29 @@ ROOT="${ZAG_TRANSLATIONS_ROOT:-/var/www/zagstore-translations}"
 ARCHIVE="${ZAG_TRANSLATIONS_ARCHIVE:-/var/www/zagstore-translations-archive}"
 LIVE="$ROOT/translations/loader/v1.json"
 OWNER=()
+SNAPSHOT_PARENT="${TMPDIR:-/tmp}"
 if [[ -z "${ZAG_TRANSLATIONS_ROOT:-}" ]]; then
     [[ $EUID == 0 ]] || { echo "Run with sudo." >&2; exit 1; }
     OWNER=(-o root -g root)
+    SNAPSHOT_PARENT=/root
 fi
 [[ -d "$ROOT/translations/loader/v1/catalogs" ]] || { echo "Run install-server-config.sh first." >&2; exit 1; }
-verify() { python3 -I "$HERE/verify-publication.py" "$@"; }
+
+SNAPSHOT="$(mktemp -d "$SNAPSHOT_PARENT/zag-translations-publish.XXXXXXXX")"
+trap 'rm -rf "$SNAPSHOT"' EXIT
+chmod 0700 "$SNAPSHOT"
+mkdir "$SNAPSHOT/publication" "$SNAPSHOT/tools"
+cp -R "$SOURCE/." "$SNAPSHOT/publication/"
+cp "$HERE/verify-publication.py" "$HERE/translation-feed.py" "$SNAPSHOT/tools/"
+[[ -z "${OWNER[*]:-}" ]] || chown -R root:root "$SNAPSHOT"
+chmod -R go-w "$SNAPSHOT"
+[[ -z "$(find "$SNAPSHOT" ! -type f ! -type d -print)" ]] || { echo "Bundle contains links or special files." >&2; exit 1; }
+SOURCE="$SNAPSHOT/publication"
+verify() { python3 -I -B "$SNAPSHOT/tools/verify-publication.py" "$@"; }
 
 cd "$SOURCE"
 sha256sum --quiet --strict -c SHA256SUMS
-[[ -z "$(find . \( -type l -o \( -type f ! -name SHA256SUMS ! -path './translations/loader/*' \) \) -print)" ]] || { echo "Unexpected files in bundle." >&2; exit 1; }
+[[ -z "$(find . -type f ! -name SHA256SUMS ! -path './translations/loader/*' -print)" ]] || { echo "Unexpected files in bundle." >&2; exit 1; }
 verify "$SOURCE"
 
 sequence() {
