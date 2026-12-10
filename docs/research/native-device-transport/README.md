@@ -12,6 +12,10 @@ records or the Stable application, and nothing is to be merged into main.
 | [CODE-MAP.md](CODE-MAP.md) | Section 3 audit: every VPN address, interface assumption and readiness check; dependency map |
 | [TRANSPORT-ABSTRACTION.md](TRANSPORT-ABSTRACTION.md) | Section 10: the proposed `Zag Transport` seam (design only, no code) |
 | [DEVICE-PROBE-PLAN.md](DEVICE-PROBE-PLAN.md) | Section 8: read-only probes and the controlled install test, for approval |
+| [WIREGUARD-ENDPOINT.md](WIREGUARD-ENDPOINT.md) | Phase 2 §5: original in-app WireGuard endpoint, keys, licences, self-update lifecycle |
+| [NATIVE-TUNNEL.md](NATIVE-TUNNEL.md) | Phase 2 §6: integrated tunnel authorisation, packaging and distribution |
+| [ARCHIVE-COMPRESSION.md](ARCHIVE-COMPRESSION.md) | Phase 2 §7: stored vs deflated archives, Mac measurement, device plan |
+| [`research/transport-probe/`](../../../research/transport-probe/README.md) | Phase 2 Test 3: standalone legacy loopback diagnostic app |
 
 Research date: 2026-12-10. Upstream revisions are pinned in EVIDENCE.md.
 
