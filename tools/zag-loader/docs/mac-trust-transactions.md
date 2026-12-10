@@ -59,7 +59,9 @@ Earlier zLoader records used idevice's layout:
 - a device certificate named `CN=Device`, marked as a CA and claiming to be self-issued;
 - a validity of about 3,346 years.
 
-The device accepts that layout. macOS MobileDevice does not: on 2026-12-10, `AMPDevicesAgent` and `xcodebuild` each failed `StartSession` with `kAMDInvalidResponseError`. Each time, `trustd` reported `RSA signature verification failed, no match` for a certificate that did not chain to the root. Xcode then paired again, replacing the zLoader trust. An in-memory Security.framework evaluation shows the same difference: the host and device certificates chain to the root (length 2) for macOS and new zLoader records, but not for the old layout (length 1).
+The device accepts that layout. macOS MobileDevice does not: on 2026-12-10, `AMPDevicesAgent` and `xcodebuild` each failed `StartSession` with `kAMDInvalidResponseError`, and Xcode then paired again, replacing the zLoader trust. An in-memory Security.framework evaluation shows the difference: the host and device certificates chain to the root (length 2) for macOS and new zLoader records, but not for the old layout (length 1).
+
+The session result is the signal to check, not the trust log. `trustd` logs `RSA signature verification failed, no match` and `trustevaluationagent` logs `Trust evaluate failure` on every MobileDevice connection, also with records macOS created itself, whose sessions succeed. Only the reported failure set differs: the old layout produced `[leaf MissingIntermediate OtherTrustValidityPeriod ServerAuthEKU]`, while macOS records and the new zLoader records both produce `[leaf MissingIntermediate NonEmptySubject OtherTrustValidityPeriod ServerAuthEKU SignatureHashAlgorithms]`.
 
 Native delegation was considered. MobileDevice ships with macOS and exports `AMDevicePair`, but it is private API, and it saves the record only after the device accepts. That would lose the ability to write the complete candidate before Pair is sent. Zag Loader therefore generates the records itself.
 
