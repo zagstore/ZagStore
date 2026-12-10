@@ -49,15 +49,45 @@ sites answer 200; refuses to run twice; backs up all of `/etc/nginx` (and the si
 configuration and reloads it. `publish-release.sh` verifies the Ed25519 signature with the
 pinned production key (`verify-publication.py`) before and after publishing.
 
+## Production baseline: sequence 1
+
+Verified live on 2026-12-10 (public through Cloudflare and at the origin, Python and Swift
+verifiers, native check in Zag Loader 1.2.0 (5)). Every later sequence builds on this record.
+
+| | |
+|---|---|
+| URL | `https://zagstore.app/translations/loader/v1.json` |
+| Installed | 2026-12-10T01:14:01Z, scripts from 276e29fd |
+| Sequence | 1 (published 2026-12-09T22:00:00Z, **expires 2027-03-09T00:00:00Z**, renew by 2027-02-07) |
+| Applies to | Zag Loader 1.2.0 up to, not including, 1.3.0; 40 languages, catalogue version 1 (= bundled) |
+| Key | `zag-loader-translations-v1`, SPKI SHA-256 `17859c4eba1b3536b44adf86979a29216d6823a34a91b69c5ac52cebb605ec4d` |
+| Manifest SHA-256 | `f9d40e038612c04ce13f1951dc768600c2d0459e56840ac8e5acbd971ce66136` |
+| `v1.json` SHA-256 | `109554ef6da4f6b1f8e8ba6e55e8769876dbb313d3dbc6b8a0bf04e74f9d1883` |
+| Release directory (Mac) | `~/Documents/ZagLoader-Translation-Feed-Production-20261209-220405` |
+| Live tree (root, 0755) | `/var/www/zagstore-translations` (41 files) |
+| Release archive (root, 0750) | `/var/www/zagstore-translations-archive/seq-000001-20261210T0114*Z/` |
+| nginx backup (root, 0700) | `/var/backups/zag-loader-translations/20261210T0114*Z/` (`etc-nginx.tar`, previous `zagstore.app`) |
+
+Sequence 1 downloads nothing: clients only record the sequence, so it cannot be replayed or
+downgraded later.
+
 ## Later releases
 
-Sign a new sequence with `translation-feed.py`, then:
+Publication tooling is staged once, from a reviewed commit, at `~/zag-translation-feed-tools` on
+the server (`SOURCE-COMMIT` and `SHA256SUMS` record exactly what it is; check with
+`sha256sum -c SHA256SUMS` before use). Sign a new sequence with `translation-feed.py`, then:
 
 ```sh
-# new bundle directory per sequence, deploy files as above
-ssh -t zagstore "sudo bash ~/$B/deploy/publish-release.sh ~/$B/publication"
-bash tools/zag-loader/deploy/translation-feed/verify-live.sh "$R/publication"
+B=zag-translation-feed-seq-00000N   # new bundle directory per sequence, publication only
+ssh zagstore "mkdir -m 0755 ~/$B ~/$B/publication"
+rsync -a "$R/publication/" "zagstore:$B/publication/"
+ssh -t zagstore "cd ~/zag-translation-feed-tools && sha256sum --quiet --strict -c SHA256SUMS && sudo bash publish-release.sh ~/$B/publication"
+bash tools/zag-loader/deploy/translation-feed/verify-live.sh "$R/publication" public
+bash tools/zag-loader/deploy/translation-feed/verify-live.sh "$R/publication" origin
 ```
+
+`publish-release.sh` first copies the bundle and its verifiers into a root-owned 0700 snapshot
+under `/root`, then reads only that snapshot.
 
 `publish-release.sh` verifies `SHA256SUMS`, refuses any sequence that is not higher than the
 live one, adds new artifacts (an existing artifact with different bytes aborts the release),
