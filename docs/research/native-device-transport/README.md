@@ -16,6 +16,7 @@ records or the Stable application, and nothing is to be merged into main.
 | [NATIVE-TUNNEL.md](NATIVE-TUNNEL.md) | Phase 2 §6: integrated tunnel authorisation, packaging and distribution |
 | [ARCHIVE-COMPRESSION.md](ARCHIVE-COMPRESSION.md) | Phase 2 §7: stored vs deflated archives, Mac measurement, device plan |
 | [`research/transport-probe/`](../../../research/transport-probe/README.md) | Phase 2 Test 3: standalone legacy loopback diagnostic app |
+| [`research/transport-lab/`](../../../research/transport-lab/README.md) | Phase 3: WireGuard endpoint prototype, validation, self-update lifecycle, benchmark; **recovery procedure** |
 
 Research date: 2026-12-10. Upstream revisions are pinned in EVIDENCE.md.
 
