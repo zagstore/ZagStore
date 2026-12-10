@@ -93,7 +93,9 @@ assert 'state.' not in choreo
 # Percentages: one shared digit-roll technique for Sources and the update line.
 numeric=read('Feather/Views/Common/ZagNumericTextTransition.swift')
 assert '.contentTransition(.numericText(value: Double(value)))' in numeric and 'reduceMotion' in numeric
-assert 'ZagNumericTextTransition(value: totalApps)' in read('Feather/Views/Sources/SourcesView.swift')
+# Your Sources' app count keeps the flipping digits (now drawn by its card).
+assert 'ZagNumericTextTransition(value: totalApps)' in read('Feather/Views/Sources/SourcesView.swift') + read('Feather/Views/Sources/ZagSourcesOverviewCard.swift')
+assert 'ZagSourcesOverviewCard(' in read('Feather/Views/Sources/SourcesView.swift')
 assert 'ZagAppCountTransition' not in read('Feather/Views/Sources/SourcesView.swift')
 assert 'ZagNumericTextTransition(value: line.percent ?? 0)' in control and '.monospacedDigit()' in control
 assert 'contentTransition' not in surface

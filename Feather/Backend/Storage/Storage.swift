@@ -80,8 +80,16 @@ final class Storage: ObservableObject {
 
 // Fixed local-only launch markers. No account, certificate, device, URL,
 // database path or other identifying data is recorded or transmitted.
+// The markers are also kept in a bounded on-device launch history, so a
+// launch that ends before the interface is interactive can be reported.
 enum ZagStartupDiagnostics {
 	private static let log = Logger(subsystem: "app.zagstore.ios", category: "Startup")
-	static func mark(_ stage: String) { log.notice("\(stage, privacy: .public)") }
-	static func storageFailed(code: Int) { log.error("storage.load-failed code=\(code, privacy: .public)") }
+	static func mark(_ stage: String) {
+		log.notice("\(stage, privacy: .public)")
+		ZagLaunchHistory.shared.record(stage)
+	}
+	static func storageFailed(code: Int) {
+		log.error("storage.load-failed code=\(code, privacy: .public)")
+		ZagLaunchHistory.shared.record("storage.load-failed")
+	}
 }

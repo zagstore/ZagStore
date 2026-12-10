@@ -9,14 +9,17 @@ import subprocess, sys
 root, work = map(Path, sys.argv[1:])
 view = (root / 'Feather/Views/TabView/VariedTabbarView.swift').read_text()
 profile = view.split('struct ZagProfileToolbarButton:', 1)[1].split('struct ZagGlobalProfileAvatar:', 1)[0]
-assert '.sheet(isPresented: $isAccountPresenting, onDismiss:' in profile
-assert profile.index('activityHandoff.takeAfterDismissal()') < profile.index('ZagStoreRouter.open(route.url)') < profile.index('onOpenActivity:')
-assert 'activityHandoff.request()\n                isAccountPresenting = false' in profile
+# Activity opens inside the popup's own stack (owner decision, 9 December
+# 2026): the popup stays open, the main tab never changes behind it, and no
+# route is replayed when the popup closes.
+assert '.sheet(isPresented: $isAccountPresenting) {' in profile
+assert 'ZagAccountPopup(onClose: { isAccountPresenting = false })' in profile
+assert 'ZagStoreRouter.open' not in profile and 'activityHandoff' not in profile and 'onOpenActivity' not in view
 assert not any(x in profile for x in ['asyncAfter', 'Task.sleep', 'Timer.', 'DispatchQueue'])
 account = view.split('struct ZagAccountPopup:', 1)[1]
-assert 'Button(action: onOpenActivity)' in account
-assert 'AccountDestination.activity' not in account and 'case .activity:' not in account
-assert 'TabEnum.view(for: .activity)' not in account
+assert 'NavigationLink(value: AccountDestination.activity)' in account
+assert 'case .activity: ZagActivityScreen()' in account
+assert 'TabEnum.view(for: .activity)' not in account and 'ZagActivityPage()' not in account
 certificates = (root / 'Feather/Views/Settings/Certificates/CertificatesView.swift').read_text()
 toolbar = certificates.split('.toolbar {', 1)[1].split('.task {', 1)[0]
 assert toolbar.count('.accessibilityLabel("Close")') == 1
@@ -61,13 +64,23 @@ current=current.replace('var accountPath = NavigationPath()', 'var accountPath: 
 def compact(text): return '\n'.join(line.strip() for line in text.splitlines() if line.strip())
 assert compact(current)==compact(previous), 'unexpected change to account popup beyond approved route migration'
 tabs=(root/'Feather/Views/TabView/TabEnum.swift').read_text()
-assert 'case .activity: ZagActivityPage()' in tabs and 'NBNavigationView("Activity")' in tabs
-assert 'Activity appeared; probing dictation' in tabs and 'Activity ready' in tabs
+activity_page=(root/'Feather/Views/Activity/ZagActivityPage.swift').read_text()
+assert 'case .activity: ZagActivityPage()' in tabs and 'NBNavigationView("Activity")' in activity_page
+assert 'Activity appeared; probing dictation' in activity_page and 'Activity ready' in activity_page
+# The Activity and Devices pages were redesigned for 1.0.1 and moved to
+# Views/Activity and Views/Devices (scripts/test-zag-devices-activity.sh
+# covers them). Every other part of TabEnum must still match the baseline.
+marker='// Activity and Devices live in Views/Activity and Views/Devices.\n\n'
+assert tabs.count(marker)==1
+tabs=tabs.replace(marker,'')
 old_tabs=old_source('Feather/Views/TabView/TabEnum.swift')
+_start=old_tabs.index('private struct ZagActivityPage: View {')
+_end=old_tabs.index('// iOS 16-compatible replacement for ContentUnavailableView.')
+old_tabs=old_tabs[:_start]+old_tabs[_end:]
 # Only the approved iOS 16 dictation guard may differ in these tab factories.
 pattern=r'((?:private )?func (?:probeSystemDictation|startDictationFromSearchMic)\([^\n]*\)\s*\{)\s*guard #available\(iOS 17\.0, \*\) else \{ return \}'
 normalized,count=re.subn(pattern,r'\1',tabs)
-assert count>0, 'legacy dictation guards missing'
+assert re.search(pattern, activity_page), 'legacy dictation guards missing'
 old_normalized=re.sub(pattern,r'\1',old_tabs)
 assert compact(normalized)==compact(old_normalized), 'unexpected TabEnum changes beyond approved legacy dictation guards'
 for bar in ['TabbarView','ExtendedTabbarView']:
@@ -97,7 +110,7 @@ struct ActivityHost {
     }
 }
 ''')
-print('PASS: Activity leaves Account navigation; only sheet dismissal routes; other popup destinations and dock factories retained')
+print('PASS: Activity opens inside Account navigation without routing; other popup destinations and dock factories retained')
 PY
 swiftc -module-cache-path "${CLANG_MODULE_CACHE_PATH:-$WORK/module-cache}" -parse-as-library "$ROOT/Feather/Utils/ZagStoreRouter.swift" \
     "$ROOT/Feather/Utilities/ZagAccountActivityHandoff.swift" "$WORK/Host.swift" \

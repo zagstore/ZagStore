@@ -28,49 +28,71 @@ final class ZagSelfUpdateCoordinator: ObservableObject {
         }
     }
 
-    // Beta is the default for now (defaultPreference). A stored "off" (Stable)
-    // is the user's own choice and is kept; it means prerelease updates are disabled.
+    // Stable is the default (defaultPreference, stored as "off"); Beta and
+    // Nightly are opt-in. See ZagUpdateChannelPreference for the one-time
+    // move of existing Beta installations to Stable.
     enum UpdateChannel: String, CaseIterable {
         case stable, beta, nightly
 
-        static let preferenceKey = "ZagStore.updatePreferences.betaChannel.placeholder"
-        /// The channel until the person picks one ("off" is Stable). Beta
-        /// for now; an explicit choice is stored and always kept.
-        static let defaultPreference = "beta"
+        static let preferenceKey = ZagUpdateChannelPreference.key
+        /// The channel until the person picks one ("off" is Stable). An
+        /// explicit choice is stored and always kept.
+        static let defaultPreference = ZagUpdateChannelPreference.defaultValue
 
         static var selected: Self {
-            let stored = UserDefaults.standard.string(forKey: preferenceKey) ?? defaultPreference
-            return Self(rawValue: stored) ?? .stable
+            Self(rawValue: ZagUpdateChannelPreference.stored()) ?? .stable
         }
 
         var manifestURL: URL {
             URL(string: "https://raw.githubusercontent.com/zagorskey/zag-store-releases/main/releases/\(rawValue).json")!
         }
 
-        /// Reserved for authenticated v2 channel metadata. Not enabled by
-        /// normal update checks until signed manifests are published.
+        /// Authenticated v2 channel metadata. Every channel is discovered only
+        /// through signed metadata; the unsigned v1 `manifestURL` is not used by
+        /// channel checks. A channel without a published manifest reports
+        /// "No release published".
         var authenticatedV2ManifestURL: URL? {
-            switch self {
-            case .stable: return nil
-            case .beta, .nightly:
-                return URL(string: "https://raw.githubusercontent.com/zagorskey/zag-store-releases/main/releases/v2/\(rawValue).json")
-            }
+            URL(string: "https://raw.githubusercontent.com/zagorskey/zag-store-releases/main/releases/v2/\(rawValue).json")
         }
     }
 
+    // Unchanged service: the beta replay history of existing installations
+    // must carry over. Each channel keeps its own highest accepted sequence.
     private let betaV2RollbackStore = ZagUpdateRollbackStore(
         service: "app.zagstore.ios.update-metadata-v2.production-beta"
     )
+    private let stableV2RollbackStore = ZagUpdateRollbackStore(
+        service: "app.zagstore.ios.update-metadata-v2.production-stable"
+    )
+    private let nightlyV2RollbackStore = ZagUpdateRollbackStore(
+        service: "app.zagstore.ios.update-metadata-v2.production-nightly"
+    )
+
+    private func rollbackStore(for channel: UpdateChannel) -> ZagUpdateRollbackStore {
+        switch channel {
+        case .stable: return stableV2RollbackStore
+        case .beta: return betaV2RollbackStore
+        case .nightly: return nightlyV2RollbackStore
+        }
+    }
+
+    /// Signed discovery for the selected channel; a missing manifest is
+    /// "not published", never a fallback to unsigned metadata.
+    private func checkSignedChannel(_ channel: UpdateChannel) async throws -> Release? {
+        guard let endpoint = channel.authenticatedV2ManifestURL else { throw UpdateError.channelNotPublished }
+        do {
+            return try await checkAuthenticatedV2Channel(
+                endpoint: endpoint, channel: channel, rollbackStore: rollbackStore(for: channel)
+            )
+        } catch ZagUpdateV2Discovery.DiscoveryError.httpStatus(404) {
+            throw UpdateError.channelNotPublished
+        }
+    }
 
     func checkForSelectedChannel() async throws -> Release? {
         let channel = UpdateChannel.selected
         do {
-            if channel == .beta, let endpoint = channel.authenticatedV2ManifestURL {
-                return try await checkAuthenticatedV2Channel(
-                    endpoint: endpoint, channel: channel, rollbackStore: betaV2RollbackStore
-                )
-            }
-            return try await checkForUpdate(manifestURL: channel.manifestURL)
+            return try await checkSignedChannel(channel)
         } catch {
             // A failed check confirms nothing.
             if channel == UpdateChannel.selected { upToDateChannel = nil }
@@ -110,7 +132,18 @@ final class ZagSelfUpdateCoordinator: ObservableObject {
         let newer = versionOrder == .orderedAscending ||
             (versionOrder == .orderedSame && buildOrder == .orderedAscending)
         let result: Release? = newer ? release : nil
-        guard generation == checkGeneration, channel == UpdateChannel.selected else { return nil }
+        guard generation == checkGeneration, channel == UpdateChannel.selected else {
+            throw CancellationError()
+        }
+
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime]
+        guard let expires = formatter.date(from: payload.expiresAt),
+              Date() < expires else {
+            throw ZagUpdateMetadataV2.ValidationError.expired
+        }
+        verifiedExpiry[channel] = expires
+
         availableRelease = result
         upToDateChannel = result == nil ? channel : nil
         return result
@@ -244,55 +277,191 @@ final class ZagSelfUpdateCoordinator: ObservableObject {
             preparationState = .idle
         }
     }
-    private var lastAutomaticCheck: Date?
-    private var lastCheckedChannel: UpdateChannel?
+    private enum DiscoveryOutcome {
+        case verified(Release?, expires: Date)
+        case unpublished
+        case failed(String)
+    }
+
+    private struct CachedDiscovery {
+        let outcome: DiscoveryOutcome
+        let checkedAt: Date
+
+        func isFresh(interval: TimeInterval, now: Date = Date()) -> Bool {
+            let age = now.timeIntervalSince(checkedAt)
+            guard age >= 0 else { return false }
+            switch outcome {
+            case .verified(_, let expires):
+                return now < expires && age < interval
+            case .unpublished:
+                return age < 60
+            case .failed:
+                return age < 30
+            }
+        }
+    }
+
+    private var discoveryCache: [UpdateChannel: CachedDiscovery] = [:]
+    private var verifiedExpiry: [UpdateChannel: Date] = [:]
+
+    enum DiscoveryPresentation {
+        case checking
+        case unpublished
+        case failed(String)
+        case completed
+    }
+
+    @Published private(set) var discoveryPresentation:
+        DiscoveryPresentation = .checking
+
+    private let foregroundCheckInterval: TimeInterval = 300
+    private var foregroundCheckRequested = false
+
+    // In-memory only: every cold launch starts a new session.
+    private var explicitlyCheckedChannels: Set<UpdateChannel> = []
+
     private var checkGeneration = 0
     private var automaticCheckInProgress = false
     private var foregroundObserver: NSObjectProtocol?
     private let automaticCheckInterval: TimeInterval = 60 * 60 * 6
 
-    func checkAutomatically(force: Bool = false) async {
-        guard UserDefaults.standard.object(forKey: Self.automaticChecksKey) as? Bool ?? true else {
-            automaticCheckStatus = "Automatic update checks off"
-            return
-        }
-        guard !automaticCheckInProgress else { return }
-        let channel = UpdateChannel.selected
-        if !force, lastCheckedChannel == channel, let lastAutomaticCheck,
-           Date().timeIntervalSince(lastAutomaticCheck) < automaticCheckInterval { return }
-        automaticCheckInProgress = true
-        lastCheckedChannel = channel
-        lastAutomaticCheck = Date()
-        let generation = checkGeneration
-        automaticCheckStatus = "Checking for updates…"
-        defer { automaticCheckInProgress = false }
-        do {
-            let release: Release?
-            if channel == .beta, let endpoint = channel.authenticatedV2ManifestURL {
-                release = try await checkAuthenticatedV2Channel(
-                    endpoint: endpoint, channel: channel, rollbackStore: betaV2RollbackStore
-                )
-            } else {
-                release = try await fetchUpdate(manifestURL: channel.manifestURL)
-            }
-            guard generation == checkGeneration, channel == UpdateChannel.selected else { return }
+    private func applyDiscovery(
+        _ outcome: DiscoveryOutcome, channel: UpdateChannel
+    ) {
+        guard channel == UpdateChannel.selected else { return }
+
+        switch outcome {
+        case .verified(let release, _):
             availableRelease = release
             upToDateChannel = release == nil ? channel : nil
+            discoveryPresentation = .completed
             if let release {
-                automaticCheckStatus = "Update available: \(release.version) (Build \(release.build)) - \(channel.rawValue.capitalized)"
-                await downloadOnWiFiIfEnabled(release)
+                automaticCheckStatus = "Update available: \\(release.version) (Build \\(release.build)) - \\(channel.rawValue.capitalized)"
             } else {
-                automaticCheckStatus = "Up to date - \(channel.rawValue.capitalized)"
+                automaticCheckStatus = "Up to date - \\(channel.rawValue.capitalized)"
             }
-        } catch {
-            guard generation == checkGeneration, channel == UpdateChannel.selected else { return }
+        case .unpublished:
             availableRelease = nil
             upToDateChannel = nil
-            if case UpdateError.channelNotPublished = error {
-                automaticCheckStatus = "No release published - \(channel.rawValue.capitalized)"
-            } else {
-                automaticCheckStatus = "Update check failed: " + error.localizedDescription
+            discoveryPresentation = .unpublished
+            automaticCheckStatus = "No release published - \\(channel.rawValue.capitalized)"
+        case .failed(let message):
+            availableRelease = nil
+            upToDateChannel = nil
+            discoveryPresentation = .failed(message)
+            automaticCheckStatus = "Update check failed: " + message
+        }
+    }
+
+    func checkWhenOpeningUpdatePage() async {
+        foregroundCheckRequested = true
+
+        let channel = UpdateChannel.selected
+        let firstVisit = !explicitlyCheckedChannels.contains(channel)
+
+        await performDiscovery(
+            foreground: true,
+            force: firstVisit
+        )
+
+        guard channel == UpdateChannel.selected,
+              let cached = discoveryCache[channel],
+              cached.isFresh(interval: foregroundCheckInterval) else {
+            return
+        }
+
+        explicitlyCheckedChannels.insert(channel)
+    }
+
+    func checkAutomatically(force: Bool = false) async {
+        guard UserDefaults.standard.object(
+            forKey: Self.automaticChecksKey
+        ) as? Bool ?? true else { return }
+
+        await performDiscovery(foreground: false, force: force)
+    }
+
+    private func performDiscovery(
+        foreground: Bool, force: Bool = false
+    ) async {
+        guard !userUpdateInProgress,
+              !downloadInProgress,
+              pendingInstallation == nil else { return }
+
+        let channel = UpdateChannel.selected
+        let generation = checkGeneration
+        let interval = foreground
+            ? foregroundCheckInterval : automaticCheckInterval
+
+        if automaticCheckInProgress {
+            // Join the existing request rather than starting another.
+            while automaticCheckInProgress {
+                if Task.isCancelled { return }
+                try? await Task.sleep(nanoseconds: 100_000_000)
             }
+
+            guard !Task.isCancelled,
+                  generation == checkGeneration,
+                  channel == UpdateChannel.selected else { return }
+
+            await performDiscovery(foreground: foreground)
+            return
+        }
+
+        if !force, let cached = discoveryCache[channel],
+           cached.isFresh(interval: interval) {
+            applyDiscovery(cached.outcome, channel: channel)
+            return
+        }
+
+        automaticCheckInProgress = true
+        discoveryPresentation = .checking
+        automaticCheckStatus = "Checking for updates…"
+        availableRelease = nil
+        upToDateChannel = nil
+
+        // An old prepared artifact must not be reused after fresh discovery.
+        activeDownloadToken = nil
+        discardPreparedIPA()
+        downloadedReleaseIdentity = nil
+        automaticDownloadStatus = "Not downloaded"
+
+        defer { automaticCheckInProgress = false }
+
+        let outcome: DiscoveryOutcome
+
+        do {
+            let release = try await checkSignedChannel(channel)
+
+            guard generation == checkGeneration,
+                  channel == UpdateChannel.selected,
+                  let expires = verifiedExpiry[channel],
+                  Date() < expires else { return }
+
+            outcome = .verified(release, expires: expires)
+        } catch {
+            guard generation == checkGeneration,
+                  channel == UpdateChannel.selected else { return }
+
+            if error is CancellationError { return }
+
+            if case UpdateError.channelNotPublished = error {
+                outcome = .unpublished
+            } else {
+                outcome = .failed(error.localizedDescription)
+            }
+        }
+
+        discoveryCache[channel] = CachedDiscovery(
+            outcome: outcome, checkedAt: Date()
+        )
+        applyDiscovery(outcome, channel: channel)
+
+        if case .verified(let release?, _) = outcome,
+           UserDefaults.standard.object(
+               forKey: Self.automaticChecksKey
+           ) as? Bool ?? true {
+            await downloadOnWiFiIfEnabled(release)
         }
     }
 
@@ -303,17 +472,24 @@ final class ZagSelfUpdateCoordinator: ObservableObject {
         availableRelease = nil
         upToDateChannel = nil
         discardPreparedIPA()
+        downloadedReleaseIdentity = nil
         automaticDownloadStatus = "Not downloaded"
-        lastAutomaticCheck = nil
-        lastCheckedChannel = nil
-        automaticCheckStatus = "Waiting for update check"
-        if UserDefaults.standard.object(forKey: Self.automaticChecksKey) as? Bool ?? true {
-            Task { @MainActor in
-                // Let an in-flight check finish before forcing the new channel.
-                while automaticCheckInProgress {
-                    try? await Task.sleep(nanoseconds: 100_000_000)
-                }
-                await checkAutomatically(force: true)
+
+        let channel = UpdateChannel.selected
+
+        if let cached = discoveryCache[channel],
+           cached.isFresh(interval: foregroundCheckInterval) {
+            applyDiscovery(cached.outcome, channel: channel)
+        } else {
+            discoveryPresentation = .checking
+            automaticCheckStatus = "Waiting for update check"
+        }
+
+        Task { @MainActor in
+            if foregroundCheckRequested {
+                await performDiscovery(foreground: true)
+            } else {
+                await checkAutomatically()
             }
         }
     }
@@ -419,9 +595,22 @@ final class ZagSelfUpdateCoordinator: ObservableObject {
                   pendingInstallation?.expectedExecutableSHA256 == pending.expectedExecutableSHA256,
                   let data = try? JSONEncoder().encode(pending) else { return }
             UserDefaults.standard.set(data, forKey: completedKey)
+            // App Activity: the update is recorded only now, from the same
+            // executable proof as the post-update message. One event per
+            // verified executable, however often Zag Store launches.
+            ZagAppOperationRecorder.record(ZagAppOperationEvent(
+                id: "store-update-" + actualHash.lowercased(), occurredAt: pending.installedAt ?? verifiedAt,
+                kind: .storeUpdated, keys: ["self-update:" + actualHash.lowercased()],
+                name: Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "Zag Store",
+                bundleIdentifier: currentBundleID, version: currentVersion, build: currentBuild,
+                previousVersion: pending.originatingVersion))
+            // The verified executable's own channel names the release: a stable
+            // release can arrive through the beta channel's manifest.
+            let releaseChannel = ZagInstalledRelease.bundleChannel(info: Bundle.main.infoDictionary ?? [:])
+                ?? pending.releaseChannel
             postUpdateMessageStore.record(.init(bundleIdentifier: pending.bundleIdentifier,
                                                 version: pending.version, build: pending.build,
-                                                channel: pending.releaseChannel,
+                                                channel: releaseChannel,
                                                 expectedExecutableSHA256: pending.expectedExecutableSHA256,
                                                 originatingExecutableSHA256: pending.originatingExecutableSHA256,
                                                 originatingVersion: pending.originatingVersion,

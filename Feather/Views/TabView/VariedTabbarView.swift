@@ -33,10 +33,13 @@ enum ZagProfileAvatarStore {
 		}
 		try encoded.write(to: customURL, options: .atomic)
 		NotificationCenter.default.post(name: .zagProfileAvatarDidChange, object: nil)
+		ZagAccountActivityRecorder.record(.avatarChanged, category: .profile)
 	}
 	static func removeCustomImage() {
+		let existed = FileManager.default.fileExists(atPath: customURL.path)
 		try? FileManager.default.removeItem(at: customURL)
 		NotificationCenter.default.post(name: .zagProfileAvatarDidChange, object: nil)
+		if existed { ZagAccountActivityRecorder.record(.avatarRemoved, category: .profile) }
 	}
 }
 
@@ -469,7 +472,6 @@ private struct ZagCircularToolbarBorder: ViewModifier {
 struct ZagProfileToolbarButton: View {
 	@StateObject private var updateManager = UpdateManager.shared
 	@State private var isAccountPresenting = false
-    @State private var activityHandoff = ZagAccountActivityHandoff()
 	@State private var avatarRevision = UUID()
 	var body: some View {
 		Button {
@@ -510,20 +512,10 @@ struct ZagProfileToolbarButton: View {
 		.onReceive(NotificationCenter.default.publisher(for: .zagProfileAvatarDidChange)) { _ in
 			avatarRevision = UUID()
 		}
-        .sheet(isPresented: $isAccountPresenting, onDismiss: {
-            guard let route = activityHandoff.takeAfterDismissal() else { return }
-            #if DEBUG
-            ZagLogger.shared.info("Navigation", "Account dismissed; routing Activity")
-            #endif
-            _ = ZagStoreRouter.open(route.url)
-        }) {
-            ZagAccountPopup(onClose: { isAccountPresenting = false }, onOpenActivity: {
-                #if DEBUG
-                ZagLogger.shared.info("Navigation", "Account Activity requested")
-                #endif
-                activityHandoff.request()
-                isAccountPresenting = false
-            })
+        .sheet(isPresented: $isAccountPresenting) {
+            // Activity, like Devices, opens inside the popup's own stack;
+            // the main tab behind it never changes.
+            ZagAccountPopup(onClose: { isAccountPresenting = false })
         }
 	}
 }
@@ -573,7 +565,6 @@ struct ZagGlobalProfileAvatar: View {
 
 struct ZagAccountPopup: View {
     let onClose: () -> Void
-    let onOpenActivity: () -> Void
     @ObservedObject private var updateManager = UpdateManager.shared
     @ObservedObject private var storeUpdateAvailability = ZagSelfUpdateAvailability.shared
     @Environment(\.dismiss) private var dismiss
@@ -583,7 +574,7 @@ struct ZagAccountPopup: View {
     @State private var accountPath = NavigationPath()
 
     private enum AccountDestination: Hashable {
-        case profile, updates, certificates, installation, signing, notifications, devices, selfUpdate, settings
+        case profile, updates, certificates, installation, signing, notifications, devices, activity, selfUpdate, settings
     }
 
     private var themeTint: Color { Color(hex: themeColorHex) }
@@ -653,8 +644,8 @@ struct ZagAccountPopup: View {
                     NavigationLink(value: AccountDestination.devices) {
                         Text("Devices")
                     }
-                    Button(action: onOpenActivity) {
-                        Text("Activity").foregroundStyle(.primary)
+                    NavigationLink(value: AccountDestination.activity) {
+                        Text("Activity")
                     }
                     NavigationLink(value: AccountDestination.notifications) {
                         Text("Notifications")
@@ -722,6 +713,9 @@ struct ZagAccountPopup: View {
                     case .signing: ConfigurationView()
                     case .notifications: ZagAccountNotificationsView()
                     case .devices: ZagDevicesPage().tint(themeTint)
+                    // The same screen and model as the Activity page, pushed
+                    // here; it shows no Avatar inside the popup.
+                    case .activity: ZagActivityScreen().tint(themeTint)
                     case .selfUpdate: ZagSelfUpdateStatusView()
                     case .settings:
                         SettingsView(

@@ -67,7 +67,6 @@ struct ZagSelfUpdateStatusView: View {
     @State private var report: [(key: String, value: String)] = []
     @State private var checkStatus = "Not checked"
     @State private var releaseCheckStatus = "Not checked"
-    @State private var releaseCheckBusy = false
     @State private var releaseDownloadSize = ZagUpdateDownloadSize.checking
     @State private var releaseDownloadBusy = false
     @State private var markerStatus = "Not checked"
@@ -373,32 +372,6 @@ struct ZagSelfUpdateStatusView: View {
             && coordinator.upToDateChannel == ZagSelfUpdateCoordinator.UpdateChannel.selected
             && coordinator.pendingInstallation == nil
             && !releaseDownloadBusy && !installBusy && !coordinator.userUpdateInProgress && !gate4.isGate4Running
-    }
-
-    private func checkSelectedChannel() async {
-        guard !releaseCheckBusy else { return }
-        releaseCheckBusy = true
-        releaseCheckStatus = "Checking " + (zagBetaChannel == "off" ? "Stable" : zagBetaChannel.capitalized) + "…"
-        defer { releaseCheckBusy = false }
-        do {
-            let selectedChannel = ZagSelfUpdateCoordinator.UpdateChannel.selected
-            let release = try await coordinator.checkForSelectedChannel()
-            guard selectedChannel == ZagSelfUpdateCoordinator.UpdateChannel.selected else {
-                releaseCheckStatus = "Channel changed — check the selected channel again"
-                return
-            }
-            if let release {
-                releaseCheckStatus = "Available: " + release.version + " (Build " + release.build + ")"
-            } else {
-                releaseCheckStatus = "No newer release on this channel"
-            }
-        } catch {
-            if case ZagSelfUpdateCoordinator.UpdateError.channelNotPublished = error {
-                releaseCheckStatus = "No releases published for this channel yet"
-            } else {
-                releaseCheckStatus = "Check failed: " + error.localizedDescription
-            }
-        }
     }
 
     /// The stage Performance Diagnostics attributes frame gaps to; nil when idle.
@@ -721,6 +694,50 @@ struct ZagSelfUpdateStatusView: View {
         }
     }
 
+    @ViewBuilder
+    private var discoveryStatusContent: some View {
+        switch coordinator.discoveryPresentation {
+        case .checking, .completed:
+            VStack(spacing: 12) {
+                ProgressView()
+                    .progressViewStyle(.circular)
+                    .controlSize(.large)
+                Text("Checking for updates…")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            .accessibilityElement(children: .combine)
+
+        case .unpublished:
+            VStack(spacing: 12) {
+                Image(systemName: "clock")
+                    .font(.system(size: 44))
+                    .foregroundStyle(.secondary)
+                Text("No release published")
+                    .font(.title3.weight(.semibold))
+                Text(ZagUpdateChannelPresentation.title(for: zagBetaChannel))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            .multilineTextAlignment(.center)
+
+        case .failed(let message):
+            VStack(spacing: 12) {
+                Image(systemName: "exclamationmark.circle")
+                    .font(.system(size: 44))
+                    .foregroundStyle(.secondary)
+                Text("Unable to Check for Update")
+                    .font(.title3.weight(.semibold))
+                Text(message)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 24)
+        }
+    }
+
     var body: some View {
         let _ = installerPresentation.stage
         Form {
@@ -767,21 +784,15 @@ struct ZagSelfUpdateStatusView: View {
                     }
                     .zagUpToDateRow(upToDateLayout)
                 }
+            } else if coordinator.availableRelease == nil {
+                if coordinator.pendingInstallation == nil {
+                    Section {
+                        discoveryStatusContent
+                            .zagUpToDateRow(upToDateLayout)
+                    }
+                }
             } else {
             Section {
-                if coordinator.availableRelease == nil {
-                Button {
-                    Task { @MainActor in await checkSelectedChannel() }
-                } label: {
-                    Label("Check for Updates", systemImage: "arrow.clockwise")
-                }
-                .disabled(releaseCheckBusy)
-                }
-                if coordinator.availableRelease == nil && releaseCheckStatus != "Not checked" {
-                    Text(releaseCheckStatus)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
                 if let release = coordinator.availableRelease {
                     VStack(alignment: .leading, spacing: 18) {
                         HStack(alignment: .center, spacing: 14) {
@@ -847,11 +858,6 @@ struct ZagSelfUpdateStatusView: View {
                         // A newer release's lookup replaces this one.
                         if !Task.isCancelled { releaseDownloadSize = size }
                     }
-                }
-                if coordinator.availableRelease == nil {
-                    Text(coordinator.automaticCheckStatus)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
                 }
             }
             }
@@ -1001,7 +1007,9 @@ struct ZagSelfUpdateStatusView: View {
 
         }
         .modifier(ZagSelfUpdateSectionSpacing())
-        .refreshable { await checkSelectedChannel() }
+        .task(id: zagBetaChannel) {
+            await coordinator.checkWhenOpeningUpdatePage()
+        }
         .modifier(ZagSelfUpdateNavigationRegistration())
         .onChange(of: frameSamplingStage) { frameSampler.enter($0) }
         .onDisappear { frameSampler.enter(nil) }

@@ -41,6 +41,8 @@ extension Storage {
 			}
 			self.revokagedCertificate(for: new)
 			UIImpactFeedbackGenerator(style: .light).impactOccurred()
+			ZagAppOperationRecorder.record(ZagAppOperationEvent(
+				kind: .certificateAdded, name: nickname ?? String(localized: "Certificate")))
 			completion(nil)
 		}
 	}

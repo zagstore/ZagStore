@@ -1360,21 +1360,6 @@ extension SettingsView {
 
     @ViewBuilder
     private var _aboutRows: some View {
-			Button { _showsSetupGuide = true } label: {
-				Label {
-					VStack(alignment: .leading, spacing: 2) {
-						Text("Setup Guide").foregroundStyle(.primary)
-						Text("Signing, Apple IDs and pairing, step by step")
-							.font(.caption).foregroundStyle(.secondary)
-					}
-				} icon: {
-					Image(systemName: "sparkles")
-				}
-			}
-			.accessibilityIdentifier("settings.setupGuide")
-			.fullScreenCover(isPresented: $_showsSetupGuide) {
-				ZagOnboardingView(close: { _showsSetupGuide = false }) { _showsSetupGuide = false }
-			}
 			NavigationLink(value: ZagSettingsDestination.about) {
 				Label {
 					Text("Zag Store")
@@ -1395,6 +1380,23 @@ extension SettingsView {
                         .frame(width: 25, height: 25)
                 }
             }
+
+			// Third, below Feedback.
+			Button { _showsSetupGuide = true } label: {
+				Label {
+					VStack(alignment: .leading, spacing: 2) {
+						Text("Setup Guide").foregroundStyle(.primary)
+						Text("Signing, Apple IDs and pairing, step by step")
+							.font(.caption).foregroundStyle(.secondary)
+					}
+				} icon: {
+					Image(systemName: "sparkles")
+				}
+			}
+			.accessibilityIdentifier("settings.setupGuide")
+			.fullScreenCover(isPresented: $_showsSetupGuide) {
+				ZagOnboardingView(close: { _showsSetupGuide = false }) { _showsSetupGuide = false }
+			}
     }
     
 	@ViewBuilder

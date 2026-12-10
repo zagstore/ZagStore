@@ -191,6 +191,11 @@ struct InstallPreviewView: View {
 			} catch {
 				
 				await MainActor.run {
+					if !isSharing {
+						ZagAppOperationRecorder.recordApp(.failed, app,
+							method: (app as? Signed)?.certificate != nil ? .certificate : nil, failure: error,
+							phase: String(localized: "Installation"))
+					}
 					UIAlertController.showAlertWithOk(
 						title: .localized("Install"),
 						message: String(describing: error),

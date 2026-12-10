@@ -859,10 +859,31 @@ extension ZagInstallJobs {
 }
 
 extension ZagNativeAccountInstall {
+	/// Every Apple Account sign, install and refresh started in the app passes
+	/// here. A failure is recorded for App Activity; successes are recorded by
+	/// the inventory once the device confirms them.
 	static func runInline(_ app: AppInfoPresentable, job: String, options: ZagAppleIDSigningOptions, renew: Bool = false,
 		requiredInstalledIdentifier: String? = nil, requiredScope: ZagSigningScope? = nil,
 		interactive: Bool = true, refreshCoordinator: RefreshCoordinator? = nil, profileOnly: Bool = false,
 		onSaved: @escaping @Sendable (String) async -> Void = { _ in }) async throws -> ZagInstallVerification {
+		do {
+			return try await runInlineUnrecorded(app, job: job, options: options, renew: renew,
+				requiredInstalledIdentifier: requiredInstalledIdentifier, requiredScope: requiredScope,
+				interactive: interactive, refreshCoordinator: refreshCoordinator, profileOnly: profileOnly, onSaved: onSaved)
+		} catch {
+			if !(error is ZagInstallCancelled), !ZagAppOperationRecorder.isCancellation(error), (error as? Failure) != .busy {
+				let phase = renew ? ZagSigningFailurePhase.refresh : failurePhase(error, fallback: .signing)
+				ZagAppOperationRecorder.recordApp(.failed, app, method: .appleAccount, failure: error,
+					phase: phase.rawValue)
+			}
+			throw error
+		}
+	}
+
+	private static func runInlineUnrecorded(_ app: AppInfoPresentable, job: String, options: ZagAppleIDSigningOptions, renew: Bool,
+		requiredInstalledIdentifier: String?, requiredScope: ZagSigningScope?,
+		interactive: Bool, refreshCoordinator: RefreshCoordinator?, profileOnly: Bool,
+		onSaved: @escaping @Sendable (String) async -> Void) async throws -> ZagInstallVerification {
 		let entry = ZagNativeAppInventory.entry(app)
 		if renew {
 			guard let entry, let scope = entry.installation.record.owner?.scope else {

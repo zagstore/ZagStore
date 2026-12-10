@@ -814,6 +814,11 @@ extension LibraryCellView {
 					}
 				}
 
+				// iOS's installer reported the app installed: that is the
+				// outcome, even if the device's app list can't be read after.
+				ZagAppOperationRecorder.recordApp(.installed, app,
+					method: (app as? Signed)?.certificate != nil ? .certificate : nil)
+
 				let confirmed = await onInstallCompleted?(app) ?? false
 
 				if confirmed {
@@ -849,6 +854,10 @@ extension LibraryCellView {
 				withAnimation(.easeInOut(duration: 0.25)) {
 					isInstallingImmediately = false
 				}
+
+				ZagAppOperationRecorder.recordApp(.failed, app,
+					method: (app as? Signed)?.certificate != nil ? .certificate : nil, failure: error,
+					phase: String(localized: "Installation"))
 
 				// Signing succeeded but installation did not. Remove the
 				// Imported staging row and leave the Signed result available
@@ -1046,6 +1055,32 @@ enum ZagLibraryRepositoryOrigin {
 	}
 }
 
+/// The circular repository logo on the bottom-right of a 62 pt app icon, in
+/// a `ZStack(alignment: .bottomLeading)`. Shared by Apps and Activity.
+struct ZagRepositoryIconBadge: View {
+	let url: URL
+	/// The icon the badge sits on. At the Apps page's 62 pt the badge is
+	/// 20 pt at (46, 4); other sizes keep those proportions.
+	var iconSize: CGFloat = 62
+
+	var body: some View {
+		let scale = iconSize / 62
+		LazyImage(url: url) { state in
+			if let image = state.image {
+				image
+					.appIconStyle(
+						size: 20 * scale,
+						isCircle: true,
+						background: Color(
+							uiColor: .secondarySystemBackground
+						)
+					)
+					.offset(x: 46 * scale, y: 4 * scale)
+			}
+		}
+	}
+}
+
 /// The small repository badge on an Apps row. It observes repository state
 /// itself, so a repository refresh re-renders only this badge.
 private struct ZagLibraryRepositoryBadge: View {
@@ -1067,19 +1102,7 @@ private struct ZagLibraryRepositoryBadge: View {
 				UIImpactFeedbackGenerator(style: .light).impactOccurred()
 				onTap?(source)
 			} label: {
-				LazyImage(url: repositoryIconURL) { state in
-					if let image = state.image {
-						image
-							.appIconStyle(
-								size: 20,
-								isCircle: true,
-								background: Color(
-									uiColor: .secondarySystemBackground
-								)
-							)
-							.offset(x: 46, y: 4)
-					}
-				}
+				ZagRepositoryIconBadge(url: repositoryIconURL)
 			}
 			.buttonStyle(.plain)
 			.accessibilityLabel(

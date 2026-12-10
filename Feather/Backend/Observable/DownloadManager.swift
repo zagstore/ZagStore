@@ -287,6 +287,9 @@ extension DownloadManager: URLSessionDownloadDelegate {
 	func handlePachageFile(url: URL, dl: Download) throws {
 		var importedUUID: String?
 		FR.handlePackageFile(url, download: dl, importedUUID: { importedUUID = $0 }) { err in
+			// The repository is known only when the user got the app from one.
+			let source = ZagAppOperationAttribution.take(downloadID: dl.id)
+			if err == nil { ZagAppOperationRecorder.recordImport(uuid: importedUUID, source: source) }
 			dl.zagImported?(importedUUID, err)
 			dl.zagImported = nil
 			if err != nil {

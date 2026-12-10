@@ -598,6 +598,12 @@ struct LibraryView: View {
 			app: app.base,
 			isSharing: app.archive,
 			onInstallCompleted: {
+				// The installer confirmed it. (An update's coordinator then
+				// records it as Updated; Activity shows one row.)
+				if !app.archive {
+					ZagAppOperationRecorder.recordApp(.installed, app.base,
+						method: (app.base as? Signed)?.certificate != nil ? .certificate : nil)
+				}
 				_markManagedAppInstalled(app.base)
 				_removeSupersededInstalledSignedCopies(keeping: app.base)
 				DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
@@ -1381,6 +1387,8 @@ extension LibraryView {
 		// Confirm only the app we just installed. Device inventory is not
 		// evidence that unrelated App Store apps are Zag Store-managed.
 		_markManagedAppInstalled(app)
+		ZagAppOperationRecorder.recordApp(.installed, app,
+			method: (app as? Signed)?.certificate != nil ? .certificate : nil)
 		_updateRepositoryUpdates()
 		_removeSupersededInstalledSignedCopies(keeping: app)
 
@@ -3151,7 +3159,9 @@ private struct ZagCachedUpdateRow: View {
 }
 
 
-private struct ZagLibraryHeader: View {
+/// The Apps page's collapsible section header (Installed, Signed, Imported),
+/// also used by Activity's Today, Yesterday and Earlier.
+struct ZagLibraryHeader: View {
 	@AppStorage("zagStore.designer.header.gap") private var headerGap: Double = 8
 	let title: String
 	let count: Int
@@ -3378,11 +3388,15 @@ final class ZagUpdateTransactionManager: ObservableObject {
     private var updateNames: [String: String] = [:]
     private var updateIconURLs: [String: String] = [:]
     private var updateSourceIconURLs: [String: String] = [:]
+    private var updateSources: [String: ZagAppOperationSource] = [:]
+    private var updatePreviousVersions: [String: String] = [:]
 
     private func rememberName(_ update: UpdateManager.AvailableUpdate) {
         updateNames[update.id] = update.app.currentName
         updateIconURLs[update.id] = update.app.iconURL?.absoluteString
         updateSourceIconURLs[update.id] = update.source.currentIconURL?.absoluteString
+        updateSources[update.id] = ZagAppOperationRecorder.source(update.source)
+        updatePreviousVersions[update.id] = update.installedVersion
     }
 
 
@@ -3401,6 +3415,45 @@ final class ZagUpdateTransactionManager: ObservableObject {
         }
         if let data = try? JSONEncoder().encode(activityHistory) {
             UserDefaults.standard.set(data, forKey: historyKey)
+        }
+    }
+
+    /// App Activity: an update attempt's confirmed outcome. The keys join it
+    /// to the import and signing that produced its package, so the history
+    /// shows one Updated (or Failed) row instead of each stage.
+    private func recordUpdateOutcome(_ kind: ZagAppOperationKind, updateID: String, signedUUID: String? = nil,
+                                     importedUUID: String? = nil, error: Error? = nil, phase: String? = nil) {
+        var keys = ["update:" + updateID]
+        if let signedUUID { keys.append("signed:" + signedUUID) }
+        if let importedUUID { keys.append("imported:" + importedUUID) }
+        let signed = signedUUID.flatMap { signedApp(uuid: $0) }
+        var method: ZagAppOperationEvent.Method?
+        if let signed {
+            method = signed.certificate != nil ? .certificate : nil
+            #if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
+            if method == nil, ZagNativeAppInventory.entry(signed) != nil { method = .appleAccount }
+            #endif
+        }
+        ZagAppOperationRecorder.record(ZagAppOperationEvent(
+            kind: kind, keys: keys, name: signed?.name ?? updateNames[updateID],
+            bundleIdentifier: signed?.identifier ?? updateBundleIDs[updateID]
+                ?? ZagAppActivityTimeline.bundleIdentifier(forUpdateID: updateID),
+            // The installed package's own version, not the repository's listing.
+            version: kind == .updated ? signed?.version : nil,
+            previousVersion: kind == .updated ? updatePreviousVersions[updateID] : nil,
+            source: updateSources[updateID],
+            artwork: ZagAppOperationRecorder.signedIcon(signedUUID) ?? updateIconURLs[updateID],
+            method: method, detail: error.map(ZagAppOperationRecorder.failureText), phase: phase,
+            updateID: updateID))
+    }
+
+    private static func phaseTitle(_ stage: Stage?) -> String? {
+        switch stage {
+        case .downloading: return String(localized: "Download")
+        case .importing: return String(localized: "Import")
+        case .signing: return String(localized: "Signing")
+        case .readyToInstall, .installing: return String(localized: "Installation")
+        default: return nil
         }
     }
 
@@ -3570,6 +3623,7 @@ final class ZagUpdateTransactionManager: ObservableObject {
 			let error = ZagUpdateTransactionError.missingDownloadURL
 			stages[update.id] = .failed(error.localizedDescription)
             recordActivity(updateID: update.id, status: "Failed", detail: error.localizedDescription, appName: updateNames[update.id])
+            recordUpdateOutcome(.failed, updateID: update.id, error: error, phase: String(localized: "Download"))
 			completion(.failure(error))
 			return
 		}
@@ -3578,6 +3632,7 @@ final class ZagUpdateTransactionManager: ObservableObject {
 
 		Task {
 			var downloadedFile: URL?
+			var importedUUID: String?
 
 			do {
 				let (temporaryURL, _) = try await URLSession.shared.download(from: downloadURL)
@@ -3599,9 +3654,11 @@ final class ZagUpdateTransactionManager: ObservableObject {
 				try await importHandler.addToDatabase()
 				try? await importHandler.clean()
 
+				importedUUID = importHandler.uuid
 				guard let imported = importedApp(uuid: importHandler.uuid) else {
 					throw ZagUpdateTransactionError.importedRecordNotFound
 				}
+				ZagAppOperationRecorder.recordApp(.imported, imported, source: updateSources[update.id])
 
 				stages[update.id] = .signing
 
@@ -3719,8 +3776,10 @@ final class ZagUpdateTransactionManager: ObservableObject {
 					try? FileManager.default.removeItem(at: downloadedFile)
 				}
 
+				let phase = Self.phaseTitle(stages[update.id]) ?? String(localized: "Download")
 				stages[update.id] = .failed(error.localizedDescription)
                 recordActivity(updateID: update.id, status: "Failed", detail: error.localizedDescription)
+                recordUpdateOutcome(.failed, updateID: update.id, importedUUID: importedUUID, error: error, phase: phase)
 				completion(.failure(error))
 			}
 		}
@@ -3760,6 +3819,7 @@ final class ZagUpdateTransactionManager: ObservableObject {
 			nativePendingUpdates[signedUUID] = nil
 			stages[updateID] = nil
 			recordActivity(updateID: updateID, status: "Installed", appName: updateNames[updateID])
+			recordUpdateOutcome(.updated, updateID: updateID, signedUUID: signedUUID)
 			UpdateManager.shared.refresh(repositories: Array(SourcesViewModel.shared.sources.values))
 			return true
 		}
@@ -3843,6 +3903,7 @@ final class ZagUpdateTransactionManager: ObservableObject {
 
 		stages[pending.updateID] = nil
         recordActivity(updateID: pending.updateID, status: "Installed", appName: updateNames[pending.updateID])
+        recordUpdateOutcome(.updated, updateID: pending.updateID, signedUUID: pending.signedUUID, importedUUID: pending.importedUUID)
         updateNames[pending.updateID] = nil
 
 		// The signed update is now the authoritative local copy. Reconcile the
@@ -3860,6 +3921,10 @@ final class ZagUpdateTransactionManager: ObservableObject {
         rememberName(update)
 		stages[update.id] = .failed(error.localizedDescription)
         recordActivity(updateID: update.id, status: "Failed", detail: error.localizedDescription)
+        let pending = pendingBySignedUUID.values.first { $0.updateID == update.id }
+        let nativeSigned = nativePendingUpdates.first { $0.value == update.id }?.key
+        recordUpdateOutcome(.failed, updateID: update.id, signedUUID: pending?.signedUUID ?? nativeSigned,
+                            importedUUID: pending?.importedUUID, error: error, phase: String(localized: "Installation"))
 		// Do not promote the staged Signed record into installed state.
 		UpdateManager.shared.refresh(
 			repositories: Array(SourcesViewModel.shared.sources.values)

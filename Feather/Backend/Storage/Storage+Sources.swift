@@ -24,6 +24,7 @@ extension Storage {
 		identifier: String,
 		iconURL: URL? = nil,
 		deferSave: Bool = false,
+		activityBatchID: String? = nil,
 		completion: @escaping (Error?) -> Void
 	) {
 		if sourceExists(identifier) {
@@ -47,6 +48,11 @@ extension Storage {
 				generator.impactOccurred()
 			}
 			completion(nil)
+			ZagAppOperationRecorder.record(ZagAppOperationEvent(
+				kind: .sourceAdded, name: name ?? url.host,
+				source: ZagAppOperationSource(name: name ?? url.host ?? url.absoluteString, identity: url.absoluteString,
+											  iconURL: iconURL?.absoluteString),
+				detail: url.host, batchID: activityBatchID))
 		} catch {
 			completion(error)
 		}
@@ -57,6 +63,7 @@ extension Storage {
 		repository: ASRepository,
 		id: String = "",
 		deferSave: Bool = false,
+		activityBatchID: String? = nil,
 		completion: @escaping (Error?) -> Void
 	) {
 		addSource(
@@ -67,6 +74,7 @@ extension Storage {
 				: (repository.id ?? url.absoluteString),
 			iconURL: repository.currentIconURL,
 			deferSave: deferSave,
+			activityBatchID: activityBatchID,
 			completion: completion
 		)
 	}
@@ -76,12 +84,15 @@ extension Storage {
 		completion: @escaping (Error?) -> Void
 	) {
 		let generator = UIImpactFeedbackGenerator(style: .light)
+		// One transfer is one group in Activity.
+		let batch = UUID().uuidString
 		
 		for (url, repo) in repos {
 			addSource(
 				url,
 				repository: repo,
 				deferSave: true,
+				activityBatchID: batch,
 				completion: { error in
 					if let error {
 						completion(error)

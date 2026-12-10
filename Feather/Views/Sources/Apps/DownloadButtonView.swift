@@ -954,6 +954,10 @@ struct DownloadButtonView: View {
 			ZagLogger.shared.info("Repository Install", "Download started: \(app.currentName) | id=\(app.id ?? "unknown") | version=\(app.currentVersion ?? "unknown")")
 			zagPhase = .downloading
 
+			// The repository this app comes from, for App Activity.
+			if let origin = ZagAppOperationRecorder.source(source) {
+				ZagAppOperationAttribution.register(downloadID: app.currentUniqueId, source: origin)
+			}
 			_ = downloadManager.startDownload(
 				from: url,
 				id: app.currentUniqueId,
@@ -1214,6 +1218,8 @@ struct DownloadButtonView: View {
 				installedBundleID = signed.identifier
 				_rememberRepositoryOrigin()
 				_markManagedInstalled(signed)
+				ZagAppOperationRecorder.recordApp(.installed, signed, source: ZagAppOperationRecorder.source(source),
+					method: signed.certificate != nil ? .certificate : nil)
 				_removeSupersededSignedCopies(keeping: signed)
 				if let imported {
 					Storage.shared.deleteApp(for: imported)
@@ -1224,6 +1230,9 @@ struct DownloadButtonView: View {
 			} catch where Self._isCancellation(error) {
 				_finishCancelled()
 			} catch {
+				ZagAppOperationRecorder.recordApp(.failed, signed, source: ZagAppOperationRecorder.source(source),
+					method: signed.certificate != nil ? .certificate : nil, failure: error,
+					phase: String(localized: "Installation"))
 				_failTransaction(error.localizedDescription)
 			}
 		}

@@ -289,6 +289,7 @@ final class ZagRPPairingCore: ObservableObject {
         }
         guard modernCandidateActivated, permit(),
               pairedIdentity?.udid.caseInsensitiveCompare(expectedUDID) == .orderedSame else { return nil }
+        ZagAppOperationRecorder.record(ZagAppOperationEvent(kind: .devicePaired, name: "This \(ZagDeviceWording.noun)"))
         return pairedIdentity
     }
 
@@ -1582,6 +1583,7 @@ final class ZagRPPairingCore: ObservableObject {
 				state = .failed("Pairing completed, but the saved device identity could not be verified.")
 				return
 			}
+			ZagAppOperationRecorder.record(ZagAppOperationEvent(kind: .devicePaired, name: "This \(ZagDeviceWording.noun)"))
 
 			// The PIN notification has served its purpose once iOS accepts the code.
 			// Replace it with a fresh completion notification so the user still has
@@ -1876,6 +1878,11 @@ final class ZagRPPairingCore: ObservableObject {
 				try? Self.legacyPairingStore.remove()
 			}
 			ZagLogger.shared.warning("Lockdown", "Desktop pairing not kept; previous state restored")
+		}
+		if case .activated = outcome {
+			// No device name or identifier: the event says only what happened.
+			ZagAppOperationRecorder.record(ZagAppOperationEvent(kind: wasReplacement ? .pairingReplaced : .devicePaired,
+				name: "This \(ZagDeviceWording.noun)"))
 		}
 		legacyPairingChanged()
 		pairedIdentity = Self.restoreLegacyIdentity()

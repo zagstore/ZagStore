@@ -235,6 +235,7 @@ enum ZagNativeAppInventory {
 		}
 		pruneSignedIPAs(id: id, keeping: signedIPADigest)
 		changes.send(id)
+		recordActivity(entry, source: source, renewing: renewing, signedOnly: signedOnly != nil)
 	}
 
 	private static func pruneSignedIPAs(id: String, keeping digest: String?) {
@@ -310,6 +311,7 @@ enum ZagNativeAppInventory {
 		try JSONEncoder().encode(current).write(to: folder(current.uuid).appendingPathComponent("installation.json"),
 			options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
 		changes.send(current.uuid)
+		recordActivity(current, source: nil, renewing: current, signedOnly: false)
 	}
 
 	static func signedApp(_ entry: Entry) -> URL? {
@@ -332,6 +334,28 @@ enum ZagNativeAppInventory {
 		pruneSignedIPAs(id: entry.uuid, keeping: nil)
 		try removeSuperseded(by: updated)
 		changes.send(entry.uuid)
+		recordActivity(updated, source: nil, renewing: nil, signedOnly: false)
+	}
+
+	/// App Activity: what a save established, once it is confirmed. A staged
+	/// copy is Signed; a copy the device verified is Installed; a renewal of
+	/// an installed app is Refreshed. Zag Store's own self-update is recorded
+	/// when the new version launches, not here.
+	private static func recordActivity(_ entry: Entry, source: URL?, renewing: Entry?, signedOnly: Bool) {
+		let record = entry.installation.record
+		let kind: ZagAppOperationKind
+		if signedOnly { kind = .signed }
+		else if let renewing, renewing.pendingInstall == nil { kind = .refreshed }
+		else { kind = .installed }
+		if kind != .refreshed, record.bundleIdentifier == Bundle.main.bundleIdentifier { return }
+		var keys = ["signed:" + entry.uuid]
+		if let source, let imported = ZagAppOperationRecorder.importedKey(forPath: source.path) { keys.append(imported) }
+		let icon = ZagAppOperationRecorder.snapshotIcon(at: folder(entry.uuid).appendingPathComponent("icon.png"),
+														named: "native-\(entry.uuid).png")
+		ZagAppOperationRecorder.record(ZagAppOperationEvent(
+			kind: kind, keys: keys, name: entry.name, bundleIdentifier: record.bundleIdentifier, version: entry.version,
+			artwork: icon, method: .appleAccount,
+			account: ZagAppOperationRecorder.maskedAppleAccount(record.owner?.scope.accountID)))
 	}
 
 	private static func removeSuperseded(by entry: Entry) throws {

@@ -593,6 +593,12 @@ final class SourcesViewModel: ObservableObject {
 	func removeSource(_ source: AltSource) {
 		let sourceURL = source.sourceURL
 		let removedURL = sourceURL?.absoluteString
+		let name = sources[source]?.name ?? source.name ?? sourceURL?.host
+		ZagAppOperationRecorder.record(ZagAppOperationEvent(
+			kind: .sourceRemoved, name: name,
+			source: ZagAppOperationSource(name: name ?? String(localized: "Source"), identity: removedURL,
+										  iconURL: (sources[source]?.currentIconURL ?? source.iconURL)?.absoluteString),
+			detail: sourceURL?.host))
 
 		if let sourceURL {
 			_dataService.removeCachedRepository(for: sourceURL)

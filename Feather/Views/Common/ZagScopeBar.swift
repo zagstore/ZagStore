@@ -303,7 +303,8 @@ enum ZagTabSlideMotion {
 	static let animation = Animation.spring(response: 0.38, dampingFraction: 0.9)
 }
 
-private struct ZagGeometryGroup: ViewModifier {
+/// Moves a subtree as one piece when its geometry animates (iOS 17 and later).
+struct ZagGeometryGroup: ViewModifier {
 	@ViewBuilder
 	func body(content: Content) -> some View {
 		if #available(iOS 17.0, *) {

@@ -281,7 +281,7 @@ struct SourcesView: View {
 				ToolbarItemGroup(
 					placement: .topBarLeading
 				) {
-					repositorySortMenu
+					repositoryMenu
 						.foregroundStyle(.primary)
 					Button {
 						_showRepositoryHealth = true
@@ -291,15 +291,11 @@ struct SourcesView: View {
 						}
 						.accessibilityLabel("Repository Health")
 						.foregroundStyle(.primary)
-					refreshButton
-						.foregroundStyle(.primary)
 				}
 				ToolbarItemGroup(
 					placement: .topBarTrailing
 				) {
 					addRepositoryButton
-						.foregroundStyle(.primary)
-					repositoryTransferMenu
 						.foregroundStyle(.primary)
 					ZagProfileToolbarButton()
 						.tint(.primary)
@@ -457,44 +453,6 @@ struct SourcesView: View {
 	}
 
 	// MARK: - Toolbar
-	private var refreshButton: some View {
-		Button {
-			Task {
-				await viewModel.fetchSources(
-					_sources,
-					refresh: true
-				)
-			}
-		} label: {
-			ZStack {
-				if viewModel.isRefreshing {
-					ProgressView()
-						.controlSize(.regular)
-				} else {
-					Image(
-						systemName:
-							"arrow.clockwise"
-					)
-					.font(
-						.system(
-							size: 17,
-							weight: .semibold
-						)
-					)
-				}
-			}
-			.frame(
-				width: 22,
-				height: 22
-			)
-		}
-		.disabled(viewModel.isRefreshing)
-		.accessibilityLabel(
-			viewModel.isRefreshing
-				? "Refreshing Repositories"
-				: "Refresh Repositories"
-		)
-	}
 	// MARK: Add Repository
 	private var addRepositoryButton:
 		some View {
@@ -518,9 +476,11 @@ struct SourcesView: View {
 			"Add Repository"
 		)
 	}
-	// MARK: Repository Sorting
+	// MARK: Repository Menu
+	/// Sort By, Import and Export, each a native submenu (as Apple Music
+	/// arranges its library menu).
 	@ViewBuilder
-	private var repositorySortMenu: some View {
+	private var repositoryMenu: some View {
 		if _isRearrangingRepositories {
 			Button {
 				_finishReordering()
@@ -532,133 +492,107 @@ struct SourcesView: View {
 			.accessibilityLabel("Done Reordering")
 		} else {
 			Menu {
-				Button { _selectSort(.defaultOrder) } label: {
-					Label {
-						Text("Default")
-					} icon: {
-						Image(systemName: _sortMode == .defaultOrder ? "checkmark" : "ellipsis")
-					}
+				Menu {
+					repositorySortOptions
+				} label: {
+					Label("Sort By", systemImage: "arrow.up.arrow.down")
 				}
-				Button { _selectSort(.nameAscending) } label: {
-					Label {
-						Text("Name (A–Z)")
-					} icon: {
-						Image(systemName: _sortMode == .nameAscending ? "checkmark" : "chevron.down")
+				Menu {
+					Button {
+						_isImportingRepositoryFile = true
+					} label: {
+						Label("Import File", systemImage: "doc.badge.plus")
 					}
-				}
-				Button { _selectSort(.nameDescending) } label: {
-					Label {
-						Text("Name (Z–A)")
-					} icon: {
-						Image(systemName: _sortMode == .nameDescending ? "checkmark" : "chevron.up")
+					Button {
+						importRepositoriesFromClipboard()
+					} label: {
+						Label("From Clipboard", systemImage: "doc.on.clipboard")
 					}
+				} label: {
+					Label("Import", systemImage: "square.and.arrow.down")
 				}
-				Button { _selectSort(.lastUpdated) } label: {
-					Label {
-						Text("Last Updated")
-					} icon: {
-						Image(systemName: _sortMode == .lastUpdated ? "checkmark" : "clock")
+				.disabled(_isImportingRepositories)
+				Menu {
+					Button {
+						exportRepositoriesToFile()
+					} label: {
+						Label("Export File", systemImage: "doc.badge.arrow.up")
 					}
-				}
-				Button { _selectSort(.dateAdded) } label: {
-					Label {
-						Text("Date Added")
-					} icon: {
-						Image(systemName: _sortMode == .dateAdded ? "checkmark" : "calendar.badge.plus")
+					Button {
+						RepositoryTransferManager.shared.copyRepositoriesToClipboard()
+					} label: {
+						Label("To Clipboard", systemImage: "doc.on.doc")
 					}
-				}
-				Button { _selectSort(.custom) } label: {
-					Label {
-						Text("Custom")
-					} icon: {
-						Image(systemName: _sortMode == .custom ? "checkmark" : "list.bullet")
-					}
-				}
-				Divider()
-				Button { _beginRearranging() } label: {
-					Label("Reorder", systemImage: "arrow.up.arrow.down")
+				} label: {
+					Label("Export", systemImage: "square.and.arrow.up")
 				}
 			} label: {
-				Image(systemName: "line.3.horizontal.decrease")
-					.font(.system(size: 19, weight: .semibold))
-					.frame(width: 26, height: 22)
+				ZStack {
+					// An import in progress shows here, where it was started.
+					if _isImportingRepositories {
+						ProgressView()
+							.controlSize(.regular)
+					} else {
+						Image(systemName: "line.3.horizontal.decrease")
+							.font(.system(size: 19, weight: .semibold))
+					}
+				}
+				.frame(width: 26, height: 22)
 			}
-			.accessibilityLabel("Sort Repositories")
+			.accessibilityLabel("Repository Options")
 		}
 	}
 
-	// MARK: Repository Transfer
-	private var repositoryTransferMenu:
-		some View {
-		Menu {
-			Button {
-				_isImportingRepositoryFile =
-					true
-			} label: {
-				Label(
-					"Import File",
-					systemImage:
-						"square.and.arrow.down"
-				)
+	@ViewBuilder
+	private var repositorySortOptions: some View {
+		Button { _selectSort(.defaultOrder) } label: {
+			Label {
+				Text("Default")
+			} icon: {
+				Image(systemName: _sortMode == .defaultOrder ? "checkmark" : "ellipsis")
 			}
-			Button {
-				exportRepositoriesToFile()
-			} label: {
-				Label(
-					"Export File",
-					systemImage:
-						"square.and.arrow.up"
-				)
-			}
-			Divider()
-			Button {
-				importRepositoriesFromClipboard()
-			} label: {
-				Label(
-					"From Clipboard",
-					systemImage:
-						"doc.on.clipboard"
-				)
-			}
-			Button {
-				RepositoryTransferManager
-					.shared
-					.copyRepositoriesToClipboard()
-			} label: {
-				Label(
-					"To Clipboard",
-					systemImage:
-						"doc.on.doc"
-				)
-			}
-		} label: {
-			ZStack {
-				if _isImportingRepositories {
-					ProgressView()
-						.controlSize(.regular)
-				} else {
-					Image(
-						systemName:
-							"arrow.up.arrow.down"
-					)
-					.font(
-						.system(
-							size: 17,
-							weight: .semibold
-						)
-					)
-				}
-			}
-			.frame(
-				width: 26,
-				height: 22
-			)
 		}
-		.disabled(_isImportingRepositories)
-		.accessibilityLabel(
-			"Repository Transfer"
-		)
+		Button { _selectSort(.nameAscending) } label: {
+			Label {
+				Text("Name (A–Z)")
+			} icon: {
+				Image(systemName: _sortMode == .nameAscending ? "checkmark" : "chevron.down")
+			}
+		}
+		Button { _selectSort(.nameDescending) } label: {
+			Label {
+				Text("Name (Z–A)")
+			} icon: {
+				Image(systemName: _sortMode == .nameDescending ? "checkmark" : "chevron.up")
+			}
+		}
+		Button { _selectSort(.lastUpdated) } label: {
+			Label {
+				Text("Last Updated")
+			} icon: {
+				Image(systemName: _sortMode == .lastUpdated ? "checkmark" : "clock")
+			}
+		}
+		Button { _selectSort(.dateAdded) } label: {
+			Label {
+				Text("Date Added")
+			} icon: {
+				Image(systemName: _sortMode == .dateAdded ? "checkmark" : "calendar.badge.plus")
+			}
+		}
+		Button { _selectSort(.custom) } label: {
+			Label {
+				Text("Custom")
+			} icon: {
+				Image(systemName: _sortMode == .custom ? "checkmark" : "list.bullet")
+			}
+		}
+		Divider()
+		Button { _beginRearranging() } label: {
+			Label("Reorder", systemImage: "arrow.up.arrow.down")
+		}
 	}
+
 	// MARK: - Repository Transfer Actions
 	private func importRepositoriesFromClipboard() {
 		_isImportingRepositories = true
@@ -759,6 +693,30 @@ struct SourcesView: View {
 			)
 		}
 	}
+	/// Your Sources: every repository in the list's order, with what the
+	/// page has loaded for it. Constant time per repository (row metadata).
+	private var _sourcesOverview: (overview: ZagSourcesOverview, tints: [String: Color]) {
+		var tints: [String: Color] = [:]
+		let entries = _sorted(Array(_sources)).map { source -> ZagSourcesOverview.Entry in
+			let key = _sourceKey(source)
+			let repository = viewModel.sources[source]
+			let metadata = viewModel.rowMetadata(for: source)
+			if let tint = repository?.tintColor { tints[key] = tint }
+			return ZagSourcesOverview.Entry(
+				id: key,
+				name: source.name ?? .localized("Unknown"),
+				iconURL: source.iconURL,
+				// The same figure as before: the loaded repository's apps.
+				appCount: repository?.apps.count,
+				lastUpdated: metadata?.lastUpdated,
+				isRefreshing: source.sourceURL.map { viewModel.refreshingSourceURLs.contains($0.absoluteString) } ?? false)
+		}
+		let refresh = viewModel.lastRefreshSummary.map {
+			ZagSourcesOverview.RefreshOutcome(missing: $0.missingCount, retained: $0.retainedCount)
+		}
+		return (ZagSourcesOverview.make(entries, refresh: refresh), tints)
+	}
+
 	// MARK: - Normal Sources
 	@ViewBuilder
 	private var normalSourcesContent:
@@ -769,88 +727,13 @@ struct SourcesView: View {
 					_persistedSourcesRoute = "allRepositories"
 					_showAllRepositories = true
 				} label: {
-					let isRegular =
-						horizontalSizeClass
-							!= .compact
-					HStack(spacing: 10) {
-						ZagSourcesAtomIcon(animated: viewModel.isRefreshing)
-
-						VStack(
-							alignment: .leading,
-							spacing: 2
-						) {
-							Text(
-								.localized(
-									"Your Sources"
-								)
-							)
-							.font(
-								.system(
-									size: 20,
-									weight: .regular
-								)
-							)
-							.foregroundStyle(.primary)
-
-							let totalApps = viewModel.sources.values.reduce(0) {
-								$0 + $1.apps.count
-							}
-							if totalApps == 0 {
-								HStack(spacing: 0) {
-									Text("You have ")
-										.foregroundColor(Color(uiColor: .secondaryLabel))
-									Text("0")
-										.fontWeight(.semibold)
-										.foregroundColor(.red)
-									Text(" apps")
-										.foregroundColor(Color(uiColor: .secondaryLabel))
-								}
-								.font(.system(size: 15, weight: .regular))
-								.lineLimit(1)
-							} else {
-								HStack(spacing: 0) {
-									Text("See all ")
-										.foregroundColor(Color(uiColor: .secondaryLabel))
-									Text(totalApps.formatted())
-										.fontWeight(.semibold)
-										.foregroundColor(.green)
-									Text(totalApps == 1 ? " app from sources" : " apps from sources")
-										.foregroundColor(Color(uiColor: .secondaryLabel))
-								}
-								.font(.system(size: 15, weight: .regular))
-								.lineLimit(1)
-								.modifier(ZagNumericTextTransition(value: totalApps))
-							}
-						}
-						.frame(
-							maxWidth: .infinity,
-							alignment: .leading
-						)
-
-						Image(systemName: "chevron.right")
-							.font(.system(size: 20, weight: .bold))
-							.foregroundStyle(Color(uiColor: .systemGray2))
-					}
-					.padding(
-						isRegular ? 12 : 0
-					)
-					.listRowSeparator(.hidden)
-					.listRowBackground(Color.clear)
-					.background(
-						isRegular
-							? RoundedRectangle(
-								cornerRadius: 18,
-								style: .continuous
-							)
-							.fill(
-								Color(
-									.quaternarySystemFill
-								)
-							)
-							: nil
-					)
+					let overview = _sourcesOverview
+					ZagSourcesOverviewCard(overview: overview.overview, tints: overview.tints,
+										   isRefreshing: viewModel.isRefreshing)
 				}
-				.buttonStyle(.plain)
+				.buttonStyle(ZagSourcesCardButtonStyle())
+				.listRowSeparator(.hidden)
+				.listRowBackground(Color.clear)
 			}
 			.navigationDestination(
 				isPresented: $_showAllRepositories

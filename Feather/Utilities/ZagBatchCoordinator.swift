@@ -46,8 +46,12 @@ final class ZagBatchCoordinator: ObservableObject {
 		total = 0
 		defer { reservation.finish() }
 
-		let report = await Self.$allowsForegroundInteraction.withValue(origin != .shortcut && origin != .automatic) {
-			await execute(operation, origin: origin, only: identifier)
+		// Outcomes of one Refresh All or Update All are grouped in Activity.
+		let batch = identifier == nil ? UUID().uuidString : nil
+		let report = await ZagAppOperationContext.$batchID.withValue(batch) {
+			await Self.$allowsForegroundInteraction.withValue(origin != .shortcut && origin != .automatic) {
+				await execute(operation, origin: origin, only: identifier)
+			}
 		}
 		if !report.diagnostics.isEmpty {
 			UserDefaults.standard.set(report.diagnostics, forKey: "ZagNativeSigningDiagnostics")
@@ -646,7 +650,10 @@ final class ZagBatchCoordinator: ObservableObject {
 									interactive: interactive, refreshCoordinator: coordinator, profileOnly: automatic) else {
 									throw ZagNativeAppInventory.Failure.unverified
 								}
-							case .certificate(let plan): try await plan.renew(job: job)
+							case .certificate(let plan):
+								try await plan.renew(job: job)
+								// Apple Account renewals are recorded by the inventory.
+								ZagAppOperationRecorder.recordApp(.refreshed, item.app, method: .certificate)
 							}
 							return .refreshed
 						} catch is ZagInstallCancelled {
@@ -657,6 +664,10 @@ final class ZagBatchCoordinator: ObservableObject {
 							return .skipped(skip.reason)
 						} catch {
 							ZagSigningDiagnostics.recordFailure(.refresh, error)
+							if case .success(.certificate) = item.eligibility {
+								ZagAppOperationRecorder.recordApp(.failed, item.app, method: .certificate, failure: error,
+									phase: ZagSigningFailurePhase.refresh.rawValue)
+							}
 							if let original {
 								ZagNativeAppInventory.recordAutomaticFailure(original,
 									reason: ZagNativeAccountInstall.automaticFailureReason(error))

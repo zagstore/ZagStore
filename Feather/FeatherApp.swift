@@ -21,6 +21,8 @@ struct FeatherApp: App {
 	private let storage = Storage.shared
 
 	init() {
+		// Before any view or update check reads the channel.
+		ZagUpdateChannelPreference.migrateToStableDefaultIfNeeded()
 		if storage.storeLoadSucceeded { ZagOnboardingProgress.adoptExistingInstallation() }
 	}
 
@@ -154,8 +156,12 @@ private struct FeatherOperationalRoot: View {
             }
             .onChange(of: scenePhase) { phase in
                 launch.setSceneActive(phase == .active)
+                if phase == .background { ZagStartupDiagnostics.mark("app.background") }
 				if phase == .active {
-                    if !ZagLaunchGate.shared.isFinished { ZagLaunchOrientation.refresh() }
+                    // Also after the splash: a scene that was in the background when
+                    // it ended still holds the portrait request until refreshed.
+                    // Requests are sent only when a scene's mask changes.
+                    ZagLaunchOrientation.refresh()
 					ZagBatchQuickActions.shared.drain()
 					ZagAppleIDExpirationNotifications.shared.reconcile()
 				}
@@ -291,9 +297,14 @@ private struct FeatherOperationalRoot: View {
             showLinkError("Choose an IPA from Files using Import in Apps.")
             return
         }
-        FR.handlePackageFile(resolved) { error in
+        var importedUUID: String?
+        FR.handlePackageFile(resolved, importedUUID: { importedUUID = $0 }) { error in
             if scoped { file.stopAccessingSecurityScopedResource() }
-            if let error { showLinkError(error.localizedDescription) }
+            if let error {
+                showLinkError(error.localizedDescription)
+            } else {
+                ZagAppOperationRecorder.recordImport(uuid: importedUUID)
+            }
         }
     }
 
@@ -370,9 +381,20 @@ private struct ZagAnimatedLaunchOverlay: View {
     @State private var dismissed = false
     @State private var videoFadeStarted = false
     @State private var skipVideoRequested = false
+    @State private var presentation = ZagSplashOrientationPolicy.Presentation.awaitingPortrait
+    @State private var sceneOrientation = ZagSplashOrientationPolicy.SceneOrientation.unknown
+    @State private var portraitWaitExpired = false
+
+    // Read once per process: a change of history must not swap the splash mid-launch.
+    private static let videoAvoided = ZagLaunchHistory.shared.prefersCoreAnimationSplash
 
     private var playsVideo: Bool {
-        !reduceMotion && ZagCinematicSplashView.available
+        !reduceMotion && ZagCinematicSplashView.available && !Self.videoAvoided
+    }
+
+    /// Info.plist keeps iPhone scenes portrait; only iPad needs to check.
+    private var requiresPortraitCheck: Bool {
+        UIDevice.current.userInterfaceIdiom == .pad
     }
 
     var body: some View {
@@ -381,7 +403,18 @@ private struct ZagAnimatedLaunchOverlay: View {
             // Settings must never recreate the video or restart its audio.
             if enabled && !dismissed && !ZagLaunchGate.shared.isFinished {
                 Group {
-                    if playsVideo {
+                    if presentation != .animated {
+                        // The system launch screen's own image, so a scene
+                        // still rotating to portrait never shows animation.
+                        // Filled within the proposed size, never enlarging the root stack.
+                        Color.clear
+                            .overlay {
+                                Image("ZagSplashVideoFirstFrame")
+                                    .resizable()
+                                    .scaledToFill()
+                            }
+                            .clipped()
+                    } else if playsVideo {
                         ZagCinematicSplashView(
                             soundEnabled: soundEnabled,
                             skipRequested: skipVideoRequested,
@@ -409,18 +442,47 @@ private struct ZagAnimatedLaunchOverlay: View {
                     }
                 }
                 .ignoresSafeArea()
+                .background {
+                    ZagSceneOrientationProbe { sceneOrientation = $0 }
+                        .ignoresSafeArea()
+                }
                 .opacity(opacity)
                 .allowsHitTesting(true)
-                .onAppear { ZagLaunchOrientation.refresh() }
+                .onAppear {
+                    ZagLaunchOrientation.refresh()
+                    advancePresentation()
+                }
                 // Keep the invisible Skip introduction button reachable to
                 // VoiceOver; the video itself has no announced elements.
             }
         }
+        .onChange(of: sceneOrientation) { _ in advancePresentation() }
+        .onChange(of: portraitWaitExpired) { _ in advancePresentation() }
+        // A scene disconnected mid-splash must not leave the launch gate (and
+        // the iPad portrait request) held for the rest of the process.
+        .onDisappear { complete() }
         .task {
+            guard enabled else { return }
+            try? await Task.sleep(for: .milliseconds(Int64(ZagSplashOrientationPolicy.portraitWait * 1000)))
+            guard !Task.isCancelled else { return }
+            portraitWaitExpired = true
+        }
+        .task {
+            // Every splash path ends: a stalled decoder, a rendering view that
+            // never lays out, or a lost completion callback cannot hold launch.
+            guard enabled else { return }
+            try? await Task.sleep(for: .milliseconds(Int64(ZagSplashOrientationPolicy.maximumDuration * 1000)))
+            guard !Task.isCancelled, !dismissed else { return }
+            ZagStartupDiagnostics.mark("splash.watchdog")
+            complete()
+        }
+        .task(id: presentation) {
             guard enabled else {
                 complete()
                 return
             }
+            guard presentation == .animated else { return }
+            ZagStartupDiagnostics.mark(playsVideo ? "splash.video" : "splash.core-animation")
             // Video completion comes from AVPlayerItemDidPlayToEndTime, not
             // an approximation that can drift with decode/startup latency.
             if playsVideo { return }
@@ -488,6 +550,23 @@ private struct ZagAnimatedLaunchOverlay: View {
         }
     }
 
+    private func advancePresentation() {
+        guard enabled, !dismissed else { return }
+        let next = ZagSplashOrientationPolicy.next(
+            presentation, requiresPortraitCheck: requiresPortraitCheck,
+            scene: sceneOrientation, waitExpired: portraitWaitExpired
+        )
+        guard next != presentation else { return }
+        if next == .skip {
+            // Never rotate the animation: withdraw it at once, in either
+            // orientation, and let the app appear in the scene's orientation.
+            ZagStartupDiagnostics.mark(presentation == .animated ? "splash.left-portrait" : "splash.portrait-unavailable")
+            opacity = 0
+            complete()
+        }
+        presentation = next
+    }
+
     private func acknowledgePostUpdateMessage(_ message: ZagPostUpdateMessage) {
         guard opacity > 0.5, !dismissed, !exitRequested, !videoFadeStarted else { return }
         updateCoordinator.acknowledgePostUpdateMessageDisplayed(message)
@@ -503,8 +582,14 @@ private struct ZagAnimatedLaunchOverlay: View {
 /// The system owns scene geometry. Request portrait while the cinematic
 /// intro is visible, without opting out of iPad multitasking or using KVC.
 /// After launch the original iPad orientation set is restored immediately.
+/// The request can be declined (windowed iPadOS); the overlay then never
+/// shows animation in landscape (ZagSplashOrientationPolicy).
 @MainActor
 private enum ZagLaunchOrientation {
+    /// The mask last requested for each scene session, so activation and
+    /// re-appearance never repeat a request (no rotation oscillation).
+    private static var requested: [String: UIInterfaceOrientationMask.RawValue] = [:]
+
     static var mask: UIInterfaceOrientationMask {
         guard UIDevice.current.userInterfaceIdiom == .pad else { return .portrait }
         if Storage.shared.storeLoadSucceeded, ZagSplashPreferences.isEnabled,
@@ -515,8 +600,13 @@ private enum ZagLaunchOrientation {
     static func refresh() {
         guard UIDevice.current.userInterfaceIdiom == .pad else { return }
         let allowed = mask
-        for scene in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        requested = requested.filter { key, _ in scenes.contains { $0.session.persistentIdentifier == key } }
+        for scene in scenes
             where scene.activationState == .foregroundActive || scene.activationState == .foregroundInactive {
+            let key = scene.session.persistentIdentifier
+            guard requested[key] != allowed.rawValue else { continue }
+            requested[key] = allowed.rawValue
             for window in scene.windows {
                 var controller = window.rootViewController
                 while let current = controller {
@@ -526,7 +616,54 @@ private enum ZagLaunchOrientation {
             }
             // On windowed iPadOS this is a request, not a guaranteed lock.
             // No retries or forced physical-device orientation.
-            scene.requestGeometryUpdate(.iOS(interfaceOrientations: allowed)) { _ in }
+            scene.requestGeometryUpdate(.iOS(interfaceOrientations: allowed)) { _ in
+                if allowed == .portrait { ZagStartupDiagnostics.mark("orientation.portrait-declined") }
+            }
+        }
+    }
+}
+
+/// Reports the hosting scene's orientation to the splash overlay: at first
+/// layout, and whenever rotation or a window resize changes its geometry.
+private struct ZagSceneOrientationProbe: UIViewRepresentable {
+    let changed: (ZagSplashOrientationPolicy.SceneOrientation) -> Void
+
+    func makeUIView(context: Context) -> ProbeView {
+        let view = ProbeView()
+        view.changed = changed
+        view.isUserInteractionEnabled = false
+        return view
+    }
+
+    func updateUIView(_ uiView: ProbeView, context: Context) {
+        uiView.changed = changed
+    }
+
+    final class ProbeView: UIView {
+        var changed: ((ZagSplashOrientationPolicy.SceneOrientation) -> Void)?
+        private var reported: ZagSplashOrientationPolicy.SceneOrientation?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            report()
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            report()
+        }
+
+        private func report() {
+            guard let window, let scene = window.windowScene else { return }
+            let interface = scene.effectiveGeometry.interfaceOrientation
+            let orientation = ZagSplashOrientationPolicy.orientation(
+                interfaceIsPortrait: interface == .unknown ? nil : interface.isPortrait,
+                size: window.bounds.size
+            )
+            guard orientation != .unknown, orientation != reported else { return }
+            reported = orientation
+            // Never mutate SwiftUI state from inside a layout pass.
+            DispatchQueue.main.async { [weak self] in self?.changed?(orientation) }
         }
     }
 }
@@ -565,10 +702,18 @@ class AppDelegate: NSObject, UIApplicationDelegate {
 		didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
 	) -> Bool {
 		ZagStartupDiagnostics.mark("delegate.begin")
+		// Evidence for a launch that ended early (crash or watchdog), in
+		// the existing logs and diagnostic report. Fixed stage names only.
+		if let summary = ZagLaunchHistory.shared.previousLaunchSummary {
+			ZagLogger.shared.warning("Startup", summary)
+		}
 		guard Storage.shared.storeLoadSucceeded else {
 			ZagStartupDiagnostics.mark("delegate.recovery-only")
 			return true
 		}
+		// App Activity's log marks where it starts, so earlier history and
+		// new events never overlap. Off the main thread: launch never waits.
+		DispatchQueue.global(qos: .utility).async { ZagAppOperationLog.shared.begin() }
 		// This is the earliest stable app-delegate milestone. Store the
 		// monotonic timestamp only if diagnostics were enabled previously.
 		if UserDefaults.standard.bool(forKey: ZagPerformanceSettings.enabledKey) {
