@@ -1,9 +1,64 @@
 # Publishing signed translation updates
 
-Status in 1.2.0 (Build 5): **not deployed**. The production keyring in
-`DesktopLocalization.swift` (`DesktopTranslationKeyring.production`) is empty, so the
-app reports "Translation updates are not configured." and makes no translation
-network requests. Everything below has been rehearsed locally with a development key only.
+Status in 1.2.0 (Build 5): production key **provisioned and trusted by the app**; first release
+(sequence 1) signed and verified locally; **feed not yet deployed** (see
+`tools/zag-loader/deploy/translation-feed/README.md`). Until it is deployed, the app's daily
+check receives a 404, reports the feed as unavailable and keeps the bundled catalogues.
+
+## Production key
+
+| | |
+|---|---|
+| Key id | `zag-loader-translations-v1` |
+| Algorithm | Ed25519 (RFC 8032), signature domain `zag-loader-translation-manifest/v1\n` |
+| Public key (raw, base64) | `YggNRk5tO+SGFDH/cDhfBEzSN9JA/9lL3dxlG/W+zJM=` |
+| Fingerprint, SHA-256 of SubjectPublicKeyInfo DER | `17859c4eba1b3536b44adf86979a29216d6823a34a91b69c5ac52cebb605ec4d` |
+| Fingerprint, SHA-256 of raw key | `d234e516f336dd2a11d1332e73a37829dc878ff2eb940f4eaeb65ab0124fa830` |
+| Trusted by | `DesktopTranslationKeyring.production` only |
+
+The key is used for nothing else. Sparkle (`SUPublicEDKey`), Zag Store releases
+(`zag-v2-2026-b`), website TLS and code signing use different, independently generated keys, and
+the signature domain prefix stops a translation signature from being valid for any other format.
+
+### Custody
+
+- The private key exists only inside an AES-256 encrypted APFS disk image:
+  `~/Library/Application Support/Zag Loader Translation Signing/zag-loader-translations-v1.sparseimage`
+  (folder 0700, image 0600), as `keys/zag-loader-translations-v1.pem` (PKCS#8, 0600) on the
+  volume `ZagLoaderTranslationKey`. It was generated inside the mounted image and never written
+  unencrypted to disk, printed or copied elsewhere.
+- The image passphrase is a random 256-bit value stored in the login keychain, item
+  **"Zag Loader Translation Signing"**, account `zag-loader-translations-v1`. Reading it
+  (Keychain Access → Show Password, or `security find-generic-password -s "Zag Loader Translation Signing" -w`)
+  asks for your login password.
+- Mount only to sign, then eject:
+
+```sh
+V="$HOME/Library/Application Support/Zag Loader Translation Signing/zag-loader-translations-v1.sparseimage"
+hdiutil attach -nobrowse -mountpoint /tmp/zl-key "$V"          # prompts for the passphrase, or use Keychain
+python3 tools/zag-loader/translation-feed.py sign --manifest <manifest.json> \
+    --key /tmp/zl-key/keys/zag-loader-translations-v1.pem --key-id zag-loader-translations-v1 --out <v1.json>
+hdiutil detach /tmp/zl-key
+```
+
+### Backup (do this now — requires you)
+
+1. Copy the `.sparseimage` file to two offline media (for example two encrypted USB drives kept
+   in separate places). The file is encrypted; copying it does not expose the key.
+2. Record the passphrase outside this Mac: open Keychain Access, find
+   "Zag Loader Translation Signing", Show Password, and store it in your password manager and/or
+   on paper with the drives. Without the passphrase the backup cannot be opened.
+3. Optionally verify a backup: `hdiutil attach -readonly <copy>`, check
+   `python3 tools/zag-loader/translation-feed.py public-key /Volumes/ZagLoaderTranslationKey/keys/zag-loader-translations-v1.pem`
+   prints the public key above, then detach.
+
+### Recovery
+
+On a replacement Mac: copy the image back, attach it with the recorded passphrase, confirm the
+public key matches the table above, and sign as usual. If both the image and the passphrase are
+lost, the key cannot be recovered: generate `zag-loader-translations-v2`, ship it in an app
+update (keeping v1 trusted until then), and continue the sequence numbering from the last
+published release.
 
 ## Feed layout
 
@@ -33,9 +88,8 @@ A feed outage never blocks launch; the last verified catalogues stay in use.
 
 ```sh
 cd tools/zag-loader
-# 1. One time: generate the production key outside any repository.
-python3 translation-feed.py keygen --production --key-id zagloader-translations-2027-a \
-    --out "/Volumes/<offline media>/zag-translation-keys"
+# 1. One time (done 2026-12-09 for zag-loader-translations-v1): generate inside the encrypted image.
+python3 translation-feed.py keygen --production --key-id zag-loader-translations-v1 --out /tmp/zl-key/keys
 # 2. Build artifacts from the reviewed bundled catalogues (+ reviewed additional languages).
 python3 translation-feed.py build --out build/feed --catalog-version 2 [--additional reviewed/ca.json]
 # 3. Canonical manifest; sequence = previous sequence + 1.
@@ -54,12 +108,13 @@ python3 translation-feed.py prepare --envelope build/v1.json --public-key <base6
 git working tree and creates the private key with mode 0600. Artifacts are immutable:
 never change a published `<id>-<version>.json`; publish a new version instead.
 
-## Enabling the feed in the app (requires approval)
+## Catalogue versions
 
-1. Add the production public key to `DesktopTranslationKeyring.production`
-   (`keys: ["<key id>": <Curve25519.Signing.PublicKey>]`). Never add a development key.
-2. Deploy the publication directory to the website (separate change and review).
-3. Ship the app build containing the key.
+The bundled catalogues are catalogue version `catalogVersion` in `Localizations/manifest.json`
+(1 for 1.2.0). An official update applies to a bundled language only when its version is
+higher, so sequence 1 republishes the approved baseline at version 1 and clients download
+nothing. Corrections use version 2 and up; a future app release that bundles corrected
+catalogues must raise `catalogVersion` to the highest version it contains.
 
 ## Key rotation and revocation
 

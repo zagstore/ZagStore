@@ -770,9 +770,14 @@ struct DesktopTranslationKeyring {
     var keys: [String: Curve25519.Signing.PublicKey]
     var revoked: Set<String>
 
-    // Production trust anchors. Empty until the offline release key is provisioned;
-    // development test keys must never be added here.
-    static let production = DesktopTranslationKeyring(keys: [:], revoked: [])
+    // Production trust anchor for the translation feed only. Independent of the Sparkle,
+    // Zag Store release, website and code-signing keys. The private key is held offline
+    // (see Localizations/PUBLISHING.md); development keys (zl-dev-*) must never be added.
+    // zag-loader-translations-v1 fingerprints:
+    //   SHA-256 of SubjectPublicKeyInfo DER: 17859c4eba1b3536b44adf86979a29216d6823a34a91b69c5ac52cebb605ec4d
+    //   SHA-256 of the 32 raw bytes:        d234e516f336dd2a11d1332e73a37829dc878ff2eb940f4eaeb65ab0124fa830
+    static let productionKeyID = "zag-loader-translations-v1"
+    static let production = DesktopTranslationKeyring(base64: [productionKeyID: "YggNRk5tO+SGFDH/cDhfBEzSN9JA/9lL3dxlG/W+zJM="])
 
     init(keys: [String: Curve25519.Signing.PublicKey], revoked: Set<String>) {
         self.keys = keys; self.revoked = revoked
@@ -1957,7 +1962,10 @@ final class DesktopTranslationLibrary {
                 let others = languages.filter { $0.id.lowercased() != id.lowercased() }.map(\.id)
                 guard !bundledIDs.contains(id), (try? DesktopLanguageTag.validateNew(id, existing: others)) != nil else { return false }
             }
-            guard let release = provenance(id).release, self.entry(id)?.origin != .community else { return true }
+            guard let release = provenance(id).release, self.entry(id)?.origin != .community else {
+                // The bundled catalogue is already this official version; only newer versions apply.
+                return entry.kind == .additional || entry.catalogVersion > bundled.catalogVersion
+            }
             return entry.catalogVersion > release.catalogVersion ||
                 (entry.catalogVersion == release.catalogVersion && entry.sha256 != release.fileSHA256)
         }
@@ -2000,7 +2008,9 @@ final class DesktopTranslationLibrary {
                     }
                 }
                 switch entry.kind {
-                case .update: guard bundledIDs.contains(id) else { throw DesktopTranslationError.artifactMismatch }
+                case .update:
+                    guard bundledIDs.contains(id) else { throw DesktopTranslationError.artifactMismatch }
+                    if state.release == nil, entry.catalogVersion <= bundled.catalogVersion { continue }
                 case .additional:
                     guard !bundledIDs.contains(id) else { throw DesktopTranslationError.artifactMismatch }
                     if existing == nil {

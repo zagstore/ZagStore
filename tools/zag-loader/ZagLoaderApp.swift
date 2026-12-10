@@ -142,21 +142,27 @@ enum DesktopLanguage: String, CaseIterable, Identifiable {
     static let library: DesktopTranslationLibrary = {
         let support = overrideDirectory.deletingLastPathComponent()
         var contributors: [String: [DesktopContributor]] = [:]
+        var catalogVersion = 1
         if let url = Bundle.main.url(forResource: "ZagLoaderLanguages", withExtension: "json"),
            let data = try? DesktopTranslationLibrary.boundedRead(url, limit: 32768),
-           let languages = (try? DesktopJSON.parse(data))?.object?["languages"]?.array {
+           let manifest = (try? DesktopJSON.parse(data))?.object, let languages = manifest["languages"]?.array {
+            // Official updates apply only when newer than the reviewed catalogues bundled here.
+            if let version = manifest["catalogVersion"]?.integer, version >= 1 { catalogVersion = version }
             for item in languages {
                 guard let entry = item.object, let id = entry["id"]?.string, let names = entry["contributors"]?.array else { continue }
                 contributors[id] = names.compactMap(\.string).map { DesktopContributor(name: $0, role: nil) }
             }
         }
         let ids = allCases.filter { $0 != .system }.map(\.rawValue)
-        let bundled = DesktopTranslationLibrary.Bundled(languages: ids.compactMap(DesktopBundledLanguages.metadata), catalogVersion: 1,
+        let bundled = DesktopTranslationLibrary.Bundled(languages: ids.compactMap(DesktopBundledLanguages.metadata), catalogVersion: catalogVersion,
                                                         contributors: contributors, catalogue: bundledCatalogue)
-        return DesktopTranslationLibrary(root: support.appendingPathComponent("TranslationStore", isDirectory: true),
-                                         folder: overrideDirectory, bundled: bundled,
-                                         sourceKeys: Set((bundledCatalogue("en") ?? [:]).keys),
-                                         legacyDirectory: support.appendingPathComponent("TranslationPacks", isDirectory: true))
+        let library = DesktopTranslationLibrary(root: support.appendingPathComponent("TranslationStore", isDirectory: true),
+                                                folder: overrideDirectory, bundled: bundled,
+                                                sourceKeys: Set((bundledCatalogue("en") ?? [:]).keys),
+                                                legacyDirectory: support.appendingPathComponent("TranslationPacks", isDirectory: true))
+        // Personal wording saved while Zag Loader was closed applies from launch, as before 1.2.
+        _ = try? library.reloadFolder()
+        return library
     }()
     // The stored preference is never rewritten here: an unavailable language
     // falls back to the previous choice or English for display only.

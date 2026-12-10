@@ -145,6 +145,8 @@ enum DesktopLocalizationTests {
         testPersistenceSafety()
         testConcurrency()
         testSignedUpdates()
+        testProductionTrust()
+        testBaselineFeed()
         testBidi()
         if let localizations { testBundledCatalogues(localizations) }
         if failures.isEmpty {
@@ -568,14 +570,90 @@ enum DesktopLocalizationTests {
         check(first.feedState().highestSequence == 1, "duplicate update applied once")
     }
 
+    static func envelope(_ manifest: Data, keyID: String, signer: Curve25519.Signing.PrivateKey, domain: Bool = true) -> Data {
+        let signature = try! signer.signature(for: (domain ? DesktopTranslationFeed.signatureDomain : Data()) + manifest)
+        return try! JSONSerialization.data(withJSONObject: ["format": "zag-loader-translation-feed", "keyId": keyID,
+                                                            "manifest": manifest.base64EncodedString(), "signature": signature.base64EncodedString()])
+    }
+
+    // The first production feed republishes the bundled catalogues at the bundled version.
+    static func testBaselineFeed() {
+        let root = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let library = library(root)
+        _ = try? library.importPackage(try! JSONSerialization.data(withJSONObject: ["Remove": "Weg damit"]), selectedLanguage: "de")
+        var feed = Feed()
+        var fetched: [String] = []
+        feed.publish(sequence: 1, items: [deUpdate(version: 1, [:])])
+        let files = feed.files
+        let client = DesktopTranslationFeedClient(feed: feed.url, keyring: feed.keyring, appVersion: "1.2.0") { url, _ in
+            fetched.append(url.lastPathComponent)
+            guard let data = files[url.absoluteString] else { throw URLError(.notConnectedToInternet) }
+            return data
+        }
+        guard case .available(let update)? = try? wait({ try await client.check(library: library, now: now) }).get() else {
+            return check(false, "baseline feed verified")
+        }
+        check(update.artifacts.isEmpty && fetched == ["v1.json"], "baseline at bundled version downloads nothing")
+        check((try? library.install(update))?.languages.isEmpty == true, "baseline installs no language")
+        check(library.feedState().highestSequence == 1, "baseline records the sequence")
+        check(library.snapshot("de")?.usingOfficialUpdate == false && library.value("Remove", language: "de") == "Weg damit", "bundled wording and personal change kept")
+        check((try? wait({ try await client.check(library: library, now: now) }).get()) == .upToDate(1), "baseline then up to date")
+        // A later correction must carry a newer catalogue version.
+        feed.publish(sequence: 2, items: [deUpdate(version: 2, ["Install": "Installation"])])
+        if case .available(let next)? = try? checkFeed(feed, library) {
+            check(next.artifacts.count == 1 && (try? library.install(next))?.languages == ["de"], "v2 correction applies")
+            check(library.value("Install", language: "de") == "Installation" && library.value("Remove", language: "de") == "Weg damit", "correction merged with personal change")
+        } else { check(false, "v2 correction available") }
+    }
+
+    static func testProductionTrust() {
+        let production = DesktopTranslationKeyring.production
+        let id = DesktopTranslationKeyring.productionKeyID
+        check(id == "zag-loader-translations-v1" && production.isConfigured && Set(production.keys.keys) == [id], "exactly one production key")
+        check(production.revoked.isEmpty && !production.keys.keys.contains { $0.hasPrefix("zl-") }, "no development or test keys trusted")
+        let raw = production.keys[id]?.rawRepresentation ?? Data()
+        check(raw.count == 32 && DesktopDigest.sha256(raw) == "d234e516f336dd2a11d1332e73a37829dc878ff2eb940f4eaeb65ab0124fa830", "production key fingerprint")
+        let spki = Data([0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00]) + raw
+        check(DesktopDigest.sha256(spki) == "17859c4eba1b3536b44adf86979a29216d6823a34a91b69c5ac52cebb605ec4d", "production SPKI fingerprint")
+        let manifest = Data(#"{"feed":"zag-loader-translations","schemaVersion":2}"#.utf8)
+        let impostor = Curve25519.Signing.PrivateKey()
+        expectError(.signature, "other key using the production key id") {
+            _ = try DesktopTranslationFeed.verifyEnvelope(envelope(manifest, keyID: id, signer: impostor), keyring: production)
+        }
+        expectError(.untrustedKey, "development key id rejected by production keyring") {
+            _ = try DesktopTranslationFeed.verifyEnvelope(envelope(manifest, keyID: "zl-dev-rehearsal", signer: impostor), keyring: production)
+        }
+        expectError(.untrustedKey, "unknown key id rejected") {
+            _ = try DesktopTranslationFeed.verifyEnvelope(envelope(manifest, keyID: "zag-loader-translations-v2", signer: impostor), keyring: production)
+        }
+        // Rotation: two trusted keys during a transition; a revoked key stays rejected.
+        let current = Curve25519.Signing.PrivateKey(), next = Curve25519.Signing.PrivateKey()
+        let rotating = DesktopTranslationKeyring(keys: ["k-current": current.publicKey, "k-next": next.publicKey], revoked: [])
+        check((try? DesktopTranslationFeed.verifyEnvelope(envelope(manifest, keyID: "k-next", signer: next), keyring: rotating))?.keyID == "k-next", "rotation accepts new key")
+        let revoked = DesktopTranslationKeyring(keys: ["k-current": current.publicKey, "k-next": next.publicKey], revoked: ["k-current"])
+        expectError(.untrustedKey, "revoked key rejected") {
+            _ = try DesktopTranslationFeed.verifyEnvelope(envelope(manifest, keyID: "k-current", signer: current), keyring: revoked)
+        }
+        check(!DesktopTranslationKeyring(keys: ["k": current.publicKey], revoked: ["k"]).isConfigured, "fully revoked keyring is not configured")
+        // Domain separation: a signature over the bare bytes (as other protocols sign) is not accepted.
+        let single = DesktopTranslationKeyring(keys: ["k-current": current.publicKey], revoked: [])
+        expectError(.signature, "signature without translation domain rejected") {
+            _ = try DesktopTranslationFeed.verifyEnvelope(envelope(manifest, keyID: "k-current", signer: current, domain: false), keyring: single)
+        }
+    }
+
     static func testSignedUpdates() {
         let root = temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
         let library = library(root)
         var feed = Feed()
-        // Not configured: production keyring is empty.
-        check(DesktopTranslationKeyring.production.isConfigured == false, "no production key embedded")
-        let unconfigured = DesktopTranslationFeedClient(feed: feed.url, keyring: .production, appVersion: "1.2.0") { _, _ in Data() }
+        // Not configured: an empty keyring never fetches and reports not configured.
+        let empty = DesktopTranslationKeyring(keys: [:], revoked: [])
+        check(!empty.isConfigured, "empty keyring is not configured")
+        let unconfigured = DesktopTranslationFeedClient(feed: feed.url, keyring: empty, appVersion: "1.2.0") { _, _ in
+            throw DesktopTranslationError.storage   // never reached: fetching would surface as an error, not .notConfigured
+        }
         check((try? wait { try await unconfigured.check(library: library, now: now) }.get()) == .notConfigured, "unconfigured feed")
         // Offline: no change, bundled catalogues still work.
         expectError(nil, "offline feed") { _ = try checkFeed(feed, library) }
