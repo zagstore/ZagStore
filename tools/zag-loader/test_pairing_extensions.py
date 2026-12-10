@@ -184,3 +184,51 @@ class PairingExtensionTests(unittest.TestCase):
                         {"hostIDDigest": self.previous, "verified": False, "extra": True}):
             self.request["current"] = current
             self.assertFalse(self.valid(self.evidence()))
+
+
+class MacTrustSettlementTests(unittest.TestCase):
+    """Dedicated Zag Store pairing never starts while a Mac trust change is unresolved."""
+    UDID = "00008030-001A2B3C4D5E6F70"
+
+    def adapter(self):
+        import zag_loader
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        helper = Path(directory.name) / "zag-usb"
+        helper.write_bytes(b"offline mock")
+        helper.chmod(0o700)
+        return zag_loader, zag_loader.StandaloneUSB(Path(directory.name), helper, native_install_dev=True,
+                                                    target_udid=self.UDID, target_transport="usb")
+
+    @staticmethod
+    def completed(status, returncode=0):
+        return Mock(returncode=returncode, stdout=json.dumps({"status": status, "udid": "x"}).encode())
+
+    def test_only_resolved_states_allow_dedicated_pairing(self):
+        loader, device = self.adapter()
+        for status in ("none", "committed", "kept_working", "rolled_back", "not_confirmed"):
+            with self.subTest(status=status), patch.object(loader.subprocess, "run", return_value=self.completed(status)) as run:
+                self.assertEqual(device.settle_mac_trust(), status)
+                self.assertEqual(run.call_args.args[0][-2:], ["recover-pairing", "RECOVER-PAIRING"])
+                self.assertEqual(run.call_args.args[0][1:4], ["--target", self.UDID, "usb"])
+        for reply in (self.completed("recovery_pending"), self.completed("busy"), self.completed("none", 1),
+                      Mock(returncode=0, stdout=b""), Mock(returncode=0, stdout=b"not json"),
+                      Mock(returncode=0, stdout=b"[]")):
+            with self.subTest(reply=reply.stdout), patch.object(loader.subprocess, "run", return_value=reply):
+                with self.assertRaisesRegex(ValueError, "interrupted Mac trust change is unresolved"):
+                    device.settle_mac_trust()
+        with patch.object(loader.subprocess, "run", side_effect=loader.subprocess.TimeoutExpired("zag-usb", 70)):
+            with self.assertRaisesRegex(ValueError, "unresolved"):
+                device.settle_mac_trust()
+
+    def test_unresolved_change_stops_modern_and_legacy_preparation_before_any_device_write(self):
+        loader, device = self.adapter()
+        device.modern_pairing_available = lambda: True
+        for prepare in (device.prepare_modern_zag_pairing, device.prepare_zag_pairing):
+            with self.subTest(prepare=prepare.__name__), \
+                    patch.object(loader.subprocess, "run", return_value=self.completed("recovery_pending")) as run, \
+                    patch.object(device, "_run") as status:
+                with self.assertRaisesRegex(ValueError, "unresolved"):
+                    prepare(self.UDID, device.scratch / "record.plist")
+                run.assert_called_once()
+                status.assert_not_called()

@@ -399,12 +399,31 @@ class StandaloneUSB:
         except OSError:
             return False
 
+    def settle_mac_trust(self):
+        """Finish or revert an interrupted Mac trust change before any dedicated pairing.
+
+        The helper journals the previous usbmuxd record during a replacement; a
+        pending journal means the live record may be an unconfirmed candidate.
+        """
+        try:
+            result = subprocess.run(self._command("recover-pairing", "RECOVER-PAIRING"),
+                                    capture_output=True, timeout=70, check=False)
+            reply = json.loads(result.stdout) if result.returncode == 0 and 0 < len(result.stdout) <= 4096 else {}
+        except (subprocess.TimeoutExpired, ValueError, OSError):
+            reply = {}
+        status = reply.get("status") if isinstance(reply, dict) else None
+        artifact.require(status in ("none", "committed", "kept_working", "rolled_back", "not_confirmed"),
+                         "An interrupted Mac trust change is unresolved. Unlock the device, keep USB "
+                         "connected and open Manage Pairing File before retrying.")
+        return status
+
     def prepare_modern_zag_pairing(self, identifier, destination):
         artifact.require(self.native_install_dev and self.target_transport == "usb"
                          and self.target_udid is not None and self.identity is not None
                          and identifier.casefold() == self.identity.casefold()
                          and self.modern_pairing_available(),
                          "Modern pairing requires the original explicitly trusted USB device")
+        self.settle_mac_trust()
         _, info, _ = self._run("status")
         version = version_number(info["ProductVersion"])
         artifact.require(version_number("17.4") <= version < version_number("27"),
@@ -439,6 +458,7 @@ class StandaloneUSB:
                          and self.target_udid is not None and self.identity is not None
                          and identifier.casefold() == self.identity.casefold(),
                          "Dedicated pairing requires the original explicit USB device")
+        self.settle_mac_trust()
         _, info, _ = self._run("status")
         version = version_number(info["ProductVersion"])
         artifact.require(version >= version_number("16.4") and version < version_number("17"),

@@ -5853,7 +5853,7 @@ private struct DesktopProfileEvidence {
 
 private enum DeviceManagement {
     static func request(_ device: WiredDevice, _ arguments: [String], pairingValidation: Bool = false) -> Data? {
-        guard !device.isAppleTV, (pairingValidation ? device.usb && ["validate-pairing", "import-pairing", "pair-device"].contains(arguments.first ?? "") : device.trusted),
+        guard !device.isAppleTV, (pairingValidation ? device.usb && ["validate-pairing", "import-pairing", "pair-device", "recover-pairing"].contains(arguments.first ?? "") : device.trusted),
               let id = device.udid, device.usb || device.wifi,
               let helper = Bundle.main.resourceURL?.appendingPathComponent("DesktopEngine/helpers/zag-usb"),
               FileManager.default.isExecutableFile(atPath: helper.path) else { return nil }
@@ -5980,14 +5980,53 @@ private enum DeviceManagement {
         return result["validated"] as? Bool == true
     }
 
-    static func managePairing(_ device: WiredDevice, source: URL?) -> String? {
+    /// Outcome of a Mac trust change, already phrased for the user. The helper
+    /// journals the previous record and restores it if the new one is not confirmed.
+    static func managePairing(_ device: WiredDevice, source: URL?) -> String {
         let arguments = source.map { ["import-pairing", $0.path, "IMPORT-PAIRING"] }
             ?? ["pair-device", UUID().uuidString, "PAIR-DEVICE"]
+        let result = pairingResult(device, arguments)
+        return pairingMessage(result?.status, recovered: result?.recovered)
+    }
+
+    /// Resolves an interrupted Mac trust change for this device, if one is journalled.
+    static func recoverPairing(_ device: WiredDevice) -> String? {
+        guard let status = pairingResult(device, ["recover-pairing", "RECOVER-PAIRING"])?.status,
+              status != "none" else { return nil }
+        return pairingMessage(nil, recovered: status)
+    }
+
+    private static func pairingResult(_ device: WiredDevice, _ arguments: [String]) -> (status: String, recovered: String?)? {
         guard let data = request(device, arguments, pairingValidation: true),
               let result = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let id = result["udid"] as? String, id.lowercased() == device.stableID,
-              let status = result["status"] as? String, ["trusted", "already_trusted"].contains(status) else { return nil }
-        return status
+              let status = result["status"] as? String else { return nil }
+        return (status, result["recovered"] as? String)
+    }
+
+    static func pairingMessage(_ status: String?, recovered: String?) -> String {
+        let earlier: String? = switch recovered {
+        case "rolled_back": "An interrupted earlier Mac trust change was reverted to the previous record."
+        case "committed": "An interrupted earlier Mac trust change was verified and completed."
+        case "kept_working": "An interrupted earlier Mac trust change was superseded by working trust and discarded."
+        case "not_confirmed": "An interrupted earlier Mac trust change could not be confirmed and there was no previous record to restore. Check Trust on the device."
+        case "recovery_pending" where status == nil: "An interrupted Mac trust change is still unresolved. Unlock the device and keep it connected by USB; Zag Loader finishes or reverts it before any other pairing change."
+        default: nil
+        }
+        let outcome: String? = switch status {
+        case nil: nil
+        case "trusted": "Pairing saved and verified."
+        case "already_trusted": "Existing device trust verified. No replacement was needed."
+        case "unavailable": "The current Mac trust could not be checked because the device is locked, disconnected or busy. Nothing was changed. Unlock the device, keep USB connected and retry."
+        case "candidate_rejected": "The device did not accept the new pairing. The existing Mac trust record was not changed."
+        case "rolled_back": "The new pairing could not be confirmed, so the previous Mac trust record was restored."
+        case "not_confirmed": "The new pairing could not be confirmed and there was no previous record to restore. Check Trust on the device before retrying."
+        case "recovery_pending": "An interrupted Mac trust change is still unresolved, so nothing new was attempted. Unlock the device, keep USB connected and retry."
+        case "busy": "Another pairing operation is in progress for this device. Wait for it to finish."
+        default: "Pairing could not be confirmed. Check device trust before retrying."
+        }
+        let parts = [earlier, outcome].compactMap { $0 }
+        return parts.isEmpty ? "Pairing could not be confirmed. Check device trust before retrying." : parts.joined(separator: " ")
     }
 
     static func prepareZagStorePairing(
@@ -6629,12 +6668,11 @@ private struct InstallerView: View {
         exportingPairing = true
                                     installer.externalDeviceOperation = true
         Task {
-            let status = await Task.detached(priority: .userInitiated) { DeviceManagement.managePairing(device, source: selectedSource) }.value
+            let message = await Task.detached(priority: .userInitiated) { DeviceManagement.managePairing(device, source: selectedSource) }.value
             await refreshDevices()
             exportingPairing = false
             installer.externalDeviceOperation = false
-            pairingExportResult = status == "already_trusted" ? "Existing device trust verified. No replacement was needed." :
-                status == "trusted" ? "Pairing saved and verified." : "Pairing could not be confirmed. Check device trust before retrying."
+            pairingExportResult = message
         }
     }
 
@@ -6714,7 +6752,17 @@ private struct InstallerView: View {
               devices.contains(where: { $0.stableID == item.stableID }) else { return }
         pairingManagerID = item.stableID
         pendingPairingAction = nil
+        pairingRecoveryNote = nil
         showPairingManager = true
+        guard item.usb, nativeDevelopment else { return }
+        // Finish or revert a Mac trust change that an earlier run could not complete.
+        exportingPairing = true
+        Task {
+            let note = await Task.detached(priority: .userInitiated) { DeviceManagement.recoverPairing(item) }.value
+            exportingPairing = false
+            if pairingManagerID == item.stableID { pairingRecoveryNote = note }
+            if note != nil { await refreshDevices() }
+        }
     }
 
     private func choosePairingAction(_ action: PairingManagerAction) {
@@ -6780,6 +6828,10 @@ private struct InstallerView: View {
                 LabeledContent(DesktopLanguage.copy("Installation pairing"), value: target.requiresLegacyPairing ? DesktopLanguage.copy("Lockdown") : DesktopLanguage.copy("RemotePairing"))
                 Text(DesktopLanguage.copy("Mac trust and Zag Store installation pairing are separate. A working pairing is never replaced automatically."))
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                if let note = pairingRecoveryNote {
+                    Text(DesktopLanguage.copy(note))
+                        .font(.caption).fixedSize(horizontal: false, vertical: true)
+                }
                 Button(DesktopLanguage.copy("Transfer to Zag Store")) { choosePairingAction(.transfer) }
                     .buttonStyle(RefractionSealButtonStyle())
                     .modifier(RefractionHandCursor())
@@ -6974,6 +7026,7 @@ private struct InstallerView: View {
     @State private var showPairingManager = false
     @State private var pairingManagerID: String?
     @State private var pendingPairingAction: PairingManagerAction?
+    @State private var pairingRecoveryNote: String?
     @State private var requestPortalCertificates = false
     @State private var showPortalCertificates = false
     @State private var pendingCertificateImport: PortalCertificateSnapshot?

@@ -3,6 +3,7 @@ mod installation;
 mod inventory;
 mod preflight;
 mod app_container;
+mod pairing_transaction;
 use idevice::{IdeviceService, lockdown::LockdownClient, provider::{IdeviceProvider, UsbmuxdProvider}, usbmuxd::{Connection, UsbmuxdAddr}, installation_proxy::InstallationProxyClient, amfi::AmfiClient};
 use serde_json::json;
 use std::time::Duration;
@@ -314,6 +315,7 @@ async fn export_pairing(target: Target<'_>, destination: &std::path::Path) -> Re
         .filter(|d| matches_target(&d.udid, connection_kind(&d.connection_type), Some((id, transport)))).collect();
     if rows.len() != 1 { return Err("Exactly one matching device required".into()); }
     let d = &rows[0];
+    require_no_pending_pairing_change(&d.udid)?;
     let provider = UsbmuxdProvider { addr, tag: 2, udid: d.udid.clone(), device_id: d.device_id, label: "zLoader pairing export".into() };
     let mut pairing = provider.get_pairing_file().await?;
     let mut lockdown = LockdownClient::connect(&provider).await?;
@@ -365,7 +367,7 @@ async fn verify_pairing_session(provider: &UsbmuxdProvider, pairing: &idevice::p
     lockdown.start_session(pairing).await?;
     let identity = lockdown.get_value(Some("UniqueDeviceID"), None).await?;
     if !identity.as_string().is_some_and(|value| value.eq_ignore_ascii_case(&provider.udid)) {
-        return Err("Live device identity mismatch".into());
+        return Err(pairing_transaction::IDENTITY_MISMATCH.into());
     }
     let _ = lockdown.stop_session().await;
     Ok(())
@@ -379,18 +381,79 @@ async fn validate_pairing(target: Target<'_>, source: &std::path::Path) -> Resul
     Ok(json!({"validated":true,"udid":provider.udid}))
 }
 
-/// Keep a working existing pairing, even if the user selects a different
-/// file. Never send Unpair or DeletePairRecord. Persist only a candidate
-/// which has already authenticated the exact USB device.
+/// The live usbmuxd record and what the device says about it. `Missing` only when
+/// usbmuxd answers without a readable record; a lost connection is `Unavailable`.
+#[cfg(feature = "native-install-dev")]
+async fn probe_system_pairing(provider: &UsbmuxdProvider) -> (pairing_transaction::Probe, Option<idevice::pairing_file::PairingFile>) {
+    use pairing_transaction::{Probe, classify};
+    let record = match UsbmuxdAddr::default().connect(1).await {
+        Ok(mut mux) => match mux.get_pair_record(&provider.udid).await {
+            Ok(record) => record,
+            // No record, or one that does not parse (unusable and not restorable).
+            Err(idevice::IdeviceError::UnexpectedResponse(_)) => return (Probe::Missing, None),
+            Err(_) => return (Probe::Unavailable, None),
+        },
+        Err(_) => return (Probe::Unavailable, None),
+    };
+    if record.udid.as_ref().is_some_and(|value| !value.eq_ignore_ascii_case(&provider.udid)) {
+        return (Probe::Rejected, Some(record));
+    }
+    match verify_pairing_session(provider, &record).await {
+        Ok(()) => (Probe::Verified, Some(record)),
+        Err(error) => (classify(error.as_ref()), Some(record)),
+    }
+}
+
+/// Resolve an interrupted or just-saved replacement for this device. Returns the
+/// outcome name, or None when no transaction was pending. Never deletes records.
+#[cfg(feature = "native-install-dev")]
+async fn resolve_pairing_transaction(provider: &UsbmuxdProvider, store: &pairing_transaction::Store, key: &str)
+    -> Result<Option<&'static str>, Box<dyn std::error::Error>> {
+    use pairing_transaction::{Decision, decide, identity};
+    let Some((journal, previous)) = store.pending(key)? else { return Ok(None) };
+    let (live, record) = probe_system_pairing(provider).await;
+    let outcome = match decide(live, record.as_ref().map(identity).as_deref(), &journal) {
+        Decision::Pending => return Ok(Some("recovery_pending")),
+        Decision::Commit => "committed",
+        Decision::KeepWorking => "kept_working",
+        Decision::AlreadyPrevious => "rolled_back",
+        Decision::NoPrevious => "not_confirmed",
+        Decision::RestorePrevious => {
+            // A failed restore keeps the journal; the next operation tries again.
+            let bytes = previous.ok_or("Pairing transaction backup is missing")?;
+            let saved = async { UsbmuxdAddr::default().connect(1).await?.save_pair_record(&provider.udid, bytes).await }.await;
+            let (_, restored) = probe_system_pairing(provider).await;
+            if saved.is_err() || restored.as_ref().map(identity) != journal.previous {
+                return Ok(Some("recovery_pending"));
+            }
+            "rolled_back"
+        }
+    };
+    store.finish(key)?;
+    Ok(Some(outcome))
+}
+
+/// Mac trust replacement. A record the device still accepts is never replaced, and
+/// a check that cannot be completed (locked, disconnected) changes nothing. The
+/// candidate must authenticate the exact USB device first; the previous record is
+/// journalled before the save and restored if the saved candidate is not confirmed.
+/// Never sends Unpair or DeletePairRecord.
 #[cfg(feature = "native-install-dev")]
 async fn manage_pairing(target: Target<'_>, source: Option<&std::path::Path>, host_id: Option<&str>) -> Result<serde_json::Value, Box<dyn std::error::Error>> {
+    use pairing_transaction::{Journal, Probe, Store, identity};
     let provider = usb_pairing_target(target).await?;
-    let mut mux = UsbmuxdAddr::default().connect(1).await?;
-    let existing = mux.get_pair_record(&provider.udid).await.ok();
-    if let Some(record) = &existing {
-        if verify_pairing_session(&provider, record).await.is_ok() {
-            return Ok(json!({"status":"already_trusted","udid":provider.udid}));
-        }
+    let store = Store::open_default()?;
+    let key = Store::key(&provider.udid);
+    let Ok(_lock) = store.lock(&key) else { return Ok(json!({"status":"busy","udid":provider.udid})) };
+    let recovered = resolve_pairing_transaction(&provider, &store, &key).await?;
+    let report = |status: &str| json!({"status":status,"udid":provider.udid,"recovered":recovered});
+    if recovered == Some("recovery_pending") { return Ok(report("recovery_pending")); }
+
+    let (live, existing) = probe_system_pairing(&provider).await;
+    match live {
+        Probe::Verified => return Ok(report("already_trusted")),
+        Probe::Unavailable => return Ok(report("unavailable")),
+        Probe::Rejected | Probe::Missing => {}
     }
     let mut candidate = if let Some(path) = source {
         read_pairing_file(path, &provider.udid)?
@@ -404,22 +467,62 @@ async fn manage_pairing(target: Target<'_>, source: Option<&std::path::Path>, ho
         lockdown.pair(id, buid, Some("zLoader")).await?
     };
     candidate.udid = Some(provider.udid.clone());
-    verify_pairing_session(&provider, &candidate).await?;
-    // Recheck the current record immediately before committing; a concurrent
-    // Finder trust flow must not be replaced if it has succeeded.
-    let mut mux = UsbmuxdAddr::default().connect(1).await?;
-    if let Ok(record) = mux.get_pair_record(&provider.udid).await {
-        if verify_pairing_session(&provider, &record).await.is_ok() {
-            return Ok(json!({"status":"already_trusted","udid":provider.udid}));
-        }
+    if let Err(error) = verify_pairing_session(&provider, &candidate).await {
+        return Ok(json!({"status":"candidate_rejected","udid":provider.udid,"recovered":recovered,
+            "reason": if pairing_transaction::classify(error.as_ref()) == Probe::Rejected { "device-refused" } else { "device-unavailable" }}));
     }
-    let payload = candidate.serialize()?;
+    // Recheck immediately before committing: a concurrent Finder trust flow must
+    // not be replaced if it has succeeded, and the backup must be what is live now.
+    let (live, current) = probe_system_pairing(&provider).await;
+    match live {
+        Probe::Verified => return Ok(report("already_trusted")),
+        Probe::Unavailable => return Ok(report("unavailable")),
+        Probe::Rejected | Probe::Missing => {}
+    }
+    if current.as_ref().map(identity) != existing.as_ref().map(identity) { return Ok(report("unavailable")); }
+    let payload = candidate.clone().serialize()?;
     if payload.is_empty() || payload.len() > 1024 * 1024 { return Err("Invalid pairing record size".into()); }
-    let mut mux = UsbmuxdAddr::default().connect(1).await?;
-    mux.save_pair_record(&provider.udid, payload).await?;
-    let saved = UsbmuxdAddr::default().connect(1).await?.get_pair_record(&provider.udid).await?;
-    verify_pairing_session(&provider, &saved).await?;
-    Ok(json!({"status":"trusted","udid":provider.udid}))
+    let previous = current.map(|record| record.serialize()).transpose()?;
+    let journal = Journal {
+        version: 1, operation: if source.is_some() { "import" } else { "pair" }.into(),
+        created: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_secs(),
+        candidate: identity(&candidate),
+        previous: existing.as_ref().map(identity),
+        previous_sha256: previous.as_ref().map(|bytes| { use sha2::Digest; sha2::Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect() }),
+    };
+    store.begin(&key, &journal, previous.as_deref())?;
+    let saved = async { UsbmuxdAddr::default().connect(1).await?.save_pair_record(&provider.udid, payload).await }.await;
+    let outcome = resolve_pairing_transaction(&provider, &store, &key).await?;
+    let status = match (saved.is_ok(), outcome) {
+        (true, Some("committed")) => "trusted",
+        (_, Some("kept_working")) => "already_trusted",
+        (_, Some(other)) => other,
+        (_, None) => "recovery_pending",
+    };
+    Ok(report(status))
+}
+
+/// Resolve an interrupted Mac trust change, if one is journalled for this device.
+#[cfg(feature = "native-install-dev")]
+async fn recover_pairing(target: Target<'_>) -> Result<serde_json::Value, Box<dyn std::error::Error>> {
+    let (id, _) = target.ok_or("Explicit device required")?;
+    let store = pairing_transaction::Store::open_default()?;
+    let key = pairing_transaction::Store::key(id);
+    if store.pending(&key)?.is_none() { return Ok(json!({"status":"none","udid":id})); }
+    let provider = usb_pairing_target(target).await?;
+    let Ok(_lock) = store.lock(&key) else { return Ok(json!({"status":"busy","udid":provider.udid})) };
+    let outcome = resolve_pairing_transaction(&provider, &store, &key).await?;
+    Ok(json!({"status": outcome.unwrap_or("none"), "udid": provider.udid}))
+}
+
+/// Pairing operations that read the system record must not run while a Mac trust
+/// change for the same device is unresolved.
+fn require_no_pending_pairing_change(udid: &str) -> Result<(), Box<dyn std::error::Error>> {
+    let store = pairing_transaction::Store::open_default()?;
+    if store.pending(&pairing_transaction::Store::key(udid))?.is_some() {
+        return Err("An interrupted Mac trust change must be resolved first".into());
+    }
+    Ok(())
 }
 
 // Dedicated Zag Store identity: create a new trusted host without updating
@@ -438,6 +541,9 @@ async fn prepare_zag_pairing(target: Target<'_>, destination: &std::path::Path,
         return Err("Invalid dedicated pairing request".into());
     }
     let provider = usb_pairing_target(target).await?;
+    let store = pairing_transaction::Store::open_default()?;
+    let _lock = store.lock(&pairing_transaction::Store::key(&provider.udid))?;
+    require_no_pending_pairing_change(&provider.udid)?;
     let existing = provider.get_pairing_file().await?;
     verify_pairing_session(&provider, &existing).await?;
     let mut lockdown = LockdownClient::connect(&provider).await?;
@@ -843,6 +949,17 @@ async fn main() {
         match tokio::time::timeout(Duration::from_secs(90), manage_pairing(target, source, host_id)).await {
             Ok(Ok(result)) => println!("{}", result),
             _ => { eprintln!("Pairing not confirmed; check current device trust before retrying"); std::process::exit(1); }
+        }
+        return;
+    }
+    #[cfg(feature = "native-install-dev")]
+    if args.len() == 2 && args[0] == "recover-pairing" {
+        if !matches!(target, Some((_, "usb"))) || args[1] != "RECOVER-PAIRING" {
+            eprintln!("Explicit USB pairing recovery required"); std::process::exit(2);
+        }
+        match tokio::time::timeout(Duration::from_secs(60), recover_pairing(target)).await {
+            Ok(Ok(result)) => println!("{}", result),
+            _ => { eprintln!("Pairing recovery not confirmed; the transaction remains journalled"); std::process::exit(1); }
         }
         return;
     }
