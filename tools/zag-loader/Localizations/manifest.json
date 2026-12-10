@@ -1,0 +1,166 @@
+{
+  "schemaVersion": 1,
+  "catalogVersion": 1,
+  "languages": [
+    {
+      "id": "en",
+      "contributors": []
+    },
+    {
+      "id": "en-US",
+      "contributors": []
+    },
+    {
+      "id": "de",
+      "contributors": []
+    },
+    {
+      "id": "fr",
+      "contributors": []
+    },
+    {
+      "id": "es",
+      "contributors": []
+    },
+    {
+      "id": "bg",
+      "contributors": []
+    },
+    {
+      "id": "it",
+      "contributors": []
+    },
+    {
+      "id": "pt-PT",
+      "contributors": []
+    },
+    {
+      "id": "pt-BR",
+      "contributors": []
+    },
+    {
+      "id": "nl",
+      "contributors": []
+    },
+    {
+      "id": "pl",
+      "contributors": []
+    },
+    {
+      "id": "uk",
+      "contributors": []
+    },
+    {
+      "id": "ru",
+      "contributors": []
+    },
+    {
+      "id": "ro",
+      "contributors": []
+    },
+    {
+      "id": "el",
+      "contributors": []
+    },
+    {
+      "id": "cs",
+      "contributors": []
+    },
+    {
+      "id": "sk",
+      "contributors": []
+    },
+    {
+      "id": "hu",
+      "contributors": []
+    },
+    {
+      "id": "sv",
+      "contributors": []
+    },
+    {
+      "id": "da",
+      "contributors": []
+    },
+    {
+      "id": "nb",
+      "contributors": []
+    },
+    {
+      "id": "fi",
+      "contributors": []
+    },
+    {
+      "id": "lv",
+      "contributors": []
+    },
+    {
+      "id": "lt",
+      "contributors": []
+    },
+    {
+      "id": "zh-Hans",
+      "contributors": []
+    },
+    {
+      "id": "zh-Hant",
+      "contributors": []
+    },
+    {
+      "id": "ja",
+      "contributors": []
+    },
+    {
+      "id": "ko",
+      "contributors": []
+    },
+    {
+      "id": "vi",
+      "contributors": []
+    },
+    {
+      "id": "th",
+      "contributors": []
+    },
+    {
+      "id": "id",
+      "contributors": []
+    },
+    {
+      "id": "ms",
+      "contributors": []
+    },
+    {
+      "id": "tl",
+      "contributors": []
+    },
+    {
+      "id": "hi",
+      "contributors": []
+    },
+    {
+      "id": "bn",
+      "contributors": []
+    },
+    {
+      "id": "ur",
+      "contributors": []
+    },
+    {
+      "id": "ar",
+      "contributors": []
+    },
+    {
+      "id": "he",
+      "contributors": []
+    },
+    {
+      "id": "fa",
+      "contributors": []
+    },
+    {
+      "id": "tr",
+      "contributors": []
+    }
+  ]
+}

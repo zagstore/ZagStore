@@ -9,6 +9,1084 @@ import LocalAuthentication
 import CryptoKit
 import Darwin
 
+// Bundled UI localisation only. Never interpret translated text as commands or identifiers.
+enum DesktopLanguage: String, CaseIterable, Identifiable {
+    case system, en, enUS = "en-US", de, fr, es, bg, it
+    case ptPT = "pt-PT"
+    case ptBR = "pt-BR"
+    case nl
+    case pl
+    case uk
+    case ru
+    case ro
+    case el
+    case cs
+    case sk
+    case hu
+    case sv
+    case da
+    case nb
+    case fi
+    case lv
+    case lt
+    case zhHans = "zh-Hans"
+    case zhHant = "zh-Hant"
+    case ja
+    case ko
+    case vi
+    case th
+    case id
+    case ms
+    case tl
+    case hi
+    case bn
+    case ur
+    case ar
+    case he
+    case fa
+    case tr
+    // ZAG_EXPANSION_V1
+    static var allCases: [Self] {
+        let candidates: [Self] = [.system, .en, .enUS, .de, .fr, .es, .bg, .it, .ptPT, .ptBR, .nl, .pl, .uk, .ru, .ro, .el, .cs, .sk, .hu, .sv, .da, .nb, .fi, .lv, .lt, .zhHans, .zhHant, .ja, .ko, .vi, .th, .id, .ms, .tl, .hi, .bn, .ur, .ar, .he, .fa, .tr]
+        return candidates.filter { $0 == .system || Bundle.main.url(forResource: $0.rawValue, withExtension: "json", subdirectory: "TranslationDefaults") != nil }
+    }
+    static let preferenceKey = "zLoader.language"
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .system: return Self.localized("System language", locale: Self.locale(for: rawValue))
+        case .en: return "English (UK)"
+        case .enUS: return "English (US)"
+        case .de: return "Deutsch"
+        case .fr: return "Français"
+        case .es: return "Español"
+        case .bg: return "Български"
+        case .it: return "Italiano"
+        case .ptPT: return "Português (PT)"
+        case .ptBR: return "Português (BR)"
+        case .nl: return "Nederlands"
+        case .pl: return "Polski"
+        case .uk: return "Українська"
+        case .ru: return "Русский"
+        case .ro: return "Română"
+        case .el: return "Ελληνικά"
+        case .cs: return "Čeština"
+        case .sk: return "Slovenčina"
+        case .hu: return "Magyar"
+        case .sv: return "Svenska"
+        case .da: return "Dansk"
+        case .nb: return "Norsk bokmål"
+        case .fi: return "Suomi"
+        case .lv: return "Latviešu"
+        case .lt: return "Lietuvių"
+        case .zhHans: return "简体中文"
+        case .zhHant: return "繁體中文"
+        case .ja: return "日本語"
+        case .ko: return "한국어"
+        case .vi: return "Tiếng Việt"
+        case .th: return "ไทย"
+        case .id: return "Bahasa Indonesia"
+        case .ms: return "Bahasa Melayu"
+        case .tl: return "Filipino"
+        case .hi: return "हिन्दी"
+        case .bn: return "বাংলা"
+        case .ur: return "اردو"
+        case .ar: return "العربية"
+        case .he: return "עברית"
+        case .fa: return "فارسی"
+        case .tr: return "Türkçe"
+        }
+    }
+    static func locale(for preference: String) -> Locale {
+        switch Self(rawValue: preference) ?? .en {
+        case .system, .en: return Locale(identifier: "en_GB")
+        case .enUS: return Locale(identifier: "en_US")
+        case let selection: return Locale(identifier: selection.rawValue)
+        }
+    }
+    static func catalogCode(for locale: Locale) -> String? {
+        guard let code = locale.language.languageCode?.identifier else { return nil }
+        if code == "en" { return locale.region?.identifier == "US" ? "en-US" : "en" }
+        if code == "pt" { return locale.region?.identifier == "BR" ? "pt-BR" : "pt-PT" }
+        if code == "zh" { return locale.language.script?.identifier == "Hant" ? "zh-Hant" : "zh-Hans" }
+        return code
+    }
+    static var overrideDirectory: URL {
+        FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/Zag Loader/Translations", isDirectory: true)
+    }
+    // Only known bundled keys are accepted. Values are inert display strings.
+    static let revisionKey = "zLoader.translationRevision"
+    private static let overrideLock = NSLock()
+    private static var overrides = readOverrides(previous: [:])
+    private static var officialTranslations = DesktopTranslationPacks.cached()?.packs ?? [:]
+    private static var customTranslations = DesktopTranslationPacks.custom()
+    private static func readOverrides(previous: [String: [String: String]]) -> [String: [String: String]] {
+        var result = previous
+        for language in Self.allCases where language != .system {
+            let code = language.rawValue
+            let url = overrideDirectory.appendingPathComponent(code + ".json")
+            if !FileManager.default.fileExists(atPath: url.path) { result.removeValue(forKey: code); continue }
+            guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
+                  attributes[.type] as? FileAttributeType == .typeRegular,
+                  let size = attributes[.size] as? NSNumber, size.intValue <= 2_097_152,
+                  let data = try? Data(contentsOf: url), data.count <= 2_097_152,
+                  let entries = try? JSONDecoder().decode([String: String].self, from: data) else { continue }
+            result[code] = entries.filter { key, value in
+                key.utf8.count <= 2048 && !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+                value.utf8.count <= 8192 && !value.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) && $0.value != 10 && $0.value != 9 }) &&
+                placeholders(key) == placeholders(value)
+            }
+        }
+        return result
+    }
+    // Reload before publishing the revision. Retain the last valid file if a save is incomplete.
+    static func reloadTranslations() {
+        overrideLock.lock()
+        overrides = readOverrides(previous: overrides)
+        officialTranslations = DesktopTranslationPacks.cached()?.packs ?? [:]
+        customTranslations = DesktopTranslationPacks.custom()
+        overrideLock.unlock()
+        let defaults = UserDefaults.standard
+        defaults.set(defaults.integer(forKey: revisionKey) &+ 1, forKey: revisionKey)
+    }
+    private static func placeholders(_ text: String) -> Set<String> {
+        let regex = try! NSRegularExpression(pattern: #"\{[0-9]+\}"#)
+        let ns = text as NSString
+        return Set(regex.matches(in: text, range: NSRange(location: 0, length: ns.length)).map { ns.substring(with: $0.range) })
+    }
+    static func localized(_ key: String, locale: Locale) -> String {
+        guard let code = catalogCode(for: locale), let language = Self(rawValue: code), language != .system,
+              let path = Bundle.main.path(forResource: code, ofType: "lproj"),
+              let bundle = Bundle(path: path) else { return key }
+        let missing = "\u{F8FF}ZAG_MISSING\u{F8FF}"
+        let bundled = bundle.localizedString(forKey: key, value: missing, table: nil)
+        guard bundled != missing else { return key }
+        overrideLock.lock()
+        defer { overrideLock.unlock() }
+        // Imported packs explicitly take precedence; ignore copied defaults in personal files.
+        if let imported = customTranslations[code]?[key] { return imported }
+        if let personal = overrides[code]?[key], personal != bundled, personal != key { return personal }
+        return officialTranslations[code]?[key] ?? bundled
+    }
+    // Display-only formatting. The engine's raw message and action are never changed.
+    static func engineMessage(_ message: String) -> String {
+        let exact = copy(message)
+        if exact != message { return exact }
+        let patterns: [(String, String)] = [
+            (#"^Apple reports ([0-9]+) registered App IDs, ([0-9]+) available slots\. This IPA requires ([0-9]+) new App IDs \(([0-9]+) reusable\)\. Insufficient App ID capacity\. No certificate or App ID provisioning was started in this attempt\. Wait for IDs to expire or select another eligible Apple ID\.$"#, "Apple reports {0} registered App IDs, {1} available slots. This IPA requires {2} new App IDs ({3} reusable). Insufficient App ID capacity. No certificate or App ID provisioning was started in this attempt. Wait for IDs to expire or select another eligible Apple ID."),
+            (#"^Installer exited \((-?[0-9]+)\)$"#, "Installer exited ({0})")
+        ]
+        let original = message as NSString
+        for (pattern, key) in patterns {
+            guard let regex = try? NSRegularExpression(pattern: pattern),
+                  let match = regex.firstMatch(in: message, range: NSRange(location: 0, length: original.length)) else { continue }
+            return copy(key, arguments: (1..<match.numberOfRanges).map { original.substring(with: match.range(at: $0)) })
+        }
+        // Preserve diagnostic suffixes and codes exactly, even if the guidance is translated.
+        if let boundary = message.range(of: " Diagnostics: ") {
+            return engineMessage(String(message[..<boundary.lowerBound])) + String(message[boundary.lowerBound...])
+        }
+        if let boundary = message.range(of: #" \(Apple code -?[0-9]+\)$"#, options: .regularExpression) {
+            let code = String(message[boundary]).dropFirst(" (Apple code ".count).dropLast()
+            return copy("{0} (Apple code {1})", arguments: [engineMessage(String(message[..<boundary.lowerBound])), String(code)])
+        }
+        // Translate known message lines independently, leaving dynamic content untouched.
+        if message.contains("\n") {
+            return message.components(separatedBy: "\n").map { engineMessage($0) }.joined(separator: "\n")
+        }
+        return message
+    }
+    static func copy(_ key: String, arguments: [String] = []) -> String {
+        let preference = UserDefaults.standard.string(forKey: preferenceKey) ?? Self.en.rawValue
+        let template = localized(key, locale: locale(for: preference))
+        guard !arguments.isEmpty else { return template }
+        let regex = try! NSRegularExpression(pattern: #"\{([0-9]+)\}"#)
+        let original = template as NSString
+        let result = NSMutableString(string: template)
+        for match in regex.matches(in: template, range: NSRange(location: 0, length: original.length)).reversed() {
+            if let index = Int(original.substring(with: match.range(at: 1))), arguments.indices.contains(index) {
+                result.replaceCharacters(in: match.range, with: arguments[index])
+            }
+        }
+        return result as String
+    }
+}
+
+// Signed language data, never executable code. The release key is provisioned separately.
+private enum DesktopTranslationPacks {
+    static let publicKey = "" // ZAG_TRANSLATION_PUBLIC_KEY
+    static let endpoint = URL(string: "https://zagstore.app/translations/loader/v1.json")!
+    static let automaticKey = "zLoader.automaticTranslationUpdates"
+    static let maximum = 32 * 1024 * 1024
+    static let codes = DesktopLanguage.allCases.filter { $0 != .system }.map(\.rawValue)
+    static var directory: URL { DesktopLanguage.overrideDirectory.deletingLastPathComponent().appendingPathComponent("TranslationPacks", isDirectory: true) }
+    static var officialURL: URL { directory.appendingPathComponent("official.json") }
+    static func customURL(_ code: String) -> URL { directory.appendingPathComponent("custom-" + code + ".json") }
+    struct Envelope: Codable { let payload: Data; let signature: Data }
+    struct Payload: Codable { let schemaVersion: Int; let appVersion: String; let revision: Int; let packs: [String: [String: String]] }
+    struct Submission: Decodable { let schemaVersion: Int; let catalogVersion: Int; let language: String; let translations: [String: String] }
+    enum Failure: Error { case invalid, unavailable, older }
+    static func boundedRead(_ url: URL, limit: Int) throws -> Data {
+        let attrs = try FileManager.default.attributesOfItem(atPath: url.path)
+        guard attrs[.type] as? FileAttributeType == .typeRegular,
+              let size = attrs[.size] as? NSNumber, size.intValue <= limit else { throw Failure.invalid }
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        let data = try handle.read(upToCount: limit + 1) ?? Data()
+        guard data.count <= limit else { throw Failure.invalid }
+        return data
+    }
+    static func defaults(_ code: String) throws -> [String: String] {
+        guard codes.contains(code), let url = Bundle.main.url(forResource: code, withExtension: "json", subdirectory: "TranslationDefaults") else { throw Failure.invalid }
+        return try JSONDecoder().decode([String: String].self, from: boundedRead(url, limit: 2_097_152))
+    }
+    static func tokens(_ value: String) -> [String] {
+        let regex = try! NSRegularExpression(pattern: #"\{[0-9]+\}"#)
+        let text = value as NSString
+        return regex.matches(in: value, range: NSRange(location: 0, length: text.length)).map { text.substring(with: $0.range) }.sorted()
+    }
+    static func validate(_ entries: [String: String], code: String, complete: Bool) throws {
+        let known = try defaults(code)
+        guard !entries.isEmpty, entries.count <= known.count, (!complete || Set(entries.keys) == Set(known.keys)) else { throw Failure.invalid }
+        for (key, value) in entries {
+            guard known[key] != nil, !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, value.utf8.count <= 8192,
+                  !value.contains("%"), tokens(key) == tokens(value),
+                  !value.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) || CharacterSet.illegalCharacters.contains($0) || $0.properties.generalCategory == .format }) else { throw Failure.invalid }
+        }
+    }
+    static func verify(_ data: Data) throws -> Payload {
+        guard data.count <= maximum, let raw = Data(base64Encoded: publicKey), raw.count == 32 else { throw Failure.unavailable }
+        let envelope = try JSONDecoder().decode(Envelope.self, from: data)
+        let key = try Curve25519.Signing.PublicKey(rawRepresentation: raw)
+        guard key.isValidSignature(envelope.signature, for: envelope.payload) else { throw Failure.invalid }
+        let payload = try JSONDecoder().decode(Payload.self, from: envelope.payload)
+        guard payload.schemaVersion == 1, payload.appVersion == Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
+              payload.revision > 0, Set(payload.packs.keys) == Set(codes) else { throw Failure.invalid }
+        for (code, entries) in payload.packs { try validate(entries, code: code, complete: true) }
+        return payload
+    }
+    static func cached() -> Payload? {
+        guard let data = try? boundedRead(officialURL, limit: maximum), let payload = try? verify(data),
+              payload.revision >= UserDefaults.standard.integer(forKey: "zLoader.translationHighestRevision." + payload.appVersion) else { return nil }
+        return payload
+    }
+    static func custom() -> [String: [String: String]] {
+        var result: [String: [String: String]] = [:]
+        for code in codes {
+            if let data = try? boundedRead(customURL(code), limit: 2_097_152), let entries = try? JSONDecoder().decode([String: String].self, from: data), (try? validate(entries, code: code, complete: false)) != nil { result[code] = entries }
+        }
+        return result
+    }
+    static func write(_ data: Data, to url: URL) throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try data.write(to: url, options: .atomic)
+    }
+    static func importCustom(_ url: URL, code: String) throws {
+        let data = try boundedRead(url, limit: 2_097_152)
+        let decoder = JSONDecoder()
+        let entries: [String: String]
+        if let submission = try? decoder.decode(Submission.self, from: data) {
+            guard submission.schemaVersion == 1, submission.catalogVersion == 1, submission.language == code else { throw Failure.invalid }
+            entries = submission.translations
+        } else { entries = try decoder.decode([String: String].self, from: data) }
+        try validate(entries, code: code, complete: false)
+        try write(JSONEncoder().encode(entries), to: customURL(code))
+    }
+}
+
+@MainActor private final class DesktopTranslationUpdates: ObservableObject {
+    static let shared = DesktopTranslationUpdates()
+    @Published var busy = false
+    @Published var status = ""
+    @Published var revision = DesktopTranslationPacks.cached()?.revision ?? 0
+    private var launchChecked = false
+    func checkOnLaunch() async {
+        guard !launchChecked else { return }
+        launchChecked = true
+        guard UserDefaults.standard.object(forKey: DesktopTranslationPacks.automaticKey) as? Bool ?? true else { return }
+        await check(silent: true)
+    }
+    func check(silent: Bool = false) async {
+        guard !busy else { return }
+        guard !DesktopTranslationPacks.publicKey.isEmpty else { if !silent { status = "Translation updates are not configured." }; return }
+        busy = true
+        defer { busy = false }
+        do {
+            let config = URLSessionConfiguration.ephemeral
+            config.timeoutIntervalForRequest = 20
+            config.timeoutIntervalForResource = 45
+            config.httpCookieStorage = nil
+            config.urlCredentialStorage = nil
+            let session = URLSession(configuration: config)
+            defer { session.invalidateAndCancel() }
+            let (bytes, response) = try await session.bytes(from: DesktopTranslationPacks.endpoint)
+            guard let http = response as? HTTPURLResponse, http.statusCode == 200, http.url == DesktopTranslationPacks.endpoint,
+                  http.expectedContentLength <= Int64(DesktopTranslationPacks.maximum) else { throw DesktopTranslationPacks.Failure.invalid }
+            var data = Data()
+            for try await byte in bytes {
+                guard data.count < DesktopTranslationPacks.maximum else { throw DesktopTranslationPacks.Failure.invalid }
+                data.append(byte)
+            }
+            let payload = try DesktopTranslationPacks.verify(data)
+            let revisionKey = "zLoader.translationHighestRevision." + payload.appVersion
+            let floor = UserDefaults.standard.integer(forKey: revisionKey)
+            guard payload.revision >= floor else { throw DesktopTranslationPacks.Failure.older }
+            if let old = DesktopTranslationPacks.cached(), old.revision == payload.revision {
+                guard old.packs == payload.packs else { throw DesktopTranslationPacks.Failure.invalid }
+                if !silent { status = "Translations are up to date." }
+                return
+            }
+            try DesktopTranslationPacks.write(data, to: DesktopTranslationPacks.officialURL)
+            UserDefaults.standard.set(payload.revision, forKey: revisionKey)
+            revision = payload.revision
+            DesktopLanguage.reloadTranslations()
+            if !silent { status = "Translations updated." }
+        } catch { if !silent { status = "Translation update failed. Existing translations kept." } }
+    }
+}
+
+@MainActor private struct DesktopTranslationControls: View {
+    @ObservedObject private var updates = DesktopTranslationUpdates.shared
+    @AppStorage(DesktopTranslationPacks.automaticKey) private var automatic = true
+    @AppStorage(DesktopLanguage.preferenceKey) private var preference = DesktopLanguage.en.rawValue
+    @AppStorage(DesktopLanguage.revisionKey) private var revision = 0
+    @State private var message = ""
+    @State private var confirmRemove = false
+    private var code: String { DesktopLanguage.catalogCode(for: DesktopLanguage.locale(for: preference)) ?? "en" }
+    var body: some View {
+        let _ = revision
+        Toggle(DesktopLanguage.copy("Automatically update translations"), isOn: $automatic)
+        HStack {
+            Button(DesktopLanguage.copy("Check for Translation Updates")) { Task { await updates.check() } }.disabled(updates.busy)
+            if updates.busy { ProgressView().controlSize(.small) }
+            Spacer()
+            Text(verbatim: updates.revision > 0 ? DesktopLanguage.copy("Translation revision {0}", arguments: [String(updates.revision)]) : DesktopLanguage.copy("Bundled translations")).font(.caption).foregroundStyle(.secondary)
+        }
+        if !updates.status.isEmpty { Text(verbatim: DesktopLanguage.copy(updates.status)).font(.caption) }
+        Button(DesktopLanguage.copy("Load Custom Translation…")) {
+            let panel = NSOpenPanel()
+            panel.allowedContentTypes = [.json]
+            panel.allowsMultipleSelection = false
+            panel.canChooseDirectories = false
+            panel.message = DesktopLanguage.copy("Choose a JSON translation for the selected language.")
+            if panel.runModal() == .OK, let url = panel.url {
+                do { try DesktopTranslationPacks.importCustom(url, code: code); DesktopLanguage.reloadTranslations(); message = "Custom translation loaded." }
+                catch { message = "Invalid translation file. Existing translations kept." }
+            }
+        }
+        Button(DesktopLanguage.copy("Export Translation…")) {
+            let panel = NSSavePanel()
+            panel.allowedContentTypes = [.json]
+            panel.nameFieldStringValue = "ZagLoader-" + code + ".json"
+            if panel.runModal() == .OK, let url = panel.url {
+                do {
+                    let known = try DesktopTranslationPacks.defaults(code)
+                    let locale = DesktopLanguage.locale(for: preference)
+                    let entries = Dictionary(uniqueKeysWithValues: known.keys.map { ($0, DesktopLanguage.localized($0, locale: locale)) })
+                    try DesktopTranslationPacks.validate(entries, code: code, complete: true)
+                    struct Export: Encodable {
+                        let schemaVersion = 1
+                        let catalogVersion = 1
+                        let language: String
+                        let contributors: [String] = []
+                        let translations: [String: String]
+                    }
+                    let encoder = JSONEncoder()
+                    encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+                    try encoder.encode(Export(language: code, translations: entries)).write(to: url, options: .atomic)
+                    message = "Translation exported."
+                } catch { message = "Could not export translation." }
+            }
+        }
+        Button(DesktopLanguage.copy("Remove Custom Translation")) { confirmRemove = true }
+            .disabled(!FileManager.default.fileExists(atPath: DesktopTranslationPacks.customURL(code).path))
+            .confirmationDialog(DesktopLanguage.copy("Remove Custom Translation"), isPresented: $confirmRemove) {
+                Button(DesktopLanguage.copy("Remove"), role: .destructive) {
+                    do { try FileManager.default.removeItem(at: DesktopTranslationPacks.customURL(code)); DesktopLanguage.reloadTranslations(); message = "Custom translation removed." }
+                    catch { message = "Could not remove custom translation." }
+                }
+            }
+        if !message.isEmpty { Text(verbatim: DesktopLanguage.copy(message)).font(.caption) }
+        Link(DesktopLanguage.copy("Share translations on Discord"), destination: URL(string: "https://discord.zagstore.app")!)
+    }
+}
+
+private struct DesktopLanguageCredits: View {
+    private struct Manifest: Decodable {
+        struct Entry: Decodable { let id: String; let contributors: [String] }
+        let schemaVersion: Int
+        let catalogVersion: Int
+        let languages: [Entry]
+    }
+    private var manifest: Manifest? {
+        guard let url = Bundle.main.url(forResource: "ZagLoaderLanguages", withExtension: "json"),
+              let data = try? Data(contentsOf: url), data.count <= 32768,
+              let result = try? JSONDecoder().decode(Manifest.self, from: data),
+              result.schemaVersion == 1, result.catalogVersion == 1 else { return nil }
+        return result
+    }
+
+    @AppStorage(DesktopLanguage.preferenceKey) private var translationLanguagePreference = DesktopLanguage.en.rawValue
+    @AppStorage(DesktopLanguage.revisionKey) private var translationRevision = 0
+    var body: some View {
+        let _ = translationLanguagePreference
+        let _ = translationRevision
+        DisclosureGroup(DesktopLanguage.copy("Language packs")) {
+            if let manifest {
+                ForEach(DesktopLanguage.allCases.filter { $0 != .system }) { option in
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 8) {
+                            DesktopLanguageFlag(language: option)
+                            Text(verbatim: option.title).font(.subheadline.weight(.medium))
+                        }
+                        let names = manifest.languages.first { $0.id == option.rawValue }?.contributors ?? []
+                        if names.isEmpty {
+                            Text(DesktopLanguage.copy("No contributors listed yet.")).font(.caption).foregroundStyle(.secondary)
+                        } else {
+                            Text(verbatim: names.joined(separator: ", ")).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Small vector flags retain their colour and sharpness at every display scale.
+private struct DesktopLanguageFlag: View {
+    let language: DesktopLanguage
+    @AppStorage(DesktopLanguage.preferenceKey) private var translationLanguagePreference = DesktopLanguage.en.rawValue
+    @AppStorage(DesktopLanguage.revisionKey) private var translationRevision = 0
+    var body: some View {
+        let _ = translationLanguagePreference
+        let _ = translationRevision
+        Group {
+            if language == .system {
+                Image(systemName: "globe.europe.africa.fill")
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(ZagPalette.blue)
+            } else {
+                Canvas { context, size in
+                    let w = size.width, h = size.height
+                    func color(_ rgb: UInt32) -> Color { RefractionPalette.rgb(rgb) }
+                    func rect(_ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGFloat, _ rgb: UInt32) {
+                        context.fill(Path(CGRect(x: x*w, y: y*h, width: width*w, height: height*h)), with: .color(color(rgb)))
+                    }
+                    func diagonal(_ points: [CGPoint], _ width: CGFloat, _ rgb: UInt32) {
+                        var path = Path()
+                        guard let first = points.first else { return }
+                        path.move(to: CGPoint(x: first.x*w, y: first.y*h))
+                        for point in points.dropFirst() { path.addLine(to: CGPoint(x: point.x*w, y: point.y*h)) }
+                        context.stroke(path, with: .color(color(rgb)), lineWidth: h*width)
+                    }
+                    func stripes(_ colors: [UInt32], vertical: Bool) {
+                        let count = CGFloat(colors.count)
+                        for (i, rgb) in colors.enumerated() {
+                            let f = CGFloat(i)/count
+                            if vertical { rect(f, 0, 1/count, 1, rgb) }
+                            else { rect(0, f, 1, 1/count, rgb) }
+                        }
+                    }
+
+                    func polygon(_ points: [CGPoint], _ rgb: UInt32) {
+                        guard let first = points.first else { return }
+                        var path = Path()
+                        path.move(to: CGPoint(x: first.x*w, y: first.y*h))
+                        for p in points.dropFirst() {
+                            path.addLine(to: CGPoint(x: p.x*w, y: p.y*h))
+                        }
+                        path.closeSubpath()
+                        context.fill(path, with: .color(color(rgb)))
+                    }
+
+                    func disk(_ x: CGFloat, _ y: CGFloat,
+                              _ radius: CGFloat, _ rgb: UInt32) {
+                        let r = radius*h
+                        context.fill(
+                            Path(ellipseIn: CGRect(
+                                x: x*w-r, y: y*h-r,
+                                width: 2*r, height: 2*r
+                            )),
+                            with: .color(color(rgb))
+                        )
+                    }
+
+                    func star(_ x: CGFloat, _ y: CGFloat,
+                              _ radius: CGFloat, _ rgb: UInt32,
+                              points: Int = 5,
+                              rotation: Double = 0) {
+                        var path = Path()
+                        for i in 0..<(points*2) {
+                            let angle = Double(i) * Double.pi /
+                                Double(points) - Double.pi/2 + rotation
+                            let r = h*radius *
+                                (i.isMultiple(of: 2) ? 1 : 0.42)
+                            let p = CGPoint(
+                                x: x*w + CGFloat(cos(angle))*r,
+                                y: y*h + CGFloat(sin(angle))*r
+                            )
+                            if i == 0 { path.move(to: p) }
+                            else { path.addLine(to: p) }
+                        }
+                        path.closeSubpath()
+                        context.fill(path, with: .color(color(rgb)))
+                    }
+
+                    func crescent(_ x: CGFloat, _ y: CGFloat,
+                                  _ radius: CGFloat, _ fg: UInt32,
+                                  _ bg: UInt32) {
+                        disk(x, y, radius, fg)
+                        disk(x + radius*h/w*0.38,
+                             y-radius*0.04, radius*0.80, bg)
+                    }
+
+                    func cross(_ bg: UInt32, _ fg: UInt32,
+                               _ outer: UInt32? = nil) {
+                        rect(0, 0, 1, 1, bg)
+                        if let outer {
+                            rect(0, 0.36, 1, 0.28, outer)
+                            rect(0.28, 0, 0.18, 1, outer)
+                        }
+                        rect(0, 0.42, 1, 0.16, fg)
+                        rect(0.32, 0, 0.10, 1, fg)
+                    }
+
+                    func shield(_ x: CGFloat, _ y: CGFloat,
+                                _ width: CGFloat, _ height: CGFloat,
+                                _ rgb: UInt32) {
+                        polygon([
+                            CGPoint(x: x, y: y),
+                            CGPoint(x: x+width, y: y),
+                            CGPoint(x: x+width, y: y+height*0.65),
+                            CGPoint(x: x+width/2, y: y+height),
+                            CGPoint(x: x, y: y+height*0.65)
+                        ], rgb)
+                    }
+
+                    switch language {
+                    case .en:
+                        rect(0, 0, 1, 1, 0x012169)
+                        diagonal([CGPoint(x: 0, y: 0), CGPoint(x: 1, y: 1)], 0.20, 0xffffff)
+                        diagonal([CGPoint(x: 0, y: 1), CGPoint(x: 1, y: 0)], 0.20, 0xffffff)
+                        // Offset the four red diagonal arms, as in the Union flag.
+                        diagonal([CGPoint(x: 0, y: 0.04), CGPoint(x: 0.5, y: 0.54)], 0.067, 0xc8102e)
+                        diagonal([CGPoint(x: 0.5, y: 0.46), CGPoint(x: 1, y: 0.96)], 0.067, 0xc8102e)
+                        diagonal([CGPoint(x: 0, y: 0.96), CGPoint(x: 0.5, y: 0.46)], 0.067, 0xc8102e)
+                        diagonal([CGPoint(x: 0.5, y: 0.54), CGPoint(x: 1, y: 0.04)], 0.067, 0xc8102e)
+                        rect(0, 0.33, 1, 0.34, 0xffffff)
+                        rect(0.39, 0, 0.22, 1, 0xffffff)
+                        rect(0, 0.40, 1, 0.20, 0xc8102e)
+                        rect(0.435, 0, 0.13, 1, 0xc8102e)
+                    case .enUS:
+                        stripes((0..<13).map { $0.isMultiple(of: 2) ? UInt32(0xb31942) : UInt32(0xffffff) }, vertical: false)
+                        rect(0, 0, 0.40, 7.0/13.0, 0x0a3161)
+                        // 50 small stars in alternating six- and five-star rows.
+                        for row in 0..<9 {
+                            let count = row.isMultiple(of: 2) ? 6 : 5
+                            for column in 0..<count {
+                                let x = (CGFloat(column) + (count == 6 ? 0.5 : 1.0)) * 0.40 / 6.0
+                                let y = (CGFloat(row) + 0.5) * (7.0/13.0) / 9.0
+                                let r = h * 0.014
+                                var star = Path()
+                                for point in 0..<10 {
+                                    let angle = Double(point) * Double.pi / 5 - Double.pi / 2
+                                    let radius = point.isMultiple(of: 2) ? r : r * 0.42
+                                    let p = CGPoint(x: x*w + CGFloat(cos(angle))*radius, y: y*h + CGFloat(sin(angle))*radius)
+                                    if point == 0 { star.move(to: p) } else { star.addLine(to: p) }
+                                }
+                                star.closeSubpath()
+                                context.fill(star, with: .color(.white))
+                            }
+                        }
+                    case .de: stripes([0x111111, 0xdd0000, 0xffce00], vertical: false)
+                    case .fr: stripes([0x002395, 0xffffff, 0xed2939], vertical: true)
+                    case .it: stripes([0x009246, 0xffffff, 0xce2b37], vertical: true)
+                    case .bg: stripes([0xffffff, 0x00966e, 0xd62612], vertical: false)
+                    case .es:
+                        rect(0, 0, 1, 1, 0xaa151b)
+                        rect(0, 0.25, 1, 0.5, 0xf1bf00)
+                        // Stylised heraldic mark for the compact UI, not an official coat of arms.
+                        rect(0.25, 0.40, 0.13, 0.23, 0xaa151b)
+                        rect(0.265, 0.42, 0.10, 0.08, 0xffffff)
+                        rect(0.265, 0.51, 0.10, 0.08, 0xf1bf00)
+                        rect(0.24, 0.35, 0.15, 0.035, 0xaa151b)
+
+                    case .ptPT:
+                        rect(0, 0, 0.4, 1, 0x046a38)
+                        rect(0.4, 0, 0.6, 1, 0xda291c)
+                        disk(0.4, 0.5, 0.23, 0xffd700)
+                        disk(0.4, 0.5, 0.17, 0xda291c)
+                        shield(0.34, 0.34, 0.12, 0.32, 0xffffff)
+                        for i in 0..<3 {
+                            disk(0.4, 0.40+CGFloat(i)*0.075,
+                                 0.025, 0x003399)
+                        }
+
+                    case .ptBR:
+                        rect(0, 0, 1, 1, 0x009c3b)
+                        polygon([
+                            CGPoint(x: 0.5, y: 0.10),
+                            CGPoint(x: 0.92, y: 0.5),
+                            CGPoint(x: 0.5, y: 0.90),
+                            CGPoint(x: 0.08, y: 0.5)
+                        ], 0xffdf00)
+                        disk(0.5, 0.5, 0.265, 0x002776)
+                        var band = Path()
+                        band.move(to: CGPoint(x: 0.34*w, y: 0.42*h))
+                        band.addQuadCurve(
+                            to: CGPoint(x: 0.65*w, y: 0.57*h),
+                            control: CGPoint(x: 0.52*w, y: 0.39*h)
+                        )
+                        context.stroke(band, with: .color(.white),
+                                       lineWidth: h*0.065)
+                        disk(0.46, 0.59, 0.022, 0xffffff)
+                        disk(0.55, 0.63, 0.018, 0xffffff)
+                        disk(0.57, 0.36, 0.018, 0xffffff)
+
+                    case .nl:
+                        stripes([0xae1c28, 0xffffff, 0x21468b],
+                                vertical: false)
+
+                    case .pl:
+                        stripes([0xffffff, 0xdc143c], vertical: false)
+
+                    case .uk:
+                        stripes([0x0057b7, 0xffd700], vertical: false)
+
+                    case .ru:
+                        stripes([0xffffff, 0x0039a6, 0xd52b1e],
+                                vertical: false)
+
+                    case .ro:
+                        stripes([0x002b7f, 0xfcd116, 0xce1126],
+                                vertical: true)
+
+                    case .el:
+                        stripes((0..<9).map {
+                            $0.isMultiple(of: 2)
+                                ? UInt32(0x0d5eaf) : UInt32(0xffffff)
+                        }, vertical: false)
+                        rect(0, 0, 0.37, 5.0/9.0, 0x0d5eaf)
+                        rect(0, 2.0/9.0, 0.37, 1.0/9.0, 0xffffff)
+                        rect(0.148, 0, 0.074, 5.0/9.0, 0xffffff)
+
+                    case .cs:
+                        stripes([0xffffff, 0xd7141a], vertical: false)
+                        polygon([
+                            CGPoint(x: 0, y: 0),
+                            CGPoint(x: 0.5, y: 0.5),
+                            CGPoint(x: 0, y: 1)
+                        ], 0x11457e)
+
+                    case .sk:
+                        stripes([0xffffff, 0x0b4ea2, 0xee1c25],
+                                vertical: false)
+                        shield(0.22, 0.23, 0.24, 0.54, 0xffffff)
+                        shield(0.24, 0.25, 0.20, 0.49, 0xee1c25)
+                        rect(0.326, 0.30, 0.028, 0.35, 0xffffff)
+                        rect(0.29, 0.37, 0.10, 0.045, 0xffffff)
+                        rect(0.27, 0.47, 0.14, 0.045, 0xffffff)
+                        disk(0.30, 0.62, 0.067, 0x0b4ea2)
+                        disk(0.34, 0.59, 0.077, 0x0b4ea2)
+                        disk(0.38, 0.62, 0.067, 0x0b4ea2)
+
+                    case .hu:
+                        stripes([0xce2939, 0xffffff, 0x477050],
+                                vertical: false)
+
+                    case .sv:
+                        cross(0x006aa7, 0xfecc02)
+
+                    case .da:
+                        cross(0xc60c30, 0xffffff)
+
+                    case .nb:
+                        cross(0xba0c2f, 0x00205b, 0xffffff)
+
+                    case .fi:
+                        cross(0xffffff, 0x003580)
+
+                    case .lv:
+                        rect(0, 0, 1, 1, 0x9e3039)
+                        rect(0, 0.4, 1, 0.2, 0xffffff)
+
+                    case .lt:
+                        stripes([0xfdb913, 0x006a44, 0xc1272d],
+                                vertical: false)
+
+                    case .zhHans:
+                        rect(0, 0, 1, 1, 0xde2910)
+                        star(0.167, 0.25, 0.15, 0xffde00)
+                        star(0.33, 0.10, 0.052, 0xffde00,
+                             rotation: -0.55)
+                        star(0.40, 0.20, 0.052, 0xffde00,
+                             rotation: -0.90)
+                        star(0.40, 0.35, 0.052, 0xffde00,
+                             rotation: -1.15)
+                        star(0.33, 0.45, 0.052, 0xffde00,
+                             rotation: -1.60)
+
+                    case .zhHant:
+                        rect(0, 0, 1, 1, 0xfe0000)
+                        rect(0, 0, 0.5, 0.5, 0x000095)
+                        star(0.25, 0.25, 0.185, 0xffffff,
+                             points: 12)
+                        disk(0.25, 0.25, 0.117, 0x000095)
+                        disk(0.25, 0.25, 0.102, 0xffffff)
+
+                    case .ja:
+                        rect(0, 0, 1, 1, 0xffffff)
+                        disk(0.5, 0.5, 0.3, 0xbc002d)
+
+                    case .ko:
+                        rect(0, 0, 1, 1, 0xffffff)
+                        let r = h*0.25
+                        let center = CGPoint(x: w*0.5, y: h*0.5)
+                        let rotation = Angle.degrees(33.7)
+                        var taegeuk = context
+                        taegeuk.translateBy(x: center.x, y: center.y)
+                        taegeuk.rotate(by: rotation)
+                        taegeuk.fill(
+                            Path(ellipseIn: CGRect(
+                                x: -r, y: -r, width: 2*r, height: 2*r
+                            )),
+                            with: .color(color(0xcd2e3a))
+                        )
+                        var lower = Path()
+                        lower.move(to: CGPoint(x: -r, y: 0))
+                        lower.addArc(
+                            center: .zero, radius: r,
+                            startAngle: .degrees(180),
+                            endAngle: .degrees(0),
+                            clockwise: true
+                        )
+                        lower.closeSubpath()
+                        taegeuk.fill(lower, with: .color(color(0x0047a0)))
+                        taegeuk.fill(
+                            Path(ellipseIn: CGRect(
+                                x: 0, y: -r/2, width: r, height: r
+                            )),
+                            with: .color(color(0x0047a0))
+                        )
+                        taegeuk.fill(
+                            Path(ellipseIn: CGRect(
+                                x: -r, y: -r/2, width: r, height: r
+                            )),
+                            with: .color(color(0xcd2e3a))
+                        )
+                        // Four compact trigrams.
+                        for (x, y, angle, broken) in [
+                            (0.18, 0.22, -34.0, [false,false,false]),
+                            (0.82, 0.78, -34.0, [true,true,true]),
+                            (0.82, 0.22, 34.0, [true,false,true]),
+                            (0.18, 0.78, 34.0, [false,true,false])
+                        ] {
+                            var trigram = context
+                            trigram.translateBy(
+                                x: CGFloat(x)*w, y: CGFloat(y)*h
+                            )
+                            trigram.rotate(by: .degrees(angle))
+                            for i in 0..<3 {
+                                let yy = CGFloat(i-1)*h*0.065
+                                let ww = h*0.22
+                                let hh = h*0.037
+                                if broken[i] {
+                                    trigram.fill(
+                                        Path(CGRect(x: -ww/2, y: yy,
+                                            width: ww*0.42, height: hh)),
+                                        with: .color(.black))
+                                    trigram.fill(
+                                        Path(CGRect(x: ww*0.08, y: yy,
+                                            width: ww*0.42, height: hh)),
+                                        with: .color(.black))
+                                } else {
+                                    trigram.fill(
+                                        Path(CGRect(x: -ww/2, y: yy,
+                                            width: ww, height: hh)),
+                                        with: .color(.black))
+                                }
+                            }
+                        }
+
+                    case .vi:
+                        rect(0, 0, 1, 1, 0xda251d)
+                        star(0.5, 0.5, 0.30, 0xffff00)
+
+                    case .th:
+                        rect(0, 0, 1, 1, 0xa51931)
+                        rect(0, 1.0/6.0, 1, 4.0/6.0, 0xffffff)
+                        rect(0, 2.0/6.0, 1, 2.0/6.0, 0x2d2a4a)
+
+                    case .id:
+                        stripes([0xce1126, 0xffffff], vertical: false)
+
+                    case .ms:
+                        stripes((0..<14).map {
+                            $0.isMultiple(of: 2)
+                                ? UInt32(0xcc0001) : UInt32(0xffffff)
+                        }, vertical: false)
+                        rect(0, 0, 0.52, 8.0/14.0, 0x010066)
+                        crescent(0.20, 0.285, 0.19,
+                                 0xffcc00, 0x010066)
+                        star(0.365, 0.285, 0.13, 0xffcc00,
+                             points: 14)
+
+                    case .tl:
+                        stripes([0x0038a8, 0xce1126], vertical: false)
+                        polygon([
+                            CGPoint(x: 0, y: 0),
+                            CGPoint(x: 0.48, y: 0.5),
+                            CGPoint(x: 0, y: 1)
+                        ], 0xffffff)
+                        star(0.16, 0.5, 0.12, 0xfcd116, points: 8)
+                        disk(0.16, 0.5, 0.065, 0xfcd116)
+                        star(0.055, 0.17, 0.042, 0xfcd116)
+                        star(0.055, 0.83, 0.042, 0xfcd116)
+                        star(0.36, 0.50, 0.042, 0xfcd116)
+
+                    case .hi:
+                        stripes([0xff9933, 0xffffff, 0x138808],
+                                vertical: false)
+                        disk(0.5, 0.5, 0.145, 0x000080)
+                        disk(0.5, 0.5, 0.120, 0xffffff)
+                        for i in 0..<24 {
+                            let angle = Double(i)*Double.pi/12
+                            var spoke = Path()
+                            spoke.move(to: CGPoint(x: w*0.5, y: h*0.5))
+                            spoke.addLine(to: CGPoint(
+                                x: w*0.5+CGFloat(cos(angle))*h*0.125,
+                                y: h*0.5+CGFloat(sin(angle))*h*0.125
+                            ))
+                            context.stroke(spoke,
+                                with: .color(color(0x000080)),
+                                lineWidth: h*0.007)
+                        }
+
+                    case .bn:
+                        rect(0, 0, 1, 1, 0x006a4e)
+                        disk(0.45, 0.5, 0.30, 0xf42a41)
+
+                    case .ur:
+                        rect(0, 0, 1, 1, 0x01411c)
+                        rect(0, 0, 0.25, 1, 0xffffff)
+                        disk(0.60, 0.53, 0.31, 0xffffff)
+                        disk(0.66, 0.40, 0.275, 0x01411c)
+                        star(0.75, 0.33, 0.12, 0xffffff,
+                             rotation: 0.35)
+
+                    case .ar:
+                        rect(0, 0, 1, 1, 0x006c35)
+                        // Miniature typographic representation.
+                        context.draw(
+                            Text(verbatim: "لا إله إلا الله")
+                                .font(.system(size: h*0.25,
+                                              weight: .semibold))
+                                .foregroundColor(.white),
+                            at: CGPoint(x: w*0.5, y: h*0.42)
+                        )
+                        rect(0.24, 0.71, 0.52, 0.045, 0xffffff)
+                        rect(0.74, 0.69, 0.035, 0.09, 0xffffff)
+
+                    case .he:
+                        rect(0, 0, 1, 1, 0xffffff)
+                        rect(0, 0.14, 1, 0.12, 0x0038b8)
+                        rect(0, 0.74, 1, 0.12, 0x0038b8)
+                        for rotation in [0.0, Double.pi] {
+                            var triangle = Path()
+                            for i in 0..<3 {
+                                let angle = Double(i)*Double.pi*2/3
+                                    - Double.pi/2 + rotation
+                                let p = CGPoint(
+                                    x: w*0.5+CGFloat(cos(angle))*h*0.22,
+                                    y: h*0.5+CGFloat(sin(angle))*h*0.22
+                                )
+                                if i == 0 { triangle.move(to: p) }
+                                else { triangle.addLine(to: p) }
+                            }
+                            triangle.closeSubpath()
+                            context.stroke(triangle,
+                                with: .color(color(0x0038b8)),
+                                lineWidth: h*0.035)
+                        }
+
+                    case .fa:
+                        stripes([0x239f40, 0xffffff, 0xda0000],
+                                vertical: false)
+                        // Compact representation of the central emblem.
+                        context.draw(
+                            Text(verbatim: "الله")
+                                .font(.system(size: h*0.30,
+                                              weight: .semibold))
+                                .foregroundColor(color(0xda0000)),
+                            at: CGPoint(x: w*0.5, y: h*0.50)
+                        )
+
+                    case .tr:
+                        rect(0, 0, 1, 1, 0xe30a17)
+                        crescent(0.39, 0.5, 0.26,
+                                 0xffffff, 0xe30a17)
+                        star(0.61, 0.5, 0.145, 0xffffff,
+                             rotation: 0.3)
+
+                    default: break
+                    }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 3.5, style: .continuous))
+                .overlay { RoundedRectangle(cornerRadius: 3.5, style: .continuous).strokeBorder(Color.primary.opacity(0.15), lineWidth: 0.5) }
+                .overlay(alignment: .top) {
+                    LinearGradient(colors: [.white.opacity(0.15), .clear], startPoint: .top, endPoint: .bottom)
+                        .clipShape(RoundedRectangle(cornerRadius: 3.5, style: .continuous))
+                        .allowsHitTesting(false)
+                }
+            }
+        }
+        .frame(width: 26, height: 17)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct DesktopLanguageMenuRow: View {
+    let option: DesktopLanguage
+    let selected: Bool
+    let action: () -> Void
+    @Environment(\.colorScheme) private var scheme
+    @State private var hovered = false
+
+    @AppStorage(DesktopLanguage.preferenceKey) private var translationLanguagePreference = DesktopLanguage.en.rawValue
+    @AppStorage(DesktopLanguage.revisionKey) private var translationRevision = 0
+    var body: some View {
+        let _ = translationLanguagePreference
+        let _ = translationRevision
+        let palette = RefractionPalette(dark: scheme == .dark)
+        Button(action: action) {
+            HStack(spacing: 10) {
+                DesktopLanguageFlag(language: option)
+                Text(verbatim: option.title).font(.system(size: 13, weight: selected ? .semibold : .medium))
+                    .foregroundStyle(palette.primary)
+                Spacer(minLength: 12)
+                if selected {
+                    Image(systemName: "checkmark").font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(palette.accent)
+                }
+            }
+            .padding(.horizontal, 9)
+            .frame(height: 34)
+            .background(hovered || selected ? palette.subtle : Color.clear, in: RoundedRectangle(cornerRadius: 9))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .modifier(RefractionHandCursor())
+        .onHover { hovered = $0 }
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+private struct DesktopLanguageMenu: View {
+    @AppStorage(DesktopLanguage.preferenceKey) private var language = DesktopLanguage.en.rawValue
+    @Environment(\.colorScheme) private var scheme
+    @State private var showing = false
+    @State private var hovered = false
+    var showsTitle = false
+    private var selected: DesktopLanguage {
+        let value = DesktopLanguage(rawValue: language) ?? .en
+        return value == .system ? .en : value
+    }
+
+    @AppStorage(DesktopLanguage.preferenceKey) private var translationLanguagePreference = DesktopLanguage.en.rawValue
+    @AppStorage(DesktopLanguage.revisionKey) private var translationRevision = 0
+    var body: some View {
+        let _ = translationLanguagePreference
+        let _ = translationRevision
+        let palette = RefractionPalette(dark: scheme == .dark)
+        Button { showing.toggle() } label: {
+            HStack(spacing: 5) {
+                DesktopLanguageFlag(language: selected)
+                if showsTitle { Text(verbatim: selected.title).font(.system(size: 13, weight: .medium)) }
+                Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold))
+                    .foregroundStyle(palette.tertiary)
+            }
+            .padding(.horizontal, 7)
+            .frame(height: 27)
+            .fixedSize(horizontal: true, vertical: true)
+            .background(hovered || showing ? palette.subtle : palette.ghost, in: RoundedRectangle(cornerRadius: 8))
+            .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(palette.border, lineWidth: 0.7) }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .fixedSize(horizontal: true, vertical: false)
+        .modifier(RefractionHandCursor())
+        .onHover { hovered = $0 }
+        .accessibilityLabel(Text(DesktopLanguage.copy("Language")))
+        .accessibilityValue(Text(verbatim: selected.title))
+        .help(Text(DesktopLanguage.copy("Language")))
+        .popover(isPresented: $showing, attachmentAnchor: .rect(.bounds), arrowEdge: .bottom) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(DesktopLanguage.copy("Language")).font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(palette.tertiary)
+                    .padding(.horizontal, 9).padding(.top, 4).padding(.bottom, 3)
+                ScrollViewReader { proxy in
+                    ScrollView(.vertical, showsIndicators: true) {
+                        LazyVStack(alignment: .leading, spacing: 3) {
+                            ForEach(DesktopLanguage.allCases.filter { $0 != .system }) { option in
+                                DesktopLanguageMenuRow(option: option, selected: option == selected) {
+                                    DesktopLanguage.reloadTranslations()
+                                    language = option.rawValue
+                                    showing = false
+                                }
+                                .id(option.rawValue)
+                                if option == .enUS { Divider().padding(.horizontal, 8).padding(.vertical, 3) }
+                            }
+                        }
+                    }
+                    .frame(height: min(360, CGFloat(DesktopLanguage.allCases.count - 1) * 37 + 8))
+                    .onAppear { proxy.scrollTo(selected.rawValue, anchor: .center) }
+                }
+            }
+            .padding(8)
+            .frame(width: 250)
+            .background(palette.elevated)
+        }
+    }
+}
+
+private struct DesktopLanguageSettings: View {
+
+    @AppStorage(DesktopLanguage.preferenceKey) private var translationLanguagePreference = DesktopLanguage.en.rawValue
+    @AppStorage(DesktopLanguage.revisionKey) private var translationRevision = 0
+    var body: some View {
+        let _ = translationLanguagePreference
+        let _ = translationRevision
+        Section(DesktopLanguage.copy("Language")) {
+            HStack {
+                Text(DesktopLanguage.copy("Language"))
+                Spacer()
+                DesktopLanguageMenu(showsTitle: true)
+            }
+            Button(DesktopLanguage.copy("Open translation folder…")) {
+                let directory = DesktopLanguage.overrideDirectory
+                do {
+                    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                    for option in DesktopLanguage.allCases where option != .system {
+                        let name = option.rawValue
+                        let destination = directory.appendingPathComponent(name + ".json")
+                        if !FileManager.default.fileExists(atPath: destination.path),
+                           let source = Bundle.main.url(forResource: name, withExtension: "json", subdirectory: "TranslationDefaults") {
+                            try FileManager.default.copyItem(at: source, to: destination)
+                        }
+                    }
+                    NSWorkspace.shared.open(directory)
+                } catch { NSSound.beep() }
+            }
+            Button(DesktopLanguage.copy("Reload Translations")) { DesktopLanguage.reloadTranslations() }
+            Text(verbatim: DesktopLanguage.copy("Save your JSON changes, then reload translations or select a language again."))
+                .font(.caption).foregroundStyle(.secondary)
+            DesktopTranslationControls()
+            DesktopLanguageCredits()
+        }
+    }
+}
+
 // Compile-time guard: full-app update tests cannot operate on devices or credentials.
 private let fullUpdateTest: Bool = {
     #if ZLOADER_FULL_UPDATE_TEST
@@ -39,11 +1117,11 @@ private extension View {
 @MainActor @ViewBuilder
 private func desktopEmptyState(_ title: String, systemImage: String, description: Text? = nil) -> some View {
     if #available(macOS 14, *) {
-        ContentUnavailableView(title, systemImage: systemImage, description: description)
+        ContentUnavailableView(DesktopLanguage.copy(title), systemImage: systemImage, description: description)
     } else {
         VStack(spacing: 8) {
             Image(systemName: systemImage).font(.system(size: 32)).foregroundStyle(.secondary)
-            Text(title).font(.headline)
+            Text(verbatim: DesktopLanguage.copy(title)).font(.headline)
             if let description { description.font(.caption).foregroundStyle(.secondary) }
         }
         .multilineTextAlignment(.center)
@@ -54,7 +1132,7 @@ private func desktopEmptyState(_ title: String, systemImage: String, description
 
 @MainActor
 private func desktopIconButton(_ title: String, systemImage: String, action: @escaping () -> Void) -> some View {
-    Button(action: action) { Label(title, systemImage: systemImage) }
+    Button(action: action) { Label(DesktopLanguage.copy(title), systemImage: systemImage) }
 }
 
 struct InstallerPrompt: Identifiable {
@@ -102,6 +1180,7 @@ private struct RefractionPalette {
 }
 
 private struct RefractionDialogChrome: ViewModifier {
+    var width: CGFloat = 480
     @Environment(\.colorScheme) private var scheme
     func body(content: Content) -> some View {
         let p = RefractionPalette(dark: scheme == .dark)
@@ -110,7 +1189,7 @@ private struct RefractionDialogChrome: ViewModifier {
             .font(.system(size: 16))
             .tint(p.focus)
             .padding(22)
-            .frame(width: 480)
+            .frame(width: width)
             .background { p.atmosphere.ignoresSafeArea() }
     }
 }
@@ -138,7 +1217,12 @@ private struct RefractionDialogHeader: View {
     let detail: String
     let symbol: String
     @Environment(\.colorScheme) private var scheme
+
+    @AppStorage(DesktopLanguage.preferenceKey) private var translationLanguagePreference = DesktopLanguage.en.rawValue
+    @AppStorage(DesktopLanguage.revisionKey) private var translationRevision = 0
     var body: some View {
+        let _ = translationLanguagePreference
+        let _ = translationRevision
         let p = RefractionPalette(dark: scheme == .dark)
         VStack(spacing: 9) {
             Image(systemName: symbol)
@@ -146,10 +1230,10 @@ private struct RefractionDialogHeader: View {
                 .foregroundStyle(p.accent)
                 .frame(height: 44)
                 .accessibilityHidden(true)
-            Text(title).font(.system(size: 28, weight: .bold)).tracking(-0.98)
+            Text(verbatim: DesktopLanguage.copy(title)).font(.system(size: 28, weight: .bold)).tracking(-0.98)
                 .multilineTextAlignment(.center)
                 .accessibilityAddTraits(.isHeader)
-            Text(detail).font(.system(size: 14)).foregroundStyle(p.secondary)
+            Text(verbatim: DesktopLanguage.engineMessage(detail)).font(.system(size: 14)).foregroundStyle(p.secondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -173,7 +1257,12 @@ private struct RefractionSealSurface: View {
             .init(color: RefractionPalette.rgb(0xe23cf0), location: 1)
         ], startPoint: .leading, endPoint: .trailing)
     }
+
+    @AppStorage(DesktopLanguage.preferenceKey) private var translationLanguagePreference = DesktopLanguage.en.rawValue
+    @AppStorage(DesktopLanguage.revisionKey) private var translationRevision = 0
     var body: some View {
+        let _ = translationLanguagePreference
+        let _ = translationRevision
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         GeometryReader { geometry in
             let width = geometry.size.width
@@ -246,7 +1335,11 @@ private struct RefractionSelectedBorder: View {
         Color(red: 0.00, green: 0.86, blue: 1.00)
     ]
 
+    @AppStorage(DesktopLanguage.preferenceKey) private var translationLanguagePreference = DesktopLanguage.en.rawValue
+    @AppStorage(DesktopLanguage.revisionKey) private var translationRevision = 0
     var body: some View {
+        let _ = translationLanguagePreference
+        let _ = translationRevision
         let shape = RoundedRectangle(cornerRadius: radius)
         Group {
             if selected {
@@ -279,7 +1372,12 @@ private struct RefractionSelectedDot: View {
     @State private var pulsing = false
 
     // ZagAppleIDAccountLabel uses the platform's semantic Color.green.
+
+    @AppStorage(DesktopLanguage.preferenceKey) private var translationLanguagePreference = DesktopLanguage.en.rawValue
+    @AppStorage(DesktopLanguage.revisionKey) private var translationRevision = 0
     var body: some View {
+        let _ = translationLanguagePreference
+        let _ = translationRevision
         ZStack {
             Circle().strokeBorder(Color.green.opacity(pulsing && !reduceMotion ? 0 : 0.45), lineWidth: 1)
                 .frame(width: diameter + 2, height: diameter + 2)
@@ -576,7 +1674,7 @@ private struct RefractionDeviceMenuAnchor<MenuContent: View>: ViewModifier {
                         menuContent()
                     }
             }
-            .accessibilityAction(named: Text("Device options")) { open() }
+            .accessibilityAction(named: Text(DesktopLanguage.copy("Device options"))) { open() }
             .onChange(of: activeID) { id in
                 if id != deviceID && presented { presented = false }
             }
@@ -597,7 +1695,11 @@ private struct RefractionDeviceMenuLink: View {
     @Environment(\.colorScheme) private var scheme
     @State private var hovered = false
 
+    @AppStorage(DesktopLanguage.preferenceKey) private var translationLanguagePreference = DesktopLanguage.en.rawValue
+    @AppStorage(DesktopLanguage.revisionKey) private var translationRevision = 0
     var body: some View {
+        let _ = translationLanguagePreference
+        let _ = translationRevision
         let palette = RefractionPalette(dark: scheme == .dark)
         Button(action: action) {
             HStack(spacing: 9) {
@@ -615,7 +1717,7 @@ private struct RefractionDeviceMenuLink: View {
                 }
                 .frame(width: 18)
                 .accessibilityHidden(true)
-                Text(title).lineLimit(1)
+                Text(verbatim: DesktopLanguage.copy(title)).lineLimit(1)
                 Spacer(minLength: 0)
             }
             .font(.system(size: 13, weight: .medium))
@@ -643,7 +1745,11 @@ private struct RefractionCommunityLink: View {
     @Environment(\.openURL) private var openURL
     @State private var hovered = false
 
+    @AppStorage(DesktopLanguage.preferenceKey) private var translationLanguagePreference = DesktopLanguage.en.rawValue
+    @AppStorage(DesktopLanguage.revisionKey) private var translationRevision = 0
     var body: some View {
+        let _ = translationLanguagePreference
+        let _ = translationRevision
         let palette = RefractionPalette(dark: scheme == .dark)
         Button { openURL(destination) } label: {
             Group {
@@ -665,8 +1771,8 @@ private struct RefractionCommunityLink: View {
         .modifier(RefractionHandCursor())
         .onHover { hovered = $0 }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: hovered)
-        .help(title)
-        .accessibilityLabel(title)
+        .help(Text(verbatim: DesktopLanguage.copy(title)))
+        .accessibilityLabel(DesktopLanguage.copy(title))
     }
 }
 
@@ -697,11 +1803,11 @@ private func notifyOperationCompletion(_ notice: RefractionNotice) {
           UserDefaults.standard.bool(forKey: "zLoader.completionNotifications"),
           notice.id == "operation-result" else { return }
     let content = UNMutableNotificationContent()
-    content.title = "Zag Loader"
+    content.title = DesktopLanguage.copy("Zag Loader")
     switch notice.kind {
-    case .success: content.body = "Your operation has completed."
-    case .warning: content.body = "Your operation needs attention. Open Zag Loader for details."
-    case .error: content.body = "Your operation did not complete. Open Zag Loader for details."
+    case .success: content.body = DesktopLanguage.copy("Your operation has completed.")
+    case .warning: content.body = DesktopLanguage.copy("Your operation needs attention. Open Zag Loader for details.")
+    case .error: content.body = DesktopLanguage.copy("Your operation did not complete. Open Zag Loader for details.")
     default: return
     }
     let request = UNNotificationRequest(identifier: "zloader-operation-" + notice.revision.uuidString,
@@ -719,11 +1825,15 @@ private func notifyOperationCompletion(_ notice: RefractionNotice) {
 private struct RefractionVersionPill: View {
     @Environment(\.colorScheme) private var scheme
 
+    @AppStorage(DesktopLanguage.preferenceKey) private var translationLanguagePreference = DesktopLanguage.en.rawValue
+    @AppStorage(DesktopLanguage.revisionKey) private var translationRevision = 0
     var body: some View {
+        let _ = translationLanguagePreference
+        let _ = translationRevision
         let palette = RefractionPalette(dark: scheme == .dark)
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—"
-        Text("Version \(version) (\(build))")
+        Text(DesktopLanguage.copy("Version {0} ({1})", arguments: [String(describing: version), String(describing: build)]))
             .font(.system(size: 11, weight: .medium))
             .monospacedDigit()
             .foregroundStyle(palette.secondary)
@@ -733,7 +1843,7 @@ private struct RefractionVersionPill: View {
             .frame(height: 26)
             .background(palette.ghost, in: Capsule())
             .overlay { Capsule().strokeBorder(palette.border, lineWidth: 1) }
-            .accessibilityLabel("Version \(version), build \(build)")
+            .accessibilityLabel(Text(verbatim: DesktopLanguage.copy("Version {0}, build {1}", arguments: [String(describing: version), String(describing: build)])))
     }
 }
 
@@ -744,7 +1854,11 @@ private struct RefractionDonateButton: View {
     @State private var showingContribution = false
     @Environment(\.openURL) private var openURL
 
+    @AppStorage(DesktopLanguage.preferenceKey) private var translationLanguagePreference = DesktopLanguage.en.rawValue
+    @AppStorage(DesktopLanguage.revisionKey) private var translationRevision = 0
     var body: some View {
+        let _ = translationLanguagePreference
+        let _ = translationRevision
         let dark = scheme == .dark
         let palette = RefractionPalette(dark: dark)
         let rose = ZagPalette.rgb(dark ? 0xf4a4bf : 0xb43f71)
@@ -757,7 +1871,7 @@ private struct RefractionDonateButton: View {
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(.white)
                     .accessibilityHidden(true)
-                Text("Donate")
+                Text(DesktopLanguage.copy("Donate"))
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(.white)
             }
@@ -780,13 +1894,13 @@ private struct RefractionDonateButton: View {
         .modifier(RefractionHandCursor())
         .onHover { hovered = $0 }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: hovered)
-        .help("Support Zag Store and Zag Loader")
+        .help(Text(verbatim: DesktopLanguage.copy("Support Zag Store and Zag Loader")))
         .popover(isPresented: $showingContribution, arrowEdge: .bottom) {
             VStack(alignment: .leading, spacing: 10) {
-                Label("Support Zag Loader", systemImage: "heart.fill")
+                Label(DesktopLanguage.copy("Support Zag Loader"), systemImage: "heart.fill")
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(rose)
-                Text("Help support development, infrastructure and testing for Zag Store and Zag Loader. Contributions are entirely voluntary.")
+                Text(DesktopLanguage.copy("Help support development, infrastructure and testing for Zag Store and Zag Loader. Contributions are entirely voluntary."))
                     .font(.system(size: 13))
                     .foregroundStyle(palette.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -796,7 +1910,7 @@ private struct RefractionDonateButton: View {
                     openURL(url)
                 } label: {
                     HStack(spacing: 6) {
-                        Text("Contribute")
+                        Text(DesktopLanguage.copy("Contribute"))
                         Image(systemName: "arrow.up.right")
                             .font(.system(size: 10, weight: .semibold))
                     }
@@ -805,7 +1919,7 @@ private struct RefractionDonateButton: View {
                 }
                 .buttonStyle(.plain)
                 .modifier(RefractionHandCursor())
-                .accessibilityHint("Opens the Zag Store contribution page in your browser")
+                .accessibilityHint(Text(verbatim: DesktopLanguage.copy("Opens the Zag Store contribution page in your browser")))
             }
             .padding(16)
             .frame(width: 260, alignment: .leading)
@@ -846,7 +1960,7 @@ private struct RefractionDisclosureStyle: DisclosureGroupStyle {
             .buttonStyle(.plain)
             .modifier(RefractionHandCursor())
             .onHover { hovered = $0 }
-            .accessibilityValue(configuration.isExpanded ? "Expanded" : "Collapsed")
+            .accessibilityValue(configuration.isExpanded ? DesktopLanguage.copy("Expanded") : DesktopLanguage.copy("Collapsed"))
             if configuration.isExpanded {
                 configuration.content
                     .padding(.horizontal, 10)
@@ -885,9 +1999,13 @@ private struct RefractionCancelLink: View {
     @Environment(\.isEnabled) private var enabled
     @State private var hovering = false
 
+    @AppStorage(DesktopLanguage.preferenceKey) private var translationLanguagePreference = DesktopLanguage.en.rawValue
+    @AppStorage(DesktopLanguage.revisionKey) private var translationRevision = 0
     var body: some View {
+        let _ = translationLanguagePreference
+        let _ = translationRevision
         Button(role: role, action: action) {
-            Text(title)
+            Text(verbatim: DesktopLanguage.copy(title))
                 .font(.system(size: 14, weight: .medium))
                 .foregroundStyle(RefractionPalette(dark: scheme == .dark).accent)
                 .underline(hovering && enabled)
@@ -939,30 +2057,35 @@ private struct RefractionStandardDialog: View {
     }
     private var primaryButton: some View {
         Button { if valid { respond(0, digest.lowercased()) } } label: {
-            Text(primary).frame(maxWidth: .infinity)
+            Text(verbatim: DesktopLanguage.copy(primary)).frame(maxWidth: .infinity)
         }
         .buttonStyle(RefractionSealButtonStyle())
         .modifier(RefractionHandCursor(actionable: valid))
         .disabled(!valid)
-        .accessibilityLabel(primary)
+        .accessibilityLabel(Text(verbatim: DesktopLanguage.copy(primary)))
     }
+
+    @AppStorage(DesktopLanguage.preferenceKey) private var translationLanguagePreference = DesktopLanguage.en.rawValue
+    @AppStorage(DesktopLanguage.revisionKey) private var translationRevision = 0
     var body: some View {
+        let _ = translationLanguagePreference
+        let _ = translationRevision
         VStack(spacing: 16) {
             RefractionDialogHeader(title: title, detail: detail, symbol: symbol)
             if checksum {
-                TextField("64-character SHA-256", text: $input)
+                TextField(DesktopLanguage.copy("64-character SHA-256"), text: $input)
                     .focused($focused)
                     .modifier(RefractionFieldChrome(focused: focused))
-                    .accessibilityLabel("SHA-256 checksum")
+                    .accessibilityLabel(Text(verbatim: DesktopLanguage.copy("SHA-256 checksum")))
                     .onSubmit { if valid { respond(0, digest.lowercased()) } }
-                Text("Supply the complete 64-character checksum.")
+                Text(DesktopLanguage.copy("Supply the complete 64-character checksum."))
                     .font(.caption).foregroundStyle(.red)
                     .opacity(input.isEmpty || valid ? 0 : 1)
                     .accessibilityHidden(input.isEmpty || valid)
             }
             if destructive {
                 Button(role: .destructive) { respond(0, "") } label: {
-                    Text(primary).font(.system(size: 16, weight: .semibold))
+                    Text(verbatim: DesktopLanguage.copy(primary)).font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(.red).frame(maxWidth: .infinity, minHeight: RefractionPalette.sealHeight)
                         .background(Color.red.opacity(0.10), in: RoundedRectangle(cornerRadius: RefractionPalette.radius))
                         .contentShape(Rectangle())
@@ -986,7 +2109,7 @@ private struct RefractionStandardDialog: View {
         .onAppear {
             if checksum { DispatchQueue.main.async { focused = true } }
         }
-        .onExitCommand { respond(cancel != nil ? 2 : (defaultPrimary && !checksum ? 0 : 2), "") }
+        .onExitCommand { respond(cancel != nil ? 2 : (defaultPrimary && !checksum && !destructive ? 0 : 2), "") }
     }
 }
 
@@ -1248,7 +2371,7 @@ private struct RefractionCodeInput: NSViewRepresentable {
             field.wantsLayer = true
             field.layer?.cornerRadius = RefractionPalette.radius
             field.focusRingType = .none
-            field.setAccessibilityLabel("Verification digit \(index + 1) of 6")
+            field.setAccessibilityLabel(DesktopLanguage.copy("Verification digit {0} of 6", arguments: [String(describing: index + 1)]))
             field.receive = { [weak coordinator = context.coordinator] value, index in coordinator?.receive(value, at: index) }
             field.navigate = { [weak coordinator = context.coordinator] index, tab in coordinator?.focus(index, tab: tab) }
             field.erase = { [weak coordinator = context.coordinator] index, backward in coordinator?.erase(index, backward: backward) }
@@ -1300,7 +2423,12 @@ private struct CertificateReplacementSheet: View {
             return Candidate(id: id, name: fields[1], expires: fields[2], serial: fields[3])
         }
     }
+
+    @AppStorage(DesktopLanguage.preferenceKey) private var translationLanguagePreference = DesktopLanguage.en.rawValue
+    @AppStorage(DesktopLanguage.revisionKey) private var translationRevision = 0
     var body: some View {
+        let _ = translationLanguagePreference
+        let _ = translationRevision
         let palette = RefractionPalette(dark: scheme == .dark)
         VStack(spacing: 16) {
             RefractionDialogHeader(title: "Replace development certificate",
@@ -1316,8 +2444,8 @@ private struct CertificateReplacementSheet: View {
                                 Image(systemName: "person.crop.rectangle").font(.title2)
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(candidate.name).font(.system(size: 15, weight: .semibold))
-                                    Text("Expires \(candidate.expires)").font(.caption)
-                                    Text("Serial ending \(candidate.serial)").font(.system(.caption, design: .monospaced))
+                                    Text(DesktopLanguage.copy("Expires {0}", arguments: [String(describing: candidate.expires)])).font(.caption)
+                                    Text(DesktopLanguage.copy("Serial ending {0}", arguments: [String(describing: candidate.serial)])).font(.system(.caption, design: .monospaced))
                                 }
                                 Spacer(minLength: 8)
                                 Image(systemName: selection == candidate.id ? "checkmark.circle.fill" : "circle")
@@ -1339,11 +2467,11 @@ private struct CertificateReplacementSheet: View {
                 }
             }
             .frame(height: min(CGFloat(candidates.count) * 88, 240))
-            Label("Apps signed with the selected certificate may stop working on all devices. Only that certificate will be revoked; a replacement will be requested automatically.", systemImage: "exclamationmark.triangle.fill")
+            Label(DesktopLanguage.copy("Apps signed with the selected certificate may stop working on all devices. Only that certificate will be revoked; a replacement will be requested automatically."), systemImage: "exclamationmark.triangle.fill")
                 .font(.system(size: 13))
                 .foregroundStyle(.orange)
                 .fixedSize(horizontal: false, vertical: true)
-            Button("Revoke & Continue") {
+            Button(DesktopLanguage.copy("Revoke & Continue")) {
                 if let selection, candidates.contains(where: { $0.id == selection }) {
                     answer("revoke:\(selection)")
                 }
@@ -1369,7 +2497,12 @@ private struct CertificateRecoverySheet: View {
     private var pending: Bool { prompt.message.hasPrefix("Apple pending certificate ") }
     private var canImport: Bool { !prompt.message.hasPrefix("Apple pending certificate retry: ") }
     private var localNotFound: Bool { prompt.message.hasSuffix("No matching exportable key on this Mac.") }
+
+    @AppStorage(DesktopLanguage.preferenceKey) private var translationLanguagePreference = DesktopLanguage.en.rawValue
+    @AppStorage(DesktopLanguage.revisionKey) private var translationRevision = 0
     var body: some View {
+        let _ = translationLanguagePreference
+        let _ = translationRevision
         VStack(spacing: 16) {
             RefractionDialogHeader(title: filePrompt ? "Import signing identity" : "Development certificate",
                                    detail: filePrompt ? "Choose a password-protected certificate exported from Keychain or your signing tool." :
@@ -1385,13 +2518,13 @@ private struct CertificateRecoverySheet: View {
                     panel.canChooseDirectories = false
                     if panel.runModal() == .OK { selectedFile = panel.url }
                 } label: {
-                    Label(selectedFile?.lastPathComponent ?? "Choose certificate…", systemImage: "doc.badge.plus")
+                    Label(selectedFile?.lastPathComponent ?? DesktopLanguage.copy("Choose certificate…"), systemImage: "doc.badge.plus")
                         .lineLimit(1)
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(RefractionQuietButtonStyle())
                 .modifier(RefractionHandCursor())
-                Button("Continue") {
+                Button(DesktopLanguage.copy("Continue")) {
                     if let selectedFile { answer(selectedFile.path) }
                 }
                 .buttonStyle(RefractionSealButtonStyle())
@@ -1401,32 +2534,32 @@ private struct CertificateRecoverySheet: View {
             } else {
                 if canImport {
                     if !localNotFound {
-                        Button("Find certificate on this Mac") { answer("mac") }
+                        Button(DesktopLanguage.copy("Find certificate on this Mac")) { answer("mac") }
                             .buttonStyle(RefractionSealButtonStyle())
                             .modifier(RefractionHandCursor())
                             .keyboardShortcut(.defaultAction)
-                        Text("Zag Loader will check for a matching certificate and private key in your Keychain. macOS may ask permission to access the key.")
+                        Text(DesktopLanguage.copy("Zag Loader will check for a matching certificate and private key in your Keychain. macOS may ask permission to access the key."))
                             .font(.caption).foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
                     } else {
-                        Text("No matching exportable signing identity was found in your Mac’s Keychain.")
+                        Text(DesktopLanguage.copy("No matching exportable signing identity was found in your Mac’s Keychain."))
                             .font(.callout).foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
                     }
-                    Button("Import certificate (.p12)") { answer("import") }
+                    Button(DesktopLanguage.copy("Import certificate (.p12)")) { answer("import") }
                         .buttonStyle(RefractionQuietButtonStyle())
                         .modifier(RefractionHandCursor())
                 }
                 if pending {
-                    Button("Retry certificate request") { answer("retry") }
+                    Button(DesktopLanguage.copy("Retry certificate request")) { answer("retry") }
                         .buttonStyle(RefractionSealButtonStyle())
                 .modifier(RefractionHandCursor())
                 } else if !recovery {
-                    Button("Request new certificate") { answer("create") }
+                    Button(DesktopLanguage.copy("Request new certificate")) { answer("create") }
                         .buttonStyle(RefractionQuietButtonStyle())
                 .modifier(RefractionHandCursor())
                 }
-                Text(pending ? "A retry may issue another certificate if the previous request succeeded. No certificates will be revoked." :
+                Text(pending ? DesktopLanguage.copy("A retry may issue another certificate if the previous request succeeded. No certificates will be revoked.") :
                      "No existing certificates will be revoked. Your imported key is stored in this Mac’s Keychain.")
                     .font(.caption).foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -1472,13 +2605,17 @@ private struct AppleVerificationSheet: View {
         answer(value)
     }
 
+    @AppStorage(DesktopLanguage.preferenceKey) private var translationLanguagePreference = DesktopLanguage.en.rawValue
+    @AppStorage(DesktopLanguage.revisionKey) private var translationRevision = 0
     var body: some View {
+        let _ = translationLanguagePreference
+        let _ = translationRevision
         VStack(spacing: 16) {
             RefractionDialogHeader(title: "Apple ID verification",
                                    detail: active ? "Enter the six-digit verification code." : "Choose how to receive your verification code.",
                                    symbol: "lock.shield")
             if options && !guidance.isEmpty && guidance.trimmingCharacters(in: .whitespacesAndNewlines) != "A verification challenge is active." {
-                Text(guidance).font(.system(size: 14)).foregroundStyle(palette.secondary)
+                Text(verbatim: DesktopLanguage.copy(guidance)).font(.system(size: 14)).foregroundStyle(palette.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(12)
@@ -1491,11 +2628,11 @@ private struct AppleVerificationSheet: View {
                                         onVerify: { if valid { submit(code) } })
                         .frame(height: RefractionPalette.fieldHeight)
                     if invalidPaste {
-                        Text("Enter exactly six digits.").font(.caption).foregroundStyle(.red)
+                        Text(DesktopLanguage.copy("Enter exactly six digits.")).font(.caption).foregroundStyle(.red)
                     }
                 }
                 Button { submit(code) } label: {
-                    Text("Verify").frame(maxWidth: .infinity)
+                    Text(DesktopLanguage.copy("Verify")).frame(maxWidth: .infinity)
                 }
                 .buttonStyle(RefractionSealButtonStyle())
                 .modifier(RefractionHandCursor())
@@ -1504,21 +2641,21 @@ private struct AppleVerificationSheet: View {
             if options {
                 Divider()
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("Didn't receive a code?").font(.headline)
+                    Text(DesktopLanguage.copy("Didn't receive a code?")).font(.headline)
                     if active {
                         Button { submit("r") } label: {
-                            Label("Resend verification code", systemImage: "arrow.clockwise")
+                            Label(DesktopLanguage.copy("Resend verification code"), systemImage: "arrow.clockwise")
                         }.buttonStyle(RefractionQuietButtonStyle())
                     .modifier(RefractionHandCursor())
                     }
                     Button { submit("d") } label: {
-                        Label("Send to trusted Apple devices", systemImage: "iphone")
+                        Label(DesktopLanguage.copy("Send to trusted Apple devices"), systemImage: "iphone")
                     }.buttonStyle(RefractionQuietButtonStyle())
                     .modifier(RefractionHandCursor())
                     ForEach(sms.map { $0.0 }, id: \.self) { index in
                         if let number = sms.first(where: { $0.0 == index }) {
                             Button { submit(index) } label: {
-                                Label("Send SMS to ••" + number.1, systemImage: "message")
+                                Label(DesktopLanguage.copy("Send SMS to ••") + number.1, systemImage: "message")
                             }.buttonStyle(RefractionQuietButtonStyle())
                         .modifier(RefractionHandCursor())
                         }
@@ -1547,13 +2684,17 @@ private struct InstallerProgressControl: View {
     let action: () -> Void
     let cancel: () -> Void
 
+    @AppStorage(DesktopLanguage.preferenceKey) private var translationLanguagePreference = DesktopLanguage.en.rawValue
+    @AppStorage(DesktopLanguage.revisionKey) private var translationRevision = 0
     var body: some View {
+        let _ = translationLanguagePreference
+        let _ = translationRevision
         VStack(spacing: 8) {
             ZStack {
                 RefractionSealSurface(progress: busy ? progress : 0, working: busy, success: success && !failed, failed: false)
                 if busy {
                     HStack(spacing: 7) {
-                        Text(milestone).lineLimit(1).minimumScaleFactor(0.7)
+                        Text(verbatim: DesktopLanguage.copy(milestone)).lineLimit(1).minimumScaleFactor(0.7)
                         if let measuredPercent {
                             Text("\(measuredPercent)%").monospacedDigit()
                         }
@@ -1563,11 +2704,11 @@ private struct InstallerProgressControl: View {
                     .shadow(color: .black.opacity(0.28), radius: 1, y: 1)
                     .padding(.horizontal, 12)
                     .accessibilityElement(children: .combine)
-                    .accessibilityLabel(milestone)
-                    .accessibilityValue(measuredPercent.map { "\($0) percent of current operation" } ?? "In progress")
+                    .accessibilityLabel(DesktopLanguage.copy(milestone))
+                    .accessibilityValue(measuredPercent.map { DesktopLanguage.copy("{0} percent of current operation", arguments: [String(describing: $0)]) } ?? DesktopLanguage.copy("In progress"))
                 } else {
                     Button(action: action) {
-                        Text(title)
+                        Text(verbatim: DesktopLanguage.copy(title))
                             .font(.system(size: 20, weight: .semibold))
                             .lineLimit(1).minimumScaleFactor(0.7)
                             .foregroundStyle(.white.opacity(enabled ? 1 : 0.55))
@@ -1720,7 +2861,11 @@ private struct RefractionNoticeCard: View {
         }
     }
 
+    @AppStorage(DesktopLanguage.preferenceKey) private var translationLanguagePreference = DesktopLanguage.en.rawValue
+    @AppStorage(DesktopLanguage.revisionKey) private var translationRevision = 0
     var body: some View {
+        let _ = translationLanguagePreference
+        let _ = translationRevision
         let palette = RefractionPalette(dark: scheme == .dark)
         HStack(alignment: .top, spacing: 11) {
             Image(systemName: symbol)
@@ -1729,12 +2874,12 @@ private struct RefractionNoticeCard: View {
                 .frame(width: 24, height: 24)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 5) {
-                Text(notice.title)
+                Text(verbatim: DesktopLanguage.copy(notice.title))
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(palette.primary)
                     .fixedSize(horizontal: false, vertical: true)
                 if let detail = notice.detail, !detail.isEmpty {
-                    Text(detail)
+                    Text(verbatim: DesktopLanguage.engineMessage(detail))
                         .font(.system(size: 12, weight: .regular))
                         .foregroundStyle(palette.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -1743,7 +2888,7 @@ private struct RefractionNoticeCard: View {
                 if let title = notice.actionTitle, let action {
                     Button(action: action) {
                         HStack(spacing: 5) {
-                            Text(title)
+                            Text(verbatim: DesktopLanguage.copy(title))
                             Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold))
                         }
                         .font(.system(size: 12, weight: .semibold))
@@ -1765,8 +2910,8 @@ private struct RefractionNoticeCard: View {
                 }
                 .buttonStyle(.plain)
                 .modifier(RefractionHandCursor())
-                .accessibilityLabel("Dismiss notice")
-                .help("Dismiss notice")
+                .accessibilityLabel(Text(verbatim: DesktopLanguage.copy("Dismiss notice")))
+                .help(Text(verbatim: DesktopLanguage.copy("Dismiss notice")))
             }
         }
         .padding(12)
@@ -1785,7 +2930,7 @@ private struct RefractionNoticeCard: View {
                 .allowsHitTesting(false)
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(notice.kind.rawValue.capitalized)
+        .accessibilityLabel(DesktopLanguage.copy(notice.kind.rawValue.capitalized))
         .onHover { hovered = $0 }
         // A replacement has its own revision; its predecessor cannot dismiss it.
         // Hovering pauses the optional timeout. Errors and required actions persist.
@@ -1808,7 +2953,11 @@ private struct RefractionNoticeStack: View {
     var action: ((RefractionNotice) -> Void)? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    @AppStorage(DesktopLanguage.preferenceKey) private var translationLanguagePreference = DesktopLanguage.en.rawValue
+    @AppStorage(DesktopLanguage.revisionKey) private var translationRevision = 0
     var body: some View {
+        let _ = translationLanguagePreference
+        let _ = translationRevision
         VStack(spacing: 8) {
             ForEach(notices) { notice in
                 RefractionNoticeCard(notice: notice, dismiss: { dismiss(notice) },
@@ -3019,7 +4168,11 @@ private struct DeviceIllustration: View {
         .frame(width: 42, height: 54)
     }
 
+    @AppStorage(DesktopLanguage.preferenceKey) private var translationLanguagePreference = DesktopLanguage.en.rawValue
+    @AppStorage(DesktopLanguage.revisionKey) private var translationRevision = 0
     var body: some View {
+        let _ = translationLanguagePreference
+        let _ = translationRevision
         Group {
             if isTV { appleTV }
             else if isPad { tablet }
@@ -3146,33 +4299,38 @@ private struct DesktopTVPairingSheet: View {
         digits = Array(repeating: "", count: 6)
         invalidPaste = false
     }
+
+    @AppStorage(DesktopLanguage.preferenceKey) private var translationLanguagePreference = DesktopLanguage.en.rawValue
+    @AppStorage(DesktopLanguage.revisionKey) private var translationRevision = 0
     var body: some View {
+        let _ = translationLanguagePreference
+        let _ = translationRevision
         VStack(spacing: 16) {
             RefractionDialogHeader(title: "Pair Apple TV",
-                                   detail: model.phase == .entry ? "Enter the six-digit PIN shown on your Apple TV.\n" + model.deviceTitle : model.deviceTitle,
+                                   detail: model.phase == .entry ? DesktopLanguage.copy("Enter the six-digit PIN shown on your Apple TV.") + "\n" + model.deviceTitle : model.deviceTitle,
                                    symbol: tvSymbol)
             if model.phase == .entry {
                 VStack(spacing: 10) {
                     RefractionCodeInput(digits: $digits, invalidPaste: $invalidPaste, palette: palette,
                                         onVerify: submit)
                         .frame(height: RefractionPalette.fieldHeight)
-                        .accessibilityHint("Pairing starts automatically after all six digits are entered.")
+                        .accessibilityHint(Text(verbatim: DesktopLanguage.copy("Pairing starts automatically after all six digits are entered.")))
                     if invalidPaste {
-                        Text("Enter exactly six digits.").font(.caption).foregroundStyle(.red)
+                        Text(DesktopLanguage.copy("Enter exactly six digits.")).font(.caption).foregroundStyle(.red)
                     }
                 }
             } else if model.phase == .success {
-                Text("Your Apple TV has been paired successfully.")
+                Text(DesktopLanguage.copy("Your Apple TV has been paired successfully."))
                     .font(.system(size: 14)).foregroundStyle(palette.secondary)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
             } else if model.phase == .failure {
-                Text(model.message)
+                Text(verbatim: DesktopLanguage.copy(model.message))
                     .font(.system(size: 14)).foregroundStyle(palette.secondary)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
-                Text(model.phase == .cancelling ? "Closing the pairing session…" : "Verifying the PIN and saving the authenticated pairing…")
+                Text(model.phase == .cancelling ? DesktopLanguage.copy("Closing the pairing session…") : DesktopLanguage.copy("Verifying the PIN and saving the authenticated pairing…"))
                     .font(.system(size: 14)).foregroundStyle(palette.secondary)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
@@ -3186,7 +4344,7 @@ private struct DesktopTVPairingSheet: View {
                 switch model.phase {
                 case .entry:
                     Button(action: submit) {
-                        Text("Pair").font(.system(size: 16, weight: .semibold))
+                        Text(DesktopLanguage.copy("Pair")).font(.system(size: 16, weight: .semibold))
                             .foregroundStyle(.white.opacity(valid ? 1 : 0.55))
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .contentShape(RoundedRectangle(cornerRadius: RefractionPalette.radius, style: .continuous))
@@ -3198,16 +4356,16 @@ private struct DesktopTVPairingSheet: View {
                 case .verifying, .cancelling:
                     HStack(spacing: 10) {
                         ProgressView().controlSize(.small).tint(.white)
-                        Text(model.phase == .verifying ? "Pairing…" : "Cancelling…")
+                        Text(model.phase == .verifying ? DesktopLanguage.copy("Pairing…") : DesktopLanguage.copy("Cancelling…"))
                             .font(.system(size: 16, weight: .semibold))
                     }.foregroundStyle(.white)
                 case .success:
-                    Label("Successfully paired", systemImage: "checkmark.circle.fill")
+                    Label(DesktopLanguage.copy("Successfully paired"), systemImage: "checkmark.circle.fill")
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(.white)
                         .transition(reduceMotion ? .identity : .opacity.combined(with: .scale(scale: 0.97)))
                 case .failure:
-                    Label("Pairing not completed", systemImage: "exclamationmark.circle")
+                    Label(DesktopLanguage.copy("Pairing not completed"), systemImage: "exclamationmark.circle")
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(.white)
                 }
@@ -3345,7 +4503,7 @@ private struct DesktopTVFlowSheet: View {
     }
     private var canProceed: Bool { model.stage != .selection || model.selected != nil }
     private func bodyText(_ value: String) -> some View {
-        Text(value).font(.system(size: 14)).foregroundStyle(palette.secondary)
+        Text(verbatim: DesktopLanguage.copy(value)).font(.system(size: 14)).foregroundStyle(palette.secondary)
             .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
     }
     private func choiceRow(_ candidate: DesktopTVPairingUI.Candidate) -> some View {
@@ -3354,7 +4512,7 @@ private struct DesktopTVFlowSheet: View {
             HStack(spacing: 12) {
                 Image(systemName: tvSymbol).font(.system(size: 24, weight: .light)).foregroundStyle(palette.accent)
                     .frame(width: 36).accessibilityHidden(true)
-                Text(candidate.title).font(.system(size: 15, weight: .medium))
+                Text(verbatim: candidate.title).font(.system(size: 15, weight: .medium))
                     .foregroundStyle(palette.primary).multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
@@ -3379,11 +4537,11 @@ private struct DesktopTVFlowSheet: View {
             switch model.stage {
             case .instructions:
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("On your Apple TV").font(.system(size: 14, weight: .semibold))
-                    Text("Settings → Remotes and Devices → Remote App and Devices")
+                    Text(DesktopLanguage.copy("On your Apple TV")).font(.system(size: 14, weight: .semibold))
+                    Text(DesktopLanguage.copy("Settings → Remotes and Devices → Remote App and Devices"))
                         .font(.system(size: 15, weight: .medium)).foregroundStyle(palette.primary)
                         .fixedSize(horizontal: false, vertical: true)
-                    Text("Leave this screen open while Zag Loader searches.")
+                    Text(DesktopLanguage.copy("Leave this screen open while Zag Loader searches."))
                         .font(.system(size: 14)).foregroundStyle(palette.secondary)
                 }
                 .padding(16).frame(maxWidth: .infinity, alignment: .leading)
@@ -3397,18 +4555,18 @@ private struct DesktopTVFlowSheet: View {
                     }.padding(2)
                 }
                 .frame(height: min(CGFloat(model.candidates.count) * 76 + 4, 280))
-                bodyText("Existing pairings will not be replaced without your permission.")
+                bodyText(DesktopLanguage.copy("Existing pairings will not be replaced without your permission."))
             case .replace:
-                bodyText("\(model.deviceTitle)\n\nPair Again replaces the local record only after successful PIN authentication. Installed apps and signing accounts are unchanged.")
+                bodyText(model.deviceTitle + "\n\n" + DesktopLanguage.copy("Pair Again replaces the local record only after successful PIN authentication. Installed apps and signing accounts are unchanged."))
             case .forget:
-                bodyText("Remove this Apple TV’s saved pairing from your Mac? Installed apps, certificates and Apple IDs are not affected. To revoke remote authorization as well, use Remote App and Devices on Apple TV.")
+                bodyText(DesktopLanguage.copy("Remove this Apple TV’s saved pairing from your Mac? Installed apps, certificates and Apple IDs are not affected. To revoke remote authorization as well, use Remote App and Devices on Apple TV."))
             case .success, .failure:
                 bodyText(model.message)
             default:
                 EmptyView()
             }
             if awaitingChoice {
-                Button { model.respond(true) } label: { Text(actionTitle) }
+                Button { model.respond(true) } label: { Text(verbatim: DesktopLanguage.copy(actionTitle)) }
                     .buttonStyle(RefractionSealButtonStyle())
                     .modifier(RefractionHandCursor(actionable: canProceed))
                     .keyboardShortcut(.defaultAction)
@@ -3422,10 +4580,10 @@ private struct DesktopTVFlowSheet: View {
                     if working {
                         HStack(spacing: 10) {
                             ProgressView().controlSize(.small).tint(.white)
-                            Text(workingTitle).font(.system(size: 16, weight: .semibold))
+                            Text(verbatim: DesktopLanguage.copy(workingTitle)).font(.system(size: 16, weight: .semibold))
                         }.foregroundStyle(.white)
                     } else {
-                        Label(model.stage == .success ? (model.forgetting ? "Successfully forgotten" : "Successfully paired") : (model.forgetting ? "Could not forget" : "Pairing not completed"),
+                        Label(model.stage == .success ? (model.forgetting ? DesktopLanguage.copy("Successfully forgotten") : DesktopLanguage.copy("Successfully paired")) : (model.forgetting ? DesktopLanguage.copy("Could not forget") : DesktopLanguage.copy("Pairing not completed")),
                               systemImage: model.stage == .success ? "checkmark.circle.fill" : "exclamationmark.circle")
                             .font(.system(size: 16, weight: .semibold)).foregroundStyle(.white)
                     }
@@ -3440,7 +4598,12 @@ private struct DesktopTVFlowSheet: View {
         .modifier(RefractionDialogChrome())
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.24), value: model.stage)
     }
+
+    @AppStorage(DesktopLanguage.preferenceKey) private var translationLanguagePreference = DesktopLanguage.en.rawValue
+    @AppStorage(DesktopLanguage.revisionKey) private var translationRevision = 0
     var body: some View {
+        let _ = translationLanguagePreference
+        let _ = translationRevision
         Group {
             if model.stage == .pin, let pin = model.pin {
                 DesktopTVPairingSheet(model: pin, close: close)
@@ -3564,6 +4727,19 @@ private enum DesktopTVPairingUI {
 }
 
 private struct WiredDevice: Sendable, Equatable {
+    // Translate only recognised status segments at display time; preserve model names and OS versions.
+    var localizedDetail: String {
+        let parts = detail.components(separatedBy: " · ")
+        guard parts.count > 1 else { return DesktopLanguage.copy(detail) }
+        return parts.map { part in
+            switch part {
+            case "Trusted connection", "Trust not verified", "Network reachable", "Pairing not verified", "Installation not supported":
+                return DesktopLanguage.copy(part)
+            default: return part
+            }
+        }.joined(separator: " · ")
+    }
+
     let title: String
     let detail: String
     let ready: Bool
@@ -3934,7 +5110,8 @@ private struct ChannelReleaseVersion: Sendable, Equatable {
     }
 
     func caption(channel: String) -> String {
-        let label = prereleaseNumber.map { channel.capitalized + " " + $0 } ?? channel.capitalized
+        let name = channel.capitalized
+        let label = prereleaseNumber.map { name + " " + $0 } ?? name
         return "\(version) \(label) (Build \(build))"
     }
 
@@ -3964,9 +5141,9 @@ private enum ChannelCaptionState: Equatable {
 
     func caption(channel: String) -> String {
         switch self {
-        case .checking: return "Checking…"
+        case .checking: return DesktopLanguage.copy("Checking…")
         case .available(let release) where release.isCurrent: return release.caption(channel: channel)
-        default: return "Release unavailable"
+        default: return DesktopLanguage.copy("Release unavailable")
         }
     }
 
@@ -3982,7 +5159,6 @@ private struct RefractionRefreshButton: View {
     let foreground: Color
     var symbol: String = "arrow.clockwise"
     var text: String = "Refresh"
-    var expandedWidth: CGFloat = 94
     var accessibilityTitle: String = "Refresh all devices"
     var alwaysExpanded = false
     var appleTVPairingGlyph = false
@@ -3991,7 +5167,11 @@ private struct RefractionRefreshButton: View {
     @Environment(\.isEnabled) private var enabled
     @State private var hovered = false
 
+    @AppStorage(DesktopLanguage.preferenceKey) private var translationLanguagePreference = DesktopLanguage.en.rawValue
+    @AppStorage(DesktopLanguage.revisionKey) private var translationRevision = 0
     var body: some View {
+        let _ = translationLanguagePreference
+        let _ = translationRevision
         Button(action: action) {
             ZStack(alignment: .leading) {
                 Group {
@@ -4013,14 +5193,16 @@ private struct RefractionRefreshButton: View {
                 }
                 .frame(width: 32, height: 32)
                 .accessibilityHidden(true)
-                Text(text)
+                Text(verbatim: DesktopLanguage.copy(text))
                     .font(.system(size: 13, weight: .semibold))
                     .fixedSize()
                     .padding(.leading, 32)
+                    .padding(.trailing, 12)
                     .opacity(alwaysExpanded || hovered ? 1 : 0)
             }
+            .fixedSize(horizontal: true, vertical: false)
             .foregroundStyle(foreground)
-            .frame(width: (alwaysExpanded || hovered) ? expandedWidth : 32, height: 32, alignment: .leading)
+            .frame(width: (alwaysExpanded || hovered) ? nil : 32, height: 32, alignment: .leading)
             .clipped()
             .background(surface.opacity(hovered || alwaysExpanded ? 1 : 0.5), in: Capsule())
             .overlay { Capsule().strokeBorder(border, lineWidth: 1) }
@@ -4028,7 +5210,7 @@ private struct RefractionRefreshButton: View {
             .animation(reduceMotion ? nil : desktopAnimation(duration: 0.32), value: hovered)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(accessibilityTitle)
+        .accessibilityLabel(DesktopLanguage.copy(accessibilityTitle))
         .onHover { inside in
             hovered = inside
             if inside && enabled { NSCursor.pointingHand.set() }
@@ -4139,28 +5321,32 @@ private struct PortalCertificateManager: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var scheme
 
+    @AppStorage(DesktopLanguage.preferenceKey) private var translationLanguagePreference = DesktopLanguage.en.rawValue
+    @AppStorage(DesktopLanguage.revisionKey) private var translationRevision = 0
     var body: some View {
+        let _ = translationLanguagePreference
+        let _ = translationRevision
         let palette = RefractionPalette(dark: scheme == .dark)
         VStack(alignment: .leading, spacing: 16) {
             RefractionDialogHeader(title: "Manage Certificates", detail: "Apple Personal Team", symbol: "checkmark.shield")
             Text(snapshot.account + " · " + snapshot.team).font(.subheadline).foregroundStyle(palette.secondary)
             if snapshot.rows.isEmpty {
-                desktopEmptyState("No eligible development certificates", systemImage: "checkmark.shield",
-                    description: Text("Apple did not return any active development certificates with verified inventory metadata."))
+                desktopEmptyState(DesktopLanguage.copy("No eligible development certificates"), systemImage: "checkmark.shield",
+                    description: Text(DesktopLanguage.copy("Apple did not return any active development certificates with verified inventory metadata.")))
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 8) {
                         ForEach(snapshot.rows) { row in
                             VStack(alignment: .leading, spacing: 5) {
                                 Text(row.name).font(.headline)
-                                Text("SN " + row.serial).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
-                                Text("Expires \(row.expires.formatted(date: .abbreviated, time: .omitted))")
+                                Text(DesktopLanguage.copy("SN ") + row.serial).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
+                                Text(DesktopLanguage.copy("Expires {0}", arguments: [String(describing: row.expires.formatted(date: .abbreviated, time: .omitted))]))
                                     .foregroundStyle(row.expires <= Date() ? Color.orange : palette.secondary)
-                                Label(row.keyAvailable ? "Matching Zag Loader signing key found" : "No matching Zag Loader key found",
+                                Label(row.keyAvailable ? DesktopLanguage.copy("Matching Zag Loader signing key found") : DesktopLanguage.copy("No matching Zag Loader key found"),
                                       systemImage: row.keyAvailable ? "checkmark.circle.fill" : "info.circle")
                                     .foregroundStyle(row.keyAvailable ? palette.live : palette.secondary)
                                 if row.keyAvailable && row.expires > Date() {
-                                    desktopIconButton("Export PKCS#12…", systemImage: "square.and.arrow.up") {
+                                    desktopIconButton(DesktopLanguage.copy("Export PKCS#12…"), systemImage: "square.and.arrow.up") {
                                         let panel = NSSavePanel()
                                         panel.allowedContentTypes = [UTType(filenameExtension: "p12") ?? .data]
                                         panel.nameFieldStringValue = "development-certificate.p12"
@@ -4169,7 +5355,7 @@ private struct PortalCertificateManager: View {
                                         exportIdentity(row, url)
                                     }.font(.caption)
                                 }
-                                Button("Revoke Certificate…", role: .destructive) {
+                                Button(DesktopLanguage.copy("Revoke Certificate…"), role: .destructive) {
                                     revokeIdentity(row)
                                 }.font(.caption)
                             }
@@ -4181,12 +5367,12 @@ private struct PortalCertificateManager: View {
                     }
                 }.frame(maxHeight: 320)
             }
-            Text("Import or export a matching signing identity. Revocation requires separate confirmation and may invalidate apps on all devices.")
+            Text(DesktopLanguage.copy("Import or export a matching signing identity. Revocation requires separate confirmation and may invalidate apps on all devices."))
                 .font(.caption).foregroundStyle(palette.secondary)
             HStack {
-                Button("Import Certificate…") { importIdentity() }.disabled(snapshot.rows.isEmpty)
+                Button(DesktopLanguage.copy("Import Certificate…")) { importIdentity() }.disabled(snapshot.rows.isEmpty)
                 Spacer()
-                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+                Button(DesktopLanguage.copy("Done")) { dismiss() }.keyboardShortcut(.defaultAction)
             }
         }
         .padding(24).frame(width: 560)
@@ -4214,18 +5400,22 @@ private struct LocalCertificateManager: View {
         }
     }
 
+    @AppStorage(DesktopLanguage.preferenceKey) private var translationLanguagePreference = DesktopLanguage.en.rawValue
+    @AppStorage(DesktopLanguage.revisionKey) private var translationRevision = 0
     var body: some View {
+        let _ = translationLanguagePreference
+        let _ = translationRevision
         let palette = RefractionPalette(dark: scheme == .dark)
         VStack(alignment: .leading, spacing: 16) {
             RefractionDialogHeader(title: "Manage Certificates", detail: "Local macOS Keychain · Read-only", symbol: "checkmark.shield")
-            Text("Development certificates visible to macOS. Apple portal certificates and Zag Loader’s separately stored signing keys are not included.")
+            Text(DesktopLanguage.copy("Development certificates visible to macOS. Apple portal certificates and Zag Loader’s separately stored signing keys are not included."))
                 .font(.subheadline).foregroundStyle(palette.secondary).fixedSize(horizontal: false, vertical: true)
             if loading {
                 ProgressView("Reading local certificates…").frame(maxWidth: .infinity, minHeight: 120)
             } else if let rows {
                 if rows.isEmpty {
-                    desktopEmptyState("No local development certificates", systemImage: "checkmark.shield",
-                                           description: Text("A signing identity stored privately by Zag Loader may still be available."))
+                    desktopEmptyState(DesktopLanguage.copy("No local development certificates"), systemImage: "checkmark.shield",
+                                           description: Text(DesktopLanguage.copy("A signing identity stored privately by Zag Loader may still be available.")))
                         .frame(minHeight: 120)
                 } else {
                     ScrollView {
@@ -4234,16 +5424,16 @@ private struct LocalCertificateManager: View {
                                 VStack(alignment: .leading, spacing: 5) {
                                     Text(row.name).font(.system(size: 14, weight: .semibold)).textSelection(.enabled)
                                     if let expires = row.expires {
-                                        Text("Expires \(expires.formatted(date: .abbreviated, time: .omitted))")
+                                        Text(DesktopLanguage.copy("Expires {0}", arguments: [String(describing: expires.formatted(date: .abbreviated, time: .omitted))]))
                                             .foregroundStyle(expires <= Date() ? Color.orange : palette.secondary)
                                     } else {
-                                        Text("Expiry unavailable").foregroundStyle(palette.secondary)
+                                        Text(DesktopLanguage.copy("Expiry unavailable")).foregroundStyle(palette.secondary)
                                     }
-                                    Label(row.keyAvailable == true ? "Matching local identity found" :
+                                    Label(row.keyAvailable == true ? DesktopLanguage.copy("Matching local identity found") :
                                           row.keyAvailable == false ? "No matching local identity found" : "Identity status unavailable",
                                           systemImage: row.keyAvailable == true ? "checkmark.circle.fill" : "info.circle")
                                         .foregroundStyle(row.keyAvailable == true ? palette.live : palette.secondary)
-                                    Text("SHA-256: " + row.id).font(.system(size: 10, design: .monospaced))
+                                    Text(DesktopLanguage.copy("SHA-256: ") + row.id).font(.system(size: 10, design: .monospaced))
                                         .foregroundStyle(palette.tertiary).textSelection(.enabled)
                                 }
                                 .font(.caption)
@@ -4256,16 +5446,16 @@ private struct LocalCertificateManager: View {
                     }.frame(maxHeight: 300)
                 }
             } else {
-                Text("Keychain inventory unavailable. Check Keychain access and try again.")
+                Text(DesktopLanguage.copy("Keychain inventory unavailable. Check Keychain access and try again."))
                     .foregroundStyle(palette.secondary)
             }
-            Text("A matching identity does not establish Apple portal validity. No certificate is issued, exported or revoked here.")
+            Text(DesktopLanguage.copy("A matching identity does not establish Apple portal validity. No certificate is issued, exported or revoked here."))
                 .font(.caption).foregroundStyle(palette.secondary)
             HStack {
-                Button("Refresh") { refresh() }.disabled(loading)
-                Button("Apple Personal Team…") { openPortal() }
+                Button(DesktopLanguage.copy("Refresh")) { refresh() }.disabled(loading)
+                Button(DesktopLanguage.copy("Apple Personal Team…")) { openPortal() }
                 Spacer()
-                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+                Button(DesktopLanguage.copy("Done")) { dismiss() }.keyboardShortcut(.defaultAction)
             }
         }
         .padding(24)
@@ -4281,6 +5471,8 @@ private struct InstallerDiagnosticsWindow: View {
     @State private var follow = true
     @State private var copied = false
     @State private var errorsOnly = false
+    @FocusState private var searchFocused: Bool
+    @Environment(\.colorScheme) private var scheme
 
     private var filtered: String {
         let source = errorsOnly ? installer.diagnosticErrors.joined(separator: "\n") : installer.log
@@ -4289,28 +5481,33 @@ private struct InstallerDiagnosticsWindow: View {
             .filter { $0.localizedCaseInsensitiveContains(search) }.joined(separator: "\n")
     }
 
+    @AppStorage(DesktopLanguage.preferenceKey) private var translationLanguagePreference = DesktopLanguage.en.rawValue
+    @AppStorage(DesktopLanguage.revisionKey) private var translationRevision = 0
     var body: some View {
+        let _ = translationLanguagePreference
+        let _ = translationRevision
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Image(systemName: "terminal").foregroundStyle(ZagPalette.blue)
-                Text("Diagnostics").font(.title2.bold())
+                Image(systemName: "terminal").foregroundStyle(RefractionPalette(dark: scheme == .dark).accent)
+                Text(DesktopLanguage.copy("Diagnostics")).font(.title2.bold()).accessibilityAddTraits(.isHeader)
                 Spacer()
-                Toggle("Follow latest", isOn: $follow).toggleStyle(.checkbox)
+                Toggle(DesktopLanguage.copy("Follow latest"), isOn: $follow).toggleStyle(.checkbox)
             }
-            Text("Local diagnostic output may contain device or account information. Only the safe summary is copied by the export action.")
+            Text(DesktopLanguage.copy("Local diagnostic output may contain device or account information. Only the safe summary is copied by the export action."))
                 .font(.caption).foregroundStyle(.secondary)
             HStack {
-                TextField("Search diagnostic output", text: $search)
-                    .textFieldStyle(.roundedBorder)
-                Picker("Severity", selection: $errorsOnly) {
-                    Text("All").tag(false)
-                    Text("Errors").tag(true)
+                TextField(DesktopLanguage.copy("Search diagnostic output"), text: $search)
+                    .focused($searchFocused)
+                    .modifier(RefractionFieldChrome(focused: searchFocused))
+                Picker(DesktopLanguage.copy("Severity"), selection: $errorsOnly) {
+                    Text(DesktopLanguage.copy("All")).tag(false)
+                    Text(DesktopLanguage.copy("Errors")).tag(true)
                 }.pickerStyle(.segmented).frame(width: 150)
             }
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
-                        Text(filtered.isEmpty ? "No matching diagnostic output." : filtered)
+                        Text(filtered.isEmpty ? DesktopLanguage.copy("No matching diagnostic output.") : filtered)
                             .font(.system(.caption, design: .monospaced))
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .textSelection(.enabled)
@@ -4328,14 +5525,15 @@ private struct InstallerDiagnosticsWindow: View {
                 .onAppear { if follow { proxy.scrollTo("diagnostics-end", anchor: .bottom) } }
             }
             HStack {
-                Text(installer.busy ? "Operation active" : "Idle").font(.caption).foregroundStyle(.secondary)
+                Text(installer.busy ? DesktopLanguage.copy("Operation active") : DesktopLanguage.copy("Idle")).font(.caption).foregroundStyle(.secondary)
                 Spacer()
-                Button(copied ? "Copied" : "Copy safe diagnostic summary") {
+                Button(copied ? DesktopLanguage.copy("Copied") : DesktopLanguage.copy("Copy safe diagnostic summary")) {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(installer.safeDiagnosticSummary, forType: .string)
                     copied = true
                 }
-                Button("Export Safe Summary…") {
+                .buttonStyle(RefractionQuietButtonStyle()).modifier(RefractionHandCursor())
+                Button(DesktopLanguage.copy("Export Safe Summary…")) {
                     let panel = NSSavePanel()
                     panel.allowedContentTypes = [.plainText]
                     panel.nameFieldStringValue = "zLoader-diagnostics.txt"
@@ -4353,6 +5551,7 @@ private struct InstallerDiagnosticsWindow: View {
         }
         .padding(20)
         .frame(minWidth: 600, minHeight: 380)
+        .background { RefractionPalette(dark: scheme == .dark).atmosphere.ignoresSafeArea() }
         .onChange(of: installer.safeDiagnosticSummary) { _ in copied = false }
     }
 }
@@ -4675,7 +5874,7 @@ private struct DesktopInstalledAppsView: View {
     }
     @MainActor private func renew(_ bundles: [String]) async {
         guard renewalAvailable, !blocked, !bundles.isEmpty, bundles.count <= 256 else { return }
-        guard await RefractionModal.ask(title: bundles.count == 1 ? "Refresh this app?" : "Refresh \(bundles.count) apps?",
+        guard await RefractionModal.ask(title: bundles.count == 1 ? "Refresh this app?" : DesktopLanguage.copy("Refresh {0} apps?", arguments: [String(describing: bundles.count)]),
             detail: "Only apps with a verified original signing receipt and matching installed code identity can be refreshed. Missing or expired Apple ID sessions will be skipped. No app will be reinstalled.",
             symbol: "arrow.clockwise", primary: "Refresh").choice == 0, !blocked,
               bundles.allSatisfy({ candidates.contains($0) }) else { return }
@@ -4694,7 +5893,7 @@ private struct DesktopInstalledAppsView: View {
                 let renewed = response.results.filter { $0.status == "renewed" }.count
                 let skipped = response.results.filter { $0.status == "skipped" }.count
                 let unconfirmed = response.results.count - renewed - skipped
-                summary = "\(renewed) refreshed · \(skipped) skipped · \(unconfirmed) unconfirmed"
+                summary = DesktopLanguage.copy("{0} refreshed · {1} skipped · {2} unconfirmed", arguments: [String(describing: renewed), String(describing: skipped), String(describing: unconfirmed)])
                 DesktopActivityLog.record(title: bundles.count == 1 ? "Refresh app" : "Refresh All", detail: summary ?? "")
             } else {
                 summary = "Refresh not confirmed. Check the connection and current profiles before retrying."
@@ -4752,26 +5951,34 @@ private struct DesktopInstalledAppsView: View {
     private func expiryCaption(_ expiry: Date) -> some View {
         let days = expiry.timeIntervalSinceNow / 86400
         let color: Color = days <= 2 ? .red : days <= 4 ? .orange : .secondary
-        return Text("Verified expiry: " + expiry.formatted(date: .abbreviated, time: .shortened))
+        return Text(DesktopLanguage.copy("Verified expiry: ") + expiry.formatted(date: .abbreviated, time: .shortened))
             .font(.caption2).foregroundStyle(color)
     }
 
+    @FocusState private var searchFocused: Bool
+
+    @AppStorage(DesktopLanguage.preferenceKey) private var translationLanguagePreference = DesktopLanguage.en.rawValue
+    @AppStorage(DesktopLanguage.revisionKey) private var translationRevision = 0
     var body: some View {
+        let _ = translationLanguagePreference
+        let _ = translationRevision
         VStack(alignment: .leading, spacing: 14) {
             RefractionDialogHeader(title: "Installed Apps", detail: device.title + " · User apps", symbol: "square.grid.2x2")
-            TextField("Search apps", text: $search).textFieldStyle(.roundedBorder)
+            TextField(DesktopLanguage.copy("Search apps"), text: $search)
+                .focused($searchFocused)
+                .modifier(RefractionFieldChrome(focused: searchFocused))
             if renewing {
                 ProgressView("Refreshing provisioning profiles…").frame(maxWidth: .infinity)
             }
             if let summary {
-                Text(summary).font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                Text(verbatim: DesktopLanguage.copy(summary)).font(.caption.weight(.medium)).foregroundStyle(.secondary)
             }
             if loading {
                 ProgressView("Reading device inventory…").frame(maxWidth: .infinity, minHeight: 140)
             } else if apps == nil {
-                Text("Could not read the device inventory. Unlock the device and check the connection.").foregroundStyle(.secondary)
+                Text(DesktopLanguage.copy("Could not read the device inventory. Unlock the device and check the connection.")).foregroundStyle(.secondary)
             } else if filtered.isEmpty {
-                desktopEmptyState("No matching apps", systemImage: "square.grid.2x2")
+                desktopEmptyState(DesktopLanguage.copy("No matching apps"), systemImage: "square.grid.2x2")
             } else {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 8) {
@@ -4781,7 +5988,7 @@ private struct DesktopInstalledAppsView: View {
                                     Image(nsImage: image).resizable().scaledToFit()
                                         .frame(width: 36, height: 36)
                                         .clipShape(RoundedRectangle(cornerRadius: 8))
-                                        .help("Cached artwork from the selected IPA")
+                                        .help(Text(verbatim: DesktopLanguage.copy("Cached artwork from the selected IPA")))
                                 } else {
                                     Image(systemName: "app.fill").font(.title2).foregroundStyle(ZagPalette.blue)
                                         .frame(width: 36, height: 36)
@@ -4791,32 +5998,32 @@ private struct DesktopInstalledAppsView: View {
                                     Text(app.id).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
                                     if let evidence = expiryEvidence[app.id], evidence.verified {
                                         if let owner = evidence.owner, !owner.isEmpty {
-                                            Text("Original Apple ID: " + owner)
+                                            Text(DesktopLanguage.copy("Original Apple ID: ") + owner)
                                                 .font(.caption2).foregroundStyle(.secondary).textSelection(.enabled)
                                         }
                                         if let team = app.reportedSigningTeam {
-                                            Text("Verified team: " + team).font(.caption2.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
+                                            Text(DesktopLanguage.copy("Verified team: ") + team).font(.caption2.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
                                         }
                                         if let expiry = evidence.expiry { expiryCaption(expiry) }
-                                        Text(evidence.can_refresh ? "Ready for profile refresh" : "Refresh unavailable · Check original account and certificate")
+                                        Text(evidence.can_refresh ? DesktopLanguage.copy("Ready for profile refresh") : DesktopLanguage.copy("Refresh unavailable · Check original account and certificate"))
                                             .font(.caption2).foregroundStyle(evidence.can_refresh ? Color.green : Color.secondary)
                                     } else if let team = app.reportedSigningTeam {
-                                        Text("Reported team: \(team)").font(.caption2.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
+                                        Text(DesktopLanguage.copy("Reported team: {0}", arguments: [String(describing: team)])).font(.caption2.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
                                         if app.matchingProfileExpiries.count == 1, let expiry = app.matchingProfileExpiries.first {
-                                            Text("Matching profile expires \(expiry.formatted(date: .abbreviated, time: .shortened))")
+                                            Text(DesktopLanguage.copy("Matching profile expires {0}", arguments: [String(describing: expiry.formatted(date: .abbreviated, time: .shortened))]))
                                                 .font(.caption2).foregroundStyle(.secondary)
                                         } else if app.matchingProfileExpiries.count > 1 {
-                                            Text("Multiple matching profile expiry dates").font(.caption2).foregroundStyle(.secondary)
+                                            Text(DesktopLanguage.copy("Multiple matching profile expiry dates")).font(.caption2).foregroundStyle(.secondary)
                                         } else {
-                                            Text("Matching profile expiry unavailable").font(.caption2).foregroundStyle(.secondary)
+                                            Text(DesktopLanguage.copy("Matching profile expiry unavailable")).font(.caption2).foregroundStyle(.secondary)
                                         }
                                     }
                                     if renewalAvailable && app.renewalCandidate && expiryEvidence[app.id]?.verified != true {
-                                        Text(expiryAvailable ? "Signing ownership not verified" : "Verified inventory unavailable")
+                                        Text(expiryAvailable ? DesktopLanguage.copy("Signing ownership not verified") : DesktopLanguage.copy("Verified inventory unavailable"))
                                             .font(.caption2).foregroundStyle(.secondary)
                                     }
                                     if let result = results[app.id] {
-                                        Text(result.reason).font(.caption2)
+                                        Text(verbatim: DesktopLanguage.engineMessage(result.reason)).font(.caption2)
                                             .foregroundStyle(result.status == "renewed" ? Color.green : Color.secondary)
                                     }
                                 }
@@ -4825,9 +6032,11 @@ private struct DesktopInstalledAppsView: View {
                                     Text([app.version, app.build.isEmpty ? "" : "(\(app.build))"].filter { !$0.isEmpty }.joined(separator: " "))
                                         .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                                     if renewalAvailable && app.renewalCandidate {
-                                        Button("Refresh") { Task { await renew([app.id]) } }
+                                        Button(DesktopLanguage.copy("Refresh")) { Task { await renew([app.id]) } }
+                                            .buttonStyle(RefractionQuietButtonStyle())
+                                            .modifier(RefractionHandCursor())
                                             .disabled(blocked || !candidates.contains(app.id))
-                                            .help(candidates.contains(app.id) ? "Refresh profiles using the verified original signing identity." : "Refresh requires verified ownership and an available original account and certificate.")
+                                            .help(candidates.contains(app.id) ? DesktopLanguage.copy("Refresh profiles using the verified original signing identity.") : DesktopLanguage.copy("Refresh requires verified ownership and an available original account and certificate."))
                                     }
                                 }
                             }
@@ -4837,20 +6046,107 @@ private struct DesktopInstalledAppsView: View {
                     }
                 }.frame(height: 330)
             }
-            Text("Verified expiry includes the original certificate and every retained component. Reported profile dates are informational. Refresh All includes only currently verified, eligible apps.")
+            Text(DesktopLanguage.copy("Verified expiry includes the original certificate and every retained component. Reported profile dates are informational. Refresh All includes only currently verified, eligible apps."))
                 .font(.caption).foregroundStyle(.secondary)
             HStack {
-                Button("Reload") { reload() }.disabled(blocked)
+                Button(DesktopLanguage.copy("Reload")) { reload() }
+                    .buttonStyle(RefractionQuietButtonStyle()).modifier(RefractionHandCursor()).disabled(blocked)
                 if renewalAvailable {
-                    Button("Refresh All") { Task { await renew(candidates) } }
+                    Button(DesktopLanguage.copy("Refresh All")) { Task { await renew(candidates) } }
+                        .buttonStyle(RefractionQuietButtonStyle()).modifier(RefractionHandCursor())
                         .disabled(blocked || candidates.isEmpty || candidates.count > 256)
                 }
                 Spacer()
-                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).disabled(renewing || loading)
+                RefractionCancelLink(title: "Done") { dismiss() }
+                    .keyboardShortcut(.cancelAction).disabled(renewing || loading)
             }
-        }.padding(24).frame(width: 620)
+        }.modifier(RefractionDialogChrome(width: 620))
         .interactiveDismissDisabled(renewing || loading)
         .task { reload() }
+    }
+}
+
+// BEGIN DESKTOP DEVICE COMMAND REGISTRY
+private enum DesktopDeviceCommand: String, CaseIterable, Identifiable {
+    case information, installedApps, appleID, appIDs, pairing, certificates
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .information: return "Device Information"
+        case .installedApps: return "Installed Apps…"
+        case .appleID: return "Apple ID"
+        case .appIDs: return "Manage App IDs"
+        case .pairing: return "Manage Pairing File…"
+        case .certificates: return "Manage Certificates…"
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .information: return "info.circle"
+        case .installedApps: return "square.grid.2x2"
+        case .appleID: return "plus.circle"
+        case .appIDs: return "list.bullet.rectangle"
+        case .pairing: return "link"
+        case .certificates: return "checkmark.shield"
+        }
+    }
+    // Match iLoader's established management shortcuts on macOS.
+    // Commands without an upstream equivalent remain menu-accessible.
+    var key: Character? {
+        switch self {
+        case .information, .installedApps, .appleID: return nil
+        case .appIDs: return "a"
+        case .pairing: return "p"
+        case .certificates: return "c"
+        }
+    }
+    var modifiers: EventModifiers {
+        switch self {
+        case .appIDs, .certificates: return [.command, .shift]
+        default: return .command
+        }
+    }
+    var shortcut: KeyboardShortcut? {
+        key.map { KeyboardShortcut(KeyEquivalent($0), modifiers: modifiers) }
+    }
+    var hint: String? {
+        key.map { (modifiers.contains(.shift) ? "⌘⇧" : "⌘") + String($0).uppercased() }
+    }
+}
+// END DESKTOP DEVICE COMMAND REGISTRY
+
+private struct DesktopDeviceCommandContext {
+    let enabled: (DesktopDeviceCommand) -> Bool
+    let perform: (DesktopDeviceCommand) -> Void
+}
+
+private struct DesktopDeviceCommandKey: FocusedValueKey {
+    typealias Value = DesktopDeviceCommandContext
+}
+
+private extension FocusedValues {
+    var zagDeviceCommands: DesktopDeviceCommandContext? {
+        get { self[DesktopDeviceCommandKey.self] }
+        set { self[DesktopDeviceCommandKey.self] = newValue }
+    }
+}
+
+private struct DesktopDeviceCommands: Commands {
+    @AppStorage(DesktopLanguage.preferenceKey) private var language = DesktopLanguage.en.rawValue
+    @FocusedValue(\.zagDeviceCommands) private var context
+
+    @AppStorage(DesktopLanguage.preferenceKey) private var translationLanguagePreference = DesktopLanguage.en.rawValue
+    @AppStorage(DesktopLanguage.revisionKey) private var translationRevision = 0
+    var body: some Commands {
+        let _ = translationLanguagePreference
+        let _ = translationRevision
+        CommandMenu(DesktopLanguage.localized("Device", locale: DesktopLanguage.locale(for: language))) {
+            ForEach(DesktopDeviceCommand.allCases) { command in
+                Button(DesktopLanguage.localized(command.title, locale: DesktopLanguage.locale(for: language))) { context?.perform(command) }
+                    .keyboardShortcut(command.shortcut)
+                    .disabled(context?.enabled(command) != true)
+            }
+        }
     }
 }
 
@@ -5294,37 +6590,37 @@ private struct InstallerView: View {
         VStack(spacing: 16) {
             if let id = pairingManagerID, let target = devices.first(where: { $0.stableID == id }) {
                 RefractionDialogHeader(title: "Manage Pairing File", detail: target.title + " · " + (target.systemVersion ?? "Unknown system"), symbol: "link")
-                LabeledContent("Mac trust", value: target.trusted ? "Verified" : "Not verified")
-                LabeledContent("Connection", value: target.usb ? "USB" : "Connect by USB")
-                LabeledContent("Installation pairing", value: target.requiresLegacyPairing ? "Lockdown" : "RemotePairing")
-                Text("Mac trust and Zag Store installation pairing are separate. A working pairing is never replaced automatically.")
+                LabeledContent(DesktopLanguage.copy("Mac trust"), value: target.trusted ? DesktopLanguage.copy("Verified") : DesktopLanguage.copy("Not verified"))
+                LabeledContent(DesktopLanguage.copy("Connection"), value: target.usb ? DesktopLanguage.copy("USB") : DesktopLanguage.copy("Connect by USB"))
+                LabeledContent(DesktopLanguage.copy("Installation pairing"), value: target.requiresLegacyPairing ? DesktopLanguage.copy("Lockdown") : DesktopLanguage.copy("RemotePairing"))
+                Text(DesktopLanguage.copy("Mac trust and Zag Store installation pairing are separate. A working pairing is never replaced automatically."))
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                Button("Transfer to Zag Store") { choosePairingAction(.transfer) }
+                Button(DesktopLanguage.copy("Transfer to Zag Store")) { choosePairingAction(.transfer) }
                     .buttonStyle(RefractionSealButtonStyle())
                     .modifier(RefractionHandCursor())
                     .disabled(pairingManagerBlocked || !Self.pairingHandoffEnabled || !target.usb || !target.ready || !supportsComputerPairing(target))
-                Text("Uses Signing Setup for a verified Personal Team copy. Keep USB connected and enable LocalDevVPN. No reinstall is required.")
+                Text(DesktopLanguage.copy("Uses Signing Setup for a verified Personal Team copy. Keep USB connected and enable LocalDevVPN. No reinstall is required."))
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 if target.requiresLegacyPairing {
-                    Button("Prepare Pairing File") { choosePairingAction(.prepareLegacy) }
+                    Button(DesktopLanguage.copy("Prepare Pairing File")) { choosePairingAction(.prepareLegacy) }
                         .buttonStyle(RefractionQuietButtonStyle())
                         .modifier(RefractionHandCursor())
                         .disabled(pairingManagerBlocked || !target.usb || !target.trusted)
                 }
                 if !target.trusted {
                     HStack {
-                        Button("Pair Device") { choosePairingAction(.pair) }
-                        Button("Import Mac Trust File") { choosePairingAction(.importTrust) }
+                        Button(DesktopLanguage.copy("Pair Device")) { choosePairingAction(.pair) }
+                        Button(DesktopLanguage.copy("Import Mac Trust File")) { choosePairingAction(.importTrust) }
                     }
                     .buttonStyle(RefractionQuietButtonStyle())
                     .modifier(RefractionHandCursor())
                     .disabled(pairingManagerBlocked || !target.usb)
                 }
                 HStack {
-                    Button("Validate Mac Trust File") { choosePairingAction(.validateTrust) }
+                    Button(DesktopLanguage.copy("Validate Mac Trust File")) { choosePairingAction(.validateTrust) }
                         .buttonStyle(RefractionQuietButtonStyle()).modifier(RefractionHandCursor())
                         .disabled(pairingManagerBlocked || !target.usb)
-                    Button("Export Mac Trust File") { choosePairingAction(.exportTrust) }
+                    Button(DesktopLanguage.copy("Export Mac Trust File")) { choosePairingAction(.exportTrust) }
                         .buttonStyle(RefractionQuietButtonStyle()).modifier(RefractionHandCursor())
                         .disabled(pairingManagerBlocked || !target.trusted)
                 }
@@ -5337,6 +6633,64 @@ private struct InstallerView: View {
         .modifier(RefractionDialogChrome())
     }
 
+    // Resolve the current device again at invocation, not from a stale menu snapshot.
+    private func commandDevice(_ id: String) -> WiredDevice? {
+        guard !id.isEmpty, !discoveryFailed else { return nil }
+        return devices.first(where: { $0.stableID == id })
+    }
+
+    private var deviceCommandBlocked: Bool {
+        fullUpdateTest || completed || installer.busy || installer.externalDeviceOperation ||
+        updates.blocksInstallerOperation || exportingPairing || showDeviceDetails ||
+        showInstalledApps || showPairingManager || showCertificates || showPortalCertificates ||
+        showAppIDInventory || appleTVPairingDialog != nil || installer.prompt != nil
+    }
+
+    private func canPerformDeviceCommand(_ command: DesktopDeviceCommand, id: String) -> Bool {
+        guard !deviceCommandBlocked else { return false }
+        switch command {
+        case .appleID, .appIDs, .certificates: return true
+        case .information: return commandDevice(id) != nil
+        case .installedApps:
+            guard let target = commandDevice(id) else { return false }
+            return !target.isAppleTV && target.trusted
+        case .pairing:
+            guard let target = commandDevice(id) else { return false }
+            return !target.isAppleTV && !pairingManagerBlocked
+        }
+    }
+
+    private func performDeviceCommand(_ command: DesktopDeviceCommand, id: String) {
+        guard canPerformDeviceCommand(command, id: id) else { return }
+        switch command {
+        case .information:
+            guard let target = commandDevice(id) else { return }
+            inspectedDeviceID = target.stableID
+            showDeviceDetails = true
+        case .installedApps:
+            guard let target = commandDevice(id) else { return }
+            inventoryDevice = target
+            showInstalledApps = true
+        case .appleID:
+            beginAccountSignIn(nil)
+        case .appIDs:
+            installer.begin(upgrade: false, team: "", appIDsOnly: true)
+        case .pairing:
+            guard let target = commandDevice(id) else { return }
+            openPairingManager(target)
+        case .certificates:
+            showCertificates = true
+        }
+    }
+
+    private var deviceCommandContext: DesktopDeviceCommandContext {
+        DesktopDeviceCommandContext(enabled: { command in
+            canPerformDeviceCommand(command, id: device.stableID)
+        }, perform: { command in
+            performDeviceCommand(command, id: device.stableID)
+        })
+    }
+
     private func deviceMenuLink(_ title: String, systemImage: String, action: @escaping () -> Void) -> some View {
         RefractionDeviceMenuLink(title: title, systemImage: systemImage) {
             menuDeviceID = nil
@@ -5347,20 +6701,20 @@ private struct InstallerView: View {
 
     private var footerDeviceStatus: some View {
         let trustedCount = devices.filter(\.trusted).count
-        let status: String = fullUpdateTest ? "Test mode" :
-            discoveryFailed ? "Discovery unavailable" :
-            devices.isEmpty ? (device.title == "Checking USB connection…" ? "Checking devices…" : "No devices connected") :
-            trustedCount == devices.count ? "\(trustedCount) device\(trustedCount == 1 ? "" : "s") connected" :
-            "\(devices.count) device\(devices.count == 1 ? "" : "s") detected"
+        let status: String = fullUpdateTest ? DesktopLanguage.copy("Test mode") :
+            discoveryFailed ? DesktopLanguage.copy("Discovery unavailable") :
+            devices.isEmpty ? DesktopLanguage.copy(device.title == "Checking USB connection…" ? "Checking devices…" : "No devices connected") :
+            trustedCount == devices.count ? DesktopLanguage.copy(trustedCount == 1 ? "{0} device connected" : "{0} devices connected", arguments: [String(trustedCount)]) :
+            DesktopLanguage.copy(devices.count == 1 ? "{0} device detected" : "{0} devices detected", arguments: [String(devices.count)])
         let color: Color = fullUpdateTest || devices.isEmpty && !discoveryFailed ? muted :
             discoveryFailed || trustedCount < devices.count ? attention : .green
         return HStack(spacing: 7) {
             Circle().fill(color).frame(width: 7, height: 7).accessibilityHidden(true)
-            Text(status).font(.system(size: 12, weight: .medium))
+            Text(verbatim: status).font(.system(size: 12, weight: .medium))
                 .foregroundStyle(muted).lineLimit(1)
         }
         .fixedSize(horizontal: true, vertical: false)
-        .help("Status from the most recent local USB and Wi-Fi device discovery.")
+        .help(Text(verbatim: DesktopLanguage.copy("Status from the most recent local USB and Wi-Fi device discovery.")))
         .accessibilityElement(children: .combine)
     }
 
@@ -5508,16 +6862,31 @@ private struct InstallerView: View {
         installer.begin(upgrade: false, team: "", signInOnly: true)
     }
 
-    private func accountActionLabel(_ title: String, symbol: String, horizontalPadding: CGFloat = 0) -> some View {
-        HStack(spacing: 7) {
+    private func accountActionLabel(_ title: String, symbol: String, shortcut: String? = nil) -> some View {
+        HStack(spacing: 0) {
             Image(systemName: symbol)
                 .foregroundStyle(ZagPalette.blue)
-            Text(title)
+                .frame(width: 44, alignment: .leading)
+            Text(verbatim: DesktopLanguage.copy(title))
                 .foregroundStyle(Color.primary)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .frame(maxWidth: .infinity)
+                .layoutPriority(1)
+            Group {
+                if let shortcut {
+                    Text(verbatim: shortcut)
+                        .font(.system(size: 12, weight: .regular))
+                        .foregroundStyle(muted.opacity(0.48))
+                        .fixedSize()
+                        .accessibilityHidden(true)
+                } else { Color.clear.frame(height: 1) }
+            }
+            .frame(width: 44, alignment: .trailing)
         }
         .font(.system(size: 14, weight: .semibold))
         .foregroundStyle(Color.primary)
-        .padding(.horizontal, horizontalPadding)
+        .padding(.horizontal, 12)
         .frame(maxWidth: .infinity, minHeight: 38)
         .background(accountPanelSurface, in: RoundedRectangle(cornerRadius: RefractionPalette.radius, style: .continuous))
         .overlay { RoundedRectangle(cornerRadius: RefractionPalette.radius, style: .continuous).strokeBorder(border, lineWidth: 1) }
@@ -5667,7 +7036,7 @@ private struct InstallerView: View {
                 Text(snapshot.account + " · " + snapshot.team).font(.subheadline).foregroundStyle(.secondary)
                 if let expiry = snapshot.nextExpiry() {
                     HStack {
-                        Label("Next expiry", systemImage: "calendar.badge.clock")
+                        Label(DesktopLanguage.copy("Next expiry"), systemImage: "calendar.badge.clock")
                         Spacer()
                         Text(expiry.formatted(date: .abbreviated, time: .shortened))
                     }.font(.subheadline)
@@ -5675,17 +7044,17 @@ private struct InstallerView: View {
             }
             HStack(spacing: 24) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Registered").font(.caption).foregroundStyle(.secondary)
+                    Text(DesktopLanguage.copy("Registered")).font(.caption).foregroundStyle(.secondary)
                     Text("\(installer.appIDRows.count)").font(.system(size: 29, weight: .semibold, design: .rounded))
                 }
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Available").font(.caption).foregroundStyle(.secondary)
-                    Text(installer.appIDAvailable.map { String($0) } ?? "Unknown")
+                    Text(DesktopLanguage.copy("Available")).font(.caption).foregroundStyle(.secondary)
+                    Text(installer.appIDAvailable.map { String($0) } ?? DesktopLanguage.copy("Unknown"))
                         .font(.system(size: 29, weight: .semibold, design: .rounded))
                 }
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Maximum").font(.caption).foregroundStyle(.secondary)
-                    Text(installer.appIDMaximum.map { String($0) } ?? "Unknown")
+                    Text(DesktopLanguage.copy("Maximum")).font(.caption).foregroundStyle(.secondary)
+                    Text(installer.appIDMaximum.map { String($0) } ?? DesktopLanguage.copy("Unknown"))
                         .font(.system(size: 29, weight: .semibold, design: .rounded))
                 }
                 Spacer()
@@ -5694,10 +7063,10 @@ private struct InstallerView: View {
                 ProgressView(value: Double(maximum - available), total: Double(maximum))
                     .tint(available == 0 ? Color.orange : ZagPalette.blue)
             }
-            Text("Quota is reported by Apple. A missing balance or expiry is shown as unknown, not estimated from installed apps.")
+            Text(DesktopLanguage.copy("Quota is reported by Apple. A missing balance or expiry is shown as unknown, not estimated from installed apps."))
                 .font(.caption).foregroundStyle(.secondary)
             if installer.appIDRows.isEmpty {
-                Text("No registered App IDs returned.").foregroundStyle(.secondary).padding(.vertical, 24)
+                Text(DesktopLanguage.copy("No registered App IDs returned.")).foregroundStyle(.secondary).padding(.vertical, 24)
             } else {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
@@ -5711,7 +7080,7 @@ private struct InstallerView: View {
                     }
                 }.frame(minHeight: 180, maxHeight: 340)
             }
-            Button("Done") { showAppIDInventory = false }
+            Button(DesktopLanguage.copy("Done")) { showAppIDInventory = false }
                 .buttonStyle(RefractionSealButtonStyle())
                 .modifier(RefractionHandCursor())
                 .keyboardShortcut(.defaultAction)
@@ -5725,7 +7094,7 @@ private struct InstallerView: View {
             Image(systemName: child ? "arrow.turn.down.right" : "app.dashed")
                 .foregroundStyle(.secondary).frame(width: 18)
             VStack(alignment: .leading, spacing: 4) {
-                Text(row.name.isEmpty ? "App ID" : row.name)
+                Text(row.name.isEmpty ? DesktopLanguage.copy("App ID") : row.name)
                     .font(child ? .subheadline : .headline)
                 Text(row.identifier).font(.caption.monospaced())
                     .foregroundStyle(.secondary).textSelection(.enabled)
@@ -5735,9 +7104,9 @@ private struct InstallerView: View {
                 if let expiry = row.expires {
                     Text(expiry.formatted(date: .abbreviated, time: .shortened))
                         .foregroundStyle(expiry <= Date() ? Color.orange : Color.primary)
-                    Text(expiry <= Date() ? "Expired" : "Expires").font(.caption).foregroundStyle(.secondary)
+                    Text(expiry <= Date() ? DesktopLanguage.copy("Expired") : DesktopLanguage.copy("Expires")).font(.caption).foregroundStyle(.secondary)
                 } else {
-                    Text("Expiry unknown").foregroundStyle(.secondary)
+                    Text(DesktopLanguage.copy("Expiry unknown")).foregroundStyle(.secondary)
                 }
             }.font(.caption)
         }.padding(.vertical, 8).padding(.leading, child ? 24 : 0)
@@ -5819,6 +7188,17 @@ private struct InstallerView: View {
                         targetTransport: target.usb ? "usb" : "network")
     }
 
+    private func sidebarCommand(_ command: DesktopDeviceCommand, title: String) -> some View {
+        Button {
+            performDeviceCommand(command, id: device.stableID)
+        } label: {
+            accountActionLabel(title, symbol: command.symbol, shortcut: command.hint)
+        }
+        .buttonStyle(.plain)
+        .modifier(RefractionHandCursor())
+        .disabled(!canPerformDeviceCommand(command, id: device.stableID))
+    }
+
     private var accountColumn: some View {
         let accounts = RememberedAccounts.decode(rememberedAppleIDs)
         let signedCount = accounts.filter { account in
@@ -5828,7 +7208,7 @@ private struct InstallerView: View {
         return VStack(alignment: .leading, spacing: 14) {
             HStack {
                 Image(systemName: "apple.logo").font(.system(size: 21, weight: .medium))
-                Text("Apple IDs").font(.system(size: 23, weight: .semibold))
+                Text(DesktopLanguage.copy("Apple IDs")).font(.system(size: 23, weight: .semibold))
                 Spacer()
                 Text("\(signedCount)")
                     .font(.system(size: 13, weight: .semibold).monospacedDigit())
@@ -5836,16 +7216,16 @@ private struct InstallerView: View {
                     .minimumScaleFactor(0.75)
                     .frame(width: 28, height: 28)
                     .background(border, in: Circle())
-                    .accessibilityLabel("\(signedCount) signed-in Apple IDs")
-                    .help("\(signedCount) signed in · \(accounts.count) remembered")
+                    .accessibilityLabel(Text(verbatim: DesktopLanguage.copy("{0} signed-in Apple IDs", arguments: [String(describing: signedCount)])))
+                    .help(Text(verbatim: DesktopLanguage.copy("{0} signed in · {1} remembered", arguments: [String(describing: signedCount), String(describing: accounts.count)])))
             }
-            Text("Choose an account for your next installation.")
+            Text(DesktopLanguage.copy("Choose an account for your next installation."))
                 .font(.system(size: 14)).foregroundStyle(muted)
             if accounts.isEmpty {
                 VStack(spacing: 8) {
                     Image(systemName: "person.crop.circle").font(.system(size: 36, weight: .light))
-                    Text("No remembered accounts").font(.system(size: 16, weight: .medium))
-                    Text("Remember an Apple ID when signing in.").font(.system(size: 14))
+                    Text(DesktopLanguage.copy("No remembered accounts")).font(.system(size: 16, weight: .medium))
+                    Text(DesktopLanguage.copy("Remember an Apple ID when signing in.")).font(.system(size: 14))
                 }.foregroundStyle(muted).multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity).padding(.vertical, 20)
             }
@@ -5885,7 +7265,7 @@ private struct InstallerView: View {
                                     .lineLimit(2).truncationMode(.middle)
                                     .help(account)
                                 HStack(spacing: 0) {
-                                    Text(status)
+                                    Text(verbatim: DesktopLanguage.copy(status))
                                         .foregroundStyle(selected && signed && sessionKnown ? Color.green : muted)
                                         .contentTransition(.opacity)
                                     if signed && sessionKnown, let name = session?.name, !name.isEmpty {
@@ -5895,9 +7275,9 @@ private struct InstallerView: View {
                                 .font(.system(size: 12))
                                 .lineLimit(2)
                                 if let snapshot = installer.appIDSnapshot(for: account) {
-                                    Text(snapshot.available.map { "\($0) App ID slots at last check" } ?? "App ID balance unknown")
+                                    Text(snapshot.available.map { DesktopLanguage.copy("{0} App ID slots at last check", arguments: [String(describing: $0)]) } ?? DesktopLanguage.copy("App ID balance unknown"))
                                         .font(.caption).foregroundStyle(snapshot.available == 0 ? Color.orange : muted)
-                                    Text("Checked " + snapshot.checkedAt.formatted(date: .abbreviated, time: .shortened))
+                                    Text(DesktopLanguage.copy("Checked ") + snapshot.checkedAt.formatted(date: .abbreviated, time: .shortened))
                                         .font(.caption2).foregroundStyle(muted)
                                 }
                             }
@@ -5924,27 +7304,27 @@ private struct InstallerView: View {
                     }
                     .buttonStyle(.plain)
                     .modifier(RefractionHandCursor())
-                    .accessibilityLabel("Apple ID options")
+                    .accessibilityLabel(Text(verbatim: DesktopLanguage.copy("Apple ID options")))
                     .padding(.trailing, 10)
                     .popover(isPresented: Binding(get: { menuAccount == account }, set: { if !$0 && menuAccount == account { menuAccount = nil } })) {
                         VStack(alignment: .leading, spacing: 8) {
                         if !signed || !sessionKnown {
-                            Button("Sign In") { menuAccount = nil; beginAccountSignIn(account) }
+                            Button(DesktopLanguage.copy("Sign In")) { menuAccount = nil; beginAccountSignIn(account) }
                                 .disabled(completed)
                         }
-                        Button("Check App IDs") {
+                        Button(DesktopLanguage.copy("Check App IDs")) {
                             menuAccount = nil
                             selectAccount(account)
                             installer.begin(upgrade: false, team: "", appIDsOnly: true)
                         }
                         if signed && sessionKnown {
-                            Button("Sign Out") {
+                            Button(DesktopLanguage.copy("Sign Out")) {
                                 menuAccount = nil
                                 forgetAfterSignOut = nil
                                 installer.begin(upgrade: false, team: "", signOut: account)
                             }.disabled(completed)
                         }
-                        Button(signed && sessionKnown ? "Sign Out & Forget" : "Forget Apple ID", role: .destructive) {
+                        Button(signed && sessionKnown ? DesktopLanguage.copy("Sign Out & Forget") : DesktopLanguage.copy("Forget Apple ID"), role: .destructive) {
                             menuAccount = nil
                             forgetAfterSignOut = account
                             installer.begin(upgrade: false, team: "", signOut: account)
@@ -5959,43 +7339,17 @@ private struct InstallerView: View {
                     .overlay { RefractionSelectedBorder(selected: selected, radius: RefractionPalette.radius, fallback: border) }
             }
             }
-            Button {
-                beginAccountSignIn(nil)
-            } label: {
-                accountActionLabel("Apple ID", symbol: "plus.circle")
-            }
-            .buttonStyle(.plain)
-            .modifier(RefractionHandCursor())
-            .disabled(installer.busy || completed)
+            sidebarCommand(.appleID, title: "Apple ID")
             Divider()
-            Button {
-                installer.begin(upgrade: false, team: "", appIDsOnly: true)
-            } label: {
-                accountActionLabel("Manage App IDs", symbol: "list.bullet.rectangle")
-            }
-            .buttonStyle(.plain)
-            .modifier(RefractionHandCursor())
-            .disabled(installer.busy || completed)
-            Button { openPairingManager(device) } label: {
-                accountActionLabel("Manage Pairing File", symbol: "link")
-            }
-            .buttonStyle(.plain)
-            .modifier(RefractionHandCursor())
-            .disabled(pairingManagerBlocked || device.isAppleTV || device.stableID.isEmpty)
-            Button {
-                showCertificates = true
-            } label: {
-                accountActionLabel("Manage Certificates", symbol: "checkmark.shield")
-            }
-            .buttonStyle(.plain)
-            .modifier(RefractionHandCursor())
-            .disabled(installer.busy || completed)
+            sidebarCommand(.appIDs, title: "Manage App IDs")
+            sidebarCommand(.pairing, title: "Manage Pairing File")
+            sidebarCommand(.certificates, title: "Manage Certificates")
             HStack(alignment: .top, spacing: 6) {
                 Image(systemName: "info.circle")
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(ZagPalette.blue)
                     .accessibilityHidden(true)
-                Text("View your Personal Team’s registered IDs, available slots and expiry dates.")
+                Text(DesktopLanguage.copy("View your Personal Team’s registered IDs, available slots and expiry dates."))
                     .font(.caption)
                     .foregroundStyle(muted)
                     .fixedSize(horizontal: false, vertical: true)
@@ -6009,7 +7363,11 @@ private struct InstallerView: View {
         .disabled(installer.busy)
     }
 
+    @AppStorage(DesktopLanguage.preferenceKey) private var translationLanguagePreference = DesktopLanguage.en.rawValue
+    @AppStorage(DesktopLanguage.revisionKey) private var translationRevision = 0
     var body: some View {
+        let _ = translationLanguagePreference
+        let _ = translationRevision
         VStack(spacing: 0) {
         ScrollView {
         VStack(alignment: .leading, spacing: 16) {
@@ -6021,33 +7379,27 @@ private struct InstallerView: View {
                         .frame(width: 64, height: 64)
                         .clipShape(RoundedRectangle(cornerRadius: RefractionPalette.radius, style: .continuous))
                 } else {
-                    Text("Z").font(.largeTitle.bold()).frame(width: 64, height: 64)
+                    Text(DesktopLanguage.copy("Z")).font(.largeTitle.bold()).frame(width: 64, height: 64)
                 }
                 VStack(alignment: .leading, spacing: 2) {
-                    HStack(alignment: .bottom, spacing: 12) {
-                        HStack(alignment: .bottom, spacing: 22) {
-                            Text("Zag Loader").font(.system(size: 35, weight: .bold))
-                                .foregroundStyle(dark ? Color.white : Color.primary)
-                                .accessibilityLabel("Zag Loader")
-                            RefractionVersionPill()
-                                .fixedSize(horizontal: true, vertical: false)
-                                .padding(.bottom, 4)
-                        }
-                        EmptyView()
+                    HStack(alignment: .center, spacing: 16) {
+                        Text(DesktopLanguage.copy("Zag Loader")).font(.system(size: 35, weight: .bold))
+                            .foregroundStyle(dark ? Color.white : Color.primary)
+                            .accessibilityLabel(Text(verbatim: DesktopLanguage.copy("Zag Loader")))
+                            // Optical title centre: all three controls share the same layout line.
+                            .alignmentGuide(VerticalAlignment.center) { $0[VerticalAlignment.center] + 4 }
+                        DesktopLanguageMenu()
+                        Spacer(minLength: 12)
+                        RefractionVersionPill()
+                            .fixedSize(horizontal: true, vertical: false)
+                        RefractionDonateButton()
+                            .fixedSize(horizontal: true, vertical: false)
                     }
-                    Text("Your Device. Your Apps.")
+                    Text(DesktopLanguage.copy("Your Device. Your Apps."))
                         .font(.system(size: 16, weight: .medium)).foregroundStyle(muted)
-                }.frame(height: 64, alignment: .center)
-                Spacer(minLength: 12)
-                RefractionDonateButton()
-                    .fixedSize(horizontal: true, vertical: false)
+                }.frame(minHeight: 64, alignment: .center)
             }
             .frame(maxWidth: .infinity)
-            // Beta occupies the middle third of this same full-width column.
-            // Mirror the title/subtitle line metrics without measuring or
-            // writing layout state, and bottom-align the pill to the title.
-
-
             VStack(alignment: .leading, spacing: 16) {
                 HStack {
                     RefractionRefreshButton(surface: surface, border: border, foreground: muted) {
@@ -6055,28 +7407,28 @@ private struct InstallerView: View {
                     }
                     .disabled(installer.busy)
                     .keyboardShortcut("r", modifiers: .command)
-                    .help("Refresh devices (⌘R)")
+                    .help(Text(verbatim: DesktopLanguage.copy("Refresh devices (⌘R)")))
                     .padding(.leading, 17)
                     Spacer()
                     if DesktopTVPairingUI.helper != nil {
                         RefractionRefreshButton(surface: surface, border: border, foreground: muted,
-                                                text: "Pair Apple TV", expandedWidth: 136,
+                                                text: "Pair Apple TV",
                                                 accessibilityTitle: "Pair Apple TV", alwaysExpanded: true,
                                                 appleTVPairingGlyph: true) {
                             beginAppleTVPairing()
                         }
                         .disabled(installer.busy || installer.externalDeviceOperation || updates.blocksInstallerOperation)
                         .allowsHitTesting(!discoveringDevices)
-                        .help("Pair a new Apple TV over the local network")
+                        .help(Text(verbatim: DesktopLanguage.copy("Pair a new Apple TV over the local network")))
                     }
                 }
                 if devices.isEmpty {
                     HStack(spacing: 12) {
                         DeviceIllustration(identifier: nil)
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(device.title).font(.system(size: 19, weight: .semibold))
+                            Text(verbatim: DesktopLanguage.copy(device.title)).font(.system(size: 19, weight: .semibold))
                             if !device.detail.isEmpty {
-                                Text(device.detail).font(.system(size: 13)).foregroundStyle(muted)
+                                Text(verbatim: device.localizedDetail).font(.system(size: 13)).foregroundStyle(muted)
                             }
                         }
                         Spacer()
@@ -6109,10 +7461,10 @@ private struct InstallerView: View {
                                         DeviceIllustration(identifier: item.modelIdentifier)
                                     }
                                     VStack(alignment: .leading, spacing: 4) {
-                                        Text(item.title)
+                                        Text(verbatim: item.title)
                                             .font(.system(size: 19, weight: .semibold))
                                             .foregroundStyle(dark ? ZagPalette.rgb(0xe8edf5) : Color.primary)
-                                        Text(item.detail).font(.system(size: 13)).foregroundStyle(muted)
+                                        Text(verbatim: item.localizedDetail).font(.system(size: 13)).foregroundStyle(muted)
                                     }
                                     Spacer(minLength: 8)
                                     if item.usb {
@@ -6120,8 +7472,8 @@ private struct InstallerView: View {
                                             .font(.system(size: 17, weight: .medium))
                                             .foregroundStyle(muted)
                                             .frame(width: 24, height: 24, alignment: .center)
-                                            .help("USB available")
-                                            .accessibilityLabel("USB available")
+                                            .help(Text(verbatim: DesktopLanguage.copy("USB available")))
+                                            .accessibilityLabel(Text(verbatim: DesktopLanguage.copy("USB available")))
                                     }
                                     if item.wifi && !discoveryFailed {
                                         // The TV helper verifies the network transport, not Wi-Fi vs Ethernet,
@@ -6130,8 +7482,8 @@ private struct InstallerView: View {
                                             .font(.system(size: 17, weight: .medium))
                                             .foregroundStyle(muted)
                                             .frame(width: 24, height: 24, alignment: .center)
-                                            .help(item.isAppleTV ? "Authenticated network connection · Power state not reported" : "Wi-Fi available · Device signal strength unavailable")
-                                            .accessibilityLabel(item.isAppleTV ? "Apple TV network reachable; power state unknown" : "Wi-Fi available; signal strength unavailable")
+                                            .help(item.isAppleTV ? DesktopLanguage.copy("Authenticated network connection · Power state not reported") : DesktopLanguage.copy("Wi-Fi available · Device signal strength unavailable"))
+                                            .accessibilityLabel(item.isAppleTV ? DesktopLanguage.copy("Apple TV network reachable; power state unknown") : DesktopLanguage.copy("Wi-Fi available; signal strength unavailable"))
                                     }
                                     ZStack {
                                         Circle().strokeBorder(border, lineWidth: 1.5)
@@ -6166,31 +7518,29 @@ private struct InstallerView: View {
                                 activeID: $menuDeviceID
                             ) {
                                 VStack(alignment: .leading, spacing: 1) {
-                                deviceMenuLink("Device Information", systemImage: "info.circle") {
-                                    inspectedDeviceID = item.stableID
-                                    showDeviceDetails = true
-                                }
-                                deviceMenuLink("Copy UDID", systemImage: "doc.on.doc") {
+                                deviceMenuLink(DesktopDeviceCommand.information.title, systemImage: DesktopDeviceCommand.information.symbol) {
+                                    performDeviceCommand(.information, id: item.stableID)
+                                }.disabled(!canPerformDeviceCommand(.information, id: item.stableID))
+                                deviceMenuLink(DesktopLanguage.copy("Copy UDID"), systemImage: "doc.on.doc") {
                                     guard let id = item.udid else { return }
                                     NSPasteboard.general.clearContents()
                                     NSPasteboard.general.setString(id, forType: .string)
                                 }.disabled(item.udid == nil)
                                 if item.isAppleTV {
-                                    deviceMenuLink("Forget Apple TV…", systemImage: "zag.appletv.forget") {
+                                    deviceMenuLink(DesktopLanguage.copy("Forget Apple TV…"), systemImage: "zag.appletv.forget") {
                                         forgetAppleTV(item)
                                     }.disabled(installer.busy || installer.externalDeviceOperation || updates.blocksInstallerOperation)
                                 }
                                 if !item.isAppleTV {
-                                deviceMenuLink("Installed Apps…", systemImage: "square.grid.2x2") {
-                                    inventoryDevice = item
-                                    showInstalledApps = true
-                                }.disabled(!item.trusted || discoveryFailed || installer.busy || exportingPairing || updates.blocksInstallerOperation)
-                                deviceMenuLink("Manage Pairing File…", systemImage: "link") {
-                                    openPairingManager(item)
-                                }.disabled(pairingManagerBlocked)
+                                deviceMenuLink(DesktopDeviceCommand.installedApps.title, systemImage: DesktopDeviceCommand.installedApps.symbol) {
+                                    performDeviceCommand(.installedApps, id: item.stableID)
+                                }.disabled(!canPerformDeviceCommand(.installedApps, id: item.stableID))
+                                deviceMenuLink(DesktopDeviceCommand.pairing.title, systemImage: DesktopDeviceCommand.pairing.symbol) {
+                                    performDeviceCommand(.pairing, id: item.stableID)
+                                }.disabled(!canPerformDeviceCommand(.pairing, id: item.stableID))
                                 }
                                 Divider()
-                                deviceMenuLink("Check Connection", systemImage: "arrow.clockwise") {
+                                deviceMenuLink(DesktopLanguage.copy("Check Connection"), systemImage: "arrow.clockwise") {
                                     inspectedDeviceID = item.stableID
                                     showDeviceDetails = true
                                     Task { await refreshDevices() }
@@ -6223,10 +7573,10 @@ private struct InstallerView: View {
             .foregroundStyle(muted)
 
             if !nativeDevelopment && importedIPA == nil {
-                Toggle("Upgrade an existing Personal Team copy", isOn: $upgrade)
+                Toggle(DesktopLanguage.copy("Upgrade an existing Personal Team copy"), isOn: $upgrade)
                     .disabled(installer.busy)
                 if upgrade {
-                    TextField("Original Personal Team ID (10 characters)", text: $team)
+                    TextField(DesktopLanguage.copy("Original Personal Team ID (10 characters)"), text: $team)
                         .textFieldStyle(.roundedBorder)
                         .disabled(installer.busy)
                 }
@@ -6243,7 +7593,7 @@ private struct InstallerView: View {
                     } label: {
                         HStack(spacing: 7) {
                             Image(systemName: channel == "stable" ? "checkmark.shield" : (channel == "beta" ? "testtube.2" : "moon.stars"))
-                            Text(channel.capitalized)
+                            Text(DesktopLanguage.copy(channel.capitalized))
                         }
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(releaseChannel == channel ? Color.white : muted)
@@ -6296,7 +7646,7 @@ private struct InstallerView: View {
             .padding(4)
             .background(surface, in: RoundedRectangle(cornerRadius: RefractionPalette.radius, style: .continuous))
             .overlay { RoundedRectangle(cornerRadius: RefractionPalette.radius, style: .continuous).strokeBorder(border, lineWidth: 1) }
-            .accessibilityLabel("Release channel")
+            .accessibilityLabel(Text(verbatim: DesktopLanguage.copy("Release channel")))
             .disabled(installer.busy)
             HStack(spacing: 4) {
                 ForEach(["stable", "beta", "nightly"], id: \.self) { channel in
@@ -6304,14 +7654,14 @@ private struct InstallerView: View {
                         if releaseChannel == channel {
                             let state = channelCaptions[channel] ?? .unavailable
                             // All channel caption states intentionally share identical typography and colour.
-                            Text(state.caption(channel: channel))
+                            Text(verbatim: state.caption(channel: channel))
                                 .font(.system(size: 12.5, weight: .thin))
                                 .foregroundColor(ZagPalette.blue)
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.9)
                                 .monospacedDigit()
                                 .transition(reduceMotion ? .identity : .opacity)
-                                .help(state.verified ? "Verified release metadata" : "Signed release metadata is not yet available or could not be verified.")
+                                .help(state.verified ? DesktopLanguage.copy("Verified release metadata") : DesktopLanguage.copy("Signed release metadata is not yet available or could not be verified."))
                         }
                     }
                     .frame(maxWidth: .infinity)
@@ -6333,7 +7683,7 @@ private struct InstallerView: View {
                                 .stroke(style: StrokeStyle(lineWidth: 2.7, lineCap: .round, lineJoin: .round))
                                 .frame(width: 14, height: 14)
                                 .accessibilityHidden(true)
-                            Text("Local Zag Store")
+                            Text(DesktopLanguage.copy("Local Zag Store"))
                                 .font(.system(size: 12, weight: .semibold))
                         }
                         .padding(.horizontal, 11)
@@ -6346,15 +7696,15 @@ private struct InstallerView: View {
                     .buttonStyle(.plain)
                     .modifier(RefractionHandCursor())
                     .disabled(installer.busy || inspectingIPA)
-                    .help("Install an unpublished Zag Store candidate with full Signing Setup")
+                    .help(Text(verbatim: DesktopLanguage.copy("Install an unpublished Zag Store candidate with full Signing Setup")))
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 if !fullUpdateTest && !installer.busy && !completed, let issue = readinessIssue {
                     HStack(alignment: .top, spacing: 8) {
                         Image(systemName: "exclamationmark.circle").foregroundStyle(attention)
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(issue.title).font(.system(size: 13, weight: .semibold))
-                            Text(issue.detail).font(.system(size: 12)).foregroundStyle(muted)
+                            Text(verbatim: DesktopLanguage.copy(issue.title)).font(.system(size: 13, weight: .semibold))
+                            Text(verbatim: DesktopLanguage.copy(issue.detail)).font(.system(size: 12)).foregroundStyle(muted)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         Spacer(minLength: 0)
@@ -6436,22 +7786,22 @@ private struct InstallerView: View {
                                 .frame(width: 44, height: 44)
                         }
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(importedApplication?.name ?? importedIPA?.lastPathComponent ?? "Import an IPA")
+                            Text(importedApplication?.name ?? importedIPA?.lastPathComponent ?? DesktopLanguage.copy("Import an IPA"))
                                 .font(.system(size: 18, weight: .semibold))
                                 .lineLimit(1).truncationMode(.middle)
                             if let app = importedApplication {
-                                Text([app.version.isEmpty ? nil : "Version " + app.version,
+                                Text([app.version.isEmpty ? nil : DesktopLanguage.copy("Version ") + app.version,
                                       app.bundle].compactMap { $0 }.joined(separator: " · "))
                                     .font(.system(size: 12)).foregroundStyle(muted).lineLimit(1)
-                                Text(device.isAppleTV ? (tvInstallBlocker ?? "Ready for Apple ID signing") :
+                                Text(device.isAppleTV ? (tvInstallBlocker ?? DesktopLanguage.copy("Ready for Apple ID signing")) :
                                      (app.unreadableExtensions ?? 0) > 0 ? "Invalid extension metadata · Signing unavailable" :
                                      localCandidateSHA != nil ? "Local Zag Store build · Checksum required" :
                                      nativeDevelopment ? "Selected · Ready for Apple ID signing" : "Selected · Installation not enabled in this build")
                                     .font(.caption).foregroundStyle(muted)
                             } else {
-                                Text(inspectingIPA ? "Reading application metadata…" :
+                                Text(verbatim: DesktopLanguage.copy(inspectingIPA ? "Reading application metadata…" :
                                      importError ? "Choose another application package" :
-                                     "Drag an IPA here or browse for an application package")
+                                     "Drag an IPA here or browse for an application package"))
                                     .font(.system(size: 12)).foregroundStyle(muted)
                             }
                         }
@@ -6464,7 +7814,7 @@ private struct InstallerView: View {
                 }
                 .buttonStyle(.plain)
                 .keyboardShortcut("o", modifiers: .command)
-                .help("Import an IPA (⌘O)")
+                .help(Text(verbatim: DesktopLanguage.copy("Import an IPA (⌘O)")))
                 .onHover { inside in
                     if inside && !installer.busy && !completed { NSCursor.pointingHand.set() }
                     else { NSCursor.arrow.set() }
@@ -6475,8 +7825,8 @@ private struct InstallerView: View {
                     }
                     .buttonStyle(.plain)
                     .keyboardShortcut(.delete, modifiers: [.command, .shift])
-                    .accessibilityLabel("Clear imported IPA")
-                    .help("Return to Zag Store installation")
+                    .accessibilityLabel(Text(verbatim: DesktopLanguage.copy("Clear imported IPA")))
+                    .help(Text(verbatim: DesktopLanguage.copy("Return to Zag Store installation")))
                 }
             }
             .padding(14)
@@ -6498,22 +7848,22 @@ private struct InstallerView: View {
                 return true
             }
             if let app = importedApplication, localCandidateSHA == nil {
-                DisclosureGroup("IPA Details & Signing Options", isExpanded: $showImportedOptions) {
+                DisclosureGroup(DesktopLanguage.copy("IPA Details & Signing Options"), isExpanded: $showImportedOptions) {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Original bundle: " + app.bundle).font(.caption).textSelection(.enabled)
+                        Text(DesktopLanguage.copy("Original bundle: ") + app.bundle).font(.caption).textSelection(.enabled)
                         if let minimum = app.minimumOS, !minimum.isEmpty {
-                            Text("Minimum OS: " + minimum).font(.caption)
+                            Text(DesktopLanguage.copy("Minimum OS: ") + minimum).font(.caption)
                         }
                         if let families = app.deviceFamilies, !families.isEmpty {
-                            Text("Devices: " + families.map { $0 == 1 ? "iPhone" : $0 == 2 ? "iPad" : "Apple TV" }.joined(separator: ", ")).font(.caption)
+                            Text(DesktopLanguage.copy("Devices: ") + families.map { $0 == 1 ? "iPhone" : $0 == 2 ? "iPad" : "Apple TV" }.joined(separator: ", ")).font(.caption)
                         }
                         if let platforms = app.platforms, !platforms.isEmpty {
-                            Text("Platform: " + platforms.joined(separator: ", ")).font(.caption)
+                            Text(DesktopLanguage.copy("Platform: ") + platforms.joined(separator: ", ")).font(.caption)
                         }
                         if let entitlements = app.entitlements {
-                            DisclosureGroup("Original entitlements (\(entitlements.count))") {
+                            DisclosureGroup(DesktopLanguage.copy("Original entitlements ({0})", arguments: [String(describing: entitlements.count)])) {
                                 VStack(alignment: .leading, spacing: 4) {
-                                    Text("Read from the original executable; availability after signing depends on the new provisioning profile.")
+                                    Text(DesktopLanguage.copy("Read from the original executable; availability after signing depends on the new provisioning profile."))
                                         .font(.caption).foregroundStyle(muted)
                                     ForEach(entitlements, id: \.self) { key in
                                         Text(key).font(.caption2).foregroundStyle(.secondary).textSelection(.enabled)
@@ -6521,11 +7871,11 @@ private struct InstallerView: View {
                                 }.frame(maxWidth: .infinity, alignment: .leading)
                             }
                         } else {
-                            Text("Original entitlements could not be inspected. Signing compatibility is not guaranteed.")
+                            Text(DesktopLanguage.copy("Original entitlements could not be inspected. Signing compatibility is not guaranteed."))
                                 .font(.caption).foregroundStyle(muted)
                         }
                         if let extensions = app.extensions {
-                            Text("Extensions: \(extensions.count) · Preserved when compatible").font(.caption)
+                            Text(DesktopLanguage.copy("Extensions: {0} · Preserved when compatible", arguments: [String(describing: extensions.count)])).font(.caption)
                             if !extensions.isEmpty {
                                 ScrollView {
                                     VStack(alignment: .leading, spacing: 3) {
@@ -6537,57 +7887,57 @@ private struct InstallerView: View {
                             }
                         }
                         if let unreadable = app.unreadableExtensions, unreadable > 0 {
-                            Text("\(unreadable) invalid or unreadable extension(s). Choose a valid IPA before signing.")
+                            Text(DesktopLanguage.copy("{0} invalid or unreadable extension(s). Choose a valid IPA before signing.", arguments: [String(describing: unreadable)]))
                                 .font(.caption).foregroundStyle(.secondary)
                         }
-                        Text("Installs separately using a protected, team-specific bundle identifier.").font(.caption).foregroundStyle(.secondary)
+                        Text(DesktopLanguage.copy("Installs separately using a protected, team-specific bundle identifier.")).font(.caption).foregroundStyle(.secondary)
                         if device.isAppleTV && app.platforms == ["AppleTVOS"] && nativeDevelopment &&
                             Bundle.main.object(forInfoDictionaryKey: "ZagTVOSAppExtensions") as? Bool == true &&
                             !(app.extensions ?? []).isEmpty {
-                            Toggle("Remove all application extensions", isOn: $importedCustomization.removeExtensions)
+                            Toggle(DesktopLanguage.copy("Remove all application extensions"), isOn: $importedCustomization.removeExtensions)
                             if importedCustomization.removeExtensions {
-                                Text("Top Shelf and other extension features may stop working.").font(.caption).foregroundStyle(attention)
+                                Text(DesktopLanguage.copy("Top Shelf and other extension features may stop working.")).font(.caption).foregroundStyle(attention)
                             } else {
-                                Text("Extensions will be signed separately using their own App IDs and profiles.").font(.caption).foregroundStyle(muted)
+                                Text(DesktopLanguage.copy("Extensions will be signed separately using their own App IDs and profiles.")).font(.caption).foregroundStyle(muted)
                             }
                         }
                         if nativeDevelopment && app.platforms != ["AppleTVOS"] {
-                            TextField("Display name", text: $importedCustomization.name)
+                            TextField(DesktopLanguage.copy("Display name"), text: $importedCustomization.name)
                             HStack {
-                                TextField("Version", text: $importedCustomization.version)
-                                TextField("Build", text: $importedCustomization.build)
+                                TextField(DesktopLanguage.copy("Version"), text: $importedCustomization.version)
+                                TextField(DesktopLanguage.copy("Build"), text: $importedCustomization.build)
                             }
-                            TextField("Instance identifier (optional)", text: $importedCustomization.instance)
-                            Text("Use a different identifier to install another copy of this app. Zag Loader generates a protected bundle ID for each instance.")
+                            TextField(DesktopLanguage.copy("Instance identifier (optional)"), text: $importedCustomization.instance)
+                            Text(DesktopLanguage.copy("Use a different identifier to install another copy of this app. Zag Loader generates a protected bundle ID for each instance."))
                                 .font(.caption2).foregroundStyle(.secondary)
                             if !(app.extensions ?? []).isEmpty {
-                                Toggle("Remove all application extensions", isOn: $importedCustomization.removeExtensions)
+                                Toggle(DesktopLanguage.copy("Remove all application extensions"), isOn: $importedCustomization.removeExtensions)
                                 if importedCustomization.removeExtensions {
-                                    Text("Widgets, sharing and other extension features may stop working.").font(.caption).foregroundStyle(attention)
+                                    Text(DesktopLanguage.copy("Widgets, sharing and other extension features may stop working.")).font(.caption).foregroundStyle(attention)
                                 }
                             }
-                            Toggle("Enable Finder file sharing", isOn: $importedCustomization.fileSharing)
+                            Toggle(DesktopLanguage.copy("Enable Finder file sharing"), isOn: $importedCustomization.fileSharing)
                             if !importedCustomization.valid {
-                                Text("Enter a valid name, numeric version and build, and an optional instance identifier using letters, digits or hyphens.").font(.caption).foregroundStyle(.secondary)
+                                Text(DesktopLanguage.copy("Enter a valid name, numeric version and build, and an optional instance identifier using letters, digits or hyphens.")).font(.caption).foregroundStyle(.secondary)
                             }
                             HStack {
-                                Button("Reset to Original") {
+                                Button(DesktopLanguage.copy("Reset to Original")) {
                                     importedCustomization = ImportedCustomization(app)
                                     presetMessage = nil
                                 }
                                 Spacer()
                                 if let savedPreset {
-                                    Button("Apply Preset") {
+                                    Button(DesktopLanguage.copy("Apply Preset")) {
                                         importedCustomization = savedPreset
                                         presetMessage = "Saved preset applied. Review the options before installing."
                                     }
-                                    Button("Forget Preset") {
+                                    Button(DesktopLanguage.copy("Forget Preset")) {
                                         DesktopSigningPresets.remove(app)
                                         self.savedPreset = nil
                                         presetMessage = "Preset removed."
                                     }
                                 }
-                                Button("Save Preset") {
+                                Button(DesktopLanguage.copy("Save Preset")) {
                                     if DesktopSigningPresets.save(importedCustomization, for: app) {
                                         savedPreset = importedCustomization
                                         presetMessage = "Preset saved for this app version."
@@ -6597,7 +7947,7 @@ private struct InstallerView: View {
                                 }.disabled(!importedCustomization.valid)
                             }
                             if let presetMessage {
-                                Text(presetMessage).font(.caption).foregroundStyle(muted)
+                                Text(verbatim: DesktopLanguage.copy(presetMessage)).font(.caption).foregroundStyle(muted)
                             }
                         }
                     }
@@ -6607,31 +7957,31 @@ private struct InstallerView: View {
                 .disabled(installer.busy || completed)
             }
             Divider()
-            DisclosureGroup("Advanced", isExpanded: $showAdvanced) {
+            DisclosureGroup(DesktopLanguage.copy("Advanced"), isExpanded: $showAdvanced) {
             if nativeDevelopment {
                 RefractionNoticeCard(notice: .init(id: "development-build", scope: .operation, kind: .information,
                     title: "Development build", detail: "Existing pairing is not changed automatically.", dismissible: false), dismiss: {})
             }
             if nativeDevelopment {
-                DisclosureGroup("Zag Store Rescue", isExpanded: $showRecovery) {
+                DisclosureGroup(DesktopLanguage.copy("Zag Store Rescue"), isExpanded: $showRecovery) {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Recover Signing Setup for an installed Personal Team copy without reinstalling or changing pairing.")
+                        Text(DesktopLanguage.copy("Recover Signing Setup for an installed Personal Team copy without reinstalling or changing pairing."))
                             .font(.caption).foregroundStyle(muted)
-                        Button(checkingRecovery ? "Checking Installed Copies…" : "Find Installed Zag Store") {
+                        Button(checkingRecovery ? DesktopLanguage.copy("Checking Installed Copies…") : DesktopLanguage.copy("Find Installed Zag Store")) {
                             findRecoveryCopies()
                         }
                         .disabled(installer.busy || installer.externalDeviceOperation || !device.ready || discoveryFailed)
                         if let recoveryMessage {
-                            Text(recoveryMessage).font(.caption).foregroundStyle(muted)
+                            Text(verbatim: DesktopLanguage.copy(recoveryMessage)).font(.caption).foregroundStyle(muted)
                         }
                         if recoveryDeviceID == device.stableID && !recoveryCandidates.isEmpty {
-                            Picker("Installed copy", selection: $recoverySelection) {
-                                Text("Select a copy").tag("")
+                            Picker(DesktopLanguage.copy("Installed copy"), selection: $recoverySelection) {
+                                Text(DesktopLanguage.copy("Select a copy")).tag("")
                                 ForEach(recoveryCandidates) { app in
                                     Text(app.name + " · " + app.version + " · " + String(app.id.suffix(10))).tag(app.id)
                                 }
                             }
-                            Button("Resume Signing Setup") { recoverSelectedCopy() }
+                            Button(DesktopLanguage.copy("Resume Signing Setup")) { recoverSelectedCopy() }
                                 .disabled(installer.busy || !device.ready || recoverySelection.isEmpty || discoveryFailed)
                         }
                     }
@@ -6641,7 +7991,7 @@ private struct InstallerView: View {
             Button {
                 openWindow(id: "installer-diagnostics")
             } label: {
-                Label("Open Diagnostics", systemImage: "terminal")
+                Label(DesktopLanguage.copy("Open Diagnostics"), systemImage: "terminal")
             }
             .buttonStyle(.plain)
             .modifier(RefractionHandCursor())
@@ -6654,13 +8004,13 @@ private struct InstallerView: View {
         }
         .disabled(fullUpdateTest || updates.updateSessionActive)
         if updates.updateSessionActive && !fullUpdateTest {
-            Text("Finish the Zag Loader update before starting an installer operation.")
+            Text(DesktopLanguage.copy("Finish the Zag Loader update before starting an installer operation."))
                 .font(.caption).foregroundStyle(muted)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 6)
         }
         if fullUpdateTest {
-            Text("Isolated full-app update test · device access and Apple ID operations disabled")
+            Text(DesktopLanguage.copy("Isolated full-app update test · device access and Apple ID operations disabled"))
                 .font(.caption).foregroundStyle(attention)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 6)
@@ -6674,7 +8024,7 @@ private struct InstallerView: View {
                     } label: {
                         HStack(spacing: 5) {
                             Image(systemName: "arrow.clockwise").font(.system(size: 11, weight: .semibold))
-                            Text(updates.status == .available ? "View Update" : "Check for Updates")
+                            Text(updates.status == .available ? DesktopLanguage.copy("View Update") : DesktopLanguage.copy("Check for Updates"))
                                 .font(.system(size: 12, weight: .semibold))
                         }
                         .padding(.horizontal, 11)
@@ -6698,18 +8048,18 @@ private struct InstallerView: View {
                                      (updates.status == .failed ? attention : muted)))
                                 .accessibilityHidden(true)
                         }
-                        Text(updates.status.title)
+                        Text(verbatim: DesktopLanguage.copy(updates.status.title))
                             .font(.system(size: 12, weight: .medium))
                             .foregroundStyle(updates.status == .available ? ZagPalette.blue : muted)
                             .contentTransition(.opacity)
-                            .help(updates.statusDetail)
+                            .help(DesktopLanguage.engineMessage(updates.statusDetail))
                     }
                 }
                 .animation(reduceMotion ? nil : .easeInOut(duration: 0.20), value: updates.status)
                 if updates.preview != nil {
-                    Text("Preview").font(.system(size: 10, weight: .medium))
+                    Text(DesktopLanguage.copy("Preview")).font(.system(size: 10, weight: .medium))
                         .foregroundStyle(attention)
-                        .help("Offline simulation; no update server is contacted.")
+                        .help(Text(verbatim: DesktopLanguage.copy("Offline simulation; no update server is contacted.")))
                 }
                 Spacer(minLength: 16)
                 footerDeviceStatus
@@ -6731,6 +8081,7 @@ private struct InstallerView: View {
             .padding(.horizontal, 24)
             .padding(.vertical, 10)
         }
+        .focusedSceneValue(\.zagDeviceCommands, deviceCommandContext)
         .task {
             guard !fullUpdateTest else { return }
             while !Task.isCancelled {
@@ -6914,40 +8265,43 @@ private struct InstallerView: View {
             VStack(alignment: .leading, spacing: 16) {
                 RefractionDialogHeader(title: "Device Information", detail: "Connection diagnostics", symbol: devices.first(where: { $0.stableID == inspectedDeviceID })?.isAppleTV == true ? "appletv" : "info.circle")
                 if let item = devices.first(where: { $0.stableID == inspectedDeviceID }), !discoveryFailed {
-                    Text(item.title).font(.title2.bold())
-                    Text(item.detail).foregroundStyle(.secondary)
-                    LabeledContent("USB", value: item.usb ? "Available" : "Not detected")
-                    LabeledContent(item.isAppleTV ? "Network" : "Wi-Fi", value: item.wifi ? (item.isAppleTV ? "Reachable" : "Available") : "Not detected")
-                    LabeledContent("Trust", value: item.trusted ? "Verified" : "Not verified")
+                    Text(verbatim: item.title).font(.title2.bold())
+                    Text(verbatim: item.localizedDetail).foregroundStyle(.secondary)
+                    LabeledContent(DesktopLanguage.copy("USB"), value: item.usb ? DesktopLanguage.copy("Available") : DesktopLanguage.copy("Not detected"))
+                    LabeledContent(item.isAppleTV ? DesktopLanguage.copy("Network") : DesktopLanguage.copy("Wi-Fi"), value: item.wifi ? (item.isAppleTV ? DesktopLanguage.copy("Reachable") : DesktopLanguage.copy("Available")) : DesktopLanguage.copy("Not detected"))
+                    LabeledContent(DesktopLanguage.copy("Trust"), value: item.trusted ? DesktopLanguage.copy("Verified") : DesktopLanguage.copy("Not verified"))
                     if item.isAppleTV {
-                        LabeledContent("Platform", value: "tvOS")
-                        LabeledContent("Pairing", value: item.trusted ? "Authenticated" : "Saved · Not verified")
-                        LabeledContent("Power state", value: "Not reported")
+                        LabeledContent(DesktopLanguage.copy("Platform"), value: "tvOS")
+                        LabeledContent(DesktopLanguage.copy("Pairing"), value: item.trusted ? DesktopLanguage.copy("Authenticated") : DesktopLanguage.copy("Saved · Not verified"))
+                        LabeledContent(DesktopLanguage.copy("Power state"), value: "Not reported")
                     } else {
-                        LabeledContent("Developer Mode", value: item.developerModeRequired ? "Required" : item.ready ? "Verified" : "Not verified")
+                        LabeledContent(DesktopLanguage.copy("Developer Mode"), value: item.developerModeRequired ? DesktopLanguage.copy("Required") : item.ready ? DesktopLanguage.copy("Verified") : DesktopLanguage.copy("Not verified"))
                     }
                     if let id = item.udid {
-                        Text("UDID: " + id).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
+                        Text(DesktopLanguage.copy("UDID: ") + id).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
                     }
                     if item.developerModeRequired {
-                        Text("Enable Developer Mode in Settings → Privacy & Security on your device, then restart and confirm.")
+                        Text(DesktopLanguage.copy("Enable Developer Mode in Settings → Privacy & Security on your device, then restart and confirm."))
                             .font(.caption).foregroundStyle(.secondary)
                     } else if !item.trusted && !item.isAppleTV {
-                        Text("Unlock the device, connect by USB and accept Trust This Computer if prompted.")
+                        Text(DesktopLanguage.copy("Unlock the device, connect by USB and accept Trust This Computer if prompted."))
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 } else {
-                    Text("Device not currently verified. Reconnect it and check again.")
+                    Text(DesktopLanguage.copy("Device not currently verified. Reconnect it and check again."))
                         .foregroundStyle(.secondary)
                 }
                 HStack {
-                    Button("Check Again") { Task { await refreshDevices() } }
-                        .disabled(discoveringDevices || installer.busy || updates.updateSessionActive)
+                    Button(DesktopLanguage.copy("Check Again")) { Task { await refreshDevices() } }
+                        .buttonStyle(RefractionQuietButtonStyle())
+                        .modifier(RefractionHandCursor())
+                        .disabled(discoveringDevices || installer.busy || installer.externalDeviceOperation || updates.blocksInstallerOperation)
                     Spacer()
-                    Button("Done") { showDeviceDetails = false }.keyboardShortcut(.defaultAction)
+                    RefractionCancelLink(title: "Done") { showDeviceDetails = false }
+                        .keyboardShortcut(.cancelAction)
                 }
             }
-            .padding(24).frame(width: 490)
+            .modifier(RefractionDialogChrome())
         }
         .sheet(isPresented: $showAppIDInventory) {
             appIDInventorySheet
@@ -6982,30 +8336,30 @@ private struct InstallerView: View {
                                        detail: "Zag Loader",
                                        symbol: accountPrompt || passwordPrompt ? "apple.logo" : (prompt.secure ? "lock.shield" : "checkmark.shield"))
                 if prompt.confirmation == "AUTO-RECOVER" {
-                    Label("Recover existing installation", systemImage: "arrow.clockwise.circle")
+                    Label(DesktopLanguage.copy("Recover existing installation"), systemImage: "arrow.clockwise.circle")
                         .font(.headline)
                 } else if prompt.confirmation == "AUTO-UPGRADE" {
-                    Label("Update existing installation", systemImage: "arrow.up.circle")
+                    Label(DesktopLanguage.copy("Update existing installation"), systemImage: "arrow.up.circle")
                         .font(.headline)
                 }
-                Text(certificatePassword ? prompt.message.trimmingCharacters(in: .whitespacesAndNewlines) : (accountPrompt ? "Apple ID" : (passwordPrompt ? "Password" : prompt.message)))
+                Text(verbatim: certificatePassword ? DesktopLanguage.engineMessage(prompt.message.trimmingCharacters(in: .whitespacesAndNewlines)) : (accountPrompt ? DesktopLanguage.copy("Apple ID") : (passwordPrompt ? DesktopLanguage.copy("Password") : DesktopLanguage.engineMessage(prompt.message))))
                     .font(.system(size: 15, weight: .semibold))
                     .fixedSize(horizontal: false, vertical: true)
                 if prompt.secure && !combinedPrompt {
                     HStack {
                         if passwordPrompt && revealPassword {
-                            TextField("Password", text: $reply).focused($promptFocused)
+                            TextField(DesktopLanguage.copy("Password"), text: $reply).focused($promptFocused)
                         } else {
-                            SecureField(passwordPrompt || certificatePassword ? "Password" : "Enter securely", text: $reply).focused($promptFocused)
+                            SecureField(passwordPrompt || certificatePassword ? DesktopLanguage.copy("Password") : DesktopLanguage.copy("Enter securely"), text: $reply).focused($promptFocused)
                         }
                         if passwordPrompt {
                             Button { revealPassword.toggle() } label: {
                                 Image(systemName: revealPassword ? "eye.slash" : "eye")
-                            }.buttonStyle(.plain).modifier(RefractionHandCursor()).accessibilityLabel(revealPassword ? "Hide password" : "Show password")
+                            }.buttonStyle(.plain).modifier(RefractionHandCursor()).accessibilityLabel(revealPassword ? DesktopLanguage.copy("Hide password") : DesktopLanguage.copy("Show password"))
                         }
                     }.modifier(RefractionFieldChrome(focused: promptFocused))
                 } else if prompt.confirmation == nil {
-                    TextField(accountPrompt ? "name@example.com" : "Response", text: $reply)
+                    TextField(accountPrompt ? DesktopLanguage.copy("name@example.com") : DesktopLanguage.copy("Response"), text: $reply)
                         .focused($promptFocused).modifier(RefractionFieldChrome(focused: promptFocused))
                     if accountPrompt {
                         let accounts = RememberedAccounts.decode(rememberedAppleIDs)
@@ -7015,30 +8369,30 @@ private struct InstallerView: View {
                                     Button(account) { reply = account; rememberAccount = true }
                                 }
                                 Divider()
-                                Button("Use another Apple ID") { reply = ""; rememberAccount = installer.signingInAppleID; promptFocused = true }
+                                Button(DesktopLanguage.copy("Use another Apple ID")) { reply = ""; rememberAccount = installer.signingInAppleID; promptFocused = true }
                             }
                             .modifier(RefractionHandCursor())
                         }
                         if combinedPrompt {
-                            Text("Password").font(.system(size: 15, weight: .semibold))
+                            Text(DesktopLanguage.copy("Password")).font(.system(size: 15, weight: .semibold))
                             HStack {
                                 if revealPassword {
-                                    TextField("Password", text: $combinedPassword).focused($combinedPasswordFocused)
+                                    TextField(DesktopLanguage.copy("Password"), text: $combinedPassword).focused($combinedPasswordFocused)
                                 } else {
-                                    SecureField("Password", text: $combinedPassword).focused($combinedPasswordFocused)
+                                    SecureField(DesktopLanguage.copy("Password"), text: $combinedPassword).focused($combinedPasswordFocused)
                                 }
                                 Button { revealPassword.toggle() } label: {
                                     Image(systemName: revealPassword ? "eye.slash" : "eye")
-                                }.buttonStyle(.plain).modifier(RefractionHandCursor()).accessibilityLabel(revealPassword ? "Hide password" : "Show password")
+                                }.buttonStyle(.plain).modifier(RefractionHandCursor()).accessibilityLabel(revealPassword ? DesktopLanguage.copy("Hide password") : DesktopLanguage.copy("Show password"))
                             }.modifier(RefractionFieldChrome(focused: combinedPasswordFocused))
                         }
-                        Toggle(sessionPrompt ? "Keep me signed in on this Mac" : "Remember this Apple ID on this Mac", isOn: $rememberAccount)
+                        Toggle(sessionPrompt ? DesktopLanguage.copy("Keep me signed in on this Mac") : DesktopLanguage.copy("Remember this Apple ID on this Mac"), isOn: $rememberAccount)
                             .modifier(RefractionHandCursor())
-                        Text(sessionPrompt ? "Save the expiring developer session in Keychain. Turning this off removes any saved session for this account. Your password is never saved." : "Only the account identifier is saved, never your password.").font(.caption).foregroundStyle(.secondary)
+                        Text(sessionPrompt ? DesktopLanguage.copy("Save the expiring developer session in Keychain. Turning this off removes any saved session for this account. Your password is never saved.") : DesktopLanguage.copy("Only the account identifier is saved, never your password.")).font(.caption).foregroundStyle(.secondary)
                     }
                 }
                 VStack(spacing: 12) {
-                    Button(prompt.action ?? "Continue") {
+                    Button(DesktopLanguage.copy(prompt.action ?? "Continue")) {
                         var answer = prompt.confirmation ?? reply
                         if accountPrompt {
                             let account = answer.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -7255,7 +8609,7 @@ private final class DesktopMaintenance: ObservableObject {
                         let unconfirmed = response?.results.filter { $0.status == "unconfirmed" }.count ?? due.count
                         renewedCount += renewed
                         unconfirmedCount += unconfirmed
-                        DesktopActivityLog.record(title: "Automatic Refresh", detail: "\(renewed) refreshed · \(skipped) skipped · \(unconfirmed) unconfirmed")
+                        DesktopActivityLog.record(title: "Automatic Refresh", detail: DesktopLanguage.copy("{0} refreshed · {1} skipped · {2} unconfirmed", arguments: [String(describing: renewed), String(describing: skipped), String(describing: unconfirmed)]))
                         guard let updated = await Task.detached(priority: .utility, operation: {
                             DeviceManagement.expiryInventory(device)
                         }).value else {
@@ -7269,8 +8623,8 @@ private final class DesktopMaintenance: ObservableObject {
             }
             if devices != next { devices = next }
             status = renewedCount > 0 || unconfirmedCount > 0 ?
-                "\(renewedCount) refreshed · \(unconfirmedCount) unconfirmed" :
-                "Checked " + Date().formatted(date: .omitted, time: .shortened)
+                DesktopLanguage.copy("{0} refreshed · {1} unconfirmed", arguments: [String(describing: renewedCount), String(describing: unconfirmedCount)]) :
+                DesktopLanguage.copy("Checked {0}", arguments: [String(describing: Date().formatted(date: .omitted, time: .shortened))])
             if timer != nil && defaults.bool(forKey: "zLoader.expiryNotifications.v2") {
                 await notifyExpirations(next)
             }
@@ -7291,8 +8645,8 @@ private final class DesktopMaintenance: ObservableObject {
               }) else { return }
         let count = snapshot.reduce(0) { $0 + $1.renewable.count }
         let decision = await RefractionModal.ask(title: snapshot.count == 1
-                ? "Refresh apps on \(snapshot[0].device.title)?" : "Refresh apps on \(snapshot.count) devices?",
-            detail: "Up to \(count) verified apps with saved original Apple ID sessions will be attempted. Applications will not be reinstalled.",
+                ? DesktopLanguage.copy("Refresh apps on {0}?", arguments: [String(describing: snapshot[0].device.title)]) : DesktopLanguage.copy("Refresh apps on {0} devices?", arguments: [String(describing: snapshot.count)]),
+            detail: DesktopLanguage.copy("Up to {0} verified apps with saved original Apple ID sessions will be attempted. Applications will not be reinstalled.", arguments: [String(describing: count)]),
             symbol: "arrow.clockwise", primary: "Refresh All")
         guard decision.choice == 0, !blocked, snapshot.allSatisfy({ devices.contains($0) }), acquire() else { return }
         status = "Refreshing apps…"
@@ -7320,7 +8674,7 @@ private final class DesktopMaintenance: ObservableObject {
                 next = next.map { $0.id == item.id ? .init(device: device, apps: updated?.apps ?? [], available: updated != nil) : $0 }
             }
             if devices != next { devices = next }
-            status = "\(renewed) refreshed · \(skipped) skipped · \(unconfirmed) unconfirmed"
+            status = DesktopLanguage.copy("{0} refreshed · {1} skipped · {2} unconfirmed", arguments: [String(describing: renewed), String(describing: skipped), String(describing: unconfirmed)])
             DesktopActivityLog.record(title: "Refresh All · menu bar", detail: status)
         }
     }
@@ -7348,9 +8702,9 @@ private final class DesktopMaintenance: ObservableObject {
         }
         guard !keys.isEmpty else { return }
         let content = UNMutableNotificationContent()
-        content.title = "Zag Loader · App expiration"
-        content.body = expired ? "One or more verified apps have expired. Open Zag Loader to review refresh options." :
-            "\(keys.count) verified app expiration warning(s). Open Zag Loader to review and refresh."
+        content.title = DesktopLanguage.copy("Zag Loader · App expiration")
+        content.body = expired ? DesktopLanguage.copy("One or more verified apps have expired. Open Zag Loader to review refresh options.") :
+            DesktopLanguage.copy("{0} verified app expiration warning(s). Open Zag Loader to review and refresh.", arguments: [String(describing: keys.count)])
         content.categoryIdentifier = "ZLOADER_EXPIRY"
         // The action opens the review window, never writes to a device directly.
         let request = UNNotificationRequest(identifier: "zloader-expiry-" + UUID().uuidString,
@@ -7392,28 +8746,36 @@ private enum DesktopActivityLog {
 private struct DesktopActivityWindow: View {
     @AppStorage("zLoader.activityHistory.v1") private var data = Data()
     @State private var confirmClear = false
+    @Environment(\.colorScheme) private var scheme
+
+    @AppStorage(DesktopLanguage.preferenceKey) private var translationLanguagePreference = DesktopLanguage.en.rawValue
+    @AppStorage(DesktopLanguage.revisionKey) private var translationRevision = 0
     var body: some View {
+        let _ = translationLanguagePreference
+        let _ = translationRevision
         VStack(alignment: .leading, spacing: 12) {
             RefractionDialogHeader(title: "Activity", detail: "Local installation and refresh history", symbol: "clock.arrow.circlepath")
             let entries = DesktopActivityLog.decode(data)
             if entries.isEmpty {
-                desktopEmptyState("No activity yet", systemImage: "clock.arrow.circlepath")
+                desktopEmptyState(DesktopLanguage.copy("No activity yet"), systemImage: "clock.arrow.circlepath")
             } else {
                 List(entries) { entry in
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(entry.title).font(.headline)
-                        Text(entry.detail.capitalized).font(.caption).foregroundStyle(.secondary)
+                        Text(verbatim: DesktopLanguage.copy(entry.title)).font(.headline)
+                        Text(verbatim: DesktopLanguage.engineMessage(entry.detail)).font(.caption).foregroundStyle(.secondary)
                         Text(entry.date.formatted(date: .abbreviated, time: .shortened))
                             .font(.caption2).foregroundStyle(.secondary)
                     }.padding(.vertical, 4)
                 }
             }
             HStack {
-                Text("Last 100 results · Stored only on this Mac").font(.caption).foregroundStyle(.secondary)
+                Text(DesktopLanguage.copy("Last 100 results · Stored only on this Mac")).font(.caption).foregroundStyle(.secondary)
                 Spacer()
-                Button("Clear History…", role: .destructive) { confirmClear = true }.disabled(entries.isEmpty)
+                Button(DesktopLanguage.copy("Clear History…"), role: .destructive) { confirmClear = true }
+                    .modifier(RefractionHandCursor()).disabled(entries.isEmpty)
             }
         }.padding(20).frame(minWidth: 460, minHeight: 360)
+        .background { RefractionPalette(dark: scheme == .dark).atmosphere.ignoresSafeArea() }
         .sheet(isPresented: $confirmClear) {
             RefractionStandardDialog(title: "Clear local activity history?",
                 detail: "Remove the installation and refresh history stored on this Mac.",
@@ -7763,7 +9125,7 @@ private final class DesktopAppDelegate: NSObject, NSApplicationDelegate, UNUserN
         }
         let center = UNUserNotificationCenter.current()
         center.delegate = self
-        let review = UNNotificationAction(identifier: "REVIEW_EXPIRATIONS", title: "Review & Refresh", options: [.foreground])
+        let review = UNNotificationAction(identifier: "REVIEW_EXPIRATIONS", title: DesktopLanguage.copy("Review & Refresh"), options: [.foreground])
         center.setNotificationCategories([UNNotificationCategory(identifier: "ZLOADER_EXPIRY", actions: [review], intentIdentifiers: [])])
     }
 
@@ -7789,36 +9151,40 @@ private struct DesktopMaintenanceMenu: View {
     @ObservedObject var installer: InstallerController
     @Environment(\.openWindow) private var openWindow
 
+    @AppStorage(DesktopLanguage.preferenceKey) private var translationLanguagePreference = DesktopLanguage.en.rawValue
+    @AppStorage(DesktopLanguage.revisionKey) private var translationRevision = 0
     var body: some View {
-        Button("Open Zag Loader") {
+        let _ = translationLanguagePreference
+        let _ = translationRevision
+        Button(DesktopLanguage.copy("Open Zag Loader")) {
             NSApp.activate(ignoringOtherApps: true)
             DesktopNotificationRouter.shared.review()
         }
         Divider()
-        Text(maintenance.status)
+        Text(verbatim: DesktopLanguage.engineMessage(maintenance.status))
         if maintenance.devices.isEmpty {
-            Text("No checked devices")
+            Text(DesktopLanguage.copy("No checked devices"))
         }
         ForEach(maintenance.devices) { item in
             Menu(item.device.title) {
-                Text(item.available ? "\(item.expiring) expiring within 48 hours" : "Expiry inventory unavailable")
-                Button("Refresh All (\(item.renewable.count))") { maintenance.refresh(item) }
+                Text(item.available ? DesktopLanguage.copy("{0} expiring within 48 hours", arguments: [String(describing: item.expiring)]) : DesktopLanguage.copy("Expiry inventory unavailable"))
+                Button(DesktopLanguage.copy("Refresh All ({0})", arguments: [String(describing: item.renewable.count)])) { maintenance.refresh(item) }
                     .disabled(maintenance.blocked || item.renewable.isEmpty)
             }
         }
-        Button("Check Devices Now") { maintenance.check(automatic: false) }
+        Button(DesktopLanguage.copy("Check Devices Now")) { maintenance.check(automatic: false) }
             .disabled(maintenance.blocked || !DesktopMaintenance.supported)
         Divider()
-        Button("Activity…") { NSApp.activate(ignoringOtherApps: true); openWindow(id: "zloader-activity") }
+        Button(DesktopLanguage.copy("Activity…")) { NSApp.activate(ignoringOtherApps: true); openWindow(id: "zloader-activity") }
         if #available(macOS 14, *) {
-            SettingsLink { Text("Settings…") }
+            SettingsLink { Text(DesktopLanguage.copy("Settings…")) }
         } else {
-            Button("Settings…") {
+            Button(DesktopLanguage.copy("Settings…")) {
                 NSApp.activate(ignoringOtherApps: true)
                 NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
             }
         }
-        Button("Quit Zag Loader") { NSApp.terminate(nil) }.disabled(installer.busy || installer.externalDeviceOperation)
+        Button(DesktopLanguage.copy("Quit Zag Loader")) { NSApp.terminate(nil) }.disabled(installer.busy || installer.externalDeviceOperation)
     }
 }
 
@@ -7854,52 +9220,56 @@ private struct InstallerBackgroundSettingsView: View {
         }
     }
 
+    @AppStorage(DesktopLanguage.preferenceKey) private var translationLanguagePreference = DesktopLanguage.en.rawValue
+    @AppStorage(DesktopLanguage.revisionKey) private var translationRevision = 0
     var body: some View {
+        let _ = translationLanguagePreference
+        let _ = translationRevision
         Form {
-            Section("App Refresh") {
-                Toggle("Keep menu-bar app inventory up to date", isOn: $backgroundInventory)
+            Section(DesktopLanguage.copy("App Refresh")) {
+                Toggle(DesktopLanguage.copy("Keep menu-bar app inventory up to date"), isOn: $backgroundInventory)
                     .disabled(!DesktopMaintenance.supported)
-                Toggle("Automatically refresh expiring apps", isOn: $automaticRefresh)
+                Toggle(DesktopLanguage.copy("Automatically refresh expiring apps"), isOn: $automaticRefresh)
                     .disabled(!DesktopMaintenance.supported)
-                Picker("Refresh before expiry", selection: $refreshHours) {
-                    Text("12 hours").tag(12)
-                    Text("24 hours").tag(24)
-                    Text("48 hours").tag(48)
+                Picker(DesktopLanguage.copy("Refresh before expiry"), selection: $refreshHours) {
+                    Text(DesktopLanguage.copy("12 hours")).tag(12)
+                    Text(DesktopLanguage.copy("24 hours")).tag(24)
+                    Text(DesktopLanguage.copy("48 hours")).tag(48)
                 }.disabled(!automaticRefresh || !DesktopMaintenance.supported)
-                Text("Checks every 15 minutes while Zag Loader is running in the background. Only verified apps with their original saved Apple ID session are eligible. No password prompts or reinstallations.")
+                Text(DesktopLanguage.copy("Checks every 15 minutes while Zag Loader is running in the background. Only verified apps with their original saved Apple ID session are eligible. No password prompts or reinstallations."))
                     .font(.caption).foregroundStyle(.secondary)
-                Toggle("Notify before apps expire", isOn: $expiryNotifications)
+                Toggle(DesktopLanguage.copy("Notify before apps expire"), isOn: $expiryNotifications)
                     .disabled(!DesktopMaintenance.supported)
                     .onChange(of: expiryNotifications) { enabled in
                         guard enabled, DesktopMaintenance.supported else { return }
                         Task { _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert]) }
                     }
             }
-            Section("System Integration") {
+            Section(DesktopLanguage.copy("System Integration")) {
                 #if ZLOADER_EXPERIMENTAL_COMPANION
-                Toggle("Show Zag Loader in the menu bar", isOn: $menuBar).disabled(fullUpdateTest)
+                Toggle(DesktopLanguage.copy("Show Zag Loader in the menu bar"), isOn: $menuBar).disabled(fullUpdateTest)
                 #else
                 if let menuVisibility {
-                    Toggle("Show Zag Loader in the menu bar", isOn: menuVisibility).disabled(fullUpdateTest)
-                    Text("Background refresh can continue while Zag Loader is running, even if its menu icon is hidden.")
+                    Toggle(DesktopLanguage.copy("Show Zag Loader in the menu bar"), isOn: menuVisibility).disabled(fullUpdateTest)
+                    Text(DesktopLanguage.copy("Background refresh can continue while Zag Loader is running, even if its menu icon is hidden."))
                         .font(.caption).foregroundStyle(.secondary)
                 } else {
-                    Text("The SwiftUI menu bar is always visible in this stability candidate.")
+                    Text(DesktopLanguage.copy("The SwiftUI menu bar is always visible in this stability candidate."))
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 #endif
-                LabeledContent("Launch at Login", value: loginStatus == .enabled ? "Enabled" : loginStatus == .requiresApproval ? "Approval required" : "Disabled")
-                Button(loginStatus == .enabled || loginStatus == .requiresApproval ? "Remove Login Item" : "Enable Launch at Login") {
+                LabeledContent(DesktopLanguage.copy("Launch at Login"), value: loginStatus == .enabled ? DesktopLanguage.copy("Enabled") : loginStatus == .requiresApproval ? DesktopLanguage.copy("Approval required") : DesktopLanguage.copy("Disabled"))
+                Button(loginStatus == .enabled || loginStatus == .requiresApproval ? DesktopLanguage.copy("Remove Login Item") : DesktopLanguage.copy("Enable Launch at Login")) {
                     Task { await changeLogin() }
                 }.disabled(!installed || loginChanging)
                 if !installed {
-                    Text("Install zLoader at /Applications/zLoader.app to enable its login item. Temporary candidates are not registered.")
+                    Text(DesktopLanguage.copy("Install zLoader at /Applications/zLoader.app to enable its login item. Temporary candidates are not registered."))
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 if loginStatus == .requiresApproval {
-                    Button("Open Login Items Settings") { SMAppService.openSystemSettingsLoginItems() }
+                    Button(DesktopLanguage.copy("Open Login Items Settings")) { SMAppService.openSystemSettingsLoginItems() }
                 }
-                if let loginMessage { Text(loginMessage).font(.caption).foregroundStyle(.secondary) }
+                if let loginMessage { Text(verbatim: DesktopLanguage.copy(loginMessage)).font(.caption).foregroundStyle(.secondary) }
             }
         }.formStyle(.grouped)
         .onAppear { if installed { loginStatus = SMAppService.mainApp.status } }
@@ -7948,8 +9318,8 @@ private struct InstallerGeneralSettingsView: View {
 
     @MainActor private func sendTest() async {
         let content = UNMutableNotificationContent()
-        content.title = "Zag Loader"
-        content.body = "Completion notifications are working."
+        content.title = DesktopLanguage.copy("Zag Loader")
+        content.body = DesktopLanguage.copy("Completion notifications are working.")
         let request = UNNotificationRequest(identifier: "zloader-notification-test",
             content: content, trigger: UNTimeIntervalNotificationTrigger(timeInterval: 5, repeats: false))
         do {
@@ -7971,10 +9341,15 @@ private struct InstallerGeneralSettingsView: View {
         }
     }
 
+    @AppStorage(DesktopLanguage.preferenceKey) private var translationLanguagePreference = DesktopLanguage.en.rawValue
+    @AppStorage(DesktopLanguage.revisionKey) private var translationRevision = 0
     var body: some View {
+        let _ = translationLanguagePreference
+        let _ = translationRevision
         Form {
-            Section("Notifications") {
-                Toggle("Notify when an operation finishes", isOn: Binding(
+            DesktopLanguageSettings()
+            Section(DesktopLanguage.copy("Notifications")) {
+                Toggle(DesktopLanguage.copy("Notify when an operation finishes"), isOn: Binding(
                     get: { notifications }, set: { enabled in
                         // Store the user's preference independently of system authorization.
                         notifications = enabled
@@ -7984,36 +9359,41 @@ private struct InstallerGeneralSettingsView: View {
                         }
                     }))
                     .disabled(requesting || fullUpdateTest)
-                LabeledContent("macOS permission", value: fullUpdateTest ? "Isolated test" : permissionTitle)
+                LabeledContent(DesktopLanguage.copy("macOS permission"), value: fullUpdateTest ? DesktopLanguage.copy("Isolated test") : permissionTitle)
                 if notifications && !permitted && !fullUpdateTest {
-                    Button("Request Permission") {
+                    Button(DesktopLanguage.copy("Request Permission")) {
                         Task { await requestPermission() }
                     }.disabled(requesting)
                 }
                 if notifications && (!permitted || !alertEnabled) && !fullUpdateTest {
-                    Button("Open Notification Settings") {
+                    Button(DesktopLanguage.copy("Open Notification Settings")) {
                         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension")!)
                     }
                 }
                 if notifications && permitted && !fullUpdateTest {
-                    Button("Send Test Notification") {
+                    Button(DesktopLanguage.copy("Send Test Notification")) {
                         Task { await sendTest() }
                     }.disabled(requesting)
                 }
-                Text("Only when Zag Loader is in the background. No Apple ID or device details are shown. macOS permission is required for delivery.")
+                Text(DesktopLanguage.copy("Only when Zag Loader is in the background. No Apple ID or device details are shown. macOS permission is required for delivery."))
                     .font(.caption).foregroundStyle(.secondary)
                 if let notificationMessage {
-                    Text(notificationMessage).font(.caption).foregroundStyle(.secondary)
+                    Text(verbatim: DesktopLanguage.copy(notificationMessage)).font(.caption).foregroundStyle(.secondary)
                 }
             }
-            Section("Keyboard Shortcuts") {
-                LabeledContent("Import IPA", value: "⌘O")
-                LabeledContent("Refresh devices", value: "⌘R")
-                LabeledContent("Clear imported IPA", value: "⇧⌘Delete")
+            Section(DesktopLanguage.copy("Keyboard Shortcuts")) {
+                LabeledContent(DesktopLanguage.copy("Import IPA"), value: "⌘O")
+                LabeledContent(DesktopLanguage.copy("Refresh devices"), value: "⌘R")
+                LabeledContent(DesktopLanguage.copy("Clear imported IPA"), value: "⇧⌘Delete")
+                ForEach(DesktopDeviceCommand.allCases) { command in
+                    if let hint = command.hint {
+                        LabeledContent { Text(verbatim: hint) } label: { Text(verbatim: DesktopLanguage.copy(command.title)) }
+                    }
+                }
             }
-            Section("About") {
-                LabeledContent("Product", value: "Zag Loader")
-                Link("Zag Store website", destination: URL(string: "https://zagstore.app")!)
+            Section(DesktopLanguage.copy("About")) {
+                LabeledContent(DesktopLanguage.copy("Product"), value: "Zag Loader")
+                Link(DesktopLanguage.copy("Zag Store website"), destination: URL(string: "https://zagstore.app")!)
             }
         }.formStyle(.grouped)
         .task {
@@ -8029,16 +9409,21 @@ private struct InstallerGeneralSettingsView: View {
 
 private struct InstallerAppearanceSettingsView: View {
     @AppStorage("zLoader.appearance") private var appearance = DesktopAppearance.system.rawValue
+
+    @AppStorage(DesktopLanguage.preferenceKey) private var translationLanguagePreference = DesktopLanguage.en.rawValue
+    @AppStorage(DesktopLanguage.revisionKey) private var translationRevision = 0
     var body: some View {
+        let _ = translationLanguagePreference
+        let _ = translationRevision
         Form {
-            Section("Appearance") {
-                Picker("Theme", selection: $appearance) {
+            Section(DesktopLanguage.copy("Appearance")) {
+                Picker(DesktopLanguage.copy("Theme"), selection: $appearance) {
                     ForEach(DesktopAppearance.allCases) { value in
-                        Text(value.title).tag(value.rawValue)
+                        Text(verbatim: DesktopLanguage.copy(value.title)).tag(value.rawValue)
                     }
                 }
                 .pickerStyle(.segmented)
-                Text("System follows your Mac’s appearance.")
+                Text(DesktopLanguage.copy("System follows your Mac’s appearance."))
                     .font(.caption).foregroundStyle(.secondary)
             }
         }.formStyle(.grouped)
@@ -8047,12 +9432,17 @@ private struct InstallerAppearanceSettingsView: View {
 
 private struct InstallerAccountSettingsView: View {
     @AppStorage("rememberedAppleIDs") private var rememberedAppleIDs = "[]"
+
+    @AppStorage(DesktopLanguage.preferenceKey) private var translationLanguagePreference = DesktopLanguage.en.rawValue
+    @AppStorage(DesktopLanguage.revisionKey) private var translationRevision = 0
     var body: some View {
+        let _ = translationLanguagePreference
+        let _ = translationRevision
         Form {
-            Section("Apple ID") {
+            Section(DesktopLanguage.copy("Apple ID")) {
                 let accounts = RememberedAccounts.decode(rememberedAppleIDs)
-                Text("\(accounts.count) remembered Apple IDs")
-                Text("Manage saved developer sessions in the main Apple IDs panel. Use Sign Out or Sign Out & Forget to remove the local Keychain session. Signing certificates and installed apps are preserved.")
+                Text(DesktopLanguage.copy("{0} remembered Apple IDs", arguments: [String(describing: accounts.count)]))
+                Text(DesktopLanguage.copy("Manage saved developer sessions in the main Apple IDs panel. Use Sign Out or Sign Out & Forget to remove the local Keychain session. Signing certificates and installed apps are preserved."))
                     .font(.caption).foregroundStyle(.secondary)
             }
         }.formStyle(.grouped)
@@ -8060,14 +9450,19 @@ private struct InstallerAccountSettingsView: View {
 }
 
 private struct InstallerAdvancedSettingsView: View {
+
+    @AppStorage(DesktopLanguage.preferenceKey) private var translationLanguagePreference = DesktopLanguage.en.rawValue
+    @AppStorage(DesktopLanguage.revisionKey) private var translationRevision = 0
     var body: some View {
+        let _ = translationLanguagePreference
+        let _ = translationRevision
         Form {
-            Section("Build and security") {
+            Section(DesktopLanguage.copy("Build and security")) {
                 let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
                 let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—"
-                Text("Zag Loader · Version \(version) (\(build))")
-                Link("Zag Store website", destination: URL(string: "https://zagstore.app")!)
-                Button("Third-party acknowledgements…") {
+                Text(DesktopLanguage.copy("Zag Loader · Version {0} ({1})", arguments: [String(describing: version), String(describing: build)]))
+                Link(DesktopLanguage.copy("Zag Store website"), destination: URL(string: "https://zagstore.app")!)
+                Button(DesktopLanguage.copy("Third-party acknowledgements…")) {
                     if let resources = Bundle.main.resourceURL {
                         let notices = resources.appendingPathComponent("ThirdPartyNotices", isDirectory: true)
                         if FileManager.default.fileExists(atPath: notices.path) {
@@ -8075,7 +9470,7 @@ private struct InstallerAdvancedSettingsView: View {
                         }
                     }
                 }
-                Text("Development candidate: third-party licence review is not yet complete.")
+                Text(DesktopLanguage.copy("Development candidate: third-party licence review is not yet complete."))
                     .font(.caption).foregroundStyle(.secondary)
             }
         }.formStyle(.grouped)
@@ -8088,6 +9483,7 @@ private struct InstallerAdvancedSettingsView: View {
 #if ZLOADER_EXPERIMENTAL_COMPANION
 @main
 struct ZagLoaderApp: App {
+    @AppStorage(DesktopLanguage.preferenceKey) private var language = DesktopLanguage.en.rawValue
     @NSApplicationDelegateAdaptor(DesktopAppDelegate.self) private var appDelegate
     @StateObject private var installer = InstallerController()
     @StateObject private var updates = InstallerUpdates()
@@ -8098,9 +9494,14 @@ struct ZagLoaderApp: App {
         (DesktopAppearance(rawValue: appearance) ?? .system).apply()
     }
 
+    @AppStorage(DesktopLanguage.preferenceKey) private var translationLanguagePreference = DesktopLanguage.en.rawValue
+    @AppStorage(DesktopLanguage.revisionKey) private var translationRevision = 0
     var body: some Scene {
-        WindowGroup("Zag Loader", id: "zloader-main") {
+        let _ = translationLanguagePreference
+        let _ = translationRevision
+        WindowGroup(DesktopLanguage.copy("Zag Loader"), id: "zloader-main") {
             InstallerView(updates: updates, installer: installer)
+                .task { await DesktopTranslationUpdates.shared.checkOnLaunch() }
                 .desktopInitialChange(of: appearance) { _ in applyAppearance() }
                 .onAppear {
                     installer.updateOperationBlocked = { [weak updates] in updates?.blocksInstallerOperation == true }
@@ -8134,13 +9535,19 @@ struct ZagLoaderApp: App {
                         detail: "This is a simulated update to version 0.2.1 (9). No archive will be downloaded or installed.",
                         symbol: "arrow.down.circle", primary: "OK", cancel: nil) { _, _ in updates.showingPreviewUpdate = false }
                 }
+                .environment(\.locale, DesktopLanguage.locale(for: language))
         }
         .defaultSize(width: 1190, height: 800)
         .windowResizability(.contentMinSize)
         .commands {
+            DesktopDeviceCommands()
+            CommandGroup(after: .appSettings) {
+                Button(DesktopLanguage.copy("Reload Translations")) { DesktopLanguage.reloadTranslations() }
+                    .keyboardShortcut("l", modifiers: [.command, .shift])
+            }
             CommandGroup(replacing: .newItem) {}
             CommandGroup(replacing: .appInfo) {
-                Button("About Zag Loader") {
+                Button(DesktopLanguage.copy("About Zag Loader")) {
                     let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
                     let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—"
                     Task { @MainActor in
@@ -8152,15 +9559,15 @@ struct ZagLoaderApp: App {
             }
             CommandGroup(after: .appInfo) {
                 if ZagLoaderAnalytics.available {
-                    Button("Analytics Privacy…") {
+                    Button(DesktopLanguage.copy("Analytics Privacy…")) {
                         Task { @MainActor in
                             await ZagLoaderAnalytics.configurePrivacy()
                         }
                     }
                     .disabled(installer.busy || installer.externalDeviceOperation)
                 }
-                Button("Activity…") { DesktopNotificationRouter.shared.activity() }
-                Button("Check for Updates…") {
+                Button(DesktopLanguage.copy("Activity…")) { DesktopNotificationRouter.shared.activity() }
+                Button(DesktopLanguage.copy("Check for Updates…")) {
                     updates.checkNow(installerBusy: installer.busy)
                 }
                 .disabled(!updates.canRequestCheck(installerBusy: installer.busy))
@@ -8173,35 +9580,38 @@ struct ZagLoaderApp: App {
         } label: {
             Image(nsImage: RefractionZagMenuBarMark.image())
                 .renderingMode(.template)
-                .accessibilityLabel("Zag Loader")
+                .accessibilityLabel(Text(verbatim: DesktopLanguage.copy("Zag Loader")))
         }
 
-        Window("Zag Loader Activity", id: "zloader-activity") {
+        Window(DesktopLanguage.copy("Zag Loader Activity"), id: "zloader-activity") {
             DesktopActivityWindow()
+                .environment(\.locale, DesktopLanguage.locale(for: language))
         }
         .defaultSize(width: 560, height: 460)
 
-        Window("Zag Loader Diagnostics", id: "installer-diagnostics") {
+        Window(DesktopLanguage.copy("Zag Loader Diagnostics"), id: "installer-diagnostics") {
             InstallerDiagnosticsWindow(installer: installer)
+                .environment(\.locale, DesktopLanguage.locale(for: language))
         }
         .defaultSize(width: 760, height: 500)
 
         Settings {
             TabView {
                 InstallerGeneralSettingsView()
-                    .tabItem { Label("General", systemImage: "gearshape") }
+                    .tabItem { Label(DesktopLanguage.copy("General"), systemImage: "gearshape") }
                 InstallerAppearanceSettingsView()
-                    .tabItem { Label("Appearance", systemImage: "circle.lefthalf.filled") }
+                    .tabItem { Label(DesktopLanguage.copy("Appearance"), systemImage: "circle.lefthalf.filled") }
                 InstallerBackgroundSettingsView()
-                    .tabItem { Label("Background", systemImage: "clock.arrow.circlepath") }
+                    .tabItem { Label(DesktopLanguage.copy("Background"), systemImage: "clock.arrow.circlepath") }
                 InstallerAccountSettingsView()
-                    .tabItem { Label("Apple IDs", systemImage: "person.crop.circle") }
+                    .tabItem { Label(DesktopLanguage.copy("Apple IDs"), systemImage: "person.crop.circle") }
                 InstallerUpdateSettingsView(updates: updates, installer: installer)
-                    .tabItem { Label("Updates", systemImage: "arrow.triangle.2.circlepath") }
+                    .tabItem { Label(DesktopLanguage.copy("Updates"), systemImage: "arrow.triangle.2.circlepath") }
                 InstallerAdvancedSettingsView()
-                    .tabItem { Label("Advanced", systemImage: "slider.horizontal.3") }
+                    .tabItem { Label(DesktopLanguage.copy("Advanced"), systemImage: "slider.horizontal.3") }
             }
             .frame(width: 600, height: 460)
+            .environment(\.locale, DesktopLanguage.locale(for: language))
             .desktopInitialChange(of: appearance) { _ in applyAppearance() }
         }
     }
@@ -8217,24 +9627,28 @@ private struct DesktopManualMenu: View {
     @ObservedObject var maintenance: DesktopMaintenance
     @Environment(\.openWindow) private var openWindow
 
+    @AppStorage(DesktopLanguage.preferenceKey) private var translationLanguagePreference = DesktopLanguage.en.rawValue
+    @AppStorage(DesktopLanguage.revisionKey) private var translationRevision = 0
     var body: some View {
-        Button("Open Zag Loader") {
+        let _ = translationLanguagePreference
+        let _ = translationRevision
+        Button(DesktopLanguage.copy("Open Zag Loader")) {
             NSApp.activate(ignoringOtherApps: true)
             openWindow(id: "zloader-main")
         }
         Divider()
-        Text(maintenance.status)
+        Text(verbatim: DesktopLanguage.engineMessage(maintenance.status))
         if maintenance.devices.isEmpty {
-            Text("No checked devices")
+            Text(DesktopLanguage.copy("No checked devices"))
         }
         ForEach(maintenance.devices) { item in
             Menu {
-                Text(item.available ? "\(item.verifiedCount) verified apps · \(item.expiring) expiring within 48 hours" : "Expiry inventory unavailable")
+                Text(item.available ? DesktopLanguage.copy("{0} verified apps · {1} expiring within 48 hours", arguments: [String(describing: item.verifiedCount), String(describing: item.expiring)]) : DesktopLanguage.copy("Expiry inventory unavailable"))
                 if let expiry = item.nextExpiry {
-                    Text("Next expiry: " + expiry.formatted(date: .abbreviated, time: .shortened))
+                    Text(DesktopLanguage.copy("Next expiry: ") + expiry.formatted(date: .abbreviated, time: .shortened))
                 }
-                Text("\(item.renewable.count) eligible for renewal")
-                Button("Refresh All (\(item.renewable.count))") {
+                Text(DesktopLanguage.copy("{0} eligible for renewal", arguments: [String(describing: item.renewable.count)]))
+                Button(DesktopLanguage.copy("Refresh All ({0})", arguments: [String(describing: item.renewable.count)])) {
                     // Leave AppKit menu tracking before presenting confirmation.
                     DispatchQueue.main.async {
                         NSApp.activate(ignoringOtherApps: true)
@@ -8243,7 +9657,7 @@ private struct DesktopManualMenu: View {
                 }
                 .disabled(maintenance.running || !item.eligible)
             } label: {
-                Label(item.device.title + (item.available ? " · \(item.verifiedCount) apps" : ""),
+                Label(item.device.title + (item.available ? DesktopLanguage.copy(" · {0} apps", arguments: [String(describing: item.verifiedCount)]) : ""),
                       systemImage: item.device.modelIdentifier?.hasPrefix("iPad") == true ? "ipad" : "iphone")
             }
         }
@@ -8253,22 +9667,22 @@ private struct DesktopManualMenu: View {
                 maintenance.refreshAll()
             }
         } label: {
-            Label("Refresh All Devices", systemImage: "arrow.clockwise")
+            Label(DesktopLanguage.copy("Refresh All Devices"), systemImage: "arrow.clockwise")
         }
         .disabled(maintenance.running || !maintenance.devices.contains(where: \.eligible))
-        Button("Check Devices Now") {
+        Button(DesktopLanguage.copy("Check Devices Now")) {
             // Return from menu tracking before publishing operation state.
             DispatchQueue.main.async { maintenance.check(automatic: false) }
         }
         .disabled(maintenance.running || !DesktopMaintenance.supported)
         Divider()
-        Button("Activity…") {
+        Button(DesktopLanguage.copy("Activity…")) {
             DispatchQueue.main.async {
                 NSApp.activate(ignoringOtherApps: true)
                 openWindow(id: "zloader-activity")
             }
         }
-        Button("Diagnostics…") {
+        Button(DesktopLanguage.copy("Diagnostics…")) {
             NSApp.activate(ignoringOtherApps: true)
             openWindow(id: "installer-diagnostics")
         }
@@ -8280,22 +9694,27 @@ private struct DesktopManualMenu: View {
 private struct DesktopIsolatedMenu: View {
     @Environment(\.openWindow) private var openWindow
 
+    @AppStorage(DesktopLanguage.preferenceKey) private var translationLanguagePreference = DesktopLanguage.en.rawValue
+    @AppStorage(DesktopLanguage.revisionKey) private var translationRevision = 0
     var body: some View {
-        Button("Open Zag Loader") {
+        let _ = translationLanguagePreference
+        let _ = translationRevision
+        Button(DesktopLanguage.copy("Open Zag Loader")) {
             NSApp.activate(ignoringOtherApps: true)
             openWindow(id: "zloader-main")
         }
         Divider()
-        Button("Diagnostics…") {
+        Button(DesktopLanguage.copy("Diagnostics…")) {
             NSApp.activate(ignoringOtherApps: true)
             openWindow(id: "installer-diagnostics")
         }
-        Text("Menu bar compatibility test")
+        Text(DesktopLanguage.copy("Menu bar compatibility test"))
     }
 }
 #endif
 @main
 struct ZagLoaderApp: App {
+    @AppStorage(DesktopLanguage.preferenceKey) private var language = DesktopLanguage.en.rawValue
     #if ZLOADER_SWIFTUI_MENU_BACKGROUND
     @NSApplicationDelegateAdaptor(DesktopAppDelegate.self) private var appDelegate
     #endif
@@ -8317,9 +9736,14 @@ struct ZagLoaderApp: App {
         (DesktopAppearance(rawValue: appearance) ?? .system).apply()
     }
 
+    @AppStorage(DesktopLanguage.preferenceKey) private var translationLanguagePreference = DesktopLanguage.en.rawValue
+    @AppStorage(DesktopLanguage.revisionKey) private var translationRevision = 0
     var body: some Scene {
-        WindowGroup("Zag Loader", id: "zloader-main") {
+        let _ = translationLanguagePreference
+        let _ = translationRevision
+        WindowGroup(DesktopLanguage.copy("Zag Loader"), id: "zloader-main") {
             InstallerView(updates: updates, installer: installer)
+                .task { await DesktopTranslationUpdates.shared.checkOnLaunch() }
                 .desktopInitialChange(of: appearance) { _ in applyAppearance() }
                 .onAppear {
                     installer.updateOperationBlocked = { [weak updates] in updates?.blocksInstallerOperation == true }
@@ -8356,12 +9780,18 @@ struct ZagLoaderApp: App {
                         detail: "This is a simulated update to version 0.2.1 (9). No archive will be downloaded or installed.",
                         symbol: "arrow.down.circle", primary: "OK", cancel: nil) { _, _ in updates.showingPreviewUpdate = false }
                 }
+                .environment(\.locale, DesktopLanguage.locale(for: language))
         }
         .defaultSize(width: 1190, height: 800)
         .windowResizability(.contentMinSize)
         .commands {
+            DesktopDeviceCommands()
+            CommandGroup(after: .appSettings) {
+                Button(DesktopLanguage.copy("Reload Translations")) { DesktopLanguage.reloadTranslations() }
+                    .keyboardShortcut("l", modifiers: [.command, .shift])
+            }
             CommandGroup(replacing: .appInfo) {
-                Button("About Zag Loader") {
+                Button(DesktopLanguage.copy("About Zag Loader")) {
                     let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
                     let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—"
                     Task { @MainActor in
@@ -8373,14 +9803,14 @@ struct ZagLoaderApp: App {
             }
             CommandGroup(after: .appInfo) {
                 if ZagLoaderAnalytics.available {
-                    Button("Analytics Privacy…") {
+                    Button(DesktopLanguage.copy("Analytics Privacy…")) {
                         Task { @MainActor in
                             await ZagLoaderAnalytics.configurePrivacy()
                         }
                     }
                     .disabled(installer.busy || installer.externalDeviceOperation)
                 }
-                Button("Check for Updates…") {
+                Button(DesktopLanguage.copy("Check for Updates…")) {
                     updates.checkNow(installerBusy: installer.busy)
                 }
                 .disabled(!updates.canRequestCheck(installerBusy: installer.busy))
@@ -8393,7 +9823,7 @@ struct ZagLoaderApp: App {
         } label: {
             Image(nsImage: RefractionZagMenuBarMark.image())
                 .renderingMode(.template)
-                .accessibilityLabel("Zag Loader")
+                .accessibilityLabel(Text(verbatim: DesktopLanguage.copy("Zag Loader")))
         }
         .menuBarExtraStyle(.menu)
         #elseif ZLOADER_SWIFTUI_MENU_MANUAL
@@ -8404,7 +9834,7 @@ struct ZagLoaderApp: App {
         } label: {
             Image(nsImage: RefractionZagMenuBarMark.image())
                 .renderingMode(.template)
-                .accessibilityLabel("Zag Loader")
+                .accessibilityLabel(Text(verbatim: DesktopLanguage.copy("Zag Loader")))
         }
         .menuBarExtraStyle(.menu)
         #elseif ZLOADER_SWIFTUI_MENU_TEST
@@ -8413,44 +9843,47 @@ struct ZagLoaderApp: App {
         } label: {
             Image(nsImage: RefractionZagMenuBarMark.image())
                 .renderingMode(.template)
-                .accessibilityLabel("Zag Loader")
+                .accessibilityLabel(Text(verbatim: DesktopLanguage.copy("Zag Loader")))
         }
         .menuBarExtraStyle(.menu)
         #endif
 
         #if ZLOADER_SWIFTUI_MENU_MANUAL
-        Window("Zag Loader Activity", id: "zloader-activity") {
+        Window(DesktopLanguage.copy("Zag Loader Activity"), id: "zloader-activity") {
             DesktopActivityWindow()
+                .environment(\.locale, DesktopLanguage.locale(for: language))
         }
         .defaultSize(width: 560, height: 460)
         #endif
 
-        Window("Zag Loader Diagnostics", id: "installer-diagnostics") {
+        Window(DesktopLanguage.copy("Zag Loader Diagnostics"), id: "installer-diagnostics") {
             InstallerDiagnosticsWindow(installer: installer)
+                .environment(\.locale, DesktopLanguage.locale(for: language))
         }
         .defaultSize(width: 760, height: 500)
 
         Settings {
             TabView {
                 InstallerGeneralSettingsView()
-                    .tabItem { Label("General", systemImage: "gearshape") }
+                    .tabItem { Label(DesktopLanguage.copy("General"), systemImage: "gearshape") }
                 InstallerAppearanceSettingsView()
-                    .tabItem { Label("Appearance", systemImage: "circle.lefthalf.filled") }
+                    .tabItem { Label(DesktopLanguage.copy("Appearance"), systemImage: "circle.lefthalf.filled") }
                 #if ZLOADER_SWIFTUI_MENU_VISIBILITY
                 InstallerBackgroundSettingsView(menuVisibility: menuVisibility)
-                    .tabItem { Label("Background", systemImage: "clock.arrow.circlepath") }
+                    .tabItem { Label(DesktopLanguage.copy("Background"), systemImage: "clock.arrow.circlepath") }
                 #elseif ZLOADER_SWIFTUI_MENU_BACKGROUND
                 InstallerBackgroundSettingsView()
-                    .tabItem { Label("Background", systemImage: "clock.arrow.circlepath") }
+                    .tabItem { Label(DesktopLanguage.copy("Background"), systemImage: "clock.arrow.circlepath") }
                 #endif
                 InstallerAccountSettingsView()
-                    .tabItem { Label("Apple IDs", systemImage: "person.crop.circle") }
+                    .tabItem { Label(DesktopLanguage.copy("Apple IDs"), systemImage: "person.crop.circle") }
                 InstallerUpdateSettingsView(updates: updates, installer: installer)
-                    .tabItem { Label("Updates", systemImage: "arrow.triangle.2.circlepath") }
+                    .tabItem { Label(DesktopLanguage.copy("Updates"), systemImage: "arrow.triangle.2.circlepath") }
                 InstallerAdvancedSettingsView()
-                    .tabItem { Label("Advanced", systemImage: "slider.horizontal.3") }
+                    .tabItem { Label(DesktopLanguage.copy("Advanced"), systemImage: "slider.horizontal.3") }
             }
             .frame(width: 540, height: 390)
+            .environment(\.locale, DesktopLanguage.locale(for: language))
             .desktopInitialChange(of: appearance) { _ in applyAppearance() }
         }
     }

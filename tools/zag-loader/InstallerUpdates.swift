@@ -291,9 +291,9 @@ final class InstallerUpdates: NSObject, ObservableObject, SPUUpdaterDelegate {
     }
 
     var statusDetail: String {
-        if let availableVersion { return "Version " + availableVersion + " is available." }
+        if let availableVersion { return DesktopLanguage.copy("Version {0} is available.", arguments: [String(describing: availableVersion)]) }
         if let lastCheckedAt {
-            return "Last checked " + lastCheckedAt.formatted(date: .abbreviated, time: .shortened)
+            return DesktopLanguage.copy("Last checked {0}", arguments: [String(describing: lastCheckedAt.formatted(date: .abbreviated, time: .shortened))])
         }
         return status.title
     }
@@ -383,27 +383,31 @@ struct InstallerUpdateSettingsView: View {
     @ObservedObject var updates: InstallerUpdates
     @ObservedObject var installer: InstallerController
 
+    @AppStorage(DesktopLanguage.preferenceKey) private var translationLanguagePreference = DesktopLanguage.en.rawValue
+    @AppStorage(DesktopLanguage.revisionKey) private var translationRevision = 0
     var body: some View {
+        let _ = translationLanguagePreference
+        let _ = translationRevision
         Form {
-            Section("Zag Loader Updates") {
-                LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "Development")
-                LabeledContent("Channel", value: updates.channelTitle)
-                Toggle("Automatically check for updates", isOn: Binding(
+            Section(DesktopLanguage.copy("Zag Loader Updates")) {
+                LabeledContent(DesktopLanguage.copy("Version"), value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? DesktopLanguage.copy("Development"))
+                LabeledContent(DesktopLanguage.copy("Channel"), value: DesktopLanguage.copy(updates.channelTitle))
+                Toggle(DesktopLanguage.copy("Automatically check for updates"), isOn: Binding(
                     get: { updates.automaticChecks }, set: { updates.setAutomaticChecks($0) }))
                     .disabled(!updates.configured || installer.busy || updates.updateSessionActive)
-                Toggle("Automatically download updates", isOn: Binding(
+                Toggle(DesktopLanguage.copy("Automatically download updates"), isOn: Binding(
                     get: { updates.automaticDownloads }, set: { updates.setAutomaticDownloads($0) }))
                     .disabled(!updates.configured || !updates.automaticChecks || installer.busy || updates.updateSessionActive)
-                LabeledContent("Status", value: updates.status.title)
+                LabeledContent(DesktopLanguage.copy("Status"), value: DesktopLanguage.copy(updates.status.title))
                 if let lastCheckedAt = updates.lastCheckedAt {
-                    LabeledContent(updates.preview == nil ? "Last checked" : "Last preview check",
+                    LabeledContent(updates.preview == nil ? DesktopLanguage.copy("Last checked") : DesktopLanguage.copy("Last preview check"),
                                    value: lastCheckedAt.formatted(date: .abbreviated, time: .shortened))
                 }
                 if updates.preview != nil {
-                    Button("Reset update preview") { updates.resetPreview() }
+                    Button(DesktopLanguage.copy("Reset update preview")) { updates.resetPreview() }
                         .disabled(installer.busy)
                 }
-                Button("Check for Updates Now") {
+                Button(DesktopLanguage.copy("Check for Updates Now")) {
                     updates.checkNow(installerBusy: installer.busy)
                 }
                 .disabled(!updates.canRequestCheck(installerBusy: installer.busy))
@@ -411,14 +415,14 @@ struct InstallerUpdateSettingsView: View {
             if !updates.configured {
                 Section {
                     Label(updates.preview != nil
-                          ? "Offline update preview. All results are simulated; no server is contacted."
-                          : "Signed desktop updates are being prepared. Update checks are unavailable in this development build.", systemImage: "lock.shield")
+                          ? DesktopLanguage.copy("Offline update preview. All results are simulated; no server is contacted.")
+                          : DesktopLanguage.copy("Signed desktop updates are being prepared. Update checks are unavailable in this development build."), systemImage: "lock.shield")
                         .foregroundStyle(.secondary)
                 }
             }
             Text(updates.configured
-                 ? "Desktop updates are independent of Zag Store for iOS. Installer operations are paused during active update sessions."
-                 : "Desktop updates are independent of Zag Store for iOS. Update installation is not enabled during development.")
+                 ? DesktopLanguage.copy("Desktop updates are independent of Zag Store for iOS. Installer operations are paused during active update sessions.")
+                 : DesktopLanguage.copy("Desktop updates are independent of Zag Store for iOS. Update installation is not enabled during development."))
                 .foregroundStyle(.secondary)
                 .font(.footnote)
         }

@@ -176,6 +176,17 @@ elif [[ "$NATIVE_DEV" != 0 ]]; then
     echo "Invalid native GUI development setting." >&2; exit 1
 fi
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks"
+# Bundle only reviewed, fixed language identifiers. No remote language-pack fetching.
+python3 "$ROOT/tools/zag-loader/validate-language-catalogs.py"
+LANGUAGE_CODES="$(python3 -c 'import json,sys; print(" ".join(x["id"] for x in json.load(open(sys.argv[1]))["languages"]))' "$ROOT/tools/zag-loader/Localizations/manifest.json")"
+for lang in $LANGUAGE_CODES; do
+    catalog="$ROOT/tools/zag-loader/Localizations/$lang.lproj/Localizable.strings"
+    /usr/bin/plutil -lint "$catalog"
+    mkdir -p "$APP/Contents/Resources/$lang.lproj"
+    cp "$catalog" "$APP/Contents/Resources/$lang.lproj/Localizable.strings"
+done
+python3 "$ROOT/tools/zag-loader/validate-language-catalogs.py" --export-overrides "$APP/Contents/Resources/TranslationDefaults"
+cp "$ROOT/tools/zag-loader/Localizations/manifest.json" "$APP/Contents/Resources/ZagLoaderLanguages.json"
 /usr/bin/ditto "$SPARKLE_ROOT/Sparkle.framework" "$APP/Contents/Frameworks/Sparkle.framework"
 NOTICES="$APP/Contents/Resources/ThirdPartyNotices"
 mkdir -p "$NOTICES"
@@ -271,6 +282,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+    <key>CFBundleDevelopmentRegion</key><string>en</string>
     <key>CFBundleName</key><string>Zag Loader</string>
     <key>CFBundleDisplayName</key><string>Zag Loader</string>
     <key>CFBundleIdentifier</key><string>app.zagstore.installer</string>

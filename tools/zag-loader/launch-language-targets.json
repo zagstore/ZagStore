@@ -1,0 +1,167 @@
+[
+  {
+    "locale": "pt-PT",
+    "model": "pt",
+    "name": "Português (PT)"
+  },
+  {
+    "locale": "pt-BR",
+    "model": "pb",
+    "name": "Português (BR)"
+  },
+  {
+    "locale": "nl",
+    "model": "nl",
+    "name": "Nederlands"
+  },
+  {
+    "locale": "pl",
+    "model": "pl",
+    "name": "Polski"
+  },
+  {
+    "locale": "uk",
+    "model": "uk",
+    "name": "Українська"
+  },
+  {
+    "locale": "ru",
+    "model": "ru",
+    "name": "Русский"
+  },
+  {
+    "locale": "ro",
+    "model": "ro",
+    "name": "Română"
+  },
+  {
+    "locale": "el",
+    "model": "el",
+    "name": "Ελληνικά"
+  },
+  {
+    "locale": "cs",
+    "model": "cs",
+    "name": "Čeština"
+  },
+  {
+    "locale": "sk",
+    "model": "sk",
+    "name": "Slovenčina"
+  },
+  {
+    "locale": "hu",
+    "model": "hu",
+    "name": "Magyar"
+  },
+  {
+    "locale": "sv",
+    "model": "sv",
+    "name": "Svenska"
+  },
+  {
+    "locale": "da",
+    "model": "da",
+    "name": "Dansk"
+  },
+  {
+    "locale": "nb",
+    "model": "nb",
+    "name": "Norsk bokmål"
+  },
+  {
+    "locale": "fi",
+    "model": "fi",
+    "name": "Suomi"
+  },
+  {
+    "locale": "lv",
+    "model": "lv",
+    "name": "Latviešu"
+  },
+  {
+    "locale": "lt",
+    "model": "lt",
+    "name": "Lietuvių"
+  },
+  {
+    "locale": "zh-Hans",
+    "model": "zh",
+    "name": "简体中文"
+  },
+  {
+    "locale": "zh-Hant",
+    "model": "zt",
+    "name": "繁體中文"
+  },
+  {
+    "locale": "ja",
+    "model": "ja",
+    "name": "日本語"
+  },
+  {
+    "locale": "ko",
+    "model": "ko",
+    "name": "한국어"
+  },
+  {
+    "locale": "vi",
+    "model": "vi",
+    "name": "Tiếng Việt"
+  },
+  {
+    "locale": "th",
+    "model": "th",
+    "name": "ไทย"
+  },
+  {
+    "locale": "id",
+    "model": "id",
+    "name": "Bahasa Indonesia"
+  },
+  {
+    "locale": "ms",
+    "model": "ms",
+    "name": "Bahasa Melayu"
+  },
+  {
+    "locale": "tl",
+    "model": "tl",
+    "name": "Filipino"
+  },
+  {
+    "locale": "hi",
+    "model": "hi",
+    "name": "हिन्दी"
+  },
+  {
+    "locale": "bn",
+    "model": "bn",
+    "name": "বাংলা"
+  },
+  {
+    "locale": "ur",
+    "model": "ur",
+    "name": "اردو"
+  },
+  {
+    "locale": "ar",
+    "model": "ar",
+    "name": "العربية"
+  },
+  {
+    "locale": "he",
+    "model": "he",
+    "name": "עברית"
+  },
+  {
+    "locale": "fa",
+    "model": "fa",
+    "name": "فارسی"
+  },
+  {
+    "locale": "tr",
+    "model": "tr",
+    "name": "Türkçe"
+  }
+]
