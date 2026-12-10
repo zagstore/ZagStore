@@ -5287,6 +5287,7 @@ private struct ChannelReleaseVersion: Sendable, Equatable {
     let build: String
     let expires: String
     let prereleaseNumber: String?
+    let releaseClassification: String?
     let sequence: Int
 
     var isCurrent: Bool {
@@ -5295,7 +5296,7 @@ private struct ChannelReleaseVersion: Sendable, Equatable {
     }
 
     func caption(channel: String) -> String {
-        let name = channel.capitalized
+        let name = (releaseClassification ?? channel).capitalized
         let label = prereleaseNumber.map { name + " " + $0 } ?? name
         return "\(version) \(label) (Build \(build))"
     }
@@ -5305,17 +5306,33 @@ private struct ChannelReleaseVersion: Sendable, Equatable {
         // The signed IPA URL identifies the actual release tag. Build numbers
         // and prerelease ordinals are distinct and need not match.
         var ordinal: String?
-        if channel != "stable",
-           let url = URL(string: payload.ipaURL),
+        var classification: String?
+
+        if let url = URL(string: payload.ipaURL),
            let tag = url.pathComponents.dropLast().last {
-            let prefix = "v" + payload.version + "-" + channel + "."
-            if tag.hasPrefix(prefix) {
-                let suffix = String(tag.dropFirst(prefix.count))
-                if suffix.range(of: #"^[0-9]+$"#, options: .regularExpression) != nil { ordinal = suffix }
+            let stableTag = "v" + payload.version
+
+            if tag == stableTag {
+                classification = "stable"
+            } else {
+                for kind in ["beta", "nightly"] {
+                    let prefix = stableTag + "-" + kind + "."
+                    guard tag.hasPrefix(prefix) else { continue }
+
+                    let suffix = String(tag.dropFirst(prefix.count))
+
+                    if suffix.range(of: #"^[0-9]+$"#, options: .regularExpression) != nil {
+                        classification = kind
+                        ordinal = suffix
+                        break
+                    }
+                }
             }
         }
+
         return Self(version: payload.version, build: payload.build,
-                    expires: payload.expiresAt, prereleaseNumber: ordinal, sequence: payload.sequence)
+                    expires: payload.expiresAt, prereleaseNumber: ordinal,
+                    releaseClassification: classification, sequence: payload.sequence)
     }
 }
 
