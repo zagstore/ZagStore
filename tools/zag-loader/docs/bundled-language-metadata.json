@@ -1,0 +1,282 @@
+{
+  "ar" : {
+    "direction" : "rtl",
+    "englishName" : "Arabic",
+    "id" : "ar",
+    "nativeName" : "العربية",
+    "region" : "SA"
+  },
+  "bg" : {
+    "direction" : "ltr",
+    "englishName" : "Bulgarian",
+    "id" : "bg",
+    "nativeName" : "Български",
+    "region" : "BG"
+  },
+  "bn" : {
+    "direction" : "ltr",
+    "englishName" : "Bengali",
+    "id" : "bn",
+    "nativeName" : "বাংলা",
+    "region" : "BD"
+  },
+  "cs" : {
+    "direction" : "ltr",
+    "englishName" : "Czech",
+    "id" : "cs",
+    "nativeName" : "Čeština",
+    "region" : "CZ"
+  },
+  "da" : {
+    "direction" : "ltr",
+    "englishName" : "Danish",
+    "id" : "da",
+    "nativeName" : "Dansk",
+    "region" : "DK"
+  },
+  "de" : {
+    "direction" : "ltr",
+    "englishName" : "German",
+    "id" : "de",
+    "nativeName" : "Deutsch",
+    "region" : "DE"
+  },
+  "el" : {
+    "direction" : "ltr",
+    "englishName" : "Greek",
+    "id" : "el",
+    "nativeName" : "Ελληνικά",
+    "region" : "GR"
+  },
+  "en" : {
+    "direction" : "ltr",
+    "englishName" : "English (United Kingdom)",
+    "id" : "en",
+    "nativeName" : "English (UK)",
+    "region" : "GB"
+  },
+  "en-US" : {
+    "direction" : "ltr",
+    "englishName" : "English (United States)",
+    "id" : "en-US",
+    "nativeName" : "English (US)",
+    "region" : "US"
+  },
+  "es" : {
+    "direction" : "ltr",
+    "englishName" : "Spanish",
+    "id" : "es",
+    "nativeName" : "Español",
+    "region" : "ES"
+  },
+  "fa" : {
+    "direction" : "rtl",
+    "englishName" : "Persian",
+    "id" : "fa",
+    "nativeName" : "فارسی",
+    "region" : "IR"
+  },
+  "fi" : {
+    "direction" : "ltr",
+    "englishName" : "Finnish",
+    "id" : "fi",
+    "nativeName" : "Suomi",
+    "region" : "FI"
+  },
+  "fr" : {
+    "direction" : "ltr",
+    "englishName" : "French",
+    "id" : "fr",
+    "nativeName" : "Français",
+    "region" : "FR"
+  },
+  "he" : {
+    "direction" : "rtl",
+    "englishName" : "Hebrew",
+    "id" : "he",
+    "nativeName" : "עברית",
+    "region" : "IL"
+  },
+  "hi" : {
+    "direction" : "ltr",
+    "englishName" : "Hindi",
+    "id" : "hi",
+    "nativeName" : "हिन्दी",
+    "region" : "IN"
+  },
+  "hu" : {
+    "direction" : "ltr",
+    "englishName" : "Hungarian",
+    "id" : "hu",
+    "nativeName" : "Magyar",
+    "region" : "HU"
+  },
+  "id" : {
+    "direction" : "ltr",
+    "englishName" : "Indonesian",
+    "id" : "id",
+    "nativeName" : "Bahasa Indonesia",
+    "region" : "ID"
+  },
+  "it" : {
+    "direction" : "ltr",
+    "englishName" : "Italian",
+    "id" : "it",
+    "nativeName" : "Italiano",
+    "region" : "IT"
+  },
+  "ja" : {
+    "direction" : "ltr",
+    "englishName" : "Japanese",
+    "id" : "ja",
+    "nativeName" : "日本語",
+    "region" : "JP"
+  },
+  "ko" : {
+    "direction" : "ltr",
+    "englishName" : "Korean",
+    "id" : "ko",
+    "nativeName" : "한국어",
+    "region" : "KR"
+  },
+  "lt" : {
+    "direction" : "ltr",
+    "englishName" : "Lithuanian",
+    "id" : "lt",
+    "nativeName" : "Lietuvių",
+    "region" : "LT"
+  },
+  "lv" : {
+    "direction" : "ltr",
+    "englishName" : "Latvian",
+    "id" : "lv",
+    "nativeName" : "Latviešu",
+    "region" : "LV"
+  },
+  "ms" : {
+    "direction" : "ltr",
+    "englishName" : "Malay",
+    "id" : "ms",
+    "nativeName" : "Bahasa Melayu",
+    "region" : "MY"
+  },
+  "nb" : {
+    "direction" : "ltr",
+    "englishName" : "Norwegian Bokmål",
+    "id" : "nb",
+    "nativeName" : "Norsk bokmål",
+    "region" : "NO"
+  },
+  "nl" : {
+    "direction" : "ltr",
+    "englishName" : "Dutch",
+    "id" : "nl",
+    "nativeName" : "Nederlands",
+    "region" : "NL"
+  },
+  "pl" : {
+    "direction" : "ltr",
+    "englishName" : "Polish",
+    "id" : "pl",
+    "nativeName" : "Polski",
+    "region" : "PL"
+  },
+  "pt-BR" : {
+    "direction" : "ltr",
+    "englishName" : "Portuguese (Brazil)",
+    "id" : "pt-BR",
+    "nativeName" : "Português (BR)",
+    "region" : "BR"
+  },
+  "pt-PT" : {
+    "direction" : "ltr",
+    "englishName" : "Portuguese (Portugal)",
+    "id" : "pt-PT",
+    "nativeName" : "Português (PT)",
+    "region" : "PT"
+  },
+  "ro" : {
+    "direction" : "ltr",
+    "englishName" : "Romanian",
+    "id" : "ro",
+    "nativeName" : "Română",
+    "region" : "RO"
+  },
+  "ru" : {
+    "direction" : "ltr",
+    "englishName" : "Russian",
+    "id" : "ru",
+    "nativeName" : "Русский",
+    "region" : "RU"
+  },
+  "sk" : {
+    "direction" : "ltr",
+    "englishName" : "Slovak",
+    "id" : "sk",
+    "nativeName" : "Slovenčina",
+    "region" : "SK"
+  },
+  "sv" : {
+    "direction" : "ltr",
+    "englishName" : "Swedish",
+    "id" : "sv",
+    "nativeName" : "Svenska",
+    "region" : "SE"
+  },
+  "th" : {
+    "direction" : "ltr",
+    "englishName" : "Thai",
+    "id" : "th",
+    "nativeName" : "ไทย",
+    "region" : "TH"
+  },
+  "tl" : {
+    "direction" : "ltr",
+    "englishName" : "Filipino",
+    "id" : "tl",
+    "nativeName" : "Filipino",
+    "region" : "PH"
+  },
+  "tr" : {
+    "direction" : "ltr",
+    "englishName" : "Turkish",
+    "id" : "tr",
+    "nativeName" : "Türkçe",
+    "region" : "TR"
+  },
+  "uk" : {
+    "direction" : "ltr",
+    "englishName" : "Ukrainian",
+    "id" : "uk",
+    "nativeName" : "Українська",
+    "region" : "UA"
+  },
+  "ur" : {
+    "direction" : "rtl",
+    "englishName" : "Urdu",
+    "id" : "ur",
+    "nativeName" : "اردو",
+    "region" : "PK"
+  },
+  "vi" : {
+    "direction" : "ltr",
+    "englishName" : "Vietnamese",
+    "id" : "vi",
+    "nativeName" : "Tiếng Việt",
+    "region" : "VN"
+  },
+  "zh-Hans" : {
+    "direction" : "ltr",
+    "englishName" : "Chinese (Simplified)",
+    "id" : "zh-Hans",
+    "nativeName" : "简体中文",
+    "region" : "CN"
+  },
+  "zh-Hant" : {
+    "direction" : "ltr",
+    "englishName" : "Chinese (Traditional)",
+    "id" : "zh-Hant",
+    "nativeName" : "繁體中文",
+    "region" : "TW"
+  }
+}

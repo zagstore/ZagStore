@@ -38,6 +38,90 @@ def safe_text(value, limit):
     return (isinstance(value, str) and 0 < len(value) <= limit and bool(value.strip())
             and not any(unicodedata.category(c) in ("Cc", "Cf", "Cs") for c in value))
 
+# Language-aware Unicode policy. Mirrors DesktopUnicodePolicy in
+# DesktopLocalization.swift exactly; keep both in step.
+ARABIC_JOINER_LANGUAGES = {"fa", "prs", "ur", "ps", "ckb", "ug", "sd", "ks", "bal", "glk", "mzn", "lrc", "sdh"}
+INDIC_JOINER_LANGUAGES = {"hi", "mr", "ne", "sa", "bn", "as", "pa", "gu", "or", "ta", "te", "kn", "ml", "si", "mai", "bho", "kok", "doi"}
+INDIC_SCRIPTS = {"Deva", "Beng", "Guru", "Gujr", "Orya", "Taml", "Telu", "Knda", "Mlym", "Sinh"}
+ARABIC_RANGES = ((0x0600, 0x06FF), (0x0750, 0x077F), (0x0870, 0x089F), (0x08A0, 0x08FF), (0xFB50, 0xFDFF), (0xFE70, 0xFEFF))
+INDIC_RANGES = ((0x0900, 0x0DFF),)
+ALLOWED_SPACES = {0x20, 0xA0, 0x2009, 0x202F, 0x3000}
+IGNORABLE = ((0x00AD, 0x00AD), (0x034F, 0x034F), (0x061C, 0x061C), (0x115F, 0x1160), (0x17B4, 0x17B5), (0x180B, 0x180F),
+             (0x200B, 0x200F), (0x202A, 0x202E), (0x2060, 0x206F), (0x3164, 0x3164), (0xFE00, 0xFE0F), (0xFEFF, 0xFEFF),
+             (0xFFA0, 0xFFA0), (0xFFF0, 0xFFF8), (0x1BCA0, 0x1BCA3), (0x1D173, 0x1D17A), (0xE0000, 0xE0FFF))
+MAXIMUM_JOINERS = 64
+MAXIMUM_COMBINING_RUN = 4
+TECHNICAL_REFERENCE = re.compile(r"(?i)\b[a-z][a-z0-9+.-]*://[^\s]+|[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+|\bwww\.[^\s]+")
+
+def _in(ranges, code):
+    return any(low <= code <= high for low, high in ranges)
+
+def joiners(language):
+    """Return (zwnj allowed, zwj allowed, neighbour ranges) for a language tag."""
+    if not isinstance(language, str) or not language:
+        return False, False, ()
+    parts = language.split("-")
+    primary = parts[0].lower()
+    script = next((p[:1].upper() + p[1:].lower() for p in parts[1:2] if len(p) == 4 and p.isalpha()), None)
+    if script:
+        if script in ("Arab", "Aran"):
+            return (False, False, ()) if primary == "ar" else (True, False, ARABIC_RANGES)
+        if script in INDIC_SCRIPTS:
+            return True, True, INDIC_RANGES
+        return False, False, ()
+    if primary in ARABIC_JOINER_LANGUAGES:
+        return True, False, ARABIC_RANGES
+    if primary in INDIC_JOINER_LANGUAGES:
+        return True, True, INDIC_RANGES
+    return False, False, ()
+
+def _letter_or_mark(char, ranges):
+    return _in(ranges, ord(char)) and unicodedata.category(char)[0] in "LM"
+
+def safe_translation_text(value, language, limit=2048):
+    """Reject invisible, bidirectional, control and unassigned characters except
+    orthographic joiners between two letters of the language's own script."""
+    if not isinstance(value, str) or not 0 < len(value) <= limit or len(value.encode("utf-8")) > limit * 4:
+        return False
+    if all(unicodedata.category(c) == "Zs" for c in value):
+        return False
+    zwnj, zwj, ranges = joiners(language)
+    count = combining = 0
+    for index, char in enumerate(value):
+        code = ord(char)
+        if code in (0x200C, 0x200D):
+            allowed = zwnj if code == 0x200C else zwj
+            if not (allowed and 0 < index < len(value) - 1 and _letter_or_mark(value[index - 1], ranges)
+                    and _letter_or_mark(value[index + 1], ranges)):
+                return False
+            count += 1
+            if count > MAXIMUM_JOINERS:
+                return False
+            combining = 0
+            continue
+        category = unicodedata.category(char)
+        if category in ("Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp"):
+            return False
+        if category == "Zs" and code not in ALLOWED_SPACES:
+            return False
+        if (code & 0xFFFE) == 0xFFFE or 0xFDD0 <= code <= 0xFDEF or _in(IGNORABLE, code):
+            return False
+        if category in ("Mn", "Me"):
+            combining += 1
+            if combining > MAXIMUM_COMBINING_RUN:
+                return False
+        else:
+            combining = 0
+    return True
+
+def placeholder_list(text):
+    return sorted(re.findall(r"\{[0-9]+\}", text))
+
+def valid_translation(value, key, language, limit=2048):
+    return (safe_translation_text(value, language, limit) and "%" not in value
+            and placeholder_list(value) == placeholder_list(key)
+            and all(reference in key for reference in TECHNICAL_REFERENCE.findall(value)))
+
 def placeholders(text):
     return set(re.findall(r"\{[0-9]+\}", text))
 
@@ -58,9 +142,9 @@ def read_catalog(language):
         match = ENTRY.fullmatch(line)
         require(match is not None, "Invalid strings entry")
         key, value = map(json.loads, match.groups())
-        require(key not in entries and safe_text(key, 512) and safe_text(value, 2048), "Invalid or duplicate entry")
-        require("%" not in key + value, "Format strings require a separate reviewed schema")
-        require(placeholders(key) == placeholders(value), "Translation placeholders differ: " + key)
+        require(key not in entries and safe_text(key, 512), "Invalid or duplicate entry")
+        require("%" not in key, "Format strings require a separate reviewed schema")
+        require(valid_translation(value, key, language), "Unsafe or inconsistent translation: " + key)
         entries[key] = value
     return entries
 
@@ -80,8 +164,7 @@ def validate_submission(pack, english):
     contributors(pack["contributors"])
     translations = pack["translations"]
     require(isinstance(translations, dict) and translations.keys() == english.keys(), "Translation keys must match English template")
-    require(all(safe_text(value, 2048) and "%" not in value for value in translations.values()), "Invalid translation value")
-    require(all(placeholders(key) == placeholders(value) for key, value in translations.items()), "Translation placeholders differ")
+    require(all(valid_translation(value, key, pack["language"]) for key, value in translations.items()), "Invalid translation value")
     return translations
 
 def merge_overrides(directory, refresh_untranslated=False):

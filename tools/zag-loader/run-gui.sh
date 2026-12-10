@@ -10,6 +10,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 SOURCE="$ROOT/tools/zag-loader/ZagLoaderApp.swift"
 UPDATE_SOURCE="$ROOT/tools/zag-loader/InstallerUpdates.swift"
 DEVICE_MODELS_SOURCE="$ROOT/tools/zag-loader/DesktopDeviceModels.swift"
+LOCALIZATION_SOURCE="$ROOT/tools/zag-loader/DesktopLocalization.swift"
 SPARKLE_ROOT="$HOME/Library/Caches/app.zagstore.desktop-installer-ui/sparkle/2.10.1"
 CACHE="$HOME/Library/Caches/app.zagstore.desktop-installer-ui"
 mkdir -p "$CACHE"
@@ -146,14 +147,19 @@ xcrun swiftc -target "$(uname -m)-apple-macosx13.0" -parse-as-library \
     "$DEVICE_MODELS_SOURCE" "$ROOT/tools/zag-loader/tests/DesktopDeviceModelsTests.swift" \
     -o "$CACHE/zloader-device-model-tests"
 "$CACHE/zloader-device-model-tests"
+echo "=== LOCALISATION REGRESSION TESTS ==="
+xcrun swiftc -target "$(uname -m)-apple-macosx13.0" -parse-as-library \
+    "$LOCALIZATION_SOURCE" "$ROOT/tools/zag-loader/tests/DesktopLocalizationTests.swift" \
+    -o "$CACHE/zloader-localization-tests"
+"$CACHE/zloader-localization-tests" "$ROOT/tools/zag-loader/Localizations"
 echo "=== PARSE SWIFT SOURCE ==="
-xcrun swiftc -D "$BUILD_DEFINE" "${COMPANION_FLAGS[@]}" -parse "$SOURCE" "$UPDATE_SOURCE" "$DEVICE_MODELS_SOURCE" "$SPECTRUM_SOURCE" "$PROGRESS_SOURCE" "$PALETTE_SOURCE" "$CMS_SOURCE" "$DER_SOURCE" "${RELEASE_METADATA_SOURCES[@]}"
+xcrun swiftc -D "$BUILD_DEFINE" "${COMPANION_FLAGS[@]}" -parse "$SOURCE" "$UPDATE_SOURCE" "$DEVICE_MODELS_SOURCE" "$LOCALIZATION_SOURCE" "$SPECTRUM_SOURCE" "$PROGRESS_SOURCE" "$PALETTE_SOURCE" "$CMS_SOURCE" "$DER_SOURCE" "${RELEASE_METADATA_SOURCES[@]}"
 export MACOSX_DEPLOYMENT_TARGET=13.0
 echo "=== COMPILE OPTIMISED GUI (macOS $MACOSX_DEPLOYMENT_TARGET) ==="
 xcrun swiftc -target "$(uname -m)-apple-macosx13.0" -D "$BUILD_DEFINE" "${COMPANION_FLAGS[@]}" -parse-as-library -O -framework SwiftUI -framework AppKit -framework UserNotifications -framework ServiceManagement -framework LocalAuthentication \
     -F "$SPARKLE_ROOT" -framework Sparkle \
     -Xlinker -rpath -Xlinker "@executable_path/../Frameworks" \
-    "$SOURCE" "$UPDATE_SOURCE" "$DEVICE_MODELS_SOURCE" "$SPECTRUM_SOURCE" "$PROGRESS_SOURCE" "$PALETTE_SOURCE" "$CMS_SOURCE" "$DER_SOURCE" "${RELEASE_METADATA_SOURCES[@]}" -o "$CACHE/ZagLoader"
+    "$SOURCE" "$UPDATE_SOURCE" "$DEVICE_MODELS_SOURCE" "$LOCALIZATION_SOURCE" "$SPECTRUM_SOURCE" "$PROGRESS_SOURCE" "$PALETTE_SOURCE" "$CMS_SOURCE" "$DER_SOURCE" "${RELEASE_METADATA_SOURCES[@]}" -o "$CACHE/ZagLoader"
 
 APP="$HOME/Applications/zLoader.app"
 NATIVE_DEV="${ZAG_INSTALLER_NATIVE_GUI_DEV:-0}"

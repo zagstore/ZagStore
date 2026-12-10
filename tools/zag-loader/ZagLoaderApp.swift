@@ -10,6 +10,8 @@ import CryptoKit
 import Darwin
 
 // Bundled UI localisation only. Never interpret translated text as commands or identifiers.
+// Bundled languages keep their enum cases and approved vector flags; community and
+// official additional languages are registered dynamically in DesktopTranslationLibrary.
 enum DesktopLanguage: String, CaseIterable, Identifiable {
     case system, en, enUS = "en-US", de, fr, es, bg, it
     case ptPT = "pt-PT"
@@ -51,6 +53,7 @@ enum DesktopLanguage: String, CaseIterable, Identifiable {
         return candidates.filter { $0 == .system || Bundle.main.url(forResource: $0.rawValue, withExtension: "json", subdirectory: "TranslationDefaults") != nil }
     }
     static let preferenceKey = "zLoader.language"
+    static let previousKey = "zLoader.language.previous"
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -97,11 +100,16 @@ enum DesktopLanguage: String, CaseIterable, Identifiable {
         case .tr: return "Türkçe"
         }
     }
+    // Native name for any registered language; bundled names are the approved titles.
+    static func title(for id: String) -> String {
+        if let bundled = Self(rawValue: id), bundled != .system { return bundled.title }
+        return library.entry(id)?.metadata.nativeName ?? id
+    }
     static func locale(for preference: String) -> Locale {
-        switch Self(rawValue: preference) ?? .en {
-        case .system, .en: return Locale(identifier: "en_GB")
-        case .enUS: return Locale(identifier: "en_US")
-        case let selection: return Locale(identifier: selection.rawValue)
+        switch resolvedID(preference) {
+        case "en": return Locale(identifier: "en_GB")
+        case "en-US": return Locale(identifier: "en_US")
+        case let id: return Locale(identifier: id)
         }
     }
     static func catalogCode(for locale: Locale) -> String? {
@@ -117,57 +125,69 @@ enum DesktopLanguage: String, CaseIterable, Identifiable {
     }
     // Only known bundled keys are accepted. Values are inert display strings.
     static let revisionKey = "zLoader.translationRevision"
-    private static let overrideLock = NSLock()
-    private static var overrides = readOverrides(previous: [:])
-    private static var officialTranslations = DesktopTranslationPacks.cached()?.packs ?? [:]
-    private static var customTranslations = DesktopTranslationPacks.custom()
-    private static func readOverrides(previous: [String: [String: String]]) -> [String: [String: String]] {
-        var result = previous
-        for language in Self.allCases where language != .system {
-            let code = language.rawValue
-            let url = overrideDirectory.appendingPathComponent(code + ".json")
-            if !FileManager.default.fileExists(atPath: url.path) { result.removeValue(forKey: code); continue }
-            guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
-                  attributes[.type] as? FileAttributeType == .typeRegular,
-                  let size = attributes[.size] as? NSNumber, size.intValue <= 2_097_152,
-                  let data = try? Data(contentsOf: url), data.count <= 2_097_152,
-                  let entries = try? JSONDecoder().decode([String: String].self, from: data) else { continue }
-            result[code] = entries.filter { key, value in
-                key.utf8.count <= 2048 && !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
-                value.utf8.count <= 8192 && !value.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) && $0.value != 10 && $0.value != 9 }) &&
-                placeholders(key) == placeholders(value)
+    private static let bundledLock = NSLock()
+    private static var bundledCache: [String: [String: String]] = [:]
+    // Reviewed catalogues exported into the signed bundle at build time.
+    static func bundledCatalogue(_ id: String) -> [String: String]? {
+        bundledLock.lock()
+        defer { bundledLock.unlock() }
+        if let cached = bundledCache[id] { return cached }
+        guard let language = Self(rawValue: id), language != .system,
+              let url = Bundle.main.url(forResource: id, withExtension: "json", subdirectory: "TranslationDefaults"),
+              let data = try? DesktopTranslationLibrary.boundedRead(url, limit: 2_097_152),
+              let entries = try? JSONDecoder().decode([String: String].self, from: data) else { return nil }
+        bundledCache[id] = entries
+        return entries
+    }
+    static let library: DesktopTranslationLibrary = {
+        let support = overrideDirectory.deletingLastPathComponent()
+        var contributors: [String: [DesktopContributor]] = [:]
+        if let url = Bundle.main.url(forResource: "ZagLoaderLanguages", withExtension: "json"),
+           let data = try? DesktopTranslationLibrary.boundedRead(url, limit: 32768),
+           let languages = (try? DesktopJSON.parse(data))?.object?["languages"]?.array {
+            for item in languages {
+                guard let entry = item.object, let id = entry["id"]?.string, let names = entry["contributors"]?.array else { continue }
+                contributors[id] = names.compactMap(\.string).map { DesktopContributor(name: $0, role: nil) }
             }
         }
-        return result
+        let ids = allCases.filter { $0 != .system }.map(\.rawValue)
+        let bundled = DesktopTranslationLibrary.Bundled(languages: ids.compactMap(DesktopBundledLanguages.metadata), catalogVersion: 1,
+                                                        contributors: contributors, catalogue: bundledCatalogue)
+        return DesktopTranslationLibrary(root: support.appendingPathComponent("TranslationStore", isDirectory: true),
+                                         folder: overrideDirectory, bundled: bundled,
+                                         sourceKeys: Set((bundledCatalogue("en") ?? [:]).keys),
+                                         legacyDirectory: support.appendingPathComponent("TranslationPacks", isDirectory: true))
+    }()
+    // The stored preference is never rewritten here: an unavailable language
+    // falls back to the previous choice or English for display only.
+    static func resolvedID(_ preference: String?) -> String {
+        DesktopLanguageSelection.resolve(preference, previous: UserDefaults.standard.string(forKey: previousKey),
+                                         isAvailable: library.contains)
     }
-    // Reload before publishing the revision. Retain the last valid file if a save is incomplete.
+    static var currentID: String { resolvedID(UserDefaults.standard.string(forKey: preferenceKey)) }
+    static func isRightToLeft(_ id: String) -> Bool { library.entry(id)?.metadata.direction == .rtl }
+    static func layoutDirection(for preference: String) -> LayoutDirection {
+        isRightToLeft(resolvedID(preference)) ? .rightToLeft : .leftToRight
+    }
+    // Keeps e-mail addresses, identifiers, versions and paths in logical order inside RTL text.
+    static func technical(_ value: String) -> String { isRightToLeft(currentID) ? DesktopBidi.isolate(value) : value }
+    static func select(_ id: String) {
+        let defaults = UserDefaults.standard
+        let current = currentID
+        if current != id { defaults.set(current, forKey: previousKey) }
+        defaults.set(id, forKey: preferenceKey)
+    }
+    // Reload before publishing the revision. Personal files that fail validation keep the last valid wording.
     static func reloadTranslations() {
-        overrideLock.lock()
-        overrides = readOverrides(previous: overrides)
-        officialTranslations = DesktopTranslationPacks.cached()?.packs ?? [:]
-        customTranslations = DesktopTranslationPacks.custom()
-        overrideLock.unlock()
+        _ = try? library.reloadFolder()
+        library.invalidate()
         let defaults = UserDefaults.standard
         defaults.set(defaults.integer(forKey: revisionKey) &+ 1, forKey: revisionKey)
     }
-    private static func placeholders(_ text: String) -> Set<String> {
-        let regex = try! NSRegularExpression(pattern: #"\{[0-9]+\}"#)
-        let ns = text as NSString
-        return Set(regex.matches(in: text, range: NSRange(location: 0, length: ns.length)).map { ns.substring(with: $0.range) })
-    }
     static func localized(_ key: String, locale: Locale) -> String {
-        guard let code = catalogCode(for: locale), let language = Self(rawValue: code), language != .system,
-              let path = Bundle.main.path(forResource: code, ofType: "lproj"),
-              let bundle = Bundle(path: path) else { return key }
-        let missing = "\u{F8FF}ZAG_MISSING\u{F8FF}"
-        let bundled = bundle.localizedString(forKey: key, value: missing, table: nil)
-        guard bundled != missing else { return key }
-        overrideLock.lock()
-        defer { overrideLock.unlock() }
-        // Imported packs explicitly take precedence; ignore copied defaults in personal files.
-        if let imported = customTranslations[code]?[key] { return imported }
-        if let personal = overrides[code]?[key], personal != bundled, personal != key { return personal }
-        return officialTranslations[code]?[key] ?? bundled
+        let identifier = locale.identifier.replacingOccurrences(of: "_", with: "-")
+        let id = library.contains(identifier) ? identifier : (catalogCode(for: locale) ?? "en")
+        return library.value(key, language: library.contains(id) ? id : "en") ?? key
     }
     // Display-only formatting. The engine's raw message and action are never changed.
     static func engineMessage(_ message: String) -> String {
@@ -185,7 +205,7 @@ enum DesktopLanguage: String, CaseIterable, Identifiable {
         }
         // Preserve diagnostic suffixes and codes exactly, even if the guidance is translated.
         if let boundary = message.range(of: " Diagnostics: ") {
-            return engineMessage(String(message[..<boundary.lowerBound])) + String(message[boundary.lowerBound...])
+            return engineMessage(String(message[..<boundary.lowerBound])) + technical(String(message[boundary.lowerBound...]))
         }
         if let boundary = message.range(of: #" \(Apple code -?[0-9]+\)$"#, options: .regularExpression) {
             let code = String(message[boundary]).dropFirst(" (Apple code ".count).dropLast()
@@ -198,254 +218,384 @@ enum DesktopLanguage: String, CaseIterable, Identifiable {
         return message
     }
     static func copy(_ key: String, arguments: [String] = []) -> String {
-        let preference = UserDefaults.standard.string(forKey: preferenceKey) ?? Self.en.rawValue
-        let template = localized(key, locale: locale(for: preference))
-        guard !arguments.isEmpty else { return template }
-        let regex = try! NSRegularExpression(pattern: #"\{([0-9]+)\}"#)
-        let original = template as NSString
-        let result = NSMutableString(string: template)
-        for match in regex.matches(in: template, range: NSRange(location: 0, length: original.length)).reversed() {
-            if let index = Int(original.substring(with: match.range(at: 1))), arguments.indices.contains(index) {
-                result.replaceCharacters(in: match.range, with: arguments[index])
-            }
-        }
-        return result as String
+        let id = currentID
+        let template = library.value(key, language: id) ?? key
+        return DesktopTemplate.substitute(template, arguments: arguments, isolate: isRightToLeft(id))
     }
 }
 
-// Signed language data, never executable code. The release key is provisioned separately.
-private enum DesktopTranslationPacks {
-    static let publicKey = "" // ZAG_TRANSLATION_PUBLIC_KEY
-    static let endpoint = URL(string: "https://zagstore.app/translations/loader/v1.json")!
-    static let automaticKey = "zLoader.automaticTranslationUpdates"
-    static let maximum = 32 * 1024 * 1024
-    static let codes = DesktopLanguage.allCases.filter { $0 != .system }.map(\.rawValue)
-    static var directory: URL { DesktopLanguage.overrideDirectory.deletingLastPathComponent().appendingPathComponent("TranslationPacks", isDirectory: true) }
-    static var officialURL: URL { directory.appendingPathComponent("official.json") }
-    static func customURL(_ code: String) -> URL { directory.appendingPathComponent("custom-" + code + ".json") }
-    struct Envelope: Codable { let payload: Data; let signature: Data }
-    struct Payload: Codable { let schemaVersion: Int; let appVersion: String; let revision: Int; let packs: [String: [String: String]] }
-    struct Submission: Decodable { let schemaVersion: Int; let catalogVersion: Int; let language: String; let translations: [String: String] }
-    enum Failure: Error { case invalid, unavailable, older }
-    static func boundedRead(_ url: URL, limit: Int) throws -> Data {
-        let attrs = try FileManager.default.attributesOfItem(atPath: url.path)
-        guard attrs[.type] as? FileAttributeType == .typeRegular,
-              let size = attrs[.size] as? NSNumber, size.intValue <= limit else { throw Failure.invalid }
-        let handle = try FileHandle(forReadingFrom: url)
-        defer { try? handle.close() }
-        let data = try handle.read(upToCount: limit + 1) ?? Data()
-        guard data.count <= limit else { throw Failure.invalid }
-        return data
-    }
-    static func defaults(_ code: String) throws -> [String: String] {
-        guard codes.contains(code), let url = Bundle.main.url(forResource: code, withExtension: "json", subdirectory: "TranslationDefaults") else { throw Failure.invalid }
-        return try JSONDecoder().decode([String: String].self, from: boundedRead(url, limit: 2_097_152))
-    }
-    static func tokens(_ value: String) -> [String] {
-        let regex = try! NSRegularExpression(pattern: #"\{[0-9]+\}"#)
-        let text = value as NSString
-        return regex.matches(in: value, range: NSRange(location: 0, length: text.length)).map { text.substring(with: $0.range) }.sorted()
-    }
-    static func validate(_ entries: [String: String], code: String, complete: Bool) throws {
-        let known = try defaults(code)
-        guard !entries.isEmpty, entries.count <= known.count, (!complete || Set(entries.keys) == Set(known.keys)) else { throw Failure.invalid }
-        for (key, value) in entries {
-            guard known[key] != nil, !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, value.utf8.count <= 8192,
-                  !value.contains("%"), tokens(key) == tokens(value),
-                  !value.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) || CharacterSet.illegalCharacters.contains($0) || $0.properties.generalCategory == .format }) else { throw Failure.invalid }
-        }
-    }
-    static func verify(_ data: Data) throws -> Payload {
-        guard data.count <= maximum, let raw = Data(base64Encoded: publicKey), raw.count == 32 else { throw Failure.unavailable }
-        let envelope = try JSONDecoder().decode(Envelope.self, from: data)
-        let key = try Curve25519.Signing.PublicKey(rawRepresentation: raw)
-        guard key.isValidSignature(envelope.signature, for: envelope.payload) else { throw Failure.invalid }
-        let payload = try JSONDecoder().decode(Payload.self, from: envelope.payload)
-        guard payload.schemaVersion == 1, payload.appVersion == Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
-              payload.revision > 0, Set(payload.packs.keys) == Set(codes) else { throw Failure.invalid }
-        for (code, entries) in payload.packs { try validate(entries, code: code, complete: true) }
-        return payload
-    }
-    static func cached() -> Payload? {
-        guard let data = try? boundedRead(officialURL, limit: maximum), let payload = try? verify(data),
-              payload.revision >= UserDefaults.standard.integer(forKey: "zLoader.translationHighestRevision." + payload.appVersion) else { return nil }
-        return payload
-    }
-    static func custom() -> [String: [String: String]] {
-        var result: [String: [String: String]] = [:]
-        for code in codes {
-            if let data = try? boundedRead(customURL(code), limit: 2_097_152), let entries = try? JSONDecoder().decode([String: String].self, from: data), (try? validate(entries, code: code, complete: false)) != nil { result[code] = entries }
-        }
-        return result
-    }
-    static func write(_ data: Data, to url: URL) throws {
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        try data.write(to: url, options: .atomic)
-    }
-    static func importCustom(_ url: URL, code: String) throws {
-        let data = try boundedRead(url, limit: 2_097_152)
-        let decoder = JSONDecoder()
-        let entries: [String: String]
-        if let submission = try? decoder.decode(Submission.self, from: data) {
-            guard submission.schemaVersion == 1, submission.catalogVersion == 1, submission.language == code else { throw Failure.invalid }
-            entries = submission.translations
-        } else { entries = try decoder.decode([String: String].self, from: data) }
-        try validate(entries, code: code, complete: false)
-        try write(JSONEncoder().encode(entries), to: customURL(code))
-    }
-}
-
+// Independent signed translation updates. Never interrupts an operation: a
+// verified update waits until signing, installation and pairing are idle.
 @MainActor private final class DesktopTranslationUpdates: ObservableObject {
     static let shared = DesktopTranslationUpdates()
+    static let endpoint = URL(string: "https://zagstore.app/translations/loader/v1.json")!
+    static let automaticKey = "zLoader.automaticTranslationUpdates"
+    static let automaticInterval: TimeInterval = 86_400
     @Published var busy = false
     @Published var status = ""
-    @Published var revision = DesktopTranslationPacks.cached()?.revision ?? 0
+    @Published private(set) var waiting = false
+    private var pending: DesktopVerifiedTranslationUpdate?
     private var launchChecked = false
+    var operationActive: () -> Bool = { DesktopNotificationRouter.shared.operationActive?() == true }
+    var configured: Bool { DesktopTranslationKeyring.production.isConfigured }
+
     func checkOnLaunch() async {
         guard !launchChecked else { return }
         launchChecked = true
-        guard UserDefaults.standard.object(forKey: DesktopTranslationPacks.automaticKey) as? Bool ?? true else { return }
+        guard UserDefaults.standard.object(forKey: Self.automaticKey) as? Bool ?? true, configured else { return }
+        // One automatic attempt per day, regardless of how often views appear.
+        if let last = DesktopLanguage.library.feedState().lastAttempt, Date().timeIntervalSince(last) < Self.automaticInterval { return }
         await check(silent: true)
     }
+
     func check(silent: Bool = false) async {
         guard !busy else { return }
-        guard !DesktopTranslationPacks.publicKey.isEmpty else { if !silent { status = "Translation updates are not configured." }; return }
+        guard configured else { if !silent { status = "Translation updates are not configured." }; return }
         busy = true
         defer { busy = false }
+        let library = DesktopLanguage.library
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
+        let client = DesktopTranslationFeedClient(feed: Self.endpoint, keyring: .production, appVersion: version)
         do {
-            let config = URLSessionConfiguration.ephemeral
-            config.timeoutIntervalForRequest = 20
-            config.timeoutIntervalForResource = 45
-            config.httpCookieStorage = nil
-            config.urlCredentialStorage = nil
-            let session = URLSession(configuration: config)
-            defer { session.invalidateAndCancel() }
-            let (bytes, response) = try await session.bytes(from: DesktopTranslationPacks.endpoint)
-            guard let http = response as? HTTPURLResponse, http.statusCode == 200, http.url == DesktopTranslationPacks.endpoint,
-                  http.expectedContentLength <= Int64(DesktopTranslationPacks.maximum) else { throw DesktopTranslationPacks.Failure.invalid }
-            var data = Data()
-            for try await byte in bytes {
-                guard data.count < DesktopTranslationPacks.maximum else { throw DesktopTranslationPacks.Failure.invalid }
-                data.append(byte)
-            }
-            let payload = try DesktopTranslationPacks.verify(data)
-            let revisionKey = "zLoader.translationHighestRevision." + payload.appVersion
-            let floor = UserDefaults.standard.integer(forKey: revisionKey)
-            guard payload.revision >= floor else { throw DesktopTranslationPacks.Failure.older }
-            if let old = DesktopTranslationPacks.cached(), old.revision == payload.revision {
-                guard old.packs == payload.packs else { throw DesktopTranslationPacks.Failure.invalid }
+            switch try await client.check(library: library) {
+            case .notConfigured:
+                if !silent { status = "Translation updates are not configured." }
+            case .upToDate:
+                library.recordFeedAttempt(success: true)
                 if !silent { status = "Translations are up to date." }
-                return
+            case .available(let update):
+                pending = update
+                applyPendingIfIdle(silent: silent)
             }
-            try DesktopTranslationPacks.write(data, to: DesktopTranslationPacks.officialURL)
-            UserDefaults.standard.set(payload.revision, forKey: revisionKey)
-            revision = payload.revision
+        } catch {
+            library.recordFeedAttempt(success: false)
+            if !silent { status = (error as? DesktopTranslationError)?.messageKey ?? "Translation update failed. Existing translations kept." }
+        }
+    }
+
+    func applyPendingIfIdle(silent: Bool = true) {
+        guard let update = pending else { return }
+        guard !operationActive() else {
+            waiting = true
+            if !silent { status = "Translation update will be installed when the current operation finishes." }
+            return
+        }
+        pending = nil
+        waiting = false
+        do {
+            let report = try DesktopLanguage.library.install(update)
+            DesktopLanguage.library.mirrorSequenceFloor()
             DesktopLanguage.reloadTranslations()
-            if !silent { status = "Translations updated." }
-        } catch { if !silent { status = "Translation update failed. Existing translations kept." } }
+            status = report.languages.isEmpty ? (silent ? "" : "Translations are up to date.") : "Translations updated."
+        } catch {
+            status = (error as? DesktopTranslationError)?.messageKey ?? "Translation update failed. Existing translations kept."
+        }
     }
 }
 
+// Translation management. Advanced actions appear only when they apply.
 @MainActor private struct DesktopTranslationControls: View {
+    private enum Confirmation: Identifiable {
+        case removeCustom, restoreOfficial, restoreBundled, removeLanguage
+        var id: Int { hashValue }
+    }
     @ObservedObject private var updates = DesktopTranslationUpdates.shared
-    @AppStorage(DesktopTranslationPacks.automaticKey) private var automatic = true
+    @AppStorage(DesktopTranslationUpdates.automaticKey) private var automatic = true
     @AppStorage(DesktopLanguage.preferenceKey) private var preference = DesktopLanguage.en.rawValue
     @AppStorage(DesktopLanguage.revisionKey) private var revision = 0
     @State private var message = ""
-    @State private var confirmRemove = false
-    private var code: String { DesktopLanguage.catalogCode(for: DesktopLanguage.locale(for: preference)) ?? "en" }
+    @State private var confirmation: Confirmation?
+    @State private var showingConflicts = false
+    private var code: String { DesktopLanguage.resolvedID(preference) }
+
+    private func perform(_ success: String, _ action: () throws -> Void) {
+        do {
+            try action()
+            DesktopLanguage.reloadTranslations()
+            message = success
+        } catch {
+            message = (error as? DesktopTranslationError)?.messageKey ?? "Could not complete the translation change. Existing translations kept."
+        }
+    }
+
+    private func importTranslation() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.json]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.message = DesktopLanguage.copy("Choose a Zag Loader translation file.")
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            let data = try DesktopTranslationLibrary.boundedRead(url, limit: DesktopTranslationExchange.fileLimit)
+            switch try DesktopLanguage.library.importPackage(data, selectedLanguage: code) {
+            case .customised: message = "Custom translation loaded."
+            case .added(let metadata):
+                // Never switch automatically; the language appears in the menu.
+                message = DesktopLanguage.copy("{0} was added. Choose it from the language menu.", arguments: [metadata.nativeName])
+            case .updated: message = "Translations updated."
+            }
+            DesktopLanguage.reloadTranslations()
+        } catch {
+            message = (error as? DesktopTranslationError)?.messageKey ?? "Invalid translation file. Existing translations kept."
+        }
+    }
+
+    private func exportTranslation() {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.json]
+        panel.nameFieldStringValue = "ZagLoader-" + code + ".json"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            try DesktopLanguage.library.exportPackage(code).write(to: url, options: .atomic)
+            message = "Translation exported."
+        } catch { message = "Could not export translation." }
+    }
+
+    private func confirmationText(_ item: Confirmation, name: String) -> String {
+        switch item {
+        case .removeCustom: return DesktopLanguage.copy("Your personal wording for {0} will be removed and the current official wording used. A backup copy is kept.", arguments: [name])
+        case .restoreOfficial: return DesktopLanguage.copy("The latest verified official translation of {0} will be used. Your personal wording is backed up and removed.", arguments: [name])
+        case .restoreBundled: return DesktopLanguage.copy("The translation bundled with Zag Loader will be used for {0} until a newer official update is installed. Your personal wording is backed up and removed.", arguments: [name])
+        case .removeLanguage: return DesktopLanguage.copy("{0} will be removed from Zag Loader. A backup copy is kept. If it is selected, Zag Loader returns to the previous language.", arguments: [name])
+        }
+    }
+
+    private func confirmationTitle(_ item: Confirmation) -> String {
+        switch item {
+        case .removeCustom: return "Remove Custom Translation"
+        case .restoreOfficial: return "Restore Latest Official Translation"
+        case .restoreBundled: return "Restore Bundled Translation"
+        case .removeLanguage: return "Remove Language"
+        }
+    }
+
+    private func run(_ item: Confirmation) {
+        let library = DesktopLanguage.library
+        let id = code
+        switch item {
+        case .removeCustom: perform("Custom translation removed.") { try library.removeCustom(id) }
+        case .restoreOfficial: perform("Official translation restored.") { try library.restoreLatestOfficial(id) }
+        case .restoreBundled: perform("Bundled translation restored.") { try library.restoreBundled(id) }
+        case .removeLanguage:
+            perform("Language removed.") { try library.removeLanguage(id) }
+            // Return to the previous valid language, or English, without a restart.
+            if !library.contains(id) {
+                let fallback = DesktopLanguage.resolvedID(nil)
+                UserDefaults.standard.set(fallback, forKey: DesktopLanguage.preferenceKey)
+            }
+        }
+    }
+
     var body: some View {
         let _ = revision
+        let snapshot = DesktopLanguage.library.snapshot(code)
+        let name = DesktopLanguage.title(for: code)
+        if let snapshot {
+            if snapshot.origin == .community {
+                Text(verbatim: DesktopLanguage.copy("Community language · {0} of {1} phrases translated",
+                                                    arguments: [String(snapshot.translated), String(snapshot.total)]))
+                    .font(.caption).foregroundStyle(.secondary)
+            } else if snapshot.customCount > 0 {
+                Text(DesktopLanguage.copy("Includes your personal changes.")).font(.caption).foregroundStyle(.secondary)
+            }
+            if !snapshot.conflicts.isEmpty {
+                HStack {
+                    Label(DesktopLanguage.copy("{0} translation conflicts need review.", arguments: [String(snapshot.conflicts.count)]),
+                          systemImage: "exclamationmark.triangle")
+                        .font(.caption).foregroundStyle(.orange)
+                    Spacer()
+                    Button(DesktopLanguage.copy("Review Conflicts…")) { showingConflicts = true }
+                }
+            }
+            if snapshot.folderInvalidEntries > 0 {
+                Text(verbatim: DesktopLanguage.copy("{0} entries in your translation file are invalid and were ignored.",
+                                                    arguments: [String(snapshot.folderInvalidEntries)]))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
         Toggle(DesktopLanguage.copy("Automatically update translations"), isOn: $automatic)
         HStack {
             Button(DesktopLanguage.copy("Check for Translation Updates")) { Task { await updates.check() } }.disabled(updates.busy)
             if updates.busy { ProgressView().controlSize(.small) }
             Spacer()
-            Text(verbatim: updates.revision > 0 ? DesktopLanguage.copy("Translation revision {0}", arguments: [String(updates.revision)]) : DesktopLanguage.copy("Bundled translations")).font(.caption).foregroundStyle(.secondary)
+            Text(verbatim: snapshot?.usingOfficialUpdate == true
+                 ? DesktopLanguage.copy("Translation revision {0}", arguments: [String(snapshot?.catalogVersion ?? 1)])
+                 : DesktopLanguage.copy("Bundled translations"))
+                .font(.caption).foregroundStyle(.secondary)
         }
         if !updates.status.isEmpty { Text(verbatim: DesktopLanguage.copy(updates.status)).font(.caption) }
-        Button(DesktopLanguage.copy("Load Custom Translation…")) {
-            let panel = NSOpenPanel()
-            panel.allowedContentTypes = [.json]
-            panel.allowsMultipleSelection = false
-            panel.canChooseDirectories = false
-            panel.message = DesktopLanguage.copy("Choose a JSON translation for the selected language.")
-            if panel.runModal() == .OK, let url = panel.url {
-                do { try DesktopTranslationPacks.importCustom(url, code: code); DesktopLanguage.reloadTranslations(); message = "Custom translation loaded." }
-                catch { message = "Invalid translation file. Existing translations kept." }
-            }
-        }
-        Button(DesktopLanguage.copy("Export Translation…")) {
-            let panel = NSSavePanel()
-            panel.allowedContentTypes = [.json]
-            panel.nameFieldStringValue = "ZagLoader-" + code + ".json"
-            if panel.runModal() == .OK, let url = panel.url {
-                do {
-                    let known = try DesktopTranslationPacks.defaults(code)
-                    let locale = DesktopLanguage.locale(for: preference)
-                    let entries = Dictionary(uniqueKeysWithValues: known.keys.map { ($0, DesktopLanguage.localized($0, locale: locale)) })
-                    try DesktopTranslationPacks.validate(entries, code: code, complete: true)
-                    struct Export: Encodable {
-                        let schemaVersion = 1
-                        let catalogVersion = 1
-                        let language: String
-                        let contributors: [String] = []
-                        let translations: [String: String]
-                    }
-                    let encoder = JSONEncoder()
-                    encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-                    try encoder.encode(Export(language: code, translations: entries)).write(to: url, options: .atomic)
-                    message = "Translation exported."
-                } catch { message = "Could not export translation." }
-            }
-        }
-        Button(DesktopLanguage.copy("Remove Custom Translation")) { confirmRemove = true }
-            .disabled(!FileManager.default.fileExists(atPath: DesktopTranslationPacks.customURL(code).path))
-            .confirmationDialog(DesktopLanguage.copy("Remove Custom Translation"), isPresented: $confirmRemove) {
-                Button(DesktopLanguage.copy("Remove"), role: .destructive) {
-                    do { try FileManager.default.removeItem(at: DesktopTranslationPacks.customURL(code)); DesktopLanguage.reloadTranslations(); message = "Custom translation removed." }
-                    catch { message = "Could not remove custom translation." }
+        HStack {
+            Button(DesktopLanguage.copy("Import Translation…"), action: importTranslation)
+            Button(DesktopLanguage.copy("Export Translation…"), action: exportTranslation)
+            Spacer()
+            Menu(DesktopLanguage.copy("Restore Translation")) {
+                Button(DesktopLanguage.copy("Remove Custom Translation")) { confirmation = .removeCustom }
+                    .disabled((snapshot?.customCount ?? 0) == 0)
+                if snapshot?.origin != .community {
+                    Button(DesktopLanguage.copy("Restore Latest Official Translation")) { confirmation = .restoreOfficial }
+                        .disabled(snapshot?.provenance.release == nil || (snapshot?.usingOfficialUpdate == true && snapshot?.customCount == 0))
+                }
+                if snapshot?.origin == .bundled {
+                    Button(DesktopLanguage.copy("Restore Bundled Translation")) { confirmation = .restoreBundled }
+                        .disabled(snapshot?.usingOfficialUpdate != true && (snapshot?.customCount ?? 0) == 0)
+                }
+                if snapshot?.origin == .community {
+                    Divider()
+                    Button(DesktopLanguage.copy("Remove Language"), role: .destructive) { confirmation = .removeLanguage }
                 }
             }
+            .fixedSize()
+        }
         if !message.isEmpty { Text(verbatim: DesktopLanguage.copy(message)).font(.caption) }
+        if let snapshot {
+            DisclosureGroup(DesktopLanguage.copy("Translation details")) {
+                DesktopTranslationDetails(snapshot: snapshot)
+            }
+        }
         Link(DesktopLanguage.copy("Share translations on Discord"), destination: URL(string: "https://discord.zagstore.app")!)
+            .confirmationDialog(confirmation.map { DesktopLanguage.copy(confirmationTitle($0)) } ?? "",
+                                isPresented: Binding(get: { confirmation != nil }, set: { if !$0 { confirmation = nil } }),
+                                presenting: confirmation) { item in
+                Button(DesktopLanguage.copy(item == .removeLanguage ? "Remove" : confirmationTitle(item)), role: .destructive) { run(item) }
+                Button(DesktopLanguage.copy("Cancel"), role: .cancel) {}
+            } message: { item in
+                Text(verbatim: confirmationText(item, name: name))
+            }
+            .sheet(isPresented: $showingConflicts) {
+                DesktopTranslationConflictsSheet(language: code) { showingConflicts = false }
+                    .environment(\.layoutDirection, DesktopLanguage.layoutDirection(for: preference))
+            }
+    }
+}
+
+private struct DesktopTranslationDetails: View {
+    let snapshot: DesktopTranslationLibrary.Snapshot
+    private func date(_ value: Date?) -> String {
+        value.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? "—"
+    }
+    private var origin: String {
+        switch snapshot.origin {
+        case .community: return "Community language"
+        case .official: return "Official language"
+        case .bundled: return snapshot.usingOfficialUpdate ? "Official update" : "Bundled with Zag Loader"
+        }
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            LabeledContent(DesktopLanguage.copy("Origin"), value: DesktopLanguage.copy(origin))
+            LabeledContent(DesktopLanguage.copy("Version")) { Text(verbatim: DesktopLanguage.technical(String(snapshot.catalogVersion))) }
+            LabeledContent(DesktopLanguage.copy("Last updated"), value: date(snapshot.updated))
+            LabeledContent(DesktopLanguage.copy("Translated"),
+                           value: DesktopLanguage.copy("{0} of {1}", arguments: [String(snapshot.translated), String(snapshot.total)]))
+            LabeledContent(DesktopLanguage.copy("Personal changes"), value: String(snapshot.customCount))
+            if !snapshot.conflicts.isEmpty {
+                LabeledContent(DesktopLanguage.copy("Unresolved conflicts"), value: String(snapshot.conflicts.count))
+            }
+            if snapshot.provenance.lastVerifiedOfficial != nil {
+                LabeledContent(DesktopLanguage.copy("Last verified update"), value: date(snapshot.provenance.lastVerifiedOfficial))
+            }
+            LabeledContent(DesktopLanguage.copy("Contributors")) {
+                Text(verbatim: snapshot.contributors.isEmpty ? DesktopLanguage.copy("No contributors listed yet.")
+                     : snapshot.contributors.map(\.name).joined(separator: ", "))
+                    .multilineTextAlignment(.trailing)
+            }
+            LabeledContent(DesktopLanguage.copy("Source catalogue")) {
+                Text(verbatim: String(DesktopLanguage.library.sourceCatalog.dropFirst("sha256:".count).prefix(12)))
+                    .font(.caption.monospaced()).textSelection(.enabled)
+                    .environment(\.layoutDirection, .leftToRight)
+            }
+            Button(DesktopLanguage.copy("Show Backups in Finder")) {
+                let directory = DesktopLanguage.library.backupDirectory
+                if FileManager.default.fileExists(atPath: directory.path) { NSWorkspace.shared.open(directory) } else { NSSound.beep() }
+            }
+        }
+        .font(.caption)
+        .padding(.top, 4)
+    }
+}
+
+// Conflict review. Each phrase keeps the user's wording until a choice is made.
+private struct DesktopTranslationConflictsSheet: View {
+    let language: String
+    let dismiss: () -> Void
+    @State private var items: [DesktopTranslationLibrary.ConflictItem] = []
+    @State private var failed = false
+
+    private func reload() { items = DesktopLanguage.library.conflicts(language) }
+
+    private func resolve(_ keys: [String], _ resolution: DesktopTranslationLibrary.Resolution) {
+        do {
+            try DesktopLanguage.library.resolve(language, keys: keys, resolution: resolution)
+            DesktopLanguage.reloadTranslations()
+            failed = false
+        } catch { failed = true }
+        reload()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(DesktopLanguage.copy("Translation Conflicts")).font(.title3.weight(.semibold))
+            Text(DesktopLanguage.copy("An official update changed phrases you customised. Your wording is kept until you choose."))
+                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            if failed {
+                Text(DesktopLanguage.copy("Could not complete the translation change. Existing translations kept.")).font(.caption).foregroundStyle(.red)
+            }
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 10) {
+                    ForEach(items) { item in
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(verbatim: item.key).font(.caption).foregroundStyle(.secondary)
+                                .environment(\.layoutDirection, .leftToRight)
+                            LabeledContent(DesktopLanguage.copy("Your wording")) { Text(verbatim: item.mine).textSelection(.enabled) }
+                            LabeledContent(DesktopLanguage.copy("Official wording")) { Text(verbatim: item.official).textSelection(.enabled) }
+                            if let previous = item.previous {
+                                LabeledContent(DesktopLanguage.copy("Previous official wording")) {
+                                    Text(verbatim: previous).foregroundStyle(.secondary).textSelection(.enabled)
+                                }
+                            }
+                            HStack {
+                                Spacer()
+                                Button(DesktopLanguage.copy("Keep Mine")) { resolve([item.key], .keepMine) }
+                                Button(DesktopLanguage.copy("Use Official")) { resolve([item.key], .useOfficial) }
+                            }
+                        }
+                        .padding(10)
+                        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8))
+                    }
+                }
+            }
+            .frame(minHeight: 220)
+            HStack {
+                Button(DesktopLanguage.copy("Keep All Mine")) { resolve(items.map(\.key), .keepMine) }.disabled(items.isEmpty)
+                Button(DesktopLanguage.copy("Use All Official")) { resolve(items.map(\.key), .useOfficial) }.disabled(items.isEmpty)
+                Spacer()
+                Button(DesktopLanguage.copy("Done"), action: dismiss).keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(20)
+        .frame(width: 560, height: 480)
+        .onAppear(perform: reload)
     }
 }
 
 private struct DesktopLanguageCredits: View {
-    private struct Manifest: Decodable {
-        struct Entry: Decodable { let id: String; let contributors: [String] }
-        let schemaVersion: Int
-        let catalogVersion: Int
-        let languages: [Entry]
-    }
-    private var manifest: Manifest? {
-        guard let url = Bundle.main.url(forResource: "ZagLoaderLanguages", withExtension: "json"),
-              let data = try? Data(contentsOf: url), data.count <= 32768,
-              let result = try? JSONDecoder().decode(Manifest.self, from: data),
-              result.schemaVersion == 1, result.catalogVersion == 1 else { return nil }
-        return result
-    }
-
     @AppStorage(DesktopLanguage.preferenceKey) private var translationLanguagePreference = DesktopLanguage.en.rawValue
     @AppStorage(DesktopLanguage.revisionKey) private var translationRevision = 0
     var body: some View {
         let _ = translationLanguagePreference
         let _ = translationRevision
         DisclosureGroup(DesktopLanguage.copy("Language packs")) {
-            if let manifest {
-                ForEach(DesktopLanguage.allCases.filter { $0 != .system }) { option in
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack(spacing: 8) {
-                            DesktopLanguageFlag(language: option)
-                            Text(verbatim: option.title).font(.subheadline.weight(.medium))
-                        }
-                        let names = manifest.languages.first { $0.id == option.rawValue }?.contributors ?? []
-                        if names.isEmpty {
-                            Text(DesktopLanguage.copy("No contributors listed yet.")).font(.caption).foregroundStyle(.secondary)
-                        } else {
-                            Text(verbatim: names.joined(separator: ", ")).font(.caption).foregroundStyle(.secondary)
-                        }
+            ForEach(DesktopLanguage.library.languages) { option in
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 8) {
+                        DesktopLanguageFlag(metadata: option.metadata)
+                        Text(verbatim: DesktopLanguage.title(for: option.id)).font(.subheadline.weight(.medium))
+                    }
+                    let names = DesktopLanguage.library.contributors(option.id).map(\.name)
+                    if names.isEmpty {
+                        Text(DesktopLanguage.copy("No contributors listed yet.")).font(.caption).foregroundStyle(.secondary)
+                    } else {
+                        Text(verbatim: names.joined(separator: ", ")).font(.caption).foregroundStyle(.secondary)
                     }
                 }
             }
@@ -455,7 +605,13 @@ private struct DesktopLanguageCredits: View {
 
 // Small vector flags retain their colour and sharpness at every display scale.
 private struct DesktopLanguageFlag: View {
-    let language: DesktopLanguage
+    let language: DesktopLanguage?
+    init(language: DesktopLanguage) { self.language = language }
+    // Any registered language: its own or its declared region's bundled flag,
+    // otherwise the native globe. Flag artwork is never downloaded.
+    init(metadata: DesktopLanguageMetadata) {
+        language = DesktopLanguageFlags.flagLanguage(for: metadata).flatMap(DesktopLanguage.init(rawValue:))
+    }
     @AppStorage(DesktopLanguage.preferenceKey) private var translationLanguagePreference = DesktopLanguage.en.rawValue
     @AppStorage(DesktopLanguage.revisionKey) private var translationRevision = 0
     var body: some View {
@@ -466,7 +622,7 @@ private struct DesktopLanguageFlag: View {
                 Image(systemName: "globe.europe.africa.fill")
                     .font(.system(size: 17, weight: .medium))
                     .foregroundStyle(ZagPalette.blue)
-            } else {
+            } else if let language {
                 Canvas { context, size in
                     let w = size.width, h = size.height
                     func color(_ rgb: UInt32) -> Color { RefractionPalette.rgb(rgb) }
@@ -939,6 +1095,8 @@ private struct DesktopLanguageFlag: View {
                         .clipShape(RoundedRectangle(cornerRadius: 3.5, style: .continuous))
                         .allowsHitTesting(false)
                 }
+            } else {
+                DesktopLanguageGlobe()
             }
         }
         .frame(width: 26, height: 17)
@@ -946,8 +1104,27 @@ private struct DesktopLanguageFlag: View {
     }
 }
 
+// Fallback for languages without bundled artwork, with the flags' frame and finish.
+private struct DesktopLanguageGlobe: View {
+    var body: some View {
+        RoundedRectangle(cornerRadius: 3.5, style: .continuous)
+            .fill(LinearGradient(colors: [ZagPalette.blue.opacity(0.78), ZagPalette.blue], startPoint: .top, endPoint: .bottom))
+            .overlay {
+                Image(systemName: "globe")
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.95))
+            }
+            .overlay { RoundedRectangle(cornerRadius: 3.5, style: .continuous).strokeBorder(Color.primary.opacity(0.15), lineWidth: 0.5) }
+            .overlay(alignment: .top) {
+                LinearGradient(colors: [.white.opacity(0.15), .clear], startPoint: .top, endPoint: .bottom)
+                    .clipShape(RoundedRectangle(cornerRadius: 3.5, style: .continuous))
+                    .allowsHitTesting(false)
+            }
+    }
+}
+
 private struct DesktopLanguageMenuRow: View {
-    let option: DesktopLanguage
+    let option: DesktopTranslationLibrary.Entry
     let selected: Bool
     let action: () -> Void
     @Environment(\.colorScheme) private var scheme
@@ -961,8 +1138,8 @@ private struct DesktopLanguageMenuRow: View {
         let palette = RefractionPalette(dark: scheme == .dark)
         Button(action: action) {
             HStack(spacing: 10) {
-                DesktopLanguageFlag(language: option)
-                Text(verbatim: option.title).font(.system(size: 13, weight: selected ? .semibold : .medium))
+                DesktopLanguageFlag(metadata: option.metadata)
+                Text(verbatim: DesktopLanguage.title(for: option.id)).font(.system(size: 13, weight: selected ? .semibold : .medium))
                     .foregroundStyle(palette.primary)
                 Spacer(minLength: 12)
                 if selected {
@@ -988,9 +1165,9 @@ private struct DesktopLanguageMenu: View {
     @State private var showing = false
     @State private var hovered = false
     var showsTitle = false
-    private var selected: DesktopLanguage {
-        let value = DesktopLanguage(rawValue: language) ?? .en
-        return value == .system ? .en : value
+    private var selected: String { DesktopLanguage.resolvedID(language) }
+    private var selectedMetadata: DesktopLanguageMetadata {
+        DesktopLanguage.library.entry(selected)?.metadata ?? DesktopBundledLanguages.metadata("en")!
     }
 
     @AppStorage(DesktopLanguage.preferenceKey) private var translationLanguagePreference = DesktopLanguage.en.rawValue
@@ -1001,8 +1178,8 @@ private struct DesktopLanguageMenu: View {
         let palette = RefractionPalette(dark: scheme == .dark)
         Button { showing.toggle() } label: {
             HStack(spacing: 5) {
-                DesktopLanguageFlag(language: selected)
-                if showsTitle { Text(verbatim: selected.title).font(.system(size: 13, weight: .medium)) }
+                DesktopLanguageFlag(metadata: selectedMetadata)
+                if showsTitle { Text(verbatim: DesktopLanguage.title(for: selected)).font(.system(size: 13, weight: .medium)) }
                 Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold))
                     .foregroundStyle(palette.tertiary)
             }
@@ -1018,7 +1195,7 @@ private struct DesktopLanguageMenu: View {
         .modifier(RefractionHandCursor())
         .onHover { hovered = $0 }
         .accessibilityLabel(Text(DesktopLanguage.copy("Language")))
-        .accessibilityValue(Text(verbatim: selected.title))
+        .accessibilityValue(Text(verbatim: DesktopLanguage.title(for: selected)))
         .help(Text(DesktopLanguage.copy("Language")))
         .popover(isPresented: $showing, attachmentAnchor: .rect(.bounds), arrowEdge: .bottom) {
             VStack(alignment: .leading, spacing: 3) {
@@ -1028,19 +1205,24 @@ private struct DesktopLanguageMenu: View {
                 ScrollViewReader { proxy in
                     ScrollView(.vertical, showsIndicators: true) {
                         LazyVStack(alignment: .leading, spacing: 3) {
-                            ForEach(DesktopLanguage.allCases.filter { $0 != .system }) { option in
-                                DesktopLanguageMenuRow(option: option, selected: option == selected) {
+                            let options = DesktopLanguage.library.languages
+                            ForEach(options) { option in
+                                // Registered languages follow the bundled ones after a divider.
+                                if option.origin != .bundled, option.id == options.first(where: { $0.origin != .bundled })?.id {
+                                    Divider().padding(.horizontal, 8).padding(.vertical, 3)
+                                }
+                                DesktopLanguageMenuRow(option: option, selected: option.id == selected) {
                                     DesktopLanguage.reloadTranslations()
-                                    language = option.rawValue
+                                    DesktopLanguage.select(option.id)
                                     showing = false
                                 }
-                                .id(option.rawValue)
-                                if option == .enUS { Divider().padding(.horizontal, 8).padding(.vertical, 3) }
+                                .id(option.id)
+                                if option.id == DesktopLanguage.enUS.rawValue { Divider().padding(.horizontal, 8).padding(.vertical, 3) }
                             }
                         }
                     }
-                    .frame(height: min(360, CGFloat(DesktopLanguage.allCases.count - 1) * 37 + 8))
-                    .onAppear { proxy.scrollTo(selected.rawValue, anchor: .center) }
+                    .frame(height: min(360, CGFloat(DesktopLanguage.library.languages.count) * 37 + 8))
+                    .onAppear { proxy.scrollTo(selected, anchor: .center) }
                 }
             }
             .padding(8)
@@ -1063,22 +1245,16 @@ private struct DesktopLanguageSettings: View {
                 Spacer()
                 DesktopLanguageMenu(showsTitle: true)
             }
-            Button(DesktopLanguage.copy("Open translation folder…")) {
-                let directory = DesktopLanguage.overrideDirectory
-                do {
-                    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-                    for option in DesktopLanguage.allCases where option != .system {
-                        let name = option.rawValue
-                        let destination = directory.appendingPathComponent(name + ".json")
-                        if !FileManager.default.fileExists(atPath: destination.path),
-                           let source = Bundle.main.url(forResource: name, withExtension: "json", subdirectory: "TranslationDefaults") {
-                            try FileManager.default.copyItem(at: source, to: destination)
-                        }
-                    }
-                    NSWorkspace.shared.open(directory)
-                } catch { NSSound.beep() }
+            HStack {
+                Button(DesktopLanguage.copy("Open translation folder…")) {
+                    // Missing files are created from the current wording; existing edits are never replaced.
+                    do {
+                        try DesktopLanguage.library.prepareFolder()
+                        NSWorkspace.shared.open(DesktopLanguage.overrideDirectory)
+                    } catch { NSSound.beep() }
+                }
+                Button(DesktopLanguage.copy("Reload Translations")) { DesktopLanguage.reloadTranslations() }
             }
-            Button(DesktopLanguage.copy("Reload Translations")) { DesktopLanguage.reloadTranslations() }
             Text(verbatim: DesktopLanguage.copy("Save your JSON changes, then reload translations or select a language again."))
                 .font(.caption).foregroundStyle(.secondary)
             DesktopTranslationControls()
@@ -2073,7 +2249,7 @@ private struct RefractionStandardDialog: View {
         VStack(spacing: 16) {
             RefractionDialogHeader(title: title, detail: detail, symbol: symbol)
             if checksum {
-                TextField(DesktopLanguage.copy("64-character SHA-256"), text: $input)
+                TextField(DesktopLanguage.copy("64-character SHA-256"), text: $input).environment(\.layoutDirection, .leftToRight)
                     .focused($focused)
                     .modifier(RefractionFieldChrome(focused: focused))
                     .accessibilityLabel(Text(verbatim: DesktopLanguage.copy("SHA-256 checksum")))
@@ -2161,7 +2337,8 @@ private final class RefractionModal: NSObject, NSWindowDelegate {
                 defaultPrimary: defaultPrimary, checksum: checksum) { [weak session] choice, text in
                     session?.finish(choice: choice, text: text)
                 }
-            let host = NSHostingController(rootView: content)
+            let host = NSHostingController(rootView: content
+                .environment(\.layoutDirection, DesktopLanguage.layoutDirection(for: DesktopLanguage.currentID)))
             window.contentViewController = host
             host.view.layoutSubtreeIfNeeded()
             let size = host.view.fittingSize
@@ -2342,6 +2519,8 @@ private struct RefractionCodeInput: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(self) }
     func makeNSView(context: Context) -> RefractionDigitStack {
         let stack = RefractionDigitStack()
+        // Code digits keep left-to-right order in every interface language.
+        stack.userInterfaceLayoutDirection = .leftToRight
         stack.orientation = .horizontal
         stack.alignment = .centerY
         stack.distribution = .fillEqually
@@ -2655,7 +2834,7 @@ private struct AppleVerificationSheet: View {
                     ForEach(sms.map { $0.0 }, id: \.self) { index in
                         if let number = sms.first(where: { $0.0 == index }) {
                             Button { submit(index) } label: {
-                                Label(DesktopLanguage.copy("Send SMS to ••") + number.1, systemImage: "message")
+                                Label(DesktopLanguage.copy("Send SMS to ••") + DesktopLanguage.technical(number.1), systemImage: "message")
                             }.buttonStyle(RefractionQuietButtonStyle())
                         .modifier(RefractionHandCursor())
                         }
@@ -5329,7 +5508,7 @@ private struct PortalCertificateManager: View {
         let palette = RefractionPalette(dark: scheme == .dark)
         VStack(alignment: .leading, spacing: 16) {
             RefractionDialogHeader(title: "Manage Certificates", detail: "Apple Personal Team", symbol: "checkmark.shield")
-            Text(snapshot.account + " · " + snapshot.team).font(.subheadline).foregroundStyle(palette.secondary)
+            Text(DesktopLanguage.technical(snapshot.account) + " · " + DesktopLanguage.technical(snapshot.team)).font(.subheadline).foregroundStyle(palette.secondary)
             if snapshot.rows.isEmpty {
                 desktopEmptyState(DesktopLanguage.copy("No eligible development certificates"), systemImage: "checkmark.shield",
                     description: Text(DesktopLanguage.copy("Apple did not return any active development certificates with verified inventory metadata.")))
@@ -5339,7 +5518,7 @@ private struct PortalCertificateManager: View {
                         ForEach(snapshot.rows) { row in
                             VStack(alignment: .leading, spacing: 5) {
                                 Text(row.name).font(.headline)
-                                Text(DesktopLanguage.copy("SN ") + row.serial).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
+                                Text(DesktopLanguage.copy("SN ") + DesktopLanguage.technical(row.serial)).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
                                 Text(DesktopLanguage.copy("Expires {0}", arguments: [String(describing: row.expires.formatted(date: .abbreviated, time: .omitted))]))
                                     .foregroundStyle(row.expires <= Date() ? Color.orange : palette.secondary)
                                 Label(row.keyAvailable ? DesktopLanguage.copy("Matching Zag Loader signing key found") : DesktopLanguage.copy("No matching Zag Loader key found"),
@@ -5433,7 +5612,7 @@ private struct LocalCertificateManager: View {
                                           row.keyAvailable == false ? "No matching local identity found" : "Identity status unavailable",
                                           systemImage: row.keyAvailable == true ? "checkmark.circle.fill" : "info.circle")
                                         .foregroundStyle(row.keyAvailable == true ? palette.live : palette.secondary)
-                                    Text(DesktopLanguage.copy("SHA-256: ") + row.id).font(.system(size: 10, design: .monospaced))
+                                    Text(DesktopLanguage.copy("SHA-256: ") + DesktopLanguage.technical(row.id)).font(.system(size: 10, design: .monospaced))
                                         .foregroundStyle(palette.tertiary).textSelection(.enabled)
                                 }
                                 .font(.caption)
@@ -5951,7 +6130,7 @@ private struct DesktopInstalledAppsView: View {
     private func expiryCaption(_ expiry: Date) -> some View {
         let days = expiry.timeIntervalSinceNow / 86400
         let color: Color = days <= 2 ? .red : days <= 4 ? .orange : .secondary
-        return Text(DesktopLanguage.copy("Verified expiry: ") + expiry.formatted(date: .abbreviated, time: .shortened))
+        return Text(DesktopLanguage.copy("Verified expiry: ") + DesktopLanguage.technical(expiry.formatted(date: .abbreviated, time: .shortened)))
             .font(.caption2).foregroundStyle(color)
     }
 
@@ -5995,14 +6174,14 @@ private struct DesktopInstalledAppsView: View {
                                 }
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(app.name).font(.headline)
-                                    Text(app.id).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                                    Text(DesktopLanguage.technical(app.id)).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
                                     if let evidence = expiryEvidence[app.id], evidence.verified {
                                         if let owner = evidence.owner, !owner.isEmpty {
-                                            Text(DesktopLanguage.copy("Original Apple ID: ") + owner)
+                                            Text(DesktopLanguage.copy("Original Apple ID: ") + DesktopLanguage.technical(owner))
                                                 .font(.caption2).foregroundStyle(.secondary).textSelection(.enabled)
                                         }
                                         if let team = app.reportedSigningTeam {
-                                            Text(DesktopLanguage.copy("Verified team: ") + team).font(.caption2.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
+                                            Text(DesktopLanguage.copy("Verified team: ") + DesktopLanguage.technical(team)).font(.caption2.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
                                         }
                                         if let expiry = evidence.expiry { expiryCaption(expiry) }
                                         Text(evidence.can_refresh ? DesktopLanguage.copy("Ready for profile refresh") : DesktopLanguage.copy("Refresh unavailable · Check original account and certificate"))
@@ -6029,7 +6208,7 @@ private struct DesktopInstalledAppsView: View {
                                 }
                                 Spacer()
                                 VStack(alignment: .trailing, spacing: 5) {
-                                    Text([app.version, app.build.isEmpty ? "" : "(\(app.build))"].filter { !$0.isEmpty }.joined(separator: " "))
+                                    Text(DesktopLanguage.technical([app.version, app.build.isEmpty ? "" : "(\(app.build))"].filter { !$0.isEmpty }.joined(separator: " ")))
                                         .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                                     if renewalAvailable && app.renewalCandidate {
                                         Button(DesktopLanguage.copy("Refresh")) { Task { await renew([app.id]) } }
@@ -7033,7 +7212,7 @@ private struct InstallerView: View {
         VStack(alignment: .leading, spacing: 16) {
             RefractionDialogHeader(title: "Manage App IDs", detail: "Personal Team · Read-only", symbol: "list.bullet.rectangle")
             if let snapshot = installer.currentAppIDSnapshot {
-                Text(snapshot.account + " · " + snapshot.team).font(.subheadline).foregroundStyle(.secondary)
+                Text(DesktopLanguage.technical(snapshot.account) + " · " + DesktopLanguage.technical(snapshot.team)).font(.subheadline).foregroundStyle(.secondary)
                 if let expiry = snapshot.nextExpiry() {
                     HStack {
                         Label(DesktopLanguage.copy("Next expiry"), systemImage: "calendar.badge.clock")
@@ -7096,7 +7275,7 @@ private struct InstallerView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(row.name.isEmpty ? DesktopLanguage.copy("App ID") : row.name)
                     .font(child ? .subheadline : .headline)
-                Text(row.identifier).font(.caption.monospaced())
+                Text(DesktopLanguage.technical(row.identifier)).font(.caption.monospaced())
                     .foregroundStyle(.secondary).textSelection(.enabled)
             }
             Spacer(minLength: 8)
@@ -7277,7 +7456,7 @@ private struct InstallerView: View {
                                 if let snapshot = installer.appIDSnapshot(for: account) {
                                     Text(snapshot.available.map { DesktopLanguage.copy("{0} App ID slots at last check", arguments: [String(describing: $0)]) } ?? DesktopLanguage.copy("App ID balance unknown"))
                                         .font(.caption).foregroundStyle(snapshot.available == 0 ? Color.orange : muted)
-                                    Text(DesktopLanguage.copy("Checked ") + snapshot.checkedAt.formatted(date: .abbreviated, time: .shortened))
+                                    Text(DesktopLanguage.copy("Checked ") + DesktopLanguage.technical(snapshot.checkedAt.formatted(date: .abbreviated, time: .shortened)))
                                         .font(.caption2).foregroundStyle(muted)
                                 }
                             }
@@ -7576,7 +7755,7 @@ private struct InstallerView: View {
                 Toggle(DesktopLanguage.copy("Upgrade an existing Personal Team copy"), isOn: $upgrade)
                     .disabled(installer.busy)
                 if upgrade {
-                    TextField(DesktopLanguage.copy("Original Personal Team ID (10 characters)"), text: $team)
+                    TextField(DesktopLanguage.copy("Original Personal Team ID (10 characters)"), text: $team).environment(\.layoutDirection, .leftToRight)
                         .textFieldStyle(.roundedBorder)
                         .disabled(installer.busy)
                 }
@@ -7790,7 +7969,7 @@ private struct InstallerView: View {
                                 .font(.system(size: 18, weight: .semibold))
                                 .lineLimit(1).truncationMode(.middle)
                             if let app = importedApplication {
-                                Text([app.version.isEmpty ? nil : DesktopLanguage.copy("Version ") + app.version,
+                                Text([app.version.isEmpty ? nil : DesktopLanguage.copy("Version ") + DesktopLanguage.technical(app.version),
                                       app.bundle].compactMap { $0 }.joined(separator: " · "))
                                     .font(.system(size: 12)).foregroundStyle(muted).lineLimit(1)
                                 Text(device.isAppleTV ? (tvInstallBlocker ?? DesktopLanguage.copy("Ready for Apple ID signing")) :
@@ -7850,9 +8029,9 @@ private struct InstallerView: View {
             if let app = importedApplication, localCandidateSHA == nil {
                 DisclosureGroup(DesktopLanguage.copy("IPA Details & Signing Options"), isExpanded: $showImportedOptions) {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(DesktopLanguage.copy("Original bundle: ") + app.bundle).font(.caption).textSelection(.enabled)
+                        Text(DesktopLanguage.copy("Original bundle: ") + DesktopLanguage.technical(app.bundle)).font(.caption).textSelection(.enabled)
                         if let minimum = app.minimumOS, !minimum.isEmpty {
-                            Text(DesktopLanguage.copy("Minimum OS: ") + minimum).font(.caption)
+                            Text(DesktopLanguage.copy("Minimum OS: ") + DesktopLanguage.technical(minimum)).font(.caption)
                         }
                         if let families = app.deviceFamilies, !families.isEmpty {
                             Text(DesktopLanguage.copy("Devices: ") + families.map { $0 == 1 ? "iPhone" : $0 == 2 ? "iPad" : "Apple TV" }.joined(separator: ", ")).font(.caption)
@@ -7904,10 +8083,10 @@ private struct InstallerView: View {
                         if nativeDevelopment && app.platforms != ["AppleTVOS"] {
                             TextField(DesktopLanguage.copy("Display name"), text: $importedCustomization.name)
                             HStack {
-                                TextField(DesktopLanguage.copy("Version"), text: $importedCustomization.version)
-                                TextField(DesktopLanguage.copy("Build"), text: $importedCustomization.build)
+                                TextField(DesktopLanguage.copy("Version"), text: $importedCustomization.version).environment(\.layoutDirection, .leftToRight)
+                                TextField(DesktopLanguage.copy("Build"), text: $importedCustomization.build).environment(\.layoutDirection, .leftToRight)
                             }
-                            TextField(DesktopLanguage.copy("Instance identifier (optional)"), text: $importedCustomization.instance)
+                            TextField(DesktopLanguage.copy("Instance identifier (optional)"), text: $importedCustomization.instance).environment(\.layoutDirection, .leftToRight)
                             Text(DesktopLanguage.copy("Use a different identifier to install another copy of this app. Zag Loader generates a protected bundle ID for each instance."))
                                 .font(.caption2).foregroundStyle(.secondary)
                             if !(app.extensions ?? []).isEmpty {
@@ -7978,7 +8157,7 @@ private struct InstallerView: View {
                             Picker(DesktopLanguage.copy("Installed copy"), selection: $recoverySelection) {
                                 Text(DesktopLanguage.copy("Select a copy")).tag("")
                                 ForEach(recoveryCandidates) { app in
-                                    Text(app.name + " · " + app.version + " · " + String(app.id.suffix(10))).tag(app.id)
+                                    Text(app.name + " · " + DesktopLanguage.technical(app.version) + " · " + DesktopLanguage.technical(String(app.id.suffix(10)))).tag(app.id)
                                 }
                             }
                             Button(DesktopLanguage.copy("Resume Signing Setup")) { recoverSelectedCopy() }
@@ -8278,7 +8457,7 @@ private struct InstallerView: View {
                         LabeledContent(DesktopLanguage.copy("Developer Mode"), value: item.developerModeRequired ? DesktopLanguage.copy("Required") : item.ready ? DesktopLanguage.copy("Verified") : DesktopLanguage.copy("Not verified"))
                     }
                     if let id = item.udid {
-                        Text(DesktopLanguage.copy("UDID: ") + id).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
+                        Text(DesktopLanguage.copy("UDID: ") + DesktopLanguage.technical(id)).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
                     }
                     if item.developerModeRequired {
                         Text(DesktopLanguage.copy("Enable Developer Mode in Settings → Privacy & Security on your device, then restart and confirm."))
@@ -8359,7 +8538,7 @@ private struct InstallerView: View {
                         }
                     }.modifier(RefractionFieldChrome(focused: promptFocused))
                 } else if prompt.confirmation == nil {
-                    TextField(accountPrompt ? DesktopLanguage.copy("name@example.com") : DesktopLanguage.copy("Response"), text: $reply)
+                    TextField(accountPrompt ? DesktopLanguage.copy("name@example.com") : DesktopLanguage.copy("Response"), text: $reply).environment(\.layoutDirection, .leftToRight)
                         .focused($promptFocused).modifier(RefractionFieldChrome(focused: promptFocused))
                     if accountPrompt {
                         let accounts = RememberedAccounts.decode(rememberedAppleIDs)
@@ -9501,7 +9680,13 @@ struct ZagLoaderApp: App {
         let _ = translationRevision
         WindowGroup(DesktopLanguage.copy("Zag Loader"), id: "zloader-main") {
             InstallerView(updates: updates, installer: installer)
-                .task { await DesktopTranslationUpdates.shared.checkOnLaunch() }
+                .task {
+                    // Translation updates wait for signing, installation and pairing to finish.
+                    DesktopTranslationUpdates.shared.operationActive = { [weak installer] in
+                        installer?.busy == true || installer?.externalDeviceOperation == true
+                    }
+                    await DesktopTranslationUpdates.shared.checkOnLaunch()
+                }
                 .desktopInitialChange(of: appearance) { _ in applyAppearance() }
                 .onAppear {
                     installer.updateOperationBlocked = { [weak updates] in updates?.blocksInstallerOperation == true }
@@ -9515,6 +9700,10 @@ struct ZagLoaderApp: App {
                 .onChange(of: installer.busy) { busy in
                     updates.setInstallerBusy(busy)
                     if !busy { updates.checkOnLaunchIfAllowed(installerBusy: false) }
+                    if !busy { DesktopTranslationUpdates.shared.applyPendingIfIdle() }
+                }
+                .onChange(of: installer.externalDeviceOperation) { active in
+                    if !active { DesktopTranslationUpdates.shared.applyPendingIfIdle() }
                 }
                 .onChange(of: updates.canCheckForUpdates) { ready in
                     if ready { updates.checkOnLaunchIfAllowed(installerBusy: installer.busy) }
@@ -9536,6 +9725,7 @@ struct ZagLoaderApp: App {
                         symbol: "arrow.down.circle", primary: "OK", cancel: nil) { _, _ in updates.showingPreviewUpdate = false }
                 }
                 .environment(\.locale, DesktopLanguage.locale(for: language))
+                .environment(\.layoutDirection, DesktopLanguage.layoutDirection(for: language))
         }
         .defaultSize(width: 1190, height: 800)
         .windowResizability(.contentMinSize)
@@ -9586,12 +9776,14 @@ struct ZagLoaderApp: App {
         Window(DesktopLanguage.copy("Zag Loader Activity"), id: "zloader-activity") {
             DesktopActivityWindow()
                 .environment(\.locale, DesktopLanguage.locale(for: language))
+                .environment(\.layoutDirection, DesktopLanguage.layoutDirection(for: language))
         }
         .defaultSize(width: 560, height: 460)
 
         Window(DesktopLanguage.copy("Zag Loader Diagnostics"), id: "installer-diagnostics") {
             InstallerDiagnosticsWindow(installer: installer)
                 .environment(\.locale, DesktopLanguage.locale(for: language))
+                .environment(\.layoutDirection, DesktopLanguage.layoutDirection(for: language))
         }
         .defaultSize(width: 760, height: 500)
 
@@ -9612,6 +9804,7 @@ struct ZagLoaderApp: App {
             }
             .frame(width: 600, height: 460)
             .environment(\.locale, DesktopLanguage.locale(for: language))
+            .environment(\.layoutDirection, DesktopLanguage.layoutDirection(for: language))
             .desktopInitialChange(of: appearance) { _ in applyAppearance() }
         }
     }
@@ -9645,7 +9838,7 @@ private struct DesktopManualMenu: View {
             Menu {
                 Text(item.available ? DesktopLanguage.copy("{0} verified apps · {1} expiring within 48 hours", arguments: [String(describing: item.verifiedCount), String(describing: item.expiring)]) : DesktopLanguage.copy("Expiry inventory unavailable"))
                 if let expiry = item.nextExpiry {
-                    Text(DesktopLanguage.copy("Next expiry: ") + expiry.formatted(date: .abbreviated, time: .shortened))
+                    Text(DesktopLanguage.copy("Next expiry: ") + DesktopLanguage.technical(expiry.formatted(date: .abbreviated, time: .shortened)))
                 }
                 Text(DesktopLanguage.copy("{0} eligible for renewal", arguments: [String(describing: item.renewable.count)]))
                 Button(DesktopLanguage.copy("Refresh All ({0})", arguments: [String(describing: item.renewable.count)])) {
@@ -9743,7 +9936,13 @@ struct ZagLoaderApp: App {
         let _ = translationRevision
         WindowGroup(DesktopLanguage.copy("Zag Loader"), id: "zloader-main") {
             InstallerView(updates: updates, installer: installer)
-                .task { await DesktopTranslationUpdates.shared.checkOnLaunch() }
+                .task {
+                    // Translation updates wait for signing, installation and pairing to finish.
+                    DesktopTranslationUpdates.shared.operationActive = { [weak installer] in
+                        installer?.busy == true || installer?.externalDeviceOperation == true
+                    }
+                    await DesktopTranslationUpdates.shared.checkOnLaunch()
+                }
                 .desktopInitialChange(of: appearance) { _ in applyAppearance() }
                 .onAppear {
                     installer.updateOperationBlocked = { [weak updates] in updates?.blocksInstallerOperation == true }
@@ -9760,6 +9959,10 @@ struct ZagLoaderApp: App {
                 .onChange(of: installer.busy) { busy in
                     updates.setInstallerBusy(busy)
                     if !busy { updates.checkOnLaunchIfAllowed(installerBusy: false) }
+                    if !busy { DesktopTranslationUpdates.shared.applyPendingIfIdle() }
+                }
+                .onChange(of: installer.externalDeviceOperation) { active in
+                    if !active { DesktopTranslationUpdates.shared.applyPendingIfIdle() }
                 }
                 .onChange(of: updates.canCheckForUpdates) { ready in
                     if ready { updates.checkOnLaunchIfAllowed(installerBusy: installer.busy) }
@@ -9781,6 +9984,7 @@ struct ZagLoaderApp: App {
                         symbol: "arrow.down.circle", primary: "OK", cancel: nil) { _, _ in updates.showingPreviewUpdate = false }
                 }
                 .environment(\.locale, DesktopLanguage.locale(for: language))
+                .environment(\.layoutDirection, DesktopLanguage.layoutDirection(for: language))
         }
         .defaultSize(width: 1190, height: 800)
         .windowResizability(.contentMinSize)
@@ -9852,6 +10056,7 @@ struct ZagLoaderApp: App {
         Window(DesktopLanguage.copy("Zag Loader Activity"), id: "zloader-activity") {
             DesktopActivityWindow()
                 .environment(\.locale, DesktopLanguage.locale(for: language))
+                .environment(\.layoutDirection, DesktopLanguage.layoutDirection(for: language))
         }
         .defaultSize(width: 560, height: 460)
         #endif
@@ -9859,6 +10064,7 @@ struct ZagLoaderApp: App {
         Window(DesktopLanguage.copy("Zag Loader Diagnostics"), id: "installer-diagnostics") {
             InstallerDiagnosticsWindow(installer: installer)
                 .environment(\.locale, DesktopLanguage.locale(for: language))
+                .environment(\.layoutDirection, DesktopLanguage.layoutDirection(for: language))
         }
         .defaultSize(width: 760, height: 500)
 
@@ -9884,6 +10090,7 @@ struct ZagLoaderApp: App {
             }
             .frame(width: 540, height: 390)
             .environment(\.locale, DesktopLanguage.locale(for: language))
+            .environment(\.layoutDirection, DesktopLanguage.layoutDirection(for: language))
             .desktopInitialChange(of: appearance) { _ in applyAppearance() }
         }
     }

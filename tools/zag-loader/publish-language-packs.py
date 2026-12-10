@@ -3,8 +3,12 @@
 Run from the Zag Store checkout. Requires OpenSSL 3 (set --openssl if needed).
 Never place the private key in the repository or on the website.
 """
-import argparse, base64, importlib.util, json, os, subprocess, tempfile
+import argparse, base64, importlib.util, json, os, subprocess, sys, tempfile
 from pathlib import Path
+
+# Superseded in 1.2.0: the v1 feed format was never deployed and the app no longer reads it.
+if os.environ.get('ZAG_ALLOW_LEGACY_TRANSLATION_FEED') != '1':
+    sys.exit('publish-language-packs.py is retired. Use translation-feed.py (see Localizations/PUBLISHING.md).')
 
 parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--openssl',default='openssl')
