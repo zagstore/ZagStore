@@ -1,0 +1,211 @@
+{
+  "status": "prepared-for-native-speaker-review",
+  "provenance": "AI-assisted translations",
+  "keys": [
+    "The Mac trust record changed outside Zag Loader. Verify device trust before continuing.",
+    "Device trust was recovered, but the pairing is incomplete. Unlock the device and pair again. Existing pairing files may no longer work.",
+    "The device did not accept the new pairing. Verify device trust before retrying."
+  ],
+  "translations": {
+    "en": [
+      "The Mac trust record changed outside Zag Loader. Verify device trust before continuing.",
+      "Device trust was recovered, but the pairing is incomplete. Unlock the device and pair again. Existing pairing files may no longer work.",
+      "The device did not accept the new pairing. Verify device trust before retrying."
+    ],
+    "en-US": [
+      "The Mac trust record changed outside Zag Loader. Verify device trust before continuing.",
+      "Device trust was recovered, but the pairing is incomplete. Unlock the device and pair again. Existing pairing files may no longer work.",
+      "The device did not accept the new pairing. Verify device trust before retrying."
+    ],
+    "bg": [
+      "Записът за доверие на Mac е променен извън Zag Loader. Проверете доверието на устройството, преди да продължите.",
+      "Доверието на устройството е възстановено, но сдвояването е непълно. Отключете устройството и го сдвоете отново. Съществуващите файлове за сдвояване може вече да не работят.",
+      "Устройството не прие новото сдвояване. Проверете доверието на устройството, преди да опитате отново."
+    ],
+    "de": [
+      "Der Mac-Vertrauenseintrag wurde außerhalb von Zag Loader geändert. Prüfen Sie das Gerätevertrauen, bevor Sie fortfahren.",
+      "Das Gerätevertrauen wurde wiederhergestellt, aber die Kopplung ist unvollständig. Entsperren und koppeln Sie das Gerät erneut. Vorhandene Kopplungsdateien funktionieren möglicherweise nicht mehr.",
+      "Das Gerät hat die neue Kopplung nicht angenommen. Prüfen Sie das Gerätevertrauen vor einem erneuten Versuch."
+    ],
+    "fr": [
+      "L’enregistrement de confiance du Mac a été modifié en dehors de Zag Loader. Vérifiez la confiance de l’appareil avant de continuer.",
+      "La confiance de l’appareil a été rétablie, mais le jumelage est incomplet. Déverrouillez et jumelez à nouveau l’appareil. Les fichiers de jumelage existants risquent de ne plus fonctionner.",
+      "L’appareil n’a pas accepté le nouveau jumelage. Vérifiez sa confiance avant de réessayer."
+    ],
+    "es": [
+      "El registro de confianza del Mac ha cambiado fuera de Zag Loader. Verifica la confianza del dispositivo antes de continuar.",
+      "Se ha recuperado la confianza del dispositivo, pero el emparejamiento está incompleto. Desbloquea el dispositivo y vuelve a emparejarlo. Es posible que los archivos de emparejamiento existentes ya no funcionen.",
+      "El dispositivo no aceptó el nuevo emparejamiento. Verifica su confianza antes de volver a intentarlo."
+    ],
+    "it": [
+      "Il record di attendibilità del Mac è stato modificato al di fuori di Zag Loader. Verifica l’attendibilità del dispositivo prima di continuare.",
+      "L’attendibilità del dispositivo è stata ripristinata, ma l’abbinamento è incompleto. Sblocca e abbina nuovamente il dispositivo. I file di abbinamento esistenti potrebbero non funzionare più.",
+      "Il dispositivo non ha accettato il nuovo abbinamento. Verifica l’attendibilità del dispositivo prima di riprovare."
+    ],
+    "pt-PT": [
+      "O registo de confiança do Mac foi alterado fora do Zag Loader. Verifique a confiança do dispositivo antes de continuar.",
+      "A confiança do dispositivo foi recuperada, mas o emparelhamento está incompleto. Desbloqueie e volte a emparelhar o dispositivo. Os ficheiros de emparelhamento existentes poderão deixar de funcionar.",
+      "O dispositivo não aceitou o novo emparelhamento. Verifique a confiança do dispositivo antes de tentar novamente."
+    ],
+    "pt-BR": [
+      "O registro de confiança do Mac foi alterado fora do Zag Loader. Verifique a confiança do dispositivo antes de continuar.",
+      "A confiança do dispositivo foi recuperada, mas o emparelhamento está incompleto. Desbloqueie e emparelhe novamente o dispositivo. Os arquivos de emparelhamento existentes podem não funcionar mais.",
+      "O dispositivo não aceitou o novo emparelhamento. Verifique a confiança do dispositivo antes de tentar novamente."
+    ],
+    "nl": [
+      "Het Mac-vertrouwensrecord is buiten Zag Loader gewijzigd. Controleer het apparaatvertrouwen voordat je verdergaat.",
+      "Het apparaatvertrouwen is hersteld, maar de koppeling is onvolledig. Ontgrendel het apparaat en koppel het opnieuw. Bestaande koppelingsbestanden werken mogelijk niet meer.",
+      "Het apparaat heeft de nieuwe koppeling niet geaccepteerd. Controleer het apparaatvertrouwen voordat je het opnieuw probeert."
+    ],
+    "pl": [
+      "Rekord zaufania Maca został zmieniony poza Zag Loader. Sprawdź zaufanie urządzenia przed kontynuowaniem.",
+      "Zaufanie urządzenia zostało przywrócone, ale parowanie jest niekompletne. Odblokuj i ponownie sparuj urządzenie. Istniejące pliki parowania mogą już nie działać.",
+      "Urządzenie nie zaakceptowało nowego parowania. Sprawdź zaufanie urządzenia przed ponowną próbą."
+    ],
+    "uk": [
+      "Запис довіри Mac змінено поза Zag Loader. Перевірте довіру до пристрою, перш ніж продовжити.",
+      "Довіру до пристрою відновлено, але створення пари не завершено. Розблокуйте пристрій і створіть пару знову. Наявні файли створення пари можуть більше не працювати.",
+      "Пристрій не прийняв нову пару. Перевірте довіру до пристрою перед повторною спробою."
+    ],
+    "ru": [
+      "Запись доверия Mac была изменена вне Zag Loader. Проверьте доверие устройства, прежде чем продолжить.",
+      "Доверие устройства восстановлено, но сопряжение не завершено. Разблокируйте устройство и выполните сопряжение снова. Существующие файлы сопряжения могут больше не работать.",
+      "Устройство не приняло новое сопряжение. Проверьте доверие устройства перед повторной попыткой."
+    ],
+    "ro": [
+      "Înregistrarea de încredere a Mac-ului a fost modificată în afara Zag Loader. Verificați încrederea dispozitivului înainte de a continua.",
+      "Încrederea dispozitivului a fost restabilită, dar asocierea este incompletă. Deblocați și asociați din nou dispozitivul. Fișierele de asociere existente ar putea să nu mai funcționeze.",
+      "Dispozitivul nu a acceptat noua asociere. Verificați încrederea dispozitivului înainte de a încerca din nou."
+    ],
+    "el": [
+      "Η εγγραφή εμπιστοσύνης του Mac άλλαξε εκτός του Zag Loader. Ελέγξτε την εμπιστοσύνη της συσκευής πριν συνεχίσετε.",
+      "Η εμπιστοσύνη της συσκευής αποκαταστάθηκε, αλλά η ζεύξη δεν ολοκληρώθηκε. Ξεκλειδώστε και πραγματοποιήστε ξανά ζεύξη της συσκευής. Τα υπάρχοντα αρχεία ζεύξης ενδέχεται να μη λειτουργούν πλέον.",
+      "Η συσκευή δεν αποδέχτηκε τη νέα ζεύξη. Ελέγξτε την εμπιστοσύνη της συσκευής πριν δοκιμάσετε ξανά."
+    ],
+    "cs": [
+      "Záznam důvěry Macu byl změněn mimo Zag Loader. Před pokračováním ověřte důvěru zařízení.",
+      "Důvěra zařízení byla obnovena, ale párování není úplné. Odemkněte zařízení a znovu ho spárujte. Stávající soubory párování již nemusí fungovat.",
+      "Zařízení nové párování nepřijalo. Před dalším pokusem ověřte důvěru zařízení."
+    ],
+    "sk": [
+      "Záznam dôvery Macu bol zmenený mimo Zag Loader. Pred pokračovaním overte dôveru zariadenia.",
+      "Dôvera zariadenia bola obnovená, ale párovanie je neúplné. Odomknite zariadenie a znova ho spárujte. Existujúce súbory párovania už nemusia fungovať.",
+      "Zariadenie nové párovanie neprijalo. Pred ďalším pokusom overte dôveru zariadenia."
+    ],
+    "hu": [
+      "A Mac-megbízhatósági rekord a Zag Loader alkalmazáson kívül módosult. A folytatás előtt ellenőrizze az eszköz megbízhatóságát.",
+      "Az eszköz megbízhatósága helyreállt, de a párosítás hiányos. Oldja fel és párosítsa újra az eszközt. A meglévő párosítási fájlok esetleg már nem működnek.",
+      "Az eszköz nem fogadta el az új párosítást. Újabb próbálkozás előtt ellenőrizze az eszköz megbízhatóságát."
+    ],
+    "sv": [
+      "Macens förtroendepost ändrades utanför Zag Loader. Kontrollera enhetens förtroende innan du fortsätter.",
+      "Enhetens förtroende återställdes, men parkopplingen är ofullständig. Lås upp och parkoppla enheten igen. Befintliga parkopplingsfiler kanske inte längre fungerar.",
+      "Enheten accepterade inte den nya parkopplingen. Kontrollera enhetens förtroende innan du försöker igen."
+    ],
+    "da": [
+      "Macens tillidspost blev ændret uden for Zag Loader. Kontrollér enhedens tillid, før du fortsætter.",
+      "Enhedens tillid blev gendannet, men parringen er ufuldstændig. Lås enheden op, og par den igen. Eksisterende parringsfiler fungerer muligvis ikke længere.",
+      "Enheden accepterede ikke den nye parring. Kontrollér enhedens tillid, før du prøver igen."
+    ],
+    "nb": [
+      "Macens tillitsoppføring ble endret utenfor Zag Loader. Kontroller enhetens tillit før du fortsetter.",
+      "Enhetens tillit ble gjenopprettet, men paringen er ufullstendig. Lås opp og par enheten på nytt. Eksisterende paringsfiler fungerer kanskje ikke lenger.",
+      "Enheten godtok ikke den nye paringen. Kontroller enhetens tillit før du prøver igjen."
+    ],
+    "fi": [
+      "Macin luottamustietuetta muutettiin Zag Loaderin ulkopuolella. Tarkista laitteen luottamus ennen jatkamista.",
+      "Laitteen luottamus palautettiin, mutta pariliitos on puutteellinen. Avaa laitteen lukitus ja muodosta pariliitos uudelleen. Nykyiset pariliitostiedostot eivät ehkä enää toimi.",
+      "Laite ei hyväksynyt uutta pariliitosta. Tarkista laitteen luottamus ennen uutta yritystä."
+    ],
+    "lv": [
+      "Mac uzticamības ieraksts tika mainīts ārpus Zag Loader. Pirms turpināšanas pārbaudiet ierīces uzticamību.",
+      "Ierīces uzticamība tika atjaunota, taču savienošana pārī nav pabeigta. Atbloķējiet ierīci un savienojiet to pārī vēlreiz. Esošie savienošanas faili var vairs nedarboties.",
+      "Ierīce nepieņēma jauno savienošanu pārī. Pirms atkārtota mēģinājuma pārbaudiet ierīces uzticamību."
+    ],
+    "lt": [
+      "„Mac“ patikimumo įrašas pakeistas ne per „Zag Loader“. Prieš tęsdami patikrinkite įrenginio patikimumą.",
+      "Įrenginio patikimumas atkurtas, tačiau susiejimas neužbaigtas. Atrakinkite ir iš naujo susiekite įrenginį. Esami susiejimo failai gali nebeveikti.",
+      "Įrenginys nepriėmė naujo susiejimo. Prieš bandydami dar kartą patikrinkite įrenginio patikimumą."
+    ],
+    "zh-Hans": [
+      "Mac 信任记录在 Zag Loader 之外发生了更改。请先验证设备信任状态，然后继续。",
+      "设备信任已恢复，但配对不完整。请解锁设备并重新配对。现有配对文件可能不再有效。",
+      "设备未接受新的配对。请验证设备信任状态后重试。"
+    ],
+    "zh-Hant": [
+      "Mac 信任記錄已在 Zag Loader 之外變更。請先驗證裝置信任狀態，再繼續操作。",
+      "裝置信任已復原，但配對不完整。請解鎖裝置並重新配對。現有配對檔案可能不再有效。",
+      "裝置未接受新的配對。請驗證裝置信任狀態後再試一次。"
+    ],
+    "ja": [
+      "Mac の信頼レコードが Zag Loader の外部で変更されました。続行する前にデバイスの信頼状態を確認してください。",
+      "デバイスの信頼は復元されましたが、ペアリングが不完全です。デバイスのロックを解除して再度ペアリングしてください。既存のペアリングファイルは使用できなくなる可能性があります。",
+      "デバイスは新しいペアリングを受け入れませんでした。再試行する前にデバイスの信頼状態を確認してください。"
+    ],
+    "ko": [
+      "Mac 신뢰 기록이 Zag Loader 외부에서 변경되었습니다. 계속하기 전에 기기의 신뢰 상태를 확인하세요.",
+      "기기 신뢰가 복원되었지만 페어링이 불완전합니다. 기기의 잠금을 해제하고 다시 페어링하세요. 기존 페어링 파일이 더 이상 작동하지 않을 수 있습니다.",
+      "기기가 새 페어링을 수락하지 않았습니다. 다시 시도하기 전에 기기의 신뢰 상태를 확인하세요."
+    ],
+    "vi": [
+      "Bản ghi tin cậy của Mac đã bị thay đổi bên ngoài Zag Loader. Hãy xác minh độ tin cậy của thiết bị trước khi tiếp tục.",
+      "Độ tin cậy của thiết bị đã được khôi phục nhưng quá trình ghép đôi chưa hoàn tất. Hãy mở khóa và ghép đôi lại thiết bị. Các tệp ghép đôi hiện có có thể không còn hoạt động.",
+      "Thiết bị không chấp nhận ghép đôi mới. Hãy xác minh độ tin cậy của thiết bị trước khi thử lại."
+    ],
+    "th": [
+      "บันทึกความเชื่อถือของ Mac ถูกเปลี่ยนแปลงภายนอก Zag Loader โปรดตรวจสอบความเชื่อถือของอุปกรณ์ก่อนดำเนินการต่อ",
+      "กู้คืนความเชื่อถือของอุปกรณ์แล้ว แต่การจับคู่ยังไม่สมบูรณ์ โปรดปลดล็อกและจับคู่อุปกรณ์อีกครั้ง ไฟล์การจับคู่เดิมอาจไม่สามารถใช้งานได้อีก",
+      "อุปกรณ์ไม่ยอมรับการจับคู่ใหม่ โปรดตรวจสอบความเชื่อถือของอุปกรณ์ก่อนลองอีกครั้ง"
+    ],
+    "id": [
+      "Catatan kepercayaan Mac diubah di luar Zag Loader. Verifikasi kepercayaan perangkat sebelum melanjutkan.",
+      "Kepercayaan perangkat telah dipulihkan, tetapi pemasangan belum lengkap. Buka kunci dan pasangkan kembali perangkat. File pemasangan yang ada mungkin tidak lagi berfungsi.",
+      "Perangkat tidak menerima pemasangan baru. Verifikasi kepercayaan perangkat sebelum mencoba lagi."
+    ],
+    "ms": [
+      "Rekod kepercayaan Mac telah diubah di luar Zag Loader. Sahkan kepercayaan peranti sebelum meneruskan.",
+      "Kepercayaan peranti telah dipulihkan, tetapi pasangan belum lengkap. Buka kunci dan pasangkan semula peranti. Fail pasangan sedia ada mungkin tidak lagi berfungsi.",
+      "Peranti tidak menerima pasangan baharu. Sahkan kepercayaan peranti sebelum mencuba lagi."
+    ],
+    "tl": [
+      "Nabago ang tala ng tiwala ng Mac sa labas ng Zag Loader. Beripikahin ang tiwala ng device bago magpatuloy.",
+      "Naibalik ang tiwala ng device ngunit hindi kumpleto ang pagpapares. I-unlock at ipares muli ang device. Maaaring hindi na gumana ang mga kasalukuyang pairing file.",
+      "Hindi tinanggap ng device ang bagong pagpapares. Beripikahin ang tiwala ng device bago subukang muli."
+    ],
+    "hi": [
+      "Mac का भरोसा रिकॉर्ड Zag Loader के बाहर बदला गया है। जारी रखने से पहले डिवाइस का भरोसा सत्यापित करें।",
+      "डिवाइस का भरोसा बहाल हो गया है, लेकिन पेयरिंग अधूरी है। डिवाइस अनलॉक करके फिर से पेयर करें। मौजूदा पेयरिंग फ़ाइलें अब काम न करें।",
+      "डिवाइस ने नई पेयरिंग स्वीकार नहीं की। फिर से प्रयास करने से पहले डिवाइस का भरोसा सत्यापित करें।"
+    ],
+    "bn": [
+      "Mac-এর বিশ্বাস রেকর্ড Zag Loader-এর বাইরে পরিবর্তন করা হয়েছে। চালিয়ে যাওয়ার আগে ডিভাইসের বিশ্বাস যাচাই করুন।",
+      "ডিভাইসের বিশ্বাস পুনরুদ্ধার করা হয়েছে, কিন্তু পেয়ারিং অসম্পূর্ণ। ডিভাইস আনলক করে আবার পেয়ার করুন। বিদ্যমান পেয়ারিং ফাইলগুলি আর কাজ নাও করতে পারে।",
+      "ডিভাইসটি নতুন পেয়ারিং গ্রহণ করেনি। আবার চেষ্টা করার আগে ডিভাইসের বিশ্বাস যাচাই করুন।"
+    ],
+    "ur": [
+      "Mac کا اعتماد کا ریکارڈ Zag Loader سے باہر تبدیل ہوا ہے۔ جاری رکھنے سے پہلے ڈیوائس کے اعتماد کی تصدیق کریں۔",
+      "ڈیوائس کا اعتماد بحال ہو گیا ہے، لیکن پیئرنگ نامکمل ہے۔ ڈیوائس کو ان لاک کرکے دوبارہ پیئر کریں۔ موجودہ پیئرنگ فائلیں شاید اب کام نہ کریں۔",
+      "ڈیوائس نے نئی پیئرنگ قبول نہیں کی۔ دوبارہ کوشش کرنے سے پہلے ڈیوائس کے اعتماد کی تصدیق کریں۔"
+    ],
+    "ar": [
+      "تم تغيير سجل ثقة Mac خارج Zag Loader. تحقق من ثقة الجهاز قبل المتابعة.",
+      "تمت استعادة ثقة الجهاز، لكن الاقتران غير مكتمل. افتح قفل الجهاز وأعد اقترانه. قد لا تعمل ملفات الاقتران الحالية بعد الآن.",
+      "لم يقبل الجهاز الاقتران الجديد. تحقق من ثقة الجهاز قبل إعادة المحاولة."
+    ],
+    "he": [
+      "רשומת האמון של ה-Mac שונתה מחוץ ל-Zag Loader. אמת את אמון המכשיר לפני שתמשיך.",
+      "אמון המכשיר שוחזר, אך הצימוד אינו שלם. בטל את נעילת המכשיר וצמד אותו מחדש. ייתכן שקובצי הצימוד הקיימים לא יעבדו עוד.",
+      "המכשיר לא קיבל את הצימוד החדש. אמת את אמון המכשיר לפני שתנסה שוב."
+    ],
+    "fa": [
+      "رکورد اعتماد Mac خارج از Zag Loader تغییر کرده است. پیش از ادامه، اعتماد دستگاه را بررسی کنید.",
+      "اعتماد دستگاه بازیابی شده است، اما جفت‌سازی ناقص است. قفل دستگاه را باز کنید و دوباره آن را جفت کنید. ممکن است فایل‌های جفت‌سازی موجود دیگر کار نکنند.",
+      "دستگاه جفت‌سازی جدید را نپذیرفت. پیش از تلاش مجدد، اعتماد دستگاه را بررسی کنید."
+    ],
+    "tr": [
+      "Mac güven kaydı Zag Loader dışında değiştirildi. Devam etmeden önce aygıtın güven durumunu doğrulayın.",
+      "Aygıt güveni geri yüklendi ancak eşleme tamamlanmadı. Aygıtın kilidini açıp yeniden eşleyin. Mevcut eşleme dosyaları artık çalışmayabilir.",
+      "Aygıt yeni eşlemeyi kabul etmedi. Yeniden denemeden önce aygıtın güven durumunu doğrulayın."
+    ]
+  }
+}

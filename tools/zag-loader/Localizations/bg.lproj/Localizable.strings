@@ -1191,9 +1191,11 @@
 "The previous Mac trust record was restored and the device accepts it." = "Предишният запис за доверие на Mac беше възстановен и устройството го приема.";
 "The previous Mac trust record was restored, but the device does not accept it. Pair the device again." = "Предишният запис за доверие на Mac беше възстановен, но устройството не го приема. Сдвоете устройството отново.";
 "There was no previous Mac trust record to restore. Pair the device again." = "Нямаше предишен запис за доверие на Mac за възстановяване. Сдвоете устройството отново.";
-"An interrupted pairing was completed. Existing pairing files for this device may no longer work." = "Прекъснато сдвояване беше завършено. Съществуващите файлове за сдвояване за това устройство може вече да не работят.";
 "An interrupted pairing change was verified and completed." = "Прекъсната промяна на сдвояването беше проверена и завършена.";
-"Working trust for this device was found and kept." = "Открито е работещо доверие за това устройство и е запазено.";
 "An interrupted pairing was not accepted by the device. The Mac trust record is unchanged." = "Прекъснато сдвояване не беше прието от устройството. Записът за доверие на Mac е непроменен.";
 "A pairing change is unresolved. Unlock the device and keep it connected by USB, then try again." = "Промяна на сдвояването не е приключена. Отключете устройството, оставете го свързано чрез USB и опитайте отново.";
 "Another pairing operation is in progress for this device." = "За това устройство вече се изпълнява друга операция по сдвояване.";
+
+"The Mac trust record changed outside Zag Loader. Verify device trust before continuing." = "Записът за доверие на Mac е променен извън Zag Loader. Проверете доверието на устройството, преди да продължите.";
+"Device trust was recovered, but the pairing is incomplete. Unlock the device and pair again. Existing pairing files may no longer work." = "Доверието на устройството е възстановено, но сдвояването е непълно. Отключете устройството и го сдвоете отново. Съществуващите файлове за сдвояване може вече да не работят.";
+"The device did not accept the new pairing. Verify device trust before retrying." = "Устройството не прие новото сдвояване. Проверете доверието на устройството, преди да опитате отново.";

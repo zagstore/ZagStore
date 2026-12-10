@@ -1191,9 +1191,11 @@
 "The previous Mac trust record was restored and the device accepts it." = "Il precedente record di attendibilità del Mac è stato ripristinato e il dispositivo lo accetta.";
 "The previous Mac trust record was restored, but the device does not accept it. Pair the device again." = "Il precedente record di attendibilità del Mac è stato ripristinato, ma il dispositivo non lo accetta. Abbina di nuovo il dispositivo.";
 "There was no previous Mac trust record to restore. Pair the device again." = "Non c’era alcun record di attendibilità del Mac precedente da ripristinare. Abbina di nuovo il dispositivo.";
-"An interrupted pairing was completed. Existing pairing files for this device may no longer work." = "Un abbinamento interrotto è stato completato. I file di abbinamento esistenti per questo dispositivo potrebbero non funzionare più.";
 "An interrupted pairing change was verified and completed." = "Una modifica di abbinamento interrotta è stata verificata e completata.";
-"Working trust for this device was found and kept." = "È stata trovata e mantenuta un’attendibilità funzionante per questo dispositivo.";
 "An interrupted pairing was not accepted by the device. The Mac trust record is unchanged." = "Un abbinamento interrotto non è stato accettato dal dispositivo. Il record di attendibilità del Mac è invariato.";
 "A pairing change is unresolved. Unlock the device and keep it connected by USB, then try again." = "Una modifica di abbinamento non è risolta. Sblocca il dispositivo, tienilo collegato via USB e riprova.";
 "Another pairing operation is in progress for this device." = "È già in corso un’altra operazione di abbinamento per questo dispositivo.";
+
+"The Mac trust record changed outside Zag Loader. Verify device trust before continuing." = "Il record di attendibilità del Mac è stato modificato al di fuori di Zag Loader. Verifica l’attendibilità del dispositivo prima di continuare.";
+"Device trust was recovered, but the pairing is incomplete. Unlock the device and pair again. Existing pairing files may no longer work." = "L’attendibilità del dispositivo è stata ripristinata, ma l’abbinamento è incompleto. Sblocca e abbina nuovamente il dispositivo. I file di abbinamento esistenti potrebbero non funzionare più.";
+"The device did not accept the new pairing. Verify device trust before retrying." = "Il dispositivo non ha accettato il nuovo abbinamento. Verifica l’attendibilità del dispositivo prima di riprovare.";

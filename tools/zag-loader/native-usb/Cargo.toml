@@ -22,6 +22,7 @@ base64 = "0.22"
 sha2 = "0.10"
 # Same versions idevice already uses for pairing certificates (staged Pair Device).
 rsa = { version = "0.9", features = ["sha2"] }
+sha1 = { version = "0.10", features = ["oid"] }
 x509-cert = { version = "0.2", default-features = false, features = ["builder", "pem"] }
 plist = "1.8"
 serde = { version = "1", features = ["derive"] }

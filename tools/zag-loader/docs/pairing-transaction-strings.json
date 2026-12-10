@@ -1,5 +1,5 @@
 {
-  "description": "Interface strings introduced by transactional Mac trust pairing (Pair Device and Import Mac Trust File) in Zag Loader 1.2.0. Prepared manually (not machine-generated); every non-English value requires native-speaker review before public release.",
+  "description": "Interface strings introduced by transactional Mac trust pairing (Pair Device and Import Mac Trust File) in Zag Loader 1.2.0. The last three were added with ChatGPT. Prepared manually (not machine-generated); every non-English value requires native-speaker review before public release.",
   "status": "prepared-for-review",
   "keys": [
     "Replace Pairing?",
@@ -13,12 +13,13 @@
     "The previous Mac trust record was restored and the device accepts it.",
     "The previous Mac trust record was restored, but the device does not accept it. Pair the device again.",
     "There was no previous Mac trust record to restore. Pair the device again.",
-    "An interrupted pairing was completed. Existing pairing files for this device may no longer work.",
     "An interrupted pairing change was verified and completed.",
-    "Working trust for this device was found and kept.",
     "An interrupted pairing was not accepted by the device. The Mac trust record is unchanged.",
     "A pairing change is unresolved. Unlock the device and keep it connected by USB, then try again.",
-    "Another pairing operation is in progress for this device."
+    "Another pairing operation is in progress for this device.",
+    "The Mac trust record changed outside Zag Loader. Verify device trust before continuing.",
+    "Device trust was recovered, but the pairing is incomplete. Unlock the device and pair again. Existing pairing files may no longer work.",
+    "The device did not accept the new pairing. Verify device trust before retrying."
   ],
   "translations": {
     "ar": [
@@ -33,12 +34,13 @@
       "تمت استعادة سجل ثقة Mac السابق ويقبله الجهاز.",
       "تمت استعادة سجل ثقة Mac السابق، لكن الجهاز لا يقبله. أعد اقتران الجهاز.",
       "لم يكن هناك سجل ثقة Mac سابق لاستعادته. أعد اقتران الجهاز.",
-      "اكتمل اقتران كان قد انقطع. قد لا تعمل ملفات الاقتران الحالية لهذا الجهاز بعد الآن.",
       "تم التحقق من تغيير اقتران كان قد انقطع وإكماله.",
-      "تم العثور على ثقة صالحة لهذا الجهاز والإبقاء عليها.",
       "لم يقبل الجهاز اقترانًا كان قد انقطع. سجل ثقة Mac لم يتغير.",
       "هناك تغيير في الاقتران لم يكتمل. افتح قفل الجهاز وأبقه متصلًا عبر USB، ثم أعد المحاولة.",
-      "هناك عملية اقتران أخرى جارية لهذا الجهاز."
+      "هناك عملية اقتران أخرى جارية لهذا الجهاز.",
+      "تم تغيير سجل ثقة Mac خارج Zag Loader. تحقق من ثقة الجهاز قبل المتابعة.",
+      "تمت استعادة ثقة الجهاز، لكن الاقتران غير مكتمل. افتح قفل الجهاز وأعد اقترانه. قد لا تعمل ملفات الاقتران الحالية بعد الآن.",
+      "لم يقبل الجهاز الاقتران الجديد. تحقق من ثقة الجهاز قبل إعادة المحاولة."
     ],
     "bg": [
       "Замяна на сдвояването?",
@@ -52,12 +54,13 @@
       "Предишният запис за доверие на Mac беше възстановен и устройството го приема.",
       "Предишният запис за доверие на Mac беше възстановен, но устройството не го приема. Сдвоете устройството отново.",
       "Нямаше предишен запис за доверие на Mac за възстановяване. Сдвоете устройството отново.",
-      "Прекъснато сдвояване беше завършено. Съществуващите файлове за сдвояване за това устройство може вече да не работят.",
       "Прекъсната промяна на сдвояването беше проверена и завършена.",
-      "Открито е работещо доверие за това устройство и е запазено.",
       "Прекъснато сдвояване не беше прието от устройството. Записът за доверие на Mac е непроменен.",
       "Промяна на сдвояването не е приключена. Отключете устройството, оставете го свързано чрез USB и опитайте отново.",
-      "За това устройство вече се изпълнява друга операция по сдвояване."
+      "За това устройство вече се изпълнява друга операция по сдвояване.",
+      "Записът за доверие на Mac е променен извън Zag Loader. Проверете доверието на устройството, преди да продължите.",
+      "Доверието на устройството е възстановено, но сдвояването е непълно. Отключете устройството и го сдвоете отново. Съществуващите файлове за сдвояване може вече да не работят.",
+      "Устройството не прие новото сдвояване. Проверете доверието на устройството, преди да опитате отново."
     ],
     "bn": [
       "পেয়ারিং প্রতিস্থাপন করবেন?",
@@ -71,12 +74,13 @@
       "আগের Mac বিশ্বাস রেকর্ড পুনরুদ্ধার করা হয়েছে এবং ডিভাইসটি তা গ্রহণ করে।",
       "আগের Mac বিশ্বাস রেকর্ড পুনরুদ্ধার করা হয়েছে, কিন্তু ডিভাইসটি তা গ্রহণ করে না। ডিভাইসটি আবার পেয়ার করুন।",
       "পুনরুদ্ধার করার মতো কোনো আগের Mac বিশ্বাস রেকর্ড ছিল না। ডিভাইসটি আবার পেয়ার করুন।",
-      "একটি বাধাপ্রাপ্ত পেয়ারিং সম্পন্ন হয়েছে। এই ডিভাইসের বিদ্যমান পেয়ারিং ফাইলগুলি আর কাজ নাও করতে পারে।",
       "একটি বাধাপ্রাপ্ত পেয়ারিং পরিবর্তন যাচাই ও সম্পন্ন করা হয়েছে।",
-      "এই ডিভাইসের জন্য কার্যকর বিশ্বাস পাওয়া গেছে এবং রাখা হয়েছে।",
       "ডিভাইসটি একটি বাধাপ্রাপ্ত পেয়ারিং গ্রহণ করেনি। Mac বিশ্বাস রেকর্ড অপরিবর্তিত আছে।",
       "একটি পেয়ারিং পরিবর্তন অমীমাংসিত। ডিভাইসটি আনলক করুন, USB-তে সংযুক্ত রাখুন, তারপর আবার চেষ্টা করুন।",
-      "এই ডিভাইসের জন্য আরেকটি পেয়ারিং কাজ ইতিমধ্যে চলছে।"
+      "এই ডিভাইসের জন্য আরেকটি পেয়ারিং কাজ ইতিমধ্যে চলছে।",
+      "Mac-এর বিশ্বাস রেকর্ড Zag Loader-এর বাইরে পরিবর্তন করা হয়েছে। চালিয়ে যাওয়ার আগে ডিভাইসের বিশ্বাস যাচাই করুন।",
+      "ডিভাইসের বিশ্বাস পুনরুদ্ধার করা হয়েছে, কিন্তু পেয়ারিং অসম্পূর্ণ। ডিভাইস আনলক করে আবার পেয়ার করুন। বিদ্যমান পেয়ারিং ফাইলগুলি আর কাজ নাও করতে পারে।",
+      "ডিভাইসটি নতুন পেয়ারিং গ্রহণ করেনি। আবার চেষ্টা করার আগে ডিভাইসের বিশ্বাস যাচাই করুন।"
     ],
     "cs": [
       "Nahradit párování?",
@@ -90,12 +94,13 @@
       "Předchozí záznam důvěry Macu byl obnoven a zařízení ho přijímá.",
       "Předchozí záznam důvěry Macu byl obnoven, ale zařízení ho nepřijímá. Spárujte zařízení znovu.",
       "Nebyl k dispozici žádný předchozí záznam důvěry Macu k obnovení. Spárujte zařízení znovu.",
-      "Přerušené párování bylo dokončeno. Stávající soubory párování pro toto zařízení už nemusí fungovat.",
       "Přerušená změna párování byla ověřena a dokončena.",
-      "Byla nalezena a zachována funkční důvěra pro toto zařízení.",
       "Zařízení nepřijalo přerušené párování. Záznam důvěry Macu se nezměnil.",
       "Změna párování není dokončená. Odemkněte zařízení, nechte ho připojené přes USB a zkuste to znovu.",
-      "Pro toto zařízení již probíhá jiná operace párování."
+      "Pro toto zařízení již probíhá jiná operace párování.",
+      "Záznam důvěry Macu byl změněn mimo Zag Loader. Před pokračováním ověřte důvěru zařízení.",
+      "Důvěra zařízení byla obnovena, ale párování není úplné. Odemkněte zařízení a znovu ho spárujte. Stávající soubory párování již nemusí fungovat.",
+      "Zařízení nové párování nepřijalo. Před dalším pokusem ověřte důvěru zařízení."
     ],
     "da": [
       "Erstat parring?",
@@ -109,12 +114,13 @@
       "Den tidligere Mac-tillidspost blev gendannet, og enheden accepterer den.",
       "Den tidligere Mac-tillidspost blev gendannet, men enheden accepterer den ikke. Par enheden igen.",
       "Der var ingen tidligere Mac-tillidspost at gendanne. Par enheden igen.",
-      "En afbrudt parring blev fuldført. Eksisterende parringsfiler for denne enhed virker muligvis ikke længere.",
       "En afbrudt ændring af parringen blev bekræftet og fuldført.",
-      "Fungerende tillid til denne enhed blev fundet og bevaret.",
       "En afbrudt parring blev ikke accepteret af enheden. Mac-tillidsposten er uændret.",
       "En ændring af parringen er ikke afsluttet. Lås enheden op, hold den tilsluttet via USB, og prøv igen.",
-      "En anden parringshandling er allerede i gang for denne enhed."
+      "En anden parringshandling er allerede i gang for denne enhed.",
+      "Macens tillidspost blev ændret uden for Zag Loader. Kontrollér enhedens tillid, før du fortsætter.",
+      "Enhedens tillid blev gendannet, men parringen er ufuldstændig. Lås enheden op, og par den igen. Eksisterende parringsfiler fungerer muligvis ikke længere.",
+      "Enheden accepterede ikke den nye parring. Kontrollér enhedens tillid, før du prøver igen."
     ],
     "de": [
       "Kopplung ersetzen?",
@@ -128,12 +134,13 @@
       "Der vorherige Mac-Vertrauenseintrag wurde wiederhergestellt und vom Gerät akzeptiert.",
       "Der vorherige Mac-Vertrauenseintrag wurde wiederhergestellt, aber das Gerät akzeptiert ihn nicht. Koppeln Sie das Gerät erneut.",
       "Es gab keinen vorherigen Mac-Vertrauenseintrag zum Wiederherstellen. Koppeln Sie das Gerät erneut.",
-      "Eine unterbrochene Kopplung wurde abgeschlossen. Vorhandene Kopplungsdateien für dieses Gerät funktionieren möglicherweise nicht mehr.",
       "Eine unterbrochene Kopplungsänderung wurde überprüft und abgeschlossen.",
-      "Funktionierendes Vertrauen für dieses Gerät wurde gefunden und beibehalten.",
       "Eine unterbrochene Kopplung wurde vom Gerät nicht angenommen. Der Mac-Vertrauenseintrag ist unverändert.",
       "Eine Kopplungsänderung ist nicht abgeschlossen. Entsperren Sie das Gerät, lassen Sie es per USB verbunden und versuchen Sie es dann erneut.",
-      "Für dieses Gerät läuft bereits ein anderer Kopplungsvorgang."
+      "Für dieses Gerät läuft bereits ein anderer Kopplungsvorgang.",
+      "Der Mac-Vertrauenseintrag wurde außerhalb von Zag Loader geändert. Prüfen Sie das Gerätevertrauen, bevor Sie fortfahren.",
+      "Das Gerätevertrauen wurde wiederhergestellt, aber die Kopplung ist unvollständig. Entsperren und koppeln Sie das Gerät erneut. Vorhandene Kopplungsdateien funktionieren möglicherweise nicht mehr.",
+      "Das Gerät hat die neue Kopplung nicht angenommen. Prüfen Sie das Gerätevertrauen vor einem erneuten Versuch."
     ],
     "el": [
       "Αντικατάσταση ζεύξης;",
@@ -147,12 +154,13 @@
       "Η προηγούμενη εγγραφή εμπιστοσύνης του Mac επαναφέρθηκε και η συσκευή την αποδέχεται.",
       "Η προηγούμενη εγγραφή εμπιστοσύνης του Mac επαναφέρθηκε, αλλά η συσκευή δεν την αποδέχεται. Κάντε ξανά ζεύξη της συσκευής.",
       "Δεν υπήρχε προηγούμενη εγγραφή εμπιστοσύνης του Mac για επαναφορά. Κάντε ξανά ζεύξη της συσκευής.",
-      "Μια διακοπείσα ζεύξη ολοκληρώθηκε. Τα υπάρχοντα αρχεία ζεύξης αυτής της συσκευής ίσως να μη λειτουργούν πλέον.",
       "Μια διακοπείσα αλλαγή ζεύξης επαληθεύτηκε και ολοκληρώθηκε.",
-      "Βρέθηκε λειτουργική εμπιστοσύνη για αυτή τη συσκευή και διατηρήθηκε.",
       "Μια διακοπείσα ζεύξη δεν έγινε αποδεκτή από τη συσκευή. Η εγγραφή εμπιστοσύνης του Mac παραμένει αμετάβλητη.",
       "Μια αλλαγή ζεύξης δεν έχει ολοκληρωθεί. Ξεκλειδώστε τη συσκευή, κρατήστε τη συνδεδεμένη μέσω USB και δοκιμάστε ξανά.",
-      "Εκτελείται ήδη άλλη λειτουργία ζεύξης για αυτή τη συσκευή."
+      "Εκτελείται ήδη άλλη λειτουργία ζεύξης για αυτή τη συσκευή.",
+      "Η εγγραφή εμπιστοσύνης του Mac άλλαξε εκτός του Zag Loader. Ελέγξτε την εμπιστοσύνη της συσκευής πριν συνεχίσετε.",
+      "Η εμπιστοσύνη της συσκευής αποκαταστάθηκε, αλλά η ζεύξη δεν ολοκληρώθηκε. Ξεκλειδώστε και πραγματοποιήστε ξανά ζεύξη της συσκευής. Τα υπάρχοντα αρχεία ζεύξης ενδέχεται να μη λειτουργούν πλέον.",
+      "Η συσκευή δεν αποδέχτηκε τη νέα ζεύξη. Ελέγξτε την εμπιστοσύνη της συσκευής πριν δοκιμάσετε ξανά."
     ],
     "es": [
       "¿Reemplazar emparejamiento?",
@@ -166,12 +174,13 @@
       "Se restauró el registro de confianza anterior del Mac y el dispositivo lo acepta.",
       "Se restauró el registro de confianza anterior del Mac, pero el dispositivo no lo acepta. Vuelve a emparejar el dispositivo.",
       "No había ningún registro de confianza anterior del Mac que restaurar. Vuelve a emparejar el dispositivo.",
-      "Se completó un emparejamiento interrumpido. Es posible que los archivos de emparejamiento existentes de este dispositivo ya no funcionen.",
       "Se verificó y completó un cambio de emparejamiento interrumpido.",
-      "Se encontró una confianza válida para este dispositivo y se mantuvo.",
       "El dispositivo no aceptó un emparejamiento interrumpido. El registro de confianza del Mac no ha cambiado.",
       "Hay un cambio de emparejamiento sin resolver. Desbloquea el dispositivo, mantenlo conectado por USB y vuelve a intentarlo.",
-      "Ya hay otra operación de emparejamiento en curso para este dispositivo."
+      "Ya hay otra operación de emparejamiento en curso para este dispositivo.",
+      "El registro de confianza del Mac ha cambiado fuera de Zag Loader. Verifica la confianza del dispositivo antes de continuar.",
+      "Se ha recuperado la confianza del dispositivo, pero el emparejamiento está incompleto. Desbloquea el dispositivo y vuelve a emparejarlo. Es posible que los archivos de emparejamiento existentes ya no funcionen.",
+      "El dispositivo no aceptó el nuevo emparejamiento. Verifica su confianza antes de volver a intentarlo."
     ],
     "fa": [
       "جفت‌سازی جایگزین شود؟",
@@ -185,12 +194,13 @@
       "رکورد اعتماد قبلی Mac بازیابی شد و دستگاه آن را می‌پذیرد.",
       "رکورد اعتماد قبلی Mac بازیابی شد، اما دستگاه آن را نمی‌پذیرد. دستگاه را دوباره جفت کنید.",
       "رکورد اعتماد قبلی Mac برای بازیابی وجود نداشت. دستگاه را دوباره جفت کنید.",
-      "یک جفت‌سازی قطع‌شده کامل شد. ممکن است فایل‌های جفت‌سازی موجود این دستگاه دیگر کار نکنند.",
       "یک تغییر جفت‌سازی قطع‌شده تأیید و کامل شد.",
-      "اعتماد معتبری برای این دستگاه پیدا شد و حفظ شد.",
       "دستگاه یک جفت‌سازی قطع‌شده را نپذیرفت. رکورد اعتماد Mac تغییری نکرده است.",
       "یک تغییر جفت‌سازی ناتمام است. قفل دستگاه را باز کنید، آن را از طریق USB متصل نگه دارید و دوباره تلاش کنید.",
-      "عملیات جفت‌سازی دیگری برای این دستگاه در حال انجام است."
+      "عملیات جفت‌سازی دیگری برای این دستگاه در حال انجام است.",
+      "رکورد اعتماد Mac خارج از Zag Loader تغییر کرده است. پیش از ادامه، اعتماد دستگاه را بررسی کنید.",
+      "اعتماد دستگاه بازیابی شده است، اما جفت‌سازی ناقص است. قفل دستگاه را باز کنید و دوباره آن را جفت کنید. ممکن است فایل‌های جفت‌سازی موجود دیگر کار نکنند.",
+      "دستگاه جفت‌سازی جدید را نپذیرفت. پیش از تلاش مجدد، اعتماد دستگاه را بررسی کنید."
     ],
     "fi": [
       "Korvataanko pariliitos?",
@@ -204,12 +214,13 @@
       "Aiempi Macin luottamustietue palautettiin, ja laite hyväksyy sen.",
       "Aiempi Macin luottamustietue palautettiin, mutta laite ei hyväksy sitä. Muodosta laitteen pariliitos uudelleen.",
       "Palautettavaa aiempaa Macin luottamustietuetta ei ollut. Muodosta laitteen pariliitos uudelleen.",
-      "Keskeytynyt pariliitos viimeisteltiin. Tämän laitteen nykyiset pariliitostiedostot eivät ehkä enää toimi.",
       "Keskeytynyt pariliitoksen muutos tarkistettiin ja viimeisteltiin.",
-      "Tälle laitteelle löytyi toimiva luottamus, ja se säilytettiin.",
       "Laite ei hyväksynyt keskeytynyttä pariliitosta. Macin luottamustietue on ennallaan.",
       "Pariliitoksen muutos on kesken. Avaa laitteen lukitus, pidä se yhdistettynä USB:llä ja yritä uudelleen.",
-      "Tälle laitteelle on jo käynnissä toinen pariliitostoiminto."
+      "Tälle laitteelle on jo käynnissä toinen pariliitostoiminto.",
+      "Macin luottamustietuetta muutettiin Zag Loaderin ulkopuolella. Tarkista laitteen luottamus ennen jatkamista.",
+      "Laitteen luottamus palautettiin, mutta pariliitos on puutteellinen. Avaa laitteen lukitus ja muodosta pariliitos uudelleen. Nykyiset pariliitostiedostot eivät ehkä enää toimi.",
+      "Laite ei hyväksynyt uutta pariliitosta. Tarkista laitteen luottamus ennen uutta yritystä."
     ],
     "fr": [
       "Remplacer le jumelage ?",
@@ -223,12 +234,13 @@
       "L’enregistrement de confiance Mac précédent a été restauré et l’appareil l’accepte.",
       "L’enregistrement de confiance Mac précédent a été restauré, mais l’appareil ne l’accepte pas. Jumelez à nouveau l’appareil.",
       "Aucun enregistrement de confiance Mac précédent à restaurer. Jumelez à nouveau l’appareil.",
-      "Un jumelage interrompu a été terminé. Les fichiers de jumelage existants pour cet appareil risquent de ne plus fonctionner.",
       "Une modification de jumelage interrompue a été vérifiée et terminée.",
-      "Une confiance fonctionnelle a été trouvée pour cet appareil et conservée.",
       "Un jumelage interrompu n’a pas été accepté par l’appareil. L’enregistrement de confiance Mac est inchangé.",
       "Une modification de jumelage n’est pas résolue. Déverrouillez l’appareil, laissez-le connecté en USB, puis réessayez.",
-      "Une autre opération de jumelage est en cours pour cet appareil."
+      "Une autre opération de jumelage est en cours pour cet appareil.",
+      "L’enregistrement de confiance du Mac a été modifié en dehors de Zag Loader. Vérifiez la confiance de l’appareil avant de continuer.",
+      "La confiance de l’appareil a été rétablie, mais le jumelage est incomplet. Déverrouillez et jumelez à nouveau l’appareil. Les fichiers de jumelage existants risquent de ne plus fonctionner.",
+      "L’appareil n’a pas accepté le nouveau jumelage. Vérifiez sa confiance avant de réessayer."
     ],
     "he": [
       "להחליף את הצימוד?",
@@ -242,12 +254,13 @@
       "רשומת האמון הקודמת של ה-Mac שוחזרה והמכשיר מקבל אותה.",
       "רשומת האמון הקודמת של ה-Mac שוחזרה, אך המכשיר אינו מקבל אותה. צמד את המכשיר מחדש.",
       "לא הייתה רשומת אמון קודמת של ה-Mac לשחזור. צמד את המכשיר מחדש.",
-      "צימוד שנקטע הושלם. ייתכן שקובצי הצימוד הקיימים למכשיר זה לא יעבדו עוד.",
       "שינוי צימוד שנקטע אומת והושלם.",
-      "נמצא אמון תקין למכשיר זה והוא נשמר.",
       "המכשיר לא קיבל צימוד שנקטע. רשומת האמון של ה-Mac לא השתנתה.",
       "שינוי צימוד לא הושלם. בטל את נעילת המכשיר, השאר אותו מחובר ב-USB ונסה שוב.",
-      "פעולת צימוד אחרת כבר מתבצעת עבור מכשיר זה."
+      "פעולת צימוד אחרת כבר מתבצעת עבור מכשיר זה.",
+      "רשומת האמון של ה-Mac שונתה מחוץ ל-Zag Loader. אמת את אמון המכשיר לפני שתמשיך.",
+      "אמון המכשיר שוחזר, אך הצימוד אינו שלם. בטל את נעילת המכשיר וצמד אותו מחדש. ייתכן שקובצי הצימוד הקיימים לא יעבדו עוד.",
+      "המכשיר לא קיבל את הצימוד החדש. אמת את אמון המכשיר לפני שתנסה שוב."
     ],
     "hi": [
       "पेयरिंग बदलें?",
@@ -261,12 +274,13 @@
       "पिछला Mac भरोसा रिकॉर्ड बहाल किया गया और डिवाइस उसे स्वीकार करता है।",
       "पिछला Mac भरोसा रिकॉर्ड बहाल किया गया, लेकिन डिवाइस उसे स्वीकार नहीं करता। डिवाइस को फिर से पेयर करें।",
       "बहाल करने के लिए कोई पिछला Mac भरोसा रिकॉर्ड नहीं था। डिवाइस को फिर से पेयर करें।",
-      "एक बाधित पेयरिंग पूरी की गई। इस डिवाइस की मौजूदा पेयरिंग फ़ाइलें शायद अब काम न करें।",
       "एक बाधित पेयरिंग बदलाव सत्यापित और पूरा किया गया।",
-      "इस डिवाइस के लिए काम करने वाला भरोसा मिला और उसे रखा गया।",
       "डिवाइस ने एक बाधित पेयरिंग स्वीकार नहीं की। Mac भरोसा रिकॉर्ड अपरिवर्तित है।",
       "एक पेयरिंग बदलाव अधूरा है। डिवाइस अनलॉक करें, उसे USB से कनेक्ट रखें और फिर से प्रयास करें।",
-      "इस डिवाइस के लिए एक अन्य पेयरिंग कार्रवाई पहले से चल रही है।"
+      "इस डिवाइस के लिए एक अन्य पेयरिंग कार्रवाई पहले से चल रही है।",
+      "Mac का भरोसा रिकॉर्ड Zag Loader के बाहर बदला गया है। जारी रखने से पहले डिवाइस का भरोसा सत्यापित करें।",
+      "डिवाइस का भरोसा बहाल हो गया है, लेकिन पेयरिंग अधूरी है। डिवाइस अनलॉक करके फिर से पेयर करें। मौजूदा पेयरिंग फ़ाइलें अब काम न करें।",
+      "डिवाइस ने नई पेयरिंग स्वीकार नहीं की। फिर से प्रयास करने से पहले डिवाइस का भरोसा सत्यापित करें।"
     ],
     "hu": [
       "Lecseréli a párosítást?",
@@ -280,12 +294,13 @@
       "Az előző Mac-megbízhatósági rekord visszaállt, és az eszköz elfogadja.",
       "Az előző Mac-megbízhatósági rekord visszaállt, de az eszköz nem fogadja el. Párosítsa újra az eszközt.",
       "Nem volt visszaállítható előző Mac-megbízhatósági rekord. Párosítsa újra az eszközt.",
-      "Egy megszakadt párosítás befejeződött. Az eszköz meglévő párosítási fájljai lehet, hogy már nem működnek.",
       "Egy megszakadt párosítási módosítás ellenőrizve és befejezve.",
-      "Az eszközhöz működő megbízhatóság található, és megmaradt.",
       "Az eszköz nem fogadta el a megszakadt párosítást. A Mac-megbízhatósági rekord nem változott.",
       "Egy párosítási módosítás lezáratlan. Oldja fel az eszközt, hagyja USB-n csatlakoztatva, majd próbálja újra.",
-      "Ehhez az eszközhöz már folyamatban van egy másik párosítási művelet."
+      "Ehhez az eszközhöz már folyamatban van egy másik párosítási művelet.",
+      "A Mac-megbízhatósági rekord a Zag Loader alkalmazáson kívül módosult. A folytatás előtt ellenőrizze az eszköz megbízhatóságát.",
+      "Az eszköz megbízhatósága helyreállt, de a párosítás hiányos. Oldja fel és párosítsa újra az eszközt. A meglévő párosítási fájlok esetleg már nem működnek.",
+      "Az eszköz nem fogadta el az új párosítást. Újabb próbálkozás előtt ellenőrizze az eszköz megbízhatóságát."
     ],
     "id": [
       "Ganti pemasangan?",
@@ -299,12 +314,13 @@
       "Catatan kepercayaan Mac sebelumnya telah dipulihkan dan perangkat menerimanya.",
       "Catatan kepercayaan Mac sebelumnya telah dipulihkan, tetapi perangkat tidak menerimanya. Pasangkan ulang perangkat.",
       "Tidak ada catatan kepercayaan Mac sebelumnya untuk dipulihkan. Pasangkan ulang perangkat.",
-      "Pemasangan yang terputus telah diselesaikan. File pemasangan yang ada untuk perangkat ini mungkin tidak berfungsi lagi.",
       "Perubahan pemasangan yang terputus telah diverifikasi dan diselesaikan.",
-      "Kepercayaan yang berfungsi untuk perangkat ini ditemukan dan dipertahankan.",
       "Pemasangan yang terputus tidak diterima oleh perangkat. Catatan kepercayaan Mac tidak berubah.",
       "Ada perubahan pemasangan yang belum selesai. Buka kunci perangkat, tetap hubungkan melalui USB, lalu coba lagi.",
-      "Operasi pemasangan lain sedang berlangsung untuk perangkat ini."
+      "Operasi pemasangan lain sedang berlangsung untuk perangkat ini.",
+      "Catatan kepercayaan Mac diubah di luar Zag Loader. Verifikasi kepercayaan perangkat sebelum melanjutkan.",
+      "Kepercayaan perangkat telah dipulihkan, tetapi pemasangan belum lengkap. Buka kunci dan pasangkan kembali perangkat. File pemasangan yang ada mungkin tidak lagi berfungsi.",
+      "Perangkat tidak menerima pemasangan baru. Verifikasi kepercayaan perangkat sebelum mencoba lagi."
     ],
     "it": [
       "Sostituire l’abbinamento?",
@@ -318,12 +334,13 @@
       "Il precedente record di attendibilità del Mac è stato ripristinato e il dispositivo lo accetta.",
       "Il precedente record di attendibilità del Mac è stato ripristinato, ma il dispositivo non lo accetta. Abbina di nuovo il dispositivo.",
       "Non c’era alcun record di attendibilità del Mac precedente da ripristinare. Abbina di nuovo il dispositivo.",
-      "Un abbinamento interrotto è stato completato. I file di abbinamento esistenti per questo dispositivo potrebbero non funzionare più.",
       "Una modifica di abbinamento interrotta è stata verificata e completata.",
-      "È stata trovata e mantenuta un’attendibilità funzionante per questo dispositivo.",
       "Un abbinamento interrotto non è stato accettato dal dispositivo. Il record di attendibilità del Mac è invariato.",
       "Una modifica di abbinamento non è risolta. Sblocca il dispositivo, tienilo collegato via USB e riprova.",
-      "È già in corso un’altra operazione di abbinamento per questo dispositivo."
+      "È già in corso un’altra operazione di abbinamento per questo dispositivo.",
+      "Il record di attendibilità del Mac è stato modificato al di fuori di Zag Loader. Verifica l’attendibilità del dispositivo prima di continuare.",
+      "L’attendibilità del dispositivo è stata ripristinata, ma l’abbinamento è incompleto. Sblocca e abbina nuovamente il dispositivo. I file di abbinamento esistenti potrebbero non funzionare più.",
+      "Il dispositivo non ha accettato il nuovo abbinamento. Verifica l’attendibilità del dispositivo prima di riprovare."
     ],
     "ja": [
       "ペアリングを置き換えますか？",
@@ -337,12 +354,13 @@
       "以前の Mac 信頼レコードを復元し、デバイスがそれを受け入れています。",
       "以前の Mac 信頼レコードを復元しましたが、デバイスがそれを受け入れません。デバイスをもう一度ペアリングしてください。",
       "復元できる以前の Mac 信頼レコードがありませんでした。デバイスをもう一度ペアリングしてください。",
-      "中断されたペアリングを完了しました。このデバイスの既存のペアリングファイルは使用できなくなっている可能性があります。",
       "中断されたペアリングの変更を確認し、完了しました。",
-      "このデバイスの有効な信頼が見つかったため、そのまま保持しました。",
       "中断されたペアリングはデバイスに受け入れられませんでした。Mac 信頼レコードは変更されていません。",
       "ペアリングの変更が未完了です。デバイスのロックを解除し、USB で接続したまま、もう一度お試しください。",
-      "このデバイスでは別のペアリング操作が進行中です。"
+      "このデバイスでは別のペアリング操作が進行中です。",
+      "Mac の信頼レコードが Zag Loader の外部で変更されました。続行する前にデバイスの信頼状態を確認してください。",
+      "デバイスの信頼は復元されましたが、ペアリングが不完全です。デバイスのロックを解除して再度ペアリングしてください。既存のペアリングファイルは使用できなくなる可能性があります。",
+      "デバイスは新しいペアリングを受け入れませんでした。再試行する前にデバイスの信頼状態を確認してください。"
     ],
     "ko": [
       "페어링을 교체하시겠습니까?",
@@ -356,12 +374,13 @@
       "이전 Mac 신뢰 기록이 복원되었으며 기기가 이를 수락합니다.",
       "이전 Mac 신뢰 기록이 복원되었지만 기기가 이를 수락하지 않습니다. 기기를 다시 페어링하세요.",
       "복원할 이전 Mac 신뢰 기록이 없습니다. 기기를 다시 페어링하세요.",
-      "중단된 페어링이 완료되었습니다. 이 기기의 기존 페어링 파일은 더 이상 작동하지 않을 수 있습니다.",
       "중단된 페어링 변경이 확인되어 완료되었습니다.",
-      "이 기기에 대해 작동하는 신뢰를 찾아 유지했습니다.",
       "중단된 페어링을 기기가 수락하지 않았습니다. Mac 신뢰 기록은 변경되지 않았습니다.",
       "페어링 변경이 완료되지 않았습니다. 기기의 잠금을 해제하고 USB로 연결된 상태에서 다시 시도하세요.",
-      "이 기기에 대해 다른 페어링 작업이 이미 진행 중입니다."
+      "이 기기에 대해 다른 페어링 작업이 이미 진행 중입니다.",
+      "Mac 신뢰 기록이 Zag Loader 외부에서 변경되었습니다. 계속하기 전에 기기의 신뢰 상태를 확인하세요.",
+      "기기 신뢰가 복원되었지만 페어링이 불완전합니다. 기기의 잠금을 해제하고 다시 페어링하세요. 기존 페어링 파일이 더 이상 작동하지 않을 수 있습니다.",
+      "기기가 새 페어링을 수락하지 않았습니다. 다시 시도하기 전에 기기의 신뢰 상태를 확인하세요."
     ],
     "lt": [
       "Pakeisti susiejimą?",
@@ -375,12 +394,13 @@
       "Ankstesnis „Mac“ patikimumo įrašas atkurtas, ir įrenginys jį priima.",
       "Ankstesnis „Mac“ patikimumo įrašas atkurtas, bet įrenginys jo nepriima. Susiekite įrenginį iš naujo.",
       "Nebuvo ankstesnio „Mac“ patikimumo įrašo, kurį būtų galima atkurti. Susiekite įrenginį iš naujo.",
-      "Nutrauktas susiejimas užbaigtas. Esami šio įrenginio susiejimo failai gali nebeveikti.",
       "Nutrauktas susiejimo pakeitimas patikrintas ir užbaigtas.",
-      "Rastas ir išsaugotas veikiantis šio įrenginio patikimumas.",
       "Įrenginys nepriėmė nutraukto susiejimo. „Mac“ patikimumo įrašas nepakito.",
       "Susiejimo pakeitimas neužbaigtas. Atrakinkite įrenginį, palikite jį prijungtą per USB ir bandykite dar kartą.",
-      "Šiam įrenginiui jau vykdoma kita susiejimo operacija."
+      "Šiam įrenginiui jau vykdoma kita susiejimo operacija.",
+      "„Mac“ patikimumo įrašas pakeistas ne per „Zag Loader“. Prieš tęsdami patikrinkite įrenginio patikimumą.",
+      "Įrenginio patikimumas atkurtas, tačiau susiejimas neužbaigtas. Atrakinkite ir iš naujo susiekite įrenginį. Esami susiejimo failai gali nebeveikti.",
+      "Įrenginys nepriėmė naujo susiejimo. Prieš bandydami dar kartą patikrinkite įrenginio patikimumą."
     ],
     "lv": [
       "Aizstāt savienošanu pārī?",
@@ -394,12 +414,13 @@
       "Iepriekšējais Mac uzticamības ieraksts tika atjaunots, un ierīce to pieņem.",
       "Iepriekšējais Mac uzticamības ieraksts tika atjaunots, bet ierīce to nepieņem. Savienojiet ierīci pārī vēlreiz.",
       "Nebija iepriekšēja Mac uzticamības ieraksta, ko atjaunot. Savienojiet ierīci pārī vēlreiz.",
-      "Pārtraukta savienošana pārī tika pabeigta. Šīs ierīces esošie savienošanas faili, iespējams, vairs nedarbosies.",
       "Pārtrauktas savienošanas izmaiņas tika pārbaudītas un pabeigtas.",
-      "Šai ierīcei tika atrasta un saglabāta darbojoša uzticamība.",
       "Ierīce nepieņēma pārtraukto savienošanu pārī. Mac uzticamības ieraksts nav mainīts.",
       "Savienošanas izmaiņas nav pabeigtas. Atbloķējiet ierīci, turiet to pievienotu ar USB un mēģiniet vēlreiz.",
-      "Šai ierīcei jau notiek cita savienošanas darbība."
+      "Šai ierīcei jau notiek cita savienošanas darbība.",
+      "Mac uzticamības ieraksts tika mainīts ārpus Zag Loader. Pirms turpināšanas pārbaudiet ierīces uzticamību.",
+      "Ierīces uzticamība tika atjaunota, taču savienošana pārī nav pabeigta. Atbloķējiet ierīci un savienojiet to pārī vēlreiz. Esošie savienošanas faili var vairs nedarboties.",
+      "Ierīce nepieņēma jauno savienošanu pārī. Pirms atkārtota mēģinājuma pārbaudiet ierīces uzticamību."
     ],
     "ms": [
       "Gantikan pasangan?",
@@ -413,12 +434,13 @@
       "Rekod kepercayaan Mac sebelumnya telah dipulihkan dan peranti menerimanya.",
       "Rekod kepercayaan Mac sebelumnya telah dipulihkan, tetapi peranti tidak menerimanya. Pasangkan peranti sekali lagi.",
       "Tiada rekod kepercayaan Mac sebelumnya untuk dipulihkan. Pasangkan peranti sekali lagi.",
-      "Pasangan yang terganggu telah diselesaikan. Fail pasangan sedia ada untuk peranti ini mungkin tidak berfungsi lagi.",
       "Perubahan pasangan yang terganggu telah disahkan dan diselesaikan.",
-      "Kepercayaan yang berfungsi untuk peranti ini ditemui dan dikekalkan.",
       "Pasangan yang terganggu tidak diterima oleh peranti. Rekod kepercayaan Mac tidak berubah.",
       "Perubahan pasangan belum selesai. Buka kunci peranti, kekalkan sambungan USB, kemudian cuba lagi.",
-      "Operasi pasangan lain sedang berjalan untuk peranti ini."
+      "Operasi pasangan lain sedang berjalan untuk peranti ini.",
+      "Rekod kepercayaan Mac telah diubah di luar Zag Loader. Sahkan kepercayaan peranti sebelum meneruskan.",
+      "Kepercayaan peranti telah dipulihkan, tetapi pasangan belum lengkap. Buka kunci dan pasangkan semula peranti. Fail pasangan sedia ada mungkin tidak lagi berfungsi.",
+      "Peranti tidak menerima pasangan baharu. Sahkan kepercayaan peranti sebelum mencuba lagi."
     ],
     "nb": [
       "Erstatte paringen?",
@@ -432,12 +454,13 @@
       "Den forrige Mac-tillitsoppføringen ble gjenopprettet, og enheten godtar den.",
       "Den forrige Mac-tillitsoppføringen ble gjenopprettet, men enheten godtar den ikke. Par enheten på nytt.",
       "Det fantes ingen tidligere Mac-tillitsoppføring å gjenopprette. Par enheten på nytt.",
-      "En avbrutt paring ble fullført. Eksisterende paringsfiler for denne enheten fungerer kanskje ikke lenger.",
       "En avbrutt endring av paringen ble bekreftet og fullført.",
-      "Fungerende tillit for denne enheten ble funnet og beholdt.",
       "En avbrutt paring ble ikke godtatt av enheten. Mac-tillitsoppføringen er uendret.",
       "En endring av paringen er ikke fullført. Lås opp enheten, hold den tilkoblet via USB og prøv igjen.",
-      "En annen paringsoperasjon pågår allerede for denne enheten."
+      "En annen paringsoperasjon pågår allerede for denne enheten.",
+      "Macens tillitsoppføring ble endret utenfor Zag Loader. Kontroller enhetens tillit før du fortsetter.",
+      "Enhetens tillit ble gjenopprettet, men paringen er ufullstendig. Lås opp og par enheten på nytt. Eksisterende paringsfiler fungerer kanskje ikke lenger.",
+      "Enheten godtok ikke den nye paringen. Kontroller enhetens tillit før du prøver igjen."
     ],
     "nl": [
       "Koppeling vervangen?",
@@ -451,12 +474,13 @@
       "Het vorige Mac-vertrouwensrecord is hersteld en het apparaat accepteert het.",
       "Het vorige Mac-vertrouwensrecord is hersteld, maar het apparaat accepteert het niet. Koppel het apparaat opnieuw.",
       "Er was geen vorig Mac-vertrouwensrecord om te herstellen. Koppel het apparaat opnieuw.",
-      "Een onderbroken koppeling is voltooid. Bestaande koppelingsbestanden voor dit apparaat werken mogelijk niet meer.",
       "Een onderbroken koppelingswijziging is gecontroleerd en voltooid.",
-      "Werkend vertrouwen voor dit apparaat is gevonden en behouden.",
       "Een onderbroken koppeling is niet door het apparaat geaccepteerd. Het Mac-vertrouwensrecord is ongewijzigd.",
       "Een koppelingswijziging is niet afgerond. Ontgrendel het apparaat, houd het via USB verbonden en probeer het opnieuw.",
-      "Er loopt al een andere koppelingsbewerking voor dit apparaat."
+      "Er loopt al een andere koppelingsbewerking voor dit apparaat.",
+      "Het Mac-vertrouwensrecord is buiten Zag Loader gewijzigd. Controleer het apparaatvertrouwen voordat je verdergaat.",
+      "Het apparaatvertrouwen is hersteld, maar de koppeling is onvolledig. Ontgrendel het apparaat en koppel het opnieuw. Bestaande koppelingsbestanden werken mogelijk niet meer.",
+      "Het apparaat heeft de nieuwe koppeling niet geaccepteerd. Controleer het apparaatvertrouwen voordat je het opnieuw probeert."
     ],
     "pl": [
       "Zastąpić parowanie?",
@@ -470,12 +494,13 @@
       "Poprzedni rekord zaufania Maca został przywrócony i urządzenie go akceptuje.",
       "Poprzedni rekord zaufania Maca został przywrócony, ale urządzenie go nie akceptuje. Sparuj urządzenie ponownie.",
       "Nie było poprzedniego rekordu zaufania Maca do przywrócenia. Sparuj urządzenie ponownie.",
-      "Przerwane parowanie zostało dokończone. Istniejące pliki parowania dla tego urządzenia mogą już nie działać.",
       "Przerwana zmiana parowania została zweryfikowana i dokończona.",
-      "Znaleziono i zachowano działające zaufanie dla tego urządzenia.",
       "Przerwane parowanie nie zostało zaakceptowane przez urządzenie. Rekord zaufania Maca nie został zmieniony.",
       "Zmiana parowania nie została rozstrzygnięta. Odblokuj urządzenie, pozostaw je podłączone przez USB i spróbuj ponownie.",
-      "Dla tego urządzenia trwa już inna operacja parowania."
+      "Dla tego urządzenia trwa już inna operacja parowania.",
+      "Rekord zaufania Maca został zmieniony poza Zag Loader. Sprawdź zaufanie urządzenia przed kontynuowaniem.",
+      "Zaufanie urządzenia zostało przywrócone, ale parowanie jest niekompletne. Odblokuj i ponownie sparuj urządzenie. Istniejące pliki parowania mogą już nie działać.",
+      "Urządzenie nie zaakceptowało nowego parowania. Sprawdź zaufanie urządzenia przed ponowną próbą."
     ],
     "pt-BR": [
       "Substituir emparelhamento?",
@@ -489,12 +514,13 @@
       "O registro de confiança anterior do Mac foi restaurado e o dispositivo o aceita.",
       "O registro de confiança anterior do Mac foi restaurado, mas o dispositivo não o aceita. Emparelhe o dispositivo novamente.",
       "Não havia registro de confiança anterior do Mac para restaurar. Emparelhe o dispositivo novamente.",
-      "Um emparelhamento interrompido foi concluído. Os arquivos de emparelhamento existentes deste dispositivo podem não funcionar mais.",
       "Uma alteração de emparelhamento interrompida foi verificada e concluída.",
-      "Uma confiança válida para este dispositivo foi encontrada e mantida.",
       "Um emparelhamento interrompido não foi aceito pelo dispositivo. O registro de confiança do Mac não foi alterado.",
       "Há uma alteração de emparelhamento pendente. Desbloqueie o dispositivo, mantenha-o conectado por USB e tente novamente.",
-      "Outra operação de emparelhamento já está em andamento para este dispositivo."
+      "Outra operação de emparelhamento já está em andamento para este dispositivo.",
+      "O registro de confiança do Mac foi alterado fora do Zag Loader. Verifique a confiança do dispositivo antes de continuar.",
+      "A confiança do dispositivo foi recuperada, mas o emparelhamento está incompleto. Desbloqueie e emparelhe novamente o dispositivo. Os arquivos de emparelhamento existentes podem não funcionar mais.",
+      "O dispositivo não aceitou o novo emparelhamento. Verifique a confiança do dispositivo antes de tentar novamente."
     ],
     "pt-PT": [
       "Substituir emparelhamento?",
@@ -508,12 +534,13 @@
       "O registo de confiança anterior do Mac foi reposto e o dispositivo aceita-o.",
       "O registo de confiança anterior do Mac foi reposto, mas o dispositivo não o aceita. Emparelhe novamente o dispositivo.",
       "Não havia nenhum registo de confiança anterior do Mac para repor. Emparelhe novamente o dispositivo.",
-      "Um emparelhamento interrompido foi concluído. Os ficheiros de emparelhamento existentes deste dispositivo podem deixar de funcionar.",
       "Uma alteração de emparelhamento interrompida foi verificada e concluída.",
-      "Foi encontrada e mantida uma confiança válida para este dispositivo.",
       "Um emparelhamento interrompido não foi aceite pelo dispositivo. O registo de confiança do Mac não foi alterado.",
       "Há uma alteração de emparelhamento por resolver. Desbloqueie o dispositivo, mantenha-o ligado por USB e tente novamente.",
-      "Já está em curso outra operação de emparelhamento para este dispositivo."
+      "Já está em curso outra operação de emparelhamento para este dispositivo.",
+      "O registo de confiança do Mac foi alterado fora do Zag Loader. Verifique a confiança do dispositivo antes de continuar.",
+      "A confiança do dispositivo foi recuperada, mas o emparelhamento está incompleto. Desbloqueie e volte a emparelhar o dispositivo. Os ficheiros de emparelhamento existentes poderão deixar de funcionar.",
+      "O dispositivo não aceitou o novo emparelhamento. Verifique a confiança do dispositivo antes de tentar novamente."
     ],
     "ro": [
       "Înlocuiești asocierea?",
@@ -527,12 +554,13 @@
       "Înregistrarea anterioară de încredere a Mac-ului a fost restaurată, iar dispozitivul o acceptă.",
       "Înregistrarea anterioară de încredere a Mac-ului a fost restaurată, dar dispozitivul nu o acceptă. Asociază din nou dispozitivul.",
       "Nu exista nicio înregistrare anterioară de încredere a Mac-ului de restaurat. Asociază din nou dispozitivul.",
-      "O asociere întreruptă a fost finalizată. Fișierele de asociere existente pentru acest dispozitiv s-ar putea să nu mai funcționeze.",
       "O modificare întreruptă a asocierii a fost verificată și finalizată.",
-      "A fost găsită și păstrată o încredere funcțională pentru acest dispozitiv.",
       "O asociere întreruptă nu a fost acceptată de dispozitiv. Înregistrarea de încredere a Mac-ului este neschimbată.",
       "O modificare a asocierii este nerezolvată. Deblochează dispozitivul, păstrează-l conectat prin USB și încearcă din nou.",
-      "O altă operațiune de asociere este deja în curs pentru acest dispozitiv."
+      "O altă operațiune de asociere este deja în curs pentru acest dispozitiv.",
+      "Înregistrarea de încredere a Mac-ului a fost modificată în afara Zag Loader. Verificați încrederea dispozitivului înainte de a continua.",
+      "Încrederea dispozitivului a fost restabilită, dar asocierea este incompletă. Deblocați și asociați din nou dispozitivul. Fișierele de asociere existente ar putea să nu mai funcționeze.",
+      "Dispozitivul nu a acceptat noua asociere. Verificați încrederea dispozitivului înainte de a încerca din nou."
     ],
     "ru": [
       "Заменить сопряжение?",
@@ -546,12 +574,13 @@
       "Предыдущая запись доверия Mac восстановлена, и устройство её принимает.",
       "Предыдущая запись доверия Mac восстановлена, но устройство её не принимает. Выполните сопряжение заново.",
       "Предыдущей записи доверия Mac для восстановления не было. Выполните сопряжение заново.",
-      "Прерванное сопряжение завершено. Существующие файлы сопряжения для этого устройства могут больше не работать.",
       "Прерванное изменение сопряжения проверено и завершено.",
-      "Найдено и сохранено рабочее доверие для этого устройства.",
       "Устройство не приняло прерванное сопряжение. Запись доверия Mac не изменена.",
       "Изменение сопряжения не завершено. Разблокируйте устройство, оставьте его подключённым по USB и повторите попытку.",
-      "Для этого устройства уже выполняется другая операция сопряжения."
+      "Для этого устройства уже выполняется другая операция сопряжения.",
+      "Запись доверия Mac была изменена вне Zag Loader. Проверьте доверие устройства, прежде чем продолжить.",
+      "Доверие устройства восстановлено, но сопряжение не завершено. Разблокируйте устройство и выполните сопряжение снова. Существующие файлы сопряжения могут больше не работать.",
+      "Устройство не приняло новое сопряжение. Проверьте доверие устройства перед повторной попыткой."
     ],
     "sk": [
       "Nahradiť párovanie?",
@@ -565,12 +594,13 @@
       "Predchádzajúci záznam dôvery Macu bol obnovený a zariadenie ho prijíma.",
       "Predchádzajúci záznam dôvery Macu bol obnovený, ale zariadenie ho neprijíma. Spárujte zariadenie znova.",
       "Nebol k dispozícii žiadny predchádzajúci záznam dôvery Macu na obnovenie. Spárujte zariadenie znova.",
-      "Prerušené párovanie bolo dokončené. Existujúce súbory párovania pre toto zariadenie už nemusia fungovať.",
       "Prerušená zmena párovania bola overená a dokončená.",
-      "Pre toto zariadenie sa našla a zachovala funkčná dôvera.",
       "Zariadenie neprijalo prerušené párovanie. Záznam dôvery Macu sa nezmenil.",
       "Zmena párovania nie je dokončená. Odomknite zariadenie, nechajte ho pripojené cez USB a skúste to znova.",
-      "Pre toto zariadenie už prebieha iná operácia párovania."
+      "Pre toto zariadenie už prebieha iná operácia párovania.",
+      "Záznam dôvery Macu bol zmenený mimo Zag Loader. Pred pokračovaním overte dôveru zariadenia.",
+      "Dôvera zariadenia bola obnovená, ale párovanie je neúplné. Odomknite zariadenie a znova ho spárujte. Existujúce súbory párovania už nemusia fungovať.",
+      "Zariadenie nové párovanie neprijalo. Pred ďalším pokusom overte dôveru zariadenia."
     ],
     "sv": [
       "Ersätta parkopplingen?",
@@ -584,12 +614,13 @@
       "Den tidigare Mac-förtroendeposten återställdes och enheten accepterar den.",
       "Den tidigare Mac-förtroendeposten återställdes, men enheten accepterar den inte. Parkoppla enheten igen.",
       "Det fanns ingen tidigare Mac-förtroendepost att återställa. Parkoppla enheten igen.",
-      "En avbruten parkoppling slutfördes. Befintliga parkopplingsfiler för den här enheten kanske inte fungerar längre.",
       "En avbruten ändring av parkopplingen verifierades och slutfördes.",
-      "Fungerande förtroende för den här enheten hittades och behölls.",
       "En avbruten parkoppling accepterades inte av enheten. Mac-förtroendeposten är oförändrad.",
       "En ändring av parkopplingen är inte avslutad. Lås upp enheten, låt den vara ansluten via USB och försök igen.",
-      "En annan parkopplingsåtgärd pågår redan för den här enheten."
+      "En annan parkopplingsåtgärd pågår redan för den här enheten.",
+      "Macens förtroendepost ändrades utanför Zag Loader. Kontrollera enhetens förtroende innan du fortsätter.",
+      "Enhetens förtroende återställdes, men parkopplingen är ofullständig. Lås upp och parkoppla enheten igen. Befintliga parkopplingsfiler kanske inte längre fungerar.",
+      "Enheten accepterade inte den nya parkopplingen. Kontrollera enhetens förtroende innan du försöker igen."
     ],
     "th": [
       "แทนที่การจับคู่หรือไม่",
@@ -603,12 +634,13 @@
       "กู้คืนระเบียนความไว้วางใจ Mac ก่อนหน้าแล้ว และอุปกรณ์ยอมรับระเบียนนั้น",
       "กู้คืนระเบียนความไว้วางใจ Mac ก่อนหน้าแล้ว แต่อุปกรณ์ไม่ยอมรับ โปรดจับคู่อุปกรณ์อีกครั้ง",
       "ไม่มีระเบียนความไว้วางใจ Mac ก่อนหน้าให้กู้คืน โปรดจับคู่อุปกรณ์อีกครั้ง",
-      "การจับคู่ที่ถูกขัดจังหวะเสร็จสมบูรณ์แล้ว ไฟล์การจับคู่ที่มีอยู่ของอุปกรณ์นี้อาจใช้งานไม่ได้อีกต่อไป",
       "ตรวจสอบและดำเนินการเปลี่ยนแปลงการจับคู่ที่ถูกขัดจังหวะจนเสร็จแล้ว",
-      "พบความไว้วางใจที่ใช้งานได้สำหรับอุปกรณ์นี้และเก็บไว้แล้ว",
       "อุปกรณ์ไม่ยอมรับการจับคู่ที่ถูกขัดจังหวะ ระเบียนความไว้วางใจ Mac ไม่มีการเปลี่ยนแปลง",
       "การเปลี่ยนแปลงการจับคู่ยังไม่เสร็จสิ้น ปลดล็อกอุปกรณ์ เชื่อมต่อผ่าน USB ไว้ แล้วลองอีกครั้ง",
-      "มีการดำเนินการจับคู่อื่นกำลังทำงานอยู่สำหรับอุปกรณ์นี้"
+      "มีการดำเนินการจับคู่อื่นกำลังทำงานอยู่สำหรับอุปกรณ์นี้",
+      "บันทึกความเชื่อถือของ Mac ถูกเปลี่ยนแปลงภายนอก Zag Loader โปรดตรวจสอบความเชื่อถือของอุปกรณ์ก่อนดำเนินการต่อ",
+      "กู้คืนความเชื่อถือของอุปกรณ์แล้ว แต่การจับคู่ยังไม่สมบูรณ์ โปรดปลดล็อกและจับคู่อุปกรณ์อีกครั้ง ไฟล์การจับคู่เดิมอาจไม่สามารถใช้งานได้อีก",
+      "อุปกรณ์ไม่ยอมรับการจับคู่ใหม่ โปรดตรวจสอบความเชื่อถือของอุปกรณ์ก่อนลองอีกครั้ง"
     ],
     "tl": [
       "Palitan ang pagpapares?",
@@ -622,12 +654,13 @@
       "Naibalik ang dating Mac trust record at tinatanggap ito ng device.",
       "Naibalik ang dating Mac trust record, pero hindi ito tinatanggap ng device. Ipares muli ang device.",
       "Walang dating Mac trust record na maibabalik. Ipares muli ang device.",
-      "Natapos ang isang naantalang pagpapares. Maaaring hindi na gumana ang mga kasalukuyang pairing file ng device na ito.",
       "Na-verify at natapos ang isang naantalang pagbabago sa pagpapares.",
-      "May nakitang gumaganang tiwala para sa device na ito at pinanatili ito.",
       "Hindi tinanggap ng device ang isang naantalang pagpapares. Hindi nabago ang Mac trust record.",
       "May pagbabago sa pagpapares na hindi pa tapos. I-unlock ang device, panatilihin itong nakakonekta sa USB, at subukang muli.",
-      "May isa pang operasyon ng pagpapares na tumatakbo para sa device na ito."
+      "May isa pang operasyon ng pagpapares na tumatakbo para sa device na ito.",
+      "Nabago ang tala ng tiwala ng Mac sa labas ng Zag Loader. Beripikahin ang tiwala ng device bago magpatuloy.",
+      "Naibalik ang tiwala ng device ngunit hindi kumpleto ang pagpapares. I-unlock at ipares muli ang device. Maaaring hindi na gumana ang mga kasalukuyang pairing file.",
+      "Hindi tinanggap ng device ang bagong pagpapares. Beripikahin ang tiwala ng device bago subukang muli."
     ],
     "tr": [
       "Eşleştirme değiştirilsin mi?",
@@ -641,12 +674,13 @@
       "Önceki Mac güven kaydı geri yüklendi ve aygıt bunu kabul ediyor.",
       "Önceki Mac güven kaydı geri yüklendi, ancak aygıt bunu kabul etmiyor. Aygıtı yeniden eşleştirin.",
       "Geri yüklenecek önceki bir Mac güven kaydı yoktu. Aygıtı yeniden eşleştirin.",
-      "Yarıda kalan bir eşleştirme tamamlandı. Bu aygıtın mevcut eşleştirme dosyaları artık çalışmayabilir.",
       "Yarıda kalan bir eşleştirme değişikliği doğrulandı ve tamamlandı.",
-      "Bu aygıt için çalışan bir güven bulundu ve korundu.",
       "Yarıda kalan bir eşleştirme aygıt tarafından kabul edilmedi. Mac güven kaydı değişmedi.",
       "Bir eşleştirme değişikliği tamamlanmadı. Aygıtın kilidini açın, USB ile bağlı tutun ve yeniden deneyin.",
-      "Bu aygıt için başka bir eşleştirme işlemi zaten sürüyor."
+      "Bu aygıt için başka bir eşleştirme işlemi zaten sürüyor.",
+      "Mac güven kaydı Zag Loader dışında değiştirildi. Devam etmeden önce aygıtın güven durumunu doğrulayın.",
+      "Aygıt güveni geri yüklendi ancak eşleme tamamlanmadı. Aygıtın kilidini açıp yeniden eşleyin. Mevcut eşleme dosyaları artık çalışmayabilir.",
+      "Aygıt yeni eşlemeyi kabul etmedi. Yeniden denemeden önce aygıtın güven durumunu doğrulayın."
     ],
     "uk": [
       "Замінити підключення?",
@@ -660,12 +694,13 @@
       "Попередній запис довіри Mac відновлено, і пристрій його приймає.",
       "Попередній запис довіри Mac відновлено, але пристрій його не приймає. Підключіть пристрій знову.",
       "Не було попереднього запису довіри Mac для відновлення. Підключіть пристрій знову.",
-      "Перерване підключення завершено. Наявні файли підключення для цього пристрою можуть більше не працювати.",
       "Перервану зміну підключення перевірено й завершено.",
-      "Знайдено робочу довіру для цього пристрою, її збережено.",
       "Пристрій не прийняв перерване підключення. Запис довіри Mac не змінено.",
       "Зміну підключення не завершено. Розблокуйте пристрій, залиште його підключеним через USB і спробуйте ще раз.",
-      "Для цього пристрою вже виконується інша операція підключення."
+      "Для цього пристрою вже виконується інша операція підключення.",
+      "Запис довіри Mac змінено поза Zag Loader. Перевірте довіру до пристрою, перш ніж продовжити.",
+      "Довіру до пристрою відновлено, але створення пари не завершено. Розблокуйте пристрій і створіть пару знову. Наявні файли створення пари можуть більше не працювати.",
+      "Пристрій не прийняв нову пару. Перевірте довіру до пристрою перед повторною спробою."
     ],
     "ur": [
       "پیئرنگ تبدیل کریں؟",
@@ -679,12 +714,13 @@
       "پچھلا Mac اعتماد ریکارڈ بحال کر دیا گیا اور ڈیوائس اسے قبول کرتی ہے۔",
       "پچھلا Mac اعتماد ریکارڈ بحال کر دیا گیا، لیکن ڈیوائس اسے قبول نہیں کرتی۔ ڈیوائس کو دوبارہ پیئر کریں۔",
       "بحال کرنے کے لیے کوئی پچھلا Mac اعتماد ریکارڈ موجود نہیں تھا۔ ڈیوائس کو دوبارہ پیئر کریں۔",
-      "ایک رکی ہوئی پیئرنگ مکمل کر دی گئی۔ اس ڈیوائس کی موجودہ پیئرنگ فائلیں شاید اب کام نہ کریں۔",
       "ایک رکی ہوئی پیئرنگ تبدیلی کی تصدیق کر کے اسے مکمل کر دیا گیا۔",
-      "اس ڈیوائس کے لیے کام کرتا ہوا اعتماد ملا اور اسے برقرار رکھا گیا۔",
       "ڈیوائس نے ایک رکی ہوئی پیئرنگ قبول نہیں کی۔ Mac اعتماد ریکارڈ میں کوئی تبدیلی نہیں ہوئی۔",
       "ایک پیئرنگ تبدیلی نامکمل ہے۔ ڈیوائس اَن لاک کریں، اسے USB سے منسلک رکھیں اور پھر دوبارہ کوشش کریں۔",
-      "اس ڈیوائس کے لیے ایک اور پیئرنگ کارروائی پہلے سے جاری ہے۔"
+      "اس ڈیوائس کے لیے ایک اور پیئرنگ کارروائی پہلے سے جاری ہے۔",
+      "Mac کا اعتماد کا ریکارڈ Zag Loader سے باہر تبدیل ہوا ہے۔ جاری رکھنے سے پہلے ڈیوائس کے اعتماد کی تصدیق کریں۔",
+      "ڈیوائس کا اعتماد بحال ہو گیا ہے، لیکن پیئرنگ نامکمل ہے۔ ڈیوائس کو ان لاک کرکے دوبارہ پیئر کریں۔ موجودہ پیئرنگ فائلیں شاید اب کام نہ کریں۔",
+      "ڈیوائس نے نئی پیئرنگ قبول نہیں کی۔ دوبارہ کوشش کرنے سے پہلے ڈیوائس کے اعتماد کی تصدیق کریں۔"
     ],
     "vi": [
       "Thay thế ghép đôi?",
@@ -698,12 +734,13 @@
       "Bản ghi tin cậy Mac trước đó đã được khôi phục và thiết bị chấp nhận bản ghi này.",
       "Bản ghi tin cậy Mac trước đó đã được khôi phục, nhưng thiết bị không chấp nhận. Hãy ghép đôi lại thiết bị.",
       "Không có bản ghi tin cậy Mac trước đó để khôi phục. Hãy ghép đôi lại thiết bị.",
-      "Một lần ghép đôi bị gián đoạn đã hoàn tất. Các tệp ghép đôi hiện có của thiết bị này có thể không còn hoạt động.",
       "Một thay đổi ghép đôi bị gián đoạn đã được xác minh và hoàn tất.",
-      "Đã tìm thấy và giữ lại độ tin cậy đang hoạt động cho thiết bị này.",
       "Thiết bị không chấp nhận một lần ghép đôi bị gián đoạn. Bản ghi tin cậy Mac không thay đổi.",
       "Một thay đổi ghép đôi chưa được giải quyết. Hãy mở khóa thiết bị, giữ kết nối USB rồi thử lại.",
-      "Một thao tác ghép đôi khác đang diễn ra cho thiết bị này."
+      "Một thao tác ghép đôi khác đang diễn ra cho thiết bị này.",
+      "Bản ghi tin cậy của Mac đã bị thay đổi bên ngoài Zag Loader. Hãy xác minh độ tin cậy của thiết bị trước khi tiếp tục.",
+      "Độ tin cậy của thiết bị đã được khôi phục nhưng quá trình ghép đôi chưa hoàn tất. Hãy mở khóa và ghép đôi lại thiết bị. Các tệp ghép đôi hiện có có thể không còn hoạt động.",
+      "Thiết bị không chấp nhận ghép đôi mới. Hãy xác minh độ tin cậy của thiết bị trước khi thử lại."
     ],
     "zh-Hans": [
       "替换配对？",
@@ -717,12 +754,13 @@
       "已恢复之前的 Mac 信任记录，设备接受该记录。",
       "已恢复之前的 Mac 信任记录，但设备不接受该记录。请重新配对设备。",
       "没有可恢复的之前的 Mac 信任记录。请重新配对设备。",
-      "已完成一次中断的配对。此设备现有的配对文件可能不再有效。",
       "一次中断的配对更改已验证并完成。",
-      "已找到并保留此设备的有效信任。",
       "设备未接受一次中断的配对。Mac 信任记录未更改。",
       "有一项配对更改尚未完成。请解锁设备并保持 USB 连接，然后重试。",
-      "此设备已有另一项配对操作正在进行。"
+      "此设备已有另一项配对操作正在进行。",
+      "Mac 信任记录在 Zag Loader 之外发生了更改。请先验证设备信任状态，然后继续。",
+      "设备信任已恢复，但配对不完整。请解锁设备并重新配对。现有配对文件可能不再有效。",
+      "设备未接受新的配对。请验证设备信任状态后重试。"
     ],
     "zh-Hant": [
       "取代配對？",
@@ -736,12 +774,13 @@
       "已還原先前的 Mac 信任記錄，裝置接受此記錄。",
       "已還原先前的 Mac 信任記錄，但裝置不接受此記錄。請重新配對裝置。",
       "沒有可還原的先前 Mac 信任記錄。請重新配對裝置。",
-      "已完成一次中斷的配對。此裝置現有的配對檔案可能不再有效。",
       "一次中斷的配對變更已驗證並完成。",
-      "已找到並保留此裝置的有效信任。",
       "裝置未接受一次中斷的配對。Mac 信任記錄未變更。",
       "有一項配對變更尚未完成。請解鎖裝置並保持 USB 連線，然後再試一次。",
-      "此裝置已有另一項配對作業正在進行。"
+      "此裝置已有另一項配對作業正在進行。",
+      "Mac 信任記錄已在 Zag Loader 之外變更。請先驗證裝置信任狀態，再繼續操作。",
+      "裝置信任已復原，但配對不完整。請解鎖裝置並重新配對。現有配對檔案可能不再有效。",
+      "裝置未接受新的配對。請驗證裝置信任狀態後再試一次。"
     ]
   }
 }

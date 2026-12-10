@@ -1191,9 +1191,11 @@
 "The previous Mac trust record was restored and the device accepts it." = "以前の Mac 信頼レコードを復元し、デバイスがそれを受け入れています。";
 "The previous Mac trust record was restored, but the device does not accept it. Pair the device again." = "以前の Mac 信頼レコードを復元しましたが、デバイスがそれを受け入れません。デバイスをもう一度ペアリングしてください。";
 "There was no previous Mac trust record to restore. Pair the device again." = "復元できる以前の Mac 信頼レコードがありませんでした。デバイスをもう一度ペアリングしてください。";
-"An interrupted pairing was completed. Existing pairing files for this device may no longer work." = "中断されたペアリングを完了しました。このデバイスの既存のペアリングファイルは使用できなくなっている可能性があります。";
 "An interrupted pairing change was verified and completed." = "中断されたペアリングの変更を確認し、完了しました。";
-"Working trust for this device was found and kept." = "このデバイスの有効な信頼が見つかったため、そのまま保持しました。";
 "An interrupted pairing was not accepted by the device. The Mac trust record is unchanged." = "中断されたペアリングはデバイスに受け入れられませんでした。Mac 信頼レコードは変更されていません。";
 "A pairing change is unresolved. Unlock the device and keep it connected by USB, then try again." = "ペアリングの変更が未完了です。デバイスのロックを解除し、USB で接続したまま、もう一度お試しください。";
 "Another pairing operation is in progress for this device." = "このデバイスでは別のペアリング操作が進行中です。";
+
+"The Mac trust record changed outside Zag Loader. Verify device trust before continuing." = "Mac の信頼レコードが Zag Loader の外部で変更されました。続行する前にデバイスの信頼状態を確認してください。";
+"Device trust was recovered, but the pairing is incomplete. Unlock the device and pair again. Existing pairing files may no longer work." = "デバイスの信頼は復元されましたが、ペアリングが不完全です。デバイスのロックを解除して再度ペアリングしてください。既存のペアリングファイルは使用できなくなる可能性があります。";
+"The device did not accept the new pairing. Verify device trust before retrying." = "デバイスは新しいペアリングを受け入れませんでした。再試行する前にデバイスの信頼状態を確認してください。";

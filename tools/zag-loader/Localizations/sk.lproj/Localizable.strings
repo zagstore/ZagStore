@@ -1191,9 +1191,11 @@
 "The previous Mac trust record was restored and the device accepts it." = "Predchádzajúci záznam dôvery Macu bol obnovený a zariadenie ho prijíma.";
 "The previous Mac trust record was restored, but the device does not accept it. Pair the device again." = "Predchádzajúci záznam dôvery Macu bol obnovený, ale zariadenie ho neprijíma. Spárujte zariadenie znova.";
 "There was no previous Mac trust record to restore. Pair the device again." = "Nebol k dispozícii žiadny predchádzajúci záznam dôvery Macu na obnovenie. Spárujte zariadenie znova.";
-"An interrupted pairing was completed. Existing pairing files for this device may no longer work." = "Prerušené párovanie bolo dokončené. Existujúce súbory párovania pre toto zariadenie už nemusia fungovať.";
 "An interrupted pairing change was verified and completed." = "Prerušená zmena párovania bola overená a dokončená.";
-"Working trust for this device was found and kept." = "Pre toto zariadenie sa našla a zachovala funkčná dôvera.";
 "An interrupted pairing was not accepted by the device. The Mac trust record is unchanged." = "Zariadenie neprijalo prerušené párovanie. Záznam dôvery Macu sa nezmenil.";
 "A pairing change is unresolved. Unlock the device and keep it connected by USB, then try again." = "Zmena párovania nie je dokončená. Odomknite zariadenie, nechajte ho pripojené cez USB a skúste to znova.";
 "Another pairing operation is in progress for this device." = "Pre toto zariadenie už prebieha iná operácia párovania.";
+
+"The Mac trust record changed outside Zag Loader. Verify device trust before continuing." = "Záznam dôvery Macu bol zmenený mimo Zag Loader. Pred pokračovaním overte dôveru zariadenia.";
+"Device trust was recovered, but the pairing is incomplete. Unlock the device and pair again. Existing pairing files may no longer work." = "Dôvera zariadenia bola obnovená, ale párovanie je neúplné. Odomknite zariadenie a znova ho spárujte. Existujúce súbory párovania už nemusia fungovať.";
+"The device did not accept the new pairing. Verify device trust before retrying." = "Zariadenie nové párovanie neprijalo. Pred ďalším pokusom overte dôveru zariadenia.";

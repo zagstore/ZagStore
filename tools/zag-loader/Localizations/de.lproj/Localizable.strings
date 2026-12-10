@@ -1191,9 +1191,11 @@
 "The previous Mac trust record was restored and the device accepts it." = "Der vorherige Mac-Vertrauenseintrag wurde wiederhergestellt und vom Gerät akzeptiert.";
 "The previous Mac trust record was restored, but the device does not accept it. Pair the device again." = "Der vorherige Mac-Vertrauenseintrag wurde wiederhergestellt, aber das Gerät akzeptiert ihn nicht. Koppeln Sie das Gerät erneut.";
 "There was no previous Mac trust record to restore. Pair the device again." = "Es gab keinen vorherigen Mac-Vertrauenseintrag zum Wiederherstellen. Koppeln Sie das Gerät erneut.";
-"An interrupted pairing was completed. Existing pairing files for this device may no longer work." = "Eine unterbrochene Kopplung wurde abgeschlossen. Vorhandene Kopplungsdateien für dieses Gerät funktionieren möglicherweise nicht mehr.";
 "An interrupted pairing change was verified and completed." = "Eine unterbrochene Kopplungsänderung wurde überprüft und abgeschlossen.";
-"Working trust for this device was found and kept." = "Funktionierendes Vertrauen für dieses Gerät wurde gefunden und beibehalten.";
 "An interrupted pairing was not accepted by the device. The Mac trust record is unchanged." = "Eine unterbrochene Kopplung wurde vom Gerät nicht angenommen. Der Mac-Vertrauenseintrag ist unverändert.";
 "A pairing change is unresolved. Unlock the device and keep it connected by USB, then try again." = "Eine Kopplungsänderung ist nicht abgeschlossen. Entsperren Sie das Gerät, lassen Sie es per USB verbunden und versuchen Sie es dann erneut.";
 "Another pairing operation is in progress for this device." = "Für dieses Gerät läuft bereits ein anderer Kopplungsvorgang.";
+
+"The Mac trust record changed outside Zag Loader. Verify device trust before continuing." = "Der Mac-Vertrauenseintrag wurde außerhalb von Zag Loader geändert. Prüfen Sie das Gerätevertrauen, bevor Sie fortfahren.";
+"Device trust was recovered, but the pairing is incomplete. Unlock the device and pair again. Existing pairing files may no longer work." = "Das Gerätevertrauen wurde wiederhergestellt, aber die Kopplung ist unvollständig. Entsperren und koppeln Sie das Gerät erneut. Vorhandene Kopplungsdateien funktionieren möglicherweise nicht mehr.";
+"The device did not accept the new pairing. Verify device trust before retrying." = "Das Gerät hat die neue Kopplung nicht angenommen. Prüfen Sie das Gerätevertrauen vor einem erneuten Versuch.";

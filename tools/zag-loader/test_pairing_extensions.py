@@ -200,26 +200,122 @@ class MacTrustSettlementTests(unittest.TestCase):
         return zag_loader, zag_loader.StandaloneUSB(Path(directory.name), helper, native_install_dev=True,
                                                     target_udid=self.UDID, target_transport="usb")
 
-    @staticmethod
-    def completed(status, returncode=0):
-        return Mock(returncode=returncode, stdout=json.dumps({"status": status, "udid": "x"}).encode())
+    @classmethod
+    def completed(cls, status, returncode=0):
+        return Mock(
+            returncode=returncode,
+            stdout=json.dumps({
+                "status": status,
+                "udid": cls.UDID
+            }).encode()
+        )
 
     def test_only_resolved_states_allow_dedicated_pairing(self):
         loader, device = self.adapter()
-        for status in ("none", "committed", "completed", "kept_working", "rolled_back",
-                       "previous_untrusted", "not_paired", "not_confirmed"):
-            with self.subTest(status=status), patch.object(loader.subprocess, "run", return_value=self.completed(status)) as run:
+
+        for status in (
+            "none", "committed",
+            "rolled_back", "previous_untrusted", "not_paired",
+            "not_confirmed", "externally_replaced",
+            "recovered_incomplete"
+        ):
+            with self.subTest(status=status), patch.object(
+                loader.subprocess, "run",
+                side_effect=[
+                    self.completed(status),
+                    self.completed("already_trusted")
+                ]
+            ) as run:
                 self.assertEqual(device.settle_mac_trust(), status)
-                self.assertEqual(run.call_args.args[0][-2:], ["recover-pairing", "RECOVER-PAIRING"])
-                self.assertEqual(run.call_args.args[0][1:4], ["--target", self.UDID, "usb"])
-        for reply in (self.completed("recovery_pending"), self.completed("busy"), self.completed("none", 1),
-                      Mock(returncode=0, stdout=b""), Mock(returncode=0, stdout=b"not json"),
-                      Mock(returncode=0, stdout=b"[]")):
-            with self.subTest(reply=reply.stdout), patch.object(loader.subprocess, "run", return_value=reply):
-                with self.assertRaisesRegex(ValueError, "interrupted Mac trust change is unresolved"):
+                self.assertEqual(run.call_count, 2)
+
+                calls = run.call_args_list
+
+                self.assertEqual(
+                    calls[0].args[0][-2:],
+                    ["recover-pairing", "RECOVER-PAIRING"]
+                )
+
+                self.assertEqual(
+                    calls[1].args[0][-2:],
+                    ["pairing-check", "CHECK-PAIRING"]
+                )
+
+                for call in calls:
+                    self.assertEqual(
+                        call.args[0][1:4],
+                        ["--target", self.UDID, "usb"]
+                    )
+
+        for reply in (
+            self.completed("completed"),
+            self.completed("kept_working"),
+            self.completed("recovery_pending"),
+            self.completed("busy"),
+            self.completed("none", 1),
+            Mock(returncode=0, stdout=b""),
+            Mock(returncode=0, stdout=b"not json"),
+            Mock(returncode=0, stdout=b"[]")
+        ):
+            with self.subTest(reply=reply.stdout), patch.object(
+                loader.subprocess, "run", return_value=reply
+            ):
+                with self.assertRaisesRegex(
+                    ValueError,
+                    "interrupted Mac trust change is unresolved"
+                ):
                     device.settle_mac_trust()
-        with patch.object(loader.subprocess, "run", side_effect=loader.subprocess.TimeoutExpired("zag-usb", 70)):
+
+        with patch.object(
+            loader.subprocess, "run",
+            side_effect=loader.subprocess.TimeoutExpired(
+                "zag-usb", 70
+            )
+        ):
             with self.assertRaisesRegex(ValueError, "unresolved"):
+                device.settle_mac_trust()
+
+    def test_settled_journal_does_not_bypass_live_trust(self):
+        loader, device = self.adapter()
+
+        for recovery in (
+            "none", "externally_replaced", "recovered_incomplete"
+        ):
+            for live in (
+                "incomplete", "replacement_required",
+                "unavailable", "recovery_pending", "busy"
+            ):
+                with self.subTest(recovery=recovery, live=live):
+                    with patch.object(
+                        loader.subprocess, "run",
+                        side_effect=[
+                            self.completed(recovery),
+                            self.completed(live)
+                        ]
+                    ):
+                        with self.assertRaisesRegex(
+                            ValueError, "Mac trust requires verification"
+                        ):
+                            device.settle_mac_trust()
+
+    def test_wrong_device_cannot_authorize_handoff(self):
+        loader, device = self.adapter()
+
+        wrong = Mock(
+            returncode=0,
+            stdout=json.dumps({
+                "status": "already_trusted",
+                "udid": "wrong-device"
+            }).encode()
+        )
+
+        with patch.object(
+            loader.subprocess, "run",
+            side_effect=[self.completed("none"), wrong]
+        ):
+            with self.assertRaisesRegex(
+                ValueError, "Mac trust requires verification"
+            ):
                 device.settle_mac_trust()
 
     def test_unresolved_change_stops_modern_and_legacy_preparation_before_any_device_write(self):

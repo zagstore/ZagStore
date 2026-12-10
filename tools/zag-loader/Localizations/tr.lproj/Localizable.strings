@@ -1191,9 +1191,11 @@
 "The previous Mac trust record was restored and the device accepts it." = "Önceki Mac güven kaydı geri yüklendi ve aygıt bunu kabul ediyor.";
 "The previous Mac trust record was restored, but the device does not accept it. Pair the device again." = "Önceki Mac güven kaydı geri yüklendi, ancak aygıt bunu kabul etmiyor. Aygıtı yeniden eşleştirin.";
 "There was no previous Mac trust record to restore. Pair the device again." = "Geri yüklenecek önceki bir Mac güven kaydı yoktu. Aygıtı yeniden eşleştirin.";
-"An interrupted pairing was completed. Existing pairing files for this device may no longer work." = "Yarıda kalan bir eşleştirme tamamlandı. Bu aygıtın mevcut eşleştirme dosyaları artık çalışmayabilir.";
 "An interrupted pairing change was verified and completed." = "Yarıda kalan bir eşleştirme değişikliği doğrulandı ve tamamlandı.";
-"Working trust for this device was found and kept." = "Bu aygıt için çalışan bir güven bulundu ve korundu.";
 "An interrupted pairing was not accepted by the device. The Mac trust record is unchanged." = "Yarıda kalan bir eşleştirme aygıt tarafından kabul edilmedi. Mac güven kaydı değişmedi.";
 "A pairing change is unresolved. Unlock the device and keep it connected by USB, then try again." = "Bir eşleştirme değişikliği tamamlanmadı. Aygıtın kilidini açın, USB ile bağlı tutun ve yeniden deneyin.";
 "Another pairing operation is in progress for this device." = "Bu aygıt için başka bir eşleştirme işlemi zaten sürüyor.";
+
+"The Mac trust record changed outside Zag Loader. Verify device trust before continuing." = "Mac güven kaydı Zag Loader dışında değiştirildi. Devam etmeden önce aygıtın güven durumunu doğrulayın.";
+"Device trust was recovered, but the pairing is incomplete. Unlock the device and pair again. Existing pairing files may no longer work." = "Aygıt güveni geri yüklendi ancak eşleme tamamlanmadı. Aygıtın kilidini açıp yeniden eşleyin. Mevcut eşleme dosyaları artık çalışmayabilir.";
+"The device did not accept the new pairing. Verify device trust before retrying." = "Aygıt yeni eşlemeyi kabul etmedi. Yeniden denemeden önce aygıtın güven durumunu doğrulayın.";

@@ -15,6 +15,13 @@
 //! the Mac record from usbmuxd, so the backup adds no new exposure. A locked,
 //! disconnected or unresponsive device never commits, rolls back or fails a change:
 //! the journal stays until the device can answer.
+//!
+//! Finder, Xcode and macOS write the same usbmuxd records and cannot be locked out.
+//! A live record that is neither the previous one nor the candidate was written by
+//! one of them: it is never overwritten while it works or while Import is resolving,
+//! and it is reported as `externally_replaced`. Each save re-reads the live record
+//! first; usbmuxd has no compare-and-swap, so a write landing in the milliseconds
+//! between that read and the save is only caught by the verification afterwards.
 // Public builds only check for an unresolved journal before exporting.
 #![cfg_attr(not(feature = "native-install-dev"), allow(dead_code))]
 use idevice::{IdeviceError, pairing_file::PairingFile};
@@ -70,15 +77,17 @@ pub struct Journal {
 /// Resolution outcomes, as reported to the app.
 pub mod outcome {
     pub const COMMITTED: &str = "committed";
-    /// Pair Device finished after an interruption: the device accepts the new record.
-    pub const COMPLETED: &str = "completed";
+    /// Pair Device finished after an interruption before the device's reply was kept:
+    /// host trust works, but the escrow bag (only sent in that reply) is missing.
+    pub const INCOMPLETE: &str = "recovered_incomplete";
     /// The device accepts the restored previous record.
     pub const ROLLED_BACK: &str = "rolled_back";
     /// The previous record is back but the device does not accept it.
     pub const PREVIOUS_UNTRUSTED: &str = "previous_untrusted";
     /// Pair Device: the device never accepted the candidate; the Mac record is as before.
     pub const NOT_PAIRED: &str = "not_paired";
-    pub const KEPT_WORKING: &str = "kept_working";
+    /// Finder, Xcode or macOS wrote another record meanwhile; it was left in place.
+    pub const EXTERNALLY_REPLACED: &str = "externally_replaced";
     pub const NOT_CONFIRMED: &str = "not_confirmed";
     pub const PENDING: &str = "recovery_pending";
 }
@@ -94,19 +103,40 @@ pub enum Step {
     RestorePrevious,
 }
 
+/// A live record this transaction did not write and did not replace.
+pub fn foreign(journal: &Journal, live_identity: Option<&str>) -> bool {
+    live_identity.is_some_and(|id| id != journal.candidate && Some(id) != journal.previous.as_deref())
+}
+
+/// What a candidate the device accepts resolves to.
+pub fn kept(journal: &Journal) -> &'static str {
+    if journal.operation == Operation::Pair && journal.state == State::Requested { outcome::INCOMPLETE } else { outcome::COMMITTED }
+}
+
 pub fn plan(journal: &Journal, live: Probe, live_identity: Option<&str>) -> Step {
+    let previous = live_identity.is_some() && live_identity == journal.previous.as_deref();
     match live {
         Probe::Unavailable => Step::Pending,
-        Probe::Verified if live_identity == Some(journal.candidate.as_str()) =>
-            Step::Done(if journal.operation == Operation::Pair && journal.state == State::Requested { outcome::COMPLETED } else { outcome::COMMITTED }),
-        Probe::Verified if live_identity.is_some() && live_identity == journal.previous.as_deref() => Step::Done(outcome::ROLLED_BACK),
-        Probe::Verified => Step::Done(outcome::KEPT_WORKING),
+        Probe::Verified if live_identity == Some(journal.candidate.as_str()) => Step::Done(kept(journal)),
+        // Pair: the device still trusts the old host, so it never took the candidate.
+        Probe::Verified if previous => Step::Done(if journal.operation == Operation::Pair { outcome::NOT_PAIRED } else { outcome::ROLLED_BACK }),
+        Probe::Verified => Step::Done(outcome::EXTERNALLY_REPLACED),
+        // A dead foreign record: Pair may still save a candidate the device accepts,
+        // because that is the device's current trust; Import never overwrites it.
         Probe::Rejected | Probe::Missing => match (journal.operation, &journal.previous) {
             (Operation::Pair, _) => Step::ExamineCandidate,
+            (Operation::Import, _) if foreign(journal, live_identity) => Step::Done(outcome::EXTERNALLY_REPLACED),
             (Operation::Import, None) => Step::Done(outcome::NOT_CONFIRMED),
             (Operation::Import, Some(_)) => Step::RestorePrevious,
         },
     }
+}
+
+/// Pair Device, when the device refuses the candidate: whether to put the previous
+/// Mac record back (never over a foreign one), and the outcome.
+pub fn after_refusal(journal: &Journal, live_identity: Option<&str>) -> (bool, &'static str) {
+    if foreign(journal, live_identity) { return (false, outcome::EXTERNALLY_REPLACED); }
+    (journal.previous.is_some() && live_identity != journal.previous.as_deref(), outcome::NOT_PAIRED)
 }
 
 /// Pair Device, after asking the device about the candidate directly.
@@ -355,15 +385,23 @@ mod tests {
         let requested = journal(Operation::Pair, State::Requested, Some(&p));
         let accepted = journal(Operation::Pair, State::Accepted, Some(&p));
         assert_eq!(plan(&accepted, Probe::Verified, Some(&c)), Step::Done(outcome::COMMITTED));
-        assert_eq!(plan(&requested, Probe::Verified, Some(&c)), Step::Done(outcome::COMPLETED));
-        // A dead live record (old or candidate) always means: ask the device about the candidate.
+        // Without the device's reply the escrow bag is missing: never reported as complete.
+        assert_eq!(plan(&requested, Probe::Verified, Some(&c)), Step::Done(outcome::INCOMPLETE));
+        // A dead live record (old, candidate or foreign) always means: ask the device about the candidate.
         for j in [&requested, &accepted] {
-            for (probe, identity) in [(Probe::Rejected, Some(p.as_str())), (Probe::Rejected, Some(c.as_str())), (Probe::Missing, None)] {
+            for (probe, identity) in [(Probe::Rejected, Some(p.as_str())), (Probe::Rejected, Some(c.as_str())),
+                                      (Probe::Rejected, Some(other.as_str())), (Probe::Missing, None)] {
                 assert_eq!(plan(j, probe, identity), Step::ExamineCandidate);
             }
         }
-        assert_eq!(plan(&requested, Probe::Verified, Some(&p)), Step::Done(outcome::ROLLED_BACK));
-        assert_eq!(plan(&requested, Probe::Verified, Some(&other)), Step::Done(outcome::KEPT_WORKING));
+        assert_eq!(plan(&requested, Probe::Verified, Some(&p)), Step::Done(outcome::NOT_PAIRED));
+        assert_eq!(plan(&requested, Probe::Verified, Some(&other)), Step::Done(outcome::EXTERNALLY_REPLACED));
+        // Refused candidate: the previous record goes back, but never over a foreign record.
+        assert_eq!(after_refusal(&requested, Some(&c)), (true, outcome::NOT_PAIRED));
+        assert_eq!(after_refusal(&requested, None), (true, outcome::NOT_PAIRED));
+        assert_eq!(after_refusal(&requested, Some(&p)), (false, outcome::NOT_PAIRED));
+        assert_eq!(after_refusal(&requested, Some(&other)), (false, outcome::EXTERNALLY_REPLACED));
+        assert_eq!(after_refusal(&journal(Operation::Pair, State::Requested, None), Some(&c)), (false, outcome::NOT_PAIRED));
         assert_eq!(examine(Probe::Verified), Examined::Forward);
         assert_eq!(examine(Probe::Rejected), Examined::NotAccepted);
         assert_eq!(examine(Probe::Missing), Examined::NotAccepted);
@@ -384,6 +422,21 @@ mod tests {
         assert_eq!(after_restore(Probe::Missing), outcome::PREVIOUS_UNTRUSTED);
         let none = journal(Operation::Import, State::Saving, None);
         assert_eq!(plan(&none, Probe::Rejected, Some(&c)), Step::Done(outcome::NOT_CONFIRMED));
+        assert_eq!(plan(&none, Probe::Missing, None), Step::Done(outcome::NOT_CONFIRMED));
+    }
+
+    #[test]
+    fn records_written_by_finder_or_xcode_are_never_overwritten() {
+        let p = "a".repeat(64); let c = "c".repeat(64); let other = "f".repeat(64);
+        for j in [journal(Operation::Import, State::Saving, Some(&p)), journal(Operation::Import, State::Saving, None),
+                  journal(Operation::Pair, State::Accepted, Some(&p))] {
+            assert!(foreign(&j, Some(&other)) && !foreign(&j, Some(&c)) && !foreign(&j, None));
+            assert_eq!(plan(&j, Probe::Verified, Some(&other)), Step::Done(outcome::EXTERNALLY_REPLACED));
+        }
+        // Import resolves a dead foreign record without writing anything.
+        let import = journal(Operation::Import, State::Saving, Some(&p));
+        assert_eq!(plan(&import, Probe::Rejected, Some(&other)), Step::Done(outcome::EXTERNALLY_REPLACED));
+        assert!(!foreign(&import, Some(&p)));
     }
 
     #[test]

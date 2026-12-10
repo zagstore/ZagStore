@@ -1191,9 +1191,11 @@
 "The previous Mac trust record was restored and the device accepts it." = "Naibalik ang dating Mac trust record at tinatanggap ito ng device.";
 "The previous Mac trust record was restored, but the device does not accept it. Pair the device again." = "Naibalik ang dating Mac trust record, pero hindi ito tinatanggap ng device. Ipares muli ang device.";
 "There was no previous Mac trust record to restore. Pair the device again." = "Walang dating Mac trust record na maibabalik. Ipares muli ang device.";
-"An interrupted pairing was completed. Existing pairing files for this device may no longer work." = "Natapos ang isang naantalang pagpapares. Maaaring hindi na gumana ang mga kasalukuyang pairing file ng device na ito.";
 "An interrupted pairing change was verified and completed." = "Na-verify at natapos ang isang naantalang pagbabago sa pagpapares.";
-"Working trust for this device was found and kept." = "May nakitang gumaganang tiwala para sa device na ito at pinanatili ito.";
 "An interrupted pairing was not accepted by the device. The Mac trust record is unchanged." = "Hindi tinanggap ng device ang isang naantalang pagpapares. Hindi nabago ang Mac trust record.";
 "A pairing change is unresolved. Unlock the device and keep it connected by USB, then try again." = "May pagbabago sa pagpapares na hindi pa tapos. I-unlock ang device, panatilihin itong nakakonekta sa USB, at subukang muli.";
 "Another pairing operation is in progress for this device." = "May isa pang operasyon ng pagpapares na tumatakbo para sa device na ito.";
+
+"The Mac trust record changed outside Zag Loader. Verify device trust before continuing." = "Nabago ang tala ng tiwala ng Mac sa labas ng Zag Loader. Beripikahin ang tiwala ng device bago magpatuloy.";
+"Device trust was recovered, but the pairing is incomplete. Unlock the device and pair again. Existing pairing files may no longer work." = "Naibalik ang tiwala ng device ngunit hindi kumpleto ang pagpapares. I-unlock at ipares muli ang device. Maaaring hindi na gumana ang mga kasalukuyang pairing file.";
+"The device did not accept the new pairing. Verify device trust before retrying." = "Hindi tinanggap ng device ang bagong pagpapares. Beripikahin ang tiwala ng device bago subukang muli.";

@@ -1191,9 +1191,11 @@
 "The previous Mac trust record was restored and the device accepts it." = "رکورد اعتماد قبلی Mac بازیابی شد و دستگاه آن را می‌پذیرد.";
 "The previous Mac trust record was restored, but the device does not accept it. Pair the device again." = "رکورد اعتماد قبلی Mac بازیابی شد، اما دستگاه آن را نمی‌پذیرد. دستگاه را دوباره جفت کنید.";
 "There was no previous Mac trust record to restore. Pair the device again." = "رکورد اعتماد قبلی Mac برای بازیابی وجود نداشت. دستگاه را دوباره جفت کنید.";
-"An interrupted pairing was completed. Existing pairing files for this device may no longer work." = "یک جفت‌سازی قطع‌شده کامل شد. ممکن است فایل‌های جفت‌سازی موجود این دستگاه دیگر کار نکنند.";
 "An interrupted pairing change was verified and completed." = "یک تغییر جفت‌سازی قطع‌شده تأیید و کامل شد.";
-"Working trust for this device was found and kept." = "اعتماد معتبری برای این دستگاه پیدا شد و حفظ شد.";
 "An interrupted pairing was not accepted by the device. The Mac trust record is unchanged." = "دستگاه یک جفت‌سازی قطع‌شده را نپذیرفت. رکورد اعتماد Mac تغییری نکرده است.";
 "A pairing change is unresolved. Unlock the device and keep it connected by USB, then try again." = "یک تغییر جفت‌سازی ناتمام است. قفل دستگاه را باز کنید، آن را از طریق USB متصل نگه دارید و دوباره تلاش کنید.";
 "Another pairing operation is in progress for this device." = "عملیات جفت‌سازی دیگری برای این دستگاه در حال انجام است.";
+
+"The Mac trust record changed outside Zag Loader. Verify device trust before continuing." = "رکورد اعتماد Mac خارج از Zag Loader تغییر کرده است. پیش از ادامه، اعتماد دستگاه را بررسی کنید.";
+"Device trust was recovered, but the pairing is incomplete. Unlock the device and pair again. Existing pairing files may no longer work." = "اعتماد دستگاه بازیابی شده است، اما جفت‌سازی ناقص است. قفل دستگاه را باز کنید و دوباره آن را جفت کنید. ممکن است فایل‌های جفت‌سازی موجود دیگر کار نکنند.";
+"The device did not accept the new pairing. Verify device trust before retrying." = "دستگاه جفت‌سازی جدید را نپذیرفت. پیش از تلاش مجدد، اعتماد دستگاه را بررسی کنید.";

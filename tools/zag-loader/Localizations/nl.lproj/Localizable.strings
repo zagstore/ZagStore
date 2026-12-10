@@ -1191,9 +1191,11 @@
 "The previous Mac trust record was restored and the device accepts it." = "Het vorige Mac-vertrouwensrecord is hersteld en het apparaat accepteert het.";
 "The previous Mac trust record was restored, but the device does not accept it. Pair the device again." = "Het vorige Mac-vertrouwensrecord is hersteld, maar het apparaat accepteert het niet. Koppel het apparaat opnieuw.";
 "There was no previous Mac trust record to restore. Pair the device again." = "Er was geen vorig Mac-vertrouwensrecord om te herstellen. Koppel het apparaat opnieuw.";
-"An interrupted pairing was completed. Existing pairing files for this device may no longer work." = "Een onderbroken koppeling is voltooid. Bestaande koppelingsbestanden voor dit apparaat werken mogelijk niet meer.";
 "An interrupted pairing change was verified and completed." = "Een onderbroken koppelingswijziging is gecontroleerd en voltooid.";
-"Working trust for this device was found and kept." = "Werkend vertrouwen voor dit apparaat is gevonden en behouden.";
 "An interrupted pairing was not accepted by the device. The Mac trust record is unchanged." = "Een onderbroken koppeling is niet door het apparaat geaccepteerd. Het Mac-vertrouwensrecord is ongewijzigd.";
 "A pairing change is unresolved. Unlock the device and keep it connected by USB, then try again." = "Een koppelingswijziging is niet afgerond. Ontgrendel het apparaat, houd het via USB verbonden en probeer het opnieuw.";
 "Another pairing operation is in progress for this device." = "Er loopt al een andere koppelingsbewerking voor dit apparaat.";
+
+"The Mac trust record changed outside Zag Loader. Verify device trust before continuing." = "Het Mac-vertrouwensrecord is buiten Zag Loader gewijzigd. Controleer het apparaatvertrouwen voordat je verdergaat.";
+"Device trust was recovered, but the pairing is incomplete. Unlock the device and pair again. Existing pairing files may no longer work." = "Het apparaatvertrouwen is hersteld, maar de koppeling is onvolledig. Ontgrendel het apparaat en koppel het opnieuw. Bestaande koppelingsbestanden werken mogelijk niet meer.";
+"The device did not accept the new pairing. Verify device trust before retrying." = "Het apparaat heeft de nieuwe koppeling niet geaccepteerd. Controleer het apparaatvertrouwen voordat je het opnieuw probeert.";

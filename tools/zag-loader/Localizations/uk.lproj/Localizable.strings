@@ -1191,9 +1191,11 @@
 "The previous Mac trust record was restored and the device accepts it." = "Попередній запис довіри Mac відновлено, і пристрій його приймає.";
 "The previous Mac trust record was restored, but the device does not accept it. Pair the device again." = "Попередній запис довіри Mac відновлено, але пристрій його не приймає. Підключіть пристрій знову.";
 "There was no previous Mac trust record to restore. Pair the device again." = "Не було попереднього запису довіри Mac для відновлення. Підключіть пристрій знову.";
-"An interrupted pairing was completed. Existing pairing files for this device may no longer work." = "Перерване підключення завершено. Наявні файли підключення для цього пристрою можуть більше не працювати.";
 "An interrupted pairing change was verified and completed." = "Перервану зміну підключення перевірено й завершено.";
-"Working trust for this device was found and kept." = "Знайдено робочу довіру для цього пристрою, її збережено.";
 "An interrupted pairing was not accepted by the device. The Mac trust record is unchanged." = "Пристрій не прийняв перерване підключення. Запис довіри Mac не змінено.";
 "A pairing change is unresolved. Unlock the device and keep it connected by USB, then try again." = "Зміну підключення не завершено. Розблокуйте пристрій, залиште його підключеним через USB і спробуйте ще раз.";
 "Another pairing operation is in progress for this device." = "Для цього пристрою вже виконується інша операція підключення.";
+
+"The Mac trust record changed outside Zag Loader. Verify device trust before continuing." = "Запис довіри Mac змінено поза Zag Loader. Перевірте довіру до пристрою, перш ніж продовжити.";
+"Device trust was recovered, but the pairing is incomplete. Unlock the device and pair again. Existing pairing files may no longer work." = "Довіру до пристрою відновлено, але створення пари не завершено. Розблокуйте пристрій і створіть пару знову. Наявні файли створення пари можуть більше не працювати.";
+"The device did not accept the new pairing. Verify device trust before retrying." = "Пристрій не прийняв нову пару. Перевірте довіру до пристрою перед повторною спробою.";

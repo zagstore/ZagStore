@@ -1191,9 +1191,11 @@
 "The previous Mac trust record was restored and the device accepts it." = "已恢复之前的 Mac 信任记录，设备接受该记录。";
 "The previous Mac trust record was restored, but the device does not accept it. Pair the device again." = "已恢复之前的 Mac 信任记录，但设备不接受该记录。请重新配对设备。";
 "There was no previous Mac trust record to restore. Pair the device again." = "没有可恢复的之前的 Mac 信任记录。请重新配对设备。";
-"An interrupted pairing was completed. Existing pairing files for this device may no longer work." = "已完成一次中断的配对。此设备现有的配对文件可能不再有效。";
 "An interrupted pairing change was verified and completed." = "一次中断的配对更改已验证并完成。";
-"Working trust for this device was found and kept." = "已找到并保留此设备的有效信任。";
 "An interrupted pairing was not accepted by the device. The Mac trust record is unchanged." = "设备未接受一次中断的配对。Mac 信任记录未更改。";
 "A pairing change is unresolved. Unlock the device and keep it connected by USB, then try again." = "有一项配对更改尚未完成。请解锁设备并保持 USB 连接，然后重试。";
 "Another pairing operation is in progress for this device." = "此设备已有另一项配对操作正在进行。";
+
+"The Mac trust record changed outside Zag Loader. Verify device trust before continuing." = "Mac 信任记录在 Zag Loader 之外发生了更改。请先验证设备信任状态，然后继续。";
+"Device trust was recovered, but the pairing is incomplete. Unlock the device and pair again. Existing pairing files may no longer work." = "设备信任已恢复，但配对不完整。请解锁设备并重新配对。现有配对文件可能不再有效。";
+"The device did not accept the new pairing. Verify device trust before retrying." = "设备未接受新的配对。请验证设备信任状态后重试。";

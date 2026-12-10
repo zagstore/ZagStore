@@ -1191,9 +1191,11 @@
 "The previous Mac trust record was restored and the device accepts it." = "Den tidligere Mac-tillidspost blev gendannet, og enheden accepterer den.";
 "The previous Mac trust record was restored, but the device does not accept it. Pair the device again." = "Den tidligere Mac-tillidspost blev gendannet, men enheden accepterer den ikke. Par enheden igen.";
 "There was no previous Mac trust record to restore. Pair the device again." = "Der var ingen tidligere Mac-tillidspost at gendanne. Par enheden igen.";
-"An interrupted pairing was completed. Existing pairing files for this device may no longer work." = "En afbrudt parring blev fuldført. Eksisterende parringsfiler for denne enhed virker muligvis ikke længere.";
 "An interrupted pairing change was verified and completed." = "En afbrudt ændring af parringen blev bekræftet og fuldført.";
-"Working trust for this device was found and kept." = "Fungerende tillid til denne enhed blev fundet og bevaret.";
 "An interrupted pairing was not accepted by the device. The Mac trust record is unchanged." = "En afbrudt parring blev ikke accepteret af enheden. Mac-tillidsposten er uændret.";
 "A pairing change is unresolved. Unlock the device and keep it connected by USB, then try again." = "En ændring af parringen er ikke afsluttet. Lås enheden op, hold den tilsluttet via USB, og prøv igen.";
 "Another pairing operation is in progress for this device." = "En anden parringshandling er allerede i gang for denne enhed.";
+
+"The Mac trust record changed outside Zag Loader. Verify device trust before continuing." = "Macens tillidspost blev ændret uden for Zag Loader. Kontrollér enhedens tillid, før du fortsætter.";
+"Device trust was recovered, but the pairing is incomplete. Unlock the device and pair again. Existing pairing files may no longer work." = "Enhedens tillid blev gendannet, men parringen er ufuldstændig. Lås enheden op, og par den igen. Eksisterende parringsfiler fungerer muligvis ikke længere.";
+"The device did not accept the new pairing. Verify device trust before retrying." = "Enheden accepterede ikke den nye parring. Kontrollér enhedens tillid, før du prøver igen.";

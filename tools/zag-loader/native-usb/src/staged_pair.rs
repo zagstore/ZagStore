@@ -1,18 +1,25 @@
 //! Lockdown pairing in two steps, so the complete candidate record (including its
-//! private key) can be written durably before the device is asked to trust it.
+//! private keys) can be written durably before the device is asked to trust it.
 //! `LockdownClient::pair` only returns the record after the device has accepted it,
 //! which leaves no record to recover if the helper stops in between.
 //!
-//! Certificate construction follows idevice's `ca.rs` and `build_pair_request`
-//! (Copyright 2026 Jackson Coxson, MIT licence, IDeviceKitten/LICENSE.txt); the
-//! request and record have the same fields, so the device sees the same Pair.
+//! The record has the layout macOS itself writes: a root CA with its own key, and a
+//! host certificate (own key) and device certificate both issued by that root. The
+//! device accepts idevice's single-key layout, but macOS MobileDevice rejects it
+//! (the device certificate does not chain to the root), then Finder or Xcode pair
+//! again and replace this Mac's trust. The Pair request follows idevice's
+//! `build_pair_request` (Copyright 2026 Jackson Coxson, MIT licence,
+//! IDeviceKitten/LICENSE.txt).
 use idevice::{IdeviceError, lockdown::LockdownClient, pairing_file::PairingFile};
 use rsa::{RsaPrivateKey, RsaPublicKey, pkcs1::DecodeRsaPublicKey, pkcs1v15::SigningKey,
-          pkcs8::{EncodePrivateKey, LineEnding, SubjectPublicKeyInfo}};
-use sha2::Sha256;
-use std::{str::FromStr, time::Duration};
-use x509_cert::{Certificate, builder::{Builder, CertificateBuilder, Profile}, der::{EncodePem, asn1::GeneralizedTime},
-                name::Name, serial_number::SerialNumber, time::{Time, Validity}};
+          pkcs8::{EncodePrivateKey, LineEnding, SubjectPublicKeyInfo},
+          signature::{SignatureEncoding, Signer}};
+use sha1::{Digest, Sha1};
+use std::time::Duration;
+use x509_cert::{Certificate, TbsCertificate, Version,
+                der::{Encode, EncodePem, asn1::{AnyRef, BitString, OctetString, UtcTime}, oid::{AssociatedOid, ObjectIdentifier}},
+                ext::{Extension, pkix::{BasicConstraints, KeyUsage, KeyUsages, SubjectKeyIdentifier}},
+                name::Name, serial_number::SerialNumber, spki::AlgorithmIdentifierOwned, time::{Time, Validity}};
 
 /// The record before the device answers, and the request that carries it.
 pub struct Staged {
@@ -29,17 +36,59 @@ pub enum Answer {
     Uncertain(&'static str),
 }
 
-fn certificate(signing: &RsaPrivateKey, subject: &RsaPublicKey, name: Option<&str>) -> Result<Certificate, Box<dyn std::error::Error>> {
-    let name = match name { Some(n) => Name::from_str(&format!("CN={n}"))?, None => Name::default() };
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?;
-    let validity = Validity {
-        not_before: Time::GeneralTime(GeneralizedTime::from_unix_duration(now)?),
-        not_after: Time::GeneralTime(GeneralizedTime::from_unix_duration(now + Duration::from_secs(365 * 9 * 12 * 31 * 24 * 60 * 60))?),
+const SHA1_WITH_RSA: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.113549.1.1.5");
+/// macOS issues pairing certificates for ten years.
+const LIFETIME: Duration = Duration::from_secs(3650 * 24 * 60 * 60);
+
+fn extension<T: AssociatedOid + Encode>(value: &T, critical: bool) -> Result<Extension, Box<dyn std::error::Error>> {
+    Ok(Extension { extn_id: T::OID, critical, extn_value: OctetString::new(value.to_der()?)? })
+}
+
+/// One certificate as macOS makes them: serial 0, empty names, SHA-1 with RSA, signed
+/// by the root key. `ca` is the root itself; the host and device leaves may sign and
+/// encipher but not issue.
+fn certificate(root: &RsaPrivateKey, subject: &RsaPublicKey, ca: bool, now: Duration) -> Result<Certificate, Box<dyn std::error::Error>> {
+    let spki = SubjectPublicKeyInfo::from_key(subject.clone())?;
+    let key_id = SubjectKeyIdentifier(OctetString::new(Sha1::digest(spki.subject_public_key.raw_bytes()).to_vec())?);
+    let mut extensions = vec![extension(&BasicConstraints { ca, path_len_constraint: None }, true)?, extension(&key_id, false)?];
+    if !ca {
+        extensions.push(extension(&KeyUsage(KeyUsages::DigitalSignature | KeyUsages::KeyEncipherment), true)?);
+    }
+    let algorithm = AlgorithmIdentifierOwned { oid: SHA1_WITH_RSA, parameters: Some(AnyRef::NULL.into()) };
+    let tbs = TbsCertificate {
+        version: Version::V3,
+        serial_number: SerialNumber::new(&[0])?,
+        signature: algorithm.clone(),
+        issuer: Name::default(),
+        validity: Validity {
+            not_before: Time::UtcTime(UtcTime::from_unix_duration(now)?),
+            not_after: Time::UtcTime(UtcTime::from_unix_duration(now + LIFETIME)?),
+        },
+        subject: Name::default(),
+        subject_public_key_info: spki,
+        issuer_unique_id: None,
+        subject_unique_id: None,
+        extensions: Some(extensions),
     };
-    let signer = SigningKey::<Sha256>::new(signing.clone());
-    let builder = CertificateBuilder::new(Profile::Root, SerialNumber::new(&[1])?, validity, name,
-        SubjectPublicKeyInfo::from_key(subject.clone())?, &signer)?;
-    Ok(builder.build()?)
+    let signature = SigningKey::<Sha1>::new(root.clone()).sign(&tbs.to_der()?);
+    Ok(Certificate { tbs_certificate: tbs, signature_algorithm: algorithm, signature: BitString::from_bytes(&signature.to_bytes())? })
+}
+
+/// Root, host and device certificates and the two private keys, all PEM.
+struct Credentials { root: Vec<u8>, host: Vec<u8>, device: Vec<u8>, root_key: Vec<u8>, host_key: Vec<u8> }
+
+fn credentials(device_public: &RsaPublicKey) -> Result<Credentials, Box<dyn std::error::Error>> {
+    let root_key = RsaPrivateKey::new(&mut rsa::rand_core::OsRng, 2048)?;
+    let host_key = RsaPrivateKey::new(&mut rsa::rand_core::OsRng, 2048)?;
+    let now = Duration::from_secs(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_secs());
+    let pem = |c: Certificate| -> Result<Vec<u8>, Box<dyn std::error::Error>> { Ok(c.to_pem(LineEnding::LF)?.into_bytes()) };
+    Ok(Credentials {
+        root: pem(certificate(&root_key, &RsaPublicKey::from(&root_key), true, now)?)?,
+        host: pem(certificate(&root_key, &RsaPublicKey::from(&host_key), false, now)?)?,
+        device: pem(certificate(&root_key, device_public, false, now)?)?,
+        root_key: root_key.to_pkcs8_pem(LineEnding::LF)?.as_bytes().to_vec(),
+        host_key: host_key.to_pkcs8_pem(LineEnding::LF)?.as_bytes().to_vec(),
+    })
 }
 
 pub async fn stage(lockdown: &mut LockdownClient, host_id: &str, buid: &str, label: &str, host_name: &str)
@@ -48,15 +97,11 @@ pub async fn stage(lockdown: &mut LockdownClient, host_id: &str, buid: &str, lab
     let device_key = device_key.as_data().ok_or("Device public key unavailable")?.to_vec();
     let wifi = lockdown.get_value(Some("WiFiAddress"), None).await?;
     let wifi = wifi.as_string().ok_or("Device Wi-Fi address unavailable")?.to_owned();
-    let device_public = RsaPublicKey::from_pkcs1_pem(std::str::from_utf8(&device_key)?)?;
-    let private = RsaPrivateKey::new(&mut rsa::rand_core::OsRng, 2048)?;
-    let host = certificate(&private, &RsaPublicKey::from(&private), None)?.to_pem(LineEnding::LF)?.into_bytes();
-    let device = certificate(&private, &device_public, Some("Device"))?.to_pem(LineEnding::LF)?.into_bytes();
-    let private = private.to_pkcs8_pem(LineEnding::LF)?.as_bytes().to_vec();
+    let made = credentials(&RsaPublicKey::from_pkcs1_pem(std::str::from_utf8(&device_key)?)?)?;
     let mut pair = plist::Dictionary::new();
-    for (k, v) in [("DevicePublicKey", plist::Value::Data(device_key)), ("DeviceCertificate", plist::Value::Data(device)),
-                   ("HostCertificate", plist::Value::Data(host.clone())), ("HostID", host_id.into()),
-                   ("RootCertificate", plist::Value::Data(host)), ("RootPrivateKey", plist::Value::Data(private.clone())),
+    for (k, v) in [("DevicePublicKey", plist::Value::Data(device_key)), ("DeviceCertificate", plist::Value::Data(made.device)),
+                   ("HostCertificate", plist::Value::Data(made.host)), ("HostID", host_id.into()),
+                   ("RootCertificate", plist::Value::Data(made.root)),
                    ("WiFiMACAddress", wifi.into()), ("SystemBUID", buid.into())] {
         pair.insert(k.into(), v);
     }
@@ -68,8 +113,9 @@ pub async fn stage(lockdown: &mut LockdownClient, host_id: &str, buid: &str, lab
                    ("PairingOptions", plist::Value::Dictionary(options))] {
         request.insert(k.into(), v);
     }
-    // The host key is the root key, as in idevice; the request never carries it.
-    pair.insert("HostPrivateKey".into(), plist::Value::Data(private));
+    // The request never carries private keys.
+    pair.insert("RootPrivateKey".into(), plist::Value::Data(made.root_key));
+    pair.insert("HostPrivateKey".into(), plist::Value::Data(made.host_key));
     Ok(Staged { record: pair, request: plist::Value::Dictionary(request) })
 }
 
@@ -118,19 +164,80 @@ pub async fn send(lockdown: &mut LockdownClient, staged: &Staged, patience: Dura
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rsa::{pkcs1v15::{Signature, VerifyingKey}, pkcs8::DecodePrivateKey, signature::Verifier};
+    use x509_cert::der::{Decode, DecodePem};
+
+    fn sample() -> (Credentials, RsaPublicKey) {
+        let device = RsaPublicKey::from(&RsaPrivateKey::new(&mut rsa::rand_core::OsRng, 2048).unwrap());
+        (credentials(&device).unwrap(), device)
+    }
+
+    fn signed_by(cert: &Certificate, key: &RsaPublicKey) -> bool {
+        let signature = Signature::try_from(cert.signature.raw_bytes()).unwrap();
+        VerifyingKey::<Sha1>::new(key.clone()).verify(&cert.tbs_certificate.to_der().unwrap(), &signature).is_ok()
+    }
+
+    fn public(cert: &Certificate) -> RsaPublicKey {
+        use rsa::pkcs1::DecodeRsaPublicKey;
+        RsaPublicKey::from_pkcs1_der(cert.tbs_certificate.subject_public_key_info.subject_public_key.raw_bytes()).unwrap()
+    }
+
+    /// Extension OIDs with criticality, in order.
+    fn extensions(cert: &Certificate) -> Vec<(String, bool)> {
+        cert.tbs_certificate.extensions.iter().flatten().map(|e| (e.extn_id.to_string(), e.critical)).collect()
+    }
+
+    #[test]
+    fn records_have_the_macos_layout_that_mobiledevice_accepts() {
+        let (made, device) = sample();
+        let [root, host, dev] = [&made.root, &made.host, &made.device].map(|pem| Certificate::from_pem(pem).unwrap());
+        let root_key = RsaPrivateKey::from_pkcs8_pem(std::str::from_utf8(&made.root_key).unwrap()).unwrap();
+        let host_key = RsaPrivateKey::from_pkcs8_pem(std::str::from_utf8(&made.host_key).unwrap()).unwrap();
+        // Independent keys; each certificate carries the matching public key.
+        assert_ne!(root_key, host_key);
+        assert_eq!(public(&root), RsaPublicKey::from(&root_key));
+        assert_eq!(public(&host), RsaPublicKey::from(&host_key));
+        assert_eq!(public(&dev), device);
+        // Root is self-signed; host and device chain to it (the check macOS failed on).
+        for cert in [&root, &host, &dev] {
+            assert!(signed_by(cert, &RsaPublicKey::from(&root_key)));
+            assert_eq!(cert.signature_algorithm.oid, SHA1_WITH_RSA);
+            assert_eq!(cert.tbs_certificate.version, Version::V3);
+            assert_eq!(cert.tbs_certificate.serial_number.as_bytes(), &[0u8][..]);
+            assert_eq!(cert.tbs_certificate.issuer, Name::default());
+            assert_eq!(cert.tbs_certificate.subject, Name::default());
+            let validity = cert.tbs_certificate.validity;
+            assert!(matches!(validity.not_before, Time::UtcTime(_)) && matches!(validity.not_after, Time::UtcTime(_)));
+            assert_eq!(validity.not_after.to_unix_duration() - validity.not_before.to_unix_duration(), LIFETIME);
+        }
+        assert!(!signed_by(&dev, &device), "the device certificate must not look self-signed");
+        let (bc, ski, ku) = ("2.5.29.19".to_owned(), "2.5.29.14".to_owned(), "2.5.29.15".to_owned());
+        assert_eq!(extensions(&root), vec![(bc.clone(), true), (ski.clone(), false)]);
+        for leaf in [&host, &dev] {
+            assert_eq!(extensions(leaf), vec![(bc.clone(), true), (ski.clone(), false), (ku.clone(), true)]);
+            let usage = leaf.tbs_certificate.get::<KeyUsage>().unwrap().unwrap().1;
+            assert_eq!(usage.0, KeyUsages::DigitalSignature | KeyUsages::KeyEncipherment);
+            assert!(!leaf.tbs_certificate.get::<BasicConstraints>().unwrap().unwrap().1.ca);
+        }
+        assert!(root.tbs_certificate.get::<BasicConstraints>().unwrap().unwrap().1.ca);
+        let key_id = root.tbs_certificate.get::<SubjectKeyIdentifier>().unwrap().unwrap().1;
+        assert_eq!(key_id.0.as_bytes(), Sha1::digest(root.tbs_certificate.subject_public_key_info.subject_public_key.raw_bytes()).as_slice());
+        for (pem, header) in [(&made.root, "CERTIFICATE"), (&made.host, "CERTIFICATE"), (&made.device, "CERTIFICATE"),
+                              (&made.root_key, "PRIVATE KEY"), (&made.host_key, "PRIVATE KEY")] {
+            assert!(pem.starts_with(format!("-----BEGIN {header}-----\n").as_bytes()));
+        }
+        // DER re-encodes identically (no builder-added extensions or reordering).
+        assert_eq!(Certificate::from_der(&host.to_der().unwrap()).unwrap(), host);
+    }
 
     #[test]
     fn staged_record_round_trips_into_a_complete_pairing_file_before_any_device_answer() {
-        let private = RsaPrivateKey::new(&mut rsa::rand_core::OsRng, 2048).unwrap();
-        let device_public = RsaPublicKey::from(&RsaPrivateKey::new(&mut rsa::rand_core::OsRng, 2048).unwrap());
-        let host = certificate(&private, &RsaPublicKey::from(&private), None).unwrap().to_pem(LineEnding::LF).unwrap().into_bytes();
-        let device = certificate(&private, &device_public, Some("Device")).unwrap().to_pem(LineEnding::LF).unwrap().into_bytes();
-        let key = private.to_pkcs8_pem(LineEnding::LF).unwrap().as_bytes().to_vec();
+        let (made, _) = sample();
         let mut staged = plist::Dictionary::new();
-        for (k, v) in [("DevicePublicKey", plist::Value::Data(b"pem".to_vec())), ("DeviceCertificate", plist::Value::Data(device)),
-                       ("HostCertificate", plist::Value::Data(host.clone())), ("HostID", "5D2C2E8A-0000-4000-8000-000000000001".into()),
-                       ("RootCertificate", plist::Value::Data(host)), ("RootPrivateKey", plist::Value::Data(key.clone())),
-                       ("HostPrivateKey", plist::Value::Data(key)),
+        for (k, v) in [("DevicePublicKey", plist::Value::Data(b"pem".to_vec())), ("DeviceCertificate", plist::Value::Data(made.device)),
+                       ("HostCertificate", plist::Value::Data(made.host)), ("HostID", "5D2C2E8A-0000-4000-8000-000000000001".into()),
+                       ("RootCertificate", plist::Value::Data(made.root)), ("RootPrivateKey", plist::Value::Data(made.root_key)),
+                       ("HostPrivateKey", plist::Value::Data(made.host_key)),
                        ("WiFiMACAddress", "00:00:00:00:00:01".into()), ("SystemBUID", "5D2C2E8A-0000-4000-8000-000000000002".into())] {
             staged.insert(k.into(), v);
         }
@@ -138,9 +245,32 @@ mod tests {
         let late = record(&staged, Some(b"escrow"), "00008030-001A2B3C4D5E6F70").unwrap();
         assert_eq!(crate::pairing_transaction::identity(&early), crate::pairing_transaction::identity(&late));
         assert!(early.escrow_bag.is_none() && late.escrow_bag.as_deref() == Some(&b"escrow"[..]));
+        assert_ne!(late.host_private_key, late.root_private_key);
         let bytes = late.clone().serialize().unwrap();
         let reread = PairingFile::from_bytes(&bytes).unwrap();
         assert_eq!(reread.host_id, "5D2C2E8A-0000-4000-8000-000000000001");
         assert_eq!(crate::pairing_transaction::identity(&reread), crate::pairing_transaction::identity(&late));
+        let saved: plist::Dictionary = plist::from_bytes(&bytes).unwrap();
+        assert!(!saved.contains_key("DevicePublicKey"));
+    }
+
+    #[test]
+    fn records_missing_the_escrow_bag_or_using_one_key_need_repair() {
+        let (made, _) = sample();
+        let mut staged = plist::Dictionary::new();
+        for (k, v) in [("DeviceCertificate", plist::Value::Data(made.device)), ("HostCertificate", plist::Value::Data(made.host)),
+                       ("HostID", "5D2C2E8A-0000-4000-8000-000000000001".into()), ("RootCertificate", plist::Value::Data(made.root)),
+                       ("RootPrivateKey", plist::Value::Data(made.root_key)), ("HostPrivateKey", plist::Value::Data(made.host_key.clone())),
+                       ("WiFiMACAddress", "00:00:00:00:00:01".into()), ("SystemBUID", "5D2C2E8A-0000-4000-8000-000000000002".into())] {
+            staged.insert(k.into(), v);
+        }
+        let complete = record(&staged, Some(&[7u8; 32]), "UDID").unwrap();
+        assert!(!crate::incomplete(Some(&complete)));
+        assert!(crate::incomplete(Some(&record(&staged, None, "UDID").unwrap())));
+        assert!(crate::incomplete(Some(&record(&staged, Some(&[]), "UDID").unwrap())));
+        // The earlier zLoader layout: one key for root and host, which macOS rejects.
+        staged.insert("RootPrivateKey".into(), plist::Value::Data(made.host_key));
+        assert!(crate::incomplete(Some(&record(&staged, Some(&[7u8; 32]), "UDID").unwrap())));
+        assert!(!crate::incomplete(None));
     }
 }

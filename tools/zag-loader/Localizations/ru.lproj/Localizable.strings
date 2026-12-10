@@ -1191,9 +1191,11 @@
 "The previous Mac trust record was restored and the device accepts it." = "Предыдущая запись доверия Mac восстановлена, и устройство её принимает.";
 "The previous Mac trust record was restored, but the device does not accept it. Pair the device again." = "Предыдущая запись доверия Mac восстановлена, но устройство её не принимает. Выполните сопряжение заново.";
 "There was no previous Mac trust record to restore. Pair the device again." = "Предыдущей записи доверия Mac для восстановления не было. Выполните сопряжение заново.";
-"An interrupted pairing was completed. Existing pairing files for this device may no longer work." = "Прерванное сопряжение завершено. Существующие файлы сопряжения для этого устройства могут больше не работать.";
 "An interrupted pairing change was verified and completed." = "Прерванное изменение сопряжения проверено и завершено.";
-"Working trust for this device was found and kept." = "Найдено и сохранено рабочее доверие для этого устройства.";
 "An interrupted pairing was not accepted by the device. The Mac trust record is unchanged." = "Устройство не приняло прерванное сопряжение. Запись доверия Mac не изменена.";
 "A pairing change is unresolved. Unlock the device and keep it connected by USB, then try again." = "Изменение сопряжения не завершено. Разблокируйте устройство, оставьте его подключённым по USB и повторите попытку.";
 "Another pairing operation is in progress for this device." = "Для этого устройства уже выполняется другая операция сопряжения.";
+
+"The Mac trust record changed outside Zag Loader. Verify device trust before continuing." = "Запись доверия Mac была изменена вне Zag Loader. Проверьте доверие устройства, прежде чем продолжить.";
+"Device trust was recovered, but the pairing is incomplete. Unlock the device and pair again. Existing pairing files may no longer work." = "Доверие устройства восстановлено, но сопряжение не завершено. Разблокируйте устройство и выполните сопряжение снова. Существующие файлы сопряжения могут больше не работать.";
+"The device did not accept the new pairing. Verify device trust before retrying." = "Устройство не приняло новое сопряжение. Проверьте доверие устройства перед повторной попыткой.";

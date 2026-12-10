@@ -1191,9 +1191,11 @@
 "The previous Mac trust record was restored and the device accepts it." = "이전 Mac 신뢰 기록이 복원되었으며 기기가 이를 수락합니다.";
 "The previous Mac trust record was restored, but the device does not accept it. Pair the device again." = "이전 Mac 신뢰 기록이 복원되었지만 기기가 이를 수락하지 않습니다. 기기를 다시 페어링하세요.";
 "There was no previous Mac trust record to restore. Pair the device again." = "복원할 이전 Mac 신뢰 기록이 없습니다. 기기를 다시 페어링하세요.";
-"An interrupted pairing was completed. Existing pairing files for this device may no longer work." = "중단된 페어링이 완료되었습니다. 이 기기의 기존 페어링 파일은 더 이상 작동하지 않을 수 있습니다.";
 "An interrupted pairing change was verified and completed." = "중단된 페어링 변경이 확인되어 완료되었습니다.";
-"Working trust for this device was found and kept." = "이 기기에 대해 작동하는 신뢰를 찾아 유지했습니다.";
 "An interrupted pairing was not accepted by the device. The Mac trust record is unchanged." = "중단된 페어링을 기기가 수락하지 않았습니다. Mac 신뢰 기록은 변경되지 않았습니다.";
 "A pairing change is unresolved. Unlock the device and keep it connected by USB, then try again." = "페어링 변경이 완료되지 않았습니다. 기기의 잠금을 해제하고 USB로 연결된 상태에서 다시 시도하세요.";
 "Another pairing operation is in progress for this device." = "이 기기에 대해 다른 페어링 작업이 이미 진행 중입니다.";
+
+"The Mac trust record changed outside Zag Loader. Verify device trust before continuing." = "Mac 신뢰 기록이 Zag Loader 외부에서 변경되었습니다. 계속하기 전에 기기의 신뢰 상태를 확인하세요.";
+"Device trust was recovered, but the pairing is incomplete. Unlock the device and pair again. Existing pairing files may no longer work." = "기기 신뢰가 복원되었지만 페어링이 불완전합니다. 기기의 잠금을 해제하고 다시 페어링하세요. 기존 페어링 파일이 더 이상 작동하지 않을 수 있습니다.";
+"The device did not accept the new pairing. Verify device trust before retrying." = "기기가 새 페어링을 수락하지 않았습니다. 다시 시도하기 전에 기기의 신뢰 상태를 확인하세요.";

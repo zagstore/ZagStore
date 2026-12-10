@@ -1191,9 +1191,11 @@
 "The previous Mac trust record was restored and the device accepts it." = "กู้คืนระเบียนความไว้วางใจ Mac ก่อนหน้าแล้ว และอุปกรณ์ยอมรับระเบียนนั้น";
 "The previous Mac trust record was restored, but the device does not accept it. Pair the device again." = "กู้คืนระเบียนความไว้วางใจ Mac ก่อนหน้าแล้ว แต่อุปกรณ์ไม่ยอมรับ โปรดจับคู่อุปกรณ์อีกครั้ง";
 "There was no previous Mac trust record to restore. Pair the device again." = "ไม่มีระเบียนความไว้วางใจ Mac ก่อนหน้าให้กู้คืน โปรดจับคู่อุปกรณ์อีกครั้ง";
-"An interrupted pairing was completed. Existing pairing files for this device may no longer work." = "การจับคู่ที่ถูกขัดจังหวะเสร็จสมบูรณ์แล้ว ไฟล์การจับคู่ที่มีอยู่ของอุปกรณ์นี้อาจใช้งานไม่ได้อีกต่อไป";
 "An interrupted pairing change was verified and completed." = "ตรวจสอบและดำเนินการเปลี่ยนแปลงการจับคู่ที่ถูกขัดจังหวะจนเสร็จแล้ว";
-"Working trust for this device was found and kept." = "พบความไว้วางใจที่ใช้งานได้สำหรับอุปกรณ์นี้และเก็บไว้แล้ว";
 "An interrupted pairing was not accepted by the device. The Mac trust record is unchanged." = "อุปกรณ์ไม่ยอมรับการจับคู่ที่ถูกขัดจังหวะ ระเบียนความไว้วางใจ Mac ไม่มีการเปลี่ยนแปลง";
 "A pairing change is unresolved. Unlock the device and keep it connected by USB, then try again." = "การเปลี่ยนแปลงการจับคู่ยังไม่เสร็จสิ้น ปลดล็อกอุปกรณ์ เชื่อมต่อผ่าน USB ไว้ แล้วลองอีกครั้ง";
 "Another pairing operation is in progress for this device." = "มีการดำเนินการจับคู่อื่นกำลังทำงานอยู่สำหรับอุปกรณ์นี้";
+
+"The Mac trust record changed outside Zag Loader. Verify device trust before continuing." = "บันทึกความเชื่อถือของ Mac ถูกเปลี่ยนแปลงภายนอก Zag Loader โปรดตรวจสอบความเชื่อถือของอุปกรณ์ก่อนดำเนินการต่อ";
+"Device trust was recovered, but the pairing is incomplete. Unlock the device and pair again. Existing pairing files may no longer work." = "กู้คืนความเชื่อถือของอุปกรณ์แล้ว แต่การจับคู่ยังไม่สมบูรณ์ โปรดปลดล็อกและจับคู่อุปกรณ์อีกครั้ง ไฟล์การจับคู่เดิมอาจไม่สามารถใช้งานได้อีก";
+"The device did not accept the new pairing. Verify device trust before retrying." = "อุปกรณ์ไม่ยอมรับการจับคู่ใหม่ โปรดตรวจสอบความเชื่อถือของอุปกรณ์ก่อนลองอีกครั้ง";

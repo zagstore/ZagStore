@@ -6031,8 +6031,8 @@ private enum DeviceManagement {
     static func pairingMessage(_ status: String?, recovered: String?, reason: String? = nil) -> String {
         let earlier: String? = switch recovered {
         case "committed": "An interrupted pairing change was verified and completed."
-        case "completed": "An interrupted pairing was completed. Existing pairing files for this device may no longer work."
-        case "kept_working": "Working trust for this device was found and kept."
+        case "externally_replaced": "The Mac trust record changed outside Zag Loader. Verify device trust before continuing."
+        case "recovered_incomplete": "Device trust was recovered, but the pairing is incomplete. Unlock the device and pair again. Existing pairing files may no longer work."
         case "rolled_back": "The previous Mac trust record was restored and the device accepts it."
         case "previous_untrusted": "The previous Mac trust record was restored, but the device does not accept it. Pair the device again."
         case "not_confirmed": "There was no previous Mac trust record to restore. Pair the device again."
@@ -6055,6 +6055,9 @@ private enum DeviceManagement {
         case "not_confirmed": [unconfirmed, "There was no previous Mac trust record to restore. Pair the device again."]
         case "recovery_pending": ["A pairing change is unresolved. Unlock the device and keep it connected by USB, then try again."]
         case "busy": ["Another pairing operation is in progress for this device."]
+        case "externally_replaced": ["The Mac trust record changed outside Zag Loader. Verify device trust before continuing."]
+        case "recovered_incomplete", "incomplete": ["Device trust was recovered, but the pairing is incomplete. Unlock the device and pair again. Existing pairing files may no longer work."]
+        case "not_paired": ["The device did not accept the new pairing. Verify device trust before retrying."]
         default: ["Pairing could not be confirmed. Check device trust before retrying."]
         }
         let parts = ([earlier].compactMap { $0 } + outcome).map { DesktopLanguage.copy($0) }
@@ -6676,7 +6679,7 @@ private struct InstallerView: View {
     }
 
     @MainActor private func beginPairing(_ device: WiredDevice, importing: Bool) async {
-        guard !fullUpdateTest, nativeDevelopment, device.usb, !device.trusted, !installer.busy, !installer.externalDeviceOperation, !updates.updateSessionActive, !exportingPairing, !discoveryFailed else { return }
+        guard !fullUpdateTest, nativeDevelopment, device.usb, (!importing || !device.trusted), !installer.busy, !installer.externalDeviceOperation, !updates.updateSessionActive, !exportingPairing, !discoveryFailed else { return }
         let decision: RefractionModal.Answer
         if importing {
             decision = await RefractionModal.ask(title: "Import a pairing file?",
@@ -6684,11 +6687,11 @@ private struct InstallerView: View {
                 symbol: "link", primary: "Import", defaultPrimary: false)
         } else {
             // A new pairing replaces this Mac's trust on the device itself, so warn
-            // only when the helper finds that the current record no longer works.
+            // only when the helper finds that trust is invalid or incomplete.
             exportingPairing = true
             let check = await Task.detached(priority: .userInitiated) { DeviceManagement.pairingCheck(device) }.value
             exportingPairing = false
-            guard check == "replacement_required" else {
+            guard check == "replacement_required" || check == "incomplete" else {
                 pairingExportResult = DeviceManagement.pairingMessage(check, recovered: nil)
                 await refreshDevices()
                 return
@@ -6699,7 +6702,7 @@ private struct InstallerView: View {
         }
         guard decision.choice == 0, !installer.busy, !installer.externalDeviceOperation,
               !updates.updateSessionActive, !exportingPairing, !discoveryFailed,
-              devices.contains(where: { $0.stableID == device.stableID && $0.usb && !$0.trusted }) else { return }
+              devices.contains(where: { $0.stableID == device.stableID && $0.usb && (!importing || !$0.trusted) }) else { return }
         var source: URL?
         if importing {
             let panel = NSOpenPanel()
@@ -6710,7 +6713,7 @@ private struct InstallerView: View {
             source = url
         }
         guard !pairingManagerBlocked,
-              devices.contains(where: { $0.stableID == device.stableID && $0.usb && !$0.trusted }) else { return }
+              devices.contains(where: { $0.stableID == device.stableID && $0.usb && (!importing || !$0.trusted) }) else { return }
         let selectedSource = source
         exportingPairing = true
                                     installer.externalDeviceOperation = true
@@ -6891,15 +6894,15 @@ private struct InstallerView: View {
                         .modifier(RefractionHandCursor())
                         .disabled(pairingManagerBlocked || !target.usb || !target.trusted)
                 }
-                if !target.trusted {
-                    HStack {
-                        Button(DesktopLanguage.copy("Pair Device")) { choosePairingAction(.pair) }
+                HStack {
+                    Button(DesktopLanguage.copy("Pair Device")) { choosePairingAction(.pair) }
+                    if !target.trusted {
                         Button(DesktopLanguage.copy("Import Mac Trust File")) { choosePairingAction(.importTrust) }
                     }
-                    .buttonStyle(RefractionQuietButtonStyle())
-                    .modifier(RefractionHandCursor())
-                    .disabled(pairingManagerBlocked || !target.usb)
                 }
+                .buttonStyle(RefractionQuietButtonStyle())
+                .modifier(RefractionHandCursor())
+                .disabled(pairingManagerBlocked || !target.usb)
                 HStack {
                     Button(DesktopLanguage.copy("Validate Mac Trust File")) { choosePairingAction(.validateTrust) }
                         .buttonStyle(RefractionQuietButtonStyle()).modifier(RefractionHandCursor())

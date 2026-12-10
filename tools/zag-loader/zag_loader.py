@@ -400,23 +400,65 @@ class StandaloneUSB:
             return False
 
     def settle_mac_trust(self):
-        """Finish or revert an interrupted Mac trust change before any dedicated pairing.
+        """Resolve pending transactions and verify complete live Mac trust."""
 
-        The helper journals the previous usbmuxd record during a replacement; a
-        pending journal means the live record may be an unconfirmed candidate.
-        """
-        try:
-            result = subprocess.run(self._command("recover-pairing", "RECOVER-PAIRING"),
-                                    capture_output=True, timeout=70, check=False)
-            reply = json.loads(result.stdout) if result.returncode == 0 and 0 < len(result.stdout) <= 4096 else {}
-        except (subprocess.TimeoutExpired, ValueError, OSError):
-            reply = {}
-        status = reply.get("status") if isinstance(reply, dict) else None
-        # Any terminal outcome is settled; only a pending or contended change blocks.
-        artifact.require(status in ("none", "committed", "completed", "kept_working", "rolled_back",
-                                    "previous_untrusted", "not_paired", "not_confirmed"),
-                         "An interrupted Mac trust change is unresolved. Unlock the device, keep USB "
-                         "connected and open Manage Pairing File before retrying.")
+        def pairing_status(command, confirmation, timeout):
+            try:
+                result = subprocess.run(
+                    self._command(command, confirmation),
+                    capture_output=True,
+                    timeout=timeout,
+                    check=False
+                )
+
+                if result.returncode != 0 or not 0 < len(result.stdout) <= 4096:
+                    return None
+
+                reply = json.loads(result.stdout)
+
+                if not isinstance(reply, dict):
+                    return None
+
+                udid = reply.get("udid")
+
+                if (
+                    not isinstance(udid, str)
+                    or self.target_udid is None
+                    or udid.casefold() != self.target_udid.casefold()
+                ):
+                    return None
+
+                return reply.get("status")
+
+            except (subprocess.TimeoutExpired, ValueError, OSError):
+                return None
+
+        status = pairing_status(
+            "recover-pairing", "RECOVER-PAIRING", 70
+        )
+
+        artifact.require(
+            status in (
+                "none", "committed",
+                "rolled_back", "previous_untrusted", "not_paired",
+                "not_confirmed", "externally_replaced",
+                "recovered_incomplete"
+            ),
+            "An interrupted Mac trust change is unresolved. Unlock the device, keep USB "
+            "connected and open Manage Pairing File before retrying."
+        )
+
+        # A resolved journal does not prove that current trust is usable.
+        live = pairing_status(
+            "pairing-check", "CHECK-PAIRING", 70
+        )
+
+        artifact.require(
+            live == "already_trusted",
+            "Mac trust requires verification. Open Manage Pairing File "
+            "and verify device trust before retrying."
+        )
+
         return status
 
     def prepare_modern_zag_pairing(self, identifier, destination):

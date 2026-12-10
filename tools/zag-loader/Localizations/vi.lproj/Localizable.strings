@@ -1191,9 +1191,11 @@
 "The previous Mac trust record was restored and the device accepts it." = "Bản ghi tin cậy Mac trước đó đã được khôi phục và thiết bị chấp nhận bản ghi này.";
 "The previous Mac trust record was restored, but the device does not accept it. Pair the device again." = "Bản ghi tin cậy Mac trước đó đã được khôi phục, nhưng thiết bị không chấp nhận. Hãy ghép đôi lại thiết bị.";
 "There was no previous Mac trust record to restore. Pair the device again." = "Không có bản ghi tin cậy Mac trước đó để khôi phục. Hãy ghép đôi lại thiết bị.";
-"An interrupted pairing was completed. Existing pairing files for this device may no longer work." = "Một lần ghép đôi bị gián đoạn đã hoàn tất. Các tệp ghép đôi hiện có của thiết bị này có thể không còn hoạt động.";
 "An interrupted pairing change was verified and completed." = "Một thay đổi ghép đôi bị gián đoạn đã được xác minh và hoàn tất.";
-"Working trust for this device was found and kept." = "Đã tìm thấy và giữ lại độ tin cậy đang hoạt động cho thiết bị này.";
 "An interrupted pairing was not accepted by the device. The Mac trust record is unchanged." = "Thiết bị không chấp nhận một lần ghép đôi bị gián đoạn. Bản ghi tin cậy Mac không thay đổi.";
 "A pairing change is unresolved. Unlock the device and keep it connected by USB, then try again." = "Một thay đổi ghép đôi chưa được giải quyết. Hãy mở khóa thiết bị, giữ kết nối USB rồi thử lại.";
 "Another pairing operation is in progress for this device." = "Một thao tác ghép đôi khác đang diễn ra cho thiết bị này.";
+
+"The Mac trust record changed outside Zag Loader. Verify device trust before continuing." = "Bản ghi tin cậy của Mac đã bị thay đổi bên ngoài Zag Loader. Hãy xác minh độ tin cậy của thiết bị trước khi tiếp tục.";
+"Device trust was recovered, but the pairing is incomplete. Unlock the device and pair again. Existing pairing files may no longer work." = "Độ tin cậy của thiết bị đã được khôi phục nhưng quá trình ghép đôi chưa hoàn tất. Hãy mở khóa và ghép đôi lại thiết bị. Các tệp ghép đôi hiện có có thể không còn hoạt động.";
+"The device did not accept the new pairing. Verify device trust before retrying." = "Thiết bị không chấp nhận ghép đôi mới. Hãy xác minh độ tin cậy của thiết bị trước khi thử lại.";

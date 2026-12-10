@@ -1191,9 +1191,11 @@
 "The previous Mac trust record was restored and the device accepts it." = "Catatan kepercayaan Mac sebelumnya telah dipulihkan dan perangkat menerimanya.";
 "The previous Mac trust record was restored, but the device does not accept it. Pair the device again." = "Catatan kepercayaan Mac sebelumnya telah dipulihkan, tetapi perangkat tidak menerimanya. Pasangkan ulang perangkat.";
 "There was no previous Mac trust record to restore. Pair the device again." = "Tidak ada catatan kepercayaan Mac sebelumnya untuk dipulihkan. Pasangkan ulang perangkat.";
-"An interrupted pairing was completed. Existing pairing files for this device may no longer work." = "Pemasangan yang terputus telah diselesaikan. File pemasangan yang ada untuk perangkat ini mungkin tidak berfungsi lagi.";
 "An interrupted pairing change was verified and completed." = "Perubahan pemasangan yang terputus telah diverifikasi dan diselesaikan.";
-"Working trust for this device was found and kept." = "Kepercayaan yang berfungsi untuk perangkat ini ditemukan dan dipertahankan.";
 "An interrupted pairing was not accepted by the device. The Mac trust record is unchanged." = "Pemasangan yang terputus tidak diterima oleh perangkat. Catatan kepercayaan Mac tidak berubah.";
 "A pairing change is unresolved. Unlock the device and keep it connected by USB, then try again." = "Ada perubahan pemasangan yang belum selesai. Buka kunci perangkat, tetap hubungkan melalui USB, lalu coba lagi.";
 "Another pairing operation is in progress for this device." = "Operasi pemasangan lain sedang berlangsung untuk perangkat ini.";
+
+"The Mac trust record changed outside Zag Loader. Verify device trust before continuing." = "Catatan kepercayaan Mac diubah di luar Zag Loader. Verifikasi kepercayaan perangkat sebelum melanjutkan.";
+"Device trust was recovered, but the pairing is incomplete. Unlock the device and pair again. Existing pairing files may no longer work." = "Kepercayaan perangkat telah dipulihkan, tetapi pemasangan belum lengkap. Buka kunci dan pasangkan kembali perangkat. File pemasangan yang ada mungkin tidak lagi berfungsi.";
+"The device did not accept the new pairing. Verify device trust before retrying." = "Perangkat tidak menerima pemasangan baru. Verifikasi kepercayaan perangkat sebelum mencoba lagi.";

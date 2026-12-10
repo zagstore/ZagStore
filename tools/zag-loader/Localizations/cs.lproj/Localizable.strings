@@ -1191,9 +1191,11 @@
 "The previous Mac trust record was restored and the device accepts it." = "Předchozí záznam důvěry Macu byl obnoven a zařízení ho přijímá.";
 "The previous Mac trust record was restored, but the device does not accept it. Pair the device again." = "Předchozí záznam důvěry Macu byl obnoven, ale zařízení ho nepřijímá. Spárujte zařízení znovu.";
 "There was no previous Mac trust record to restore. Pair the device again." = "Nebyl k dispozici žádný předchozí záznam důvěry Macu k obnovení. Spárujte zařízení znovu.";
-"An interrupted pairing was completed. Existing pairing files for this device may no longer work." = "Přerušené párování bylo dokončeno. Stávající soubory párování pro toto zařízení už nemusí fungovat.";
 "An interrupted pairing change was verified and completed." = "Přerušená změna párování byla ověřena a dokončena.";
-"Working trust for this device was found and kept." = "Byla nalezena a zachována funkční důvěra pro toto zařízení.";
 "An interrupted pairing was not accepted by the device. The Mac trust record is unchanged." = "Zařízení nepřijalo přerušené párování. Záznam důvěry Macu se nezměnil.";
 "A pairing change is unresolved. Unlock the device and keep it connected by USB, then try again." = "Změna párování není dokončená. Odemkněte zařízení, nechte ho připojené přes USB a zkuste to znovu.";
 "Another pairing operation is in progress for this device." = "Pro toto zařízení již probíhá jiná operace párování.";
+
+"The Mac trust record changed outside Zag Loader. Verify device trust before continuing." = "Záznam důvěry Macu byl změněn mimo Zag Loader. Před pokračováním ověřte důvěru zařízení.";
+"Device trust was recovered, but the pairing is incomplete. Unlock the device and pair again. Existing pairing files may no longer work." = "Důvěra zařízení byla obnovena, ale párování není úplné. Odemkněte zařízení a znovu ho spárujte. Stávající soubory párování již nemusí fungovat.";
+"The device did not accept the new pairing. Verify device trust before retrying." = "Zařízení nové párování nepřijalo. Před dalším pokusem ověřte důvěru zařízení.";

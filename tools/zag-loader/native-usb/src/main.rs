@@ -454,9 +454,36 @@ async fn probe_system_pairing(provider: &UsbmuxdProvider) -> (pairing_transactio
     (probe_record(provider, &record).await, Some(record))
 }
 
+/// Save only if the live record is still the one the decision was based on, so a
+/// record Finder, Xcode or macOS wrote meanwhile is never overwritten. `Ok(false)`:
+/// it changed; decide again. Test fault: `external-change` (the first check sees a change).
 #[cfg(feature = "native-install-dev")]
-async fn save_system_pairing(provider: &UsbmuxdProvider, bytes: Vec<u8>) -> Result<(), idevice::IdeviceError> {
-    UsbmuxdAddr::default().connect(1).await?.save_pair_record(&provider.udid, bytes).await
+async fn save_if_unchanged(provider: &UsbmuxdProvider, expected: Option<&str>, bytes: Vec<u8>) -> Result<bool, idevice::IdeviceError> {
+    let mut mux = UsbmuxdAddr::default().connect(1).await?;
+    let live = match mux.get_pair_record(&provider.udid).await {
+        Ok(record) => Some(pairing_transaction::identity(&record)),
+        Err(idevice::IdeviceError::UnexpectedResponse(_)) => None,
+        Err(error) => return Err(error),
+    };
+    #[cfg(feature = "pairing-fault-injection")]
+    {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        static FIRST: AtomicBool = AtomicBool::new(true);
+        if pairing_fault("external-change") && FIRST.swap(false, Ordering::SeqCst) { return Ok(false); }
+    }
+    if live.as_deref() != expected { return Ok(false); }
+    mux.save_pair_record(&provider.udid, bytes).await?;
+    Ok(true)
+}
+
+/// A working record still needs replacing when it lacks the escrow bag (the device
+/// only sends it in the Pair reply; some services need it while locked), or when it
+/// has the single-key layout of earlier zLoader pairings, which macOS MobileDevice
+/// rejects so that Finder or Xcode pair again. macOS never shares the two keys.
+#[cfg(feature = "native-install-dev")]
+fn incomplete(record: Option<&idevice::pairing_file::PairingFile>) -> bool {
+    record.is_some_and(|record| record.escrow_bag.as_ref().is_none_or(|bag| bag.is_empty())
+        || record.root_private_key == record.host_private_key)
 }
 
 #[cfg(feature = "native-install-dev")]
@@ -471,49 +498,69 @@ fn sha256_hex(bytes: &[u8]) -> String {
 #[cfg(feature = "native-install-dev")]
 async fn resolve_pairing_transaction(provider: &UsbmuxdProvider, store: &pairing_transaction::Store, key: &str)
     -> Result<Option<&'static str>, Box<dyn std::error::Error>> {
-    use pairing_transaction::{Examined, Probe, State, Step, after_restore, examine, identity, outcome, plan};
+    use pairing_transaction::{Examined, Probe, Step, after_restore, examine, identity, kept, outcome, plan};
+    use pairing_transaction::after_refusal;
     let Some((journal, previous, candidate)) = store.pending(key)? else { return Ok(None) };
-    let (live, record) = probe_system_pairing(provider).await;
-    let live_id = record.as_ref().map(identity);
-    let result = match plan(&journal, live, live_id.as_deref()) {
-        Step::Pending => return Ok(Some(outcome::PENDING)),
-        Step::Done(result) => result,
-        Step::ExamineCandidate => {
-            let bytes = candidate.ok_or("Pairing transaction candidate is missing")?;
-            let mut file = idevice::pairing_file::PairingFile::from_bytes(&bytes)?;
-            file.udid = Some(provider.udid.clone());
-            if identity(&file) != journal.candidate { return Err("Pairing transaction candidate does not match".into()); }
-            match examine(probe_record(provider, &file).await) {
-                Examined::Pending => return Ok(Some(outcome::PENDING)),
-                Examined::Forward => {
-                    // The device trusts the new host: keep it, whatever the Mac had before.
-                    if save_system_pairing(provider, bytes).await.is_err() { return Ok(Some(outcome::PENDING)); }
-                    let (after, saved) = probe_system_pairing(provider).await;
-                    if after != Probe::Verified || saved.as_ref().map(identity).as_deref() != Some(journal.candidate.as_str()) {
-                        return Ok(Some(outcome::PENDING));
+    // Each save re-checks the live record; if another app changed it, decide again.
+    let mut attempts = 0;
+    let result = loop {
+        attempts += 1;
+        if attempts > 3 { return Ok(Some(outcome::PENDING)); }
+        let (live, record) = probe_system_pairing(provider).await;
+        let live_id = record.as_ref().map(identity);
+        let unchanged = |bytes: Vec<u8>| save_if_unchanged(provider, live_id.as_deref(), bytes);
+        break match plan(&journal, live, live_id.as_deref()) {
+            Step::Pending => return Ok(Some(outcome::PENDING)),
+            Step::Done(result) => result,
+            Step::ExamineCandidate => {
+                let bytes = candidate.clone().ok_or("Pairing transaction candidate is missing")?;
+                let mut file = idevice::pairing_file::PairingFile::from_bytes(&bytes)?;
+                file.udid = Some(provider.udid.clone());
+                if identity(&file) != journal.candidate { return Err("Pairing transaction candidate does not match".into()); }
+                match examine(probe_record(provider, &file).await) {
+                    Examined::Pending => return Ok(Some(outcome::PENDING)),
+                    Examined::Forward => {
+                        // The device trusts the new host: keep it, whatever the Mac had before.
+                        match unchanged(bytes).await {
+                            Ok(true) => {}
+                            Ok(false) => continue,
+                            Err(_) => return Ok(Some(outcome::PENDING)),
+                        }
+                        let (after, saved) = probe_system_pairing(provider).await;
+                        if after != Probe::Verified || saved.as_ref().map(identity).as_deref() != Some(journal.candidate.as_str()) {
+                            return Ok(Some(outcome::PENDING));
+                        }
+                        kept(&journal)
                     }
-                    if journal.state == State::Requested { outcome::COMPLETED } else { outcome::COMMITTED }
-                }
-                Examined::NotAccepted => {
-                    // The device never trusted it: the Mac record goes back to how it was.
-                    if let Some(bytes) = previous.filter(|_| live_id != journal.previous) {
-                        if save_system_pairing(provider, bytes).await.is_err() { return Ok(Some(outcome::PENDING)); }
+                    Examined::NotAccepted => {
+                        // The device never trusted it: the Mac record goes back to how it was.
+                        let (restore, result) = after_refusal(&journal, live_id.as_deref());
+                        if restore {
+                            match unchanged(previous.clone().ok_or("Pairing transaction backup is missing")?).await {
+                                Ok(true) => {}
+                                Ok(false) => continue,
+                                Err(_) => return Ok(Some(outcome::PENDING)),
+                            }
+                        }
+                        result
                     }
-                    outcome::NOT_PAIRED
                 }
             }
-        }
-        Step::RestorePrevious => {
-            // Always rewrite it: the device's answer below is what counts, not matching bytes.
-            let bytes = previous.ok_or("Pairing transaction backup is missing")?;
-            if save_system_pairing(provider, bytes).await.is_err() { return Ok(Some(outcome::PENDING)); }
-            let (after, restored) = probe_system_pairing(provider).await;
-            if restored.as_ref().map(identity) != journal.previous { return Ok(Some(outcome::PENDING)); }
-            match after_restore(after) {
-                outcome::PENDING => return Ok(Some(outcome::PENDING)),
-                result => result,
+            Step::RestorePrevious => {
+                // Always rewrite it: the device's answer below is what counts, not matching bytes.
+                match unchanged(previous.clone().ok_or("Pairing transaction backup is missing")?).await {
+                    Ok(true) => {}
+                    Ok(false) => continue,
+                    Err(_) => return Ok(Some(outcome::PENDING)),
+                }
+                let (after, restored) = probe_system_pairing(provider).await;
+                if restored.as_ref().map(identity) != journal.previous { return Ok(Some(outcome::PENDING)); }
+                match after_restore(after) {
+                    outcome::PENDING => return Ok(Some(outcome::PENDING)),
+                    result => result,
+                }
             }
-        }
+        };
     };
     store.finish(key)?;
     Ok(Some(result))
@@ -543,8 +590,9 @@ impl Change {
     async fn finished(&self, result: Option<&'static str>) -> serde_json::Value {
         use pairing_transaction::outcome;
         let status = match result {
-            Some(outcome::COMMITTED | outcome::COMPLETED) => "trusted",
-            Some(outcome::KEPT_WORKING) => "already_trusted",
+            // Saved and accepted, but not complete: never reported as trusted.
+            Some(outcome::COMMITTED) if incomplete(probe_system_pairing(&self.provider).await.1.as_ref()) => "incomplete",
+            Some(outcome::COMMITTED) => "trusted",
             Some(other) => other,
             None => outcome::PENDING,
         };
@@ -553,8 +601,8 @@ impl Change {
         report
     }
 
-    /// A record the device still accepts is never replaced, and a check that
-    /// cannot be completed (locked, disconnected) changes nothing.
+    /// A complete record the device still accepts is never replaced, and a check
+    /// that cannot be completed (locked, disconnected) changes nothing.
     async fn start(target: Target<'_>) -> Result<Result<Change, serde_json::Value>, Box<dyn std::error::Error>> {
         use pairing_transaction::{Probe, Store, outcome};
         let provider = usb_pairing_target(target).await?;
@@ -567,9 +615,9 @@ impl Change {
         if recovered == Some(outcome::PENDING) { return Ok(Err(change.report(outcome::PENDING))); }
         let (live, existing) = probe_system_pairing(&change.provider).await;
         match live {
-            Probe::Verified => return Ok(Err(change.report("already_trusted"))),
+            Probe::Verified if !incomplete(existing.as_ref()) => return Ok(Err(change.report("already_trusted"))),
             Probe::Unavailable => return Ok(Err(change.report("unavailable"))),
-            Probe::Rejected | Probe::Missing => {}
+            Probe::Verified | Probe::Rejected | Probe::Missing => {}
         }
         change.existing = existing;
         Ok(Ok(change))
@@ -628,7 +676,9 @@ async fn pair_device(target: Target<'_>, host_id: &str) -> Result<serde_json::Va
             journal.candidate_sha256 = Some(sha256_hex(&bytes));
             change.store.advance(&change.key, &journal, &bytes)?;
             if pairing_fault("exit-after-accept") { std::process::exit(72); }
-            if !pairing_fault("save-fails") { let _ = save_system_pairing(&change.provider, bytes).await; }
+            // Skipped if another app replaced the record meanwhile; recovery then decides.
+            let expected = journal.previous.clone();
+            if !pairing_fault("save-fails") { let _ = save_if_unchanged(&change.provider, expected.as_deref(), bytes).await; }
             CANDIDATE_SAVED.store(true, std::sync::atomic::Ordering::SeqCst);
             if pairing_fault("exit-after-save") { std::process::exit(73); }
             if pairing_fault("stall-after-save") { tokio::time::sleep(Duration::from_secs(120)).await; }
@@ -654,18 +704,18 @@ async fn import_trust(target: Target<'_>, source: &std::path::Path) -> Result<se
     // replaced if it has succeeded, and the backup must be what is live now.
     let (live, current) = probe_system_pairing(&change.provider).await;
     match live {
-        Probe::Verified => return Ok(change.report("already_trusted")),
+        Probe::Verified if !incomplete(current.as_ref()) => return Ok(change.report("already_trusted")),
         Probe::Unavailable => return Ok(change.report("unavailable")),
-        Probe::Rejected | Probe::Missing => {}
+        Probe::Verified | Probe::Rejected | Probe::Missing => {}
     }
-    if current.as_ref().map(identity) != change.existing.as_ref().map(identity) { return Ok(change.report("unavailable")); }
+    if current.as_ref().map(identity) != change.existing.as_ref().map(identity) { return Ok(change.report(pairing_transaction::outcome::EXTERNALLY_REPLACED)); }
     let payload = candidate.clone().serialize()?;
     if payload.is_empty() || payload.len() > 1024 * 1024 { return Err("Invalid pairing record size".into()); }
     let previous = current.map(|record| record.serialize()).transpose()?;
     let journal = change.journal(Operation::Import, State::Saving, identity(&candidate), None, previous.as_deref())?;
     change.store.begin(&change.key, &journal, previous.as_deref(), None)?;
     if pairing_fault("exit-before-save") { std::process::exit(70); }
-    if !pairing_fault("save-fails") { let _ = save_system_pairing(&change.provider, payload).await; }
+    if !pairing_fault("save-fails") { let _ = save_if_unchanged(&change.provider, journal.previous.as_deref(), payload).await; }
     CANDIDATE_SAVED.store(true, std::sync::atomic::Ordering::SeqCst);
     if pairing_fault("exit-after-save") { std::process::exit(73); }
     if pairing_fault("stall-after-save") { tokio::time::sleep(Duration::from_secs(120)).await; }
@@ -681,7 +731,9 @@ async fn pairing_check(target: Target<'_>) -> Result<serde_json::Value, Box<dyn 
     if Store::open_default()?.pending(&Store::key(&provider.udid))?.is_some() {
         return Ok(json!({"status":"recovery_pending","udid":provider.udid}));
     }
-    let status = match probe_system_pairing(&provider).await.0 {
+    let (live, record) = probe_system_pairing(&provider).await;
+    let status = match live {
+        Probe::Verified if incomplete(record.as_ref()) => "incomplete",
         Probe::Verified => "already_trusted",
         Probe::Unavailable => "unavailable",
         Probe::Rejected | Probe::Missing => "replacement_required",

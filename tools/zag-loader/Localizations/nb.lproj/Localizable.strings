@@ -1191,9 +1191,11 @@
 "The previous Mac trust record was restored and the device accepts it." = "Den forrige Mac-tillitsoppføringen ble gjenopprettet, og enheten godtar den.";
 "The previous Mac trust record was restored, but the device does not accept it. Pair the device again." = "Den forrige Mac-tillitsoppføringen ble gjenopprettet, men enheten godtar den ikke. Par enheten på nytt.";
 "There was no previous Mac trust record to restore. Pair the device again." = "Det fantes ingen tidligere Mac-tillitsoppføring å gjenopprette. Par enheten på nytt.";
-"An interrupted pairing was completed. Existing pairing files for this device may no longer work." = "En avbrutt paring ble fullført. Eksisterende paringsfiler for denne enheten fungerer kanskje ikke lenger.";
 "An interrupted pairing change was verified and completed." = "En avbrutt endring av paringen ble bekreftet og fullført.";
-"Working trust for this device was found and kept." = "Fungerende tillit for denne enheten ble funnet og beholdt.";
 "An interrupted pairing was not accepted by the device. The Mac trust record is unchanged." = "En avbrutt paring ble ikke godtatt av enheten. Mac-tillitsoppføringen er uendret.";
 "A pairing change is unresolved. Unlock the device and keep it connected by USB, then try again." = "En endring av paringen er ikke fullført. Lås opp enheten, hold den tilkoblet via USB og prøv igjen.";
 "Another pairing operation is in progress for this device." = "En annen paringsoperasjon pågår allerede for denne enheten.";
+
+"The Mac trust record changed outside Zag Loader. Verify device trust before continuing." = "Macens tillitsoppføring ble endret utenfor Zag Loader. Kontroller enhetens tillit før du fortsetter.";
+"Device trust was recovered, but the pairing is incomplete. Unlock the device and pair again. Existing pairing files may no longer work." = "Enhetens tillit ble gjenopprettet, men paringen er ufullstendig. Lås opp og par enheten på nytt. Eksisterende paringsfiler fungerer kanskje ikke lenger.";
+"The device did not accept the new pairing. Verify device trust before retrying." = "Enheten godtok ikke den nye paringen. Kontroller enhetens tillit før du prøver igjen.";

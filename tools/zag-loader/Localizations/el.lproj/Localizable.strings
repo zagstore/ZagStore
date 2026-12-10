@@ -1191,9 +1191,11 @@
 "The previous Mac trust record was restored and the device accepts it." = "Η προηγούμενη εγγραφή εμπιστοσύνης του Mac επαναφέρθηκε και η συσκευή την αποδέχεται.";
 "The previous Mac trust record was restored, but the device does not accept it. Pair the device again." = "Η προηγούμενη εγγραφή εμπιστοσύνης του Mac επαναφέρθηκε, αλλά η συσκευή δεν την αποδέχεται. Κάντε ξανά ζεύξη της συσκευής.";
 "There was no previous Mac trust record to restore. Pair the device again." = "Δεν υπήρχε προηγούμενη εγγραφή εμπιστοσύνης του Mac για επαναφορά. Κάντε ξανά ζεύξη της συσκευής.";
-"An interrupted pairing was completed. Existing pairing files for this device may no longer work." = "Μια διακοπείσα ζεύξη ολοκληρώθηκε. Τα υπάρχοντα αρχεία ζεύξης αυτής της συσκευής ίσως να μη λειτουργούν πλέον.";
 "An interrupted pairing change was verified and completed." = "Μια διακοπείσα αλλαγή ζεύξης επαληθεύτηκε και ολοκληρώθηκε.";
-"Working trust for this device was found and kept." = "Βρέθηκε λειτουργική εμπιστοσύνη για αυτή τη συσκευή και διατηρήθηκε.";
 "An interrupted pairing was not accepted by the device. The Mac trust record is unchanged." = "Μια διακοπείσα ζεύξη δεν έγινε αποδεκτή από τη συσκευή. Η εγγραφή εμπιστοσύνης του Mac παραμένει αμετάβλητη.";
 "A pairing change is unresolved. Unlock the device and keep it connected by USB, then try again." = "Μια αλλαγή ζεύξης δεν έχει ολοκληρωθεί. Ξεκλειδώστε τη συσκευή, κρατήστε τη συνδεδεμένη μέσω USB και δοκιμάστε ξανά.";
 "Another pairing operation is in progress for this device." = "Εκτελείται ήδη άλλη λειτουργία ζεύξης για αυτή τη συσκευή.";
+
+"The Mac trust record changed outside Zag Loader. Verify device trust before continuing." = "Η εγγραφή εμπιστοσύνης του Mac άλλαξε εκτός του Zag Loader. Ελέγξτε την εμπιστοσύνη της συσκευής πριν συνεχίσετε.";
+"Device trust was recovered, but the pairing is incomplete. Unlock the device and pair again. Existing pairing files may no longer work." = "Η εμπιστοσύνη της συσκευής αποκαταστάθηκε, αλλά η ζεύξη δεν ολοκληρώθηκε. Ξεκλειδώστε και πραγματοποιήστε ξανά ζεύξη της συσκευής. Τα υπάρχοντα αρχεία ζεύξης ενδέχεται να μη λειτουργούν πλέον.";
+"The device did not accept the new pairing. Verify device trust before retrying." = "Η συσκευή δεν αποδέχτηκε τη νέα ζεύξη. Ελέγξτε την εμπιστοσύνη της συσκευής πριν δοκιμάσετε ξανά.";

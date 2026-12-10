@@ -1191,9 +1191,11 @@
 "The previous Mac trust record was restored and the device accepts it." = "Poprzedni rekord zaufania Maca został przywrócony i urządzenie go akceptuje.";
 "The previous Mac trust record was restored, but the device does not accept it. Pair the device again." = "Poprzedni rekord zaufania Maca został przywrócony, ale urządzenie go nie akceptuje. Sparuj urządzenie ponownie.";
 "There was no previous Mac trust record to restore. Pair the device again." = "Nie było poprzedniego rekordu zaufania Maca do przywrócenia. Sparuj urządzenie ponownie.";
-"An interrupted pairing was completed. Existing pairing files for this device may no longer work." = "Przerwane parowanie zostało dokończone. Istniejące pliki parowania dla tego urządzenia mogą już nie działać.";
 "An interrupted pairing change was verified and completed." = "Przerwana zmiana parowania została zweryfikowana i dokończona.";
-"Working trust for this device was found and kept." = "Znaleziono i zachowano działające zaufanie dla tego urządzenia.";
 "An interrupted pairing was not accepted by the device. The Mac trust record is unchanged." = "Przerwane parowanie nie zostało zaakceptowane przez urządzenie. Rekord zaufania Maca nie został zmieniony.";
 "A pairing change is unresolved. Unlock the device and keep it connected by USB, then try again." = "Zmiana parowania nie została rozstrzygnięta. Odblokuj urządzenie, pozostaw je podłączone przez USB i spróbuj ponownie.";
 "Another pairing operation is in progress for this device." = "Dla tego urządzenia trwa już inna operacja parowania.";
+
+"The Mac trust record changed outside Zag Loader. Verify device trust before continuing." = "Rekord zaufania Maca został zmieniony poza Zag Loader. Sprawdź zaufanie urządzenia przed kontynuowaniem.";
+"Device trust was recovered, but the pairing is incomplete. Unlock the device and pair again. Existing pairing files may no longer work." = "Zaufanie urządzenia zostało przywrócone, ale parowanie jest niekompletne. Odblokuj i ponownie sparuj urządzenie. Istniejące pliki parowania mogą już nie działać.";
+"The device did not accept the new pairing. Verify device trust before retrying." = "Urządzenie nie zaakceptowało nowego parowania. Sprawdź zaufanie urządzenia przed ponowną próbą.";

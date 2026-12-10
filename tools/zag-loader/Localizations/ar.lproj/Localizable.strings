@@ -1191,9 +1191,11 @@
 "The previous Mac trust record was restored and the device accepts it." = "تمت استعادة سجل ثقة Mac السابق ويقبله الجهاز.";
 "The previous Mac trust record was restored, but the device does not accept it. Pair the device again." = "تمت استعادة سجل ثقة Mac السابق، لكن الجهاز لا يقبله. أعد اقتران الجهاز.";
 "There was no previous Mac trust record to restore. Pair the device again." = "لم يكن هناك سجل ثقة Mac سابق لاستعادته. أعد اقتران الجهاز.";
-"An interrupted pairing was completed. Existing pairing files for this device may no longer work." = "اكتمل اقتران كان قد انقطع. قد لا تعمل ملفات الاقتران الحالية لهذا الجهاز بعد الآن.";
 "An interrupted pairing change was verified and completed." = "تم التحقق من تغيير اقتران كان قد انقطع وإكماله.";
-"Working trust for this device was found and kept." = "تم العثور على ثقة صالحة لهذا الجهاز والإبقاء عليها.";
 "An interrupted pairing was not accepted by the device. The Mac trust record is unchanged." = "لم يقبل الجهاز اقترانًا كان قد انقطع. سجل ثقة Mac لم يتغير.";
 "A pairing change is unresolved. Unlock the device and keep it connected by USB, then try again." = "هناك تغيير في الاقتران لم يكتمل. افتح قفل الجهاز وأبقه متصلًا عبر USB، ثم أعد المحاولة.";
 "Another pairing operation is in progress for this device." = "هناك عملية اقتران أخرى جارية لهذا الجهاز.";
+
+"The Mac trust record changed outside Zag Loader. Verify device trust before continuing." = "تم تغيير سجل ثقة Mac خارج Zag Loader. تحقق من ثقة الجهاز قبل المتابعة.";
+"Device trust was recovered, but the pairing is incomplete. Unlock the device and pair again. Existing pairing files may no longer work." = "تمت استعادة ثقة الجهاز، لكن الاقتران غير مكتمل. افتح قفل الجهاز وأعد اقترانه. قد لا تعمل ملفات الاقتران الحالية بعد الآن.";
+"The device did not accept the new pairing. Verify device trust before retrying." = "لم يقبل الجهاز الاقتران الجديد. تحقق من ثقة الجهاز قبل إعادة المحاولة.";

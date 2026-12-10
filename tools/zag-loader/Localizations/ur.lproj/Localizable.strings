@@ -1191,9 +1191,11 @@
 "The previous Mac trust record was restored and the device accepts it." = "پچھلا Mac اعتماد ریکارڈ بحال کر دیا گیا اور ڈیوائس اسے قبول کرتی ہے۔";
 "The previous Mac trust record was restored, but the device does not accept it. Pair the device again." = "پچھلا Mac اعتماد ریکارڈ بحال کر دیا گیا، لیکن ڈیوائس اسے قبول نہیں کرتی۔ ڈیوائس کو دوبارہ پیئر کریں۔";
 "There was no previous Mac trust record to restore. Pair the device again." = "بحال کرنے کے لیے کوئی پچھلا Mac اعتماد ریکارڈ موجود نہیں تھا۔ ڈیوائس کو دوبارہ پیئر کریں۔";
-"An interrupted pairing was completed. Existing pairing files for this device may no longer work." = "ایک رکی ہوئی پیئرنگ مکمل کر دی گئی۔ اس ڈیوائس کی موجودہ پیئرنگ فائلیں شاید اب کام نہ کریں۔";
 "An interrupted pairing change was verified and completed." = "ایک رکی ہوئی پیئرنگ تبدیلی کی تصدیق کر کے اسے مکمل کر دیا گیا۔";
-"Working trust for this device was found and kept." = "اس ڈیوائس کے لیے کام کرتا ہوا اعتماد ملا اور اسے برقرار رکھا گیا۔";
 "An interrupted pairing was not accepted by the device. The Mac trust record is unchanged." = "ڈیوائس نے ایک رکی ہوئی پیئرنگ قبول نہیں کی۔ Mac اعتماد ریکارڈ میں کوئی تبدیلی نہیں ہوئی۔";
 "A pairing change is unresolved. Unlock the device and keep it connected by USB, then try again." = "ایک پیئرنگ تبدیلی نامکمل ہے۔ ڈیوائس اَن لاک کریں، اسے USB سے منسلک رکھیں اور پھر دوبارہ کوشش کریں۔";
 "Another pairing operation is in progress for this device." = "اس ڈیوائس کے لیے ایک اور پیئرنگ کارروائی پہلے سے جاری ہے۔";
+
+"The Mac trust record changed outside Zag Loader. Verify device trust before continuing." = "Mac کا اعتماد کا ریکارڈ Zag Loader سے باہر تبدیل ہوا ہے۔ جاری رکھنے سے پہلے ڈیوائس کے اعتماد کی تصدیق کریں۔";
+"Device trust was recovered, but the pairing is incomplete. Unlock the device and pair again. Existing pairing files may no longer work." = "ڈیوائس کا اعتماد بحال ہو گیا ہے، لیکن پیئرنگ نامکمل ہے۔ ڈیوائس کو ان لاک کرکے دوبارہ پیئر کریں۔ موجودہ پیئرنگ فائلیں شاید اب کام نہ کریں۔";
+"The device did not accept the new pairing. Verify device trust before retrying." = "ڈیوائس نے نئی پیئرنگ قبول نہیں کی۔ دوبارہ کوشش کرنے سے پہلے ڈیوائس کے اعتماد کی تصدیق کریں۔";

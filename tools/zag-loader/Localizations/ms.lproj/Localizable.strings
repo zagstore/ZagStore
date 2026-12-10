@@ -1191,9 +1191,11 @@
 "The previous Mac trust record was restored and the device accepts it." = "Rekod kepercayaan Mac sebelumnya telah dipulihkan dan peranti menerimanya.";
 "The previous Mac trust record was restored, but the device does not accept it. Pair the device again." = "Rekod kepercayaan Mac sebelumnya telah dipulihkan, tetapi peranti tidak menerimanya. Pasangkan peranti sekali lagi.";
 "There was no previous Mac trust record to restore. Pair the device again." = "Tiada rekod kepercayaan Mac sebelumnya untuk dipulihkan. Pasangkan peranti sekali lagi.";
-"An interrupted pairing was completed. Existing pairing files for this device may no longer work." = "Pasangan yang terganggu telah diselesaikan. Fail pasangan sedia ada untuk peranti ini mungkin tidak berfungsi lagi.";
 "An interrupted pairing change was verified and completed." = "Perubahan pasangan yang terganggu telah disahkan dan diselesaikan.";
-"Working trust for this device was found and kept." = "Kepercayaan yang berfungsi untuk peranti ini ditemui dan dikekalkan.";
 "An interrupted pairing was not accepted by the device. The Mac trust record is unchanged." = "Pasangan yang terganggu tidak diterima oleh peranti. Rekod kepercayaan Mac tidak berubah.";
 "A pairing change is unresolved. Unlock the device and keep it connected by USB, then try again." = "Perubahan pasangan belum selesai. Buka kunci peranti, kekalkan sambungan USB, kemudian cuba lagi.";
 "Another pairing operation is in progress for this device." = "Operasi pasangan lain sedang berjalan untuk peranti ini.";
+
+"The Mac trust record changed outside Zag Loader. Verify device trust before continuing." = "Rekod kepercayaan Mac telah diubah di luar Zag Loader. Sahkan kepercayaan peranti sebelum meneruskan.";
+"Device trust was recovered, but the pairing is incomplete. Unlock the device and pair again. Existing pairing files may no longer work." = "Kepercayaan peranti telah dipulihkan, tetapi pasangan belum lengkap. Buka kunci dan pasangkan semula peranti. Fail pasangan sedia ada mungkin tidak lagi berfungsi.";
+"The device did not accept the new pairing. Verify device trust before retrying." = "Peranti tidak menerima pasangan baharu. Sahkan kepercayaan peranti sebelum mencuba lagi.";

@@ -1191,9 +1191,11 @@
 "The previous Mac trust record was restored and the device accepts it." = "O registro de confiança anterior do Mac foi restaurado e o dispositivo o aceita.";
 "The previous Mac trust record was restored, but the device does not accept it. Pair the device again." = "O registro de confiança anterior do Mac foi restaurado, mas o dispositivo não o aceita. Emparelhe o dispositivo novamente.";
 "There was no previous Mac trust record to restore. Pair the device again." = "Não havia registro de confiança anterior do Mac para restaurar. Emparelhe o dispositivo novamente.";
-"An interrupted pairing was completed. Existing pairing files for this device may no longer work." = "Um emparelhamento interrompido foi concluído. Os arquivos de emparelhamento existentes deste dispositivo podem não funcionar mais.";
 "An interrupted pairing change was verified and completed." = "Uma alteração de emparelhamento interrompida foi verificada e concluída.";
-"Working trust for this device was found and kept." = "Uma confiança válida para este dispositivo foi encontrada e mantida.";
 "An interrupted pairing was not accepted by the device. The Mac trust record is unchanged." = "Um emparelhamento interrompido não foi aceito pelo dispositivo. O registro de confiança do Mac não foi alterado.";
 "A pairing change is unresolved. Unlock the device and keep it connected by USB, then try again." = "Há uma alteração de emparelhamento pendente. Desbloqueie o dispositivo, mantenha-o conectado por USB e tente novamente.";
 "Another pairing operation is in progress for this device." = "Outra operação de emparelhamento já está em andamento para este dispositivo.";
+
+"The Mac trust record changed outside Zag Loader. Verify device trust before continuing." = "O registro de confiança do Mac foi alterado fora do Zag Loader. Verifique a confiança do dispositivo antes de continuar.";
+"Device trust was recovered, but the pairing is incomplete. Unlock the device and pair again. Existing pairing files may no longer work." = "A confiança do dispositivo foi recuperada, mas o emparelhamento está incompleto. Desbloqueie e emparelhe novamente o dispositivo. Os arquivos de emparelhamento existentes podem não funcionar mais.";
+"The device did not accept the new pairing. Verify device trust before retrying." = "O dispositivo não aceitou o novo emparelhamento. Verifique a confiança do dispositivo antes de tentar novamente.";

@@ -1191,9 +1191,11 @@
 "The previous Mac trust record was restored and the device accepts it." = "पिछला Mac भरोसा रिकॉर्ड बहाल किया गया और डिवाइस उसे स्वीकार करता है।";
 "The previous Mac trust record was restored, but the device does not accept it. Pair the device again." = "पिछला Mac भरोसा रिकॉर्ड बहाल किया गया, लेकिन डिवाइस उसे स्वीकार नहीं करता। डिवाइस को फिर से पेयर करें।";
 "There was no previous Mac trust record to restore. Pair the device again." = "बहाल करने के लिए कोई पिछला Mac भरोसा रिकॉर्ड नहीं था। डिवाइस को फिर से पेयर करें।";
-"An interrupted pairing was completed. Existing pairing files for this device may no longer work." = "एक बाधित पेयरिंग पूरी की गई। इस डिवाइस की मौजूदा पेयरिंग फ़ाइलें शायद अब काम न करें।";
 "An interrupted pairing change was verified and completed." = "एक बाधित पेयरिंग बदलाव सत्यापित और पूरा किया गया।";
-"Working trust for this device was found and kept." = "इस डिवाइस के लिए काम करने वाला भरोसा मिला और उसे रखा गया।";
 "An interrupted pairing was not accepted by the device. The Mac trust record is unchanged." = "डिवाइस ने एक बाधित पेयरिंग स्वीकार नहीं की। Mac भरोसा रिकॉर्ड अपरिवर्तित है।";
 "A pairing change is unresolved. Unlock the device and keep it connected by USB, then try again." = "एक पेयरिंग बदलाव अधूरा है। डिवाइस अनलॉक करें, उसे USB से कनेक्ट रखें और फिर से प्रयास करें।";
 "Another pairing operation is in progress for this device." = "इस डिवाइस के लिए एक अन्य पेयरिंग कार्रवाई पहले से चल रही है।";
+
+"The Mac trust record changed outside Zag Loader. Verify device trust before continuing." = "Mac का भरोसा रिकॉर्ड Zag Loader के बाहर बदला गया है। जारी रखने से पहले डिवाइस का भरोसा सत्यापित करें।";
+"Device trust was recovered, but the pairing is incomplete. Unlock the device and pair again. Existing pairing files may no longer work." = "डिवाइस का भरोसा बहाल हो गया है, लेकिन पेयरिंग अधूरी है। डिवाइस अनलॉक करके फिर से पेयर करें। मौजूदा पेयरिंग फ़ाइलें अब काम न करें।";
+"The device did not accept the new pairing. Verify device trust before retrying." = "डिवाइस ने नई पेयरिंग स्वीकार नहीं की। फिर से प्रयास करने से पहले डिवाइस का भरोसा सत्यापित करें।";

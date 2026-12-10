@@ -1191,9 +1191,11 @@
 "The previous Mac trust record was restored and the device accepts it." = "רשומת האמון הקודמת של ה-Mac שוחזרה והמכשיר מקבל אותה.";
 "The previous Mac trust record was restored, but the device does not accept it. Pair the device again." = "רשומת האמון הקודמת של ה-Mac שוחזרה, אך המכשיר אינו מקבל אותה. צמד את המכשיר מחדש.";
 "There was no previous Mac trust record to restore. Pair the device again." = "לא הייתה רשומת אמון קודמת של ה-Mac לשחזור. צמד את המכשיר מחדש.";
-"An interrupted pairing was completed. Existing pairing files for this device may no longer work." = "צימוד שנקטע הושלם. ייתכן שקובצי הצימוד הקיימים למכשיר זה לא יעבדו עוד.";
 "An interrupted pairing change was verified and completed." = "שינוי צימוד שנקטע אומת והושלם.";
-"Working trust for this device was found and kept." = "נמצא אמון תקין למכשיר זה והוא נשמר.";
 "An interrupted pairing was not accepted by the device. The Mac trust record is unchanged." = "המכשיר לא קיבל צימוד שנקטע. רשומת האמון של ה-Mac לא השתנתה.";
 "A pairing change is unresolved. Unlock the device and keep it connected by USB, then try again." = "שינוי צימוד לא הושלם. בטל את נעילת המכשיר, השאר אותו מחובר ב-USB ונסה שוב.";
 "Another pairing operation is in progress for this device." = "פעולת צימוד אחרת כבר מתבצעת עבור מכשיר זה.";
+
+"The Mac trust record changed outside Zag Loader. Verify device trust before continuing." = "רשומת האמון של ה-Mac שונתה מחוץ ל-Zag Loader. אמת את אמון המכשיר לפני שתמשיך.";
+"Device trust was recovered, but the pairing is incomplete. Unlock the device and pair again. Existing pairing files may no longer work." = "אמון המכשיר שוחזר, אך הצימוד אינו שלם. בטל את נעילת המכשיר וצמד אותו מחדש. ייתכן שקובצי הצימוד הקיימים לא יעבדו עוד.";
+"The device did not accept the new pairing. Verify device trust before retrying." = "המכשיר לא קיבל את הצימוד החדש. אמת את אמון המכשיר לפני שתנסה שוב.";

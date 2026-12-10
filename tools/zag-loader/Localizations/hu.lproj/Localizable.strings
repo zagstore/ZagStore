@@ -1191,9 +1191,11 @@
 "The previous Mac trust record was restored and the device accepts it." = "Az előző Mac-megbízhatósági rekord visszaállt, és az eszköz elfogadja.";
 "The previous Mac trust record was restored, but the device does not accept it. Pair the device again." = "Az előző Mac-megbízhatósági rekord visszaállt, de az eszköz nem fogadja el. Párosítsa újra az eszközt.";
 "There was no previous Mac trust record to restore. Pair the device again." = "Nem volt visszaállítható előző Mac-megbízhatósági rekord. Párosítsa újra az eszközt.";
-"An interrupted pairing was completed. Existing pairing files for this device may no longer work." = "Egy megszakadt párosítás befejeződött. Az eszköz meglévő párosítási fájljai lehet, hogy már nem működnek.";
 "An interrupted pairing change was verified and completed." = "Egy megszakadt párosítási módosítás ellenőrizve és befejezve.";
-"Working trust for this device was found and kept." = "Az eszközhöz működő megbízhatóság található, és megmaradt.";
 "An interrupted pairing was not accepted by the device. The Mac trust record is unchanged." = "Az eszköz nem fogadta el a megszakadt párosítást. A Mac-megbízhatósági rekord nem változott.";
 "A pairing change is unresolved. Unlock the device and keep it connected by USB, then try again." = "Egy párosítási módosítás lezáratlan. Oldja fel az eszközt, hagyja USB-n csatlakoztatva, majd próbálja újra.";
 "Another pairing operation is in progress for this device." = "Ehhez az eszközhöz már folyamatban van egy másik párosítási művelet.";
+
+"The Mac trust record changed outside Zag Loader. Verify device trust before continuing." = "A Mac-megbízhatósági rekord a Zag Loader alkalmazáson kívül módosult. A folytatás előtt ellenőrizze az eszköz megbízhatóságát.";
+"Device trust was recovered, but the pairing is incomplete. Unlock the device and pair again. Existing pairing files may no longer work." = "Az eszköz megbízhatósága helyreállt, de a párosítás hiányos. Oldja fel és párosítsa újra az eszközt. A meglévő párosítási fájlok esetleg már nem működnek.";
+"The device did not accept the new pairing. Verify device trust before retrying." = "Az eszköz nem fogadta el az új párosítást. Újabb próbálkozás előtt ellenőrizze az eszköz megbízhatóságát.";

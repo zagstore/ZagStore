@@ -1191,9 +1191,11 @@
 "The previous Mac trust record was restored and the device accepts it." = "Ankstesnis „Mac“ patikimumo įrašas atkurtas, ir įrenginys jį priima.";
 "The previous Mac trust record was restored, but the device does not accept it. Pair the device again." = "Ankstesnis „Mac“ patikimumo įrašas atkurtas, bet įrenginys jo nepriima. Susiekite įrenginį iš naujo.";
 "There was no previous Mac trust record to restore. Pair the device again." = "Nebuvo ankstesnio „Mac“ patikimumo įrašo, kurį būtų galima atkurti. Susiekite įrenginį iš naujo.";
-"An interrupted pairing was completed. Existing pairing files for this device may no longer work." = "Nutrauktas susiejimas užbaigtas. Esami šio įrenginio susiejimo failai gali nebeveikti.";
 "An interrupted pairing change was verified and completed." = "Nutrauktas susiejimo pakeitimas patikrintas ir užbaigtas.";
-"Working trust for this device was found and kept." = "Rastas ir išsaugotas veikiantis šio įrenginio patikimumas.";
 "An interrupted pairing was not accepted by the device. The Mac trust record is unchanged." = "Įrenginys nepriėmė nutraukto susiejimo. „Mac“ patikimumo įrašas nepakito.";
 "A pairing change is unresolved. Unlock the device and keep it connected by USB, then try again." = "Susiejimo pakeitimas neužbaigtas. Atrakinkite įrenginį, palikite jį prijungtą per USB ir bandykite dar kartą.";
 "Another pairing operation is in progress for this device." = "Šiam įrenginiui jau vykdoma kita susiejimo operacija.";
+
+"The Mac trust record changed outside Zag Loader. Verify device trust before continuing." = "„Mac“ patikimumo įrašas pakeistas ne per „Zag Loader“. Prieš tęsdami patikrinkite įrenginio patikimumą.";
+"Device trust was recovered, but the pairing is incomplete. Unlock the device and pair again. Existing pairing files may no longer work." = "Įrenginio patikimumas atkurtas, tačiau susiejimas neužbaigtas. Atrakinkite ir iš naujo susiekite įrenginį. Esami susiejimo failai gali nebeveikti.";
+"The device did not accept the new pairing. Verify device trust before retrying." = "Įrenginys nepriėmė naujo susiejimo. Prieš bandydami dar kartą patikrinkite įrenginio patikimumą.";

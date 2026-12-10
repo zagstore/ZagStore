@@ -1191,9 +1191,11 @@
 "The previous Mac trust record was restored and the device accepts it." = "আগের Mac বিশ্বাস রেকর্ড পুনরুদ্ধার করা হয়েছে এবং ডিভাইসটি তা গ্রহণ করে।";
 "The previous Mac trust record was restored, but the device does not accept it. Pair the device again." = "আগের Mac বিশ্বাস রেকর্ড পুনরুদ্ধার করা হয়েছে, কিন্তু ডিভাইসটি তা গ্রহণ করে না। ডিভাইসটি আবার পেয়ার করুন।";
 "There was no previous Mac trust record to restore. Pair the device again." = "পুনরুদ্ধার করার মতো কোনো আগের Mac বিশ্বাস রেকর্ড ছিল না। ডিভাইসটি আবার পেয়ার করুন।";
-"An interrupted pairing was completed. Existing pairing files for this device may no longer work." = "একটি বাধাপ্রাপ্ত পেয়ারিং সম্পন্ন হয়েছে। এই ডিভাইসের বিদ্যমান পেয়ারিং ফাইলগুলি আর কাজ নাও করতে পারে।";
 "An interrupted pairing change was verified and completed." = "একটি বাধাপ্রাপ্ত পেয়ারিং পরিবর্তন যাচাই ও সম্পন্ন করা হয়েছে।";
-"Working trust for this device was found and kept." = "এই ডিভাইসের জন্য কার্যকর বিশ্বাস পাওয়া গেছে এবং রাখা হয়েছে।";
 "An interrupted pairing was not accepted by the device. The Mac trust record is unchanged." = "ডিভাইসটি একটি বাধাপ্রাপ্ত পেয়ারিং গ্রহণ করেনি। Mac বিশ্বাস রেকর্ড অপরিবর্তিত আছে।";
 "A pairing change is unresolved. Unlock the device and keep it connected by USB, then try again." = "একটি পেয়ারিং পরিবর্তন অমীমাংসিত। ডিভাইসটি আনলক করুন, USB-তে সংযুক্ত রাখুন, তারপর আবার চেষ্টা করুন।";
 "Another pairing operation is in progress for this device." = "এই ডিভাইসের জন্য আরেকটি পেয়ারিং কাজ ইতিমধ্যে চলছে।";
+
+"The Mac trust record changed outside Zag Loader. Verify device trust before continuing." = "Mac-এর বিশ্বাস রেকর্ড Zag Loader-এর বাইরে পরিবর্তন করা হয়েছে। চালিয়ে যাওয়ার আগে ডিভাইসের বিশ্বাস যাচাই করুন।";
+"Device trust was recovered, but the pairing is incomplete. Unlock the device and pair again. Existing pairing files may no longer work." = "ডিভাইসের বিশ্বাস পুনরুদ্ধার করা হয়েছে, কিন্তু পেয়ারিং অসম্পূর্ণ। ডিভাইস আনলক করে আবার পেয়ার করুন। বিদ্যমান পেয়ারিং ফাইলগুলি আর কাজ নাও করতে পারে।";
+"The device did not accept the new pairing. Verify device trust before retrying." = "ডিভাইসটি নতুন পেয়ারিং গ্রহণ করেনি। আবার চেষ্টা করার আগে ডিভাইসের বিশ্বাস যাচাই করুন।";

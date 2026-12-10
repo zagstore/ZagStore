@@ -1191,9 +1191,11 @@
 "The previous Mac trust record was restored and the device accepts it." = "Den tidigare Mac-förtroendeposten återställdes och enheten accepterar den.";
 "The previous Mac trust record was restored, but the device does not accept it. Pair the device again." = "Den tidigare Mac-förtroendeposten återställdes, men enheten accepterar den inte. Parkoppla enheten igen.";
 "There was no previous Mac trust record to restore. Pair the device again." = "Det fanns ingen tidigare Mac-förtroendepost att återställa. Parkoppla enheten igen.";
-"An interrupted pairing was completed. Existing pairing files for this device may no longer work." = "En avbruten parkoppling slutfördes. Befintliga parkopplingsfiler för den här enheten kanske inte fungerar längre.";
 "An interrupted pairing change was verified and completed." = "En avbruten ändring av parkopplingen verifierades och slutfördes.";
-"Working trust for this device was found and kept." = "Fungerande förtroende för den här enheten hittades och behölls.";
 "An interrupted pairing was not accepted by the device. The Mac trust record is unchanged." = "En avbruten parkoppling accepterades inte av enheten. Mac-förtroendeposten är oförändrad.";
 "A pairing change is unresolved. Unlock the device and keep it connected by USB, then try again." = "En ändring av parkopplingen är inte avslutad. Lås upp enheten, låt den vara ansluten via USB och försök igen.";
 "Another pairing operation is in progress for this device." = "En annan parkopplingsåtgärd pågår redan för den här enheten.";
+
+"The Mac trust record changed outside Zag Loader. Verify device trust before continuing." = "Macens förtroendepost ändrades utanför Zag Loader. Kontrollera enhetens förtroende innan du fortsätter.";
+"Device trust was recovered, but the pairing is incomplete. Unlock the device and pair again. Existing pairing files may no longer work." = "Enhetens förtroende återställdes, men parkopplingen är ofullständig. Lås upp och parkoppla enheten igen. Befintliga parkopplingsfiler kanske inte längre fungerar.";
+"The device did not accept the new pairing. Verify device trust before retrying." = "Enheten accepterade inte den nya parkopplingen. Kontrollera enhetens förtroende innan du försöker igen.";

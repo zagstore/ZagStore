@@ -1191,9 +1191,11 @@
 "The previous Mac trust record was restored and the device accepts it." = "Iepriekšējais Mac uzticamības ieraksts tika atjaunots, un ierīce to pieņem.";
 "The previous Mac trust record was restored, but the device does not accept it. Pair the device again." = "Iepriekšējais Mac uzticamības ieraksts tika atjaunots, bet ierīce to nepieņem. Savienojiet ierīci pārī vēlreiz.";
 "There was no previous Mac trust record to restore. Pair the device again." = "Nebija iepriekšēja Mac uzticamības ieraksta, ko atjaunot. Savienojiet ierīci pārī vēlreiz.";
-"An interrupted pairing was completed. Existing pairing files for this device may no longer work." = "Pārtraukta savienošana pārī tika pabeigta. Šīs ierīces esošie savienošanas faili, iespējams, vairs nedarbosies.";
 "An interrupted pairing change was verified and completed." = "Pārtrauktas savienošanas izmaiņas tika pārbaudītas un pabeigtas.";
-"Working trust for this device was found and kept." = "Šai ierīcei tika atrasta un saglabāta darbojoša uzticamība.";
 "An interrupted pairing was not accepted by the device. The Mac trust record is unchanged." = "Ierīce nepieņēma pārtraukto savienošanu pārī. Mac uzticamības ieraksts nav mainīts.";
 "A pairing change is unresolved. Unlock the device and keep it connected by USB, then try again." = "Savienošanas izmaiņas nav pabeigtas. Atbloķējiet ierīci, turiet to pievienotu ar USB un mēģiniet vēlreiz.";
 "Another pairing operation is in progress for this device." = "Šai ierīcei jau notiek cita savienošanas darbība.";
+
+"The Mac trust record changed outside Zag Loader. Verify device trust before continuing." = "Mac uzticamības ieraksts tika mainīts ārpus Zag Loader. Pirms turpināšanas pārbaudiet ierīces uzticamību.";
+"Device trust was recovered, but the pairing is incomplete. Unlock the device and pair again. Existing pairing files may no longer work." = "Ierīces uzticamība tika atjaunota, taču savienošana pārī nav pabeigta. Atbloķējiet ierīci un savienojiet to pārī vēlreiz. Esošie savienošanas faili var vairs nedarboties.";
+"The device did not accept the new pairing. Verify device trust before retrying." = "Ierīce nepieņēma jauno savienošanu pārī. Pirms atkārtota mēģinājuma pārbaudiet ierīces uzticamību.";

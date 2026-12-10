@@ -1191,9 +1191,11 @@
 "The previous Mac trust record was restored and the device accepts it." = "Aiempi Macin luottamustietue palautettiin, ja laite hyväksyy sen.";
 "The previous Mac trust record was restored, but the device does not accept it. Pair the device again." = "Aiempi Macin luottamustietue palautettiin, mutta laite ei hyväksy sitä. Muodosta laitteen pariliitos uudelleen.";
 "There was no previous Mac trust record to restore. Pair the device again." = "Palautettavaa aiempaa Macin luottamustietuetta ei ollut. Muodosta laitteen pariliitos uudelleen.";
-"An interrupted pairing was completed. Existing pairing files for this device may no longer work." = "Keskeytynyt pariliitos viimeisteltiin. Tämän laitteen nykyiset pariliitostiedostot eivät ehkä enää toimi.";
 "An interrupted pairing change was verified and completed." = "Keskeytynyt pariliitoksen muutos tarkistettiin ja viimeisteltiin.";
-"Working trust for this device was found and kept." = "Tälle laitteelle löytyi toimiva luottamus, ja se säilytettiin.";
 "An interrupted pairing was not accepted by the device. The Mac trust record is unchanged." = "Laite ei hyväksynyt keskeytynyttä pariliitosta. Macin luottamustietue on ennallaan.";
 "A pairing change is unresolved. Unlock the device and keep it connected by USB, then try again." = "Pariliitoksen muutos on kesken. Avaa laitteen lukitus, pidä se yhdistettynä USB:llä ja yritä uudelleen.";
 "Another pairing operation is in progress for this device." = "Tälle laitteelle on jo käynnissä toinen pariliitostoiminto.";
+
+"The Mac trust record changed outside Zag Loader. Verify device trust before continuing." = "Macin luottamustietuetta muutettiin Zag Loaderin ulkopuolella. Tarkista laitteen luottamus ennen jatkamista.";
+"Device trust was recovered, but the pairing is incomplete. Unlock the device and pair again. Existing pairing files may no longer work." = "Laitteen luottamus palautettiin, mutta pariliitos on puutteellinen. Avaa laitteen lukitus ja muodosta pariliitos uudelleen. Nykyiset pariliitostiedostot eivät ehkä enää toimi.";
+"The device did not accept the new pairing. Verify device trust before retrying." = "Laite ei hyväksynyt uutta pariliitosta. Tarkista laitteen luottamus ennen uutta yritystä.";
