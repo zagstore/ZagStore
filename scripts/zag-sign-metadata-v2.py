@@ -185,7 +185,23 @@ def main():
     else:
         if args.output.exists():
             parser.error("Output exists; refusing overwrite")
-        key = serialization.load_pem_private_key(args.private_key.read_bytes(), password=None)
+        try:
+            key = serialization.load_pem_private_key(
+                args.private_key.read_bytes(), password=None
+            )
+        except TypeError as exc:
+            if "private key is encrypted" not in str(exc):
+                raise
+            from getpass import getpass
+            password = getpass(
+                "Production metadata signing key password: "
+            ).encode("utf-8")
+            try:
+                key = serialization.load_pem_private_key(
+                    args.private_key.read_bytes(), password=password
+                )
+            finally:
+                del password
         if not isinstance(key, Ed25519PrivateKey):
             parser.error("Expected Ed25519 private key")
         payload = strict_json(args.payload.read_bytes())
