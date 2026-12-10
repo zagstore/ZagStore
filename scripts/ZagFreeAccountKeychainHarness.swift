@@ -48,13 +48,26 @@ import SwiftUI
 			var refusedTeam = false
 			do { try store.save(Data("x".utf8), kind: .signingPrivateKey, account: a, team: "bad.team*") } catch { refusedTeam = true }
 			check(refusedTeam, "a malformed team ID is refused")
+			// The developer-account (.p8) credential: same protection, removed
+			// with its account, and on its own by a disconnect.
+			try store.save(Data("asc-credential".utf8), kind: .developerAPIKey, account: a)
+			try store.save(Data("asc-credential-b".utf8), kind: .developerAPIKey, account: b)
+			check(store.accessibility(.developerAPIKey, account: a) == (kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly as String),
+				  "the developer-account key is after-first-unlock, this device only")
+			try store.delete(.developerAPIKey, account: b)
+			let disconnected = try store.load(.developerAPIKey, account: b), kept = try store.load(.session, account: b)
+			check(disconnected == nil && kept == Data("other".utf8), "disconnecting removes only the developer-account key")
 			try store.deleteAll(account: a)
+			check(store.accessibility(.developerAPIKey, account: a) == nil, "removing an account deletes its developer-account key")
 			check(try store.load(.session, account: a) == nil && store.accessibility(.signingPrivateKey, account: a) == nil
 				  && store.accessibility(.signingPrivateKey, account: a, team: "SIMTEAM001") == nil
 				  && store.accessibility(.signingPrivateKey, account: a, team: "SIMORG0001") == nil,
 				  "removing an account deletes every secret of it, all teams included")
 			check(try store.load(.signingPrivateKey, account: b, team: "SIMTEAM001") == Data("b-team".utf8), "another account's team item is untouched")
 			check(try store.load(.session, account: b) == Data("other".utf8), "another account's secrets are untouched")
+			try store.save(Data("record".utf8), kind: .accountRecord, account: a)
+			check(try store.accountIDs() == [a, b], "the accounts owning items are found from the service's own items (L1)")
+			try store.deleteAll(account: a)
 			try store.deleteAll(account: b)
 			query[kSecAttrSynchronizable as String] = kSecAttrSynchronizableAny
 			check(SecItemCopyMatching(query as CFDictionary, nil) == errSecItemNotFound, "no test items are left behind")
@@ -115,9 +128,23 @@ import SwiftUI
 			do { _ = try keys.key(account: a, team: "bad.team*") } catch ZagKeychainSigningKeys.Failure.invalidTeam { badTeam = true }
 			check(badTeam, "a malformed team ID is refused")
 
+			// Slots: a new key beside the one in use, found again by label.
+			_ = try keys.create(account: a, team: "SIMTEAM001", slot: "SLOT1", commonName: "Zag Test")
+			_ = try keys.create(account: a, team: "SIMTEAM001", slot: "SLOT2", commonName: "Zag Test")
+			let teamSlots = Set(try keys.slots(account: a, team: "SIMTEAM001")), orgSlots = try keys.slots(account: a, team: "SIMORG0001")
+			check(teamSlots == [nil, "SLOT1", "SLOT2"] && orgSlots == [nil],
+				  "a team's keys in every slot are found from the account's label, and only that team's (L2)")
+			let inUse = try keys.key(account: a, team: "SIMTEAM001")
+			check(try keys.key(account: a, team: "SIMTEAM001", slot: "SLOT1") != nil && inUse.map { SecKeyCopyPublicKey($0).flatMap { SecKeyCopyExternalRepresentation($0, nil) as Data? } } == SecKeyCopyPublicKey(stored).flatMap { SecKeyCopyExternalRepresentation($0, nil) as Data? },
+				  "a key in a new slot leaves the key in use unchanged (L2)")
+			try keys.delete(account: a, team: "SIMTEAM001", slot: "SLOT1")
+			check(try keys.slots(account: a, team: "SIMTEAM001").count == 2, "one slot's key is deleted alone")
+			check(try keys.accountsWithKeys().isSuperset(of: [a, b]), "accounts with key items are found from this namespace's labels (L1)")
+
 			try keys.deleteAll(account: a)
-			check(try keys.key(account: a, team: "SIMTEAM001") == nil && keys.key(account: a, team: "SIMORG0001") == nil,
-				  "removing an account deletes all of its keys")
+			check(try keys.key(account: a, team: "SIMTEAM001") == nil && keys.key(account: a, team: "SIMORG0001") == nil
+				  && keys.slots(account: a, team: "SIMTEAM001").isEmpty,
+				  "removing an account deletes all of its keys, every team and slot")
 			check(try keys.key(account: b, team: "SIMTEAM001") != nil, "another account's key is untouched")
 			try keys.delete(account: b, team: "SIMTEAM001")
 			check(try keys.key(account: b, team: "SIMTEAM001") == nil, "a single key is deleted")

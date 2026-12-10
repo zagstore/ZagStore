@@ -9,6 +9,7 @@ import SwiftUI
 
 extension SearchFieldPlacement {
 	@MainActor public static func platform() -> SearchFieldPlacement {
-		UIDevice.current.userInterfaceIdiom == .pad ? .automatic : .navigationBarDrawer(displayMode: .always)
+		// Use the same native search drawer below the navigation bar on every device.
+		.navigationBarDrawer(displayMode: .always)
 	}
 }

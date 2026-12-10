@@ -30,6 +30,7 @@ enum ZagPageSlide {
 	/// Adds a passive touch observer to the dock once it exists. Retries
 	/// briefly while the tab bar is being built.
 	static func attachToDock(attempts: Int = 10) {
+        guard #available(iOS 17.0, *) else { return }
 		DispatchQueue.main.async {
 			guard let tabs = tabBarController() else {
 				if attempts > 0 {
@@ -63,6 +64,7 @@ enum ZagPageSlide {
 	/// Call from the dock's selection setter. `order` is the dock's page
 	/// order, which sets the direction.
 	static func dockSelectionWillChange(from old: String, to new: String, order: [String]) {
+        guard #available(iOS 17.0, *) else { return }
 		guard let taken = pending else { return }
 		pending = nil
 		guard old != new, isEnabled, !UIAccessibility.isReduceMotionEnabled,

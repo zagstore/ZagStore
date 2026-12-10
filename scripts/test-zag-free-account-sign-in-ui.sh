@@ -34,7 +34,7 @@ text = open(sys.argv[1]).read()
 block = re.search(r"enum ZagWideGamutTint \{.*?\n\}\n", text, re.S).group(0)
 open(sys.argv[2], "w").write("import SwiftUI\nimport UIKit\n\n" + block.replace("return Color(hex: hex)", "return .accentColor"))
 PY2
-xcrun -sdk iphonesimulator swiftc -target "$(uname -m)-apple-ios16.4-simulator" -parse-as-library -D DEBUG \
+xcrun -sdk iphonesimulator swiftc -target "$(uname -m)-apple-ios16.4-simulator" -parse-as-library -D DEBUG "$ROOT/Feather/Utilities/ZagDeviceWording.swift" "$ROOT/Feather/Utilities/ZagDeviceFamilyPolicy.swift" \
 	-module-cache-path "$WORK/module-cache" \
 	"$ROOT"/Feather/Utilities/FreeAccount/*.swift \
 	"$ROOT/Feather/Utilities/ZagEntitlementCompatibility.swift" "$ROOT/Feather/Utilities/CertificateReader/Models/CertificateModel.swift" "$ROOT/Feather/Utilities/AnyCodable.swift" \
@@ -101,6 +101,11 @@ xcrun simctl launch "$UDID" "$BUNDLE" -ZagFreeAccountDebugDemo >/dev/null
 SEEN=0
 for _ in $(seq 1 900); do
 	if [ -f "$LOG" ]; then
+		# Read DONE before counting steps: the app writes it after the last
+		# step, so every step is counted once DONE is seen. Checking it after
+		# the (slow) screenshots dropped steps written meanwhile.
+		FINISHED=0
+		grep -q '^DONE' "$LOG" && FINISHED=1
 		STEPS=$(grep -c '^STEP ' "$LOG" || true)
 		while [ "$SEEN" -lt "$STEPS" ]; do
 			SEEN=$((SEEN + 1))
@@ -109,7 +114,7 @@ for _ in $(seq 1 900); do
 			xcrun simctl io "$UDID" screenshot "$OUT/$NAME.png" >/dev/null 2>&1
 			echo "SCREENSHOT: $NAME"
 		done
-		grep -q '^DONE' "$LOG" && break
+		[ "$FINISHED" = 1 ] && break
 	fi
 	sleep 0.2
 done

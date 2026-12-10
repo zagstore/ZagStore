@@ -10,7 +10,40 @@ import UIKit
 // and widens the search bar by exactly that much, so the scope spans the
 // space SwiftUI gives it: the page's usable content width. No fixed
 // offsets, replacement segmented controls or masks.
-struct ZagScopeBar: UIViewRepresentable {
+struct ZagScopeBar: View {
+    @Binding var selection: String
+    var titles: [String]
+    var values: [String]? = nil
+    var pinnedToRow = false
+
+    static var controlHeight: CGFloat {
+        ZagModernScopeBar.controlHeight
+    }
+
+    var body: some View {
+        if #available(iOS 17.0, *) {
+            ZagModernScopeBar(
+                selection: $selection,
+                titles: titles,
+                values: values,
+                pinnedToRow: pinnedToRow
+            )
+        } else {
+            Picker("Selection", selection: $selection) {
+                ForEach(titles.indices, id: \.self) { index in
+                    if (values ?? titles).indices.contains(index) {
+                        Text(titles[index])
+                            .tag((values ?? titles)[index])
+                    }
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+        }
+    }
+}
+
+private struct ZagModernScopeBar: UIViewRepresentable {
 	@Binding var selection: String
 	var titles: [String]
 	/// Selection values, one per title (defaults to the titles).
@@ -270,7 +303,8 @@ enum ZagTabSlideMotion {
 	static let animation = Animation.spring(response: 0.38, dampingFraction: 0.9)
 }
 
-private struct ZagGeometryGroup: ViewModifier {
+/// Moves a subtree as one piece when its geometry animates (iOS 17 and later).
+struct ZagGeometryGroup: ViewModifier {
 	@ViewBuilder
 	func body(content: Content) -> some View {
 		if #available(iOS 17.0, *) {
@@ -286,9 +320,17 @@ extension View {
 	/// moment after SwiftUI creates it and does not play SwiftUI
 	/// animations inside rows, so the row's own layer is animated with
 	/// Core Animation once the row is on screen.
-	func zagTabSlideInRow(_ state: ZagTabSlideState) -> some View {
-		background(ZagRowSlideProbe(state: state).allowsHitTesting(false))
-	}
+	@ViewBuilder
+    func zagTabSlideInRow(_ state: ZagTabSlideState) -> some View {
+        if #available(iOS 17.0, *) {
+            background(
+                ZagRowSlideProbe(state: state)
+                    .allowsHitTesting(false)
+            )
+        } else {
+            self
+        }
+    }
 }
 
 private struct ZagRowSlideProbe: UIViewRepresentable {

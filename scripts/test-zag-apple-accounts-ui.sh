@@ -34,13 +34,14 @@ text = open(sys.argv[1]).read()
 block = re.search(r"enum ZagWideGamutTint \{.*?\n\}\n", text, re.S).group(0)
 open(sys.argv[2], "w").write("import SwiftUI\nimport UIKit\n\n" + block.replace("return Color(hex: hex)", "return .accentColor"))
 PY2
-xcrun -sdk iphonesimulator swiftc -target "$(uname -m)-apple-ios16.4-simulator" -parse-as-library -D DEBUG \
+xcrun -sdk iphonesimulator swiftc -target "$(uname -m)-apple-ios16.4-simulator" -parse-as-library -D DEBUG "$ROOT/Feather/Utilities/ZagDeviceWording.swift" "$ROOT/Feather/Utilities/ZagDeviceFamilyPolicy.swift" \
 	-module-cache-path "$WORK/module-cache" \
 	"$ROOT"/Feather/Utilities/FreeAccount/*.swift \
 	"$ROOT/Feather/Utilities/ZagEntitlementCompatibility.swift" "$ROOT/Feather/Utilities/CertificateReader/Models/CertificateModel.swift" "$ROOT/Feather/Utilities/AnyCodable.swift" \
 	"$ROOT/Feather/Views/Settings/Appearance/ZagWallpaper.swift" \
 	"$ROOT/Feather/Views/Settings/FreeAccount/ZagFreeAccountDebugSignInView.swift" \
 	"$ROOT/Feather/Views/Settings/FreeAccount/ZagAppleAccountsDebugView.swift" \
+	"$ROOT/Feather/Views/Settings/FreeAccount/ZagAccountRecoveryViews.swift" \
 	"$WORK/ZagWideGamutTint.swift" "$ROOT/scripts/ZagAppleAccountsUIHarness.swift" -o "$APP/SignIn" \
 	-Xlinker -sectcreate -Xlinker __TEXT -Xlinker __entitlements -Xlinker "$WORK/entitlements.plist"
 cat > "$APP/Info.plist" <<PLIST
@@ -122,7 +123,7 @@ cp "$LOG" "$OUT/demo.log" 2>/dev/null || { echo "FAIL: the demo never started"; 
 grep '^PASS\|^FAIL' "$OUT/demo.log"
 grep -q '^DONE' "$OUT/demo.log" || { echo "FAIL: the demo did not finish"; exit 1; }
 ! grep -q '^FAIL' "$OUT/demo.log" || { echo "FAIL: an in-app check failed"; exit 1; }
-[ "$(grep -c '^PASS' "$OUT/demo.log")" -eq 11 ] || { echo "FAIL: expected 11 in-app checks"; exit 1; }
-[ "$(grep -c '^STEP' "$OUT/demo.log")" -eq 10 ] || { echo "FAIL: expected 10 steps"; exit 1; }
-[ "$(ls "$OUT"/*.png | wc -l | tr -d ' ')" -eq 10 ] || { echo "FAIL: expected 10 screenshots"; exit 1; }
+[ "$(grep -c '^PASS' "$OUT/demo.log")" -eq 18 ] || { echo "FAIL: expected 18 in-app checks"; exit 1; }
+[ "$(grep -c '^STEP' "$OUT/demo.log")" -eq 14 ] || { echo "FAIL: expected 14 steps"; exit 1; }
+[ "$(ls "$OUT"/*.png | wc -l | tr -d ' ')" -eq 14 ] || { echo "FAIL: expected 14 screenshots"; exit 1; }
 echo "SUCCESS: Apple Accounts screen walkthrough on $DEVICE_NAME; screenshots and video in $OUT"

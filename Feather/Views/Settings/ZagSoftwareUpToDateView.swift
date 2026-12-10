@@ -2,32 +2,43 @@ import SwiftUI
 
 /// Software Update when nothing newer is available, after iOS Settings: a grey
 /// checkmark disc, the heading, the installed release and More Details.
-/// Measured against iOS 26 Settings (iPhone, Dynamic Type xLarge): disc 43 pt,
-/// heading Title 3 bold, release Title 3 secondary, More Details body.
+/// Measured against iOS 27 Settings on iPhone (Dynamic Type xLarge): disc 51 pt
+/// (checkmark.circle.fill, regular, check cut out), heading Title 2 bold,
+/// release Subheadline secondary, More Details body 27 pt below the release.
+enum ZagSelfUpdateDestination: Hashable {
+    case automaticUpdates, releaseChannel, installedDetails
+}
+
 struct ZagSoftwareUpToDateView: View {
     let release: ZagInstalledRelease
     let showDetails: () -> Void
-    @ScaledMetric(relativeTo: .title3) private var disc: CGFloat = 39
-    @ScaledMetric(relativeTo: .title3) private var check: CGFloat = 20
-    @ScaledMetric(relativeTo: .title3) private var discToHeading: CGFloat = 21
+    // Settings' theme colour (SettingsView's tint). The account sheet tints its
+    // content .primary, so an inherited tint would render More Details white.
+    @AppStorage("Feather.userTintColor") private var userTintColor = "#0090FF"
+    @ScaledMetric(relativeTo: .title3) private var disc: CGFloat = 46
+    @ScaledMetric(relativeTo: .title3) private var discToHeading: CGFloat = 18
     /// To the More Details label's 44 pt tap area, which adds ~11 pt above the text.
-    @ScaledMetric(relativeTo: .title3) private var releaseToDetails: CGFloat = 17
+    @ScaledMetric(relativeTo: .title3) private var releaseToDetails: CGFloat = 7
 
     var body: some View {
         VStack(spacing: 0) {
-            Image(systemName: "checkmark")
-                .font(.system(size: check, weight: .bold))
-                .foregroundStyle(Color(uiColor: .systemGroupedBackground))
+            // The check is cut out, so it shows the background in light and
+            // dark. On an iOS 27 iPhone the symbol draws at 1.3 times its point
+            // size, so it is set to 0.777 of the disc to fill the disc's frame.
+            Image(systemName: "checkmark.circle.fill")
+                .font(.system(size: disc * 0.777, weight: .regular))
+                .foregroundStyle(Color(uiColor: .systemGray))
                 .frame(width: disc, height: disc)
-                .background(Circle().fill(Color(uiColor: .systemGray)))
                 .accessibilityHidden(true)
             Text("Zag Store is up to date")
-                .font(.title3.weight(.bold))
+                .font(.title2.weight(.bold))
                 .padding(.top, discToHeading)
             Text(release.label)
-                .font(.title3)
+                .font(.subheadline)
                 .foregroundStyle(Color(uiColor: .secondaryLabel))
                 .padding(.top, 4)
+            // A Button, never a NavigationLink: a link anywhere in this row
+            // turns the whole row into a navigation cell.
             Button(action: showDetails) {
                 Text("More Details")
                     .padding(.horizontal, 8)
@@ -35,7 +46,7 @@ struct ZagSoftwareUpToDateView: View {
                     .contentShape(Rectangle())
             }
                 .font(.body)
-                .foregroundStyle(Color(uiColor: .systemBlue))
+                .foregroundStyle(Color(hex: userTintColor))
                 // Only the label is the tap target, never the whole row.
                 .buttonStyle(.borderless)
                 .padding(.top, releaseToDetails)
@@ -284,12 +295,36 @@ private struct ZagUpToDateScrollTracking: ViewModifier {
 
 extension View {
     /// On the Form that holds the up-to-date state.
-    func zagUpToDateForm(_ layout: Binding<ZagUpToDateLayout>) -> some View {
-        modifier(ZagUpToDateForm(layout: layout))
+    @ViewBuilder
+    func zagUpToDateForm(
+        _ layout: Binding<ZagUpToDateLayout>
+    ) -> some View {
+        if #available(iOS 17.0, *) {
+            modifier(ZagUpToDateForm(layout: layout))
+        } else {
+            self
+        }
     }
 
     /// On the up-to-date state itself: a transparent, full-width row.
-    func zagUpToDateRow(_ layout: ZagUpToDateLayout) -> some View {
+    @ViewBuilder
+    func zagUpToDateRow(
+        _ layout: ZagUpToDateLayout
+    ) -> some View {
+        if #available(iOS 17.0, *) {
+            zagModernUpToDateRow(layout)
+        } else {
+            self
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 28)
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+        }
+    }
+
+    private func zagModernUpToDateRow(
+        _ layout: ZagUpToDateLayout
+    ) -> some View {
         frame(maxWidth: .infinity)
             .frame(minHeight: layout.height)
             .padding(.top, layout.height == nil ? 0 : ZagUpToDateLayout.topInset)

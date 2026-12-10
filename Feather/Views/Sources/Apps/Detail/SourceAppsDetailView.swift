@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import ImageIO
 import Combine
 import AltSourceKit
 import NimbleViews
@@ -45,6 +46,7 @@ struct SourceAppsDetailView: View {
 	var source: ASRepository
 	var app: ASRepository.App
 	var prefetchedFeaturedHero: ZagAppDetailHeaderHero? = nil
+	var prefetchedFeaturedSource: ZagFeaturedArtworkSource? = nil
 	
 	var body: some View {
 		_detailPresented
@@ -220,15 +222,25 @@ struct SourceAppsDetailView: View {
 	@MainActor
 	private func _loadVerifiedFeaturedArtwork() async {
 		// Games Featured already verified the artwork; avoid fetching it twice.
-		guard prefetchedFeaturedHero == nil, !_galleryScreenshotURLs.isEmpty else { return }
 		let started = ZagPerformanceMonitor.now()
-		let verified = await ZagFeaturedArtworkResolver.shared.resolve(
-			bundleID: app.id,
-			name: app.currentName,
-			repositoryScreenshots: _galleryScreenshotURLs
-		)
+		let verified: ZagVerifiedFeaturedArtwork?
+		if let source = prefetchedFeaturedSource {
+			verified = await source.load()
+		} else {
+			guard prefetchedFeaturedHero == nil, !_galleryScreenshotURLs.isEmpty else { return }
+			verified = await ZagFeaturedArtworkResolver.shared.resolve(
+				bundleID: app.id,
+				name: app.currentName,
+				repositoryScreenshots: _galleryScreenshotURLs
+			)
+		}
+		guard !Task.isCancelled, let verified else { return }
+		let decode = Task.detached(priority: .utility) { ZagAppDetailHeaderHero(verified) }
+		let hero = await withTaskCancellationHandler {
+			await decode.value
+		} onCancel: { decode.cancel() }
 		guard !Task.isCancelled else { return }
-		_verifiedFeaturedHero = verified.flatMap { ZagAppDetailHeaderHero($0) }
+		_verifiedFeaturedHero = hero
 		ZagPerformanceMonitor.shared.record(
 			.featuredArtwork,
 			since: started,
@@ -534,14 +546,24 @@ private extension SourceAppsDetailView {
 // MARK: - Shared verified screenshot hero for all app information pages
 // Keep decoded UIImages in view state so scrolling never repeatedly decodes
 // multi-megabyte screenshots. Only the verified artwork pipeline creates these.
-enum ZagAppDetailHeaderHero {
+enum ZagAppDetailHeaderHero: @unchecked Sendable {
 	case landscape(UIImage)
 	case portraits([UIImage])
 	case landscapeStrips([UIImage])
 
 	init?(_ artwork: ZagVerifiedFeaturedArtwork) {
-		let images = artwork.images.compactMap { UIImage(data: $0.data) }
-		guard let first = images.first else { return nil }
+		let images: [UIImage] = artwork.images.compactMap { item in
+			guard !Task.isCancelled,
+				  let source = CGImageSourceCreateWithData(item.data as CFData, nil),
+				  let decoded = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+					kCGImageSourceCreateThumbnailFromImageAlways: true,
+					kCGImageSourceCreateThumbnailWithTransform: true,
+					kCGImageSourceThumbnailMaxPixelSize: min(4096, max(item.width, item.height)),
+					kCGImageSourceShouldCacheImmediately: true
+				  ] as CFDictionary) else { return nil }
+			return UIImage(cgImage: decoded)
+		}
+		guard !Task.isCancelled, let first = images.first else { return nil }
 		switch artwork.layout {
 		case .landscape:
 			self = .landscape(first)

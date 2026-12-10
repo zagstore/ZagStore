@@ -15,11 +15,6 @@ struct InstallPreviewView: View {
 	@Environment(\.dismiss) var dismiss
 
 	@AppStorage("Feather.useShareSheetForArchiving") private var _useShareSheet: Bool = false
-	// Transport is selected by platform, never by a stale persisted dropdown value.
-    private var _installationMethod: Int {
-        if #available(iOS 17.0, *) { return 2 }
-        return 1
-    }
 	@State private var _didReportInstallSuccess = false
 	
 	var app: AppInfoPresentable
@@ -36,7 +31,7 @@ struct InstallPreviewView: View {
 		self.app = app
 		self.isSharing = isSharing
 		self.onInstallCompleted = onInstallCompleted
-		let viewModel = InstallerStatusViewModel(isIdevice: { if #available(iOS 17.0, *) { return false }; return true }())
+		let viewModel = InstallerStatusViewModel(isIdevice: false)
 		self._viewModel = StateObject(wrappedValue: viewModel)
 	}
 	
@@ -51,7 +46,7 @@ struct InstallPreviewView: View {
 		}()
 		
 		ZStack {
-			InstallProgressView(app: app, viewModel: viewModel)
+			InstallProgressView(app: app, progress: viewModel.overallProgress, completed: viewModel.isCompleted)
 			_status()
 			_button()
 		}
@@ -112,7 +107,7 @@ struct InstallPreviewView: View {
 	}
 	
 	private func _install() {
-		guard isSharing || app.identifier != Bundle.main.bundleIdentifier! || _installationMethod == 1 else {
+		guard isSharing || app.identifier != Bundle.main.bundleIdentifier! else {
 			UIAlertController.showAlertWithOk(
 				title: .localized("Install"),
 				message: .localized("You cannot update ‘%@‘ with itself, please use an alternative tool to update it.", arguments: Bundle.main.name)
@@ -128,10 +123,7 @@ struct InstallPreviewView: View {
 				let packageUrl = try await handler.archive()
 				
 				if await !isSharing {
-					if await _installationMethod == 1 {
-						let handler = await InstallationProxy(viewModel: viewModel)
-						try await handler.install(at: packageUrl, suspend: app.identifier == Bundle.main.bundleIdentifier!)
-					} else if await _installationMethod == 2 {
+					do {
 						await MainActor.run {
 							viewModel.status = .installing
 						}
@@ -199,6 +191,11 @@ struct InstallPreviewView: View {
 			} catch {
 				
 				await MainActor.run {
+					if !isSharing {
+						ZagAppOperationRecorder.recordApp(.failed, app,
+							method: (app as? Signed)?.certificate != nil ? .certificate : nil, failure: error,
+							phase: String(localized: "Installation"))
+					}
 					UIAlertController.showAlertWithOk(
 						title: .localized("Install"),
 						message: String(describing: error),

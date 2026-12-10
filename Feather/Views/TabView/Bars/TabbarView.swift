@@ -9,7 +9,7 @@ import SwiftUI
 
 struct TabbarView: View {
 	@StateObject private var updateManager = UpdateManager.shared
-	@StateObject private var selfUpdateCoordinator = ZagSelfUpdateCoordinator.shared
+	@ObservedObject private var storeUpdateAvailability = ZagSelfUpdateAvailability.shared
 	@AppStorage("Feather.userTintColor") private var themeTintHex = "#0090FF"
 	@AppStorage(ZagPageStartupPolicy.rememberLastPageKey) private var rememberLastPage = true
 	@AppStorage(ZagDockConfiguration.storageKey) private var dockTabs = ""
@@ -35,6 +35,7 @@ struct TabbarView: View {
 		Binding(
 			get: { selectedTabValue },
 			set: { tab in
+				ZagTabSwitchProbe.selectionWillChange(from: selectedTabValue.rawValue, to: tab.rawValue)
 				ZagPageSlide.dockSelectionWillChange(
 					from: selectedTabValue.rawValue,
 					to: tab.rawValue,
@@ -48,7 +49,7 @@ struct TabbarView: View {
 	var body: some View {
 		TabView(selection: dockSelection) {
 			ForEach(TabEnum.defaultTabs, id: \.hashValue) { tab in
-				TabEnum.view(for: tab)
+				TabEnum.view(for: tab, isSelected: selectedTabValue == tab)
 					.tabItem {
 						if tab == .sources {
                             Label {
@@ -62,7 +63,7 @@ struct TabbarView: View {
                             } icon: {
                                 ZagAppsTabIcon(
                                     hasUpdates: updateManager.hasVisibleUpdates,
-                                hasStoreUpdate: selfUpdateCoordinator.availableRelease != nil,
+                                hasStoreUpdate: storeUpdateAvailability.availableRelease != nil,
                                     isSelected: selectedTabValue == tab,
                                     tintHex: themeTintHex
                                 )
@@ -92,6 +93,7 @@ struct TabbarView: View {
 			}
 		}
 		.onAppear {
+            ZagTabSwitchProbe.markVisited(selectedTabValue.rawValue)
             ZagPageSlide.attachToDock()
             if let route = ZagStoreRouter.pendingRoute, let tab = TabEnum(rawValue: route.tab), ZagDockConfiguration.tabs.contains(tab) {
                 selectedTab.wrappedValue = tab

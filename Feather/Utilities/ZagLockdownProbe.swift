@@ -1,5 +1,8 @@
 import Foundation
 import Network
+#if os(iOS)
+import IDeviceSwift
+#endif
 
 /// Connect-only check of the RemotePairing endpoint that every RPPairing
 /// session opens first. It sends nothing and closes as soon as the
@@ -10,6 +13,40 @@ enum ZagEndpointProbe {
 		port: UInt16 = ZagDeviceLink.rsdPort,
 		timeout: TimeInterval = 3
 	) async -> ZagEndpointProbeResult {
+
+        #if os(iOS)
+        if #available(iOS 17.0, *) {
+            // Keep the existing RemotePairing probe.
+        } else if host == ZagDeviceLink.peerAddress,
+                  port == ZagDeviceLink.lockdownPort {
+            let started = ProcessInfo.processInfo.systemUptime
+
+            let result = await Task.detached(priority: .utility) {
+                HeartbeatManager.shared.checkSocketConnection(
+                    timeoutInSeconds: timeout
+                )
+            }.value
+
+            if result.isConnected {
+                return .accepted(milliseconds: Int(
+                    (ProcessInfo.processInfo.systemUptime - started) * 1000
+                ))
+            }
+
+            let detail = result.error ?? "No response"
+
+            if detail.lowercased().contains("timed out") {
+                return .failed(.timedOut)
+            }
+
+            if detail.lowercased().contains("connection refused") {
+                return .failed(.refused)
+            }
+
+            return .failed(.failed(detail))
+        }
+        #endif
+
 		switch await ZagLockdownProbe.run(host: host, port: port, timeout: timeout, sendQuery: false) {
 		case .lockdownReachable(let milliseconds): return .accepted(milliseconds: milliseconds)
 		case .failed(let failure): return .failed(failure)

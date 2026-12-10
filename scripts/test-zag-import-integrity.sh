@@ -32,4 +32,10 @@ xcrun swiftc -parse-as-library -module-name ZagImportIntegrity -I "$WORK/modules
 	"$ROOT/scripts/ZagImportIntegrityStubs.swift" "$ROOT/scripts/ZagImportIntegrityTests.swift" \
 	"$WORK/Zip.o" -o "$WORK/import-integrity" 2>&1 | grep -E 'error' && exit 1
 
+# The archive is validated (path traversal, sizes) before anything is extracted.
+body=$(sed -n '/ZagIPAArchiveSafety.validate(self._ipa)/,/Zip.unzipFile(/p' "$ROOT/Feather/Utilities/Handlers/AppFileHandler.swift")
+[ "$(grep -c 'ZagIPAArchiveSafety.validate(self._ipa)' <<< "$body")" -eq 1 ] && grep -q 'Zip.unzipFile(' <<< "$body" \
+	|| { echo "FAIL  the archive is not validated before extraction"; exit 1; }
+echo "PASS  the archive is validated before extraction"
+
 TMPDIR="$WORK/" "$WORK/import-integrity"

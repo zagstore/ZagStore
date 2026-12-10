@@ -28,46 +28,71 @@ final class ZagSelfUpdateCoordinator: ObservableObject {
         }
     }
 
-    // Stable is the default. Existing "off" preferences migrate without changing
-    // the user's selection; it means prerelease updates are disabled.
+    // Stable is the default (defaultPreference, stored as "off"); Beta and
+    // Nightly are opt-in. See ZagUpdateChannelPreference for the one-time
+    // move of existing Beta installations to Stable.
     enum UpdateChannel: String, CaseIterable {
         case stable, beta, nightly
 
-        static let preferenceKey = "ZagStore.updatePreferences.betaChannel.placeholder"
+        static let preferenceKey = ZagUpdateChannelPreference.key
+        /// The channel until the person picks one ("off" is Stable). An
+        /// explicit choice is stored and always kept.
+        static let defaultPreference = ZagUpdateChannelPreference.defaultValue
 
         static var selected: Self {
-            let stored = UserDefaults.standard.string(forKey: preferenceKey) ?? "off"
-            return Self(rawValue: stored) ?? .stable
+            Self(rawValue: ZagUpdateChannelPreference.stored()) ?? .stable
         }
 
         var manifestURL: URL {
             URL(string: "https://raw.githubusercontent.com/zagorskey/zag-store-releases/main/releases/\(rawValue).json")!
         }
 
-        /// Reserved for authenticated v2 channel metadata. Not enabled by
-        /// normal update checks until signed manifests are published.
+        /// Authenticated v2 channel metadata. Every channel is discovered only
+        /// through signed metadata; the unsigned v1 `manifestURL` is not used by
+        /// channel checks. A channel without a published manifest reports
+        /// "No release published".
         var authenticatedV2ManifestURL: URL? {
-            switch self {
-            case .stable: return nil
-            case .beta, .nightly:
-                return URL(string: "https://raw.githubusercontent.com/zagorskey/zag-store-releases/main/releases/v2/\(rawValue).json")
-            }
+            URL(string: "https://raw.githubusercontent.com/zagorskey/zag-store-releases/main/releases/v2/\(rawValue).json")
         }
     }
 
+    // Unchanged service: the beta replay history of existing installations
+    // must carry over. Each channel keeps its own highest accepted sequence.
     private let betaV2RollbackStore = ZagUpdateRollbackStore(
         service: "app.zagstore.ios.update-metadata-v2.production-beta"
     )
+    private let stableV2RollbackStore = ZagUpdateRollbackStore(
+        service: "app.zagstore.ios.update-metadata-v2.production-stable"
+    )
+    private let nightlyV2RollbackStore = ZagUpdateRollbackStore(
+        service: "app.zagstore.ios.update-metadata-v2.production-nightly"
+    )
+
+    private func rollbackStore(for channel: UpdateChannel) -> ZagUpdateRollbackStore {
+        switch channel {
+        case .stable: return stableV2RollbackStore
+        case .beta: return betaV2RollbackStore
+        case .nightly: return nightlyV2RollbackStore
+        }
+    }
+
+    /// Signed discovery for the selected channel; a missing manifest is
+    /// "not published", never a fallback to unsigned metadata.
+    private func checkSignedChannel(_ channel: UpdateChannel) async throws -> Release? {
+        guard let endpoint = channel.authenticatedV2ManifestURL else { throw UpdateError.channelNotPublished }
+        do {
+            return try await checkAuthenticatedV2Channel(
+                endpoint: endpoint, channel: channel, rollbackStore: rollbackStore(for: channel)
+            )
+        } catch ZagUpdateV2Discovery.DiscoveryError.httpStatus(404) {
+            throw UpdateError.channelNotPublished
+        }
+    }
 
     func checkForSelectedChannel() async throws -> Release? {
         let channel = UpdateChannel.selected
         do {
-            if channel == .beta, let endpoint = channel.authenticatedV2ManifestURL {
-                return try await checkAuthenticatedV2Channel(
-                    endpoint: endpoint, channel: channel, rollbackStore: betaV2RollbackStore
-                )
-            }
-            return try await checkForUpdate(manifestURL: channel.manifestURL)
+            return try await checkSignedChannel(channel)
         } catch {
             // A failed check confirms nothing.
             if channel == UpdateChannel.selected { upToDateChannel = nil }
@@ -107,7 +132,18 @@ final class ZagSelfUpdateCoordinator: ObservableObject {
         let newer = versionOrder == .orderedAscending ||
             (versionOrder == .orderedSame && buildOrder == .orderedAscending)
         let result: Release? = newer ? release : nil
-        guard generation == checkGeneration, channel == UpdateChannel.selected else { return nil }
+        guard generation == checkGeneration, channel == UpdateChannel.selected else {
+            throw CancellationError()
+        }
+
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime]
+        guard let expires = formatter.date(from: payload.expiresAt),
+              Date() < expires else {
+            throw ZagUpdateMetadataV2.ValidationError.expired
+        }
+        verifiedExpiry[channel] = expires
+
         availableRelease = result
         upToDateChannel = result == nil ? channel : nil
         return result
@@ -134,6 +170,9 @@ final class ZagSelfUpdateCoordinator: ObservableObject {
         /// Set only when next-launch verification finalises the record; see
         /// `ZagInstalledRelease.installationDate`.
         var installedAt: Date? = nil
+        /// The native Apple ID inventory entry that holds this update's signed
+        /// profiles, confirmed once the new executable is verified running.
+        var nativeEntryUUID: String? = nil
     }
 
     enum UpdateError: LocalizedError {
@@ -230,7 +269,7 @@ final class ZagSelfUpdateCoordinator: ObservableObject {
             }
             preparedIPA = staged
             downloadedReleaseIdentity = identity
-            automaticDownloadStatus = "Downloaded and SHA-256 verified — ready to sign"
+            automaticDownloadStatus = "Downloaded and SHA-256 verified - ready to sign"
             preparationState = .idle
         } catch {
             guard generation == checkGeneration else { return }
@@ -238,55 +277,191 @@ final class ZagSelfUpdateCoordinator: ObservableObject {
             preparationState = .idle
         }
     }
-    private var lastAutomaticCheck: Date?
-    private var lastCheckedChannel: UpdateChannel?
+    private enum DiscoveryOutcome {
+        case verified(Release?, expires: Date)
+        case unpublished
+        case failed(String)
+    }
+
+    private struct CachedDiscovery {
+        let outcome: DiscoveryOutcome
+        let checkedAt: Date
+
+        func isFresh(interval: TimeInterval, now: Date = Date()) -> Bool {
+            let age = now.timeIntervalSince(checkedAt)
+            guard age >= 0 else { return false }
+            switch outcome {
+            case .verified(_, let expires):
+                return now < expires && age < interval
+            case .unpublished:
+                return age < 60
+            case .failed:
+                return age < 30
+            }
+        }
+    }
+
+    private var discoveryCache: [UpdateChannel: CachedDiscovery] = [:]
+    private var verifiedExpiry: [UpdateChannel: Date] = [:]
+
+    enum DiscoveryPresentation {
+        case checking
+        case unpublished
+        case failed(String)
+        case completed
+    }
+
+    @Published private(set) var discoveryPresentation:
+        DiscoveryPresentation = .checking
+
+    private let foregroundCheckInterval: TimeInterval = 300
+    private var foregroundCheckRequested = false
+
+    // In-memory only: every cold launch starts a new session.
+    private var explicitlyCheckedChannels: Set<UpdateChannel> = []
+
     private var checkGeneration = 0
     private var automaticCheckInProgress = false
     private var foregroundObserver: NSObjectProtocol?
     private let automaticCheckInterval: TimeInterval = 60 * 60 * 6
 
-    func checkAutomatically(force: Bool = false) async {
-        guard UserDefaults.standard.object(forKey: Self.automaticChecksKey) as? Bool ?? true else {
-            automaticCheckStatus = "Automatic update checks off"
-            return
-        }
-        guard !automaticCheckInProgress else { return }
-        let channel = UpdateChannel.selected
-        if !force, lastCheckedChannel == channel, let lastAutomaticCheck,
-           Date().timeIntervalSince(lastAutomaticCheck) < automaticCheckInterval { return }
-        automaticCheckInProgress = true
-        lastCheckedChannel = channel
-        lastAutomaticCheck = Date()
-        let generation = checkGeneration
-        automaticCheckStatus = "Checking for updates…"
-        defer { automaticCheckInProgress = false }
-        do {
-            let release: Release?
-            if channel == .beta, let endpoint = channel.authenticatedV2ManifestURL {
-                release = try await checkAuthenticatedV2Channel(
-                    endpoint: endpoint, channel: channel, rollbackStore: betaV2RollbackStore
-                )
-            } else {
-                release = try await fetchUpdate(manifestURL: channel.manifestURL)
-            }
-            guard generation == checkGeneration, channel == UpdateChannel.selected else { return }
+    private func applyDiscovery(
+        _ outcome: DiscoveryOutcome, channel: UpdateChannel
+    ) {
+        guard channel == UpdateChannel.selected else { return }
+
+        switch outcome {
+        case .verified(let release, _):
             availableRelease = release
             upToDateChannel = release == nil ? channel : nil
+            discoveryPresentation = .completed
             if let release {
-                automaticCheckStatus = "Update available: \(release.version) (Build \(release.build)) — \(channel.rawValue.capitalized)"
-                await downloadOnWiFiIfEnabled(release)
+                automaticCheckStatus = "Update available: \\(release.version) (Build \\(release.build)) - \\(channel.rawValue.capitalized)"
             } else {
-                automaticCheckStatus = "Up to date — \(channel.rawValue.capitalized)"
+                automaticCheckStatus = "Up to date - \\(channel.rawValue.capitalized)"
             }
-        } catch {
-            guard generation == checkGeneration, channel == UpdateChannel.selected else { return }
+        case .unpublished:
             availableRelease = nil
             upToDateChannel = nil
-            if case UpdateError.channelNotPublished = error {
-                automaticCheckStatus = "No release published — \(channel.rawValue.capitalized)"
-            } else {
-                automaticCheckStatus = "Update check failed: " + error.localizedDescription
+            discoveryPresentation = .unpublished
+            automaticCheckStatus = "No release published - \\(channel.rawValue.capitalized)"
+        case .failed(let message):
+            availableRelease = nil
+            upToDateChannel = nil
+            discoveryPresentation = .failed(message)
+            automaticCheckStatus = "Update check failed: " + message
+        }
+    }
+
+    func checkWhenOpeningUpdatePage() async {
+        foregroundCheckRequested = true
+
+        let channel = UpdateChannel.selected
+        let firstVisit = !explicitlyCheckedChannels.contains(channel)
+
+        await performDiscovery(
+            foreground: true,
+            force: firstVisit
+        )
+
+        guard channel == UpdateChannel.selected,
+              let cached = discoveryCache[channel],
+              cached.isFresh(interval: foregroundCheckInterval) else {
+            return
+        }
+
+        explicitlyCheckedChannels.insert(channel)
+    }
+
+    func checkAutomatically(force: Bool = false) async {
+        guard UserDefaults.standard.object(
+            forKey: Self.automaticChecksKey
+        ) as? Bool ?? true else { return }
+
+        await performDiscovery(foreground: false, force: force)
+    }
+
+    private func performDiscovery(
+        foreground: Bool, force: Bool = false
+    ) async {
+        guard !userUpdateInProgress,
+              !downloadInProgress,
+              pendingInstallation == nil else { return }
+
+        let channel = UpdateChannel.selected
+        let generation = checkGeneration
+        let interval = foreground
+            ? foregroundCheckInterval : automaticCheckInterval
+
+        if automaticCheckInProgress {
+            // Join the existing request rather than starting another.
+            while automaticCheckInProgress {
+                if Task.isCancelled { return }
+                try? await Task.sleep(nanoseconds: 100_000_000)
             }
+
+            guard !Task.isCancelled,
+                  generation == checkGeneration,
+                  channel == UpdateChannel.selected else { return }
+
+            await performDiscovery(foreground: foreground)
+            return
+        }
+
+        if !force, let cached = discoveryCache[channel],
+           cached.isFresh(interval: interval) {
+            applyDiscovery(cached.outcome, channel: channel)
+            return
+        }
+
+        automaticCheckInProgress = true
+        discoveryPresentation = .checking
+        automaticCheckStatus = "Checking for updates…"
+        availableRelease = nil
+        upToDateChannel = nil
+
+        // An old prepared artifact must not be reused after fresh discovery.
+        activeDownloadToken = nil
+        discardPreparedIPA()
+        downloadedReleaseIdentity = nil
+        automaticDownloadStatus = "Not downloaded"
+
+        defer { automaticCheckInProgress = false }
+
+        let outcome: DiscoveryOutcome
+
+        do {
+            let release = try await checkSignedChannel(channel)
+
+            guard generation == checkGeneration,
+                  channel == UpdateChannel.selected,
+                  let expires = verifiedExpiry[channel],
+                  Date() < expires else { return }
+
+            outcome = .verified(release, expires: expires)
+        } catch {
+            guard generation == checkGeneration,
+                  channel == UpdateChannel.selected else { return }
+
+            if error is CancellationError { return }
+
+            if case UpdateError.channelNotPublished = error {
+                outcome = .unpublished
+            } else {
+                outcome = .failed(error.localizedDescription)
+            }
+        }
+
+        discoveryCache[channel] = CachedDiscovery(
+            outcome: outcome, checkedAt: Date()
+        )
+        applyDiscovery(outcome, channel: channel)
+
+        if case .verified(let release?, _) = outcome,
+           UserDefaults.standard.object(
+               forKey: Self.automaticChecksKey
+           ) as? Bool ?? true {
+            await downloadOnWiFiIfEnabled(release)
         }
     }
 
@@ -297,17 +472,24 @@ final class ZagSelfUpdateCoordinator: ObservableObject {
         availableRelease = nil
         upToDateChannel = nil
         discardPreparedIPA()
+        downloadedReleaseIdentity = nil
         automaticDownloadStatus = "Not downloaded"
-        lastAutomaticCheck = nil
-        lastCheckedChannel = nil
-        automaticCheckStatus = "Waiting for update check"
-        if UserDefaults.standard.object(forKey: Self.automaticChecksKey) as? Bool ?? true {
-            Task { @MainActor in
-                // Let an in-flight check finish before forcing the new channel.
-                while automaticCheckInProgress {
-                    try? await Task.sleep(nanoseconds: 100_000_000)
-                }
-                await checkAutomatically(force: true)
+
+        let channel = UpdateChannel.selected
+
+        if let cached = discoveryCache[channel],
+           cached.isFresh(interval: foregroundCheckInterval) {
+            applyDiscovery(cached.outcome, channel: channel)
+        } else {
+            discoveryPresentation = .checking
+            automaticCheckStatus = "Waiting for update check"
+        }
+
+        Task { @MainActor in
+            if foregroundCheckRequested {
+                await performDiscovery(foreground: true)
+            } else {
+                await checkAutomatically()
             }
         }
     }
@@ -413,9 +595,22 @@ final class ZagSelfUpdateCoordinator: ObservableObject {
                   pendingInstallation?.expectedExecutableSHA256 == pending.expectedExecutableSHA256,
                   let data = try? JSONEncoder().encode(pending) else { return }
             UserDefaults.standard.set(data, forKey: completedKey)
+            // App Activity: the update is recorded only now, from the same
+            // executable proof as the post-update message. One event per
+            // verified executable, however often Zag Store launches.
+            ZagAppOperationRecorder.record(ZagAppOperationEvent(
+                id: "store-update-" + actualHash.lowercased(), occurredAt: pending.installedAt ?? verifiedAt,
+                kind: .storeUpdated, keys: ["self-update:" + actualHash.lowercased()],
+                name: Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "Zag Store",
+                bundleIdentifier: currentBundleID, version: currentVersion, build: currentBuild,
+                previousVersion: pending.originatingVersion))
+            // The verified executable's own channel names the release: a stable
+            // release can arrive through the beta channel's manifest.
+            let releaseChannel = ZagInstalledRelease.bundleChannel(info: Bundle.main.infoDictionary ?? [:])
+                ?? pending.releaseChannel
             postUpdateMessageStore.record(.init(bundleIdentifier: pending.bundleIdentifier,
                                                 version: pending.version, build: pending.build,
-                                                channel: pending.releaseChannel,
+                                                channel: releaseChannel,
                                                 expectedExecutableSHA256: pending.expectedExecutableSHA256,
                                                 originatingExecutableSHA256: pending.originatingExecutableSHA256,
                                                 originatingVersion: pending.originatingVersion,
@@ -427,6 +622,11 @@ final class ZagSelfUpdateCoordinator: ObservableObject {
         }
         installedIdentityVerified = true
         postUpdateMessage = postUpdateMessageStore.pending(running: running)
+        #if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
+        if let nativeEntryUUID = candidate.nativeEntryUUID {
+            await confirmAppleIDSelfUpdate(entryUUID: nativeEntryUUID)
+        }
+        #endif
     }
 
     private static var bundleCreationDate: Date? {
@@ -626,13 +826,19 @@ final class ZagSelfUpdateCoordinator: ObservableObject {
     /// Call immediately before handing a signed, identity-validated IPA to
     /// the device installer. A callback from the old process is not required.
     func recordInstallationHandoff(for release: Release, signed: Signed) async throws {
+        guard let appURL = Storage.shared.getAppDirectory(for: signed) else {
+            throw UpdateError.signedIdentityMismatch
+        }
+        try await recordInstallationHandoff(for: release, appURL: appURL)
+    }
+
+    private func recordInstallationHandoff(for release: Release, appURL: URL, nativeEntryUUID: String? = nil) async throws {
         let generation = checkGeneration
         guard ZagPostUpdateMessage.isReleaseAdvance(version: release.version, build: release.build,
                                                    fromVersion: currentVersion, fromBuild: currentBuild) else {
             throw UpdateError.noUpdateAvailable
         }
         guard isSupportedReleaseIdentity(release.bundleIdentifier),
-              let appURL = Storage.shared.getAppDirectory(for: signed),
               let info = NSDictionary(contentsOf: appURL.appendingPathComponent("Info.plist")),
               let executableName = info["CFBundleExecutable"] as? String else {
             throw UpdateError.signedIdentityMismatch
@@ -657,7 +863,8 @@ final class ZagSelfUpdateCoordinator: ObservableObject {
             originatingExecutableSHA256: originalHash,
             releaseChannel: release.authenticatedChannel?.rawValue,
             originatingVersion: currentVersion,
-            whatsNew: ZagUpdateReleaseNotes.whatsNew(from: release.releaseNotes)
+            whatsNew: ZagUpdateReleaseNotes.whatsNew(from: release.releaseNotes),
+            nativeEntryUUID: nativeEntryUUID
         )
         let data = try JSONEncoder().encode(pending)
         UserDefaults.standard.set(data, forKey: pendingKey)
@@ -849,8 +1056,16 @@ final class ZagSelfUpdateCoordinator: ObservableObject {
     /// Check the signed app on disk, not just its Core Data metadata.
     /// Reject a different application identifier or build before handoff.
     func validateSignedApp(_ signed: Signed, release: Release) throws {
+        guard let appURL = Storage.shared.getAppDirectory(for: signed) else {
+            throw UpdateError.signedIdentityMismatch
+        }
+        try validateSignedBundle(at: appURL, release: release)
+    }
+
+    /// The same checks for a signed bundle at any location, such as an
+    /// Apple ID signed update retained by the native inventory.
+    func validateSignedBundle(at appURL: URL, release: Release) throws {
         guard isSupportedReleaseIdentity(release.bundleIdentifier),
-              let appURL = Storage.shared.getAppDirectory(for: signed),
               let info = NSDictionary(contentsOf: appURL.appendingPathComponent("Info.plist")),
               let identifier = info["CFBundleIdentifier"] as? String,
               let version = info["CFBundleShortVersionString"] as? String,
@@ -1021,8 +1236,14 @@ final class ZagSelfUpdateCoordinator: ObservableObject {
     /// Detailed read-only keychain diagnostics for the currently installed
     /// executable and a signed candidate. Never used to authorize installation.
     func inspectKeychainAccessGroups(_ signed: Signed) throws -> (installed: [String], candidate: [String]) {
-        guard let appURL = Storage.shared.getAppDirectory(for: signed),
-              let currentExecutable = Bundle.main.executableURL,
+        guard let appURL = Storage.shared.getAppDirectory(for: signed) else {
+            throw UpdateError.signedIdentityMismatch
+        }
+        return try keychainAccessGroups(at: appURL)
+    }
+
+    private func keychainAccessGroups(at appURL: URL) throws -> (installed: [String], candidate: [String]) {
+        guard let currentExecutable = Bundle.main.executableURL,
               let executableName = Bundle(url: appURL)?.object(
                 forInfoDictionaryKey: "CFBundleExecutable"
               ) as? String else {
@@ -1190,19 +1411,10 @@ final class ZagSelfUpdateCoordinator: ObservableObject {
               signed.version == release.version else {
             throw UpdateError.signedIdentityMismatch
         }
-        try validateSignedApp(signed, release: release)
-        // The marker lets iOS report the keychain access group this running
-        // app actually writes to. Provision it here so ordinary users are not
-        // blocked; the candidate must still be entitled to that exact group.
-        let marker = try ZagSelfUpdateKeychainProbe.createIfMissing()
-        guard !marker.isEmpty,
-              let markerGroup = try ZagSelfUpdateKeychainProbe.markerAccessGroup(),
-              try inspectKeychainAccessGroups(signed).candidate.contains(markerGroup) else {
-            throw UpdateError.keychainContinuityMismatch
+        guard let appURL = Storage.shared.getAppDirectory(for: signed) else {
+            throw UpdateError.signedIdentityMismatch
         }
-        let core = ZagRPPairingCore.shared
-        guard core.pairingFileExists else { throw UpdateError.pairingUnavailable }
-        guard !core.isGate4Running else { throw UpdateError.installationAlreadyRunning }
+        try requireHandoffPrerequisites(at: appURL, release: release)
 
         let status = InstallerStatusViewModel(isIdevice: false)
         let archive = ArchiveHandler(app: signed, viewModel: status)
@@ -1213,6 +1425,24 @@ final class ZagSelfUpdateCoordinator: ObservableObject {
             throw UpdateError.invalidRelease
         }
         return packageURL
+    }
+
+    /// Identity, keychain continuity and installer availability for any
+    /// signed candidate, whichever signing method produced it.
+    private func requireHandoffPrerequisites(at appURL: URL, release: Release) throws {
+        try validateSignedBundle(at: appURL, release: release)
+        // The marker lets iOS report the keychain access group this running
+        // app actually writes to. Provision it here so ordinary users are not
+        // blocked; the candidate must still be entitled to that exact group.
+        let marker = try ZagSelfUpdateKeychainProbe.createIfMissing()
+        guard !marker.isEmpty,
+              let markerGroup = try ZagSelfUpdateKeychainProbe.markerAccessGroup(),
+              try keychainAccessGroups(at: appURL).candidate.contains(markerGroup) else {
+            throw UpdateError.keychainContinuityMismatch
+        }
+        let core = ZagRPPairingCore.shared
+        guard core.pairingFileExists else { throw UpdateError.pairingUnavailable }
+        guard !core.isGate4Running else { throw UpdateError.installationAlreadyRunning }
     }
 
     /// Installer callbacks are not proof of replacement. A later launch
@@ -1269,8 +1499,14 @@ final class ZagSelfUpdateCoordinator: ObservableObject {
         _ signed: Signed,
         release: Release
     ) async throws {
+        try await performHandoff { try await self.prepareInstallationHandoff(signed, release: release) }
+    }
+
+    /// `stage` returns the verified package only after recording the pending
+    /// installation; nothing is sent to the installer before that.
+    private func performHandoff(stage: () async throws -> URL) async throws {
         let generation = checkGeneration
-        let packageURL = try await prepareInstallationHandoff(signed, release: release)
+        let packageURL = try await stage()
         guard generation == checkGeneration else {
             // No installer call has occurred; this exclusively owned staged
             // attempt is safe to release using the existing recovery policy.
@@ -1367,3 +1603,127 @@ final class ZagSelfUpdateCoordinator: ObservableObject {
         handoffState = .none
     }
 }
+
+/// Whether a Zag Store update is available, for the app's chrome: tab bars,
+/// Library and the account popup. Observing the whole coordinator re-evaluated
+/// the entire tab hierarchy for every download and signing progress
+/// publication, on the main thread the progress animation runs on.
+@MainActor
+final class ZagSelfUpdateAvailability: ObservableObject {
+    static let shared = ZagSelfUpdateAvailability()
+
+    @Published private(set) var availableRelease: ZagSelfUpdateCoordinator.Release?
+    private var subscription: AnyCancellable?
+
+    private init(coordinator: ZagSelfUpdateCoordinator = .shared) {
+        availableRelease = coordinator.availableRelease
+        subscription = coordinator.$availableRelease
+            .removeDuplicates { $0?.version == $1?.version && $0?.build == $1?.build && ($0 == nil) == ($1 == nil) }
+            .sink { [weak self] in self?.availableRelease = $0 }
+    }
+}
+
+#if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
+// MARK: - Free Apple ID self-update
+
+extension ZagSelfUpdateCoordinator {
+    /// Sign the verified release with the Apple ID and Personal Team that
+    /// signed the running app. The native pipeline maps the release to the
+    /// installed bundle identifier and reuses its App IDs; it fails rather than
+    /// produce any other identity. Nothing is installed here.
+    func prepareAppleIDSignedUpdate(_ release: Release, scope: ZagSigningScope) async throws -> ZagNativeAppInventory.Entry {
+        let generation = userUpdateInProgress ? userUpdateGeneration ?? checkGeneration : checkGeneration
+        guard generation == checkGeneration else { throw CancellationError() }
+        do {
+            try validateMinimumIOSVersion(for: release)
+            _ = try await prepare(release)
+            guard generation == checkGeneration else { throw CancellationError() }
+            preparationState = .importing
+            let imported = try await importPreparedRelease(release)
+            guard generation == checkGeneration else { throw CancellationError() }
+            guard let source = Storage.shared.getAppDirectory(for: imported) else { throw UpdateError.invalidRelease }
+            preparationState = .signingWithAppleID(ZagNativeSigningProgress.preparing.rawValue)
+            let result = try await ZagNativeAccountInstall.install(
+                source: source, name: "Zag Store", accountID: scope.accountID, expectedScope: scope,
+                requiredInstalledIdentifier: currentBundleID, installAfterSigning: false,
+                checkpoint: { [weak self] in
+                    guard let self, generation == self.checkGeneration else { throw CancellationError() }
+                },
+                progress: { [weak self] stage in
+                    await MainActor.run {
+                        guard let self, generation == self.checkGeneration, stage < .installing else { return }
+                        self.preparationState = .signingWithAppleID(stage.rawValue)
+                    }
+                })
+            guard generation == checkGeneration else { throw CancellationError() }
+            guard result == .signedOnly,
+                  let entry = ZagNativeAppInventory.pendingEntry(bundleIdentifier: currentBundleID),
+                  entry.installation.record.owner?.scope == scope,
+                  let expectation = entry.pendingInstall,
+                  expectation.bundleIdentifier == currentBundleID,
+                  expectation.version == release.version, expectation.build == release.build,
+                  let appURL = ZagNativeAppInventory.signedApp(entry) else {
+                throw UpdateError.signedIdentityMismatch
+            }
+            try validateSignedBundle(at: appURL, release: release)
+            preparationState = .readyForHandoff
+            return entry
+        } catch {
+            preparationState = .idle
+            throw error
+        }
+    }
+
+    /// The Apple ID counterpart of `installVerifiedSignedUpdate`: the same
+    /// upgrade-only installer, pending record and next-launch verification.
+    func installAppleIDSignedUpdate(
+        _ entry: ZagNativeAppInventory.Entry,
+        release: Release,
+        userConfirmedSelfReplacement: Bool
+    ) async throws {
+        guard userConfirmedSelfReplacement else { throw UpdateError.invalidRelease }
+        guard !handoffInProgress else { throw UpdateError.installationAlreadyRunning }
+        guard !userUpdateInProgress || userUpdateGeneration == checkGeneration else { throw CancellationError() }
+        handoffInProgress = true
+        defer { handoffInProgress = false }
+        guard pendingInstallation == nil else { throw UpdateError.previousAttemptUnverified }
+        guard entry.installation.record.bundleIdentifier == currentBundleID,
+              let appURL = ZagNativeAppInventory.signedApp(entry) else {
+            throw UpdateError.incompatibleBundleIdentifier
+        }
+        var package: URL?
+        defer { if let package { try? FileManager.default.removeItem(at: package.deletingLastPathComponent()) } }
+        try await performHandoff {
+            let generation = self.checkGeneration
+            try self.requireHandoffPrerequisites(at: appURL, release: release)
+            // The archive whose digest the native inventory recorded when it
+            // verified the signed bundle.
+            let staged = try await ZagNativeAppInventory.prepareIPAExport(ZagRunningApp(uuid: entry.uuid))
+            package = staged
+            guard generation == self.checkGeneration else { throw CancellationError() }
+            try self.validateSignedBundle(at: appURL, release: release)
+            try await self.recordInstallationHandoff(for: release, appURL: appURL, nativeEntryUUID: entry.uuid)
+            return staged
+        }
+    }
+
+    /// After the verified relaunch, record the Personal Team profiles the new
+    /// executable carries so renewal keeps using the same Apple ID.
+    func confirmAppleIDSelfUpdate(entryUUID: String) async {
+        guard let entry = ZagNativeAppInventory.pendingEntry(bundleIdentifier: currentBundleID),
+              entry.uuid == entryUUID, let expectation = entry.pendingInstall,
+              expectation.bundleIdentifier == currentBundleID,
+              expectation.version == currentVersion, expectation.build == currentBuild,
+              let running = CertificateReader(Bundle.main.bundleURL.appendingPathComponent("embedded.mobileprovision")).decoded,
+              running.UUID.caseInsensitiveCompare(expectation.profileUUID) == .orderedSame else { return }
+        let expiry = ([expectation.profileExpiresAt] + Array(expectation.extensionProfileExpirations.values)).min()
+            ?? expectation.profileExpiresAt
+        do {
+            try ZagNativeAppInventory.confirm(entry, expiry: expiry, certificateExpiry: expectation.certificateExpiresAt)
+            await ZagRunningInstallation.shared.inspect(retry: true)
+        } catch {
+            ZagLogger.shared.warning("SelfUpdate", "Apple ID update installed; profile record not confirmed: \(error.localizedDescription)")
+        }
+    }
+}
+#endif

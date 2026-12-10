@@ -12,12 +12,13 @@ struct ZagSelfUpdateStatusView: View {
     @ObservedObject private var coordinator = ZagSelfUpdateCoordinator.shared
     private let gate4 = ZagRPPairingCore.shared
     @StateObject private var installerPresentation = ZagUpdateInstallerPresentation()
+    @StateObject private var frameSampler = ZagUpdateStageFrameSampler()
 
     // Automatic discovery is independent from installation.
     @AppStorage("ZagStore.updatePreferences.automaticChecks.v1")
     private var zagAutoCheckEnabled = true
-    @AppStorage("ZagStore.updatePreferences.betaChannel.placeholder")
-    private var zagBetaChannel = "off"
+    @AppStorage(ZagSelfUpdateCoordinator.UpdateChannel.preferenceKey)
+    private var zagBetaChannel = ZagSelfUpdateCoordinator.UpdateChannel.defaultPreference
 
     @State private var showsInstalledDetails = false
     @State private var upToDateLayout = ZagUpToDateLayout()
@@ -38,7 +39,7 @@ struct ZagSelfUpdateStatusView: View {
         Task { @MainActor in
             defer { v2TestBusy = false }
             guard let certificate = await ZagCertificateSelection.chooseForSigning() else {
-                v2TestStatus = "Cancelled — no signing certificate selected"
+                v2TestStatus = "Cancelled - no signing certificate selected"
                 return
             }
             v2TestStatus = "Authenticating Beta metadata and preparing signed candidate…"
@@ -66,7 +67,6 @@ struct ZagSelfUpdateStatusView: View {
     @State private var report: [(key: String, value: String)] = []
     @State private var checkStatus = "Not checked"
     @State private var releaseCheckStatus = "Not checked"
-    @State private var releaseCheckBusy = false
     @State private var releaseDownloadSize = ZagUpdateDownloadSize.checking
     @State private var releaseDownloadBusy = false
     @State private var markerStatus = "Not checked"
@@ -374,29 +374,21 @@ struct ZagSelfUpdateStatusView: View {
             && !releaseDownloadBusy && !installBusy && !coordinator.userUpdateInProgress && !gate4.isGate4Running
     }
 
-    private func checkSelectedChannel() async {
-        guard !releaseCheckBusy else { return }
-        releaseCheckBusy = true
-        releaseCheckStatus = "Checking " + (zagBetaChannel == "off" ? "Stable" : zagBetaChannel.capitalized) + "…"
-        defer { releaseCheckBusy = false }
-        do {
-            let selectedChannel = ZagSelfUpdateCoordinator.UpdateChannel.selected
-            let release = try await coordinator.checkForSelectedChannel()
-            guard selectedChannel == ZagSelfUpdateCoordinator.UpdateChannel.selected else {
-                releaseCheckStatus = "Channel changed — check the selected channel again"
-                return
-            }
-            if let release {
-                releaseCheckStatus = "Available: " + release.version + " (Build " + release.build + ")"
-            } else {
-                releaseCheckStatus = "No newer release on this channel"
-            }
-        } catch {
-            if case ZagSelfUpdateCoordinator.UpdateError.channelNotPublished = error {
-                releaseCheckStatus = "No releases published for this channel yet"
-            } else {
-                releaseCheckStatus = "Check failed: " + error.localizedDescription
-            }
+    /// The stage Performance Diagnostics attributes frame gaps to; nil when idle.
+    private var frameSamplingStage: String? {
+        switch installerPresentation.stage {
+        case .idle, .complete, .failed: break
+        case .transfer: return "transfer"
+        case .installing, .staged, .submitted: return "installation"
+        default: return "installer setup"
+        }
+        switch coordinator.preparationState {
+        case .idle: return nil
+        case .downloading: return "download"
+        case .verifying: return "verification"
+        case .importing: return "import"
+        case .signing, .signingWithAppleID: return "signing"
+        case .readyForHandoff: return "handoff preparation"
         }
     }
 
@@ -441,7 +433,7 @@ struct ZagSelfUpdateStatusView: View {
     private var gate4StageDescription: String {
         switch gate4.gate4State {
         case .uploading:
-            return "Transferring the signed update to your iPhone"
+            return "Transferring the signed update to your \(ZagDeviceWording.noun)"
         case .staged, .upgradeSubmitted:
             return "Update transferred. iOS is preparing to replace Zag Store."
         case .progress:
@@ -626,7 +618,7 @@ struct ZagSelfUpdateStatusView: View {
                                    installerFraction: gate4MeasuredPercentage.map { Double($0) / 100 },
                                    preparingMessage: coordinator.preparationState.message)
         }
-        if selectingUpdateCertificate { return .progress(message: "Selecting signing certificate...", fraction: nil) }
+        if selectingUpdateCertificate { return .progress(message: "Checking signing identity...", fraction: nil) }
         if releaseDownloadBusy || installBusy || coordinator.userUpdateInProgress {
             return .progress(message: coordinator.preparationState.message,
                              fraction: coordinator.preparationState.fraction)
@@ -661,9 +653,27 @@ struct ZagSelfUpdateStatusView: View {
             }
             releaseCheckStatus = "Downloading and verifying update…"
             do {
-                guard let certificate = await ZagCertificateSelection.chooseForSigning() else {
-                    releaseCheckStatus = "Update cancelled — no signing certificate selected."
+                let certificate: CertificatePair
+                switch await ZagSelfUpdateSigningIdentity.resolve() {
+                case .unavailable(let reason):
+                    releaseCheckStatus = "Update cancelled - " + reason
                     return
+                #if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
+                case .appleID(let scope):
+                    selectingUpdateCertificate = false
+                    guard channel == ZagSelfUpdateCoordinator.UpdateChannel.selected else { throw CancellationError() }
+                    let entry = try await coordinator.prepareAppleIDSignedUpdate(release, scope: scope)
+                    guard channel == ZagSelfUpdateCoordinator.UpdateChannel.selected else { throw CancellationError() }
+                    preparedOfficialRelease = release
+                    installBusy = true
+                    releaseCheckStatus = "IPA verified - waiting for iOS handoff"
+                    try await coordinator.installAppleIDSignedUpdate(entry, release: release,
+                                                                    userConfirmedSelfReplacement: true)
+                    installStatus = "Installation handoff completed; reopen Zag Store to verify the installed version."
+                    return
+                #endif
+                case .certificate(let pair):
+                    certificate = pair
                 }
                 selectingUpdateCertificate = false
                 guard channel == ZagSelfUpdateCoordinator.UpdateChannel.selected else { throw CancellationError() }
@@ -684,13 +694,55 @@ struct ZagSelfUpdateStatusView: View {
         }
     }
 
+    @ViewBuilder
+    private var discoveryStatusContent: some View {
+        switch coordinator.discoveryPresentation {
+        case .checking, .completed:
+            VStack(spacing: 12) {
+                ProgressView()
+                    .progressViewStyle(.circular)
+                    .controlSize(.large)
+                Text("Checking for updates…")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            .accessibilityElement(children: .combine)
+
+        case .unpublished:
+            VStack(spacing: 12) {
+                Image(systemName: "clock")
+                    .font(.system(size: 44))
+                    .foregroundStyle(.secondary)
+                Text("No release published")
+                    .font(.title3.weight(.semibold))
+                Text(ZagUpdateChannelPresentation.title(for: zagBetaChannel))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            .multilineTextAlignment(.center)
+
+        case .failed(let message):
+            VStack(spacing: 12) {
+                Image(systemName: "exclamationmark.circle")
+                    .font(.system(size: 44))
+                    .foregroundStyle(.secondary)
+                Text("Unable to Check for Update")
+                    .font(.title3.weight(.semibold))
+                Text(message)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 24)
+        }
+    }
+
     var body: some View {
         let _ = installerPresentation.stage
         Form {
             Section {
-                NavigationLink {
-                    ZagStoreUpdateAutomaticPreferencesView()
-                } label: {
+                NavigationLink(value: ZagSelfUpdateDestination.automaticUpdates) {
                     HStack {
                         Text("Automatic Updates")
                         Spacer()
@@ -698,9 +750,7 @@ struct ZagSelfUpdateStatusView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-                NavigationLink {
-                    ZagStoreUpdateBetaPreferencesView()
-                } label: {
+                NavigationLink(value: ZagSelfUpdateDestination.releaseChannel) {
                     HStack {
                         Text("Release Channel")
                         Spacer()
@@ -734,21 +784,15 @@ struct ZagSelfUpdateStatusView: View {
                     }
                     .zagUpToDateRow(upToDateLayout)
                 }
+            } else if coordinator.availableRelease == nil {
+                if coordinator.pendingInstallation == nil {
+                    Section {
+                        discoveryStatusContent
+                            .zagUpToDateRow(upToDateLayout)
+                    }
+                }
             } else {
             Section {
-                if coordinator.availableRelease == nil {
-                Button {
-                    Task { @MainActor in await checkSelectedChannel() }
-                } label: {
-                    Label("Check for Updates", systemImage: "arrow.clockwise")
-                }
-                .disabled(releaseCheckBusy)
-                }
-                if coordinator.availableRelease == nil && releaseCheckStatus != "Not checked" {
-                    Text(releaseCheckStatus)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
                 if let release = coordinator.availableRelease {
                     VStack(alignment: .leading, spacing: 18) {
                         HStack(alignment: .center, spacing: 14) {
@@ -814,11 +858,6 @@ struct ZagSelfUpdateStatusView: View {
                         // A newer release's lookup replaces this one.
                         if !Task.isCancelled { releaseDownloadSize = size }
                     }
-                }
-                if coordinator.availableRelease == nil {
-                    Text(coordinator.automaticCheckStatus)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
                 }
             }
             }
@@ -968,7 +1007,14 @@ struct ZagSelfUpdateStatusView: View {
 
         }
         .modifier(ZagSelfUpdateSectionSpacing())
-        .refreshable { await checkSelectedChannel() }
+        .task(id: zagBetaChannel) {
+            await coordinator.checkWhenOpeningUpdatePage()
+        }
+        .modifier(ZagSelfUpdateNavigationRegistration())
+        .onChange(of: frameSamplingStage) { frameSampler.enter($0) }
+        .onDisappear { frameSampler.enter(nil) }
+        // A NavigationLink in the up-to-date row would make the whole row a
+        // navigation cell (chevron, full-row highlight, off-centre label).
         .navigationDestination(isPresented: $showsInstalledDetails) {
             ZagInstalledVersionView(release: coordinator.installedRelease)
         }
@@ -1088,16 +1134,19 @@ private struct ZagStoreUpdateAutomaticPreferencesView: View {
 }
 
 private struct ZagStoreUpdateBetaPreferencesView: View {
-    @AppStorage("ZagStore.updatePreferences.betaChannel.placeholder")
-    private var channel = "off"
+    @AppStorage(ZagSelfUpdateCoordinator.UpdateChannel.preferenceKey)
+    private var channel = ZagSelfUpdateCoordinator.UpdateChannel.defaultPreference
 
     var body: some View {
         Form {
             Section {
                 ForEach(["off", "beta", "nightly"], id: \.self) { option in
                     Button {
-                        channel = option
-                        ZagSelfUpdateCoordinator.shared.preferencesChanged()
+                        Task { @MainActor in
+                            guard channel != option else { return }
+                            channel = option
+                            ZagSelfUpdateCoordinator.shared.preferencesChanged()
+                        }
                     } label: {
                         HStack {
                             Text(ZagUpdateChannelPresentation.title(for: option))
@@ -1129,6 +1178,45 @@ private struct ZagSelfUpdateSectionSpacing: ViewModifier {
             content.listSectionSpacing(.custom(16))
         } else {
             content
+        }
+    }
+}
+
+
+// Software Update destinations are registered at the account
+// navigation root. Other presentation hosts retain a local fallback.
+
+extension ZagSelfUpdateDestination {
+    @MainActor
+    @ViewBuilder
+    var screen: some View {
+        switch self {
+        case .automaticUpdates:
+            ZagStoreUpdateAutomaticPreferencesView()
+        case .releaseChannel:
+            ZagStoreUpdateBetaPreferencesView()
+        case .installedDetails:
+            ZagInstalledVersionView(
+                release: ZagSelfUpdateCoordinator.shared.installedRelease
+            )
+        }
+    }
+}
+
+private struct ZagSelfUpdateNavigationRegistration: ViewModifier {
+    @Environment(\.zagInsideAccountPopup)
+    private var insideAccountPopup
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if insideAccountPopup {
+            content
+        } else {
+            content.navigationDestination(
+                for: ZagSelfUpdateDestination.self
+            ) { destination in
+                destination.screen
+            }
         }
     }
 }

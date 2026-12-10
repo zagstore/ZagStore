@@ -54,7 +54,7 @@ text{font-family:-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI'
 <rect x="900" y="598" width="236" height="64" rx="32" fill="#0d1020" fill-opacity=".82"/><g filter="url(#lift)"><rect x="900" y="598" width="236" height="64" rx="32" fill="#ffffff" fill-opacity="0.09"/></g><rect x="900" y="598" width="236" height="64" rx="32" fill="url(#sheen)"/><rect x="900.5" y="598.5" width="235" height="63" rx="31.5" fill="none" stroke="#ffffff" stroke-opacity="0.12"/>
 <g transform="translate(920 615) scale(1.25)" fill="none" stroke="url(#spec)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19v-2.5M9 19v-6M14 19V9.5M19 19V5"/></g>
 <text x="960" y="638" font-size="23" font-weight="600" fill="#f3f5fb" text-anchor="start">Mobile Data</text>
-<text x="96" y="170" font-size="21" font-weight="600" fill="#7f879f" text-anchor="start" letter-spacing="4">ZAG STORE  ·  iPHONE AND iPAD  ·  PUBLIC BETA</text>
+<text x="96" y="170" font-size="21" font-weight="600" fill="#7f879f" text-anchor="start" letter-spacing="4">ZAG STORE  ·  iPHONE AND iPAD  ·  STABLE RELEASE</text>
 <text x="92" y="300" font-size="104" font-weight="700" fill="#f3f5fb" text-anchor="start" letter-spacing="-3">Discover more.</text>
 <text x="92" y="418" font-size="104" font-weight="700" fill="url(#specText)" text-anchor="start" letter-spacing="-3">Make it yours.</text>
 <text x="96" y="498.0" font-size="32" font-weight="400" fill="#a9b0c6" text-anchor="start">Your Apple ID. Your certificates.</text><text x="96" y="543.44" font-size="32" font-weight="400" fill="#a9b0c6" text-anchor="start">From Zag Loader to your iPhone or iPad.</text>

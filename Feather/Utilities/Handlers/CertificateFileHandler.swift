@@ -12,28 +12,22 @@ final class CertificateFileHandler: NSObject {
 	private let _fileManager = FileManager.default
 	private let _uuid = UUID().uuidString
 	
-	private let _key: URL
-	private let _provision: URL
-	private let _keyPassword: String?
+	private let _certificate: ZagValidatedCertificate
 	private let _certNickname: String?
 	private let _isDefault: Bool
 	
 	private var _certPair: Certificate?
 	
 	init(
-		key: URL,
-		provision: URL,
-		password: String? = nil,
+		certificate: ZagValidatedCertificate,
 		nickname: String? = nil,
 		isDefault: Bool = false
 	) {
-		self._key = key
-		self._provision = provision
-		self._keyPassword = password
+		self._certificate = certificate
 		self._certNickname = nickname
 		self._isDefault = isDefault
 		
-		_certPair = CertificateReader(provision).decoded
+		_certPair = try? Certificate.decode(profileData: certificate.profile)
 		
 		super.init()
 	}
@@ -48,21 +42,40 @@ final class CertificateFileHandler: NSObject {
 		let destinationURL = try await _directory()
 
 		try _fileManager.createDirectory(at: destinationURL, withIntermediateDirectories: true)
-		try _fileManager.copyItem(at: _key, to: destinationURL.appendingPathComponent(_key.lastPathComponent))
-		try _fileManager.copyItem(at: _provision, to: destinationURL.appendingPathComponent(_provision.lastPathComponent))
+		do {
+			// The bytes that were validated, never the source file read again.
+			try _certificate.p12.write(to: destinationURL.appendingPathComponent("certificate.p12"), options: .withoutOverwriting)
+			try _certificate.profile.write(to: destinationURL.appendingPathComponent("profile.mobileprovision"), options: .withoutOverwriting)
+			try ZagCertificateArchive.writeRecord(certificate: _certificate.certificate, archive: _certificate.p12, in: destinationURL)
+		} catch {
+			// This UUID is unique to this attempt; never remove an existing identity.
+			try? _fileManager.removeItem(at: destinationURL)
+			throw error
+		}
 	}
 	
 	func addToDatabase() async throws {
 		
-		Storage.shared.addCertificate(
-			uuid: _uuid,
-			password: _keyPassword,
-			nickname: _certNickname,
-			ppq: _certPair?.PPQCheck ?? false,
-			expiration: _certPair?.ExpirationDate ?? Date(),
-			isDefault: _isDefault
-		) { _ in
+		do {
+			try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+				Storage.shared.addCertificate(
+					uuid: _uuid,
+					password: _certificate.password,
+					nickname: _certNickname,
+					ppq: _certPair?.PPQCheck ?? false,
+					expiration: _certPair?.ExpirationDate ?? Date(),
+					isDefault: _isDefault
+				) { error in
+					if let error { continuation.resume(throwing: error) }
+					else { continuation.resume() }
+				}
+			}
 			Logger.misc.info("[\(self._uuid)] Added to database")
+		} catch {
+			// The new database record was not committed. Clean only this attempt.
+			let directory = try await _directory()
+			try? _fileManager.removeItem(at: directory)
+			throw error
 		}
 	}
 	

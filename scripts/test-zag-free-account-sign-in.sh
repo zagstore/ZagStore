@@ -9,13 +9,13 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 WORK=$(mktemp -d "${TMPDIR:-/tmp/}zag-free-account-sign-in.XXXXXX")
 trap 'rm -rf "$WORK"' EXIT
 SOURCES=("$ROOT"/Feather/Utilities/FreeAccount/*.swift "$ROOT/Feather/Utilities/ZagEntitlementCompatibility.swift" "$ROOT/Feather/Utilities/CertificateReader/Models/CertificateModel.swift" "$ROOT/Feather/Utilities/AnyCodable.swift")
-swiftc -warnings-as-errors -parse-as-library -D DEBUG -target "$(uname -m)-apple-macos13" \
+swiftc -warnings-as-errors -parse-as-library -D DEBUG -target "$(uname -m)-apple-macos13" "$ROOT/Feather/Utilities/ZagDeviceWording.swift" "$ROOT/Feather/Utilities/ZagDeviceFamilyPolicy.swift" \
 	"${SOURCES[@]}" "$ROOT/scripts/ZagFreeAccountSignInModelTests.swift" -o "$WORK/tests"
 "$WORK/tests"
 
 # Without DEBUG the simulation is not compiled at all.
 swiftc -parse-as-library -emit-library -target "$(uname -m)-apple-macos13" -module-name ZagRelease \
-	"${SOURCES[@]}" -o "$WORK/librelease.dylib" 2>/dev/null
+	"${SOURCES[@]}" "$ROOT/Feather/Utilities/ZagDeviceWording.swift" "$ROOT/Feather/Utilities/ZagDeviceFamilyPolicy.swift" -o "$WORK/librelease.dylib" 2>/dev/null
 nm "$WORK/librelease.dylib" > "$WORK/symbols.txt"
 grep -q ZagFreeAccountAuthenticator "$WORK/symbols.txt" || { echo "FAIL: release library is empty"; exit 1; }
 if grep -q -E 'ZagSimulatedAuthentication|ZagFreeAccountSimulation|ZagSimulationClock|ZagSimulatedDeveloperPortal|ZagSimulatedSigningKeyFactory|simulationOnly' "$WORK/symbols.txt"; then
@@ -59,7 +59,15 @@ uses = [(path.name, m.start()) for path in (root / "Feather").rglob("*.swift")
 assert [name for name, _ in uses] == ["SettingsView.swift"], uses
 settings = (root / "Feather/Views/Settings/SettingsView.swift").read_text()
 section = settings[settings.index("private var _advancedSettingsSections"):settings.index("// Search covers")]
-assert "ZagFreeAccountDebugSignInView()" in section
+assert "NavigationLink(value: ZagSettingsDestination.debugSignIn)" in section
+assert re.search(r"#if DEBUG\s*NavigationLink\(value: ZagSettingsDestination\.debugSignIn\)", section)
+registry = settings.split("enum ZagSettingsDestination: Hashable {", 1)[1].split("private struct ZagSettingsAppIconDestination", 1)[0]
+assert re.search(r"#if DEBUG\s*case debugSignIn\s*#endif", registry)
+assert re.search(r"#if DEBUG\s*case \.debugSignIn:\s*ZagFreeAccountDebugSignInView\(\)\.zagSettingsDestinationAvatar\(\)\s*#endif", registry)
+assert len(re.findall(r"\.debugSignIn\b", settings)) == 2
+for path in (root / "Feather").rglob("*.swift"):
+    if path.name == "SettingsView.swift": continue
+    assert not re.search(r"\bZagSettingsDestination\.debugSignIn\b", path.read_text()), path
 print("PASS: the only entry point is Settings > Advanced > Experimental Features")
 # The simulation and the debug screen have no path to the network: no
 # transport, no URLs, no anisette broker, no live service.

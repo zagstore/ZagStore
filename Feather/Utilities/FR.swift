@@ -76,64 +76,60 @@ enum FR {
 		}
 	}
 	
+	/// Stores a validated certificate. Imports run one at a time, so the
+	/// duplicate check and the save cannot interleave with another import.
 	static func handleCertificateFiles(
-		p12URL: URL,
-		provisionURL: URL,
-		p12Password: String,
+		_ certificate: ZagValidatedCertificate,
 		certificateName: String = "",
 		isDefault: Bool = false,
 		completion: @escaping (Error?) -> Void
 	) {
-		Task.detached {
-			let handler = CertificateFileHandler(
-				key: p12URL,
-				provision: provisionURL,
-				password: p12Password,
-				nickname: certificateName.isEmpty ? nil : certificateName,
-				isDefault: isDefault
-			)
-			
-			do {
-				try await handler.copy()
-				try await handler.addToDatabase()
-				await MainActor.run {
-					completion(nil)
-				}
-			} catch {
-				await MainActor.run {
-					completion(error)
+		Task { @MainActor in
+			let error = await ZagCertificateImportQueue.run { () -> Error? in
+				do {
+					try await storeCertificate(certificate, certificateName: certificateName, isDefault: isDefault)
+					return nil
+				} catch {
+					return error
 				}
 			}
+			completion(error)
 		}
 	}
 	
-	static func checkPasswordForCertificate(
-		for key: URL,
-		with password: String,
-		using provision: URL
-	) -> Bool {
-		defer {
-			password_check_fix_WHAT_THE_FUCK_free(provision.path)
-		}
-		
-		password_check_fix_WHAT_THE_FUCK(provision.path)
-		
-		if (!p12_password_check(key.path, password)) {
-			return false
-		}
-		
-		return true
+	/// The save itself; callers run it inside `ZagCertificateImportQueue`.
+	@MainActor
+	static func storeCertificate(_ certificate: ZagValidatedCertificate, certificateName: String = "", isDefault: Bool = false) async throws {
+		let existing = Set(Storage.shared.getAllCertificates().compactMap {
+			Storage.shared.getProvisionFileDecoded(for: $0)?.UUID.lowercased()
+		})
+		guard !existing.contains(certificate.profileUUID) else { throw ZagCertificateImportError.duplicateProfile }
+		let handler = CertificateFileHandler(
+			certificate: certificate,
+			nickname: certificateName.isEmpty ? nil : certificateName,
+			isDefault: isDefault
+		)
+		try await handler.copy()
+		try await handler.addToDatabase()
 	}
 	
-	static func movePairing(_ url: URL) {
-		let fileManager = FileManager.default
-		let dest = URL.documentsDirectory.appendingPathComponent("pairingFile.plist")
-		
-		try? fileManager.removeFileIfNeeded(at: dest)
-		
-		try? fileManager.copyItem(at: url, to: dest)
-		
-		HeartbeatManager.shared.start(true)
+	/// Validates a certificate from a link or bundled assets with the same
+	/// policy as manual import, off the main thread.
+	@MainActor
+	static func validateCertificateFiles(p12URL: URL, provisionURL: URL, password: String) async -> ZagCertificateImportValidation.Result {
+		let existing = Set(Storage.shared.getAllCertificates().compactMap {
+			Storage.shared.getProvisionFileDecoded(for: $0)?.UUID.lowercased()
+		})
+		return await Task.detached(priority: .userInitiated) {
+			ZagCertificateImportValidation.validate(p12: p12URL, provision: provisionURL, password: password, existingUUIDs: existing)
+		}.value
+	}
+	
+	/// Validates and installs a lockdown pairing file (iOS 16). The previous
+	/// file is kept when the new one is invalid.
+	@MainActor
+	static func movePairing(_ url: URL) throws {
+		try ZagRPPairingCore.shared.importLegacyPairing(from: url)
 	}
 	
 	static func handleSource(

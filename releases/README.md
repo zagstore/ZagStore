@@ -1,5 +1,19 @@
 # Zag Store self-update channels
 
+## Current channels (1.0.1)
+
+Zag Store 1.0.1 and later read **Ed25519-signed v2 manifests** from the public [`zag-store-releases`](https://github.com/zagstore/zag-store-releases) repository: `releases/v2/stable.json` and `releases/v2/beta.json` ([protocol](AUTHENTICATED-METADATA-V2.md)).
+
+- **Stable** is the default. Installations updating to 1.0.1 move from Beta to Stable once; a channel chosen afterwards is kept. **Beta** and **Nightly** are opt-in, and no Nightly release is published.
+- A release's **classification** (Stable or Beta) is separate from the **channel** that delivers it. A stable release is published to the Stable and Beta manifests, both naming the same IPA; a beta only to Beta. Stable subscribers are never offered a beta.
+- Each channel has its own strictly increasing sequence number and its own anti-rollback floor in the app. 1.0.1 (build 10) was published as Stable sequence 1 and Beta sequence 18.
+- Opening Software Update checks the selected channel automatically and reuses a verified result for five minutes. Signing and installation always wait for your approval.
+- Production publishing uses `ops/releases/zag-release-unified.py` (see [its README](../ops/releases/README.md)).
+
+## Legacy v1 channels (Beta 1 era)
+
+The rest of this page documents the original unsigned v1 manifests and publisher, kept for reference. Beta 2 to Beta 9 still read the v1 Stable and Nightly files when those channels are selected, which is why they can't see 1.0.1 there.
+
 Zag Store 1.0.0 defaults to **Stable**. The existing "Off" prerelease preference is interpreted as Stable. Beta and Nightly are opt-in. The app checks the selected channel at launch and when returning to the foreground (throttled to six hours). Manual checks remain available. Downloads require user action; signing and installation are not automatic.
 
 ## Publishing
@@ -56,9 +70,9 @@ Versions use numeric dot-separated components (for example, `1.0.1`); builds
 are numeric. Compare versions first, then builds within an equal version.
 
 - Use one globally increasing build sequence for the same app version.
-- Never reuse a published version/build for a different channel.
-- A Stable promotion therefore needs its own newer signed IPA/build, rather
-  than repointing Stable to an existing Beta IPA.
+- In v1, never reuse a published version/build for a different channel.
+  (In v2, a stable release is deliberately delivered through both the
+  Stable and Beta manifests with the same IPA; see above.)
 - Switching channels is opt-in and never forces an installed downgrade.
 - Missing Stable or Nightly manifests remain unpublished until a real signed
   release is ready. Do not publish placeholders.

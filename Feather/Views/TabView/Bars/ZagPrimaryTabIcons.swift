@@ -59,29 +59,37 @@ enum ZagPrimaryTabIcons {
 
             switch symbol {
             case .discover:
-                // A minimal navigation dial, not a filled Safari glyph.
-                // Outer circle and tapered compass needle use a shared centre.
-                context.setLineWidth(2.45)
-                context.strokeEllipse(in: CGRect(x: 3.5, y: 3.5, width: 23, height: 23))
-
-                let north = CGPoint(x: 20.9, y: 9.1)
-                let east = CGPoint(x: 17.2, y: 17.5)
-                let south = CGPoint(x: 9.1, y: 20.9)
-                let west = CGPoint(x: 12.8, y: 12.5)
-                let needle = UIBezierPath()
-                needle.move(to: north)
-                needle.addLine(to: east)
-                needle.addLine(to: south)
-                needle.addLine(to: west)
-                needle.close()
-                context.addPath(needle.cgPath)
-                context.fillPath()
-
-                // A precise negative-space centre makes the pointer readable
-                // even when the dock scales the symbol down.
+                // Today: a portrait editorial card. Its solid upper panel
+                // carries the Sources tab's signature Z (the same path,
+                // uniformly scaled) as negative space; one headline line
+                // sits beneath. 17.2 x 22.8pt, the dock's 2.2pt weight.
+                let card = CGRect(x: 6.4, y: 3.6, width: 17.2, height: 22.8)
+                let split: CGFloat = 16.2
+                let outline = UIBezierPath(roundedRect: card, cornerRadius: 5.4)
+                context.saveGState()
+                context.addPath(outline.cgPath)
+                context.clip()
+                context.fill(CGRect(x: card.minX, y: card.minY, width: card.width, height: split - card.minY))
+                context.restoreGState()
+                context.setLineWidth(2.2)
+                context.addPath(outline.cgPath)
+                context.strokePath()
+                let scale: CGFloat = 0.37
+                let center = CGPoint(x: card.midX, y: (card.minY + split) / 2 + 0.5)
+                let z = UIBezierPath()
+                for (index, point) in ZagSourcesTabIcon.zPoints.enumerated() {
+                    let mapped = CGPoint(x: center.x + (point.x - 14.9) * scale, y: center.y + (point.y - 15.0) * scale)
+                    index == 0 ? z.move(to: mapped) : z.addLine(to: mapped)
+                }
                 context.setBlendMode(.clear)
-                context.fillEllipse(in: CGRect(x: 13.6, y: 13.6, width: 2.8, height: 2.8))
+                context.setLineWidth(ZagSourcesTabIcon.zWeight * scale)
+                context.addPath(z.cgPath)
+                context.strokePath()
                 context.setBlendMode(.normal)
+                context.setLineWidth(2.2)
+                context.move(to: CGPoint(x: card.minX + 4.2, y: 21.2))
+                context.addLine(to: CGPoint(x: card.minX + 13.0, y: 21.2))
+                context.strokePath()
 
             case .games:
                 // DualSense-inspired front silhouette, drawn to the same

@@ -33,10 +33,13 @@ enum ZagProfileAvatarStore {
 		}
 		try encoded.write(to: customURL, options: .atomic)
 		NotificationCenter.default.post(name: .zagProfileAvatarDidChange, object: nil)
+		ZagAccountActivityRecorder.record(.avatarChanged, category: .profile)
 	}
 	static func removeCustomImage() {
+		let existed = FileManager.default.fileExists(atPath: customURL.path)
 		try? FileManager.default.removeItem(at: customURL)
 		NotificationCenter.default.post(name: .zagProfileAvatarDidChange, object: nil)
+		if existed { ZagAccountActivityRecorder.record(.avatarRemoved, category: .profile) }
 	}
 }
 
@@ -77,6 +80,7 @@ private struct ZagInstalledAppsStateObserver: View {
 }
 
 struct VariedTabbarView: View {
+    @Environment(\.horizontalSizeClass) private var windowSizeClass
 	@AppStorage("Feather.userTintColor") private var themeColorHex: String = "#0090FF"
 	@AppStorage(ZagWallpaperStore.enabledKey) private var wallpaperEnabled = false
 	// The root view only calls these models from handlers; its body never
@@ -109,6 +113,10 @@ struct VariedTabbarView: View {
 				TabbarView()
 			}
 		}
+        // Keep the real window width. Only the main navigation hierarchy
+        // adopts the phone-style size-class policy on iPad, so native tabs
+        // stay at the bottom and rows/search use the compact layout rules.
+        .environment(\.horizontalSizeClass, UIDevice.current.userInterfaceIdiom == .pad ? .compact : windowSizeClass)
         .sheet(isPresented: Binding(get: { linkedTab != nil }, set: { if !$0 { linkedTab = nil } })) {
             if let tab = linkedTab {
                 TabEnum.view(for: tab)
@@ -208,6 +216,12 @@ struct VariedTabbarView: View {
 		              appearance.compactInlineLayoutAppearance] {
 			items.selected.iconColor = color
 			items.selected.titleTextAttributes = [.foregroundColor: color]
+            if #available(iOS 18, *) {
+                // Keep the modern native appearance.
+            } else {
+                items.normal.iconColor = .systemGray
+                items.normal.titleTextAttributes = [.foregroundColor: UIColor.systemGray]
+            }
 		}
 		UITabBar.appearance().tintColor = color
 		UITabBar.appearance().standardAppearance = appearance
@@ -265,8 +279,11 @@ private final class ZagProfileBadgeCoordinator {
     private var entries: [ObjectIdentifier: Entry] = [:]
     private var labels: [ObjectIdentifier: UILabel] = [:]
     private var visibleStates: [ObjectIdentifier: Bool] = [:]
-    private var updatesSheetPresented = false
+    /// Sheets the badge is hidden behind, by presenter: the avatar's updates
+    /// sheet ("updates", which posts no id), Add Source and setup sheets.
+    private var badgeHidingSheets: Set<String> = []
     private var importBannerPresented = false
+    /// Setup and onboarding sheets currently in front (see zagSuppressesProfileBadge).
     private var launchSplashVisible = ZagSplashPreferences.isEnabled
     // The avatar can move when iOS inserts a temporary transfer banner.
     // Window-level labels must follow its presentation position, not only
@@ -292,7 +309,12 @@ private final class ZagProfileBadgeCoordinator {
             forName: .zagUpdatesSheetVisibilityDidChange, object: nil, queue: .main
         ) { [weak self] notification in
             guard let self else { return }
-            self.updatesSheetPresented = notification.userInfo?["presented"] as? Bool ?? false
+            let id = notification.userInfo?["id"] as? String ?? "updates"
+            if notification.userInfo?["presented"] as? Bool == true {
+                self.badgeHidingSheets.insert(id)
+            } else {
+                self.badgeHidingSheets.remove(id)
+            }
             self.refresh()
         }
         NotificationCenter.default.addObserver(
@@ -375,7 +397,7 @@ private final class ZagProfileBadgeCoordinator {
                 }
                 let count = chosen.1.count
                 label.text = count.description
-                setBadgeVisible(count > 0 && !chosen.1.hidden && !updatesSheetPresented && !importBannerPresented && !launchSplashVisible, for: key, label: label)
+                setBadgeVisible(count > 0 && !chosen.1.hidden && badgeHidingSheets.isEmpty && !importBannerPresented && !launchSplashVisible, for: key, label: label)
                 let width = max(23.5, CGFloat(count.description.count * 8) + 8.5)
                 let targetFrame = CGRect(x: chosen.2.maxX - width + 7,
                                          y: chosen.2.minY - 7, width: width, height: 18)
@@ -450,7 +472,6 @@ private struct ZagCircularToolbarBorder: ViewModifier {
 struct ZagProfileToolbarButton: View {
 	@StateObject private var updateManager = UpdateManager.shared
 	@State private var isAccountPresenting = false
-    @State private var activityHandoff = ZagAccountActivityHandoff()
 	@State private var avatarRevision = UUID()
 	var body: some View {
 		Button {
@@ -459,8 +480,28 @@ struct ZagProfileToolbarButton: View {
 			ZagGlobalProfileAvatar(revision: avatarRevision)
 				.frame(width: 40, height: 40)
 				.background {
-                    ZagProfileBadgeAnchor(count: updateManager.updateCount,
-                                          hidden: isAccountPresenting)
+                    if #available(iOS 17.0, *) {
+                        ZagProfileBadgeAnchor(
+                            count: updateManager.updateCount,
+                            hidden: isAccountPresenting
+                        )
+                    }
+                }
+                .overlay(alignment: .topTrailing) {
+                    if #available(iOS 17.0, *) {
+                        EmptyView()
+                    } else if updateManager.updateCount > 0,
+                              !isAccountPresenting {
+                        Text(updateManager.updateCount.description)
+                            .font(.system(size: 12))
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 5)
+                            .frame(minWidth: 20, minHeight: 18)
+                            .background(Color.red, in: Capsule())
+                            .offset(x: 5, y: -4)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
                 }
 		}
 		.buttonStyle(ZagProfilePressStyle())
@@ -471,20 +512,10 @@ struct ZagProfileToolbarButton: View {
 		.onReceive(NotificationCenter.default.publisher(for: .zagProfileAvatarDidChange)) { _ in
 			avatarRevision = UUID()
 		}
-        .sheet(isPresented: $isAccountPresenting, onDismiss: {
-            guard let route = activityHandoff.takeAfterDismissal() else { return }
-            #if DEBUG
-            ZagLogger.shared.info("Navigation", "Account dismissed; routing Activity")
-            #endif
-            _ = ZagStoreRouter.open(route.url)
-        }) {
-            ZagAccountPopup(onClose: { isAccountPresenting = false }, onOpenActivity: {
-                #if DEBUG
-                ZagLogger.shared.info("Navigation", "Account Activity requested")
-                #endif
-                activityHandoff.request()
-                isAccountPresenting = false
-            })
+        .sheet(isPresented: $isAccountPresenting) {
+            // Activity, like Devices, opens inside the popup's own stack;
+            // the main tab behind it never changes.
+            ZagAccountPopup(onClose: { isAccountPresenting = false })
         }
 	}
 }
@@ -534,17 +565,16 @@ struct ZagGlobalProfileAvatar: View {
 
 struct ZagAccountPopup: View {
     let onClose: () -> Void
-    let onOpenActivity: () -> Void
     @ObservedObject private var updateManager = UpdateManager.shared
-    @ObservedObject private var selfUpdateCoordinator = ZagSelfUpdateCoordinator.shared
+    @ObservedObject private var storeUpdateAvailability = ZagSelfUpdateAvailability.shared
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
     @AppStorage("Feather.userTintColor") private var themeColorHex: String = "#0090FF"
     @State private var avatarRevision = UUID()
-    @State private var accountPath: [AccountDestination] = []
+    @State private var accountPath = NavigationPath()
 
     private enum AccountDestination: Hashable {
-        case profile, updates, certificates, installation, signing, notifications, devices, selfUpdate, settings
+        case profile, updates, certificates, installation, signing, notifications, devices, activity, selfUpdate, settings
     }
 
     private var themeTint: Color { Color(hex: themeColorHex) }
@@ -614,8 +644,8 @@ struct ZagAccountPopup: View {
                     NavigationLink(value: AccountDestination.devices) {
                         Text("Devices")
                     }
-                    Button(action: onOpenActivity) {
-                        Text("Activity").foregroundStyle(.primary)
+                    NavigationLink(value: AccountDestination.activity) {
+                        Text("Activity")
                     }
                     NavigationLink(value: AccountDestination.notifications) {
                         Text("Notifications")
@@ -624,12 +654,12 @@ struct ZagAccountPopup: View {
                 Section {
                     NavigationLink(value: AccountDestination.selfUpdate) {
                         HStack(spacing: 10) {
-                            ZagSelfUpdateRotatingIcon(isAnimating: selfUpdateCoordinator.availableRelease != nil)
+                            ZagSelfUpdateRotatingIcon(isAnimating: storeUpdateAvailability.availableRelease != nil)
                                 .frame(width: 28, height: 28)
                                 .foregroundStyle(themeTint)
                             Text("Zag Store Update").foregroundStyle(themeTint)
                             Spacer(minLength: 8)
-                            if selfUpdateCoordinator.availableRelease != nil {
+                            if storeUpdateAvailability.availableRelease != nil {
                                 ZagSelfUpdateSpectrumDot(diameter: 10)
                             }
                         }
@@ -663,6 +693,16 @@ struct ZagAccountPopup: View {
                     .accessibilityLabel("Close")
                 }
             }
+            .navigationDestination(
+                for: ZagSettingsDestination.self
+            ) { destination in
+                destination.screen
+            }
+            .navigationDestination(
+                for: ZagSelfUpdateDestination.self
+            ) { destination in
+                destination.screen
+            }
             .navigationDestination(for: AccountDestination.self) { destination in
                 Group {
                     switch destination {
@@ -673,19 +713,25 @@ struct ZagAccountPopup: View {
                     case .signing: ConfigurationView()
                     case .notifications: ZagAccountNotificationsView()
                     case .devices: ZagDevicesPage().tint(themeTint)
+                    // The same screen and model as the Activity page, pushed
+                    // here; it shows no Avatar inside the popup.
+                    case .activity: ZagActivityScreen().tint(themeTint)
                     case .selfUpdate: ZagSelfUpdateStatusView()
                     case .settings:
                         SettingsView(
                             embeddedInAccountNavigation: true,
                             onAccountBack: {
                                 if !accountPath.isEmpty { accountPath.removeLast() }
+                            },
+                            onAccountNavigate: { destination in
+                                accountPath.append(destination)
                             }
                         )
                         .navigationBarBackButtonHidden(true)
                     }
                 }
                 .toolbar {
-                    if destination != .settings {
+                    if destination != .settings && destination != .certificates {
                         ToolbarItem(placement: .topBarTrailing) {
                             Button(action: onClose) {
                                 Image(systemName: "xmark")
@@ -937,7 +983,7 @@ private struct ZagLocalVPNDetailsView: View {
            !monitor.physicalNetworks.contains("Wi-Fi"),
            ZagMobileDataToggle.canRunAutomatically(ZagMobileDataToggleController.shared.record),
            ZagMobileDataInstallCoordinator.shared.automaticHandling == true {
-            return "The iPhone refuses device services while Mobile Data is on. Installs and removals turn Mobile Data off briefly with Mobile Data Fix."
+            return "The \(ZagDeviceWording.noun) refuses device services while Mobile Data is on. Installs and removals turn Mobile Data off briefly with Mobile Data Fix."
         }
         if case .failed(let kind, _) = model.pairing, model.indicator == .warning {
             return ZagRPPairingFailure.explanation(kind)
@@ -948,7 +994,7 @@ private struct ZagLocalVPNDetailsView: View {
                 ? "LocalDevVPN does not appear to be connected. Connect it, then return to Zag Store."
                 : "Nothing answered through the tunnel. Reconnect LocalDevVPN and refresh."
         case .unreachable:
-            return "The tunnel works, but the iPhone did not accept the RemotePairing connection. Run the RPPairing health check for details."
+            return "The tunnel works, but the \(ZagDeviceWording.noun) did not accept the RemotePairing connection. Run the RPPairing health check for details."
         default:
             return nil
         }
@@ -999,7 +1045,7 @@ private struct ZagLocalVPNDetailsView: View {
                     .font(.caption)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Text("Checks that the iPhone accepts the RemotePairing connection through the local tunnel, on Wi-Fi or mobile data. RPPairing shows the latest health check or installation.")
+            Text("Checks that the \(ZagDeviceWording.noun) accepts the RemotePairing connection through the local tunnel, on Wi-Fi or mobile data. RPPairing shows the latest health check or installation.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

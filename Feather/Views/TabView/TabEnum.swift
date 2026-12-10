@@ -6,7 +6,9 @@
 //
 
 import SwiftUI
+import ImageIO
 import Combine
+import CoreData
 import NimbleViews
 import NukeUI
 import AltSourceKit
@@ -98,7 +100,7 @@ enum TabEnum: String, CaseIterable, Hashable {
 
 	var title: String {
 		switch self {
-		case .discover:		return "Discover"
+		case .discover:		return "Today"
 		case .activity:		return "Activity"
         case .games:          return "Games"
 		case .devices:		return "Devices"
@@ -111,7 +113,7 @@ enum TabEnum: String, CaseIterable, Hashable {
 	
 	var icon: String {
 		switch self {
-		case .discover:		return "safari.fill"
+		case .discover:		return "newspaper.fill"
 		case .activity:		return "clock.arrow.circlepath"
         case .games:          return "gamecontroller.fill"
 		case .devices:		return "iphone"
@@ -123,11 +125,12 @@ enum TabEnum: String, CaseIterable, Hashable {
 	}
 	
 	@ViewBuilder
-	static func view(for tab: TabEnum) -> some View {
+	@MainActor
+	static func view(for tab: TabEnum, isSelected: Bool = true) -> some View {
 		switch tab {
-		case .discover: ZagDiscoverPage()
+		case .discover: ZagTodayPage(isSelected: isSelected)
 		case .activity: ZagActivityPage()
-        case .games: ZagGamesPage()
+        case .games: ZagGamesPage(isSelected: isSelected)
 		case .devices: NavigationStack { ZagDevicesPage() }
 		case .sources: SourcesView()
 		case .library: LibraryView()
@@ -145,602 +148,6 @@ enum TabEnum: String, CaseIterable, Hashable {
 	}
 }
 
-
-// Discover v1: index the repositories already loaded by Sources.
-// No additional manifest fetches, no synthetic rankings, and stable source identities.
-private struct ZagDiscoverPage: View {
-    @StateObject private var viewModel = SourcesViewModel.shared
-    @State private var searchText = ""
-    @State private var showFilters = false
-    @State private var showSaved = false
-    @State private var selectedRepository = "All"
-    @AppStorage("ZagDiscover.savedAppIDs") private var savedAppIDs = ""
-    @FocusState private var searchFieldFocused: Bool
-    @State private var dictationAvailable = false
-    @State private var selectedInterest: String?
-    @State private var selectedApp: Entry?
-    @State private var indexedEntries: [Entry] = []
-    @State private var indexRevision = 0
-    @State private var hasBuiltIndex = false
-    @State private var indexedSourceSignature = ""
-    @State private var displayedRecent: [Entry] = []
-    @State private var displayedAcross: [Entry] = []
-    @State private var displayedSpotlight: [Entry] = []
-    @State private var interestCounts: [String: Int] = [:]
-    @FetchRequest(
-        entity: AltSource.entity(),
-        sortDescriptors: [NSSortDescriptor(keyPath: \AltSource.name, ascending: true)]
-    ) private var sources: FetchedResults<AltSource>
-
-    private typealias Entry = SourceAppsView.SourceAppRoute
-
-    private func probeSystemDictation() {
-        guard let cls = NSClassFromString("UIDictationController") as? NSObject.Type,
-              cls.responds(to: NSSelectorFromString("sharedInstance")),
-              let controller = cls.perform(NSSelectorFromString("sharedInstance"))?.takeUnretainedValue() as? NSObject
-        else {
-            dictationAvailable = false
-            return
-        }
-        dictationAvailable = controller.responds(to: NSSelectorFromString("startDictation"))
-    }
-
-    private func startDictationFromSearchMic() {
-        searchFieldFocused = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-            guard let cls = NSClassFromString("UIDictationController") as? NSObject.Type,
-                  cls.responds(to: NSSelectorFromString("sharedInstance")),
-                  let controller = cls.perform(NSSelectorFromString("sharedInstance"))?.takeUnretainedValue() as? NSObject
-            else { return }
-            let preheat = NSSelectorFromString("preheatIfNecessary")
-            if controller.responds(to: preheat) { _ = controller.perform(preheat) }
-            let start = NSSelectorFromString("startDictation")
-            if controller.responds(to: start) { _ = controller.perform(start) }
-        }
-    }
-
-    private var savedKeys: Set<String> {
-        Set(savedAppIDs.split(separator: "\n").map(String.init))
-    }
-
-    private func saveKey(_ entry: Entry) -> String {
-        (entry.app.id ?? entry.id).lowercased()
-    }
-
-    // Manifests can use different identifiers for versions of the same app.
-    // Group visible saved rows by normalized display name, while retaining
-    // every existing saved identifier for backwards compatibility.
-    private func savedDisplayKey(_ entry: Entry) -> String {
-        // Collapse punctuation and whitespace too: "The Piano" and "ThePiano"
-        // are the same saved title, despite differing manifest display names.
-        let name = entry.app.currentName.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
-        let normalized = name.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) }
-        let key = String(String.UnicodeScalarView(normalized))
-        return key.isEmpty ? saveKey(entry) : key
-    }
-
-    private var uniqueSavedEntries: [Entry] {
-        var best: [String: Entry] = [:]
-        for entry in indexedEntries where savedKeys.contains(saveKey(entry)) {
-            let key = savedDisplayKey(entry)
-            if let previous = best[key] {
-                if (entry.app.currentDate?.date ?? .distantPast) > (previous.app.currentDate?.date ?? .distantPast) {
-                    best[key] = entry
-                }
-            } else {
-                best[key] = entry
-            }
-        }
-        return best.values.sorted {
-            $0.app.currentName.localizedStandardCompare($1.app.currentName) == .orderedAscending
-        }
-    }
-
-    private func toggleSaved(_ entry: Entry) {
-        var keys = savedKeys
-        let nameKey = savedDisplayKey(entry)
-        let matchingKeys = Set(indexedEntries.filter {
-            savedDisplayKey($0) == nameKey
-        }.map { saveKey($0) })
-        if !keys.isDisjoint(with: matchingKeys) {
-            keys.subtract(matchingKeys)
-        } else {
-            keys.insert(saveKey(entry))
-        }
-        savedAppIDs = keys.sorted().joined(separator: "\n")
-    }
-
-    private func surpriseMe() {
-        let pool = displayedRecent.isEmpty ? indexedEntries : displayedRecent
-        if let entry = pool.randomElement() { selectedApp = entry }
-    }
-
-    private var entries: [Entry] { indexedEntries }
-    private var recent: [Entry] { displayedRecent }
-    private var acrossSources: [Entry] { displayedAcross }
-    private var spotlight: [Entry] { displayedSpotlight }
-
-    private func rebuildIndex() {
-        // Avoid re-indexing thousands of apps when Discover is revisited.
-        // Source counts detect additions, removals and repository refreshes.
-        let signature = sources.map { source in
-            let key = source.identifier ?? source.sourceURL?.absoluteString ?? source.objectID.uriRepresentation().absoluteString
-            let count = viewModel.sources[source]?.apps.count ?? -1
-            return key + ":" + String(count)
-        }.joined(separator: "|")
-        guard !hasBuiltIndex || signature != indexedSourceSignature else { return }
-        hasBuiltIndex = true
-        indexedSourceSignature = signature
-        indexedEntries = sources.flatMap { source in
-            guard let repository = viewModel.sources[source] else { return [Entry]() }
-            // A storefront needs a bounded preview, not a full inventory of gigantic manifests.
-            // Full repository browsing remains available through Sources.
-            return repository.apps.prefix(400).map { Entry(source: repository, app: $0) }
-        }
-        updateCollections()
-    }
-
-    // Expensive sorting, deduplication and keyword matching run only when
-    // source data or a Discover filter changes, never during body evaluation.
-    private func updateCollections() {
-        let terms = interests.first { $0.name == selectedInterest }?.terms ?? []
-        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        var filtered: [Entry] = []
-        var counts: [String: Int] = [:]
-        for entry in indexedEntries {
-            let name = entry.app.currentName.lowercased()
-            let description = (entry.app.currentDescription ?? entry.app.localizedDescription ?? "").lowercased()
-            for interest in interests where interest.terms.contains(where: { name.contains($0) || description.contains($0) }) {
-                counts[interest.name, default: 0] += 1
-            }
-            guard selectedRepository == "All" || (entry.source.name ?? "Repository") == selectedRepository else { continue }
-            guard terms.isEmpty || terms.contains(where: { name.contains($0) || description.contains($0) }) else { continue }
-            guard query.isEmpty || name.contains(query) || description.contains(query) || (entry.app.id?.lowercased().contains(query) ?? false) else { continue }
-            filtered.append(entry)
-        }
-        interestCounts = counts
-        let sorted = filtered.filter { $0.app.currentDate?.date != nil }
-            .sorted { ($0.app.currentDate?.date ?? .distantPast) > ($1.app.currentDate?.date ?? .distantPast) }
-        // Editorial-style variety: prefer distinct repositories in the hero,
-        // then fill remaining slots with unique apps. No invented rankings.
-        var heroCandidates: [Entry] = []
-        var seenApps = Set<String>()
-        for entry in sorted {
-            guard let id = entry.app.id, !id.isEmpty,
-                  let description = entry.app.currentDescription ?? entry.app.localizedDescription,
-                  description.count > 40,
-                  seenApps.insert(id.lowercased()).inserted else { continue }
-            heroCandidates.append(entry)
-            if heroCandidates.count >= 80 { break }
-        }
-        var selectedHeroes: [Entry] = []
-        var seenSources = Set<String>()
-        for entry in heroCandidates {
-            let sourceID = entry.source.id ?? entry.source.name ?? ""
-            if seenSources.insert(sourceID).inserted {
-                selectedHeroes.append(entry)
-                if selectedHeroes.count == 5 { break }
-            }
-        }
-        if selectedHeroes.count < 5 {
-            let chosen = Set(selectedHeroes.map { ($0.app.id ?? $0.id).lowercased() })
-            for entry in heroCandidates where !chosen.contains((entry.app.id ?? entry.id).lowercased()) {
-                selectedHeroes.append(entry)
-                if selectedHeroes.count == 5 { break }
-            }
-        }
-        displayedSpotlight = selectedHeroes
-        let heroIDs = Set(selectedHeroes.compactMap { $0.app.id?.lowercased() })
-        displayedRecent = Array(sorted.filter {
-            guard let id = $0.app.id else { return true }
-            return !heroIDs.contains(id.lowercased())
-        }.prefix(15))
-        var grouped: [String: [Entry]] = [:]
-        for entry in filtered {
-            guard let id = entry.app.id, !id.isEmpty else { continue }
-            grouped[id.lowercased(), default: []].append(entry)
-        }
-        displayedAcross = Array(grouped.values.compactMap { group -> Entry? in
-            let uniqueSources = Set(group.map { $0.source.id ?? $0.source.name ?? "" })
-            guard uniqueSources.count > 1 else { return nil }
-            return group.max { ($0.app.currentDate?.date ?? .distantPast) < ($1.app.currentDate?.date ?? .distantPast) }
-        }.sorted { $0.app.currentName.localizedStandardCompare($1.app.currentName) == .orderedAscending }.prefix(12))
-    }
-
-    // Interest collections are keyword matches, not repository-provided genres.
-    // Only show collections that actually contain matching apps.
-    private struct Interest {
-        let name: String
-        let symbol: String
-        let terms: [String]
-    }
-
-    private let interests: [Interest] = [
-        Interest(name: "Games", symbol: "gamecontroller.fill", terms: ["game", "arcade", "emulator", "retro", "minecraft"]),
-        Interest(name: "Entertainment", symbol: "play.rectangle.fill", terms: ["video", "movie", "stream", "music", "player", "youtube"]),
-        Interest(name: "Social", symbol: "bubble.left.and.bubble.right.fill", terms: ["social", "chat", "messenger", "instagram", "telegram"]),
-        Interest(name: "Utilities", symbol: "wrench.and.screwdriver.fill", terms: ["utility", "tools", "network", "vpn", "file manager"]),
-        Interest(name: "Developer", symbol: "chevron.left.forwardslash.chevron.right", terms: ["developer", "terminal", "code editor", "github", "debug"])
-    ]
-
-    var body: some View {
-        NBNavigationView("Discover") {
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 28) {
-                    if entries.isEmpty {
-                        VStack(spacing: 12) {
-                            Image(systemName: "square.stack.3d.up")
-                                .font(.system(size: 36, weight: .light))
-                                .foregroundStyle(.secondary)
-                            Text("Your Discover Starts Here").font(.headline)
-                            Text("Add repositories in Sources to explore their apps.")
-                                .font(.subheadline).foregroundStyle(.secondary)
-                                .multilineTextAlignment(.center)
-                        }
-                        .frame(maxWidth: .infinity).padding(.vertical, 65)
-                    } else {
-                        if !spotlight.isEmpty {
-                            VStack(alignment: .leading, spacing: 12) {
-                                HStack {
-                                    Text("IN THE SPOTLIGHT")
-                                        .font(.caption.weight(.bold))
-                                        .tracking(1.4)
-                                        .foregroundStyle(.secondary)
-                                    Spacer()
-                                    Text("Fresh from your sources")
-                                        .font(.caption).foregroundStyle(.secondary)
-                                }
-                                ScrollView(.horizontal, showsIndicators: false) {
-                                    LazyHStack(spacing: 14) {
-                                        ForEach(spotlight, id: \.id) { entry in
-                                            Button { selectedApp = entry } label: {
-                                                spotlightCard(entry)
-                                            }
-                                            .buttonStyle(.plain)
-                                            .contextMenu {
-                                                Button(savedKeys.contains(saveKey(entry)) ? "Remove from Saved" : "Save App",
-                                                       systemImage: savedKeys.contains(saveKey(entry)) ? "bookmark.slash" : "bookmark") {
-                                                    toggleSaved(entry)
-                                                }
-                                            }
-                                        }
-                                    }
-                                    .padding(.vertical, 2)
-                                }
-                            }
-                        }
-                        VStack(alignment: .leading, spacing: 12) {
-                            Text("Explore by Interest").font(.title2.bold())
-                            Text("Collections based on app names and descriptions")
-                                .font(.subheadline).foregroundStyle(.secondary)
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                LazyHStack(spacing: 10) {
-                                    ForEach(interests, id: \.name) { interest in
-                                        if (interestCounts[interest.name] ?? 0) > 0 {
-                                            Button {
-                                                selectedInterest = selectedInterest == interest.name ? nil : interest.name
-                                                updateCollections()
-                                            } label: {
-                                                HStack(spacing: 8) {
-                                                    Image(systemName: interest.symbol)
-                                                        .foregroundStyle(.tint)
-                                                    Text(interest.name).font(.subheadline.weight(.semibold))
-                                                    Text("\(interestCounts[interest.name] ?? 0)")
-                                                        .font(.caption.monospacedDigit())
-                                                        .foregroundStyle(.secondary)
-                                                }
-                                                .padding(.horizontal, 15)
-                                                .padding(.vertical, 13)
-                                                .background(selectedInterest == interest.name ? Color.accentColor.opacity(0.22) : Color.secondary.opacity(0.12), in: Capsule())
-                                            }
-                                            .buttonStyle(.plain)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        if let selectedInterest {
-                            Button {
-                                self.selectedInterest = nil
-                                updateCollections()
-                            } label: {
-                                Label("Clear \\(selectedInterest) filter", systemImage: "xmark.circle.fill")
-                                    .font(.subheadline)
-                            }
-                        }
-                        rail("Fresh Releases", subtitle: "Recently updated across your repositories", entries: recent)
-                        rail("More Places to Get It", subtitle: "Apps available from multiple sources", entries: acrossSources)
-                        VStack(alignment: .leading, spacing: 12) {
-                            Text("Your Repositories").font(.title2.bold())
-                            Text("Explore collections from sources you've added")
-                                .font(.subheadline).foregroundStyle(.secondary)
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                LazyHStack(spacing: 12) {
-                                    ForEach(sources, id: \.objectID) { source in
-                                        if let repository = viewModel.sources[source] {
-                                            NavigationLink {
-                                                SourceAppsView(object: [source], viewModel: viewModel)
-                                            } label: {
-                                                VStack(alignment: .leading, spacing: 10) {
-                                                    HStack {
-                                                        Image(systemName: "square.stack.3d.up.fill")
-                                                            .font(.title2)
-                                                            .foregroundStyle(.tint)
-                                                            .frame(width: 42, height: 42)
-                                                            .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 13))
-                                                        Spacer()
-                                                        Image(systemName: "arrow.up.right")
-                                                            .font(.caption.weight(.semibold))
-                                                            .foregroundStyle(.secondary)
-                                                    }
-                                                    Spacer(minLength: 8)
-                                                    Text(repository.name ?? source.name ?? "Repository")
-                                                        .font(.headline).lineLimit(2)
-                                                        .multilineTextAlignment(.leading)
-                                                    Text("\(repository.apps.count.formatted()) apps")
-                                                        .font(.caption.weight(.medium))
-                                                        .foregroundStyle(.secondary)
-                                                }
-                                                .frame(width: 165, height: 142, alignment: .leading)
-                                                .padding(16)
-                                                .background(Color.accentColor.opacity(0.065), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-                                                .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
-                                                    .strokeBorder(Color.accentColor.opacity(0.13)))
-                                            }
-                                            .buttonStyle(.plain)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                .padding(.horizontal, 20)
-                .padding(.top, 18)
-                .padding(.bottom, 90)
-            }
-            .background {
-                NavigationLink(
-                    isActive: Binding(
-                        get: { selectedApp != nil },
-                        set: { if !$0 { selectedApp = nil } }
-                    )
-                ) {
-                    if let selectedApp {
-                        SourceAppsDetailView(source: selectedApp.source, app: selectedApp.app)
-                    } else {
-                        EmptyView()
-                    }
-                } label: {
-                    EmptyView()
-                }
-                .frame(width: 0, height: 0)
-                .opacity(0)
-            }
-            // Let the tab transition finish before building the storefront preview.
-            // Cancels an obsolete build when repository loading changes again.
-            .task(id: indexRevision) {
-                do {
-                    try await Task.sleep(nanoseconds: 450_000_000)
-                } catch {
-                    return
-                }
-                guard !Task.isCancelled else { return }
-                rebuildIndex()
-            }
-            .onChange(of: searchText) { _ in updateCollections() }
-            .onChange(of: viewModel.isFinished) { _ in
-                hasBuiltIndex = false
-                indexRevision += 1
-            }
-            .onChange(of: viewModel.sources.count) { _ in indexRevision += 1 }
-            .onChange(of: sources.count) { _ in indexRevision += 1 }
-            .searchable(text: $searchText, placement: .platform(), prompt: Text("Apps, Games and More"))
-            .modifier(ZagRepositorySearchFocusModifier(isFocused: $searchFieldFocused))
-            .background {
-                ZagNativeSearchMicInstaller(
-                    isAvailable: dictationAvailable,
-                    action: startDictationFromSearchMic,
-                    prompt: "Apps, Games and More",
-                    activePrompt: "Apps, Games and More"
-                )
-                .frame(width: 0, height: 0)
-            }
-            .onAppear(perform: probeSystemDictation)
-            .zagWallpaperSurface()
-            .toolbar {
-                ToolbarItemGroup(placement: .topBarLeading) {
-                    Button { showFilters = true } label: {
-                        Image(systemName: "slider.horizontal.3")
-                    }
-                    .accessibilityLabel("Discover Filters")
-                    Button(action: surpriseMe) {
-                        Image(systemName: "shuffle")
-                    }
-                    .disabled(indexedEntries.isEmpty)
-                    .accessibilityLabel("Surprise Me")
-                }
-                ToolbarItem(placement: .principal) { ZagLocalVPNToolbarStatus() }
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    Button { showSaved = true } label: {
-                        Image(systemName: "bookmark")
-                            .font(.system(size: 19, weight: .regular))
-                            .frame(width: 24, height: 24)
-                    }
-                    .foregroundStyle(.primary)
-                    .accessibilityLabel("Saved Apps")
-                    ZagProfileToolbarButton()
-                        .tint(.primary)
-                        .padding(.trailing, -2)
-                }
-            }
-            .sheet(isPresented: $showFilters) {
-                NavigationStack {
-                    Form {
-                        Picker("Repository", selection: $selectedRepository) {
-                            Text("All Repositories").tag("All")
-                            ForEach(Array(Set(indexedEntries.map { $0.source.name ?? "Repository" })).sorted(), id: \.self) { name in
-                                Text(name).tag(name)
-                            }
-                        }
-                        Button("Clear Filters") {
-                            selectedRepository = "All"
-                            selectedInterest = nil
-                            searchText = ""
-                            updateCollections()
-                        }
-                    }
-                    .navigationTitle("Discover Filters")
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("Done") { showFilters = false; updateCollections() }
-                        }
-                    }
-                }
-            }
-            .sheet(isPresented: $showSaved) {
-                NavigationStack {
-                    List {
-                        ForEach(uniqueSavedEntries, id: \.id) { entry in
-                            Button {
-                                showSaved = false
-                                selectedApp = entry
-                            } label: {
-                                HStack(spacing: 12) {
-                                    ZagRepositoryAppIconView(app: entry.app, size: 44)
-                                    VStack(alignment: .leading) {
-                                        Text(entry.app.currentName).font(.headline)
-                                        Text(entry.source.name ?? "Repository")
-                                            .font(.caption).foregroundStyle(.secondary)
-                                    }
-                                }
-                            }
-                            .contextMenu {
-                                Button("Remove from Saved", systemImage: "bookmark.slash") {
-                                    toggleSaved(entry)
-                                }
-                            }
-                        }
-                    }
-                    .overlay {
-                        if uniqueSavedEntries.isEmpty {
-                            Text("No saved apps yet. Long-press an app in Discover to save it.")
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                                .multilineTextAlignment(.center)
-                                .padding()
-                        }
-                    }
-                    .navigationTitle("Saved Apps")
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("Done") { showSaved = false }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    private func spotlightCard(_ entry: Entry) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top, spacing: 12) {
-                ZagRepositoryAppIconView(app: entry.app, size: 82)
-                    .shadow(color: .black.opacity(0.12), radius: 12, y: 6)
-                Spacer(minLength: 0)
-                Image(systemName: "arrow.up.right")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.tint)
-                    .frame(width: 34, height: 34)
-                    .background(Color.accentColor.opacity(0.12), in: Circle())
-            }
-            Spacer(minLength: 18)
-            Text(entry.source.name ?? "REPOSITORY")
-                .font(.caption2.weight(.bold))
-                .tracking(1.2)
-                .foregroundStyle(.tint)
-                .lineLimit(1)
-                .padding(.bottom, 7)
-            Text(entry.app.currentName)
-                .font(.system(.title2, design: .rounded, weight: .bold))
-                .lineLimit(2)
-                .multilineTextAlignment(.leading)
-                .padding(.bottom, 7)
-            Text(entry.app.currentDescription ?? entry.app.localizedDescription ?? "Explore this app")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .lineLimit(2)
-                .multilineTextAlignment(.leading)
-        }
-        .padding(20)
-        .frame(width: 292, height: 264, alignment: .leading)
-        .background(
-            LinearGradient(
-                colors: [
-                    Color.accentColor.opacity(0.22),
-                    Color.accentColor.opacity(0.08),
-                    Color.secondary.opacity(0.035)
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            ),
-            in: RoundedRectangle(cornerRadius: 26, style: .continuous)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 26, style: .continuous)
-                .strokeBorder(Color.accentColor.opacity(0.19), lineWidth: 1)
-        )
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(entry.app.currentName), from \(entry.source.name ?? "repository")")
-    }
-
-    @ViewBuilder
-    private func rail(_ title: String, subtitle: String, entries: [Entry]) -> some View {
-        if !entries.isEmpty {
-            VStack(alignment: .leading, spacing: 12) {
-                Text(title).font(.title2.bold())
-                Text(subtitle).font(.subheadline).foregroundStyle(.secondary)
-                ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(alignment: .top, spacing: 12) {
-                        ForEach(entries, id: \.id) { entry in
-                            Button { selectedApp = entry } label: {
-                                VStack(alignment: .leading, spacing: 9) {
-                                    HStack {
-                                        ZagRepositoryAppIconView(app: entry.app, size: 74)
-                                        Spacer(minLength: 0)
-                                    }
-                                    Text(entry.app.currentName)
-                                        .font(.subheadline.weight(.semibold))
-                                        .lineLimit(2)
-                                        .multilineTextAlignment(.leading)
-                                        .frame(maxWidth: .infinity, alignment: .leading)
-                                    Text(entry.source.name ?? "Repository")
-                                        .font(.caption2.weight(.medium))
-                                        .foregroundStyle(.secondary)
-                                        .lineLimit(1)
-                                        .frame(maxWidth: .infinity, alignment: .leading)
-                                }
-                                .frame(width: 124, height: 148, alignment: .topLeading)
-                                .padding(12)
-                                .background(Color.secondary.opacity(0.065), in: RoundedRectangle(cornerRadius: 19, style: .continuous))
-                                .overlay(RoundedRectangle(cornerRadius: 19, style: .continuous)
-                                    .strokeBorder(Color.secondary.opacity(0.09)))
-                            }
-                            .buttonStyle(.plain)
-                            .contextMenu {
-                                Button(savedKeys.contains(saveKey(entry)) ? "Remove from Saved" : "Save App",
-                                       systemImage: savedKeys.contains(saveKey(entry)) ? "bookmark.slash" : "bookmark") {
-                                    toggleSaved(entry)
-                                }
-                            }
-                        }
-                    }
-                    .padding(.vertical, 3)
-                }
-            }
-        }
-    }
-}
 
 // Initial dedicated destinations; the existing Apps and RPPairing workflows
 // remain untouched while Activity and device registration are developed.
@@ -1037,8 +444,157 @@ private struct ZagFeaturedCardSkeleton: View {
     }
 }
 
+private struct ZagGamesFilter: Equatable, Sendable {
+    var query = ""
+    var repository = "All"
+    var genre = "All"
+}
+
+private struct ZagGamesPresentation: Sendable {
+    typealias Route = SourceAppsView.SourceAppRoute
+
+    var games: [Route] = []
+    var emulators: [Route] = []
+    var recent: [Route] = []
+    var shelves: [String] = []
+    var grouped: [String: [Route]] = [:]
+}
+
+private struct ZagPreparedGames: Sendable {
+    typealias Route = SourceAppsView.SourceAppRoute
+
+    struct SearchEntry: Sendable {
+        let route: Route
+        let fields: [String]
+        let genre: String?
+        let date: Date?
+
+        init(_ route: Route) {
+            self.route = route
+            fields = [route.app.currentName, route.source.name, route.app.currentDescription,
+                      route.app.localizedDescription].compactMap { $0 }
+            let description = (route.app.currentDescription ?? route.app.localizedDescription ?? "").lowercased()
+            genre = [("puzzle", "Puzzle"), ("racing", "Racing"), ("strategy", "Strategy"),
+                     ("role-playing", "RPG"), ("arcade", "Arcade"), ("adventure", "Adventure"),
+                     ("simulation", "Simulation"), ("sports", "Sports")]
+                .first { description.contains($0.0) }?.1
+            date = route.app.currentAppVersion?.date?.date ?? route.app.currentDate?.date
+        }
+
+        func matches(_ query: String) -> Bool {
+            query.isEmpty || fields.contains { $0.localizedCaseInsensitiveContains(query) }
+        }
+    }
+
+    let index: ZagGamesIndexSnapshot
+    let repositories: [ASRepository]
+    let catalogue: [String: [String]]
+    let tags: [String: [String]]
+    let genreOrder: [String]
+    let games: [SearchEntry]
+    let emulators: [SearchEntry]
+    let repositoryNames: [String]
+    let collections: [String: [Route]]
+    let counts: [String: Int]
+    let initial: ZagGamesPresentation
+
+    init(index: ZagGamesIndexSnapshot, repositories: [ASRepository], catalogue: [String: [String]],
+         tags: [String: [String]], genreOrder: [String]) {
+        self.index = index
+        self.repositories = repositories
+        self.catalogue = catalogue
+        self.tags = tags
+        self.genreOrder = genreOrder
+        let games = index.games.map(SearchEntry.init)
+        let emulators = index.emulators.map(SearchEntry.init)
+        self.games = games
+        self.emulators = emulators
+        repositoryNames = Array(Set(index.games.compactMap { $0.source.name })).sorted()
+        var collections: [String: [Route]] = [:]
+        for game in games {
+            if let genre = game.genre { collections[genre, default: []].append(game.route) }
+        }
+        self.collections = collections
+        initial = Self.project(games: games, emulators: emulators, tags: tags, genreOrder: genreOrder)
+        counts = initial.grouped.mapValues(\.count)
+    }
+
+    func presentation(for filter: ZagGamesFilter) -> ZagGamesPresentation {
+        if filter == ZagGamesFilter() { return initial }
+        let matchingGames = games.filter {
+            !Task.isCancelled
+                && (filter.repository == "All" || $0.route.source.name == filter.repository)
+                && (filter.genre == "All" || $0.genre == filter.genre)
+                && $0.matches(filter.query)
+        }
+        guard !Task.isCancelled else { return ZagGamesPresentation() }
+        return Self.project(games: matchingGames, emulators: emulators.filter { $0.matches(filter.query) },
+                            tags: tags, genreOrder: genreOrder)
+    }
+
+    private static func project(games: [SearchEntry], emulators: [SearchEntry],
+                                tags: [String: [String]], genreOrder: [String]) -> ZagGamesPresentation {
+        var grouped: [String: [Route]] = [:]
+        for game in games {
+            for genre in tags[game.route.id] ?? [] { grouped[genre, default: []].append(game.route) }
+        }
+        let recent = games.compactMap { game in game.date.map { (game.route, $0) } }
+            .sorted { $0.1 > $1.1 }.map(\.0)
+        let shelves = genreOrder.filter { (grouped[$0]?.count ?? 0) >= 3 }
+            .sorted { (grouped[$0]?.count ?? 0) > (grouped[$1]?.count ?? 0) }
+        return ZagGamesPresentation(games: games.map(\.route), emulators: emulators.map(\.route),
+                                    recent: recent, shelves: Array(shelves.prefix(3)), grouped: grouped)
+    }
+
+    func matches(_ incoming: [ASRepository], catalogue: [String: [String]]) -> Bool {
+        self.catalogue == catalogue && repositories.elementsEqual(incoming) { lhs, rhs in
+            var lhsMetadata = lhs
+            var rhsMetadata = rhs
+            lhsMetadata.apps = []
+            rhsMetadata.apps = []
+            return !Task.isCancelled && lhsMetadata == rhsMetadata && lhs.apps.elementsEqual(rhs.apps) { left, right in
+                // App decoding assigns a fresh transient UUID.
+                var app = left
+                app.uuid = right.uuid
+                return !Task.isCancelled && app == right
+            }
+        }
+    }
+}
+
+@MainActor
 private struct ZagGamesPage: View {
-    // Body never reads repository state; indexing is driven by onReceive.
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let isSelected: Bool
+    @Environment(\.scenePhase) private var scenePhase
+    private var shouldResolveArtwork: Bool { isSelected && scenePhase == .active }
+    @MainActor private static var warmIndex: ZagPreparedGames?
+    @MainActor private static var warmArtwork = WarmArtwork()
+
+    private struct WarmArtwork {
+        var revision = 0
+        var shelves: [ZagFeaturedShelf: FeaturedPresentation] = [:]
+        var resolved: [ZagFeaturedShelf: Int] = [:]
+    }
+
+    @State private var prepared: ZagPreparedGames?
+    @State private var presentation = ZagGamesPresentation()
+    @State private var installedGames: [SourceAppsView.SourceAppRoute] = []
+    @State private var installedGamesPending = true
+    @State private var ready = false
+    @State private var indexRevision = 0
+    @State private var classifier: Task<Void, Never>?
+
+    @MainActor
+    init(isSelected: Bool) {
+        self.isSelected = isSelected
+        let warmIndex = Self.warmIndex
+        _prepared = State(initialValue: warmIndex)
+        _presentation = State(initialValue: warmIndex?.initial ?? ZagGamesPresentation())
+        _featuredPresentation = State(initialValue: Self.warmArtwork.shelves)
+        _featuredResolvedRevision = State(initialValue: Self.warmArtwork.resolved)
+        _indexedArtworkRevision = State(initialValue: Self.warmArtwork.revision)
+    }
     private let sourcesModel = SourcesViewModel.shared
     @State private var selectedApp: SourceAppsView.SourceAppRoute?
     @State private var searchText = ""
@@ -1054,34 +610,38 @@ private struct ZagGamesPage: View {
     @State private var selectedGameGenre = "All"
     /// A genre or See All page opened from the pills or a shelf.
     @State private var gameList: ZagGameList?
-    /// Genre names per game id, from the descriptions (built with the index).
-    @State private var gameGenreTags: [String: [String]] = [:]
     @State private var searchScope = "All"
-    @State private var indexedEmulators: [SourceAppsView.SourceAppRoute] = []
-    @State private var indexedGames: [SourceAppsView.SourceAppRoute] = []
-    @State private var indexedFeaturedGames: [SourceAppsView.SourceAppRoute] = []
-    @State private var verifiedFeaturedGames: [SourceAppsView.SourceAppRoute] = []
-    @State private var verifiedFeaturedEmulators: [SourceAppsView.SourceAppRoute] = []
-    @State private var verifiedArtwork: [String: ZagFeaturedHero] = [:]
+    private var indexedEmulators: [SourceAppsView.SourceAppRoute] { prepared?.index.emulators ?? [] }
+    private var indexedGames: [SourceAppsView.SourceAppRoute] { prepared?.index.games ?? [] }
+    private var indexedFeaturedGames: [SourceAppsView.SourceAppRoute] { prepared?.index.featuredCandidates ?? [] }
+    private struct FeaturedPresentation {
+        let revision: Int
+        let cards: [SourceAppsView.SourceAppRoute]
+        let artwork: [String: ZagPreparedFeaturedCard]
+    }
+    @State private var featuredPresentation: [ZagFeaturedShelf: FeaturedPresentation] = [:]
     /// The index revision each carousel last finished checking.
     @State private var featuredResolvedRevision: [ZagFeaturedShelf: Int] = [:]
     /// Carousels filling in card by card (their first check).
-    @State private var featuredFillingIn: Set<ZagFeaturedShelf> = []
+    @State private var featuredFillingIn: [ZagFeaturedShelf: UUID] = [:]
     /// Emulator artwork is checked only once Emulators is first opened.
     @State private var emulatorsFeaturedRequested = false
     /// Set when a repository refresh has finished (or after a time limit),
     /// so a catalogue that never indexes never shows skeletons forever.
     @State private var catalogueSettled = false
-    @State private var sawRepositoryRefresh = false
-    @State private var indexState = ZagRepositoryIndexState()
-    @State private var indexWorker: Task<(ZagGamesIndexSnapshot, [String: [String]])?, Never>?
+    /// 30 seconds passed without a usable index: stop showing loading cards.
+    @State private var catalogueTimedOut = false
+    /// A background index build is in flight (started, not yet published).
+    @State private var indexPending = false
+    @State private var catalogueLoadingStarted: Date?
+    @State private var hasConfiguredRepositories: Bool?
+    @State private var latestIndexGeneration = 0
+    @State private var indexedRepositoryCount = 0
+    @State private var indexWorker: Task<ZagPreparedGames?, Never>?
     @State private var indexedArtworkRevision = 0
-    @State private var indexedGameCount = 0
-    @State private var indexedEmulatorCount = 0
-    @FetchRequest(
-        entity: AltSource.entity(),
-        sortDescriptors: [NSSortDescriptor(keyPath: \AltSource.name, ascending: true)]
-    ) private var sources: FetchedResults<AltSource>
+    private var indexedGameCount: Int { indexedGames.count }
+    private var indexedEmulatorCount: Int { indexedEmulators.count }
+    @Environment(\.managedObjectContext) private var repositoryContext
 
     // Classify by normalized product identity rather than a description keyword
     // that can describe an emulator as a "video game" application.
@@ -1093,6 +653,7 @@ private struct ZagGamesPage: View {
     ]
 
     private func probeSystemDictation() {
+        guard #available(iOS 17.0, *) else { return }
         guard let cls = NSClassFromString("UIDictationController") as? NSObject.Type,
               cls.responds(to: NSSelectorFromString("sharedInstance")),
               let controller = cls.perform(NSSelectorFromString("sharedInstance"))?.takeUnretainedValue() as? NSObject
@@ -1104,6 +665,7 @@ private struct ZagGamesPage: View {
     }
 
     private func startDictationFromSearchMic() {
+        guard #available(iOS 17.0, *) else { return }
         searchFieldFocused = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
             guard let cls = NSClassFromString("UIDictationController") as? NSObject.Type,
@@ -1159,63 +721,56 @@ private struct ZagGamesPage: View {
         return "Emulator"
     }
 
-    // Genre labels are derived only from descriptions supplied by repositories.
-    private func gameGenre(_ description: String) -> String? {
-        let description = description.lowercased()
-        let genres: [(String, String)] = [
-            ("puzzle", "Puzzle"), ("racing", "Racing"), ("strategy", "Strategy"),
-            ("role-playing", "RPG"), ("arcade", "Arcade"), ("adventure", "Adventure"),
-            ("simulation", "Simulation"), ("sports", "Sports")
-        ]
-        return genres.first { description.contains($0.0) }?.1
+    private var filter: ZagGamesFilter {
+        ZagGamesFilter(query: searchText, repository: selectedGameRepository, genre: selectedGameGenre)
     }
 
-    private func matchesSearch(_ entry: SourceAppsView.SourceAppRoute) -> Bool {
-        entry.app.currentName.localizedCaseInsensitiveContains(searchText)
-        || (entry.source.name?.localizedCaseInsensitiveContains(searchText) ?? false)
-        || (entry.app.currentDescription?.localizedCaseInsensitiveContains(searchText) ?? false)
-        || (entry.app.localizedDescription?.localizedCaseInsensitiveContains(searchText) ?? false)
-    }
+    private var emulators: [SourceAppsView.SourceAppRoute] { presentation.emulators }
+    private var games: [SourceAppsView.SourceAppRoute] { presentation.games }
+    private var gameRepositories: [String] { prepared?.repositoryNames ?? [] }
+    private var gameGenreCounts: [String: Int] { prepared?.counts ?? [:] }
+    private var gameGenreTags: [String: [String]] { prepared?.tags ?? [:] }
 
-    private var emulators: [SourceAppsView.SourceAppRoute] {
-        guard !searchText.isEmpty else { return indexedEmulators }
-        return indexedEmulators.filter {
-            matchesSearch($0)
-        }
-    }
-
-    private var games: [SourceAppsView.SourceAppRoute] {
-        indexedGames.filter { entry in
-            (searchText.isEmpty || matchesSearch(entry))
-            && (selectedGameRepository == "All" || entry.source.name == selectedGameRepository)
-            && (selectedGameGenre == "All" || gameGenre(entry.app.currentDescription ?? entry.app.localizedDescription ?? "") == selectedGameGenre)
-        }
-    }
-
-    private var installedGames: [SourceAppsView.SourceAppRoute] {
-        indexedGames.filter { entry in
-            entry.app.id.map { UIApplication.isAppInstalled(with: $0) == true } ?? false
-        }
-    }
-
-    private var gameRepositories: [String] {
-        Array(Set(indexedGames.compactMap { $0.source.name })).sorted()
-    }
-
-    // MARK: Shelves
-
-    /// Games per genre, for the pills.
-    private var gameGenreCounts: [String: Int] {
-        var counts: [String: Int] = [:]
-        for names in gameGenreTags.values {
-            for name in names { counts[name, default: 0] += 1 }
-        }
-        return counts
-    }
-
-    /// Every loaded game in a genre, for its page.
     private func gamesTagged(_ genre: String) -> [SourceAppsView.SourceAppRoute] {
-        indexedGames.filter { gameGenreTags[$0.id]?.contains(genre) == true }
+        prepared?.initial.grouped[genre] ?? []
+    }
+
+    private struct PresentationRequest: Equatable {
+        let ready: Bool
+        let indexRevision: Int
+        let filter: ZagGamesFilter
+    }
+
+    private func stopGamesWork() {
+        ready = false
+        indexPending = false
+        indexWorker?.cancel()
+        classifier?.cancel()
+    }
+
+    @MainActor
+    private func refreshInstalledGames() async {
+        installedGamesPending = true
+        let games = indexedGames
+        var results: [String: Bool] = [:]
+        var installed: [SourceAppsView.SourceAppRoute] = []
+        var sliceStarted = DispatchTime.now().uptimeNanoseconds
+        for entry in games {
+            // Keep the existing LaunchServices check on the main actor and
+            // yield between short slices while the user is in the library.
+            if DispatchTime.now().uptimeNanoseconds - sliceStarted >= 2_000_000 {
+                do { try await Task.sleep(nanoseconds: 2_000_000) } catch { return }
+                sliceStarted = DispatchTime.now().uptimeNanoseconds
+            }
+            guard !Task.isCancelled else { return }
+            guard let id = entry.app.id else { continue }
+            let present = results[id] ?? (UIApplication.isAppInstalled(with: id) == true)
+            results[id] = present
+            if present { installed.append(entry) }
+        }
+        guard !Task.isCancelled else { return }
+        installedGames = installed
+        installedGamesPending = false
     }
 
     /// Recently Updated, the biggest genres, then every game, each section
@@ -1223,9 +778,16 @@ private struct ZagGamesPage: View {
     @ViewBuilder
     private var gameShelves: some View {
         let list = games
-        if list.isEmpty {
-            Text(catalogueLoading ? "Loading games from your sources…"
-                 : selectedGameRepository != "All" || selectedGameGenre != "All" ? "No games match these filters."
+        if list.isEmpty && catalogueLoading {
+            // Until the index is ready: an indexed (cached) catalogue never shows this.
+            VStack(alignment: .leading, spacing: 36) {
+                ZagGameShelfSkeleton(margin: Self.pageMargin)
+                ZagGameShelfSkeleton(margin: Self.pageMargin)
+            }
+            .transition(.opacity)
+        } else if list.isEmpty {
+            Text(selectedGameRepository != "All" || selectedGameGenre != "All" ? "No games match these filters."
+                 : catalogueFailed ? "Your repositories couldn't be loaded. Refresh Sources to try again."
                  : "No games identified in loaded repositories yet.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
@@ -1234,18 +796,20 @@ private struct ZagGamesPage: View {
                 .background(Color.secondary.opacity(0.07), in: RoundedRectangle(cornerRadius: 18))
                 .padding(.horizontal, Self.pageMargin)
         } else {
-            let recent = list
-                .filter { ZagGameRow.updatedDate($0) != nil }
-                .sorted { (ZagGameRow.updatedDate($0) ?? .distantPast) > (ZagGameRow.updatedDate($1) ?? .distantPast) }
-            VStack(alignment: .leading, spacing: 36) {
+            let recent = presentation.recent
+            LazyVStack(alignment: .leading, spacing: 36) {
                 if recent.count >= 3 {
                     shelf(ZagGameList(title: "Recently Updated", games: recent, subtitle: .updated))
                 }
-                ForEach(topGenres(in: list), id: \.genre.id) { item in
-                    shelf(ZagGameList(title: item.genre.name, genre: item.genre, games: item.games))
+                ForEach(presentation.shelves, id: \.self) { name in
+                    if let genre = ZagGameGenre.all.first(where: { $0.name == name }),
+                       let games = presentation.grouped[name] {
+                        shelf(ZagGameList(title: name, genre: genre, games: games))
+                    }
                 }
                 allGamesSection(list)
             }
+            .transition(.opacity)
         }
     }
 
@@ -1260,16 +824,6 @@ private struct ZagGamesPage: View {
             open: { selectedApp = $0 },
             seeAll: { gameList = list }
         )
-    }
-
-    /// The three genres with the most games (at least three each).
-    private func topGenres(in list: [SourceAppsView.SourceAppRoute]) -> [(genre: ZagGameGenre, games: [SourceAppsView.SourceAppRoute])] {
-        ZagGameGenre.all
-            .map { genre in (genre: genre, games: list.filter { gameGenreTags[$0.id]?.contains(genre.name) == true }) }
-            .filter { $0.games.count >= 3 }
-            .sorted { $0.games.count > $1.games.count }
-            .prefix(3)
-            .map { $0 }
     }
 
     private func allGamesSection(_ list: [SourceAppsView.SourceAppRoute]) -> some View {
@@ -1314,11 +868,12 @@ private struct ZagGamesPage: View {
         } label: {
             Image(systemName: "slider.horizontal.3")
         }
+        .foregroundStyle(.primary)
         .accessibilityLabel("Game Filters")
     }
 
     /// The Games page's side margin, as on the App Store.
-    static let pageMargin: CGFloat = 20
+    static let pageMargin: CGFloat = ZagCarousel.margin
 
     private let gameGenres = ["Puzzle", "Racing", "Strategy", "RPG", "Arcade", "Adventure", "Simulation", "Sports"]
 
@@ -1345,16 +900,34 @@ private struct ZagGamesPage: View {
     // A card is eligible only after an actual screenshot passes download
     // and decoding checks. Never fill Featured with unverified placeholders.
     private func featured(_ shelf: ZagFeaturedShelf) -> [SourceAppsView.SourceAppRoute] {
-        shelf == .games ? verifiedFeaturedGames : verifiedFeaturedEmulators
+        featuredPresentation[shelf]?.cards ?? []
     }
 
     private func featuredCandidates(_ shelf: ZagFeaturedShelf) -> [SourceAppsView.SourceAppRoute] {
         shelf == .games ? indexedFeaturedGames : indexedEmulators
     }
 
-    /// Repositories are still loading and nothing is indexed yet.
+    /// The catalogue's loading state, kept distinct so an empty notice is only
+    /// ever a finished result:
+    /// - loading: no index yet (first load, or the index is still preparing),
+    ///   or only an empty one while repositories load or the index rebuilds;
+    /// - refreshing a populated library keeps its snapshot (not loading);
+    /// - failed: repositories never produced an index (30 s), or none loaded;
+    /// - empty: everything finished and nothing matched.
     private var catalogueLoading: Bool {
-        indexedArtworkRevision == 0 && !sources.isEmpty && !catalogueSettled
+        guard hasConfiguredRepositories != false, !catalogueFailed else { return false }
+        guard let prepared else { return true }
+        let empty = prepared.index.games.isEmpty && prepared.index.emulators.isEmpty
+        return empty && (indexPending || sourcesModel.isRefreshing || !catalogueSettled)
+    }
+
+    /// Repositories are configured but none could be loaded, or nothing was
+    /// indexed within 30 seconds.
+    private var catalogueFailed: Bool {
+        guard hasConfiguredRepositories == true else { return false }
+        let empty = prepared.map { $0.index.games.isEmpty && $0.index.emulators.isEmpty } ?? true
+        guard empty else { return false }
+        return catalogueTimedOut || (catalogueSettled && !indexPending && !sourcesModel.isRefreshing && indexedRepositoryCount == 0)
     }
 
     /// The carousel's artwork is still being checked for this index.
@@ -1370,7 +943,7 @@ private struct ZagGamesPage: View {
         let cards = featured(shelf).count
         guard cards < ZagFeaturedCardMetrics.maximumCards else { return 0 }
         if cards == 0 { return featuredLoading(shelf) ? 2 : 0 }
-        return featuredFillingIn.contains(shelf) ? 1 : 0
+        return featuredFillingIn[shelf] != nil ? 1 : 0
     }
 
     // Match the App Store's landscape editorial format, with one compact app icon.
@@ -1412,6 +985,19 @@ private struct ZagGamesPage: View {
                         .frame(height: metrics.buttonHeight)
                         .background(.white.opacity(0.36), in: Capsule())
                         .environment(\.colorScheme, .dark)
+                        // The rows' modification caption, under the pill
+                        // without moving it (as in DownloadButtonView).
+                        .overlay(alignment: .bottom) {
+                            if let label = ZagAppModification.label(for: entry.app) {
+                                Text(label)
+                                    .font(.system(size: 8, weight: .regular))
+                                    .foregroundStyle(.white.opacity(0.72))
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.75)
+                                    .fixedSize()
+                                    .offset(y: 13)
+                            }
+                        }
                 }
                 .padding(metrics.padding)
             }
@@ -1435,24 +1021,35 @@ private struct ZagGamesPage: View {
     // new set is complete, then swap it in at once, so nothing flickers.
     @MainActor
     private func refreshVerifiedFeatured(_ shelf: ZagFeaturedShelf) async {
+        guard ready, shouldResolveArtwork, indexedArtworkRevision > 0 else { return }
         let revision = indexedArtworkRevision
+        // Revisiting Games restarts this task: keep carousels already
+        // resolved for this catalogue instead of resolving and republishing.
+        guard featuredResolvedRevision[shelf] != revision else { return }
         let candidates = featuredCandidates(shelf)
-        let fillingIn = featured(shelf).isEmpty
+        let previous = featuredPresentation[shelf]
+        let reusableArtwork = previous?.revision == revision ? previous?.artwork ?? [:] : [:]
+        let fillingIn = featured(shelf).isEmpty || previous?.revision == revision
         let startedAt = Date()
         var cards: [SourceAppsView.SourceAppRoute] = []
-        var artwork: [String: ZagFeaturedHero] = [:]
+        var artwork: [String: ZagPreparedFeaturedCard] = [:]
 
-        if fillingIn { featuredFillingIn.insert(shelf) }
-        defer { featuredFillingIn.remove(shelf) }
+        let run = UUID()
+        if fillingIn { featuredFillingIn[shelf] = run }
+        defer { if featuredFillingIn[shelf] == run { featuredFillingIn[shelf] = nil } }
 
         for start in stride(from: 0, to: candidates.count, by: 4) {
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, revision == indexedArtworkRevision else { return }
             let end = min(start + 4, candidates.count)
-            var successes: [(Int, ZagVerifiedFeaturedArtwork)] = []
+            var successes: [(Int, ZagPreparedFeaturedCard)] = []
 
-            await withTaskGroup(of: (Int, ZagVerifiedFeaturedArtwork?).self) { group in
+            await withTaskGroup(of: (Int, ZagPreparedFeaturedCard?).self) { group in
                 for index in start..<end {
                     let entry = candidates[index]
+                    if let existing = reusableArtwork[entry.id] {
+                        successes.append((index, existing))
+                        continue
+                    }
                     let candidate = ZagFeaturedArtworkCandidate(
                         index: index,
                         bundleID: entry.app.id,
@@ -1465,7 +1062,8 @@ private struct ZagGamesPage: View {
                             name: candidate.name,
                             repositoryScreenshots: candidate.screenshots
                         )
-                        return (candidate.index, artwork)
+                        guard !Task.isCancelled else { return (candidate.index, nil) }
+                        return (candidate.index, artwork.flatMap(ZagPreparedFeaturedCard.make))
                     }
                 }
                 for await (index, artwork) in group {
@@ -1473,11 +1071,10 @@ private struct ZagGamesPage: View {
                 }
             }
 
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, revision == indexedArtworkRevision else { return }
             var added = false
-            for (index, payload) in successes.sorted(by: { $0.0 < $1.0 }) {
-                guard cards.count < ZagFeaturedCardMetrics.maximumCards,
-                      let hero = ZagFeaturedHero.make(from: payload) else { continue }
+            for (index, hero) in successes.sorted(by: { $0.0 < $1.0 }) {
+                guard cards.count < ZagFeaturedCardMetrics.maximumCards else { break }
                 let entry = candidates[index]
                 let nameKey = normalizedName(entry.app.currentName)
                 guard !cards.contains(where: {
@@ -1487,7 +1084,7 @@ private struct ZagGamesPage: View {
                 cards.append(entry)
                 added = true
             }
-            if fillingIn && added {
+            if fillingIn && added && cards.count > (previous?.cards.count ?? 0) {
                 // Cached artwork resolves at once: show it without a fade.
                 publishFeatured(shelf, cards: cards, artwork: artwork,
                                 animated: Date().timeIntervalSince(startedAt) > 0.15)
@@ -1495,11 +1092,13 @@ private struct ZagGamesPage: View {
             if cards.count >= ZagFeaturedCardMetrics.maximumCards { break }
         }
 
-        guard !Task.isCancelled else { return }
-        if !fillingIn || cards.isEmpty {
+        guard !Task.isCancelled, revision == indexedArtworkRevision else { return }
+        if featured(shelf).map(\.id) != cards.map(\.id) || previous?.revision != revision {
             publishFeatured(shelf, cards: cards, artwork: artwork, animated: false)
         }
         featuredResolvedRevision[shelf] = revision
+        Self.warmArtwork = WarmArtwork(revision: revision, shelves: featuredPresentation,
+                                       resolved: featuredResolvedRevision)
     }
 
     /// Shows a carousel's cards, keeping artwork the other carousel uses.
@@ -1507,15 +1106,13 @@ private struct ZagGamesPage: View {
     private func publishFeatured(
         _ shelf: ZagFeaturedShelf,
         cards: [SourceAppsView.SourceAppRoute],
-        artwork: [String: ZagFeaturedHero],
+        artwork: [String: ZagPreparedFeaturedCard],
         animated: Bool
     ) {
-        let other = Set(featured(shelf == .games ? .emulators : .games).map(\.id))
-        var nextArtwork = verifiedArtwork.filter { other.contains($0.key) }
-        nextArtwork.merge(artwork) { _, new in new }
         let apply = {
-            verifiedArtwork = nextArtwork
-            if shelf == .games { verifiedFeaturedGames = cards } else { verifiedFeaturedEmulators = cards }
+            let presentation = FeaturedPresentation(revision: indexedArtworkRevision, cards: cards, artwork: artwork)
+            featuredPresentation[shelf] = presentation
+            Self.warmArtwork.shelves[shelf] = presentation
         }
         if animated {
             withAnimation(.easeOut(duration: 0.25), apply)
@@ -1567,8 +1164,8 @@ private struct ZagGamesPage: View {
                                             removal: .opacity.animation(.easeOut(duration: 0.12).delay(0.25))
                                         ))
                                 }
-                                if slot < cards.count, let artwork = verifiedArtwork[cards[slot].id] {
-                                    featuredCard(for: cards[slot], artwork: artwork, width: width, shelf: shelf)
+                                if slot < cards.count, let artwork = featuredPresentation[shelf]?.artwork[cards[slot].id] {
+                                    featuredCard(for: cards[slot], artwork: artwork.hero, width: width, shelf: shelf)
                                         .transition(.opacity)
                                 }
                             }
@@ -1587,77 +1184,100 @@ private struct ZagGamesPage: View {
         }
     }
 
-    // Starting the scan must not block the Games tab transition.
-    // Keep current results visible until the new version is ready.
-    private func indexSignature(for loaded: [AltSource: ASRepository]) -> String {
-        sources.map { source in
-            let key = source.identifier ?? source.sourceURL?.absoluteString ?? source.objectID.uriRepresentation().absoluteString
-            return key + ":" + String(loaded[source]?.apps.count ?? -1)
-        }.joined(separator: "|")
-    }
-
-    private func loadedCount(in loaded: [AltSource: ASRepository]) -> Int {
-        sources.reduce(0) { $0 + (loaded[$1] == nil ? 0 : 1) }
-    }
-
-    /// Starts the build that `indexState` asked for, from the repository
-    /// snapshot that triggered it (never from a later read of the model).
-    private func buildIndex(generation: Int?, from loaded: [AltSource: ASRepository]) {
-        guard let generation else { return }
-
-        // Copy repository *values* on the main actor, without copying Core Data
-        // source objects to a background executor.
+    // Capture the same ordered source list as the old @FetchRequest,
+    // once work is admitted. Pass only repository values to the worker.
+    private func buildIndex(from loaded: [AltSource: ASRepository], settled: Bool,
+                            requestClassification: Bool = true) {
+        guard ready else { return }
+        if !settled && sourcesModel.isRefreshing && indexedRepositoryCount > 0 { return }
+        let request = NSFetchRequest<AltSource>(entityName: "AltSource")
+        request.sortDescriptors = [NSSortDescriptor(keyPath: \AltSource.name, ascending: true)]
+        guard let sources = try? repositoryContext.fetch(request) else { return }
+        hasConfiguredRepositories = !sources.isEmpty
         let repositories = sources.compactMap { loaded[$0] }
+        if repositories.isEmpty && sourcesModel.isRefreshing && prepared != nil { return }
+        indexedRepositoryCount = repositories.count
+        latestIndexGeneration += 1
+        let generation = latestIndexGeneration
+        let genreRules = ZagGameGenre.all.map {
+            ZagGameGenreClassification.Rule(name: $0.name, keywords: $0.keywords)
+        }
+        let previous = prepared
         let indexStartedAt = ZagPerformanceMonitor.now()
         indexWorker?.cancel()
-        let worker = Task.detached(priority: .userInitiated) { () -> (ZagGamesIndexSnapshot, [String: [String]])? in
+        let worker = Task.detached(priority: .utility) { () -> ZagPreparedGames? in
+            // Coalesce repository and classification bursts before scanning.
+            do { try await Task.sleep(nanoseconds: 40_000_000) } catch { return nil }
             let catalogue = await ZagAppleGameCatalogue.shared.knownGames()
-            guard let snapshot = ZagGamesIndexBuilder.build(repositories, catalogue: catalogue) else { return nil }
-            return (snapshot, catalogue)
+            guard !Task.isCancelled else { return nil }
+            if let previous, previous.matches(repositories, catalogue: catalogue) { return nil }
+            guard let index = ZagGamesIndexBuilder.build(repositories, catalogue: catalogue),
+                  !Task.isCancelled else { return nil }
+            let tags = ZagGameGenreClassification.tags(for: index.games, appleGenres: catalogue, rules: genreRules)
+            guard !Task.isCancelled else { return nil }
+            return ZagPreparedGames(index: index, repositories: repositories, catalogue: catalogue,
+                                    tags: tags, genreOrder: genreRules.map(\.name))
         }
         indexWorker = worker
+        indexPending = true
 
         Task { @MainActor in
-            guard let (snapshot, catalogue) = await worker.value,
-                  !worker.isCancelled,
-                  indexState.accepts(generation: generation) else { return }
+            let next = await worker.value
+            if latestIndexGeneration == generation { indexPending = false }
+            guard !worker.isCancelled, ready, latestIndexGeneration == generation else { return }
+            // Never swap a populated snapshot for an empty one mid-refresh;
+            // the refresh's final snapshot decides.
+            if let next, next.index.games.isEmpty, next.index.emulators.isEmpty, sourcesModel.isRefreshing,
+               let current = prepared, !(current.index.games.isEmpty && current.index.emulators.isEmpty) {
+                return
+            }
+            if let next {
+                let artworkChanged = indexedArtworkRevision == 0 ||
+                    !sameFeaturedCandidates(indexedFeaturedGames, next.index.featuredCandidates) ||
+                    !sameFeaturedCandidates(indexedEmulators, next.index.emulators)
+                prepared = next
+                Self.warmIndex = next
+                // A published index ends any earlier timeout: an empty one is now a result.
+                catalogueTimedOut = false
+                indexRevision += 1
+                if filter == ZagGamesFilter() { presentation = next.initial }
+                if artworkChanged { indexedArtworkRevision += 1 }
+                Self.warmArtwork = WarmArtwork(revision: indexedArtworkRevision, shelves: featuredPresentation,
+                                               resolved: featuredResolvedRevision)
+                ZagPerformanceMonitor.shared.record(
+                    .gamesCatalogueIndex, since: indexStartedAt,
+                    result: "repositories=\(repositories.count), games=\(next.index.games.count), emulators=\(next.index.emulators.count)"
+                )
+            }
+            if requestClassification, let prepared { classifyWithAppleCatalogue(prepared.index.bundleIDs) }
+        }
+    }
 
-            indexedFeaturedGames = snapshot.featuredCandidates
-            indexedEmulators = snapshot.emulators
-            indexedGames = snapshot.games
-            let games = snapshot.games
-            let tags = await Task.detached(priority: .userInitiated) {
-                ZagGameGenrePills.tags(for: games, appleGenres: catalogue)
-            }.value
-            // A newer index may have started meanwhile; it brings its own.
-            if indexState.accepts(generation: generation) { gameGenreTags = tags }
-            indexedEmulatorCount = snapshot.emulators.count
-            indexedGameCount = snapshot.games.count
-            indexedArtworkRevision += 1
-            ZagPerformanceMonitor.shared.record(
-                .gamesCatalogueIndex,
-                since: indexStartedAt,
-                result: "repositories=\(repositories.count), games=\(snapshot.games.count), emulators=\(snapshot.emulators.count)"
-            )
-            classifyWithAppleCatalogue(snapshot.bundleIDs)
+    private func sameFeaturedCandidates(_ previous: [SourceAppsView.SourceAppRoute],
+                                        _ next: [SourceAppsView.SourceAppRoute]) -> Bool {
+        previous.elementsEqual(next) { old, new in
+            old.id == new.id && old.app.currentName == new.app.currentName &&
+                old.app.currentScreenshotURLs == new.app.currentScreenshotURLs
         }
     }
 
     /// Asks Apple's catalogue about apps not checked yet (in the background,
     /// saved on the device) and rebuilds the index when it finds games.
     private func classifyWithAppleCatalogue(_ bundleIDs: [String]) {
-        Task.detached(priority: .utility) {
-            await ZagAppleGameCatalogue.shared.classify(bundleIDs) { _ in
-                await MainActor.run {
-                    let loaded = sourcesModel.sources
-                    buildIndex(
-                        generation: indexState.catalogueClassified(
-                            signature: indexSignature(for: loaded),
-                            loadedRepositoryCount: loadedCount(in: loaded)
-                        ),
-                        from: loaded
-                    )
+        guard classifier == nil else { return }
+        classifier = Task(priority: .utility) { @MainActor in
+            defer { classifier = nil }
+            var pending = bundleIDs
+            while !Task.isCancelled, ready {
+                await ZagAppleGameCatalogue.shared.classify(pending) { _ in
+                    guard !Task.isCancelled else { return }
+                    await MainActor.run {
+                        guard ready else { return }
+                        buildIndex(from: sourcesModel.sources, settled: true, requestClassification: false)
+                    }
                 }
+                guard let latest = prepared?.index.bundleIDs, latest != pending else { return }
+                pending = latest
             }
         }
     }
@@ -1724,13 +1344,16 @@ private struct ZagGamesPage: View {
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
 
-                        if emulators.isEmpty {
+                        if emulators.isEmpty && catalogueLoading && searchText.isEmpty {
+                            ZagGameShelfSkeleton(margin: 0, rows: 4, showsTitle: false)
+                                .transition(.opacity)
+                        } else if emulators.isEmpty {
                             VStack(spacing: 12) {
                                 Image(systemName: "gamecontroller")
                                     .font(.system(size: 35, weight: .light))
                                     .foregroundStyle(.secondary)
                                 Text(!searchText.isEmpty ? "No matching emulators"
-                                     : catalogueLoading ? "Loading your repositories…" : "No emulators indexed yet")
+                                     : catalogueFailed ? "Repositories couldn't be loaded" : "No emulators indexed yet")
                                     .font(.headline)
                                 Text("Add or refresh a repository containing emulators to see them here.")
                                     .font(.subheadline)
@@ -1760,78 +1383,86 @@ private struct ZagGamesPage: View {
                 // 22 points below the switcher (its row has 2 points of
                 // slack), or 18 below the genre links without it.
                 .padding(.top, searchFieldFocused ? 18 : 20)
-                .padding(.bottom, selectedCategory == "Games" ? 40 : 90)
+                // 40 points to the Games shelves; the page's end is zagDockClearance.
+                .padding(.bottom, selectedCategory == "Games" ? 40 : 0)
                 }
 
                 if selectedCategory == "Games" {
                     gameShelves
-                        .padding(.bottom, 90)
+                        .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: catalogueLoading)
                         .zagTabSlideIn(categorySlide)
                 }
             }
+            .zagDockClearance()
             .modifier(ZagSoftTopEdge())
             .zagWallpaperSurface()
             .toolbarBackground(.hidden, for: .navigationBar)
-            .onAppear {
-                let loaded = sourcesModel.sources
-                buildIndex(
-                    generation: indexState.appeared(
-                        signature: indexSignature(for: loaded),
-                        loadedRepositoryCount: loadedCount(in: loaded)
-                    ),
-                    from: loaded
-                )
+            .task(id: shouldResolveArtwork) {
+                guard shouldResolveArtwork else { return }
+                // Let the 160 ms dock slide finish before admitting cold work.
+                do { try await Task.sleep(nanoseconds: 200_000_000) } catch { return }
+                guard !Task.isCancelled else { return }
+                ready = true
+                if !sourcesModel.isRefreshing && !sourcesModel.sources.isEmpty { catalogueSettled = true }
+                buildIndex(from: sourcesModel.sources, settled: true)
+            }
+            .onChange(of: shouldResolveArtwork) { visible in
+                if !visible { stopGamesWork() }
+            }
+            .onDisappear { stopGamesWork() }
+            .task(id: PresentationRequest(ready: ready, indexRevision: indexRevision, filter: filter)) {
+                guard ready, let prepared else { return }
+                let filter = filter
+                if filter == ZagGamesFilter() {
+                    presentation = prepared.initial
+                    return
+                }
+                let revision = indexRevision
+                do { try await Task.sleep(nanoseconds: 45_000_000) } catch { return }
+                let worker = Task.detached(priority: .utility) { prepared.presentation(for: filter) }
+                let next = await withTaskCancellationHandler {
+                    await worker.value
+                } onCancel: { worker.cancel() }
+                guard !Task.isCancelled, ready, self.filter == filter, indexRevision == revision else { return }
+                presentation = next
             }
             // Resolve artwork only once the background index has been published.
-            .task(id: indexedArtworkRevision) {
+            .task(id: ready && selectedCategory == "Games" ? indexedArtworkRevision : -1) {
+                guard shouldResolveArtwork, selectedCategory == "Games" else { return }
                 await refreshVerifiedFeatured(.games)
             }
             // Emulator artwork is requested the first time Emulators opens,
             // then kept (switching tabs never restarts it).
-            .task(id: emulatorsFeaturedRequested ? indexedArtworkRevision : -1) {
-                guard emulatorsFeaturedRequested else { return }
+            .task(id: ready && emulatorsFeaturedRequested && selectedCategory == "Emulators" ? indexedArtworkRevision : -1) {
+                guard shouldResolveArtwork, emulatorsFeaturedRequested, selectedCategory == "Emulators" else { return }
                 await refreshVerifiedFeatured(.emulators)
             }
             .onChange(of: selectedCategory) { category in
                 if category == "Emulators" { emulatorsFeaturedRequested = true }
             }
-            .onReceive(sourcesModel.$isRefreshing) { refreshing in
-                if refreshing {
-                    sawRepositoryRefresh = true
-                } else if sawRepositoryRefresh {
-                    catalogueSettled = true
-                }
-            }
             .task {
-                // Never show loading cards indefinitely if repositories
-                // never finish loading.
-                try? await Task.sleep(nanoseconds: 30_000_000_000)
+                // Never show loading cards indefinitely if repositories never
+                // finish loading. Counted from the first visit, so switching
+                // tabs (which restarts this task) never extends it.
+                if catalogueLoadingStarted == nil { catalogueLoadingStarted = Date() }
+                let remaining = 30 - Date().timeIntervalSince(catalogueLoadingStarted ?? Date())
+                if remaining > 0 { try? await Task.sleep(nanoseconds: UInt64(remaining * 1_000_000_000)) }
+                guard !Task.isCancelled else { return }
                 catalogueSettled = true
+                catalogueTimedOut = true
             }
             // Index from the values Combine publishes, not from the model read
             // later: @Published emits before it stores the new value.
             .onReceive(sourcesModel.$sources) { loaded in
-                buildIndex(
-                    generation: indexState.repositoriesPublished(
-                        signature: indexSignature(for: loaded),
-                        loadedRepositoryCount: loadedCount(in: loaded),
-                        isRefreshing: sourcesModel.isRefreshing
-                    ),
-                    from: loaded
-                )
+                guard ready else { return }
+                buildIndex(from: loaded, settled: false)
             }
             // A refresh ends (finished, failed or cancelled) by clearing
             // isRefreshing, after its final repository snapshot is stored.
             .onReceive(sourcesModel.$isRefreshing.dropFirst()) { refreshing in
-                guard !refreshing else { return }
-                let loaded = sourcesModel.sources
-                buildIndex(
-                    generation: indexState.refreshEnded(
-                        signature: indexSignature(for: loaded),
-                        loadedRepositoryCount: loadedCount(in: loaded)
-                    ),
-                    from: loaded
-                )
+                guard ready, !refreshing else { return }
+                catalogueSettled = true
+                buildIndex(from: sourcesModel.sources, settled: true)
             }
             .navigationDestination(
                 isPresented: Binding(
@@ -1840,10 +1471,13 @@ private struct ZagGamesPage: View {
                 )
             ) {
                 if let selectedApp {
+                    let artwork = featuredPresentation[.games]?.artwork[selectedApp.id]
+                        ?? featuredPresentation[.emulators]?.artwork[selectedApp.id]
                     SourceAppsDetailView(
                         source: selectedApp.source,
                         app: selectedApp.app,
-                        prefetchedFeaturedHero: verifiedArtwork[selectedApp.id]?.detailHero
+                        prefetchedFeaturedHero: artwork?.hero.detailHero,
+                        prefetchedFeaturedSource: artwork?.source
                     )
                 }
             }
@@ -1864,14 +1498,19 @@ private struct ZagGamesPage: View {
                         ZagPrimaryTabIcons.label(for: .collections)
                             .frame(width: 30, height: 30)
                     }
+                        .foregroundStyle(.primary)
                         .accessibilityLabel("Game Collections")
                 }
                 ToolbarItem(placement: .principal) { ZagLocalVPNToolbarStatus() }
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                    Button { showGameLibrary = true } label: {
+                    Button {
+                        installedGamesPending = true
+                        showGameLibrary = true
+                    } label: {
                         ZagPrimaryTabIcons.label(for: .games)
                             .frame(width: 30, height: 30)
                     }
+                        .foregroundStyle(.primary)
                         .accessibilityLabel("Game Library")
                     ZagProfileToolbarButton()
                         .tint(.primary)
@@ -1884,7 +1523,9 @@ private struct ZagGamesPage: View {
                         ForEach(installedGames, id: \.id) { entry in gameListRow(entry) }
                     }
                     .overlay {
-                        if installedGames.isEmpty {
+                        if installedGames.isEmpty && installedGamesPending {
+                            ProgressView()
+                        } else if installedGames.isEmpty {
                             VStack(spacing: 12) {
                                 Image(systemName: "gamecontroller")
                                     .font(.system(size: 32, weight: .light))
@@ -1898,6 +1539,7 @@ private struct ZagGamesPage: View {
                             .padding(24)
                         }
                     }
+                    .task(id: indexRevision) { await refreshInstalledGames() }
                     .navigationTitle("Game Library")
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) {
@@ -1910,9 +1552,7 @@ private struct ZagGamesPage: View {
                 NavigationStack {
                     List {
                         ForEach(gameGenres, id: \.self) { genre in
-                            let entries = indexedGames.filter {
-                                gameGenre($0.app.currentDescription ?? $0.app.localizedDescription ?? "") == genre
-                            }
+                            let entries = prepared?.collections[genre] ?? []
                             if !entries.isEmpty {
                                 Section(genre) {
                                     ForEach(entries.prefix(12), id: \.id) { entry in gameListRow(entry) }
@@ -1978,15 +1618,35 @@ private enum ZagFeaturedHero {
     case portraits([UIImage])
     case landscapeStrips([UIImage])
 
-    @MainActor
-    static func make(from payload: ZagVerifiedFeaturedArtwork) -> ZagFeaturedHero? {
-        let images = payload.images.compactMap { UIImage(data: $0.data) }
-        guard !images.isEmpty else { return nil }
-        switch payload.layout {
-        case .landscape: return .landscape(images[0])
-        case .portraits: return .portraits(images)
-        case .landscapeStrips: return .landscapeStrips(images)
+}
+
+private struct ZagPreparedFeaturedCard: @unchecked Sendable {
+    // The UIImages wrap immutable CGImages created off the main actor.
+    let hero: ZagFeaturedHero
+    let source: ZagFeaturedArtworkSource
+
+    static func make(_ payload: ZagVerifiedFeaturedArtwork) -> Self? {
+        var pairs: [(UIImage, URL)] = []
+        for item in payload.images {
+            guard !Task.isCancelled else { return nil }
+            guard let imageSource = CGImageSourceCreateWithData(item.data as CFData, nil),
+                  let thumbnail = CGImageSourceCreateThumbnailAtIndex(imageSource, 0, [
+                    kCGImageSourceCreateThumbnailFromImageAlways: true,
+                    kCGImageSourceCreateThumbnailWithTransform: true,
+                    kCGImageSourceThumbnailMaxPixelSize: 1600,
+                    kCGImageSourceShouldCacheImmediately: true
+                  ] as CFDictionary) else { continue }
+            pairs.append((UIImage(cgImage: thumbnail), item.url))
         }
+        guard let first = pairs.first else { return nil }
+        let images = pairs.map(\.0)
+        let hero: ZagFeaturedHero
+        switch payload.layout {
+        case .landscape: hero = .landscape(first.0)
+        case .portraits: hero = .portraits(images)
+        case .landscapeStrips: hero = .landscapeStrips(images)
+        }
+        return Self(hero: hero, source: ZagFeaturedArtworkSource(layout: payload.layout, urls: pairs.map(\.1)))
     }
 }
 
@@ -2061,729 +1721,7 @@ private struct ZagFeaturedGameArtwork: View {
     }
 }
 
-private struct ZagActivityPage: View {
-    @StateObject private var sourcesModel = SourcesViewModel.shared
-    @StateObject private var updateTransactions = ZagUpdateTransactionManager.shared
-    @State private var historyFilter = "All"
-    @State private var historySlide = ZagTabSlideState()
-    @AppStorage("ZagStore.activity.sortOrder") private var sortOrder = "Newest First"
-    @State private var showStatistics = false
-    @State private var selectedHistoryRecord: ZagUpdateTransactionManager.ActivityRecord?
-    @State private var showRepositoryDetails = false
-    @State private var historySearchText = ""
-    @FocusState private var searchFieldFocused: Bool
-    @State private var dictationAvailable = false
-    @FetchRequest(
-        entity: AltSource.entity(),
-        sortDescriptors: [NSSortDescriptor(keyPath: \AltSource.name, ascending: true)]
-    ) private var sources: FetchedResults<AltSource>
-
-    // The transaction manager records milestones separately. Present one
-    // outcome per update ID while preserving all underlying history records.
-    private var consolidatedHistory: [ZagUpdateTransactionManager.ActivityRecord] {
-        // Signing uses a unique operation ID. Update milestones share an
-        // identifier, so collapse only adjacent milestones in a short window.
-        // This keeps separate updates of the same app visible in History.
-        var latestByIdentifier: [String: Date] = [:]
-        return updateTransactions.activityHistory.filter { record in
-            if record.status == "Signed" { return true }
-            let key = record.updateID.lowercased()
-            if let latest = latestByIdentifier[key],
-               latest.timeIntervalSince(record.timestamp) < 30 * 60 {
-                return false
-            }
-            latestByIdentifier[key] = record.timestamp
-            return true
-        }
-    }
-
-    private func probeSystemDictation() {
-        guard let cls = NSClassFromString("UIDictationController") as? NSObject.Type,
-              cls.responds(to: NSSelectorFromString("sharedInstance")),
-              let controller = cls.perform(NSSelectorFromString("sharedInstance"))?.takeUnretainedValue() as? NSObject
-        else {
-            dictationAvailable = false
-            return
-        }
-        dictationAvailable = controller.responds(to: NSSelectorFromString("startDictation"))
-    }
-
-    private func startDictationFromSearchMic() {
-        searchFieldFocused = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-            guard let cls = NSClassFromString("UIDictationController") as? NSObject.Type,
-                  cls.responds(to: NSSelectorFromString("sharedInstance")),
-                  let controller = cls.perform(NSSelectorFromString("sharedInstance"))?.takeUnretainedValue() as? NSObject
-            else { return }
-            let preheat = NSSelectorFromString("preheatIfNecessary")
-            if controller.responds(to: preheat) { _ = controller.perform(preheat) }
-            let start = NSSelectorFromString("startDictation")
-            if controller.responds(to: start) { _ = controller.perform(start) }
-        }
-    }
-
-    private var filteredHistory: [ZagUpdateTransactionManager.ActivityRecord] {
-        let statusFiltered = consolidatedHistory.filter { historyFilter == "All" || $0.status == historyFilter }
-        let query = historySearchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        let searched = query.isEmpty ? statusFiltered : statusFiltered.filter { record in
-            (record.appName?.localizedCaseInsensitiveContains(query) ?? false)
-            || record.updateID.localizedCaseInsensitiveContains(query)
-            || (record.detail?.localizedCaseInsensitiveContains(query) ?? false)
-            || record.status.localizedCaseInsensitiveContains(query)
-        }
-        switch sortOrder {
-        case "Oldest First": return searched.sorted { $0.timestamp < $1.timestamp }
-        case "App Name": return searched.sorted { ($0.appName ?? $0.updateID).localizedStandardCompare($1.appName ?? $1.updateID) == .orderedAscending }
-        default: return searched.sorted { $0.timestamp > $1.timestamp }
-        }
-    }
-
-    private func milestones(for record: ZagUpdateTransactionManager.ActivityRecord) -> [ZagUpdateTransactionManager.ActivityRecord] {
-        updateTransactions.activityHistory
-            .filter {
-                $0.updateID.caseInsensitiveCompare(record.updateID) == .orderedSame
-                && abs($0.timestamp.timeIntervalSince(record.timestamp)) < 30 * 60
-            }
-            .sorted { $0.timestamp < $1.timestamp }
-    }
-
-    private var loadedRepositories: Int {
-        sources.reduce(0) { $0 + (sourcesModel.sources[$1] == nil ? 0 : 1) }
-    }
-
-    private var loadedApps: Int {
-        sources.reduce(0) { $0 + (sourcesModel.sources[$1]?.apps.count ?? 0) }
-    }
-
-    private func refreshRepositories() {
-        guard !sourcesModel.isRefreshing else { return }
-        Task {
-            await sourcesModel.fetchSources(sources, refresh: true)
-        }
-    }
-
-    var body: some View {
-        NBNavigationView("Activity") {
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 24) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("OVERVIEW")
-                            .font(.caption.weight(.bold))
-                            .tracking(1.3)
-                            .foregroundStyle(.secondary)
-                        HStack(spacing: 12) {
-                            activityMetric("Repositories", value: "\(loadedRepositories)/\(sources.count)", symbol: "square.stack.3d.up")
-                            activityMetric("Indexed Apps", value: loadedApps.formatted(), symbol: "square.grid.2x2")
-                        }
-                    }
-
-                    if !updateTransactions.stages.isEmpty {
-                    VStack(alignment: .leading, spacing: 12) {
-                        HStack {
-                            Text("In Progress").font(.title2.bold())
-                            Spacer()
-                            if !updateTransactions.stages.isEmpty {
-                                Text("\(updateTransactions.stages.count)")
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(.tint)
-                            }
-                        }
-                        if !updateTransactions.stages.isEmpty {
-                            LazyVStack(spacing: 0) {
-                                ForEach(updateTransactions.stages.keys.sorted(), id: \.self) { identifier in
-                                    if let stage = updateTransactions.stages[identifier] {
-                                        HStack(spacing: 13) {
-                                            Image(systemName: operationSymbol(stage))
-                                                .font(.title3)
-                                                .foregroundStyle(operationIsFailure(stage) ? Color.red : Color.accentColor)
-                                                .frame(width: 38, height: 38)
-                                                .background(Color.secondary.opacity(0.09), in: RoundedRectangle(cornerRadius: 12))
-                                            VStack(alignment: .leading, spacing: 4) {
-                                                Text(stage.title).font(.subheadline.weight(.semibold))
-                                                Text(identifier)
-                                                    .font(.caption2)
-                                                    .foregroundStyle(.secondary)
-                                                    .lineLimit(1)
-                                                if case .failed(let message) = stage {
-                                                    Text(message)
-                                                        .font(.caption)
-                                                        .foregroundStyle(.red)
-                                                        .fixedSize(horizontal: false, vertical: true)
-                                                }
-                                            }
-                                            Spacer(minLength: 0)
-                                            if operationIsInProgress(stage) {
-                                                ProgressView().controlSize(.small)
-                                            }
-                                        }
-                                        .padding(14)
-                                    }
-                                }
-                            }
-                            .background(Color.secondary.opacity(0.075), in: RoundedRectangle(cornerRadius: 20))
-                        }
-                    }
-                    }
-                    if !updateTransactions.activityHistory.isEmpty {
-                        // Same 12-point section rhythm as Games > Featured.
-                        VStack(alignment: .leading, spacing: 12) {
-                            HStack {
-                                Text("History").font(.title2.bold())
-                                Spacer()
-                                Text("\(consolidatedHistory.count) operations")
-                                    .font(.caption.weight(.medium))
-                                    .foregroundStyle(.secondary)
-                            }
-                            ZagScopeBar(
-                                selection: $historyFilter.zagTabSlide(
-                                    $historySlide,
-                                    order: ["All", "Installed", "Signed", "Ready to Install", "Failed"]
-                                ),
-                                titles: ["All", "Installed", "Signed", "Prepared", "Failed"],
-                                values: ["All", "Installed", "Signed", "Ready to Install", "Failed"]
-                            )
-                            .frame(maxWidth: .infinity)
-                            .frame(height: ZagScopeBar.controlHeight)
-                            .accessibilityLabel("History Filter")
-                            LazyVStack(spacing: 0) {
-                                ForEach(filteredHistory) { record in
-                                    Button {
-                                        selectedHistoryRecord = record
-                                    } label: {
-                                    HStack(alignment: .top, spacing: 12) {
-                                        ZStack(alignment: .bottomLeading) {
-                                            if let iconURL = record.iconURL.flatMap(URL.init(string:)) {
-                                                LazyImage(url: iconURL) { state in
-                                                    if let image = state.image {
-                                                        image.appIconStyle(size: 62)
-                                                    } else {
-                                                        Image("App_Unknown").appIconStyle(size: 62)
-                                                    }
-                                                }
-                                            } else {
-                                                Image("App_Unknown").appIconStyle(size: 62)
-                                            }
-                                            if let sourceURL = record.sourceIconURL.flatMap(URL.init(string:)) {
-                                                LazyImage(url: sourceURL) { state in
-                                                    if let image = state.image {
-                                                        image.appIconStyle(
-                                                            size: 20,
-                                                            isCircle: true,
-                                                            background: Color(uiColor: .secondarySystemBackground)
-                                                        )
-                                                        .offset(x: 46, y: 4)
-                                                    }
-                                                }
-                                            }
-                                        }
-                                        .frame(width: 66, height: 66)
-                                        VStack(alignment: .leading, spacing: 5) {
-                                            Text(record.status).font(.subheadline.weight(.semibold))
-                                            Text(record.appName ?? record.updateID)
-                                                .font(.subheadline.weight(.medium))
-                                                .lineLimit(2)
-                                            if record.appName != nil {
-                                                Text(record.updateID)
-                                                    .font(.caption2)
-                                                    .foregroundStyle(.secondary)
-                                                    .lineLimit(1)
-                                            }
-                                            if let detail = record.detail {
-                                                Text(detail)
-                                                    .font(.caption)
-                                                    .foregroundStyle(.secondary)
-                                            }
-                                        }
-                                        Spacer(minLength: 0)
-                                        Text(activityDateLabel(record.timestamp))
-                                            .font(.caption2)
-                                            .foregroundStyle(.secondary)
-                                    }
-                                    .padding(14)
-                                    }
-                                    .buttonStyle(.plain)
-                                    if record.id != filteredHistory.last?.id {
-                                        Divider().padding(.leading, 62)
-                                    }
-                                }
-                            }
-                            .overlay {
-                                if filteredHistory.isEmpty {
-                                    Text(historySearchText.isEmpty ? "No \(historyFilter.lowercased()) operations" : "No matching activity")
-                                        .font(.subheadline)
-                                        .foregroundStyle(.secondary)
-                                        .frame(maxWidth: .infinity)
-                                        .padding(24)
-                                }
-                            }
-                            .background(Color.secondary.opacity(0.065), in: RoundedRectangle(cornerRadius: 22))
-                            .zagTabSlideIn(historySlide)
-                            .id(historyFilter)
-                        }
-                    }
-
-                    Button {
-                        withAnimation(.easeInOut(duration: 0.2)) { showRepositoryDetails.toggle() }
-                    } label: {
-                        HStack {
-                            Label("Repository Activity", systemImage: "square.stack.3d.up")
-                            Spacer()
-                            Text("\(loadedRepositories)/\(sources.count)")
-                                .foregroundStyle(.secondary)
-                            Image(systemName: showRepositoryDetails ? "chevron.up" : "chevron.down")
-                        }
-                        .font(.subheadline.weight(.semibold))
-                        .padding(15)
-                        .background(Color.secondary.opacity(0.075), in: RoundedRectangle(cornerRadius: 16))
-                    }
-                    .buttonStyle(.plain)
-                    if showRepositoryDetails || sourcesModel.isRefreshing {
-                    VStack(alignment: .leading, spacing: 14) {
-                        HStack {
-                            Text("Repository Activity").font(.title2.bold())
-                            Spacer()
-                            if sourcesModel.isRefreshing {
-                                ProgressView().controlSize(.small)
-                            }
-                        }
-                        HStack(spacing: 13) {
-                            Image(systemName: sourcesModel.isRefreshing ? "arrow.triangle.2.circlepath" : "checkmark.arrow.trianglehead.counterclockwise")
-                                .font(.title3)
-                                .foregroundStyle(.tint)
-                                .frame(width: 44, height: 44)
-                                .background(Color.accentColor.opacity(0.11), in: RoundedRectangle(cornerRadius: 14))
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(sourcesModel.isRefreshing ? "Refreshing repositories" : "Repository catalogue")
-                                    .font(.subheadline.weight(.semibold))
-                                Text(sourcesModel.isRefreshing ? "Fetching updated source metadata" : "\(loadedRepositories) of \(sources.count) repositories loaded")
-                                    .font(.caption).foregroundStyle(.secondary)
-                            }
-                            Spacer(minLength: 0)
-                        }
-                        Button(action: refreshRepositories) {
-                            Label(sourcesModel.isRefreshing ? "Refreshing…" : "Refresh Repositories",
-                                  systemImage: "arrow.clockwise")
-                                .frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(.bordered)
-                        .disabled(sourcesModel.isRefreshing || sources.isEmpty)
-                    }
-                    .padding(17)
-                    .background(Color.secondary.opacity(0.075), in: RoundedRectangle(cornerRadius: 22))
-
-                    }
-
-                }
-                .padding(.horizontal, 20)
-                .padding(.top, 18)
-                .padding(.bottom, 90)
-            }
-            .zagWallpaperSurface()
-            .sheet(item: $selectedHistoryRecord) { record in
-                NavigationStack {
-                    Form {
-                        Section {
-                            HStack(spacing: 15) {
-                                if let iconURL = record.iconURL.flatMap(URL.init(string:)) {
-                                    LazyImage(url: iconURL) { state in
-                                        if let image = state.image {
-                                            image.appIconStyle(size: 70)
-                                        } else {
-                                            Image("App_Unknown").appIconStyle(size: 70)
-                                        }
-                                    }
-                                } else {
-                                    Image("App_Unknown").appIconStyle(size: 70)
-                                }
-                                VStack(alignment: .leading, spacing: 6) {
-                                    Text(record.appName ?? record.updateID)
-                                        .font(.title3.weight(.semibold))
-                                        .lineLimit(2)
-                                    Label(record.status, systemImage: record.status == "Failed" ? "xmark.circle.fill" : (record.status == "Installed" ? "checkmark.circle.fill" : (record.status == "Signed" ? "checkmark.seal.fill" : "clock.arrow.circlepath")))
-                                        .font(.subheadline)
-                                        .foregroundStyle(record.status == "Failed" ? Color.red : Color.accentColor)
-                                    Text(activityDateLabel(record.timestamp))
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                                Spacer(minLength: 0)
-                            }
-                            .padding(.vertical, 8)
-                        }
-                        Section("Operation") {
-                            LabeledContent("Status", value: record.status)
-                            LabeledContent("App", value: record.appName ?? record.updateID)
-                            LabeledContent("Identifier", value: record.status == "Signed" ? (record.detail ?? record.updateID) : record.updateID)
-                            LabeledContent("Date", value: record.timestamp.formatted(date: .abbreviated, time: .shortened))
-                        }
-                        Section("Timeline") {
-                            ForEach(milestones(for: record)) { milestone in
-                                HStack(spacing: 12) {
-                                    Image(systemName: milestone.status == "Failed" ? "xmark.circle.fill" : (milestone.status == "Installed" ? "checkmark.circle.fill" : (milestone.status == "Signed" ? "checkmark.seal.fill" : "circle.fill")))
-                                        .font(.subheadline)
-                                        .foregroundStyle(milestone.status == "Failed" ? Color.red : Color.accentColor)
-                                        .frame(width: 20)
-                                    Text(milestone.status)
-                                        .font(.subheadline.weight(.medium))
-                                    Spacer()
-                                    Text(milestone.timestamp.formatted(date: .omitted, time: .shortened))
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                                if let detail = milestone.detail, !detail.isEmpty {
-                                    Text(detail)
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                        .textSelection(.enabled)
-                                }
-                            }
-                        }
-                    }
-                    .navigationTitle("Activity Details")
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("Done") { selectedHistoryRecord = nil }
-                        }
-                    }
-                }
-            }
-            .searchable(text: $historySearchText, placement: .platform(), prompt: Text("Search Activity"))
-            .modifier(ZagRepositorySearchFocusModifier(isFocused: $searchFieldFocused))
-            .background {
-                ZagNativeSearchMicInstaller(
-                    isAvailable: dictationAvailable,
-                    action: startDictationFromSearchMic,
-                    prompt: "Search Activity",
-                    activePrompt: "Search Activity"
-                )
-                .frame(width: 0, height: 0)
-            }
-            .onAppear {
-                #if DEBUG
-                ZagLogger.shared.info("Navigation", "Activity appeared; probing dictation")
-                #endif
-                probeSystemDictation()
-                #if DEBUG
-                ZagLogger.shared.info("Navigation", "Activity ready")
-                #endif
-            }
-            .sheet(isPresented: $showStatistics) {
-                NavigationStack {
-                    List {
-                        Section("Operations") {
-                            LabeledContent("Total", value: consolidatedHistory.count.formatted())
-                            LabeledContent("Installed", value: consolidatedHistory.filter { $0.status == "Installed" }.count.formatted())
-                            LabeledContent("Signed", value: consolidatedHistory.filter { $0.status == "Signed" }.count.formatted())
-                            LabeledContent("Failed", value: consolidatedHistory.filter { $0.status == "Failed" }.count.formatted())
-                        }
-                        Section("Repositories") {
-                            LabeledContent("Loaded", value: loadedRepositories.formatted())
-                            LabeledContent("Indexed Apps", value: loadedApps.formatted())
-                        }
-                    }
-                    .navigationTitle("Activity Statistics")
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("Done") { showStatistics = false }
-                        }
-                    }
-                }
-            }
-            .toolbar {
-                ToolbarItemGroup(placement: .topBarLeading) {
-                    Menu {
-                        Picker("Filter Activity", selection: $historyFilter) {
-                            Text("All").tag("All")
-                            Text("Installed").tag("Installed")
-                            Text("Signed").tag("Signed")
-                            Text("Prepared").tag("Ready to Install")
-                            Text("Failed").tag("Failed")
-                        }
-                    } label: {
-                        Image(systemName: "slider.horizontal.3")
-                    }
-                    .accessibilityLabel("Filter Activity")
-                    Button { showStatistics = true } label: {
-                        Image(systemName: "chart.bar.xaxis")
-                    }
-                    .accessibilityLabel("Activity Statistics")
-                }
-                ToolbarItem(placement: .principal) { ZagLocalVPNToolbarStatus() }
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    Menu {
-                        Picker("Sort Activity", selection: $sortOrder) {
-                            Text("Newest First").tag("Newest First")
-                            Text("Oldest First").tag("Oldest First")
-                            Text("App Name").tag("App Name")
-                        }
-                    } label: {
-                        Image(systemName: "arrow.up.arrow.down")
-                    }
-                    .accessibilityLabel("Sort Activity")
-                    ZagProfileToolbarButton()
-                        .tint(.primary)
-                        .padding(.trailing, -2)
-                }
-            }
-        }
-    }
-
-    private func activityDateLabel(_ date: Date) -> String {
-        let calendar = Calendar.current
-        let time = date.formatted(date: .omitted, time: .shortened)
-        if calendar.isDateInToday(date) { return "Today, " + time }
-        if calendar.isDateInYesterday(date) { return "Yesterday, " + time }
-        return date.formatted(date: .abbreviated, time: .shortened)
-    }
-
-    private func operationIsFailure(_ stage: ZagUpdateTransactionManager.Stage) -> Bool {
-        if case .failed = stage { return true }
-        return false
-    }
-
-    private func operationIsInProgress(_ stage: ZagUpdateTransactionManager.Stage) -> Bool {
-        switch stage {
-        case .downloading, .importing, .signing, .installing: return true
-        default: return false
-        }
-    }
-
-    private func operationSymbol(_ stage: ZagUpdateTransactionManager.Stage) -> String {
-        switch stage {
-        case .downloading: return "arrow.down.circle"
-        case .importing: return "square.and.arrow.down"
-        case .signing: return "signature"
-        case .readyToInstall: return "checkmark.circle"
-        case .installing: return "square.and.arrow.down.on.square"
-        case .failed: return "exclamationmark.triangle"
-        }
-    }
-
-    private func activityMetric(_ title: String, value: String, symbol: String) -> some View {
-        VStack(alignment: .leading, spacing: 11) {
-            Image(systemName: symbol)
-                .font(.title3)
-                .foregroundStyle(.tint)
-            Text(value)
-                .font(.system(.title2, design: .rounded, weight: .bold))
-                .contentTransition(.numericText())
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-            Text(title)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(16)
-        .background(Color.accentColor.opacity(0.085), in: RoundedRectangle(cornerRadius: 20))
-    }
-}
-
-struct ZagDevicesPage: View {
-    @State private var batteryLevel: Float = -1
-    @State private var batteryState: UIDevice.BatteryState = .unknown
-    @State private var storageAvailable: Int64?
-    @State private var storageTotal: Int64?
-    @State private var showTechnicalDetails = false
-
-    private var hardwareIdentifier: String {
-        var info = utsname()
-        uname(&info)
-        let machine = info.machine
-        return withUnsafeBytes(of: machine) { bytes in
-            String(decoding: bytes.prefix(while: { $0 != 0 }), as: UTF8.self)
-        }
-    }
-
-    private var storageFraction: Double {
-        guard let available = storageAvailable, let total = storageTotal, total > 0 else { return 0 }
-        return min(1, max(0, Double(total - available) / Double(total)))
-    }
-
-    private var storageDescription: String {
-        guard let available = storageAvailable, let total = storageTotal else { return "Unavailable" }
-        return "\(ByteCountFormatter.string(fromByteCount: total - available, countStyle: .file)) used of \(ByteCountFormatter.string(fromByteCount: total, countStyle: .file))"
-    }
-
-    private func refreshInformation() {
-        UIDevice.current.isBatteryMonitoringEnabled = true
-        batteryLevel = UIDevice.current.batteryLevel
-        batteryState = UIDevice.current.batteryState
-        if let values = try? URL(fileURLWithPath: NSHomeDirectory()).resourceValues(forKeys: [
-            .volumeTotalCapacityKey, .volumeAvailableCapacityForImportantUsageKey
-        ]) {
-            storageTotal = values.volumeTotalCapacity.map(Int64.init)
-            storageAvailable = values.volumeAvailableCapacityForImportantUsage
-        }
-    }
-
-    var body: some View {
-        ScrollView {
-                VStack(alignment: .leading, spacing: 22) {
-                    HStack(spacing: 18) {
-                        Image(systemName: UIDevice.current.userInterfaceIdiom == .pad ? "ipad.gen2" : "iphone.gen3")
-                            .font(.system(size: 48, weight: .ultraLight))
-                            .foregroundStyle(.primary)
-                            .frame(width: 68, height: 82)
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text("This Device")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.secondary)
-                            Text(UIDevice.current.model)
-                                .font(.title2.weight(.semibold))
-                            Text("\(UIDevice.current.systemName) \(UIDevice.current.systemVersion)")
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer(minLength: 0)
-                    }
-                    .padding(18)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-
-                    HStack(spacing: 12) {
-                        deviceMetric(
-                            "Battery",
-                            value: batteryLevel >= 0 ? "\(Int((batteryLevel * 100).rounded()))%" : "—",
-                            symbol: "battery.100",
-                            caption: batteryState == .charging ? "Charging" : batteryState == .full ? "Fully charged" : "Current level"
-                        )
-                        deviceMetric(
-                            "Storage",
-                            value: storageTotal != nil ? "\(Int((storageFraction * 100).rounded()))%" : "—",
-                            symbol: "internaldrive",
-                            caption: "Used capacity"
-                        )
-                    }
-
-                    if storageTotal != nil {
-                        VStack(alignment: .leading, spacing: 10) {
-                            HStack {
-                                Text("Storage").font(.subheadline.weight(.semibold))
-                                Spacer()
-                                Text(storageDescription).font(.caption).foregroundStyle(.secondary)
-                            }
-                            GeometryReader { geometry in
-                                ZStack(alignment: .leading) {
-                                    Capsule().fill(Color.primary.opacity(0.09))
-                                    Capsule()
-                                        .fill(Color.accentColor.gradient)
-                                        .frame(width: geometry.size.width * storageFraction)
-                                }
-                            }
-                            .frame(height: 7)
-                        }
-                        .padding(16)
-                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
-                    }
-
-                    Button {
-                        withAnimation(.easeInOut(duration: 0.2)) {
-                            showTechnicalDetails.toggle()
-                        }
-                    } label: {
-                        HStack {
-                            Label("Device Information", systemImage: "info.circle")
-                            Spacer()
-                            Image(systemName: showTechnicalDetails ? "chevron.up" : "chevron.down")
-                                .font(.caption.weight(.semibold))
-                        }
-                        .font(.subheadline.weight(.semibold))
-                        .padding(15)
-                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
-                    }
-                    .buttonStyle(.plain)
-
-                    if showTechnicalDetails {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("DEVICE INFORMATION")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 4)
-                        VStack(spacing: 0) {
-                            detailRow("Operating System", value: "\(UIDevice.current.systemName) \(UIDevice.current.systemVersion)", symbol: "gear")
-                            Divider().padding(.leading, 48)
-                            detailRow("Hardware Identifier", value: hardwareIdentifier, symbol: "cpu")
-                            Divider().padding(.leading, 48)
-                            detailRow("Device Type", value: UIDevice.current.localizedModel, symbol: "iphone")
-                        }
-                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    }
-
-                    }
-
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("SYSTEM STATUS")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 4)
-                        VStack(spacing: 0) {
-                            detailRow("Battery", value: batteryLevel >= 0 ? "\(Int((batteryLevel * 100).rounded()))% \(batteryState == .charging ? "· Charging" : batteryState == .full ? "· Fully Charged" : "")" : "Unavailable", symbol: "battery.100")
-                            Divider().padding(.leading, 48)
-                            detailRow("Storage", value: storageDescription, symbol: "internaldrive")
-                        }
-                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    }
-
-                    Text("Information is read directly from this device. Paired and registered devices will appear here when device management is available.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 4)
-                }
-                .padding(.horizontal, 18)
-                .padding(.top, 18)
-                .padding(.bottom, 28)
-            }
-            .zagWallpaperSurface()
-            .onAppear(perform: refreshInformation)
-            .refreshable { refreshInformation() }
-            .navigationTitle("Devices")
-            .navigationBarTitleDisplayMode(.inline)
-    }
-
-    private func deviceMetric(_ title: String, value: String, symbol: String, caption: String) -> some View {
-        VStack(alignment: .leading, spacing: 9) {
-            HStack {
-                Image(systemName: symbol)
-                    .font(.title3)
-                    .foregroundStyle(.tint)
-                Spacer()
-                Text(title)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Text(value)
-                .font(.system(.title, design: .rounded, weight: .bold))
-                .contentTransition(.numericText())
-            Text(caption)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(16)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
-    }
-
-    private func detailRow(_ title: String, value: String, symbol: String) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: symbol)
-                .font(.system(size: 17))
-                .foregroundStyle(.secondary)
-                .frame(width: 24)
-            Text(title)
-                .font(.subheadline)
-            Spacer(minLength: 8)
-            Text(value)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.trailing)
-                .lineLimit(2)
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 14)
-    }
-}
-
+// Activity and Devices live in Views/Activity and Views/Devices.
 
 // iOS 16-compatible replacement for ContentUnavailableView.
 private struct ZagEmptyDestination: View {
@@ -2812,7 +1750,7 @@ private struct ZagEmptyDestination: View {
 
 /// The frosted fade under the header that Apps and Sources show while
 /// scrolling, rather than a solid band with a hard lower edge.
-private struct ZagSoftTopEdge: ViewModifier {
+struct ZagSoftTopEdge: ViewModifier {
     @ViewBuilder
     func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {

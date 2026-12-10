@@ -173,6 +173,7 @@ final class ZagCinematicSplashStage: UIView {
             [weak self] item, _ in
             if item.status == .failed {
                 DispatchQueue.main.async { [weak self] in
+                    ZagStartupDiagnostics.mark("splash.fallback-video-failed")
                     self?.finish()
                 }
             }
@@ -200,6 +201,7 @@ final class ZagCinematicSplashStage: UIView {
             .ambient, mode: .default, options: [.mixWithOthers]
         )
         player.playImmediately(atRate: 1)
+        ZagStartupDiagnostics.mark("splash.video-playing")
 
         // Avoid holding the launch gate if video decoding stalls.
         DispatchQueue.main.asyncAfter(deadline: .now() + 7) { [weak self] in

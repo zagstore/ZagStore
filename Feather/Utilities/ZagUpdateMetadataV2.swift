@@ -95,6 +95,61 @@ enum ZagUpdateMetadataV2 {
             let expiresAt: String
         }
 
+
+        private static func isNumericVersion(
+            _ value: String
+        ) -> Bool {
+            let components = value.split(
+                separator: ".",
+                omittingEmptySubsequences: false
+            )
+
+            return !components.isEmpty &&
+                components.allSatisfy { component in
+                    !component.isEmpty &&
+                    component.utf8.allSatisfy {
+                        (48...57).contains($0)
+                    }
+                }
+        }
+
+        private static func isAllowedReleaseAssetURL(
+            _ value: String
+        ) -> Bool {
+            // Validate the original signed string,
+            // before Foundation can normalise it.
+            let prefix = "https://github.com/zagorskey/zag-store-releases/releases/download/"
+
+            guard value.hasPrefix(prefix) else {
+                return false
+            }
+
+            let segments = value.dropFirst(prefix.count)
+                .split(
+                    separator: "/",
+                    omittingEmptySubsequences: false
+                )
+
+            guard segments.count == 2 else {
+                return false
+            }
+
+            // Only an unambiguous release tag and asset.
+            // No escaped separators, credentials, ports,
+            // traversal, queries or fragments.
+            return segments.allSatisfy { segment in
+                !segment.isEmpty &&
+                segment != "." &&
+                segment != ".." &&
+                segment.utf8.allSatisfy {
+                    (48...57).contains($0) ||
+                    (65...90).contains($0) ||
+                    (97...122).contains($0) ||
+                    [45, 46, 95, 43].contains($0)
+                }
+            }
+        }
+
         static func validatePayload(_ bytes: Data, channel: String, now: Date = Date()) throws -> Payload {
             // Schema-constrained canonical JSON: payloads contain only strings
             // and the two integer fields (schema, sequence), never floats.
@@ -122,15 +177,12 @@ enum ZagUpdateMetadataV2 {
                   payload.channel == channel,
                   ["stable", "beta", "nightly"].contains(channel),
                   payload.sequence > 0,
-                  !payload.version.isEmpty,
-                  payload.version.split(separator: ".", omittingEmptySubsequences: false).allSatisfy({ !$0.isEmpty && $0.allSatisfy({ $0.isNumber }) }),
-                  !payload.build.isEmpty && payload.build.allSatisfy({ $0.isNumber }),
-                  !payload.minimumIOSVersion.isEmpty,
+                  isNumericVersion(payload.version),
+                  !payload.build.isEmpty,
+                  payload.build.utf8.allSatisfy({ (48...57).contains($0) }),
+                  isNumericVersion(payload.minimumIOSVersion),
                   !payload.releaseNotes.isEmpty,
-                  let url = URL(string: payload.ipaURL),
-                  url.scheme == "https",
-                  url.host == "github.com",
-                  url.path.hasPrefix("/zagorskey/zag-store-releases/releases/download/"),
+                  isAllowedReleaseAssetURL(payload.ipaURL),
                   payload.sha256.count == 64,
                   payload.sha256.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) else {
                 throw ValidationError.invalidPayload

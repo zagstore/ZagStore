@@ -48,10 +48,36 @@ def validate_payload(payload):
     for name in ("version", "build", "minimumIOSVersion", "ipaURL", "releaseNotes"):
         if not isinstance(payload[name], str) or not payload[name]:
             raise ValueError(f"Invalid {name}")
-    if not all(x.isdigit() for x in payload["version"].split(".")) or not payload["build"].isascii() or not payload["build"].isdigit():
-        raise ValueError("Invalid version/build")
-    if not payload["ipaURL"].startswith("https://github.com/zagorskey/zag-store-releases/releases/download/"):
+    def ascii_digits(value):
+        return bool(value) and value.isascii() and value.isdigit()
+
+    def numeric_version(value):
+        return all(ascii_digits(part) for part in value.split("."))
+
+    if (
+        not numeric_version(payload["version"])
+        or not ascii_digits(payload["build"])
+        or not numeric_version(payload["minimumIOSVersion"])
+    ):
+        raise ValueError("Invalid version/build/minimum iOS")
+
+    prefix = "https://github.com/zagorskey/zag-store-releases/releases/download/"
+    url = payload["ipaURL"]
+
+    if not url.startswith(prefix):
         raise ValueError("IPA origin not allowed")
+
+    segments = url[len(prefix):].split("/")
+
+    allowed = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._+-"
+
+    if len(segments) != 2 or any(
+        segment in ("", ".", "..")
+        or any(character not in allowed for character in segment)
+        for segment in segments
+    ):
+        raise ValueError("Invalid release tag or asset path")
+
     sha = payload["sha256"]
     if not isinstance(sha, str) or len(sha) != 64 or any(c not in "0123456789abcdef" for c in sha):
         raise ValueError("Invalid checksum")
@@ -159,7 +185,23 @@ def main():
     else:
         if args.output.exists():
             parser.error("Output exists; refusing overwrite")
-        key = serialization.load_pem_private_key(args.private_key.read_bytes(), password=None)
+        try:
+            key = serialization.load_pem_private_key(
+                args.private_key.read_bytes(), password=None
+            )
+        except TypeError as exc:
+            if "private key is encrypted" not in str(exc):
+                raise
+            from getpass import getpass
+            password = getpass(
+                "Production metadata signing key password: "
+            ).encode("utf-8")
+            try:
+                key = serialization.load_pem_private_key(
+                    args.private_key.read_bytes(), password=password
+                )
+            finally:
+                del password
         if not isinstance(key, Ed25519PrivateKey):
             parser.error("Expected Ed25519 private key")
         payload = strict_json(args.payload.read_bytes())

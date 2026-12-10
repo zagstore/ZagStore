@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import UIKit
 import Nuke
 import IDeviceSwift
 import OSLog
@@ -16,21 +17,66 @@ import NimbleJSON
 
 @main
 struct FeatherApp: App {
-    @StateObject private var launch = ZagPairingLaunchCoordinator()
 	@UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
+	private let storage = Storage.shared
+
+	init() {
+		// Before any view or update check reads the channel.
+		ZagUpdateChannelPreference.migrateToStableDefaultIfNeeded()
+		if storage.storeLoadSucceeded { ZagOnboardingProgress.adoptExistingInstallation() }
+	}
+
+	var body: some Scene {
+		WindowGroup {
+			if storage.storeLoadSucceeded {
+				FeatherOperationalRoot(storage: storage)
+			} else {
+				VStack(spacing: 18) {
+					Image(systemName: "externaldrive.badge.exclamationmark")
+						.font(.system(size: 44)).foregroundStyle(.secondary)
+					Text("Library Unavailable").font(.title2.bold())
+					Text("Zag Store could not open its local library. Your existing apps, certificates and library files have not been automatically deleted. Unlock your device, check available storage, then close and reopen Zag Store. If the issue persists, contact support before deleting the app.")
+						.font(.body).foregroundStyle(.secondary).multilineTextAlignment(.center)
+				}
+				.padding(28)
+				.frame(maxWidth: 480)
+				.frame(maxWidth: .infinity, maxHeight: .infinity)
+				.onAppear { ZagStartupDiagnostics.mark("ui.storage-recovery") }
+			}
+		}
+	}
+}
+
+// The operational hierarchy (including its StateObjects and handoff
+// modifiers) is never constructed while the persistent library is unavailable.
+private struct FeatherOperationalRoot: View {
+    @StateObject private var launch = ZagPairingLaunchCoordinator()
+	@Environment(\.scenePhase) private var scenePhase
 	
 	let heartbeat = HeartbeatManager.shared
 	
 	@StateObject var downloadManager = DownloadManager.shared
-	let storage = Storage.shared
+	let storage: Storage
+	@AppStorage(ZagOnboardingProgress.completedKey) private var onboardingComplete = false
+	/// The Setup Guide at the pairing step, after the saved pairing was
+	/// removed. (Settings opens the full guide itself.)
+	@State private var setupGuide: ZagOnboardingModel.Step?
+
+	init(storage: Storage) {
+		self.storage = storage
+	}
 	
-	var body: some Scene {
-		WindowGroup {
+	var body: some View {
 			ZStack {
 				ZagWallpaperBackground()
 
-                if !launch.policy.canEnterMain {
-                    ZagWelcomeView(launch: launch)
+                // Shown once per installation; afterwards pairing stays optional,
+                // as in Settings.
+                if !onboardingComplete {
+                    ZagOnboardingView(pairingRejected: launch.policy.status == .invalid) {
+                        onboardingComplete = true
+                        if !launch.policy.canEnterMain { launch.skip() }
+                    }
                         .allowsHitTesting(launch.policy.splashFinished)
                         .accessibilityHidden(!launch.policy.splashFinished)
                 } else {
@@ -48,24 +94,80 @@ struct FeatherApp: App {
                 }
 				ZagAnimatedLaunchOverlay()
 			}
+            .fullScreenCover(item: $setupGuide) { start in
+                ZagOnboardingView(pairingRejected: launch.policy.status == .invalid, start: start, close: {
+                    if start == .pairing { ZagOnboardingProgress.pairingPending = false }
+                    setupGuide = nil
+                }) {
+                    setupGuide = nil
+                }
+            }
+            // Removing the pairing offers guided pairing at the next launch;
+            // the rest of setup stays completed.
+            .onChange(of: launch.policy.hasSavedPairing) { saved in
+                if !saved && onboardingComplete { ZagOnboardingProgress.pairingPending = true }
+            }
+            #if ZAG_BYOC_HANDOFF
+            .modifier(ZagCertificateHandoffPresenter())
+            #endif
+            #if os(iOS) && canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
+            .modifier(ZagAutomaticIdentitySetupModifier(ready: launch.policy.splashFinished))
+            #endif
             .onOpenURL { url in
                 guard url.absoluteString.utf8.count <= 4 * 1024 * 1024 else { return }
                 if ZagMobileDataToggleController.shared.handle(url) { return }
+                #if ZAG_BYOC_HANDOFF
+                if let link = ZagCertificateHandoff.Link.parse(url) {
+                    ZagCertificateHandoffCenter.shared.open(link)
+                    return
+                }
+                #endif
                 launch.enqueue(url)
                 drainPendingURLs()
             }
             .task {
+                ZagStartupDiagnostics.mark("ui.operational-task")
+                // iOS 16 keeps the lockdown pairing alive with the heartbeat.
+                // Enabled by the device gateway; start only enqueues work.
+                if ZagRPPairingCore.shared.transport.isLegacy {
+                    HeartbeatManager.shared.start()
+                }
+                ZagMainThreadStallMonitor.shared.start()
+                // Apps rows' files load in the background, ready before Apps is opened.
+                ZagLibraryPresentation.shared.start()
+                launch.setSceneActive(scenePhase == .active)
                 launch.startIfNeeded()
+                // Setup was finished earlier: pairing stays optional, as in Settings.
+                if onboardingComplete && !launch.policy.canEnterMain { launch.skip() }
                 await ZagLaunchGate.shared.waitUntilSplashFinishes()
                 launch.finishSplash()
+                ZagStartupDiagnostics.mark("ui.splash-finished")
+                offerPairingGuideIfNeeded()
+				ZagBatchQuickActions.shared.setMainReady(launch.policy.canEnterMain)
                 drainPendingURLs()
             }
-            // Connection status refreshes on its own; a reconnect re-checks
-            // pairing once if the last check could not reach the device.
-            .onReceive(ZagLocalVPNMonitor.shared.$model.map(\.tunnel).removeDuplicates()) { tunnel in
-                if tunnel == .operational { launch.connectionAvailable() }
+            // Only a TCP-accepted RemotePairing endpoint is a recovery edge.
+            // A tunnel may be operational while the service refuses connections.
+            .onReceive(ZagLocalVPNMonitor.shared.$model.map { model -> Bool in
+                if case .reachable = model.service { return true }
+                return false
+            }.removeDuplicates()) { reachable in
+                launch.serviceReachabilityChanged(reachable)
             }
-            .onChange(of: launch.policy.canEnterMain) { _ in
+            .onChange(of: scenePhase) { phase in
+                launch.setSceneActive(phase == .active)
+                if phase == .background { ZagStartupDiagnostics.mark("app.background") }
+				if phase == .active {
+                    // Also after the splash: a scene that was in the background when
+                    // it ended still holds the portrait request until refreshed.
+                    // Requests are sent only when a scene's mask changes.
+                    ZagLaunchOrientation.refresh()
+					ZagBatchQuickActions.shared.drain()
+					ZagAppleIDExpirationNotifications.shared.reconcile()
+				}
+			}
+            .onChange(of: launch.policy.canEnterMain) { ready in
+				ZagBatchQuickActions.shared.setMainReady(ready && launch.policy.splashFinished)
                 Task { @MainActor in
                     await Task.yield()
                     drainPendingURLs()
@@ -103,9 +205,18 @@ struct FeatherApp: App {
 				
 				UIApplication.topViewController()?.view.window?.tintColor = UIColor(Color(hex: UserDefaults.standard.string(forKey: "Feather.userTintColor") ?? "#3F8EF7"))
 			}
-		}
 	}
 	
+    /// Once per removal (or once for an installation updated without a
+    /// pairing), the guide opens at the pairing step; Not Now ends it.
+    private func offerPairingGuideIfNeeded() {
+        guard onboardingComplete, !ZagRPPairingCore.shared.hasSavedPairing else { return }
+        let decided = UserDefaults.standard.object(forKey: ZagOnboardingProgress.pairingPendingKey) != nil
+        guard !decided || ZagOnboardingProgress.pairingPending else { return }
+        ZagOnboardingProgress.pairingPending = true
+        setupGuide = .pairing
+    }
+
     private func drainPendingURLs() {
         for url in launch.takeURLs() { _handleURL(url) }
     }
@@ -154,24 +265,24 @@ struct FeatherApp: App {
     }
 
     private func importLinkedCertificate(_ certificate: ZagDeepLink.Certificate) {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        let p12 = folder.appendingPathComponent("identity.p12")
-        let provision = folder.appendingPathComponent("identity.mobileprovision")
-        do {
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            try certificate.p12.write(to: p12, options: .atomic)
-            try certificate.provision.write(to: provision, options: .atomic)
-            guard FR.checkPasswordForCertificate(for: p12, with: certificate.password, using: provision) else {
-                throw CocoaError(.fileReadCorruptFile)
+        // The same validation as manual import (signing identity, profile,
+        // duplicates), off the main thread; the validated bytes are stored.
+        let existing = Set(Storage.shared.getAllCertificates().compactMap {
+            Storage.shared.getProvisionFileDecoded(for: $0)?.UUID.lowercased()
+        })
+        Task {
+            let result = await Task.detached(priority: .userInitiated) {
+                ZagCertificateImportValidation.validate(p12: certificate.p12, profile: certificate.provision,
+                                                        password: certificate.password, existingUUIDs: existing)
+            }.value
+            guard let validated = result.validated else {
+                showLinkError(result.message)
+                return
             }
-            FR.handleCertificateFiles(p12URL: p12, provisionURL: provision, p12Password: certificate.password) { error in
-                try? FileManager.default.removeItem(at: folder)
+            FR.handleCertificateFiles(validated) { error in
                 if let error { showLinkError(error.localizedDescription) }
                 else { UINotificationFeedbackGenerator().notificationOccurred(.success) }
             }
-        } catch {
-            try? FileManager.default.removeItem(at: folder)
-            showLinkError("The signing files could not be imported. Check the certificate and password.")
         }
     }
 
@@ -186,9 +297,14 @@ struct FeatherApp: App {
             showLinkError("Choose an IPA from Files using Import in Apps.")
             return
         }
-        FR.handlePackageFile(resolved) { error in
+        var importedUUID: String?
+        FR.handlePackageFile(resolved, importedUUID: { importedUUID = $0 }) { error in
             if scoped { file.stopAccessingSecurityScopedResource() }
-            if let error { showLinkError(error.localizedDescription) }
+            if let error {
+                showLinkError(error.localizedDescription)
+            } else {
+                ZagAppOperationRecorder.recordImport(uuid: importedUUID)
+            }
         }
     }
 
@@ -217,8 +333,11 @@ final class ZagLaunchGate {
 
     func finish() {
         guard !completed else { return }
+        ZagStartupDiagnostics.mark("ui.interactive")
         ZagPerformanceMonitor.shared.markInteractive()
         completed = true
+        // All normal/skip/disabled/fallback exits share this release.
+        ZagLaunchOrientation.refresh()
         let pending = waiters
         waiters.removeAll()
         pending.forEach { $0.resume() }
@@ -231,6 +350,10 @@ final class ZagLaunchGate {
         ZagFirstLaunchReporter.launchBecameInteractive()
         // Foreground usage activity; independent of the report above, returns at once.
         ZagActivityReporter.launchBecameInteractive()
+        #if ZAG_LIVE_EXPERIMENT
+        // G5 experiment builds only: the campaign's launch checks (E5, C1–C4, C7).
+        ZagLiveExperimentLaunch.run()
+        #endif
     }
 }
 
@@ -258,9 +381,20 @@ private struct ZagAnimatedLaunchOverlay: View {
     @State private var dismissed = false
     @State private var videoFadeStarted = false
     @State private var skipVideoRequested = false
+    @State private var presentation = ZagSplashOrientationPolicy.Presentation.awaitingPortrait
+    @State private var sceneOrientation = ZagSplashOrientationPolicy.SceneOrientation.unknown
+    @State private var portraitWaitExpired = false
+
+    // Read once per process: a change of history must not swap the splash mid-launch.
+    private static let videoAvoided = ZagLaunchHistory.shared.prefersCoreAnimationSplash
 
     private var playsVideo: Bool {
-        !reduceMotion && ZagCinematicSplashView.available
+        !reduceMotion && ZagCinematicSplashView.available && !Self.videoAvoided
+    }
+
+    /// Info.plist keeps iPhone scenes portrait; only iPad needs to check.
+    private var requiresPortraitCheck: Bool {
+        UIDevice.current.userInterfaceIdiom == .pad
     }
 
     var body: some View {
@@ -269,7 +403,18 @@ private struct ZagAnimatedLaunchOverlay: View {
             // Settings must never recreate the video or restart its audio.
             if enabled && !dismissed && !ZagLaunchGate.shared.isFinished {
                 Group {
-                    if playsVideo {
+                    if presentation != .animated {
+                        // The system launch screen's own image, so a scene
+                        // still rotating to portrait never shows animation.
+                        // Filled within the proposed size, never enlarging the root stack.
+                        Color.clear
+                            .overlay {
+                                Image("ZagSplashVideoFirstFrame")
+                                    .resizable()
+                                    .scaledToFill()
+                            }
+                            .clipped()
+                    } else if playsVideo {
                         ZagCinematicSplashView(
                             soundEnabled: soundEnabled,
                             skipRequested: skipVideoRequested,
@@ -297,17 +442,47 @@ private struct ZagAnimatedLaunchOverlay: View {
                     }
                 }
                 .ignoresSafeArea()
+                .background {
+                    ZagSceneOrientationProbe { sceneOrientation = $0 }
+                        .ignoresSafeArea()
+                }
                 .opacity(opacity)
                 .allowsHitTesting(true)
+                .onAppear {
+                    ZagLaunchOrientation.refresh()
+                    advancePresentation()
+                }
                 // Keep the invisible Skip introduction button reachable to
                 // VoiceOver; the video itself has no announced elements.
             }
         }
+        .onChange(of: sceneOrientation) { _ in advancePresentation() }
+        .onChange(of: portraitWaitExpired) { _ in advancePresentation() }
+        // A scene disconnected mid-splash must not leave the launch gate (and
+        // the iPad portrait request) held for the rest of the process.
+        .onDisappear { complete() }
         .task {
+            guard enabled else { return }
+            try? await Task.sleep(for: .milliseconds(Int64(ZagSplashOrientationPolicy.portraitWait * 1000)))
+            guard !Task.isCancelled else { return }
+            portraitWaitExpired = true
+        }
+        .task {
+            // Every splash path ends: a stalled decoder, a rendering view that
+            // never lays out, or a lost completion callback cannot hold launch.
+            guard enabled else { return }
+            try? await Task.sleep(for: .milliseconds(Int64(ZagSplashOrientationPolicy.maximumDuration * 1000)))
+            guard !Task.isCancelled, !dismissed else { return }
+            ZagStartupDiagnostics.mark("splash.watchdog")
+            complete()
+        }
+        .task(id: presentation) {
             guard enabled else {
                 complete()
                 return
             }
+            guard presentation == .animated else { return }
+            ZagStartupDiagnostics.mark(playsVideo ? "splash.video" : "splash.core-animation")
             // Video completion comes from AVPlayerItemDidPlayToEndTime, not
             // an approximation that can drift with decode/startup latency.
             if playsVideo { return }
@@ -375,6 +550,23 @@ private struct ZagAnimatedLaunchOverlay: View {
         }
     }
 
+    private func advancePresentation() {
+        guard enabled, !dismissed else { return }
+        let next = ZagSplashOrientationPolicy.next(
+            presentation, requiresPortraitCheck: requiresPortraitCheck,
+            scene: sceneOrientation, waitExpired: portraitWaitExpired
+        )
+        guard next != presentation else { return }
+        if next == .skip {
+            // Never rotate the animation: withdraw it at once, in either
+            // orientation, and let the app appear in the scene's orientation.
+            ZagStartupDiagnostics.mark(presentation == .animated ? "splash.left-portrait" : "splash.portrait-unavailable")
+            opacity = 0
+            complete()
+        }
+        presentation = next
+    }
+
     private func acknowledgePostUpdateMessage(_ message: ZagPostUpdateMessage) {
         guard opacity > 0.5, !dismissed, !exitRequested, !videoFadeStarted else { return }
         updateCoordinator.acknowledgePostUpdateMessageDisplayed(message)
@@ -387,11 +579,141 @@ private struct ZagAnimatedLaunchOverlay: View {
     }
 }
 
+/// The system owns scene geometry. Request portrait while the cinematic
+/// intro is visible, without opting out of iPad multitasking or using KVC.
+/// After launch the original iPad orientation set is restored immediately.
+/// The request can be declined (windowed iPadOS); the overlay then never
+/// shows animation in landscape (ZagSplashOrientationPolicy).
+@MainActor
+private enum ZagLaunchOrientation {
+    /// The mask last requested for each scene session, so activation and
+    /// re-appearance never repeat a request (no rotation oscillation).
+    private static var requested: [String: UIInterfaceOrientationMask.RawValue] = [:]
+
+    static var mask: UIInterfaceOrientationMask {
+        guard UIDevice.current.userInterfaceIdiom == .pad else { return .portrait }
+        if Storage.shared.storeLoadSucceeded, ZagSplashPreferences.isEnabled,
+           !ZagLaunchGate.shared.isFinished { return .portrait }
+        return .all
+    }
+
+    static func refresh() {
+        guard UIDevice.current.userInterfaceIdiom == .pad else { return }
+        let allowed = mask
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        requested = requested.filter { key, _ in scenes.contains { $0.session.persistentIdentifier == key } }
+        for scene in scenes
+            where scene.activationState == .foregroundActive || scene.activationState == .foregroundInactive {
+            let key = scene.session.persistentIdentifier
+            guard requested[key] != allowed.rawValue else { continue }
+            requested[key] = allowed.rawValue
+            for window in scene.windows {
+                var controller = window.rootViewController
+                while let current = controller {
+                    current.setNeedsUpdateOfSupportedInterfaceOrientations()
+                    controller = current.presentedViewController
+                }
+            }
+            // On windowed iPadOS this is a request, not a guaranteed lock.
+            // No retries or forced physical-device orientation.
+            scene.requestGeometryUpdate(.iOS(interfaceOrientations: allowed)) { _ in
+                if allowed == .portrait { ZagStartupDiagnostics.mark("orientation.portrait-declined") }
+            }
+        }
+    }
+}
+
+/// Reports the hosting scene's orientation to the splash overlay: at first
+/// layout, and whenever rotation or a window resize changes its geometry.
+private struct ZagSceneOrientationProbe: UIViewRepresentable {
+    let changed: (ZagSplashOrientationPolicy.SceneOrientation) -> Void
+
+    func makeUIView(context: Context) -> ProbeView {
+        let view = ProbeView()
+        view.changed = changed
+        view.isUserInteractionEnabled = false
+        return view
+    }
+
+    func updateUIView(_ uiView: ProbeView, context: Context) {
+        uiView.changed = changed
+    }
+
+    final class ProbeView: UIView {
+        var changed: ((ZagSplashOrientationPolicy.SceneOrientation) -> Void)?
+        private var reported: ZagSplashOrientationPolicy.SceneOrientation?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            report()
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            report()
+        }
+
+        private func report() {
+            guard let window, let scene = window.windowScene else { return }
+            let interface = scene.effectiveGeometry.interfaceOrientation
+            let orientation = ZagSplashOrientationPolicy.orientation(
+                interfaceIsPortrait: interface == .unknown ? nil : interface.isPortrait,
+                size: window.bounds.size
+            )
+            guard orientation != .unknown, orientation != reported else { return }
+            reported = orientation
+            // Never mutate SwiftUI state from inside a layout pass.
+            DispatchQueue.main.async { [weak self] in self?.changed?(orientation) }
+        }
+    }
+}
+
 class AppDelegate: NSObject, UIApplicationDelegate {
+    @MainActor
+    func application(_ application: UIApplication,
+                     supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
+        ZagLaunchOrientation.mask
+    }
+
+	func application(
+		_ application: UIApplication,
+		configurationForConnecting session: UISceneSession,
+		options: UIScene.ConnectionOptions
+	) -> UISceneConfiguration {
+		let configuration = session.configuration
+		if Storage.shared.storeLoadSucceeded {
+			if let shortcut = options.shortcutItem { _ = ZagBatchQuickActions.shared.receive(shortcut) }
+			configuration.delegateClass = ZagBatchSceneDelegate.self
+		}
+		return configuration
+	}
+
+	func application(
+		_ application: UIApplication,
+		performActionFor shortcutItem: UIApplicationShortcutItem,
+		completionHandler: @escaping (Bool) -> Void
+	) {
+		guard Storage.shared.storeLoadSucceeded else { completionHandler(false); return }
+		completionHandler(ZagBatchQuickActions.shared.receive(shortcutItem))
+	}
+
 	func application(
 		_ application: UIApplication,
 		didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
 	) -> Bool {
+		ZagStartupDiagnostics.mark("delegate.begin")
+		// Evidence for a launch that ended early (crash or watchdog), in
+		// the existing logs and diagnostic report. Fixed stage names only.
+		if let summary = ZagLaunchHistory.shared.previousLaunchSummary {
+			ZagLogger.shared.warning("Startup", summary)
+		}
+		guard Storage.shared.storeLoadSucceeded else {
+			ZagStartupDiagnostics.mark("delegate.recovery-only")
+			return true
+		}
+		// App Activity's log marks where it starts, so earlier history and
+		// new events never overlap. Off the main thread: launch never waits.
+		DispatchQueue.global(qos: .utility).async { ZagAppOperationLog.shared.begin() }
 		// This is the earliest stable app-delegate milestone. Store the
 		// monotonic timestamp only if diagnostics were enabled previously.
 		if UserDefaults.standard.bool(forKey: ZagPerformanceSettings.enabledKey) {
@@ -400,12 +722,24 @@ class AppDelegate: NSObject, UIApplicationDelegate {
 				ZagPerformanceMonitor.shared.markLaunchStarted(at: launchStarted)
 			}
 		}
+		let shortcut = launchOptions?[.shortcutItem] as? UIApplicationShortcutItem
+		if let shortcut { _ = ZagBatchQuickActions.shared.receive(shortcut) }
+		application.shortcutItems = [ZagBatchOperation.update, .refresh].map {
+			UIApplicationShortcutItem(type: $0.shortcutType, localizedTitle: $0.title,
+				localizedSubtitle: nil, icon: UIApplicationShortcutIcon(systemImageName: $0.icon), userInfo: nil)
+		}
 		_createPipeline()
+		ZagStartupDiagnostics.mark("delegate.pipeline-ready")
 		_createDocumentsDirectories()
 		ResetView.clearWorkCache()
+		ZagStartupDiagnostics.mark("delegate.directories-ready")
 		_addDefaultCertificates()
+		ZagCertificateArchive.migrateStoredRecords()
+		ZagStartupDiagnostics.mark("delegate.certificate-migration-scheduled")
+		ZagAppleIDExpirationNotifications.shared.register()
 		ZagBackgroundUpdateRefresh.shared.register()
 		ZagBackgroundUpdateRefresh.shared.applySchedulingPreference()
+		ZagStartupDiagnostics.mark("delegate.background-ready")
 		application.isIdleTimerDisabled = UserDefaults.standard.bool(
 			forKey: "ZagStore.disableIdleTimeout"
 		)
@@ -483,16 +817,20 @@ class AppDelegate: NSObject, UIApplicationDelegate {
 					continue
 				}
 				
-				let password = try String(contentsOf: passwordUrl, encoding: .utf8)
+				guard let password = ZagSigningAssetPassword.decode(try Data(contentsOf: passwordUrl)) else {
+					Logger.misc.warning("Skipping \(certName): cert.txt is not UTF-8 text")
+					continue
+				}
 				
-				FR.handleCertificateFiles(
-					p12URL: p12Url,
-					provisionURL: provisionUrl,
-					p12Password: password,
-					certificateName: certName,
-					isDefault: true
-				) { _ in
-					
+				Task { @MainActor in
+					let result = await FR.validateCertificateFiles(p12URL: p12Url, provisionURL: provisionUrl, password: password)
+					guard let validated = result.validated else {
+						Logger.misc.warning("Skipping \(certName): \(result.message, privacy: .public)")
+						return
+					}
+					FR.handleCertificateFiles(validated, certificateName: certName, isDefault: true) { error in
+						if let error { Logger.misc.error("Could not add \(certName): \(error.localizedDescription)") }
+					}
 				}
 			}
 			UserDefaults.standard.set(true, forKey: "feather.didImportDefaultCertificates")
@@ -503,6 +841,7 @@ class AppDelegate: NSObject, UIApplicationDelegate {
 
 	
 	func applicationDidEnterBackground(_ application: UIApplication) {
+		guard Storage.shared.storeLoadSucceeded else { return }
 		ZagBackgroundUpdateRefresh.shared.applySchedulingPreference()
 		if ZagRPPairingCore.shared.isRunning {
 			ZagRPPairingCore.shared.refreshPairingBackgroundTime()
@@ -510,6 +849,9 @@ class AppDelegate: NSObject, UIApplicationDelegate {
 	}
 
 	func applicationDidBecomeActive(_ application: UIApplication) {
+		guard Storage.shared.storeLoadSucceeded else { return }
+		ZagBatchQuickActions.shared.drain()
+		ZagAppleIDExpirationNotifications.shared.reconcile()
 		if ZagRPPairingCore.shared.isRunning {
 			ZagRPPairingCore.shared.refreshPairingBackgroundTime()
 		}
@@ -524,6 +866,8 @@ final class ZagBackgroundUpdateRefresh {
 	static let shared = ZagBackgroundUpdateRefresh()
 
 	private let taskIdentifier = "com.cwd43.gu29.background-update-check"
+	private var registrationAttempted = false
+	private var registered = false
 	private let refreshInterval: TimeInterval = 60 * 60 * 4
 	private let dataService = NBFetchService()
 	static let enabledKey = "ZagStore.backgroundUpdatesEnabled"
@@ -532,8 +876,20 @@ final class ZagBackgroundUpdateRefresh {
 
 	private init() {}
 
+	private var schedulingEnabled: Bool {
+		UserDefaults.standard.bool(forKey: Self.enabledKey) ||
+		UserDefaults.standard.bool(forKey: ZagAppleIDMaintenancePolicy.automaticKey)
+	}
+
 	func register() {
-		BGTaskScheduler.shared.register(
+		guard !registrationAttempted else { return }
+		registrationAttempted = true
+		let permitted = Bundle.main.object(forInfoDictionaryKey: ZagBackgroundTaskIdentifiers.permittedKey) as? [String] ?? []
+		guard permitted.contains(taskIdentifier) else {
+			ZagStartupDiagnostics.mark("background.refresh-not-permitted")
+			return
+		}
+		registered = BGTaskScheduler.shared.register(
 			forTaskWithIdentifier: taskIdentifier,
 			using: nil
 		) { task in
@@ -543,10 +899,11 @@ final class ZagBackgroundUpdateRefresh {
 			}
 			self.handle(refreshTask)
 		}
+		ZagStartupDiagnostics.mark(registered ? "background.refresh-registered" : "background.refresh-refused")
 	}
 
 	func applySchedulingPreference() {
-		if UserDefaults.standard.bool(forKey: Self.enabledKey) {
+		if schedulingEnabled {
 			schedule()
 		} else {
 			cancel()
@@ -554,6 +911,7 @@ final class ZagBackgroundUpdateRefresh {
 	}
 
 	func cancel() {
+		guard registered else { return }
 		BGTaskScheduler.shared.cancel(
 			taskRequestWithIdentifier: taskIdentifier
 		)
@@ -561,7 +919,8 @@ final class ZagBackgroundUpdateRefresh {
 	}
 
 	func schedule() {
-		guard UserDefaults.standard.bool(forKey: Self.enabledKey) else {
+		guard registered else { return }
+		guard schedulingEnabled else {
 			cancel()
 			return
 		}
@@ -601,8 +960,19 @@ final class ZagBackgroundUpdateRefresh {
 		}
 
 		let work = Task {
-			let success = await refreshRepositoriesAndUpdates()
-			completion.complete(success: success && !Task.isCancelled)
+			let defaults = UserDefaults.standard
+			var refreshSucceeded = true
+			if defaults.bool(forKey: ZagAppleIDMaintenancePolicy.automaticKey), !Task.isCancelled {
+				let result = await ZagBatchCoordinator.shared.run(.refresh, origin: .automatic)
+				refreshSucceeded = !result.needsAttention
+			}
+			let success: Bool
+			if defaults.bool(forKey: Self.enabledKey), !Task.isCancelled {
+				success = await refreshRepositoriesAndUpdates()
+			} else {
+				success = true
+			}
+			completion.complete(success: success && refreshSucceeded && !Task.isCancelled)
 		}
 
 		task.expirationHandler = {
@@ -685,16 +1055,13 @@ final class ZagBackgroundUpdateRefresh {
 			for update in updates {
 				guard !Task.isCancelled else { return false }
 				do {
-					let signedUUID = try await ZagUpdateTransactionManager.shared.prepareAsync(update)
+					let signedUUID = try await ZagUpdateTransactionManager.shared.prepareAsync(update, interactive: false)
 					Logger.misc.info("[Zag Store Background] Prepared update for \(update.app.currentName)")
 
 					if UserDefaults.standard.bool(forKey: Self.automaticInstallationKey) {
-						guard #available(iOS 17.0, *) else {
-							Logger.misc.warning("[Zag Store Background] Automatic installation requires iOS 17 or later")
-							continue
+						if try await ZagUpdateTransactionManager.shared.installPreparedUpdate(signedUUID: signedUUID) {
+							Logger.misc.info("[Zag Store Background] Installed update for \(update.app.currentName)")
 						}
-						try await ZagUpdateTransactionManager.shared.installPreparedUpdate(signedUUID: signedUUID)
-						Logger.misc.info("[Zag Store Background] Installed update for \(update.app.currentName)")
 					}
 				} catch {
 					Logger.misc.error("[Zag Store Background] Automatic update failed for \(update.app.currentName): \(error.localizedDescription)")

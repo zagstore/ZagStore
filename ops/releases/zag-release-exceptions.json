@@ -1,0 +1,18 @@
+{
+  "policy": "Each entry is an owner-approved, documented exception to the public release policy in zag-public-release-policy.py. An entry matches one artifact only (channel, beta, version, build and SHA-256). Kinds: build-number, ordering-regression, binary-replacement. Add entries only with the owner's written approval.",
+  "exceptions": [
+    {
+      "id": "historical-beta9-build-90010",
+      "kind": "build-number",
+      "channel": "beta",
+      "beta": 9,
+      "version": "1.0.0",
+      "build": "90010",
+      "sha256": "9aaeeb863420b56902b6fc6b1e4265b8cf479f15fc8e74bc027ad9219081f4f1",
+      "approvedBy": "historical record (published 2026-12-08 before this gate existed)",
+      "approvedOn": "2026-12-08",
+      "reason": "Beta 9 was published with internal candidate build 90010. Recorded so the published artifact can still be re-validated; it authorises nothing new.",
+      "documentation": "docs/BETA10-RELEASE-NUMBERING-RECOVERY.md"
+    }
+  ]
+}

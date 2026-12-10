@@ -1,6 +1,35 @@
 # Changelog
 
-This file tracks public Zag Store releases. Beta 2 through Beta 8 require iOS/iPadOS 16.4 or later. Entries summarize published release notes, not independent physical-device verification. The distribution IPAs are unsigned.
+This file tracks public Zag Store releases. Beta 2 and every later release require iOS/iPadOS 16.4 or later. Entries summarize published release notes, not independent physical-device verification. The distribution IPAs are unsigned.
+
+## 1.0.1 (build 10), Stable: 10 December 2026
+
+[Release notes](https://github.com/zagstore/ZagStore/releases/tag/v1.0.1) · [Download](https://github.com/zagstore/zag-store-releases/releases/tag/v1.0.1)
+
+The first stable release.
+
+- Stable is the default update channel. New installations use Stable; existing installations move from Beta to Stable once, and choosing Beta again afterwards is kept. Beta and Nightly are opt-in.
+- Signed (Ed25519) update metadata on the Stable and Beta channels, each with its own sequence floor.
+- Opening Software Update checks the selected channel automatically, with one full-screen presentation for every channel and no manual refresh.
+- Activity: one timeline of app and Apple Account activity, with a summary, Needs Attention, Insights, search and CSV export.
+- Devices: pairing, connection, signing and Developer Mode readiness, and Manage Storage.
+- Sources: the Your Sources overview, and Sort By, Import and Export in one repository menu.
+- Signing Setup accepts a modern encrypted pairing from Zag Loader 1.2.0 on supported devices without replacing an existing pairing.
+- iPad: native bottom tabs and full-width search. More resilient startup and a portrait-only launch animation.
+- Beta-channel installations of Beta 9 and earlier are offered 1.0.1 in the app. Betas set to Stable or Nightly must switch to Beta once, or install 1.0.1 manually.
+
+Unsigned IPA `ZagStore-1.0.1.ipa`, SHA-256 `176fcb11dcd43401a03d9b0bbd8d3d1be7c2260767f8e66894d7944ee5e86311`. Source: [Source provenance](docs/SOURCE-PROVENANCE.md#101-build-10-stable).
+
+## 1.0.0 Beta 9 (build 90010): 8 December 2026
+
+[Release notes](https://github.com/zagstore/ZagStore/releases/tag/v1.0.0-beta.9) · [Download](https://github.com/zagstore/zag-store-releases/releases/tag/v1.0.0-beta.9)
+
+- Improved Apple ID authentication transport and diagnostics.
+- Improved local device pairing and connection handling.
+- Refined the Software Update experience, Settings presentation and installed-app handling.
+- Compatibility with Zag Loader 1.1.1.
+
+Unsigned IPA SHA-256: `9aaeeb863420b56902b6fc6b1e4265b8cf479f15fc8e74bc027ad9219081f4f1`.
 
 ## 1.0.0 Beta 8 (build 8): 6 December 2026
 

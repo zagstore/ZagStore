@@ -1,6 +1,6 @@
 use std::{
     ffi::{c_char, CStr, CString},
-    net::{IpAddr, Ipv4Addr},
+    net::{IpAddr, Ipv4Addr, SocketAddr},
     path::PathBuf,
     thread,
 };
@@ -101,74 +101,214 @@ pub unsafe extern "C" fn zag_rppairing_string_free(value: *mut c_char) {
     }
 }
 
-/// Starts one device-initiated RPPairing session on a dedicated thread.
-///
-/// Callback codes:
-///  1 = starting
-///  2 = advertising / waiting for the device
-///  3 = device connected
-///  4 = PIN generated (message contains the six-digit PIN)
-///  5 = paired successfully (message contains device summary)
-/// -1 = error
-///
-/// Returns false only when the supplied C strings are invalid. Runtime failures
-/// are delivered asynchronously through the callback.
-#[no_mangle]
-pub unsafe extern "C" fn zag_rppairing_start(
-    host_name: *const c_char,
-    output_path: *const c_char,
-    callback: Option<ZagRPPairingCallback>,
-) -> bool {
-    let Some(callback) = callback else {
-        return false;
+/// One self-pairing worker, with an explicit session identity. No changes to
+/// existing device-link, VPN, provisioning or installation bridge APIs.
+type ScopedPairingCallback = extern "C" fn(u64, i32, *const c_char);
+type PairingCancel = std::sync::Arc<std::sync::atomic::AtomicBool>;
+static ACTIVE_SCOPED_PAIRING: std::sync::Mutex<Option<(u64, PairingCancel)>> =
+    std::sync::Mutex::new(None);
+
+fn emit_scoped_pairing(callback: ScopedPairingCallback, session: u64, code: i32, message: impl AsRef<str>) {
+    if let Ok(value) = CString::new(message.as_ref().replace('\0', " ")) {
+        callback(session, code, value.as_ptr());
+    }
+}
+
+extern "C" {
+    fn if_nametoindex(name: *const c_char) -> u32;
+}
+
+const LOOPBACK_LINK_LOCAL: std::net::Ipv6Addr = std::net::Ipv6Addr::new(0xfe80, 0, 0, 0, 0, 0, 0, 1);
+
+fn loopback_interface_index() -> u32 {
+    unsafe { if_nametoindex(b"lo0\0".as_ptr().cast()) }
+}
+
+fn is_loopback_endpoint(address: SocketAddr, loopback_scope: u32) -> bool {
+    match address {
+        SocketAddr::V4(a) => a.ip().is_loopback(),
+        SocketAddr::V6(a) => match a.ip().to_ipv4_mapped() {
+            Some(v4) => v4.is_loopback(),
+            None => a.ip().is_loopback()
+                || (*a.ip() == LOOPBACK_LINK_LOCAL && loopback_scope != 0 && a.scope_id() == loopback_scope),
+        },
+    }
+}
+
+fn is_same_pairing_device(peer: SocketAddr, local: SocketAddr, loopback_scope: u32) -> bool {
+    // Both ends of the accepted socket must be loopback addresses. The kernel
+    // never delivers off-device traffic to them, so a LAN peer cannot connect.
+    // This is a network-scope check, not cryptographic trust (that is the PIN).
+    is_loopback_endpoint(peer, loopback_scope) && is_loopback_endpoint(local, loopback_scope)
+}
+
+/// Swift registers the pairable host on lo0 only. mDNSResponder resolves that
+/// registration to lo0's addresses (::1, fe80::1%lo0 and 127.0.0.1) and the
+/// system client may try any of them, so listen on each one that exists on a
+/// shared port. Nothing is bound to a LAN, VPN or wildcard address.
+async fn bind_loopback_listeners(loopback_scope: u32) -> Result<(Vec<TcpListener>, u16), String> {
+    let v4 = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
+        .await
+        .map_err(|error| format!("Unable to open pairing listener: {error}"))?;
+    let port = v4
+        .local_addr()
+        .map_err(|error| format!("Unable to read pairing listener address: {error}"))?
+        .port();
+    let mut listeners = vec![v4];
+    let mut v6 = vec![SocketAddr::from((std::net::Ipv6Addr::LOCALHOST, port))];
+    if loopback_scope != 0 {
+        v6.push(SocketAddr::V6(std::net::SocketAddrV6::new(LOOPBACK_LINK_LOCAL, port, 0, loopback_scope)));
+    }
+    for address in v6 {
+        // An address family the device lacks is not fatal; IPv4 loopback remains.
+        if let Ok(listener) = TcpListener::bind(address).await {
+            listeners.push(listener);
+        }
+    }
+    Ok((listeners, port))
+}
+
+async fn scoped_pairing_wait<T, F: std::future::Future<Output = Result<T, String>>>(
+    future: F, cancelled: &std::sync::atomic::AtomicBool, deadline: tokio::time::Instant,
+) -> Result<T, String> {
+    use futures::future::{select, Either};
+    use std::sync::atomic::Ordering;
+    if cancelled.load(Ordering::Acquire) { return Err("Pairing cancelled".into()); }
+    let stop = async {
+        while !cancelled.load(Ordering::Acquire) {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
     };
-    if host_name.is_null() || output_path.is_null() {
+    match select(Box::pin(tokio::time::timeout_at(deadline, future)), Box::pin(stop)).await {
+        Either::Left((Ok(result), _)) => result,
+        Either::Left((Err(_), _)) => Err("Pairing timed out. Start a new attempt from Zag Store.".into()),
+        Either::Right(_) => Err("Pairing cancelled".into()),
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn zag_rppairing_cancel_scoped(session: u64) {
+    if let Ok(active) = ACTIVE_SCOPED_PAIRING.lock() {
+        if let Some((id, cancelled)) = active.as_ref() {
+            if *id == session { cancelled.store(true, std::sync::atomic::Ordering::Release); }
+        }
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn zag_rppairing_start_scoped(
+    host_name: *const c_char, output_path: *const c_char,
+    session: u64, callback: Option<ScopedPairingCallback>,
+) -> bool {
+    let Some(callback) = callback else { return false; };
+    if session == 0 || host_name.is_null() || output_path.is_null() { return false; }
+    let Ok(host_name) = CStr::from_ptr(host_name).to_str().map(str::to_owned) else { return false; };
+    let Ok(output_path) = CStr::from_ptr(output_path).to_str().map(PathBuf::from) else { return false; };
+    let cancelled = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    {
+        let Ok(mut active) = ACTIVE_SCOPED_PAIRING.lock() else { return false; };
+        if active.is_some() { return false; }
+        *active = Some((session, cancelled.clone()));
+    }
+    let worker = thread::Builder::new().name("zag-local-pairing".into()).spawn(move || {
+        emit_scoped_pairing(callback, session, 1, "Starting local RPPairing host");
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            match tokio::runtime::Builder::new_multi_thread().enable_all().build() {
+                Ok(runtime) => runtime.block_on(run_pairing(host_name, output_path, callback, session, cancelled)),
+                Err(_) => Err("Unable to start pairing runtime".into()),
+            }
+        })).unwrap_or_else(|_| Err("Native pairing worker failed".into()));
+        if let Ok(mut active) = ACTIVE_SCOPED_PAIRING.lock() { *active = None; }
+        match result {
+            Ok(summary) => emit_scoped_pairing(callback, session, 5, summary),
+            Err(error) => emit_scoped_pairing(callback, session, -1, error),
+        }
+    });
+    if worker.is_err() {
+        if let Ok(mut active) = ACTIVE_SCOPED_PAIRING.lock() { *active = None; }
         return false;
     }
+    true
+}
 
-    let Ok(host_name) = CStr::from_ptr(host_name).to_str().map(str::to_owned) else {
-        return false;
-    };
-    let Ok(output_path) = CStr::from_ptr(output_path).to_str().map(PathBuf::from) else {
-        return false;
-    };
-
-    thread::spawn(move || {
-        emit(callback, 1, "Starting RPPairing host");
-
-        let runtime = match tokio::runtime::Builder::new_multi_thread()
-            .enable_all()
-            .build()
-        {
-            Ok(runtime) => runtime,
-            Err(error) => {
-                emit(callback, -1, format!("Runtime failed: {error}"));
-                return;
+#[cfg(test)]
+mod local_pairing_scope_tests {
+    use super::*;
+    #[test]
+    fn accepts_only_loopback_endpoints_of_either_family() {
+        let ok = |a: &str,b: &str| is_same_pairing_device(a.parse().unwrap(),b.parse().unwrap(), 1);
+        assert!(ok("127.0.0.1:3000","127.0.0.1:4000"));
+        assert!(ok("[::1]:3000","[::1]:4000"));
+        assert!(ok("[fe80::1%1]:3000","[fe80::1%1]:4000"));
+        assert!(ok("[::ffff:127.0.0.1]:3000","127.0.0.1:4000"));
+        // The device's own LAN or tunnel address is routable from elsewhere.
+        assert!(!ok("192.168.50.9:3000","192.168.50.9:4000"));
+        assert!(!ok("10.7.0.1:3000","10.7.0.1:4000"));
+        assert!(!ok("192.168.50.10:3000","127.0.0.1:4000"));
+        assert!(!ok("127.0.0.1:3000","192.168.50.9:4000"));
+        // fe80::1 counts only on the loopback interface itself.
+        assert!(!ok("[fe80::1%4]:3000","[fe80::1%4]:4000"));
+        assert!(!ok("[fe80::2%1]:3000","[fe80::1%1]:4000"));
+        assert!(!is_same_pairing_device("[fe80::1%0]:1".parse().unwrap(), "[fe80::1%0]:2".parse().unwrap(), 0));
+        assert!(!ok("0.0.0.0:3000","0.0.0.0:4000"));
+        assert!(!ok("[::]:3000","[::]:4000"));
+    }
+    #[test]
+    fn listeners_accept_loopback_and_never_bind_routable_addresses() {
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        runtime.block_on(async {
+            let scope = loopback_interface_index();
+            let (listeners, port) = bind_loopback_listeners(scope).await.unwrap();
+            for listener in &listeners {
+                let local = listener.local_addr().unwrap();
+                assert_eq!(local.port(), port);
+                assert!(is_loopback_endpoint(local, scope), "{local} is not loopback");
             }
-        };
-
-        runtime.block_on(async move {
-            if let Err(error) = run_pairing(host_name, output_path, callback).await {
-                emit(callback, -1, error);
+            for target in listeners.iter().map(|l| l.local_addr().unwrap()) {
+                let client = TcpStream::connect(target).await.unwrap();
+                let accepts = listeners.iter().map(|l| Box::pin(l.accept()));
+                let (stream, peer) = futures::future::select_all(accepts).await.0.unwrap();
+                assert!(is_same_pairing_device(peer, stream.local_addr().unwrap(), scope));
+                drop(client);
+            }
+            // Resolve this host's routable source address without sending a packet.
+            let probe = std::net::UdpSocket::bind("0.0.0.0:0").unwrap();
+            if probe.connect("192.0.2.1:9").is_ok() {
+                let routable = probe.local_addr().unwrap().ip();
+                if !routable.is_loopback() && !routable.is_unspecified() {
+                    let refused = timeout(Duration::from_secs(2), TcpStream::connect((routable, port))).await;
+                    assert!(!matches!(refused, Ok(Ok(_))), "pairing port reachable on {routable}");
+                }
             }
         });
-    });
-
-    true
+    }
+    #[test]
+    fn bounded_wait_cancels_and_expires() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        runtime.block_on(async {
+            let cancelled = AtomicBool::new(true);
+            let result = scoped_pairing_wait(std::future::pending::<Result<(),String>>(), &cancelled,
+                tokio::time::Instant::now()+Duration::from_secs(1)).await;
+            assert_eq!(result.unwrap_err(),"Pairing cancelled");
+            cancelled.store(false,Ordering::Release);
+            let result = scoped_pairing_wait(std::future::pending::<Result<(),String>>(), &cancelled,
+                tokio::time::Instant::now()+Duration::from_millis(10)).await;
+            assert!(result.unwrap_err().contains("timed out"));
+        });
+    }
 }
 
 async fn run_pairing(
     host_name: String,
     output_path: PathBuf,
-    callback: ZagRPPairingCallback,
-) -> Result<(), String> {
-    let listener = TcpListener::bind((Ipv4Addr::UNSPECIFIED, 0))
-        .await
-        .map_err(|error| format!("Unable to open pairing listener: {error}"))?;
-    let port = listener
-        .local_addr()
-        .map_err(|error| format!("Unable to read pairing listener address: {error}"))?
-        .port();
+    callback: ScopedPairingCallback,
+    session: u64,
+    cancelled: std::sync::Arc<std::sync::atomic::AtomicBool>,
+) -> Result<String, String> {
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(180);
+    let loopback_scope = loopback_interface_index();
+    let (listeners, port) = bind_loopback_listeners(loopback_scope).await?;
 
     // Preserve the host identity independently from the peer identity.
     let mut pairing_file = if output_path.exists() {
@@ -198,10 +338,8 @@ async fn run_pairing(
 
     let txt = host_info.mdns_txt_records(&service_identifier);
 
-    // Hand the already-bound listener's Bonjour metadata to Swift. On iOS we
-    // publish with Foundation's NetService so the advertisement points directly at this listener and participates in
-    // the system Local Network privacy path instead of relying on a raw mDNS
-    // socket from the Rust process.
+    // Swift registers these loopback listeners on lo0 only. The accepted TCP
+    // endpoints must additionally both be loopback addresses.
     let mut native_bonjour = format!("{port}\n{service_identifier}");
     for (key, value) in &txt {
         native_bonjour.push('\n');
@@ -209,23 +347,36 @@ async fn run_pairing(
         native_bonjour.push('=');
         native_bonjour.push_str(value);
     }
-    emit(callback, 2, native_bonjour);
+    emit_scoped_pairing(callback, session, 2, native_bonjour);
 
-    let (stream, peer_address) = listener
-        .accept()
-        .await
-        .map_err(|error| format!("Pairing connection failed: {error}"))?;
-    emit(callback, 3, format!("Device connected from {peer_address}"));
+    let stream = scoped_pairing_wait(async {
+        loop {
+            let accepts = listeners.iter().map(|listener| Box::pin(listener.accept()));
+            let (stream, peer_address) = futures::future::select_all(accepts).await.0
+                .map_err(|error| format!("Pairing connection failed: {error}"))?;
+            let local_address = stream.local_addr()
+                .map_err(|error| format!("Pairing local endpoint unavailable: {error}"))?;
+            // Refuse anything that is not loopback-to-loopback before parsing
+            // or invoking the pairing protocol. Keep waiting for the device.
+            if is_same_pairing_device(peer_address, local_address, loopback_scope) {
+                return Ok(stream);
+            }
+        }
+    }, &cancelled, deadline).await?;
+    drop(listeners);
+    emit_scoped_pairing(callback, session, 3, "Local device connected");
 
     let socket = RpPairingSocket::new_device(stream);
     let mut host = PairableHost::new(socket, host_info);
 
-    let peer = host
-        .accept(&mut pairing_file, |pin| async move {
-            emit(callback, 4, pin);
-        })
-        .await
-        .map_err(|error| format!("Pairing failed: {error}"))?;
+    let peer = scoped_pairing_wait(async {
+        host.accept(&mut pairing_file, |pin| async move {
+            emit_scoped_pairing(callback, session, 4, pin);
+        }).await.map_err(|error| format!("Pairing failed: {error}"))
+    }, &cancelled, deadline).await?;
+    if cancelled.load(std::sync::atomic::Ordering::Acquire) {
+        return Err("Pairing cancelled".into());
+    }
 
     if let Some(parent) = output_path.parent() {
         std::fs::create_dir_all(parent)
@@ -236,13 +387,7 @@ async fn run_pairing(
         .await
         .map_err(|error| format!("Unable to save pairing credentials: {error}"))?;
 
-    emit(
-        callback,
-        5,
-        format!("{}|{}|{}", peer.name, peer.model, peer.remotepairing_udid),
-    );
-
-    Ok(())
+    Ok(format!("{}|{}|{}", peer.name, peer.model, peer.remotepairing_udid))
 }
 
 /// Runs the RPPairing-native Gate 2 probe on a dedicated thread.
@@ -266,12 +411,13 @@ async fn run_pairing(
 pub unsafe extern "C" fn zag_gate2_probe(
     device_ip: *const c_char,
     pairing_path: *const c_char,
+    running_bundle: *const c_char,
     callback: Option<ZagRPPairingCallback>,
 ) -> bool {
     let Some(callback) = callback else {
         return false;
     };
-    if device_ip.is_null() || pairing_path.is_null() {
+    if device_ip.is_null() || pairing_path.is_null() || running_bundle.is_null() {
         return false;
     }
 
@@ -281,6 +427,13 @@ pub unsafe extern "C" fn zag_gate2_probe(
     let Ok(pairing_path) = CStr::from_ptr(pairing_path).to_str().map(PathBuf::from) else {
         return false;
     };
+
+    let Ok(running_bundle) = CStr::from_ptr(running_bundle).to_str().map(str::to_owned) else {
+        return false;
+    };
+    if running_bundle.is_empty() || running_bundle.len() > 255 {
+        return false;
+    }
 
     thread::spawn(move || {
         emit(callback, 101, "Starting RPPairing-native Gate 2 probe");
@@ -295,7 +448,7 @@ pub unsafe extern "C" fn zag_gate2_probe(
             }
         };
         runtime.block_on(async move {
-            if let Err(error) = run_gate2_probe(device_ip, pairing_path, callback).await {
+            if let Err(error) = run_gate2_probe(device_ip, pairing_path, running_bundle, callback).await {
                 emit(callback, -2, error);
             }
         });
@@ -466,6 +619,18 @@ fn wire_summary(log: &std::sync::Arc<std::sync::Mutex<WireLog>>) -> String {
     log.lock().map(|log| log.summary()).unwrap_or_else(|_| "wire log unavailable".to_string())
 }
 
+/// Accept an explicit numeric control endpoint from Swift. Legacy callers
+/// that supply a bare IP retain the original default, not a global override.
+fn remote_pairing_endpoint(value: &str) -> Result<SocketAddr, String> {
+    let endpoint = value.parse::<SocketAddr>()
+        .or_else(|_| value.parse::<IpAddr>().map(|ip| SocketAddr::new(ip, 49152)))
+        .map_err(|_| "Invalid numeric RemotePairing endpoint".to_string())?;
+    if endpoint.port() == 0 {
+        return Err("RemotePairing port must be nonzero".into());
+    }
+    Ok(endpoint)
+}
+
 async fn with_zag_device_session<F, Fut, T, P>(
     device_ip: &str,
     pairing_path: &PathBuf,
@@ -493,22 +658,22 @@ where
     Fut: std::future::Future<Output = Result<T, String>>,
 {
     let diagnostic = mode == SessionMode::Diagnostic;
-    let ip: IpAddr = device_ip
-        .parse()
-        .map_err(|error| format!("Invalid LocalDevVPN device address {device_ip}: {error}"))?;
+    let control_endpoint = remote_pairing_endpoint(&device_ip)?;
+    let ip = control_endpoint.ip();
+    let device_ip = ip;
 
     let mut pairing_file = RpPairingFile::read_from_file(pairing_path)
         .await
         .map_err(|error| format!("Unable to read saved RPPairing credentials: {error}"))?;
 
-    let stream = timeout(Duration::from_secs(8), TcpStream::connect((ip, 49152)))
+    let stream = timeout(Duration::from_secs(8), TcpStream::connect(control_endpoint))
         .await
-        .map_err(|_| format!("Timed out reaching RPPairing at {device_ip}:49152"))?
+        .map_err(|_| format!("Timed out reaching RPPairing at {control_endpoint}"))?
         .map_err(|error| {
             if diagnostic {
-                format!("Unable to reach RPPairing at {device_ip}:49152: {}", io_error_detail(&error))
+                format!("Unable to reach RPPairing at {control_endpoint}: {}", io_error_detail(&error))
             } else {
-                format!("Unable to reach RPPairing at {device_ip}:49152: {error}")
+                format!("Unable to reach RPPairing at {control_endpoint}: {error}")
             }
         })?;
 
@@ -516,9 +681,9 @@ where
         // Socket addresses only: the local address and port the kernel chose.
         let local = stream.local_addr().map(|a| a.to_string()).unwrap_or_else(|_| "unknown".into());
         let peer = stream.peer_addr().map(|a| a.to_string()).unwrap_or_else(|_| "unknown".into());
-        progress(1, format!("RPPairing reachable at {device_ip}:49152 (local {local}, peer {peer})"));
+        progress(1, format!("RPPairing reachable at {control_endpoint} (local {local}, peer {peer})"));
     } else {
-        progress(1, format!("RPPairing reachable at {device_ip}:49152"));
+        progress(1, format!("RPPairing reachable at {control_endpoint}"));
     }
     progress(2, "Verifying saved RPPairing credentials".to_string());
 
@@ -534,14 +699,13 @@ where
 
     match mode {
         SessionMode::Production => {
-            rpc.connect(&mut pairing_file, || async { "000000".to_string() })
-                .await
-                .map_err(|error| format!("RPPairing pair-verify failed: {error}"))?;
-
-            pairing_file
-                .write_to_file(pairing_path)
-                .await
-                .map_err(|error| format!("Unable to persist verified RPPairing credentials: {error}"))?;
+            timeout(Duration::from_secs(20), async {
+                rpc.attempt_pair_verify().await?;
+                rpc.validate_pairing(&mut pairing_file).await
+            })
+            .await
+            .map_err(|_| "Timed out verifying saved RPPairing credentials".to_string())?
+            .map_err(|error| format!("RPPairing pair-verify failed: {error}"))?;
         }
         SessionMode::Diagnostic => {
             rpc.attempt_pair_verify()
@@ -650,6 +814,7 @@ where
 async fn run_gate2_probe(
     device_ip: String,
     pairing_path: PathBuf,
+    running_bundle: String,
     callback: ZagRPPairingCallback,
 ) -> Result<(), String> {
     with_zag_device_session_mode(
@@ -716,7 +881,7 @@ async fn run_gate2_probe(
                 .await
                 .map_err(|error| format!("installation_proxy user-app lookup failed: {error}"))?;
 
-            let zag_store_found = apps.contains_key("com.cwd43.gu29");
+            let zag_store_found = apps.contains_key(&running_bundle);
             emit(callback, 109, format!("{}|{}", apps.len(), zag_store_found));
 
             drop(installation_proxy);
@@ -1472,8 +1637,10 @@ pub unsafe extern "C" fn zag_installed_apps(
             }
         };
         runtime.block_on(async move {
-            if let Err(error) = run_installed_apps(device_ip, pairing_path, callback).await {
-                emit(callback, -6, error);
+            match timeout(Duration::from_secs(45), run_installed_apps(device_ip, pairing_path, callback)).await {
+                Ok(Ok(())) => {}
+                Ok(Err(error)) => emit(callback, -6, error),
+                Err(_) => emit(callback, -6, "Timed out reading installed apps over RPPairing".to_string()),
             }
         });
     });
@@ -1490,6 +1657,19 @@ async fn run_installed_apps(
         &pairing_path,
         |_stage, _message| {},
         |mut adapter, mut handshake| async move {
+            // The saved host plist has no hardware UDID. Read it from the
+            // authenticated tunnel so existing pairings migrate without a PIN.
+            let udid = match handshake.properties.get("UniqueDeviceID").and_then(plist::Value::as_string) {
+                Some(value) if !value.is_empty() => Some(value.to_owned()),
+                _ => timeout(Duration::from_secs(6), async {
+                    let mut lockdown = LockdownClient::connect_rsd(&mut adapter, &mut handshake).await?;
+                    lockdown.get_value(Some("UniqueDeviceID"), None).await
+                }).await.ok().and_then(Result::ok).and_then(|value| value.into_string()),
+            };
+            if let Some(udid) = udid.filter(|value| !value.is_empty()) {
+                emit(callback, 405, udid);
+            }
+
             let mut installation_proxy =
                 InstallationProxyClient::connect_rsd(&mut adapter, &mut handshake)
                     .await
@@ -1693,6 +1873,29 @@ pub unsafe extern "C" fn zag_installed_profiles(
     output_dir: *const c_char,
     callback: Option<ZagRPPairingCallback>,
 ) -> bool {
+    start_profile_operation(device_ip, pairing_path, output_dir, None, callback)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn zag_install_profiles(
+    device_ip: *const c_char,
+    pairing_path: *const c_char,
+    output_dir: *const c_char,
+    input_dir: *const c_char,
+    callback: Option<ZagRPPairingCallback>,
+) -> bool {
+    if input_dir.is_null() { return false; }
+    let Ok(input) = CStr::from_ptr(input_dir).to_str().map(PathBuf::from) else { return false; };
+    start_profile_operation(device_ip, pairing_path, output_dir, Some(input), callback)
+}
+
+unsafe fn start_profile_operation(
+    device_ip: *const c_char,
+    pairing_path: *const c_char,
+    output_dir: *const c_char,
+    input: Option<PathBuf>,
+    callback: Option<ZagRPPairingCallback>,
+) -> bool {
     let Some(callback) = callback else { return false; };
     if device_ip.is_null() || pairing_path.is_null() || output_dir.is_null() {
         return false;
@@ -1711,8 +1914,10 @@ pub unsafe extern "C" fn zag_installed_profiles(
             }
         };
         runtime.block_on(async move {
-            if let Err(error) = run_installed_profiles(device_ip, pairing_path, output_dir, callback).await {
-                emit(callback, -8, error);
+            match timeout(Duration::from_secs(45), run_installed_profiles(device_ip, pairing_path, output_dir, input, callback)).await {
+                Ok(Ok(())) => {}
+                Ok(Err(error)) => emit(callback, -8, error),
+                Err(_) => emit(callback, -8, "Timed out reading provisioning profiles over RPPairing".to_string()),
             }
         });
     });
@@ -1723,6 +1928,7 @@ async fn run_installed_profiles(
     device_ip: String,
     pairing_path: PathBuf,
     output_dir: PathBuf,
+    input: Option<PathBuf>,
     callback: ZagRPPairingCallback,
 ) -> Result<(), String> {
     std::fs::create_dir_all(&output_dir)
@@ -1736,6 +1942,20 @@ async fn run_installed_profiles(
             let mut misagent = MisagentClient::connect_rsd(&mut adapter, &mut handshake)
                 .await
                 .map_err(|error| format!("misagent over RSD failed: {error}"))?;
+            if let Some(input) = input {
+                let mut paths = std::fs::read_dir(input)
+                    .map_err(|error| format!("Unable to read profile staging: {error}"))?
+                    .map(|entry| entry.map(|item| item.path()))
+                    .collect::<Result<Vec<_>, _>>()
+                    .map_err(|error| format!("Unable to read staged profile: {error}"))?;
+                paths.sort();
+                for path in paths {
+                    let bytes = std::fs::read(path)
+                        .map_err(|error| format!("Unable to read staged profile: {error}"))?;
+                    misagent.install(bytes).await
+                        .map_err(|error| format!("misagent profile installation failed: {error}"))?;
+                }
+            }
             let profiles = misagent
                 .copy_all()
                 .await
@@ -1808,9 +2028,10 @@ pub unsafe extern "C" fn zag_gate4_install(
             }
         };
         runtime.block_on(async move {
-            if let Err(error) = run_gate4_install(device_ip, pairing_path, ipa_path, callback).await
-            {
-                emit(callback, -4, error);
+            match timeout(Duration::from_secs(30 * 60), run_gate4_install(device_ip, pairing_path, ipa_path, callback)).await {
+                Ok(Ok(())) => {}
+                Ok(Err(error)) => emit(callback, -4, error),
+                Err(_) => emit(callback, -4, "Installation timed out. Check installed apps before retrying.".to_string()),
             }
         });
     });
@@ -2075,18 +2296,18 @@ async fn run_gate4_uninstall(
     bundle_id: String,
     callback: ZagRPPairingCallback,
 ) -> Result<(), String> {
-    let ip: IpAddr = device_ip
-        .parse()
-        .map_err(|error| format!("Invalid LocalDevVPN device address {device_ip}: {error}"))?;
+    let control_endpoint = remote_pairing_endpoint(&device_ip)?;
+    let ip = control_endpoint.ip();
+    let device_ip = ip;
 
     let mut pairing_file = RpPairingFile::read_from_file(&pairing_path)
         .await
         .map_err(|error| format!("Unable to read saved RPPairing credentials: {error}"))?;
 
-    let stream = timeout(Duration::from_secs(8), TcpStream::connect((ip, 49152)))
+    let stream = timeout(Duration::from_secs(8), TcpStream::connect(control_endpoint))
         .await
-        .map_err(|_| format!("Timed out reaching RPPairing at {device_ip}:49152"))?
-        .map_err(|error| format!("Unable to reach RPPairing at {device_ip}:49152: {error}"))?;
+        .map_err(|_| format!("Timed out reaching RPPairing at {control_endpoint}"))?
+        .map_err(|error| format!("Unable to reach RPPairing at {control_endpoint}: {error}"))?;
 
     let conn = RpPairingSocket::new(stream);
     let mut rpc = RemotePairingClient::new(conn, "Zag Store");
@@ -2606,5 +2827,21 @@ mod wire_trace_tests {
         let wire = Arc::new(Mutex::new(WireLog::new()));
         for _ in 0..200 { wire.lock().unwrap().record("read 1 -> 1".into()); }
         assert_eq!(wire.lock().unwrap().events.len(), WireLog::LIMIT);
+    }
+}
+
+#[cfg(test)]
+mod remote_pairing_endpoint_tests {
+    use super::*;
+
+    #[test]
+    fn explicit_control_port_and_legacy_default() {
+        assert_eq!(remote_pairing_endpoint("10.7.0.1:55900").unwrap().port(), 55900);
+        assert_eq!(remote_pairing_endpoint("10.7.0.1").unwrap().port(), 49152);
+        assert_eq!(remote_pairing_endpoint("127.0.0.1:55900").unwrap().ip(),
+                   "127.0.0.1".parse::<IpAddr>().unwrap());
+        for bad in ["10.7.0.1:0", "10.7.0.1:65536", "localhost:55900", "10.7.0.1:bad", ""] {
+            assert!(remote_pairing_endpoint(bad).is_err());
+        }
     }
 }

@@ -42,7 +42,7 @@ enum ZagStoreRoute: String, CaseIterable {
             return URL(string: "zagstore://\(rawValue)")!
 
 		case .home:
-			return URL(string: "zagstore://home")!
+			return URL(string: "zagstore://today")!
 		case .sources:
 			return URL(string: "zagstore://sources")!
 		case .yourSources:
@@ -72,7 +72,7 @@ enum ZagStoreRoute: String, CaseIterable {
 			.map { $0.lowercased() }
 
 		switch parts {
-		case ["home"], ["discover"]: return .home
+		case ["home"], ["discover"], ["today"]: return .home
         case ["activity"]: return .activity
         case ["games"]: return .games
         case ["devices"]: return .devices

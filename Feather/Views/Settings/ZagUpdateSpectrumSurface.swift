@@ -49,9 +49,11 @@ struct ZagUpdateSpectrumSurface: View, Animatable {
     }
 
     var body: some View {
-        // No fixed 60 Hz cap: the system chooses display cadence, including
-        // ProMotion. Power-saving, inactive and Reduce Motion states pause it.
-        TimelineView(.animation(paused: !animates)) { timeline in
+        // No fixed 60 Hz cap on iOS 17 and later: the system chooses display
+        // cadence, including ProMotion. iOS 16 hardware is capped at 30 Hz.
+        // Power-saving, inactive and Reduce Motion states pause it.
+        TimelineView(.animation(minimumInterval: ZagUpdateDecorationPolicy.isLegacyHardware ? 1.0 / 30.0 : nil,
+                                paused: !animates)) { timeline in
             // This tiny vector track presents with the current display frame;
             // it needs no additional asynchronous presentation queue.
             Canvas(opaque: false, rendersAsynchronously: false) { context, size in

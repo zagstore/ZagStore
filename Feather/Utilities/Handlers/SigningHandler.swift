@@ -208,6 +208,17 @@ final class SigningHandler: NSObject {
             bundleID: signedBundle?.bundleIdentifier,
             iconURL: activityIconURL
         )
+        // App Activity: the signed copy, joined to the import it came from.
+        // Zag Store's own self-update package is recorded when it launches.
+        if !sha256Only {
+            var keys = ["signed:" + _uuid]
+            if !_app.isSigned, let imported = _app.uuid { keys.append("imported:" + imported) }
+            ZagAppOperationRecorder.record(ZagAppOperationEvent(
+                kind: .signed, keys: keys, name: signedBundle?.name,
+                bundleIdentifier: signedBundle?.bundleIdentifier, version: signedBundle?.version,
+                artwork: activityIconURL.flatMap { URL(string: $0)?.lastPathComponent },
+                method: _options.signingOption == .default && appCertificate != nil ? .certificate : nil))
+        }
 	}
 	
 	private func _directory() async throws -> URL {

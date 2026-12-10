@@ -18253,6 +18253,651 @@
     },
     "Zag Store will reopen on the last main page you used." : {
 
+    },
+    "Updated, Installed and More" : {
+
+    },
+    "Installed" : {
+
+    },
+    "Refreshed" : {
+
+    },
+    "Failed" : {
+
+    },
+    "Source Added" : {
+
+    },
+    "Source Removed" : {
+
+    },
+    "Certificate Added" : {
+
+    },
+    "Paired" : {
+
+    },
+    "Pairing Replaced" : {
+
+    },
+    "Cleaned Up" : {
+
+    },
+    "Today" : {
+
+    },
+    "Yesterday" : {
+
+    },
+    "Earlier" : {
+
+    },
+    "Problem" : {
+
+    },
+    "Problems" : {
+
+    },
+    "All Activity" : {
+
+    },
+    "Sources, Pairing & Storage" : {
+
+    },
+    "To %@" : {
+
+    },
+    "Updated to %@" : {
+
+    },
+    "%@ failed" : {
+
+    },
+    "%@ failed: %@" : {
+
+    },
+    "Resolved later · %@" : {
+
+    },
+    "Freed %@" : {
+
+    },
+    "From %@" : {
+
+    },
+    "Apple Account %@" : {
+
+    },
+    "Apple Account" : {
+
+    },
+    "Repository" : {
+
+    },
+    "Installed on this device" : {
+
+    },
+    "Installed when last checked" : {
+
+    },
+    "Expires %@" : {
+
+    },
+    "Expired %@" : {
+
+    },
+    "Download" : {
+
+    },
+    "Refresh" : {
+
+    },
+    "Refresh failed" : {
+
+    },
+    "Artwork & Repository Cache" : {
+
+    },
+    "Temporary Files" : {
+
+    },
+    "Diagnostic Log" : {
+
+    },
+    "Downloaded Apps" : {
+
+    },
+    "Exported Packages" : {
+
+    },
+    "New Version" : {
+
+    },
+    "Previous Version" : {
+
+    },
+    "Space Freed" : {
+
+    },
+    "Steps" : {
+
+    },
+    "A later attempt succeeded." : {
+
+    },
+    "Recorded by an earlier version of Zag Store, which kept less detail." : {
+
+    },
+    "Shows all activity" : {
+
+    },
+    "Shows only this activity" : {
+
+    },
+    "Guest" : {
+
+    },
+    "No account activity matches." : {
+
+    },
+    "Opens your account and profile" : {
+
+    },
+    "Profile" : {
+
+    },
+    "1 failed" : {
+
+    },
+    "30 Days" : {
+
+    },
+    "7 Days" : {
+
+    },
+    "All Time" : {
+
+    },
+    "By Category" : {
+
+    },
+    "Each figure counts apps: refreshing three apps at once counts three. Tap one to see those entries." : {
+
+    },
+    "Earlier Records" : {
+
+    },
+    "Earlier versions of Zag Store recorded only updates and certificate signing. Apps installed then appear as Signed, and their installation can't be confirmed after the fact." : {
+
+    },
+    "Events" : {
+
+    },
+    "First Recorded" : {
+
+    },
+    "Insights" : {
+
+    },
+    "Most Active Apps" : {
+
+    },
+    "On This Device" : {
+
+    },
+    "Outcomes" : {
+
+    },
+    "Period" : {
+
+    },
+    "Reliability" : {
+
+    },
+    "Shows these entries" : {
+
+    },
+    "Signed in earlier records" : {
+
+    },
+    "Signed, on this device now" : {
+
+    },
+    "Stored" : {
+
+    },
+    "of 1 operation succeeded" : {
+
+    },
+    "Activity Type" : {
+
+    },
+    "All Account Activity" : {
+
+    },
+    "App" : {
+
+    },
+    "Check Installed Apps" : {
+
+    },
+    "Collapse All Days" : {
+
+    },
+    "Couldn't Export Activity" : {
+
+    },
+    "Expand All Days" : {
+
+    },
+    "Export History…" : {
+
+    },
+    "Filter Activity" : {
+
+    },
+    "Filtered" : {
+
+    },
+    "More Activity Actions" : {
+
+    },
+    "Reset Filters" : {
+
+    },
+    "Show" : {
+
+    },
+    "Zag Store Activity" : {
+
+    },
+    "1 Problem" : {
+
+    },
+    "1 entry" : {
+
+    },
+    "A quiet week" : {
+
+    },
+    "About Earlier Records" : {
+
+    },
+    "All Resolved" : {
+
+    },
+    "All Succeeded" : {
+
+    },
+    "Bundle ID" : {
+
+    },
+    "Copy Error" : {
+
+    },
+    "Daily Activity" : {
+
+    },
+    "Details" : {
+
+    },
+    "Downloading update…" : {
+
+    },
+    "Earlier versions of Zag Store recorded only updates and certificate signing, so apps installed then appear as Signed." : {
+
+    },
+    "Every app you get, sign, install, update or refresh is recorded here, with what changed and when." : {
+
+    },
+    "Expiry unknown" : {
+
+    },
+    "Importing…" : {
+
+    },
+    "In Progress" : {
+
+    },
+    "Installing…" : {
+
+    },
+    "Last 7 Days" : {
+
+    },
+    "Last 30 Days" : {
+
+    },
+    "Needs Attention" : {
+
+    },
+    "No activity matches these filters." : {
+
+    },
+    "Not that Zag Store knows" : {
+
+    },
+    "Nothing Here Yet" : {
+
+    },
+    "Nothing has been recorded yet." : {
+
+    },
+    "On This Device Now" : {
+
+    },
+    "On This Device marks a signed app that is installed now. Rows with a dashed outline come from these records." : {
+
+    },
+    "On this device now" : {
+
+    },
+    "Open App" : {
+
+    },
+    "Opens Apps to refresh or re-sign it" : {
+
+    },
+    "Ready to install" : {
+
+    },
+    "Resolve in Apps" : {
+
+    },
+    "Retry Update" : {
+
+    },
+    "Shows all days" : {
+
+    },
+    "Shows details" : {
+
+    },
+    "Shows only problems" : {
+
+    },
+    "Shows only this day" : {
+
+    },
+    "Signed With" : {
+
+    },
+    "Signing…" : {
+
+    },
+    "Sources, pairing and storage" : {
+
+    },
+    "This activity is no longer in the history." : {
+
+    },
+    "What Happened" : {
+
+    },
+    "Yes" : {
+
+    },
+    "Yes, when last checked" : {
+
+    },
+    "Zag Store will not retry this automatically until it is resolved." : {
+
+    },
+    "Prepared for installation" : {
+
+    },
+    "The operation didn't finish." : {
+
+    },
+    "The update didn't finish." : {
+
+    },
+    "About This Device" : {
+
+    },
+    "Categories" : {
+
+    },
+    "Devices" : {
+
+    },
+    "Manage Pairing" : {
+
+    },
+    "Manage Storage" : {
+
+    },
+    "Measure Again" : {
+
+    },
+    "Readiness" : {
+
+    },
+    "Storage" : {
+
+    },
+    "Zag Store Storage" : {
+
+    },
+    "Check in Settings" : {
+
+    },
+    "1 event · latest %@" : {
+
+    },
+    "%lld events · latest %@" : {
+
+    },
+    "Kept on this %@ only" : {
+
+    },
+    "Profile photo changes and settings backups made on this %@ appear here." : {
+
+    },
+    "Remove filter %@" : {
+
+    },
+    "Account history is kept apart from app history and never leaves this %@." : {
+
+    },
+    "Before %@, Zag Store recorded only updates and certificate signing. Apps installed then appear as Signed, and their installation can't be confirmed after the fact." : {
+
+    },
+    "On this %@ only" : {
+
+    },
+    "of %lld operations succeeded" : {
+
+    },
+    "%lld failed" : {
+
+    },
+    "Show All Days (%@)" : {
+
+    },
+    "Updates which apps are on this %@." : {
+
+    },
+    "Before %@, Zag Store recorded only updates and certificate signing, so apps installed then appear as Signed." : {
+
+    },
+    "Last activity %@" : {
+
+    },
+    "Most recent %@" : {
+
+    },
+    "No activity matches \"%@\"." : {
+
+    },
+    "%lld entries" : {
+
+    },
+    "%lld installed" : {
+
+    },
+    "%lld other" : {
+
+    },
+    "%lld refreshed" : {
+
+    },
+    "%lld signed" : {
+
+    },
+    "%lld updated" : {
+
+    },
+    "%lld Expiring" : {
+
+    },
+    "%lld Problems" : {
+
+    },
+    "%@ of %@ used" : {
+
+    },
+    "%@ available now. iOS can free up to %@ more when needed." : {
+
+    },
+    "Shows all apps from your sources" : {
+
+    },
+    "Your Sources" : {
+
+    },
+    "1 repository" : {
+
+    },
+    "apps loading" : {
+
+    },
+    "app ready to explore" : {
+
+    },
+    "apps ready to explore" : {
+
+    },
+    "+1 more · %lld apps" : {
+
+    },
+    "+%lld more · %lld apps" : {
+
+    },
+    "Refreshing %lld of %lld" : {
+
+    },
+    "Loading your repositories" : {
+
+    },
+    "1 repository couldn't be loaded" : {
+
+    },
+    "%lld repositories couldn't be loaded" : {
+
+    },
+    "1 repository is showing its last saved copy" : {
+
+    },
+    "%lld repositories are showing their last saved copy" : {
+
+    },
+    "All loaded · newest release %@" : {
+
+    },
+    "All loaded" : {
+
+    },
+    "+%lld" : {
+
+    },
+    "1 app" : {
+
+    },
+    "Each figure counts apps: refreshing three apps at once counts three." : {
+
+    },
+    "Each figure counts apps: refreshing three apps at once counts three. Arrows compare with the %lld days before." : {
+
+    },
+    "Over Time" : {
+
+    },
+    "Each bar is a day." : {
+
+    },
+    "Each bar is a month; the last 12 are shown." : {
+
+    },
+    "Each bar is a month." : {
+
+    },
+    "%lld entries. Busiest: %@, with %lld." : {
+
+    },
+    "1 operation" : {
+
+    },
+    "%lld operations" : {
+
+    },
+    "All succeeded" : {
+
+    },
+    "Show Problems" : {
+
+    },
+    "%@ of %lld operations succeeded" : {
+
+    },
+    "Signing, installing, updating and refreshing; imports aren't counted." : {
+
+    },
+    "of %lld signed apps are on this %@ now" : {
+
+    },
+    "From this %@'s app list. A signed app that is installed now may have been installed by Zag Store or another way." : {
+
+    },
+    "From the app list Zag Store last confirmed. Check Installed Apps in More to read it again." : {
+
+    },
+    "Record Completeness" : {
+
+    },
+    "of %lld entries have full records" : {
+
+    },
+    "Shows only these entries" : {
+
+    },
+    "%lld more than the 7 days before" : {
+
+    },
+    "%lld fewer than the 7 days before" : {
+
+    },
+    "the same as the 7 days before" : {
+
+    },
+    "A quiet week · last activity %@" : {
+
+    },
+    "%@ · most recent %@" : {
+
+    },
+    "Most recent %@" : {
+
+    },
+    "%lld days ago" : {
+
+    },
+    "Sort By" : {
+
+    },
+    "Repository Options" : {
+
     }
   },
   "version" : "1.0"

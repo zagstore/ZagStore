@@ -127,10 +127,24 @@ enum ZagSettingsBackup {
 		let name = "ZagStore-Settings-\(formatter.string(from: Date())).zagsettings"
 		let url = FileManager.default.temporaryDirectory.appendingPathComponent(name)
 		try data.write(to: url, options: .atomic)
+		ZagAccountActivityRecorder.record(.settingsBackupExported, category: .backup,
+										  payload: (try? ZagAccountActivityPayload(["settings": .integer(values.count)])) ?? ZagAccountActivityPayload())
 		return url
 	}
 
 	static func importSettings(from url: URL) throws -> Int {
+		do {
+			let count = try restoreSettings(from: url)
+			ZagAccountActivityRecorder.record(.settingsBackupRestored, category: .backup,
+											  payload: (try? ZagAccountActivityPayload(["settings": .integer(count)])) ?? ZagAccountActivityPayload())
+			return count
+		} catch {
+			ZagAccountActivityRecorder.record(.settingsBackupFailed, category: .backup, outcome: .failed)
+			throw error
+		}
+	}
+
+	private static func restoreSettings(from url: URL) throws -> Int {
 		let accessed = url.startAccessingSecurityScopedResource()
 		defer { if accessed { url.stopAccessingSecurityScopedResource() } }
 

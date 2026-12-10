@@ -11,7 +11,7 @@ struct ZagCertificateToolsView: View {
     var body: some View {
         Form {
             Section {
-                NavigationLink {
+                ZagDeferredNavigationLink(scope: Self.self) {
                     ZagCertificateHealthView()
                 } label: {
                     Label("Certificate Health & Reminders", systemImage: "heart.text.square")
@@ -23,13 +23,13 @@ struct ZagCertificateToolsView: View {
             }
 
             Section {
-                NavigationLink {
+                ZagDeferredNavigationLink(scope: Self.self) {
                     ZagProvisioningProfileInspectorView()
                 } label: {
                     Label("Inspect Provisioning Profile", systemImage: "doc.text.magnifyingglass")
                 }
 
-                NavigationLink {
+                ZagDeferredNavigationLink(scope: Self.self) {
                     ZagStoredProfileComparisonView()
                 } label: {
                     Label("Compare Stored Profiles", systemImage: "arrow.left.arrow.right")
@@ -39,7 +39,20 @@ struct ZagCertificateToolsView: View {
             } footer: {
                 Text("Inspect or compare profiles without changing the stored signing identities.")
             }
+
+            #if ZAG_PKCS12_DIAGNOSTICS
+            Section {
+                NavigationLink {
+                    ZagPKCS12DiagnosticsView()
+                } label: {
+                    Label("PKCS#12 Diagnostics", systemImage: "testtube.2")
+                }
+            } header: {
+                Text("Diagnostics Build")
+            }
+            #endif
         }
+        .zagDeferredDestinations(for: Self.self)
         .navigationTitle("Certificate Health & Tools")
         .navigationBarTitleDisplayMode(.inline)
     }

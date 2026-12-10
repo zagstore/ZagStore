@@ -2,6 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>ZagAutomaticSigningSetup</key>
+	<true/>
+	<key>ZagDesktopAccountBootstrap</key>
+	<true/>
 	<key>ZagReleaseChannel</key>
 	<string>$(ZAG_RELEASE_CHANNEL)</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
@@ -182,10 +186,11 @@
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Zag Store uses Photos access to let you choose images for app and repository artwork.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Zag Store uses the local network to pair securely with this iPhone for direct app installation.</string>
+	<string>Zag Store uses the local network to pair securely with this device for direct app installation.</string>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_remotepairing-pairable-host._tcp</string>
+		<string>_remotepairing._tcp</string>
 	</array>
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
@@ -198,8 +203,6 @@
 	</array>
 	<key>UIFileSharingEnabled</key>
 	<true/>
-	<key>UILaunchScreen</key>
-	<false/>
 	<key>UTExportedTypeDeclarations</key>
 	<array>
 		<dict>

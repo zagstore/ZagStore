@@ -36,6 +36,32 @@ public struct ASRepository: Sendable, Decodable, Hashable, Identifiable {
 	public var featuredApps: [App.ID]?
 	public var news: [News]?
 
+	/// Identifies one decoded copy, as each App's `uuid` already does.
+	public var snapshot = UUID()
+
+	// Equal when both are the same decoded repository with the same details.
+	// The synthesized == compared every field of every app (apps from a new
+	// decode never matched anyway, their uuids differ), so comparing one
+	// large repository took milliseconds, repeated for each view holding it.
+	public static func == (lhs: Self, rhs: Self) -> Bool {
+		lhs.snapshot == rhs.snapshot
+			&& lhs.apps.count == rhs.apps.count
+			&& lhs.apps.first?.uuid == rhs.apps.first?.uuid
+			&& lhs.apps.last?.uuid == rhs.apps.last?.uuid
+			&& lhs.id == rhs.id && lhs.name == rhs.name && lhs.subtitle == rhs.subtitle
+			&& lhs.description == rhs.description && lhs.website == rhs.website
+			&& lhs.iconURL == rhs.iconURL && lhs.headerURL == rhs.headerURL
+			&& lhs.tintColor == rhs.tintColor && lhs.patreonURL == rhs.patreonURL
+			&& lhs.userInfo == rhs.userInfo && lhs.featuredApps == rhs.featuredApps
+			&& lhs.news == rhs.news
+	}
+
+	public func hash(into hasher: inout Hasher) {
+		hasher.combine(id)
+		hasher.combine(name)
+		hasher.combine(apps.count)
+	}
+
 	public init(from decoder: any Decoder) throws {
 		let container = try decoder.container(keyedBy: CodingKeys.self)
 		self.id = try container.decodeIfPresent(String.self, forKey: .id)
