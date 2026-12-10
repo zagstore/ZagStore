@@ -3,7 +3,10 @@
 Zag Store installs from Safari on the iPhone or iPad you want to use it on. You don't need a computer, a cable or a second device. This guide covers what you need, what happens at each step, and what to do when something goes wrong.
 
 > [!NOTE]
-> Zag Store is in **public beta**, and the Safari installer is **in testing**. Features and steps may change as the beta develops.
+> Zag Store 1.0.1 is the current **stable** release. The Safari installer is still **in testing**, and steps may change.
+
+> [!WARNING]
+> **LocalDevVPN is currently not available on the App Store.** As of 10 December 2026, its App Store listing no longer loads, so it may not be possible to download it. Installing apps directly from Zag Store still requires LocalDevVPN; installing without it is not supported. If it's already installed on your device, keep it. Installing Zag Store itself, from Safari or with Zag Loader, doesn't use LocalDevVPN.
 
 ## Requirements
 
@@ -14,7 +17,7 @@ Zag Store installs from Safari on the iPhone or iPad you want to use it on. You 
 | A **provisioning profile (`.mobileprovision`)** that includes your device | Letting iOS install apps signed with your certificate |
 | **Safari** on that device | Installing Zag Store from zagstore.app |
 | **Developer Mode** turned on | Installing apps directly from Zag Store |
-| **[LocalDevVPN](https://apps.apple.com/app/localdevvpn/id6755608044)** from the App Store | The on-device connection Zag Store uses to install apps |
+| **LocalDevVPN** (currently unavailable on the App Store; see the warning above) | The on-device connection Zag Store uses to install apps |
 | **iOS 17 or later** | On-device pairing with no computer. On iOS 16.4–16.7, see [Older iOS versions](#older-ios-versions) |
 
 Zag Store doesn't provide, share or rent certificates, and never asks for your Apple Account password. Get your certificate and profile from your own Apple developer account or another source you trust.
@@ -48,7 +51,7 @@ In every stage, iOS still checks the signature and the provisioning profile. App
 ## 2. Set up direct installation
 
 1. Turn on **Developer Mode** in **Settings → Privacy & Security → Developer Mode**, and restart when iOS asks.
-2. Install **[LocalDevVPN](https://apps.apple.com/app/localdevvpn/id6755608044)** and connect it.
+2. Open **LocalDevVPN** and connect it. (It's currently unavailable on the App Store; see the warning at the top.)
 3. In Zag Store, import your certificate in **Settings → Certificates**.
 4. Open **Settings → Installation** and tap **Pair This iPhone**. iOS connects to Zag Store, usually while you're in the Developer Mode settings. Zag Store then shows a **pairing code**, also as a notification if you allow notifications. Enter it when iOS asks.
 
@@ -71,21 +74,23 @@ The Shortcut accepts exactly three commands (`status`, `off`, `on`) and never to
 
 If you'd rather not use the Safari installer, sign Zag Store with your own tools:
 
-1. Download `ZagStore-1.0.0-unsigned.ipa` from the **[1.0.0 Beta 2 release](https://github.com/zagstore/ZagStore/releases/tag/v1.0.0-beta.2)**.
+1. Download `ZagStore-1.0.1.ipa` from the **[1.0.1 distribution release](https://github.com/zagstore/zag-store-releases/releases/tag/v1.0.1)**.
 2. Check that its SHA-256 checksum is exactly:
 
    ```
-   5bb93c02230a97f3b4eb2c22e4f98ba15f4c5cf71602c2035de139ed81193cd6
+   176fcb11dcd43401a03d9b0bbd8d3d1be7c2260767f8e66894d7944ee5e86311
    ```
 
-   On a Mac, run `shasum -a 256 ZagStore-1.0.0-unsigned.ipa`. If the checksum differs, don't install the file.
+   On a Mac, run `shasum -a 256 ZagStore-1.0.1.ipa`. If the checksum differs, don't install the file.
 3. Sign it with your certificate and a provisioning profile that includes your device, using any signing tool you trust, then install it.
 
 Then continue with [Set up direct installation](#2-set-up-direct-installation).
 
 ## Updating Zag Store
 
-Zag Store checks for updates on launch and when you return to it. Choose the **Stable** (default), **Beta** or **Nightly** channel in Settings. Downloads are SHA-256 verified. **Download Updates on Wi-Fi** downloads automatically on Wi-Fi only. Signing and installing always wait for your approval. See [release channels](../releases/README.md).
+Zag Store checks for updates on launch, when you return to it and when you open **Settings → Software Update**, which reuses a verified result for five minutes. **Stable** is the default channel; **Beta** and **Nightly** are opt-in (no Nightly release is published). Stable and Beta update information is Ed25519-signed, and downloads are SHA-256 verified. **Download Updates on Wi-Fi** downloads automatically on Wi-Fi only. Signing and installing always wait for your approval. See [release channels](../releases/README.md).
+
+**Coming from a beta?** Betas 2 to 9 on the **Beta** channel are offered 1.0.1 in the app, and the update moves them to Stable once; choose Beta again afterwards if you want betas. A beta set to **Stable** or **Nightly** can't see 1.0.1: switch it to Beta once, or install 1.0.1 manually. You don't need to delete the app.
 
 **Coming from Beta 1?** Beta 2 signs its update information with a new key, `zag-v2-2026-b`. Beta 1 trusts only the retired key, so it can't verify this update and reports that the update information is signed with a key it doesn't trust. Install Beta 2 once, manually, from the Safari installer or the unsigned IPA. From Beta 2 on, Beta updates arrive in the app.
 

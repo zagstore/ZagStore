@@ -12,7 +12,7 @@ Zag Store itself can also be signed on [zagstore.app](https://zagstore.app/insta
 
 iOS 17 replaced the old lockdown pairing with **RemotePairing**, the protocol Apple's own tools use to talk to a device over an encrypted tunnel. Zag Store talks RemotePairing to the device it's running on, so it needs no computer.
 
-1. **A local network path.** [LocalDevVPN](https://apps.apple.com/app/localdevvpn/id6755608044) creates an on-device VPN that loops traffic back to the device's own services at `10.7.0.1`. Zag Store watches the tunnel and shows its state.
+1. **A local network path.** LocalDevVPN (currently unavailable on the App Store; see the [installation guide](docs/INSTALL.md)) creates an on-device VPN that loops traffic back to the device's own services at `10.7.0.1`. Zag Store watches the tunnel and shows its state.
 2. **Pairing, once.** Zag Store advertises itself as a pairable host and iOS connects to it. Zag Store shows the pairing code and keeps the resulting pairing credentials on the device.
 3. **Every install.** The Rust core (`RPPairingCore`, built on [idevice](https://github.com/jkcoxson/idevice)) runs **Pair-Verify** with the saved credentials, opens a **TLS-PSK** tunnel, and uses **RSD** to discover services. It uploads the signed IPA to `PublicStaging` with **AFC**, then asks the **installation proxy** to install it, reporting progress as it goes.
 4. **Verification.** The installation proxy also reports the installed apps, with versions and builds. Zag Store uses that list for the Apps tab and update checks.

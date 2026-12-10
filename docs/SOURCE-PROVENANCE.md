@@ -2,6 +2,50 @@
 
 This page records which source each published Zag Store build was made from. Each release's complete corresponding source is public, including every submodule.
 
+## 1.0.1 (build 10), Stable
+
+| | |
+| --- | --- |
+| Release | [`v1.0.1`](https://github.com/zagstore/ZagStore/releases/tag/v1.0.1), published 10 December 2026 |
+| Unsigned IPA | [`ZagStore-1.0.1.ipa`](https://github.com/zagstore/zag-store-releases/releases/download/v1.0.1/ZagStore-1.0.1.ipa) ([SHA-256 file](https://github.com/zagstore/zag-store-releases/releases/download/v1.0.1/ZagStore-1.0.1.ipa.sha256)) |
+| IPA SHA-256 | `176fcb11dcd43401a03d9b0bbd8d3d1be7c2260767f8e66894d7944ee5e86311` |
+| Executable UUID | `58A5CEE1-5986-39CE-9251-7607D2383B19` |
+| App source | `1467628b19f95da91bfe92e7b2930543d2338712` (tag `v1.0.1`) |
+| Source fingerprint | `10868844f081` |
+| `Zsign` | [zagorskey/Zsign-Zag](https://github.com/zagorskey/Zsign-Zag) `b1fe76fd813b1f6293f83f772f0d4072a090800c` |
+| `IDeviceKitten` | [zagorskey/IDeviceKit-Zag](https://github.com/zagorskey/IDeviceKit-Zag) `8a4d227094f522717465550800e461f9edbecb7a` |
+| Built with | `scripts/zag-build-release-candidate.sh`: Xcode 26.5 (17F42), Release configuration, `CURRENT_PROJECT_VERSION=10`, `ZAG_BYOC_HANDOFF`, unsigned |
+| Signed metadata | `releases/v2/stable.json` sequence 1 and `releases/v2/beta.json` sequence 18 in [zag-store-releases](https://github.com/zagstore/zag-store-releases), both naming this IPA |
+
+The build was made from a working tree without Git. Its identity is the **source fingerprint**: the first 12 hex digits of the SHA-256 of the sorted `shasum -a 256` listing of every file under `Feather`, `AltSourceKit/Sources` and `NimbleKit/Sources`, plus `Feather.xcodeproj/project.pbxproj` and `Feather.xcconfig` (excluding `.DS_Store` and `xcuserdata`). To check it:
+
+```bash
+git clone https://github.com/zagstore/ZagStore.git && cd ZagStore && git checkout v1.0.1
+find Feather AltSourceKit/Sources NimbleKit/Sources Feather.xcodeproj/project.pbxproj Feather.xcconfig \
+  -type f ! -name '.DS_Store' ! -path '*/xcuserdata/*' -print0 | LC_ALL=C sort -z | xargs -0 shasum -a 256 | shasum -a 256 | cut -c1-12
+# 10868844f081
+```
+
+Earlier 1.0.1 candidates built the same morning have different fingerprints and were not published. Release-tooling changes made after the build (stable and beta channel support, and a passphrase-protected signing key in `scripts/zag-sign-metadata-v2.py`) are separate later commits; they are not part of the application and don't change the fingerprint.
+
+## 1.0.0 Beta 9 (build 90010)
+
+| | |
+| --- | --- |
+| Release | [`v1.0.0-beta.9`](https://github.com/zagstore/ZagStore/releases/tag/v1.0.0-beta.9) |
+| IPA SHA-256 | `9aaeeb863420b56902b6fc6b1e4265b8cf479f15fc8e74bc027ad9219081f4f1` |
+| App source | `a8957436b341de763eceb5c137beb314f8e6d879` (original build revision `de4747d66a437a1a92fc0fc23da0816b609aec61`) |
+| `Zsign` / `IDeviceKitten` | `b1fe76fd813b1f6293f83f772f0d4072a090800c` / `8a4d227094f522717465550800e461f9edbecb7a` |
+
+## 1.0.0 Beta 8 (build 8)
+
+| | |
+| --- | --- |
+| Release | [`v1.0.0-beta.8`](https://github.com/zagstore/ZagStore/releases/tag/v1.0.0-beta.8) |
+| IPA SHA-256 | `24043e15b88885c5ad518a2e46c4af9e1e07fd8ea7fb6ea1ab84527031ed7cfd` |
+| App source | `35ad77019138b96034d40c5a5e11e02aab9eacab` (original build revision `f0db5770d01cd88fb4b57501b2fc29accf63edd5`) |
+| `Zsign` / `IDeviceKitten` | `b1fe76fd813b1f6293f83f772f0d4072a090800c` / `8a4d227094f522717465550800e461f9edbecb7a` |
+
 ## 1.0.0 Beta 2 (build 2)
 
 | | |

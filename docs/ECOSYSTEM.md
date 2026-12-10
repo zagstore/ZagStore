@@ -39,9 +39,9 @@ If you don't want to upload a certificate to any service, [build Zag Store](BUIL
 
 Zag Store updates itself from manifests published in the public [zag-store-releases](https://github.com/zagorskey/zag-store-releases) repository.
 
-- **Stable** (default), **Beta** and **Nightly**.
+- **Stable** (default), and opt-in **Beta** and **Nightly**. A stable release is published to both the Stable and Beta channels; a beta only to Beta.
 - Every download is checked against the SHA-256 in its manifest.
-- **Beta** uses **authenticated metadata v2**. Each manifest is signed with Ed25519 and carries a sequence number and an expiry time. The app checks it against public keys built into the app, never keys fetched from the manifest. It rejects replayed, expired, rolled-back, non-canonical or tampered metadata, and it compares version and build before offering an update. Stable and Nightly will move to v2 later.
+- **Stable** and **Beta** use **authenticated metadata v2**. Each manifest is signed with Ed25519 and carries a sequence number and an expiry time. The app checks it against public keys built into the app, never keys fetched from the manifest. It rejects replayed, expired, rolled-back, non-canonical or tampered metadata, and it compares version and build before offering an update. Each channel keeps its own sequence floor. No Nightly release is published.
 - See [release channels](../releases/README.md), the [v2 protocol](../releases/AUTHENTICATED-METADATA-V2.md) and its [security review](../releases/AUTHENTICATED-METADATA-V2-SECURITY-REVIEW.md).
 
 ## Privacy

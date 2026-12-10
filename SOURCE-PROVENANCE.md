@@ -1,5 +1,7 @@
 # Source provenance: Zag Store 1.0.0 Beta 8 (certificate compatibility)
 
+> Historical record of the Beta 8 candidate, kept as written. Beta 8 has since been published. Provenance for every published release, including 1.0.1, is in [docs/SOURCE-PROVENANCE.md](docs/SOURCE-PROVENANCE.md).
+
 Local candidate only. Nothing on this branch has been pushed, published,
 deployed or merged.
 
