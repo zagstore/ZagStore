@@ -9,22 +9,74 @@
 - Installed server staging and activation utilities
 - Trusted Ed25519 release public key
 
-## Validate a published beta
+## Releases and channels
 
-bash ops/releases/zag-release-unified.sh beta --dry-run
+A release's classification (Stable or Beta) is separate from the channel that
+delivers it. `ops/releases/zag_release_identity.py` defines the names:
 
-## Deploy a published beta
+| | Stable 1.0.1 (10) | Beta 9, 1.0.0 (90010) |
+|---|---|---|
+| Tag | `v1.0.1` | `v1.0.0-beta.9` |
+| Asset | `ZagStore-1.0.1.ipa` | `ZagStore-1.0.0-beta.9.ipa` |
+| GitHub prerelease | no | yes |
+| Signed manifests | `v2/stable.json` and `v2/beta.json` | `v2/beta.json` only |
+| Registry entries | `channels.stable` and `channels.beta` | `channels.beta` |
 
-bash ops/releases/zag-release-unified.sh beta
+Stable subscribers only ever receive stable releases. Beta subscribers
+receive betas and stable releases. Each channel keeps its own sequence floor
+in installed apps; a sequence never goes down.
 
-## Release process
+## Publish a release
 
-1. Build and package the unsigned IPA.
-2. Publish the IPA and checksum to GitHub.
-3. Sign and publish the v2 beta manifest.
-4. Run the unified release dry run.
-5. Run the unified release deployment.
-6. Verify both installation pages.
+All steps verify before acting and need typed confirmation for changes.
+
+    P=~/.venvs/zagstore-release/bin/python; T=ops/releases/zag-release-unified.py
+    $P $T create-release --ipa ZagStore-1.0.1.ipa --notes release-notes-github.md
+    $P $T prepare --stage STAGE --ipa ZagStore-1.0.1.ipa --notes release-notes-in-app.md
+    $P $T sign --stage STAGE               # at deployment time; rechecks the live floors
+    $P $T activate --stage STAGE           # website, BYOC and approval registry
+    $P $T publish-manifest --stage STAGE stable
+    $P $T publish-manifest --stage STAGE beta
+    $P $T post-check --stage STAGE
+
+Betas add `--beta N`. Server tools: `zag-production-activate.py` (run by
+`activate`), `zag-production-reconcile.py` (legacy current.json),
+`zag-plugin-release-classification.py` (installer label) and
+`zag-official-source-sync.py`; all use `/usr/local/lib/zag-release/zag_release_identity.py`.
+
+## Validate a published release
+
+    bash ops/releases/zag-release-unified.sh beta --dry-run
+    bash ops/releases/zag-release-unified.sh stable --dry-run
+
+Tests: `test-public-release-policy.py`, `test-release-activation.py` and
+`test-stable-release-infrastructure.py FIXTURES FINAL_IPA BETA9_IPA`.
+
+## Public release numbering gate (mandatory)
+
+Before anything is published, and again before deployment:
+
+python3 ops/releases/zag-public-release-policy.py --beta N \
+    --ipa ZagStore-<version>-beta.N.ipa --payload <signed envelope or payload> \
+    --previous-payload <currently published envelope> \
+    [--website current.json] [--source source.json] [--github-release release.json]
+
+- Beta N is CFBundleVersion N. Internal candidate numbers (such as 900xx)
+  are never public: candidates are identified by file name, Git revision
+  and provenance, and are rebuilt with the public number before release.
+- The release must be newer than the published one under the rule installed
+  apps use (marketing version, then build), or they will not offer it.
+- Signed sequences strictly increase; a renewal keeps version, build and
+  SHA-256. Anything else needs an owner-approved entry in
+  zag-release-exceptions.json.
+- The NOTE lines list which published Betas will be offered the release in
+  the app. zag-release-unified.py runs the same gate.
+
+Tests: python3 ops/releases/test-public-release-policy.py
+
+Beta 9 (1.0.0 build 90010) was published by one-off scripts that pinned the
+expected build to 90010 instead of using this workflow, so no numbering rule
+applied. See docs/BETA10-RELEASE-NUMBERING-RECOVERY.md.
 
 ## Deployment protections
 
