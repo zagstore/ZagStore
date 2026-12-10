@@ -91,16 +91,17 @@ filter) works before the IDeviceKitten change in TRANSPORT-ABSTRACTION.md §3.
 - **One VPN at a time.** iOS runs one VPN configuration at a time, so while
   WireGuard carries Zag traffic the user cannot run another VPN. This is the
   same as LocalDevVPN today.
-- **Wi-Fi only.** The tunnel is treated like LocalDevVPN by the cellular
-  classification, so the existing Mobile Data Fix applies unchanged. Reported:
-  the device services are closed on cellular whatever the reflector.
-- **iOS 26.4+ in-subnet rule (Reported, decided by Test 1).** A static
-  WireGuard configuration cannot follow each Wi-Fi network's subnet. If Test 1
-  shows that iOS 27.3 rejects the `10.7.x.x` source, the WireGuard provider
-  would need one configuration per network, which is not acceptable. It
-  would then be limited to iOS versions without the rule, and the Zag tunnel
-  (which can change its addresses at run time) becomes the modern-iOS
-  answer for certificate users.
+- **No active cellular path.** Proven on 4 November 2026 (iOS 27.2) with
+  LocalDevVPN: Mobile Data on means the tunnel is refused (os error 61);
+  Airplane Mode, or Mobile Data off, works, including a real install with
+  Wi-Fi also off. A WireGuard utun is expected to be classified the same
+  way, so the existing Mobile Data Fix applies unchanged. P5 confirms this.
+- **iOS 26.4+ in-subnet report: not applicable on our evidence.** On iOS
+  27.2 the fixed `10.7.0.1` peer passed, even in Airplane Mode (EVIDENCE.md
+  §7a), so a static WireGuard configuration with `10.7.x.x` addresses is
+  expected to work. If a later iOS release introduces such a rule, the
+  configurable endpoint (TRANSPORT-ABSTRACTION.md §4) is where it gets
+  handled.
 
 ## 6. Lifecycle, background and self-update (critical acceptance criterion)
 

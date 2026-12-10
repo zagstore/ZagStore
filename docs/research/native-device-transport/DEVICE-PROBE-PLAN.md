@@ -1,4 +1,11 @@
-# Section 8: physical feasibility probes (for approval)
+# Section 8: physical feasibility probes
+
+> **Update, Phase 3.** The modern-device experiments P1, P2 and P4 were already
+> carried out on 4 November 2026 (iPhone 15 Pro Max, iOS 27.2; EVIDENCE.md
+> §7a), and are **not repeated**. The remaining physical work is: P3 on the
+> iPhone 8 with the Transport Probe app (LocalDevVPN off, then on, with the
+> 32 MiB transfer test, which is approved), then the transfer benchmark and
+> the WireGuard prototype tests (WIREGUARD-ENDPOINT.md §6).
 
 Devices: **iPhone 8, iOS 16** (legacy lockdown) and **iPhone 15 Pro Max**
 (RemotePairing). Use the installed Zag Store 1.0.1 Stable. **No new build is

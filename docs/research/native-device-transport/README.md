@@ -39,15 +39,15 @@ Research date: 2026-12-10. Upstream revisions are pinned in EVIDENCE.md.
    one interface heuristic; IDeviceKitten has 3 more on the iOS 16 path
    (CODE-MAP.md).
 
-2. **VPN-free communication is not proven, and the evidence leans against it.**
-   Our own Connection Trace (shipped since 4 November) and community tests
-   (Loon `[Host]` mapping to `127.0.0.1` and to the device's own Wi-Fi
-   address, 11/11 refused from a LAN reflector) point the same way. One
-   decisive probe has never been recorded: the full authenticated health
-   check against `127.0.0.1` that is already in the shipped app ("Run
-   Loopback Health Check (Experimental)"). It is the first thing to run
-   (DEVICE-PROBE-PLAN.md, P2 and P3). If it passes on either device, the
-   conclusion changes. Until it does, VPN-free is a **no-go** for planning.
+2. **VPN-free communication fails on modern iOS at the authentication stage.**
+   This was tested physically on 4 November 2026 on an iPhone 15 Pro Max
+   running iOS 27.2 (EVIDENCE.md §7a). `127.0.0.1:49152` accepts TCP, but
+   remotepairingd resets the connection (os error 54) after reading the
+   Pair-Verify request: 188 bytes sent, 9 received. Community tests point the
+   same way (Loon `[Host]` mapping to `127.0.0.1` and to the device's own
+   Wi-Fi address; 11/11 refused from a LAN reflector). **iOS 16 legacy
+   lockdown on loopback has never been tested.** That is Test 3, the one
+   remaining VPN-free experiment (DEVICE-PROBE-PLAN.md).
 
 3. **A native Zag tunnel cannot serve free Apple ID users.** Apple's own
    capability catalogue, shipped inside Xcode on this Mac, lists the
@@ -102,7 +102,7 @@ Key: ✅ yes · ⚠️ conditional · ❌ no · ❓ unproven, needs the probe na
 | Option | Free Apple ID | Imported cert | iOS 16 (legacy) | iOS 17+ (RP) | Separate VPN app | Pairing reused | Per-install confirmation | Profile-only renewal | Self-update | Update/Refresh All | Background | Distribution feasibility | Complexity | Security | Maintenance |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | **Today: LocalDevVPN** | ✅ | ✅ | ✅ | ✅ | yes | ✅ | none | ✅ | ✅ | ✅ | ⚠️ as today | ❌ removed from App Store; existing installs only | none | good: on-device, /32 routes | single external dependency |
-| **VPN-free (loopback / own IP)** | ❓ P2/P3 | ❓ | ❓ P3 | ❓ P2 | no | ✅ | none | ❓ | ❓ | ❓ | ❓ | n/a | low if it works | best | best |
+| **VPN-free (loopback / own IP)** | ❌ modern · ❓ legacy (Test 3) | ❌ modern | ❓ Test 3 | ❌ reset at Pair-Verify (iOS 27.2, 4 Nov 2026) | no | ✅ | none | ❓ | ❓ | ❓ | ❓ | n/a | low if it works | best | best |
 | **Built-in Zag tunnel (integrated NE)** | ❌ entitlement | ✅ capability on App ID | ✅ | ✅ | no | ✅ | none | ✅ | ⚠️ the update must keep the extension signed | ✅ | ⚠️ on-demand rules | ⚠️ paid/imported builds, TrollStore | medium | good: same code as LocalDevVPN, /32 only | ours |
 | **Zag companion tunnel app** | ❌ entitlement | ✅ | ✅ | ✅ | yes (ours) | ✅ | none | ✅ | ✅ | ✅ | ⚠️ | ⚠️ same signing limits, plus one more app to renew | medium | good | ours, plus a second app |
 | **WireGuard app + in-app loopback endpoint** | ✅ the WireGuard app is App Store-signed | ✅ | ✅ | ✅ | yes (WireGuard) | ✅ | none | ✅ | ✅ | ✅ | ⚠️ Zag Store must be running to answer | ✅ WireGuard is widely available | medium | ⚠️ needs per-install keys, not em_proxy's published ones | low: WireGuard is stable and multi-vendor |
@@ -118,8 +118,8 @@ in who provides the packet tunnel.
 
 **Immediate (research branch, then 1.0.x/1.1.0 behind review):**
 
-1. Run the read-only probes P1 to P4 on the iPhone 15 Pro Max and the
-   iPhone 8 (DEVICE-PROBE-PLAN.md). The P2/P3 result decides whether
+1. The modern-device probes were done on 4 November 2026 (EVIDENCE.md §7a).
+   Run Test 3 on the iPhone 8 (DEVICE-PROBE-PLAN.md). Its result decides whether
    anything VPN-free is worth pursuing. *No dependency.*
 2. Introduce the `Zag Transport` seam (TRANSPORT-ABSTRACTION.md): one
    `ZagDeviceEndpoint` value replacing the 12 Zag Store literals, with
@@ -127,8 +127,9 @@ in who provides the packet tunnel.
    `utun` + `10.7.x.x`. Default stays `10.7.0.1`, so LocalDevVPN users see no
    change. *Depends on 1 only for which providers to list.*
 3. Make the peer and tunnel addresses configurable, to match LocalDevVPN's own
-   "custom device IP / tunnel IP" settings and the iOS 26.4+ in-subnet `/32`
-   configuration. *Depends on 2. IDeviceKitten's legacy heartbeat hard-codes
+   "custom device IP / tunnel IP" settings (users who followed the reported
+   iOS 26.4+ in-subnet `/32` advice need this; our own iOS 27.2 evidence shows
+   the default `10.7.0.1` works). *Depends on 2. IDeviceKitten's legacy heartbeat hard-codes
    `10.7.0.1` and checks for `10.7.` itself, so iOS 16 needs an approved
    IDeviceKitten change before the legacy path can follow.*
 
@@ -151,7 +152,7 @@ in who provides the packet tunnel.
 
 **Long term:**
 
-7. Revisit VPN-free if P2/P3 or a future iOS release changes the picture.
+7. Revisit VPN-free only if Test 3 passes on iOS 16, or a future iOS release gives a specific reason.
 8. Consider a companion tunnel app only if 5 is blocked for imported
    certificates in practice; the user prefers no separate app.
 9. Track SideStore's Swift minimuxer, which now derives the peer from the
@@ -162,7 +163,7 @@ in who provides the packet tunnel.
 
 | Decision | Call | Condition that would change it |
 |---|---|---|
-| VPN-free transport as the 1.1.0 primary | **No-go** (unproven) | P2 or P3 authenticates and lists inventory over `127.0.0.1` on that device |
+| VPN-free transport as the 1.1.0 primary | **No-go**: modern iOS proven to reset at Pair-Verify (iOS 27.2, 4 Nov 2026); legacy pending Test 3 | Test 3 authenticates and lists inventory over loopback on iOS 16 (legacy only) |
 | Built-in tunnel for free Apple ID builds | **No-go** | Apple adds Network Extensions to free teams (catalogue `validTeamTypes`) |
 | Built-in tunnel for paid/imported-certificate builds | **Go, medium term** | Fails if P5-style testing shows the extension cannot start under imported identities |
 | Separate Zag companion VPN app | **Not now** | Only if the integrated extension proves unworkable |

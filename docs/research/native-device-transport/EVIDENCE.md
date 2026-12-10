@@ -147,6 +147,43 @@ Consequences:
   "rejects loopback without a request" from "rejects after reading the
   request".
 
+## 7a. Historical physical results, 4 November 2026 (Proven: owner-recovered device results)
+
+Device: iPhone 15 Pro Max (iPhone16,2), **iOS 27.2**, Zag Store build of that
+date, LocalDevVPN with Zag's fixed peer `10.7.0.1`.
+
+| Experiment | Result |
+|---|---|
+| Full health check, Wi-Fi + LocalDevVPN | RemotePairing ✓, TLS-PSK ✓, RSD ✓ (76 services), installation_proxy ✓, AFC ✓, inventory ✓ (207 apps), PublicStaging write and verify ✓; **623 ms total** |
+| Direct loopback, `127.0.0.1:49152`, no tunnel | TCP **accepted**; Pair-Verify sent 188 bytes, received 9, then **connection reset by peer (os error 54)** |
+| Lockdown `QueryType` on port 62078 | connection reset (endpoint not recorded in the recovered material) |
+| Airplane Mode; and Mobile Data off | health checks ✓ |
+| Mobile Data on | `10.7.0.1:49152` **refused (os error 61)**, repeatedly |
+| Real IPA installation with **both Wi-Fi and Mobile Data off** | ✓ completed |
+
+Corroborating log lines recovered from an earlier session transcript:
+- 2026-11-04 21:47Z to 2026-11-05 13:28Z: repeated
+  `Unable to reach RPPairing at 10.7.0.1:49152: Connection refused (os error 61)`;
+- 2026-11-16 00:36Z: `RPPairing handshake failed: device socket io failed
+  [io kind ConnectionReset; os error 54]`. The endpoint is not shown in the
+  excerpt.
+
+What this establishes:
+
+1. **Modern VPN-free communication fails at the authentication stage, not at
+   reachability.** remotepairingd accepts the loopback TCP connection, reads
+   the Pair-Verify request and then resets. The rejection depends on where the
+   connection comes from, not on whether anything is listening. This is the
+   exact failing stage, and it does not need repeating unless a future iOS
+   version gives a specific reason to re-check.
+2. **The iOS 26.4+ "in-subnet source" report (§2) does not apply to this
+   device.** On iOS 27.2 the out-of-subnet peer `10.7.0.1` passed, and it
+   passed in Airplane Mode, where no Wi-Fi subnet exists at all.
+3. **Wi-Fi is not required. What breaks the path is an active cellular
+   path.** With Mobile Data on, the tunnel is refused. With no network at all,
+   a real install succeeded. The Mobile Data Fix rationale is confirmed, and
+   the reflector needs no network connectivity of its own.
+
 ## 8. Reddit `127.0.0.1.sslip.io` (Assumption, high confidence)
 
 - `sslip.io` is public wildcard DNS: `127.0.0.1.sslip.io` resolves to

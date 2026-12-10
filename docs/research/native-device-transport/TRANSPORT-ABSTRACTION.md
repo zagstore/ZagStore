@@ -76,10 +76,11 @@ User-facing text (67 lines in 21 files) moves behind the provider's setup text.
   browses `_remotepairing._tcp` and matches adverts to the device's own
   addresses (`ZagLocalVPNMonitor.swift:336`, `ZagDeviceLink.discoveredControlPort`).
   It stays as is and is transport-independent. Lockdown 62078 is fixed by iOS.
-- **Subnet-aware peers: required for some providers.** The iOS 26.4+ report
-  (EVIDENCE.md §2) says lockdownd resets connections whose source is outside
-  the Wi-Fi subnet. Test 1 on the iPhone 15 Pro Max (iOS 27.3) decides it.
-  If confirmed, a provider must be able to say "peer = derived at run time".
+- **Subnet-aware peers: not required today, supported anyway.** The iOS
+  26.4+ report (EVIDENCE.md §2) says lockdownd resets connections whose
+  source is outside the Wi-Fi subnet. Our physical results contradict it on
+  iOS 27.2 (§7a): `10.7.0.1` passed, even with no Wi-Fi at all. A provider
+  can still say "peer = derived at run time" if a future release needs it.
   SideStore's minimuxer now does this (`utun address + 1`). The seam supports
   it through `locate()`. LocalDevVPN and manual providers read the peer from
   configuration or derive it from the tunnel interface. The Zag tunnel owns
