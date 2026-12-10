@@ -34,23 +34,27 @@ From the repository root on the release Mac:
 ```sh
 R=~/Documents/ZagLoader-Translation-Feed-Production-20261209-220405
 B=zag-translation-feed-seq-000001
+ssh zagstore "mkdir -m 0755 ~/$B ~/$B/publication ~/$B/deploy"
 rsync -a "$R/publication/" "zagstore:$B/publication/"
-rsync -a tools/zag-loader/deploy/translation-feed/ "zagstore:$B/deploy/"
+rsync -a tools/zag-loader/deploy/translation-feed/ tools/zag-loader/translation-feed.py "zagstore:$B/deploy/"
 ssh -t zagstore "cd ~/$B && sudo bash deploy/install-server-config.sh && sudo bash deploy/publish-release.sh ~/$B/publication"
-bash tools/zag-loader/deploy/translation-feed/verify-live.sh "$R/publication"
+bash tools/zag-loader/deploy/translation-feed/verify-live.sh "$R/publication" public
+bash tools/zag-loader/deploy/translation-feed/verify-live.sh "$R/publication" origin
 ```
 
-`install-server-config.sh` refuses to run twice, backs up the site file to
-`/etc/nginx/zagstore.app.before-translations-<UTC>`, inserts one `include` line, runs
-`nginx -t`, and restores the backup automatically if the test fails. Only then is nginx
-reloaded (graceful; no dropped connections).
+`install-server-config.sh` refuses to start unless `nginx -t` passes and the main and preview
+sites answer 200; refuses to run twice; backs up all of `/etc/nginx` (and the site file) to
+`/var/backups/zag-loader-translations/<UTC>/`; inserts one `include` line atomically; runs
+`nginx -t`, reloads gracefully and re-checks both sites. Any failure restores the previous
+configuration and reloads it. `publish-release.sh` verifies the Ed25519 signature with the
+pinned production key (`verify-publication.py`) before and after publishing.
 
 ## Later releases
 
 Sign a new sequence with `translation-feed.py`, then:
 
 ```sh
-rsync -a "$R/publication/" "zagstore:$B/publication/"
+# new bundle directory per sequence, deploy files as above
 ssh -t zagstore "sudo bash ~/$B/deploy/publish-release.sh ~/$B/publication"
 bash tools/zag-loader/deploy/translation-feed/verify-live.sh "$R/publication"
 ```
@@ -82,7 +86,7 @@ Unchanged artifact versions are not downloaded again; clients only record the ne
   catalogues contain the intended wording with a **higher** catalogue version.
 - **Withdraw the feed** (emergency): `sudo mv /var/www/zagstore-translations/translations/loader/v1.json /var/www/zagstore-translations-archive/withdrawn-<UTC>.json`.
   Clients get 404, report the feed as unavailable and keep their installed translations.
-- **Remove the configuration**: restore `/etc/nginx/zagstore.app.before-translations-<UTC>` to
+- **Remove the configuration**: restore `/var/backups/zag-loader-translations/<UTC>/zagstore.app` to
   `/etc/nginx/sites-available/zagstore.app`, delete the snippet and rate-limit files,
   `sudo nginx -t && sudo systemctl reload nginx`.
 - **Server loss**: everything served is reproducible from the release directory on the Mac
