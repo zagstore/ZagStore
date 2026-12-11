@@ -28,3 +28,21 @@ Next gates:
    running installation or cellular-data restoration.
 5. Validate legacy iOS 16, Wi-Fi/mobile data, cold starts and lifecycle; confirm
    free Apple ID capability separately. No production changes until approved.
+
+## Phase 2 — isolated build lane
+
+`bash scripts/zag-build-vpn-research.sh /absolute/new/output-directory` builds
+an unsigned candidate with app.zagstore.research.vpn and its .Tunnel provider.
+It compiles the same provider source as Probe 0.3.6, not a fork. The host has a
+separate native pairing name and directory when compiled with ZAG_VPN_RESEARCH.
+The research bundle drops production URL/document handlers and disables the
+automatic bootstrap flags. This reduces coexistence risks but does not prove
+that all app behavior is isolated, and the exact signed identity must be
+checked before installation. Do not re-sign with Stable's identifier or install
+this output until signing and remaining coexistence checks pass. No changes
+to normal Makefile, project build settings, release metadata, or signing policy.
+
+Probe diagnostic errors now distinguish no data, empty data, unrecognised
+response, and timeout. The working provider and routing settings are unchanged.
+This is improved error reporting, not a demonstrated repair of provider IPC.
+The iOS build and device signing have not yet been run.

@@ -1482,7 +1482,7 @@ final class ZagRPPairingCore: ObservableObject {
         if pairingSessionCounter == 0 { pairingSessionCounter = 1 }
         let session = pairingSessionCounter
         activePairingSession = session
-		let started = "Zag Store".withCString { hostName in
+		let started = Self.nativePairingHostName.withCString { hostName in
 			Self.pairingFileURL.path.withCString { outputPath in
 				zag_rppairing_start_scoped(hostName, outputPath, session, zagRPPairingCallback)
 			}
@@ -1713,10 +1713,26 @@ final class ZagRPPairingCore: ObservableObject {
 		UIApplication.shared.endBackgroundTask(task)
 	}
 
+	// The isolated VPN test build must not displace Stable or Zag Probe's trust.
+	private static var nativePairingHostName: String {
+		#if ZAG_VPN_RESEARCH
+		return "Zag VPN Research"
+		#else
+		return "Zag Store"
+		#endif
+	}
+	private static var nativePairingDirectory: String {
+		#if ZAG_VPN_RESEARCH
+		return "ZagVPNResearchPairing"
+		#else
+		return "ZagStore"
+		#endif
+	}
+
 	private static var hostIdentityURL: URL {
 		let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
 		return base
-			.appendingPathComponent("ZagStore", isDirectory: true)
+			.appendingPathComponent(nativePairingDirectory, isDirectory: true)
 			.appendingPathComponent("rppairing-host-identity.bin", isDirectory: false)
 	}
 
@@ -1899,7 +1915,7 @@ final class ZagRPPairingCore: ObservableObject {
 	private static var pairingFileURL: URL {
 		let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
 		return base
-			.appendingPathComponent("ZagStore", isDirectory: true)
+			.appendingPathComponent(nativePairingDirectory, isDirectory: true)
 			.appendingPathComponent("rppairing.plist", isDirectory: false)
 	}
 }

@@ -105,19 +105,35 @@ final class ZagProbeVPNModel: ObservableObject {
         let token = UUID()
         diagnosticRequest = token
         error = nil
+        diagnostics = nil
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 5_000_000_000)
+            guard let self, self.diagnosticRequest == token else { return }
+            self.diagnosticRequest = UUID()
+            self.error = "VPN diagnostic request timed out after 5 seconds."
+        }
         do {
             try session.sendProviderMessage(TunnelDiagnostics.request) { [weak self] data in
                 Task { @MainActor in
                     guard let self, self.manager === selected,
                           self.diagnosticRequest == token, selected.connection.status == .connected else { return }
-                    guard let data, let snapshot = try? JSONDecoder().decode(TunnelDiagnostics.self, from: data) else {
-                        self.error = "The VPN did not return a diagnostic snapshot."
+                    self.diagnosticRequest = UUID()
+                    guard let data else {
+                        self.error = "VPN provider returned no data. Check the installed extension version."
+                        return
+                    }
+                    guard !data.isEmpty else {
+                        self.error = "VPN provider returned an empty diagnostic response."
+                        return
+                    }
+                    guard let snapshot = try? JSONDecoder().decode(TunnelDiagnostics.self, from: data) else {
+                        self.error = "VPN provider returned an unrecognised diagnostic response."
                         return
                     }
                     self.diagnostics = snapshot
                 }
             }
-        } catch { self.error = error.localizedDescription }
+        } catch { diagnosticRequest = UUID(); self.error = error.localizedDescription }
     }
 
     func stop() {
