@@ -654,7 +654,8 @@ final class ZagSelfUpdateCoordinator: ObservableObject {
                 $0.installedAt ?? ZagInstalledRelease.installationDate(
                     startedAt: $0.startedAt, bundleCreated: Self.bundleCreationDate, latest: Date())
             },
-            whatsNew: verified?.whatsNew
+            whatsNew: verified?.whatsNew,
+            prereleaseNumber: ZagInstalledRelease.prereleaseNumber(info: Bundle.main.infoDictionary ?? [:])
         )
     }
 

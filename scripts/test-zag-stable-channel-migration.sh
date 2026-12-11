@@ -30,9 +30,9 @@ settings = (root / "Feather/Views/Settings/ZagSelfUpdateStatusView.swift").read_
 xcconfig = (root / "Feather.xcconfig").read_text()
 project = (root / "Feather.xcodeproj/project.pbxproj").read_text()
 checks = {
-    "version 1.0.1, build 10, stable bundle channel":
-        "FEATHER_PROJECT_VERSION=1.0.1\n" in xcconfig and "ZAG_RELEASE_CHANNEL=stable\n" in xcconfig
-        and project.count("CURRENT_PROJECT_VERSION = 10;") == 2,
+    "version 1.1.0 Beta 1, build 11, beta bundle channel":
+        "FEATHER_PROJECT_VERSION=1.1.0\n" in xcconfig and "ZAG_RELEASE_CHANNEL=beta\n" in xcconfig
+        and project.count("CURRENT_PROJECT_VERSION = 11;") == 2 and "ZAG_PRERELEASE_NUMBER=1\n" in xcconfig,
     "every channel is discovered through signed v2 metadata":
         coord.count("try await checkSignedChannel(channel)") == 2
         and coord.count("let release = try await checkSignedChannel(channel)") == 1

@@ -21,6 +21,11 @@ func coordinatorOffers(currentVersion: String, currentBuild: String, version: St
 }
 
 let cases: [Case] = [
+    Case(name: "Stable 1.0.1 (10) -> 1.1.0 Beta 1 (11)", from: ("1.0.1", "10"), to: ("1.1.0", "11"), offered: true),
+    Case(name: "internal 1.0.1 (11) -> 1.1.0 Beta 1 (11)", from: ("1.0.1", "11"), to: ("1.1.0", "11"), offered: true),
+    Case(name: "internal 1.0.1 (12) -> 1.1.0 Beta 1 (11)", from: ("1.0.1", "12"), to: ("1.1.0", "11"), offered: true),
+    Case(name: "1.1.0 Beta 1 (11) -> Stable 1.0.1 (10) is never offered", from: ("1.1.0", "11"), to: ("1.0.1", "10"), offered: false),
+    Case(name: "1.1.0 Beta 1 (11) -> same release re-signed is not offered", from: ("1.1.0", "11"), to: ("1.1.0", "11"), offered: false),
     Case(name: "Beta 8 (8) -> Beta 9 (90010)", from: ("1.0.0", "8"), to: ("1.0.0", "90010"), offered: true),
     Case(name: "Beta 8 (8) -> 1.0.0 (10)", from: ("1.0.0", "8"), to: ("1.0.0", "10"), offered: true),
     Case(name: "Beta 9 (90010) -> 1.0.0 (10)", from: ("1.0.0", "90010"), to: ("1.0.0", "10"), offered: false),

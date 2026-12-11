@@ -76,7 +76,9 @@ struct ZagVPNView: View {
 		.navigationTitle("Zag VPN")
 		.navigationBarTitleDisplayMode(.inline)
 		.toolbar { toolbar }
-		.tint(tint)
+		// Buttons are monochrome like the rest of Zag Store; state colours,
+		// the globe and destructive roles keep their own colours.
+		.tint(.primary)
 		.refreshable { await refresh() }
 		.onAppear {
 			vpn.start()
@@ -92,7 +94,7 @@ struct ZagVPNView: View {
 				case .configuration: ZagVPNConfigurationView()
 				}
 			}
-			.tint(tint)
+			.tint(.primary)
 		}
 	}
 
@@ -211,9 +213,10 @@ struct ZagVPNView: View {
 					Task { _ = await vpn.connect() }
 				} label: {
 					HStack(spacing: 8) {
-						if vpn.busy { ProgressView().controlSize(.small).tint(.white) }
+						if vpn.busy { ProgressView().controlSize(.small).tint(Color(uiColor: .systemBackground)) }
 						Text(vpn.busy ? "Connecting…" : (vpn.permission == .granted ? "Connect" : "Allow & Connect"))
 					}
+					.foregroundStyle(Color(uiColor: .systemBackground))
 					.frame(maxWidth: 280)
 					.padding(.vertical, 4)
 				}
@@ -404,6 +407,8 @@ struct ZagVPNView: View {
 					.fixedSize(horizontal: false, vertical: true)
 			}
 		}
+		// Switches keep the accent: a monochrome track hides the thumb in dark mode.
+		.toggleStyle(SwitchToggleStyle(tint: tint))
 		.padding(.horizontal, 16)
 		.padding(.vertical, 12)
 	}
@@ -742,6 +747,7 @@ struct ZagVPNConfigurationView: View {
 				addressField("Tunnel Address", text: $interfaceText, field: .interface)
 				addressField("Device Address", text: $deviceText, field: .device)
 				Toggle("Allow Intermediate Addresses", isOn: $allowIntermediate)
+					.toggleStyle(SwitchToggleStyle(tint: Color(hex: UserDefaults.standard.string(forKey: "Feather.userTintColor") ?? "#0090FF")))
 			} header: {
 				Text("Addresses")
 			} footer: {
@@ -753,6 +759,7 @@ struct ZagVPNConfigurationView: View {
 					Text("Device Route Only").tag(ZagVPNConfiguration.RoutePolicy.deviceRouteOnly)
 				}
 				Toggle("System MTU", isOn: $systemMTU)
+					.toggleStyle(SwitchToggleStyle(tint: Color(hex: UserDefaults.standard.string(forKey: "Feather.userTintColor") ?? "#0090FF")))
 				if !systemMTU {
 					HStack {
 						Text("MTU")

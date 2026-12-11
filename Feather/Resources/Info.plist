@@ -8,6 +8,8 @@
 	<true/>
 	<key>ZagReleaseChannel</key>
 	<string>$(ZAG_RELEASE_CHANNEL)</string>
+	<key>ZagPrereleaseNumber</key>
+	<string>$(ZAG_PRERELEASE_NUMBER)</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>

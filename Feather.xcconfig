@@ -5,14 +5,16 @@
 //  Created by samsam on 2/5/26.
 //
 
-// 1.0.1 (Build 10) is the first stable public release (owner decision,
-// 9 December 2026). Candidates keep this version and build; they are told
-// apart by timestamped identifiers outside Info.plist.
-FEATHER_PROJECT_VERSION=1.0.1
+// 1.1.0 Beta 1 is Build 11: public builds are numbered sequentially after
+// Stable 1.0.1 (Build 10). Updates compare the version before the build, so
+// 1.1.0 (11) also follows internal 1.0.1 builds numbered 11 or higher.
+FEATHER_PROJECT_VERSION=1.1.0
 FEATHER_PRODUCT_BUNDLE_IDENTIFIER=app.zagstore.ios
 // The channel this build is released on (stable, beta or nightly), written to
 // Info.plist as ZagReleaseChannel and shown in Settings and More Details.
-ZAG_RELEASE_CHANNEL=stable
+ZAG_RELEASE_CHANNEL=beta
+// "1" in "1.1.0 Beta 1"; empty for Stable (ZagPrereleaseNumber).
+ZAG_PRERELEASE_NUMBER=1
 FEATHER_DISAMBIGUATOR=${DEVELOPMENT_TEAM}
 
 AD_HOC_CODE_SIGNING_ALLOWED = YES

@@ -13,6 +13,10 @@ struct ZagInstalledRelease: Equatable {
     let installedAt: Date?
     /// The installed release's own What's New, from its signed release notes.
     let whatsNew: String?
+    /// The pre-release number ("1" in "1.1.0 Beta 1"), from the build's own
+    /// `ZagPrereleaseNumber`. Builds numbered sequentially across releases
+    /// (1.1.0 Beta 1 is Build 11) record it; older ones fall back to the build.
+    var prereleaseNumber: String? = nil
     /// More Details' date line: only a verified in-app update's installation
     /// date. A direct IPA installation records no trustworthy event, and iOS
     /// gives no installation date, so it has no date line.
@@ -20,10 +24,10 @@ struct ZagInstalledRelease: Equatable {
         installedAt.map { Self.installedText($0, now: now, calendar: calendar, locale: locale) }
     }
 
-    /// "1.0.0 Beta 4"; a stable release is its version alone.
+    /// "1.1.0 Beta 1"; a stable release is its version alone.
     var label: String {
         channel == "beta" || channel == "nightly"
-            ? "\(version) \(ZagUpdateChannelPresentation.title(for: channel)) \(build)"
+            ? "\(version) \(ZagUpdateChannelPresentation.title(for: channel)) \(prereleaseNumber ?? build)"
             : version
     }
 
@@ -33,9 +37,15 @@ struct ZagInstalledRelease: Equatable {
     /// "1.0.0 Nightly"; a stable release is its version alone. More Details
     /// sets it in bold before `buildText`.
     var releaseName: String {
-        channel == "beta" || channel == "nightly"
-            ? "\(version) \(ZagUpdateChannelPresentation.title(for: channel))"
-            : version
+        guard channel == "beta" || channel == "nightly" else { return version }
+        let name = "\(version) \(ZagUpdateChannelPresentation.title(for: channel))"
+        return prereleaseNumber.map { "\(name) \($0)" } ?? name
+    }
+
+    /// `ZagPrereleaseNumber` from Info.plist, when it is a positive integer.
+    static func prereleaseNumber(info: [String: Any]) -> String? {
+        guard let value = info["ZagPrereleaseNumber"] as? String, let number = Int(value), number > 0 else { return nil }
+        return String(number)
     }
 
     /// "(Build 4)".
@@ -58,7 +68,8 @@ struct ZagInstalledRelease: Equatable {
         let release = ZagInstalledRelease(version: info["CFBundleShortVersionString"] as? String ?? "Unknown",
                                           build: info["CFBundleVersion"] as? String ?? "Unknown",
                                           channel: bundleChannel(info: info) ?? "stable",
-                                          installedAt: nil, whatsNew: nil)
+                                          installedAt: nil, whatsNew: nil,
+                                          prereleaseNumber: prereleaseNumber(info: info))
         return "Version \(release.versionText)"
     }
 

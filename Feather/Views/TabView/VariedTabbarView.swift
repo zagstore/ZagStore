@@ -926,7 +926,7 @@ struct ZagLocalVPNToolbarStatus: View {
     var body: some View {
         VStack(spacing: 0) {
             Text("ZAG")
-                .font(.system(size: 8, weight: .semibold, design: .rounded))
+                .font(.system(size: 9.5, weight: .semibold, design: .rounded))
                 .foregroundStyle(.secondary)
             // 13.34 pt keeps VPN at its established width above the status.
             Text("VPN")

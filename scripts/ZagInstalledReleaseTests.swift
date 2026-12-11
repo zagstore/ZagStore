@@ -86,6 +86,11 @@ struct ZagInstalledReleaseTests {
         check(release("beta").label == "1.0.0 Beta 4", "Software Update's subtitle reads 1.0.0 Beta 4")
         check(release("nightly", version: "1.1.0", build: "12").label == "1.1.0 Nightly 12", "nightly is labelled by its build")
         check(release("stable", version: "1.2.0", build: "9").label == "1.2.0", "stable is its version alone")
+        let beta1 = ZagInstalledRelease(version: "1.1.0", build: "11", channel: "beta", installedAt: nil, whatsNew: nil, prereleaseNumber: "1")
+        check(beta1.label == "1.1.0 Beta 1", "sequential build 11 is still Beta 1")
+        check(beta1.versionText == "1.1.0 Beta 1 (Build 11)", "More Details: 1.1.0 Beta 1 (Build 11)")
+        check(ZagInstalledRelease.settingsVersion(info: ["CFBundleShortVersionString": "1.1.0", "CFBundleVersion": "11", "ZagReleaseChannel": "beta", "ZagPrereleaseNumber": "1"]) == "Version 1.1.0 Beta 1 (Build 11)", "footer: 1.1.0 Beta 1 (Build 11)")
+        check(ZagInstalledRelease.prereleaseNumber(info: ["ZagPrereleaseNumber": ""]) == nil, "empty pre-release number falls back")
         check(release("nightly").releaseName == "1.0.0 Nightly" && release("nightly").buildText == "(Build 4)",
               "More Details: 1.0.0 Nightly, then (Build 4), without Zag Store")
         check(release("beta").releaseName == "1.0.0 Beta" && release("beta").versionText == "1.0.0 Beta (Build 4)",

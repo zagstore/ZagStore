@@ -90,7 +90,9 @@ struct ZagVPNOwnership: Equatable {
 		leases[id] = purpose
 		if situation.zagVPNActive { return .useExisting }
 		if situation.otherVPNActive {
-			return situation.otherVPNCompatible ? .useOtherVPN : .unavailable(.otherVPNActive)
+			// Without Zag VPN (free Apple ID builds) an external tunnel is the
+			// only route to the device, so it is tried rather than refused.
+			return situation.otherVPNCompatible || !situation.zagVPNAvailable ? .useOtherVPN : .unavailable(.otherVPNActive)
 		}
 		guard situation.zagVPNAvailable else { return .unavailable(.notInBuild) }
 		guard !situation.permissionDenied else { return .unavailable(.permissionDenied) }

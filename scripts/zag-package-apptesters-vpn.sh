@@ -23,12 +23,15 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
 BUILD="${1:?Supply the build number, for example 12}"
-VERSION="${ZAG_VERSION:-1.0.1}"
+VERSION="${ZAG_VERSION:-$(sed -n 's/^FEATHER_PROJECT_VERSION=//p' Feather.xcconfig)}"
 DEFAULT_PROFILE="$HOME/Documents/Apptesters Certificate Petar's iPhone/00008130-000E3D9C2110001C.mobileprovision"
 PROFILE="${ZAG_APPTESTERS_PROFILE:-$DEFAULT_PROFILE}"
 IDENTITY="${ZAG_APPTESTERS_IDENTITY:-iPhone Distribution: Youtan Wu (7S3MGZK59N)}"
 BUNDLE_ID="${ZAG_APPTESTERS_BUNDLE_ID:-com.cwd43.gu29}"
-OUTPUT="${2:-$HOME/Documents/ZagStore-${VERSION}-build${BUILD}-ZagVPN-AppTesters.ipa}"
+CHANNEL="$(sed -n 's/^ZAG_RELEASE_CHANNEL=//p' Feather.xcconfig)"
+PRERELEASE="$(sed -n 's/^ZAG_PRERELEASE_NUMBER=//p' Feather.xcconfig)"
+LABEL="$VERSION"; [[ "$CHANNEL" == beta && -n "$PRERELEASE" ]] && LABEL="$VERSION-Beta$PRERELEASE"
+OUTPUT="${2:-$HOME/Documents/ZagStore-${LABEL}-build${BUILD}-ZagVPN-AppTesters.ipa}"
 TUNNEL_ID="$BUNDLE_ID.Tunnel"
 
 fail() { echo "ERROR: $*" >&2; exit 1; }

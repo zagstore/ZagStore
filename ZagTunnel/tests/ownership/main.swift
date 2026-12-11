@@ -65,6 +65,9 @@ check(manualOnly.acquire(c, purpose: "x", situation: idle) == .unavailable(.auto
 var foreign = ZagVPNOwnership()
 check(foreign.acquire(a, purpose: "x", situation: S(zagVPNAvailable: true, zagVPNActive: false, otherVPNActive: true)) == .unavailable(.otherVPNActive), "a different VPN is never replaced")
 check(!foreign.automationOwnsConnection, "no ownership over a different VPN")
+var freeBuild = ZagVPNOwnership()
+check(freeBuild.acquire(a, purpose: "x", situation: S(zagVPNAvailable: false, zagVPNActive: false, otherVPNActive: true)) == .useOtherVPN, "without Zag VPN an external tunnel is tried, not refused")
+check(!freeBuild.automationOwnsConnection, "no ownership over an external tunnel")
 
 // Restore policy off keeps the connection.
 var keep = ZagVPNOwnership(policy: .init(restoreAfterOperations: false))
