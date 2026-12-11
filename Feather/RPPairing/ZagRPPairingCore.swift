@@ -529,6 +529,8 @@ final class ZagRPPairingCore: ObservableObject {
 		}
 	}
 	@Published private(set) var gate4SelfUpdateCommandSent = false
+	/// First error-free reply to the streamed Upgrade command. Not completion.
+	private(set) var gate4UpgradeAcknowledged = false
 	/// Callbacks received for the current or most recent Gate4 attempt, in
 	/// order. Used to tell whether a failure happened before the Upgrade request.
 	private(set) var gate4AttemptEvents: [ZagGate4Event] = []
@@ -554,7 +556,7 @@ final class ZagRPPairingCore: ObservableObject {
 	private var gate4StagedIPA: URL?
 	private var gate4DeviceIP = ZagDeviceLink.peerAddress
 	/// Callback codes that mean the device has started changing state.
-	private static let gate4InstallationCodes: Set<Int32> = [205, 206, 208, 209, 210]
+	private static let gate4InstallationCodes: Set<Int32> = [205, 206, 208, 209, 210, 211]
 	private var gate4UninstallCompletion: ((Result<Void, Error>) -> Void)?
 	private var gate4UninstallRunning = false
 	private var gate2DeviceInfo: (name: String, model: String, version: String, build: String)?
@@ -611,6 +613,8 @@ final class ZagRPPairingCore: ObservableObject {
 		gate4RetryEnabled = retryTransientFailures
 		gate4DeviceIP = deviceIP
 		gate4AttemptEvents = []
+		gate4SelfUpdateCommandSent = false
+		gate4UpgradeAcknowledged = false
 		gate4Completion = completion
 		gate4Progress = progress
 		gate4Staged = staged
@@ -691,6 +695,8 @@ final class ZagRPPairingCore: ObservableObject {
 				return
 			}
 			self.gate4AttemptEvents = []
+			self.gate4SelfUpdateCommandSent = false
+			self.gate4UpgradeAcknowledged = false
 			if !self.startGate4Worker(deviceIP: self.gate4DeviceIP, ipa: ipa) {
 				self.gate4RetryPlan.end()
 				self.receiveGate4(code: -4, message: Gate4InstallError.couldNotStart.localizedDescription)
@@ -745,6 +751,12 @@ final class ZagRPPairingCore: ObservableObject {
 		case 210:
 			gate4SelfUpdateCommandSent = true
 			gate4State = .upgradeSubmitted
+		case 211:
+			// The native worker has received an error-free installer reply.
+			// Keep the lease: iOS may still need the connection.
+			if gate4SelfUpdateCommandSent && isGate4Running {
+				gate4UpgradeAcknowledged = true
+			}
 		case 206:
 			if let percent = Int(message), (0...100).contains(percent) {
 				gate4State = .progress(percent)
@@ -753,6 +765,8 @@ final class ZagRPPairingCore: ObservableObject {
 		case 207:
 			ZagLogger.shared.info("RPPairing", "Gate4 install completed")
 			gate4State = .complete
+			gate4UpgradeAcknowledged = false
+			gate4SelfUpdateCommandSent = false
 			gate4RetryPlan.end()
 			releaseTransport("Gate4 install")
 			gate4Completion?(.success(()))
@@ -770,6 +784,7 @@ final class ZagRPPairingCore: ObservableObject {
 			if kind != .installation && kind != .other { publishReadiness(.failed(kind, Date())) }
 			releaseTransport("Gate4 install")
 			gate4SelfUpdateCommandSent = false
+			gate4UpgradeAcknowledged = false
 			ZagLogger.shared.error("RPPairing", "Gate4 install failed (\(kind)): \(message)")
 			gate4State = .failed(message)
 			let error: Gate4InstallError = gate4RetryEnabled

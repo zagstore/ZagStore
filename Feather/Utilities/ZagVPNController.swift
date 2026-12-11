@@ -285,6 +285,15 @@ final class ZagVPNController: ObservableObject {
 		refreshOtherVPN()
 	}
 
+	/// Do not compete with iOS replacing this app after Upgrade has been
+	/// acknowledged. This is scoped to the exclusive self-update lease;
+	/// it neither disconnects the tunnel nor affects other app installs.
+	private var acknowledgedSelfUpdateInProgress: Bool {
+		let core = ZagRPPairingCore.shared
+		return ownership.purposes == ["Zag Store update"] && ownership.batchHolds == 0
+			&& core.isGate4Running && core.gate4UpgradeAcknowledged
+	}
+
 	private func statusChanged() {
 		let previous = lastStatus
 		updateStatus()
@@ -310,9 +319,19 @@ final class ZagVPNController: ObservableObject {
 				record(.disconnected, "Disconnected by iOS")
 			}
 			fetchDisconnectReason()
-			if ownership.unexpectedDisconnect() {
-				record(.reconnect, "Reconnecting for \(ownership.purposes.joined(separator: ", "))")
-				Task { @MainActor in await self.connect(origin: .operation) }
+			if acknowledgedSelfUpdateInProgress {
+				record(.operation, "VPN stopped after Upgrade acknowledgement; leaving replacement to iOS")
+			} else if ownership.unexpectedDisconnect() {
+				let updateOnly = ownership.purposes == ["Zag Store update"]
+				Task { @MainActor in
+					// An acknowledgement or completion may have arrived while queued.
+					if updateOnly {
+						guard self.ownership.purposes.contains("Zag Store update"),
+							  !self.acknowledgedSelfUpdateInProgress else { return }
+					}
+					self.record(.reconnect, "Reconnecting for \(self.ownership.purposes.joined(separator: ", "))")
+					await self.connect(origin: .operation)
+				}
 			}
 			persistOwnership()
 		default:

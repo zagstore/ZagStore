@@ -1470,9 +1470,9 @@ final class ZagSelfUpdateCoordinator: ObservableObject {
         onStaged: @escaping () -> Void,
         onFinished: @escaping ([ZagGate4Event]) -> Void
     ) async throws {
-        // Zag VPN stays connected for the replacement. If iOS ends this
-        // process while installing, the next launch restores Zag VPN's
-        // previous state.
+        // Keep the VPN lease through the installer response. Never stop
+        // the transport merely because the IPA was staged or Upgrade sent.
+        // On the next launch the normal Connect on Launch preference applies.
         try await ZagVPNController.shared.withDeviceAccess("Zag Store update") {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             do {
