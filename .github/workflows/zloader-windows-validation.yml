@@ -1,4 +1,4 @@
-name: Zag Loader Windows component validation
+name: Zag Loader Windows build
 
 on:
   push:
@@ -10,6 +10,7 @@ on:
       - 'AppleAuthCore/zag-isideload/**'
       - 'IDeviceKitten'
       - 'Zsign'
+      - 'scripts/zag-personal-ota.py'
   workflow_dispatch:
 
 permissions:
@@ -33,7 +34,7 @@ jobs:
         run: rustup toolchain install $env:RUST_TOOLCHAIN --profile minimal --target $env:WINDOWS_TARGET
       - name: Test Windows storage and USB transport fixtures
         working-directory: tools/zag-loader
-        run: py -3 -m unittest -v test_windows_credentials test_usb_discovery
+        run: py -3 -m unittest -v test_windows_credentials test_usb_discovery test_ui_protocol test_ipa_customization
       - name: Test and build the shared device helper
         working-directory: tools/zag-loader/native-usb
         run: |
@@ -59,6 +60,19 @@ jobs:
       - name: Build the shared Apple authentication helper
         working-directory: AppleAuthCore/zag-isideload
         run: cargo "+$env:RUST_TOOLCHAIN" build --release --locked --features live-network --example zag_desktop --target $env:WINDOWS_TARGET
+      - name: Stage native executables
+        if: github.event.repository.private
+        run: |
+          $stage = New-Item -ItemType Directory (Join-Path $env:RUNNER_TEMP 'native-windows')
+          Copy-Item "tools/zag-loader/native-usb/target/$env:WINDOWS_TARGET/release/zag-usb.exe" $stage
+          Copy-Item "AppleAuthCore/zag-isideload/target/$env:WINDOWS_TARGET/release/examples/zag_desktop.exe" $stage
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: github.event.repository.private
+        with:
+          name: native-windows
+          path: ${{ runner.temp }}/native-windows
+          if-no-files-found: error
+          retention-days: 3
   windows-zsign:
     runs-on: windows-2022
     timeout-minutes: 15
@@ -102,6 +116,20 @@ jobs:
           & $dumpbin /dependents $binary
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Get-FileHash -Algorithm SHA256 $binary
+      - name: Build and test strict Zsign signer
+        run: |
+          $stage = Join-Path $env:RUNNER_TEMP 'strict-signer'
+          tools/zag-loader/windows/build-strict-signer.ps1 -OutputDirectory $stage -OfflineTest
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $openssl = Join-Path $env:ProgramFiles 'Git/usr/bin/openssl.exe'
+          py -3 tools/zag-loader/windows/test-strict-signer.py (Join-Path $stage 'zag-desktop-signer.exe') (Join-Path $stage 'zag-desktop-signer-fixture.exe') $openssl
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: github.event.repository.private
+        with:
+          name: strict-signer
+          path: ${{ runner.temp }}/strict-signer/zag-desktop-signer.exe
+          if-no-files-found: error
+          retention-days: 3
   windows-local-adi:
     runs-on: windows-2022
     timeout-minutes: 25
@@ -133,3 +161,37 @@ jobs:
       - name: Test local ADI with offline transport fixtures
         working-directory: tools/zag-loader
         run: py -3 -m unittest -v test_windows_anisette
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: github.event.repository.private
+        with:
+          name: clean-room-adi
+          path: ${{ runner.temp }}/apple-auth-stage
+          if-no-files-found: error
+          retention-days: 3
+  windows-candidate:
+    if: github.event.repository.private
+    needs: [windows-components, windows-zsign, windows-local-adi]
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        with:
+          dotnet-version: '10.0.405'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          path: ${{ runner.temp }}/windows-components
+      - name: Build pinned OpenSSL
+        run: tools/zag-loader/windows/build-openssl.ps1 -OutputDirectory (Join-Path $env:RUNNER_TEMP 'windows-components/openssl')
+      - name: Package and validate unsigned Windows development candidate
+        run: |
+          tools/zag-loader/windows/package.ps1 -Components (Join-Path $env:RUNNER_TEMP 'windows-components') -Output (Join-Path $env:RUNNER_TEMP 'windows-candidate')
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ZagLoader-1.2.0-build.5-windows-x64-unsigned
+          path: ${{ runner.temp }}/windows-candidate
+          if-no-files-found: error
+          retention-days: 14

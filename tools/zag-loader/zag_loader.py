@@ -57,7 +57,8 @@ class StandaloneUSB:
         if self.executable.is_symlink() or not self.executable.is_file() or not os.access(self.executable, os.X_OK):
             raise ValueError("Standalone USB helper is missing from Zag Loader")
         mode = self.executable.stat()
-        if not stat.S_ISREG(mode.st_mode) or mode.st_uid != os.getuid() or mode.st_mode & 0o022:
+        if not stat.S_ISREG(mode.st_mode) or (sys.platform != "win32"
+                and (mode.st_uid != os.getuid() or mode.st_mode & 0o022)):
             raise ValueError("Standalone USB helper has insecure ownership or permissions")
         artifact.require((target_udid is None and target_transport is None) or
                          (isinstance(target_udid, str) and
@@ -1062,7 +1063,7 @@ def install_verified(release, local_source, apple_root, endpoint, upgrade_team, 
     if isinstance(channel, ui_protocol.Channel):
         channel.setup_capabilities(info.get("ZagAutomaticSigningSetup") is True,
                                    info.get("ZagDesktopAccountBootstrap") is True)
-    account_bootstrap = ((defer_setup or account_bootstrap_dev)
+    account_bootstrap = (sys.platform != "win32" and (defer_setup or account_bootstrap_dev)
                          and endpoint is None and anisette is not None
                          and info.get("ZagAutomaticSigningSetup") is True
                          and info.get("ZagDesktopAccountBootstrap") is True)
@@ -1092,6 +1093,9 @@ def install_verified(release, local_source, apple_root, endpoint, upgrade_team, 
     if defer_setup and info.get("ZagAutomaticSigningSetup") is not True:
         result["signing_setup"] = "unsupported"
     if info.get("ZagAutomaticSigningSetup") is True:
+        if sys.platform == "win32":
+            result["signing_setup"] = "unsupported"
+            return result
         if defer_setup and not (account_bootstrap and portal.account_credential):
             portal.account_credential = None
             result["signing_setup"] = "incomplete"
@@ -1229,10 +1233,15 @@ def native_gui_helper(args):
                          and info.get("ZagEngineBundled") is True
                          and args.target_transport == "usb",
                          "Local candidate development mode is disabled")
+    windows = sys.platform == "win32"
+    if windows:
+        artifact.require(args.mode in ("install", "install-imported") and args.target_transport == "usb"
+                         and args.target_udid is not None,
+                         "Windows installation requires an explicitly selected wired device")
     expected = ROOT / "helpers"
     artifact.require(args.precompiled_helpers == expected and not expected.is_symlink(),
                      "Native GUI developer mode requires its bundled helpers")
-    helper = expected / "zag-usb"
+    helper = expected / ("zag-usb.exe" if windows else "zag-usb")
     StandaloneUSB(ROOT, helper)  # Check ownership, permissions and executable type.
     result = subprocess.run([str(helper), "capabilities"], capture_output=True, timeout=10)
     artifact.require(result.returncode == 0 and len(result.stdout) <= 4096,
@@ -1336,8 +1345,11 @@ def main():
         windows = sys.platform == "win32"
         artifact.require(sys.platform == "darwin" or windows, "Use macOS or Windows")
         if windows:
-            artifact.require(args.mode in ("sign-in", "sign-out", "session-status", "app-ids"),
-                             "This Windows engine build supports account operations only")
+            artifact.require(args.mode in ("sign-in", "sign-out", "session-status", "app-ids",
+                                          "certificates", "install", "install-imported"),
+                             "This Windows engine build does not support this operation")
+            artifact.require(args.mode not in ("install", "install-imported") or args.native_gui_dev,
+                             "Windows installation requires the bundled development device transport")
             artifact.require(args.precompiled_helpers is not None and
                              (args.ui_pipe or args.mode == "session-status"),
                              "Windows account operations require packaged helpers and the private pipe")
@@ -1403,6 +1415,11 @@ def main():
         else:
             cache_context = desktop.locked_cache(precompiled=args.precompiled_helpers)
         with cache_context as cache:
+            if windows:
+                if args.mode in ("install", "install-imported"):
+                    artifact.windows_signer, artifact.windows_openssl = cache.signer_tools(ROOT)
+                elif args.mode == "certificates":
+                    artifact.windows_openssl = cache.openssl_tool()
             if args.mode == "sign-out":
                 account = args.account.strip()
                 signer = None
@@ -1422,6 +1439,9 @@ def main():
                                      "Certificate import requires an explicit authenticated account and team")
                     scope = (args.import_account, args.import_team)
                 export = None
+                if windows:
+                    artifact.require(args.export_fingerprint is None and args.export_path is None,
+                                     "PKCS#12 export is unavailable on Windows")
                 if args.export_fingerprint is not None or args.export_path is not None:
                     artifact.require(scope is not None and isinstance(args.export_fingerprint, str)
                                      and re.fullmatch(r"[0-9a-f]{64}", args.export_fingerprint)
@@ -1500,7 +1520,8 @@ def main():
                                                              team=None if args.team == "auto" else args.team)
                         else:
                             release, release_helper = releases.discover(ROOT, cache, args.expect_tag, args.channel)
-                            result = install_release(release, release_helper, args.apple_root, os.environ.get("ZAG_ANISETTE_URL", ""),
+                            result = install_release(release, release_helper, args.apple_root,
+                                                     "" if windows else os.environ.get("ZAG_ANISETTE_URL", ""),
                                                      args.upgrade, scratch, device, cache, approve=approve,
                                                      defer_setup=gui_helper is not None)
         if channel is not None:

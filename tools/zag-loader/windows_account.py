@@ -11,16 +11,27 @@ class WindowsAccountHelpers:
             raise ValueError("Choose an absolute Windows helper package directory")
         self.directory = directory.resolve(strict=True)
 
+    def executable(self, name, *, optional=False):
+        helper = self.directory / name
+        if optional and not helper.exists() and not helper.is_symlink():
+            return None
+        if helper.is_symlink() or not helper.is_file():
+            raise ValueError(f"Missing Windows helper: {name}")
+        return helper
+
+    def openssl_tool(self):
+        return self.executable("openssl.exe")
+
+    def signer_tools(self, _repo):
+        return self.executable("zag-desktop-signer.exe"), self.openssl_tool()
+
     def installer_tools(self, _repo, native):
         if not native:
             raise ValueError("Windows account operations require local Anisette")
-        auth = self.directory / "zag_desktop.exe"
-        anisette = self.directory / "apple_auth_client.dll"
-        for helper in (auth, anisette):
-            if helper.is_symlink() or not helper.is_file():
-                raise ValueError(f"Missing Windows account helper: {helper.name}")
-        # Read-only inventory and sign-in have no signer or OpenSSL dependency.
-        return auth, None, None, anisette
+        return (self.executable("zag_desktop.exe"),
+                self.executable("zag-desktop-signer.exe", optional=True),
+                self.executable("openssl.exe", optional=True),
+                self.executable("apple_auth_client.dll"))
 
 
 @contextmanager

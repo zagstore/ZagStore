@@ -311,8 +311,12 @@ class Identity:
         path = Path(filename).expanduser()
         require(path.suffix.lower() in (".p12", ".pfx"), "Select a PKCS#12 certificate file")
         try:
-            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-            with os.fdopen(fd, "rb") as source:
+            if os.name == "nt":
+                from windows_files import open_regular_input
+                source = open_regular_input(path)
+            else:
+                source = os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb")
+            with source:
                 info = os.fstat(source.fileno())
                 require(stat.S_ISREG(info.st_mode) and 0 < info.st_size <= 4 * 1024 * 1024,
                         "Invalid PKCS#12 certificate file")
@@ -324,16 +328,25 @@ class Identity:
         require(0 < len(password.encode("utf-8")) <= 1024 and not any(c in password for c in "\r\n\0"),
                 "Use a password-protected PKCS#12 certificate")
         # Keep the password off argv and out of environment variables and logs.
-        reader, writer = os.pipe()
-        try:
-            os.write(writer, password.encode("utf-8") + b"\n")
-        finally:
-            os.close(writer)
-        try:
-            result = subprocess.run([self.openssl, "pkcs12", "-nodes", "-passin", f"fd:{reader}"],
-                                    input=payload, pass_fds=(reader,), capture_output=True, timeout=120)
-        finally:
-            os.close(reader)
+        if os.name == "nt":
+            # OpenSSL accepts the password on stdin. Only the already encrypted
+            # PKCS#12 snapshot needs a file.
+            with tempfile.TemporaryDirectory(prefix="zag-certificate-") as folder:
+                snapshot = Path(folder) / "certificate.p12"
+                snapshot.write_bytes(payload)
+                result = subprocess.run([self.openssl, "pkcs12", "-nodes", "-in", str(snapshot), "-passin", "stdin"],
+                                        input=password.encode("utf-8") + b"\n", capture_output=True, timeout=120)
+        else:
+            reader, writer = os.pipe()
+            try:
+                os.write(writer, password.encode("utf-8") + b"\n")
+            finally:
+                os.close(writer)
+            try:
+                result = subprocess.run([self.openssl, "pkcs12", "-nodes", "-passin", f"fd:{reader}"],
+                                        input=payload, pass_fds=(reader,), capture_output=True, timeout=120)
+            finally:
+                os.close(reader)
         require(result.returncode == 0, "Could not unlock the PKCS#12 certificate")
         keys = re.findall(rb"-----BEGIN (?:RSA |EC |DSA )?PRIVATE KEY-----[\s\S]*?-----END (?:RSA |EC |DSA )?PRIVATE KEY-----", result.stdout)
         leaves = re.findall(rb"-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----", result.stdout)
@@ -1246,23 +1259,27 @@ class AppIDInventory(Provisioning):
             self._pending_password = None
             self.saved_session = None
 
-def personal_entitlements(artifact, profile, certificate, team, udid, suffix="", *, imported_bundle=None):
-    if imported_bundle is not None:
-        from ipa_preview import mapped_import_bundle
-        require(not suffix or (isinstance(suffix, str) and len(suffix) <= 180
-                               and re.fullmatch(r"(?:\\.[A-Za-z0-9-]+)+", suffix)),
-                "Invalid imported extension identifier")
-        identifier = mapped_import_bundle(imported_bundle, team) + suffix
-    else:
-        identifier = artifact.mapped_bundle(team) + suffix
-    qualified = f"{team}.{identifier}"
+def development_entitlements(profile, team, identifier):
     require(profile.get("LocalProvision") is True, "Apple did not issue a Personal Team profile")
-    entitlements = {
+    qualified = f"{team}.{identifier}"
+    return {
         "application-identifier": qualified,
         "com.apple.developer.team-identifier": team,
         "get-task-allow": True,
         "keychain-access-groups": [qualified],
     }
+
+
+def personal_entitlements(artifact, profile, certificate, team, udid, suffix="", *, imported_bundle=None):
+    if imported_bundle is not None:
+        from ipa_preview import mapped_import_bundle
+        require(not suffix or (isinstance(suffix, str) and len(suffix) <= 180
+                               and re.fullmatch(r"(?:\.[A-Za-z0-9-]+)+", suffix)),
+                "Invalid imported extension identifier")
+        identifier = mapped_import_bundle(imported_bundle, team) + suffix
+    else:
+        identifier = artifact.mapped_bundle(team) + suffix
+    entitlements = development_entitlements(profile, team, identifier)
     artifact.validate_profile(profile, entitlements, certificate, team, identifier, udid,
                               dt.datetime.now(dt.timezone.utc))
     return entitlements
@@ -1293,7 +1310,7 @@ def signing_components(app, original):
         suffix = identifier[len(original):]
         require(re.fullmatch(r"(?:\.[A-Za-z0-9-]+)+", suffix) and suffix not in components.values(),
                 "Invalid or repeated extension identifier")
-        components[str(relative)] = suffix
+        components[relative.as_posix()] = suffix
     return components
 
 
@@ -1327,7 +1344,7 @@ def sign(artifact, app, relative, team, udid, identity, profiles, components, ro
     with zipfile.ZipFile(signed, "x", compression=zipfile.ZIP_DEFLATED, compresslevel=3) as archive:
         for path in sorted(app.rglob("*")):
             require(not path.is_symlink(), "Unexpected symbolic link after signing")
-            archive.write(path, relative / path.relative_to(app))
+            archive.write(path, relative.joinpath(*path.relative_to(app).parts).as_posix())
     return signed
 
 

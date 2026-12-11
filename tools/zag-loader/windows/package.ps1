@@ -1,0 +1,119 @@
+param(
+    [Parameter(Mandatory = $true)][string] $Components,
+    [Parameter(Mandatory = $true)][string] $Output
+)
+
+$ErrorActionPreference = 'Stop'
+$repo = (Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
+$loader = Join-Path $repo 'tools/zag-loader'
+$payload = Join-Path $env:RUNNER_TEMP 'zag-loader-payload'
+$python = Join-Path $payload 'python'
+$helpers = Join-Path $payload 'helpers'
+$engine = Join-Path $payload 'tools/zag-loader'
+$notices = Join-Path $payload 'licenses'
+$null = New-Item -ItemType Directory -Path $payload, $python, $helpers, $engine, $notices, $Output -Force
+
+function Get-VerifiedFile([string] $Uri, [string] $File, [string] $Digest) {
+    Invoke-WebRequest $Uri -OutFile $File
+    if ((Get-FileHash -Algorithm SHA256 $File).Hash -ne $Digest) {
+        throw "Checksum mismatch for $(Split-Path $File -Leaf)"
+    }
+}
+
+$pythonZip = Join-Path $env:RUNNER_TEMP 'zag-python.zip'
+Get-VerifiedFile 'https://www.python.org/ftp/python/3.14.10/python-3.14.10-embeddable-amd64.zip' $pythonZip '90905e64a840557d8c1bc4f5b74db3d7ee85e3ffb217611cac1c7813acea4159'
+Expand-Archive $pythonZip -DestinationPath $python
+@('python314.zip', '.', '../tools/zag-loader') |
+    Set-Content -LiteralPath (Join-Path $python 'python314._pth') -Encoding ascii
+
+$app = Join-Path $PSScriptRoot 'app/ZagLoader.csproj'
+& dotnet publish $app --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=false --output $payload
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+$engineFiles = @('zag_loader.py', 'desktop.py', 'handoff.py', 'releases.py', 'ui_protocol.py',
+    'native_preflight.py', 'ipa_preview.py', 'renewal.py', 'usb_discovery.py', 'windows_account.py',
+    'windows_anisette.py', 'windows_credentials.py', 'windows_files.py', 'windows_release.py')
+foreach ($file in $engineFiles) { Copy-Item (Join-Path $loader $file) $engine }
+foreach ($resource in @('icons', 'Localizations')) { Copy-Item (Join-Path $loader $resource) $engine -Recurse }
+foreach ($relative in @('scripts/zag-personal-ota.py', 'AppleAuthCore/zag-isideload/src/assets/apple_root.cer')) {
+    $destination = Join-Path $payload $relative
+    $null = New-Item -ItemType Directory -Path (Split-Path $destination -Parent) -Force
+    Copy-Item (Join-Path $repo $relative) $destination
+}
+foreach ($name in @('zag-usb.exe', 'zag_desktop.exe', 'zag-desktop-signer.exe', 'openssl.exe',
+        'apple_auth_client.dll', 'apple_auth.dll')) {
+    $item = @(Get-ChildItem $Components -Recurse -File -Filter $name)
+    if ($item.Count -ne 1) { throw "Expected exactly one packaged component for $name" }
+    Copy-Item $item[0].FullName $helpers
+}
+
+$licenseFiles = @{
+    'ZagStore-LICENSE.txt' = 'LICENSE'
+    'Zsign-LICENSE.txt' = 'Zsign/LICENSE'
+    'Zsign-LICENSE-LC.txt' = 'Zsign/LICENSE_LC'
+    'IDeviceKit-LICENSE.txt' = 'IDeviceKitten/LICENSE.txt'
+    'isideload-LICENSE-MIT.txt' = 'AppleAuthCore/zag-isideload/LICENSE-isideload-MIT'
+    'isideload-LICENSE-MPL.txt' = 'AppleAuthCore/zag-isideload/LICENSE-MPL-2.0'
+    'isideload-LICENCE-INVENTORY.tsv' = 'AppleAuthCore/zag-isideload/LICENCE-INVENTORY.tsv'
+}
+foreach ($name in $licenseFiles.Keys) {
+    Copy-Item (Join-Path $repo $licenseFiles[$name]) (Join-Path $notices $name)
+}
+Get-ChildItem $Components -Recurse -File -Filter 'OpenSSL-LICENSE.txt' |
+    Copy-Item -Destination $notices
+$adiNotices = Join-Path $Components 'clean-room-adi/share/apple_auth'
+Copy-Item $adiNotices (Join-Path $notices 'apple-auth') -Recurse
+
+# App-local C++ runtime for the clean-room helper and the Windows Desktop Runtime.
+$vswhere = Join-Path "${env:ProgramFiles(x86)}" 'Microsoft Visual Studio/Installer/vswhere.exe'
+$vs = & $vswhere -latest -version '[17.0,18.0)' -products '*' -requires Microsoft.VisualStudio.Component.VC.Redist.14.Latest -property installationPath
+if ($LASTEXITCODE -ne 0 -or -not $vs) { throw 'Missing redistributable Visual C++ runtime' }
+$redistVersion = (Get-Content (Join-Path $vs 'VC/Auxiliary/Build/Microsoft.VCRedistVersion.default.txt')).Trim()
+$crt = Join-Path $vs "VC/Redist/MSVC/$redistVersion/x64/Microsoft.VC143.CRT/*.dll"
+Copy-Item $crt $helpers
+Copy-Item $crt $payload
+
+# Check that Python can import the packaged engine with neither PYTHONPATH nor a checkout.
+Push-Location $env:RUNNER_TEMP
+try {
+    & (Join-Path $python 'python.exe') -I -B (Join-Path $engine 'zag_loader.py') --help
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    & (Join-Path $helpers 'openssl.exe') version
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+} finally { Pop-Location }
+$env:ZAG_TEST_OPENSSL = Join-Path $helpers 'openssl.exe'
+Push-Location $loader
+try {
+    & (Join-Path $python 'python.exe') -I -B -c "import sys,unittest; sys.path.insert(0, r'$loader'); sys.exit(not unittest.main(module='test_windows_release', exit=False).result.wasSuccessful())"
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+} finally { Pop-Location }
+
+& (Join-Path $PSScriptRoot 'audit.ps1') -Payload $payload -Output (Join-Path $Output 'runtime-dependencies.txt')
+$inno = Join-Path $env:RUNNER_TEMP 'inno'
+$innoSetup = Join-Path $env:RUNNER_TEMP 'innosetup-6.7.3.exe'
+Get-VerifiedFile 'https://github.com/jrsoftware/issrc/releases/download/is-6_7_3/innosetup-6.7.3.exe' $innoSetup '9c73c3bae7ed48d44112a0f48e66742c00090bdb5bef71d9d3c056c66e97b732'
+$setup = Start-Process $innoSetup -ArgumentList "/DIR=`"$inno`"", '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -PassThru -Wait
+if ($setup.ExitCode -ne 0) { throw "Inno Setup installation failed (exit $($setup.ExitCode))" }
+& (Join-Path $inno 'ISCC.exe') "/DPayload=$payload" "/DOutput=$Output" (Join-Path $PSScriptRoot 'ZagLoader.iss')
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+$installer = Join-Path $Output 'ZagLoader-1.2.0-build.5-windows-x64-unsigned.exe'
+if ((Get-AuthenticodeSignature $installer).Status -ne 'NotSigned') { throw 'Unexpected installer signature status' }
+$testRoot = Join-Path $env:RUNNER_TEMP 'zag-installed-smoke'
+$smoke = Start-Process $installer -ArgumentList "/DIR=`"$testRoot`"", '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -PassThru -Wait
+if ($smoke.ExitCode -ne 0) { throw "Installer smoke test failed (exit $($smoke.ExitCode))" }
+try {
+    $installedApp = Join-Path $testRoot 'ZagLoader.exe'
+    if ((Get-FileHash $installedApp).Hash -ne (Get-FileHash (Join-Path $payload 'ZagLoader.exe')).Hash) {
+        throw 'Installed application digest mismatch'
+    }
+    $uninstaller = Join-Path $testRoot 'unins000.exe'
+} finally {
+    $uninstall = Start-Process $uninstaller -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -PassThru -Wait
+    if ($uninstall.ExitCode -ne 0) { throw "Uninstall smoke test failed (exit $($uninstall.ExitCode))" }
+}
+$zip = Join-Path $Output 'ZagLoader-1.2.0-build.5-windows-x64.zip'
+Compress-Archive -LiteralPath (Get-ChildItem $payload | ForEach-Object FullName) -DestinationPath $zip
+Get-FileHash -Algorithm SHA256 $installer, $zip | ForEach-Object {
+    "$($_.Hash.ToLowerInvariant())  $(Split-Path $_.Path -Leaf)"
+} | Set-Content (Join-Path $Output 'SHA256SUMS.txt') -Encoding ascii
