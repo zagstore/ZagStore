@@ -7,6 +7,8 @@
 import SwiftUI
 import UniformTypeIdentifiers
 import Network
+import UIKit
+import UserNotifications
 
 struct ProbeTarget: Encodable {
 	let label: String
@@ -111,6 +113,8 @@ final class LoopbackHostAdvertiser {
 	private var service: DNSServiceRef?
 	private var ready: (() -> Void)?
 	private var failure: ((String) -> Void)?
+	private var confirmation: DispatchWorkItem?
+	private static let confirmationTimeout: TimeInterval = 10
 
 	func publish(rustPort: UInt16, identifier: String, txt: [String: String],
 				 ready: @escaping () -> Void, failure: @escaping (String) -> Void) throws {
@@ -131,7 +135,7 @@ final class LoopbackHostAdvertiser {
 							   { ref, _, error, _, _, _, context in
 								   guard let context else { return }
 								   MainActor.assumeIsolated {
-									   Unmanaged<LoopbackHostAdvertiser>.fromOpaque(context).takeUnretainedValue().registrationResult(error)
+									   Unmanaged<LoopbackHostAdvertiser>.fromOpaque(context).takeUnretainedValue().registrationResult(ref, error: error)
 								   }
 							   }, Unmanaged.passUnretained(self).toOpaque())
 		}
@@ -143,21 +147,41 @@ final class LoopbackHostAdvertiser {
 		self.failure = failure
 		let scheduled = DNSServiceSetDispatchQueue(registered, DispatchQueue.main)
 		if scheduled != 0 { stop(); throw NSError(domain: "ZagLocalBonjour", code: Int(scheduled), userInfo: [NSLocalizedDescriptionKey: description(scheduled)]) }
+		// mDNSResponder normally confirms within a second. Without a confirmation
+		// the service is not discoverable; fail with the exact reason instead of
+		// waiting silently until the engine's 180 s deadline.
+		let pending = DispatchWorkItem { [weak self] in
+			guard let self, self.service == registered, self.ready != nil else { return }
+			let callback = self.failure
+			self.stop()
+			callback?("Device-local pairing advertisement was not confirmed within \(Int(Self.confirmationTimeout)) s. Check this app's Local Network permission (Settings ▸ this app) and retry.")
+		}
+		confirmation = pending
+		DispatchQueue.main.asyncAfter(deadline: .now() + Self.confirmationTimeout, execute: pending)
 	}
 
-	private func registrationResult(_ error: DNSServiceErrorType) {
-		if error == 0 { ready?() } else { failure?(description(error)) }
+	private func registrationResult(_ ref: DNSServiceRef?, error: DNSServiceErrorType) {
+		guard let ref, ref == service else { return }
+		confirmation?.cancel(); confirmation = nil
+		if error == 0 {
+			let callback = ready; ready = nil; callback?()
+		} else {
+			let callback = failure
+			stop()
+			callback?(description(error))
+		}
 	}
 
 	private func description(_ code: DNSServiceErrorType) -> String {
 		switch code {
-		case -65570: return "Device-local pairing advertisement blocked by Local Network policy (DNS-SD \(code)). Check this app's Local Network permission and retry."
+		case -65570: return "Device-local pairing advertisement blocked by Local Network policy (DNS-SD \(code)). Enable this app's Local Network permission in Settings and retry."
 		case -65548: return "A previous pairing advertisement is still registered (DNS-SD \(code)). Wait a few seconds and retry."
 		default: return code == 0 ? "" : "Device-local pairing advertisement failed (DNS-SD \(code))."
 		}
 	}
 
 	func stop() {
+		confirmation?.cancel(); confirmation = nil
 		if let service { DNSServiceRefDeallocate(service) }
 		service = nil; ready = nil; failure = nil
 	}
@@ -215,35 +239,83 @@ final class NativePairingModel: ObservableObject {
 	@Published var gate2Running = false
 	@Published var gate2Steps: [String] = []
 	@Published var vpnPresent = false
+	/// Full lifecycle trace surfaced in the report: every engine callback,
+	/// advertisement outcome, background and lifecycle transition, with the
+	/// stage it occurred in — so a cancellation shows its real cause.
+	@Published var trace: [String] = []
+	@Published var lastReason: String?
 
 	private let advertiser = LoopbackHostAdvertiser()
 	private var session: UInt64 = 0
 	private var counter: UInt64 = 0
+	private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
+	private var backgroundGeneration = UUID()
+	/// When an advertisement failure (or our own teardown) has already
+	/// determined the outcome, the engine's later `-1 "Pairing cancelled"`
+	/// must not overwrite the real reason.
+	private var outcomeDecided = false
 
 	var isRunning: Bool {
 		switch phase { case .starting, .advertising, .connected, .pin: return true; default: return false }
 	}
 
+	private func log(_ line: String) {
+		let stamp = String(ISO8601DateFormatter.trace.string(from: Date()).suffix(12))
+		trace.append("\(stamp)  \(redact(line))")
+	}
+
+	private func stageName(_ code: Int32) -> String {
+		switch code {
+		case 1: return "starting"; case 2: return "host-ready/advertise"; case 3: return "device-connected"
+		case 4: return "pin-shown"; case 5: return "paired"; case -1: return "engine-failed"; default: return "code \(code)"
+		}
+	}
+
+	func requestNotifications() {
+		let returnAction = UNNotificationAction(identifier: "zag-rppairing-return", title: "Return to Probe", options: [.foreground])
+		let category = UNNotificationCategory(identifier: "zag-rppairing-pin-category", actions: [returnAction], intentIdentifiers: [], options: [])
+		UNUserNotificationCenter.current().setNotificationCategories([category])
+		UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
+	}
+
 	func start() {
 		guard !isRunning else { return }
 		vpnPresent = LocalInterfaces.localDevTunnel(LocalInterfaces.current()) != nil
+		trace = []
+		lastReason = nil
+		outcomeDecided = false
+		requestNotifications()
+		beginBackgroundTime()
 		counter &+= 1
 		if counter == 0 { counter = 1 }
 		session = counter
 		phase = .starting
+		log("start requested (session \(session), LocalDevVPN tunnel present=\(vpnPresent))")
 		let started = "Zag Store".withCString { host in
 			ProbePaths.nativePairing.path.withCString { out in
 				zag_rppairing_start_scoped(host, out, session, scopedPairingCallback)
 			}
 		}
-		if !started { phase = .failed("The pairing engine is unavailable or a previous attempt is still closing.") }
+		if !started {
+			endBackgroundTime()
+			session = 0
+			phase = .failed("The pairing engine is unavailable or a previous attempt is still closing.")
+			log("engine refused to start")
+		}
 	}
 
+	/// User-initiated stop. Decides the outcome so the engine's echo is ignored.
 	func cancel() {
+		decideOutcome()
 		if session != 0 { zag_rppairing_cancel_scoped(session) }
+		session = 0
 		advertiser.stop()
+		endBackgroundTime()
 		phase = .idle
+		log("cancelled by user")
 	}
+
+	private func decideOutcome() { outcomeDecided = true }
 
 	func deletePairing() {
 		try? FileManager.default.removeItem(at: ProbePaths.nativePairing)
@@ -252,29 +324,95 @@ final class NativePairingModel: ObservableObject {
 		phase = .idle
 	}
 
+	// MARK: Background assertion (mirrors Stable: keep lo0 advertising alive
+	// while the user is in Settings doing Developer Mode pairing).
+
+	private func beginBackgroundTime() {
+		guard backgroundTask == .invalid else { return }
+		let generation = UUID()
+		backgroundGeneration = generation
+		backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "Zag Probe RPPairing") { [weak self] in
+			Task { @MainActor in
+				guard let self, self.backgroundGeneration == generation else { return }
+				self.log("background assertion expired (iOS may suspend); not tearing down the transaction")
+				self.endBackgroundTime()
+			}
+		}
+		log("background assertion armed; remaining=\(Int(UIApplication.shared.backgroundTimeRemaining))s")
+	}
+
+	private func endBackgroundTime() {
+		backgroundGeneration = UUID()
+		let task = backgroundTask
+		backgroundTask = .invalid
+		guard task != .invalid else { return }
+		UIApplication.shared.endBackgroundTask(task)
+	}
+
+	func scenePhaseChanged(_ phase: ScenePhase) {
+		guard isRunning else { return }
+		log("app lifecycle: \(phase)")
+		if phase == .active {
+			// Re-arm the assertion after returning from Settings.
+			endBackgroundTime(); beginBackgroundTime()
+		}
+	}
+
 	fileprivate func receive(session: UInt64, code: Int32, message: String) {
-		guard session == self.session else { return }
+		guard session == self.session else {
+			log("ignored stale callback \(stageName(code)) from session \(session)")
+			return
+		}
+		log("engine → \(stageName(code))\(message.isEmpty ? "" : ": \(message)")")
 		switch code {
 		case 1: phase = .starting
 		case 2: startAdvertising(from: message)
 		case 3: phase = .connected
-		case 4: phase = .pin(message)
+		case 4: presentPIN(message)
 		case 5:
+			decideOutcome()
 			advertiser.stop()
+			endBackgroundTime()
+			self.session = 0
 			pairingExists = FileManager.default.fileExists(atPath: ProbePaths.nativePairing.path)
 			let name = message.split(separator: "|", omittingEmptySubsequences: false).first.map(String.init) ?? "This device"
 			phase = pairingExists ? .paired(name) : .failed("Pairing completed, but credentials were not saved.")
+			UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["zag-rppairing-pin"])
+			UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ["zag-rppairing-pin"])
 		case -1:
+			// If an advertisement failure already set the real reason, keep it.
 			advertiser.stop()
-			phase = .failed(message)
+			endBackgroundTime()
+			self.session = 0
+			if outcomeDecided {
+				log("engine reported \"\(message)\" after the outcome was already decided (\(lastReason ?? "see above"))")
+			} else {
+				lastReason = message
+				phase = .failed(message)
+			}
 		default: break
 		}
+	}
+
+	private func presentPIN(_ code: String) {
+		phase = .pin(code)
+		// The user is in Settings and cannot see this screen; deliver the code
+		// as a time-sensitive notification, exactly as Stable Zag Store does.
+		guard ZagPairingCode.valid(code) else { return }
+		let content = UNMutableNotificationContent()
+		content.title = "Pairing Code"
+		content.body = code
+		content.sound = .default
+		content.categoryIdentifier = "zag-rppairing-pin-category"
+		if #available(iOS 15.0, *) { content.interruptionLevel = .timeSensitive }
+		UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "zag-rppairing-pin", content: content, trigger: nil))
 	}
 
 	private func startAdvertising(from payload: String) {
 		let lines = payload.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
 		guard lines.count >= 2, let port = UInt16(lines[0]), port > 0, !lines[1].isEmpty else {
-			cancel(); phase = .failed("The pairing engine returned invalid listener metadata."); return
+			failAdvertisement("The pairing engine returned invalid listener metadata.")
+			return
 		}
 		var txt: [String: String] = [:]
 		for line in lines.dropFirst(2) {
@@ -282,16 +420,32 @@ final class NativePairingModel: ObservableObject {
 			let key = String(line[..<sep])
 			if !key.isEmpty { txt[key] = String(line[line.index(after: sep)...]) }
 		}
+		log("binding lo0 advertisement on port \(port)")
 		do {
 			try advertiser.publish(rustPort: port, identifier: lines[1], txt: txt,
-				ready: { [weak self] in if case .starting = self?.phase { self?.phase = .advertising } },
+				ready: { [weak self] in
+					guard let self else { return }
+					if case .starting = self.phase { self.phase = .advertising; self.log("lo0 advertisement confirmed; waiting for the device to connect") }
+				},
 				failure: { [weak self] message in
 					guard let self else { return }
-					switch self.phase { case .starting, .advertising: self.cancel(); self.phase = .failed(message); default: break }
+					switch self.phase { case .starting, .advertising: self.failAdvertisement(message); default: break }
 				})
 		} catch {
-			cancel(); phase = .failed(error.localizedDescription)
+			failAdvertisement(error.localizedDescription)
 		}
+	}
+
+	/// Records the real advertisement reason, then tears the engine down. The
+	/// engine's subsequent "-1 Pairing cancelled" is suppressed by outcomeDecided.
+	private func failAdvertisement(_ message: String) {
+		lastReason = message
+		log("advertisement failed: \(message)")
+		decideOutcome()
+		if session != 0 { zag_rppairing_cancel_scoped(session) }
+		advertiser.stop()
+		endBackgroundTime()
+		phase = .failed(message)
 	}
 
 	// MARK: Authenticated probe (needs the device's RemotePairing endpoint)
@@ -334,8 +488,34 @@ final class NativePairingModel: ObservableObject {
 	}
 
 	var report: String {
-		"Native pairing phase: \(phase)\nCredentials present: \(pairingExists)\nLocalDevVPN tunnel at pairing time: \(vpnPresent)\n\nAuthenticated RemotePairing probe:\n" + gate2Steps.joined(separator: "\n")
+		"""
+		Native pairing phase: \(phase)
+		Outcome reason: \(lastReason ?? "—")
+		Credentials present: \(pairingExists)
+		LocalDevVPN tunnel at pairing time: \(vpnPresent)
+
+		Lifecycle trace:
+		\(trace.isEmpty ? "  (none)" : trace.map { "  \($0)" }.joined(separator: "\n"))
+
+		Authenticated RemotePairing probe:
+		\(gate2Steps.isEmpty ? "  (not run)" : gate2Steps.joined(separator: "\n"))
+		"""
 	}
+}
+
+/// Presentation-only validation of the 6-digit code (matches Stable).
+enum ZagPairingCode {
+	static func valid(_ code: String) -> Bool {
+		code.utf8.count == 6 && code.utf8.allSatisfy { (48...57).contains($0) }
+	}
+}
+
+extension ISO8601DateFormatter {
+	static let trace: ISO8601DateFormatter = {
+		let f = ISO8601DateFormatter()
+		f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+		return f
+	}()
 }
 
 /// Collects gate2 step callbacks (a bare C function pointer with no context)
@@ -497,7 +677,9 @@ final class ProbeModel: ObservableObject {
 struct ProbeView: View {
 	@StateObject private var model = ProbeModel()
 	@StateObject private var pairing = NativePairingModel.shared
+	@Environment(\.scenePhase) private var scenePhase
 	@State private var importing = false
+	@State private var showTrace = false
 
 	var body: some View {
 		NavigationStack {
@@ -539,6 +721,15 @@ struct ProbeView: View {
 			.alert(model.message ?? "", isPresented: Binding(get: { model.message != nil }, set: { if !$0 { model.message = nil } })) {
 				Button("OK", role: .cancel) {}
 			}
+			.sheet(isPresented: $showTrace) {
+				NavigationStack {
+					List { ForEach(pairing.trace, id: \.self) { Text($0).font(.caption.monospaced()) } }
+						.navigationTitle("Lifecycle Trace")
+						.toolbar { Button("Copy") { UIPasteboard.general.string = pairing.report } }
+				}
+			}
+			.onChange(of: scenePhase) { pairing.scenePhaseChanged($0) }
+			.onAppear { pairing.requestNotifications() }
 		}
 	}
 
@@ -548,11 +739,18 @@ struct ProbeView: View {
 			case .idle:
 				Label(pairing.pairingExists ? "RemotePairing credentials present" : "No native credentials", systemImage: pairing.pairingExists ? "checkmark.seal.fill" : "seal")
 			case .starting: Text("Starting the pairing host…")
-			case .advertising: Text("Waiting for this device to connect. Open Settings ▸ General ▸ VPN & Device Management (Developer Mode pairing).")
-			case .connected: Text("Device connected. A code will appear.")
-			case .pin(let code): Text("Enter this code on the device: \(code)").font(.title3.monospacedDigit().bold())
+			case .advertising: Text("Advertising on loopback. Now open Settings ▸ General ▸ VPN & Device Management ▸ (Developer Mode pairing) and choose this host. Keep the Probe running in the background.")
+			case .connected: Text("Device connected. A pairing code is coming — it also arrives as a notification.")
+			case .pin(let code): VStack(alignment: .leading, spacing: 4) {
+				Text("Enter this code on the device:")
+				Text(code).font(.largeTitle.monospacedDigit().bold())
+				Text("Also delivered as a notification so you can read it from Settings.").font(.caption).foregroundStyle(.secondary)
+			}
 			case .paired(let name): Label("Paired with \(name)", systemImage: "checkmark.seal.fill").foregroundStyle(.green)
-			case .failed(let why): Label(why, systemImage: "xmark.octagon").foregroundStyle(.red)
+			case .failed(let why): VStack(alignment: .leading, spacing: 4) {
+				Label("Pairing did not complete", systemImage: "xmark.octagon").foregroundStyle(.red)
+				Text(why).font(.footnote)
+			}
 			}
 			if pairing.isRunning {
 				Button("Cancel Pairing", role: .destructive) { pairing.cancel() }
@@ -565,10 +763,13 @@ struct ProbeView: View {
 				}
 			}
 			ForEach(pairing.gate2Steps, id: \.self) { Text($0).font(.caption.monospaced()) }
+			if !pairing.trace.isEmpty {
+				Button("View Lifecycle Trace (\(pairing.trace.count))") { showTrace = true }
+			}
 		} header: {
 			Text("Native pairing (iOS 17+, reused from Zag Store)")
 		} footer: {
-			Text("Creates credentials on-device with no VPN: this app advertises a pairable host on loopback and the device connects in. The separate authenticated probe afterwards connects out to the device's RemotePairing endpoint — that step is where a tunnel may be required.")
+			Text("Creates credentials on-device with no VPN: this app advertises a pairable host on loopback and the device connects in, with a background assertion held so switching to Settings does not suspend it. The separate authenticated probe afterwards connects out to the device's RemotePairing endpoint — that step is where a tunnel may be required.")
 		}
 	}
 }
