@@ -989,6 +989,9 @@ private struct ZagLocalVPNDetailsView: View {
     }
 
     private var pairingText: (String, Color) {
+        // No active transport means no current pairing check. Preserve the
+        // saved record and last successful check; don't imply it's invalid.
+        if model.tunnel == .disconnected { return ("Not checked", .secondary) }
         switch model.pairing {
         case .notChecked: return ("Not checked", .secondary)
         case .verified: return ("Verified", .green)
@@ -1001,7 +1004,8 @@ private struct ZagLocalVPNDetailsView: View {
         if case .unreachable(.refused, _) = model.service, !monitor.physicalNetworks.contains("Wi-Fi") {
             return ZagDeviceOperationError.cellularBlocked.localizedDescription
         }
-        if case .failed(let kind, _) = model.pairing, model.indicator == .warning {
+        if model.tunnel != .disconnected,
+           case .failed(let kind, _) = model.pairing, model.indicator == .warning {
             return ZagRPPairingFailure.explanation(kind)
         }
         switch model.service {

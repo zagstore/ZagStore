@@ -1,6 +1,7 @@
 import Foundation
 import NetworkExtension
 import UIKit
+import Security
 
 // Zag VPN, Zag Store's built-in local tunnel. One controller and one state
 // model for every screen (the Zag VPN page in Settings and in the Avatar
@@ -241,7 +242,10 @@ final class ZagVPNController: ObservableObject {
 			}
 		}
 		Task { @MainActor in
+			// Capture ownership before startup cleanup clears an old lease.
+			let wasAutomationOwned = ownership.automationOwnsConnection
 			await reload()
+			let restoreAfterUpdate = consumeUpdateReceipt(wasAutomationOwned: wasAutomationOwned)
 			if ownership.automationOwnsConnection, !ownership.isInUse, isActive {
 				// Zag Store was closed while an operation it connected for
 				// was running. Put things back as they were.
@@ -249,11 +253,29 @@ final class ZagVPNController: ObservableObject {
 			} else if !isActive {
 				setAutomationOwnership(false)
 			}
-			if preferences.connectOnLaunch, capability == .available, permission != .denied, !isActive, otherVPN != .different {
+			if restoreAfterUpdate, canConnect, otherVPN == .none {
+				record(.automaticConnect, "Restoring connection after application update")
+				_ = await connect(origin: .launch)
+			} else if preferences.connectOnLaunch, capability == .available, permission != .denied, canConnect, otherVPN == .none {
 				record(.automaticConnect, "Connect on Launch")
 				await connect(origin: .launch)
 			}
 		}
+	}
+
+	// Only an explicit provider .appUpdate receipt from a replaced bundle
+	// can restore an otherwise manually owned connection. An ordinary cold
+	// start or a missing/unreadable receipt never creates an automatic start.
+	private func consumeUpdateReceipt(wasAutomationOwned: Bool) -> Bool {
+		guard let id = Bundle.main.bundleIdentifier,
+			  let receipt = ZagVPNUpdateReceipt.read(appID: id),
+			  ZagVPNUpdateReceipt.clear(appID: id) else { return false }
+		guard receipt.isFresh,
+			  receipt.bundlePath != Bundle.main.bundleURL.standardizedFileURL.path,
+			  !wasAutomationOwned, !ownership.isInUse, ownership.batchHolds == 0,
+			  capability == .available, permission == .granted,
+			  manager?.isEnabled == true, status == .disconnected, otherVPN == .none else { return false }
+		return true
 	}
 
 	/// Reloads Zag VPN's saved configuration from iOS.
@@ -308,6 +330,14 @@ final class ZagVPNController: ObservableObject {
 				record(.failed, "The connection didn't start")
 			} else {
 				record(.disconnected, "Disconnected by iOS")
+			}
+			// If iOS explicitly stopped this provider for replacement, do not
+			// race the installer by restarting an operation-owned tunnel.
+			if let id = Bundle.main.bundleIdentifier,
+			   let receipt = ZagVPNUpdateReceipt.read(appID: id), receipt.isFresh,
+			   receipt.bundlePath == Bundle.main.bundleURL.standardizedFileURL.path {
+				record(.disconnected, "Stopped by iOS for application update")
+				return
 			}
 			fetchDisconnectReason()
 			if ownership.unexpectedDisconnect() {
@@ -474,6 +504,7 @@ final class ZagVPNController: ObservableObject {
 			return false
 		}
 		cancelRestore()
+		if let id = Bundle.main.bundleIdentifier { _ = ZagVPNUpdateReceipt.clear(appID: id) }
 		expectingDisconnect = true
 		manager.connection.stopVPNTunnel()
 		ownership.disconnected()
@@ -773,5 +804,39 @@ final class ZagOnceGate: @unchecked Sendable {
 		if taken { return false }
 		taken = true
 		return true
+	}
+}
+
+// One-shot, local-only evidence of an iOS-requested application update.
+// The existing signing identity must allow the host and provider to share
+// this Keychain item. No new entitlement or access group is requested.
+private struct ZagVPNUpdateReceipt: Codable {
+	let bundlePath: String
+	let stoppedAt: Date
+
+	private static func query(appID: String) -> [String: Any] {
+		[kSecClass as String: kSecClassGenericPassword,
+		 kSecAttrService as String: appID + ".zag-vpn-update-receipt.v1",
+		 kSecAttrAccount as String: "provider-stop"]
+	}
+
+	static func clear(appID: String) -> Bool {
+		let result = SecItemDelete(query(appID: appID) as CFDictionary)
+		return result == errSecSuccess || result == errSecItemNotFound
+	}
+
+	static func read(appID: String) -> Self? {
+		var item = query(appID: appID)
+		item[kSecReturnData as String] = true
+		item[kSecMatchLimit as String] = kSecMatchLimitOne
+		var result: CFTypeRef?
+		guard SecItemCopyMatching(item as CFDictionary, &result) == errSecSuccess,
+			  let data = result as? Data else { return nil }
+		return try? JSONDecoder().decode(Self.self, from: data)
+	}
+
+	var isFresh: Bool {
+		let age = Date().timeIntervalSince(stoppedAt)
+		return age >= 0 && age <= 24 * 60 * 60
 	}
 }

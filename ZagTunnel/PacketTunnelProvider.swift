@@ -1,6 +1,7 @@
 import Foundation
 import NetworkExtension
 import Darwin
+import Security
 
 // Zag VPN's packet tunnel provider. A local reflector only: no remote server,
 // no DNS settings, no IPv6 settings and no default route. Packets from the
@@ -18,8 +19,19 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
 	private var reflector = ZagVPNReflector(.standard)
 	private var statistics = ZagVPNProviderStatistics()
 
+	// The provider bundle is inside the containing app's PlugIns directory.
+	private var containingAppURL: URL {
+		Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent().standardizedFileURL
+	}
+	private var containingAppID: String? {
+		guard let id = Bundle.main.bundleIdentifier, id.hasSuffix(".Tunnel") else { return nil }
+		return String(id.dropLast(".Tunnel".count))
+	}
+
 	override func startTunnel(options: [String: NSObject]?, completionHandler: @escaping (Error?) -> Void) {
 		queue.async {
+			// A new tunnel session supersedes all previous update evidence.
+			if let id = self.containingAppID { _ = ZagVPNUpdateReceipt.clear(appID: id) }
 			self.generation &+= 1
 			let token = self.generation
 			self.running = false
@@ -71,9 +83,18 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
 
 	override func stopTunnel(with reason: NEProviderStopReason, completionHandler: @escaping () -> Void) {
 		queue.async {
+			let wasRunning = self.running
 			self.running = false
 			self.statistics.running = false
 			self.generation &+= 1
+			if let id = self.containingAppID {
+				if reason == .appUpdate, wasRunning {
+					ZagVPNUpdateReceipt.write(.init(bundlePath: self.containingAppURL.path, stoppedAt: Date()), appID: id)
+				} else {
+					// Includes a manual disconnect from the iOS Settings app.
+					_ = ZagVPNUpdateReceipt.clear(appID: id)
+				}
+			}
 			completionHandler()
 		}
 	}
@@ -120,4 +141,32 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
 	private static func error(_ code: Int, _ message: String) -> NSError {
 		NSError(domain: "ZagTunnel", code: code, userInfo: [NSLocalizedDescriptionKey: message])
 	}
+}
+
+// One-shot, local-only evidence of an iOS-requested application update.
+// The existing signing identity must allow the host and provider to share
+// this Keychain item. No new entitlement or access group is requested.
+private struct ZagVPNUpdateReceipt: Codable {
+	let bundlePath: String
+	let stoppedAt: Date
+
+	private static func query(appID: String) -> [String: Any] {
+		[kSecClass as String: kSecClassGenericPassword,
+		 kSecAttrService as String: appID + ".zag-vpn-update-receipt.v1",
+		 kSecAttrAccount as String: "provider-stop"]
+	}
+
+	static func clear(appID: String) -> Bool {
+		let result = SecItemDelete(query(appID: appID) as CFDictionary)
+		return result == errSecSuccess || result == errSecItemNotFound
+	}
+
+	static func write(_ receipt: Self, appID: String) {
+		guard clear(appID: appID), let data = try? JSONEncoder().encode(receipt) else { return }
+		var item = query(appID: appID)
+		item[kSecValueData as String] = data
+		item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+		_ = SecItemAdd(item as CFDictionary, nil)
+	}
+
 }
