@@ -27,8 +27,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Apple TV helper build failed' }
 $targetRoot = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $project 'target' }
 $helper = Join-Path $targetRoot "$target/release/zag-tvos.exe"
 $capabilities = & $helper capabilities | ConvertFrom-Json
-if ($LASTEXITCODE -ne 0 -or -not $capabilities.ok -or -not $capabilities.windows_dpapi
-    -or -not $capabilities.native_install_dev) {
+if ($LASTEXITCODE -ne 0 -or -not $capabilities.ok -or -not $capabilities.windows_dpapi -or -not $capabilities.native_install_dev) {
     throw 'Unexpected Apple TV helper capabilities'
 }
 $image = [IO.File]::ReadAllBytes((Resolve-Path $helper).Path)
