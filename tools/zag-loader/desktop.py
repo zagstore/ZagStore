@@ -607,9 +607,14 @@ class NativeAnisette:
         self.item = None
         self.state = None
 
+    def _execute(self, mode, state, stage):
+        if os.name == "nt":
+            from windows_anisette import WindowsAnisetteLibrary
+            return WindowsAnisetteLibrary(self.helper).run(mode, state)
+        return json.loads(command([self.helper, mode], state, stage))
+
     def identity(self):
-        result = json.loads(command([self.helper, "identity"], b"", "Load clean-room Apple ADI provider"))
-        return result["identity"]
+        return self._execute("identity", b"", "Load clean-room Apple ADI provider")["identity"]
 
     def headers(self, prepare):
         require(self.item is not None, "Missing local anisette account scope")
@@ -621,7 +626,7 @@ class NativeAnisette:
             mode = "provision"
         else:
             mode = "headers"
-        result = json.loads(command([self.helper, mode], self.state or b"", "Derive local anisette"))
+        result = self._execute(mode, self.state or b"", "Derive local anisette")
         if "status" in result:
             status, count = result["status"], result["requests"]
             require(type(status) is int and type(count) is int, "Invalid local ADI status")

@@ -88,7 +88,7 @@ jobs:
           & $msbuild $project /m /p:Configuration=Release /p:Platform=x64 "/p:OutDir=$output" /verbosity:minimal
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $binary = Join-Path $output 'zsign.exe'
-          & $binary --version
+          & $binary -v
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $toolVersion = (Get-Content (Join-Path $vs 'VC/Auxiliary/Build/Microsoft.VCToolsVersion.default.txt')).Trim()
           $dumpbin = Join-Path $vs "VC/Tools/MSVC/$toolVersion/bin/Hostx64/x64/dumpbin.exe"
@@ -99,3 +99,34 @@ jobs:
           & $dumpbin /dependents $binary
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Get-FileHash -Algorithm SHA256 $binary
+  windows-local-adi:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Build pinned clean-room AppleAuthCore client
+        run: |
+          $upstream = Join-Path $env:RUNNER_TEMP 'apple-auth'
+          git clone --quiet https://github.com/apple-auth/apple-auth $upstream
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git -C $upstream checkout --quiet 98c862f7bebc8283a9b87f1578e703f0765dc81d
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $build = Join-Path $env:RUNNER_TEMP 'apple-auth-build'
+          $stage = Join-Path $env:RUNNER_TEMP 'apple-auth-stage'
+          $toolchain = Join-Path $env:VCPKG_INSTALLATION_ROOT 'scripts/buildsystems/vcpkg.cmake'
+          $options = @("-DCMAKE_TOOLCHAIN_FILE=$toolchain", '-DVCPKG_TARGET_TRIPLET=x64-windows-static-md',
+            '-DBUILD_SHARED_LIBS=ON', '-DAPPLE_AUTH_WITH_CURL=OFF', '-DAPPLE_AUTH_BUILD_EXAMPLES=OFF')
+          cmake -S $upstream -B $build -G 'Visual Studio 17 2022' -A x64 @options
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build $build --config Release --parallel
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --install $build --config Release --prefix $stage
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "ZAG_TEST_WINDOWS_ADI_DLL=$(Join-Path $stage 'bin/apple_auth_client.dll')" >> $env:GITHUB_ENV
+      - name: Test local ADI with offline transport fixtures
+        working-directory: tools/zag-loader
+        run: py -3 -m unittest -v test_windows_anisette
