@@ -494,12 +494,20 @@ mod tests {
             answer(MANUAL_PAIRING, "Living Room", 6, 62565, ATV, "192.168.1.20"),
             answer(MANUAL_PAIRING, "Living Room", 22, 62565, ATV, "192.168.1.20"),
             answer(MANUAL_PAIRING, "Living Room", 23, 62565, ATV, "fe80::1"),
+            // An identical scoped answer must not be added twice.
+            answer(MANUAL_PAIRING, "Living Room", 23, 62565, ATV, "fe80::1"),
         ]);
         assert_eq!(services.len(), 1);
-        assert_eq!(services[0].addresses.len(), 2);
+        assert_eq!(services[0].addresses.len(), if cfg!(windows) { 3 } else { 2 });
         assert!(services[0].addresses[0].0.is_ipv4(), "IPv4 is tried first");
         let endpoints = services[0].endpoints();
-        assert!(matches!(endpoints[1], SocketAddr::V6(v6) if v6.scope_id() == 6));
+        assert_eq!(endpoints[0], "192.168.1.20:62565".parse::<SocketAddr>().unwrap());
+        let link_local = "fe80::1".parse().unwrap();
+        assert_eq!(endpoints[1], SocketAddr::V6(SocketAddrV6::new(link_local, 62565, 0, 6)));
+        // Windows retains both link-local scopes: identical IPv6 addresses
+        // on different interfaces are distinct routable endpoints.
+        #[cfg(windows)]
+        assert_eq!(endpoints[2], SocketAddr::V6(SocketAddrV6::new(link_local, 62565, 0, 23)));
         assert_eq!(pairing_target(&services, "Living Room").unwrap().port, 62565);
     }
 
