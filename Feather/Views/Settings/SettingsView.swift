@@ -158,6 +158,7 @@ enum ZagSettingsDestination: Hashable {
     case deviceDiagnostics
     case reset
     case installation
+    case integratedVPN
     case signingOptions
     case archive
     case support
@@ -230,6 +231,8 @@ enum ZagSettingsDestination: Hashable {
             ResetView().zagSettingsDestinationAvatar()
         case .installation:
             InstallationView().zagSettingsDestinationAvatar()
+        case .integratedVPN:
+            ZagIntegratedVPNView().zagSettingsDestinationAvatar()
         case .signingOptions:
             ConfigurationView().zagSettingsDestinationAvatar()
         case .archive:
@@ -1016,7 +1019,7 @@ extension SettingsView {
                 case .certificates:
                     return _settingsSearchMatches("Certificates Active Certificate Ask every time Allow Customisation Signing")
                 case .features:
-                    return _settingsSearchMatches("Features Installation Signing Options Archive Compression Photos Access")
+                    return _settingsSearchMatches("Features Installation Zag VPN Integrated VPN Signing Options Archive Compression Photos Access")
                 case .diagnostics:
                     return _settingsSearchMatches("Diagnostics Installation Diagnostics Update Diagnostics Repo Performance Performance Loading Times Metrics")
                 case .health:
@@ -1217,6 +1220,11 @@ extension SettingsView {
 
 	@ViewBuilder
 	private var _featureRows: some View {
+        if ZagIntegratedVPNController.isAvailable {
+            NavigationLink(value: ZagSettingsDestination.integratedVPN) {
+                _featureLinkLabel("Zag VPN", icon: "network")
+            }
+        }
 		NavigationLink(value: ZagSettingsDestination.installation) {
 			_featureLinkLabel(.localized("Installation"), icon: "arrow.down.circle")
 		}

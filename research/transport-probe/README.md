@@ -111,3 +111,20 @@ exclusion and does not force an MTU (reviewed upstream commit
 settings; no upstream packet-processing code is imported. This experiment
 does not change the profile preflight, grant entitlements, or resolve
 provisioning. No production deployment.
+
+## Physical validation — 11 December 2026
+
+Probe 0.3.6 build 9 at 7caefdc713eacf826f5d10b7ea46f7dae14c8f35
+was installed by the tester on iOS 27.3 (24C65). With its own VPN configured
+as Exclude default / MTU 1500, the authenticated probe reached stages
+104–113: credential verification, TLS-PSK, 76 RSD services, app inventory,
+AFC, and temporary staging write/read/delete. The tester then confirmed an
+actual app installation in existing Zag Store using the Probe VPN.
+Baseline initially failed at port 62504; the successful trial used 49152.
+Route exclusion is therefore the selected reference, not a proven sole cause.
+The provider diagnostic snapshot was unavailable even on the successful trial;
+the precise reason and exact installed signature/profile arrangement have not
+been established. No repeat pairing or change to the working provider is needed.
+FlareStore reached TLS-PSK but timed out at RSD in one control trial;
+LocalDevVPN reached all stages. These are single-device results, not claims of
+universal compatibility or free-account entitlement availability.
