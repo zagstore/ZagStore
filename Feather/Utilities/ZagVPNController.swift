@@ -154,6 +154,34 @@ final class ZagVPNController: ObservableObject {
 		return dictionary["Entitlements"] as? [String: Any]
 	}
 
+	/// The team that signed this copy, from its own embedded profile.
+	nonisolated static func embeddedProfileTeamName() -> String? {
+		guard let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
+			  let data = try? Data(contentsOf: url),
+			  let start = data.range(of: Data("<?xml".utf8)),
+			  let end = data.range(of: Data("</plist>".utf8), in: start.lowerBound..<data.endIndex),
+			  let plist = try? PropertyListSerialization.propertyList(from: data[start.lowerBound..<end.upperBound], format: nil) as? [String: Any]
+		else { return nil }
+		return plist["TeamName"] as? String
+	}
+
+	/// External tunnel mode: Zag VPN can't run in this copy, so device
+	/// services are reached through another app's local tunnel.
+	var usesExternalTunnel: Bool { capability != .available }
+
+	/// Why this copy needs an external tunnel, from its actual signature.
+	var externalTunnelReason: String {
+		switch capability {
+		case .available:
+			return ""
+		case .notEntitled:
+			let team = Self.embeddedProfileTeamName().map { " (\($0))" } ?? ""
+			return "This copy of Zag Store is signed with a provisioning profile\(team) that doesn't grant the Packet Tunnel capability. Free Apple ID profiles never include it, so Zag Store reaches this \(ZagDeviceWording.noun)'s services through a local tunnel app instead."
+		case .notInBuild:
+			return "This copy of Zag Store doesn't include the Zag VPN extension, which needs a signing identity with the Packet Tunnel capability. Zag Store reaches this \(ZagDeviceWording.noun)'s services through a local tunnel app instead."
+		}
+	}
+
 	// MARK: Derived state
 
 	var isActive: Bool { [.connected, .connecting, .reasserting].contains(status) }

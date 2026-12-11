@@ -1128,12 +1128,10 @@ extension SettingsView {
 
 	@ViewBuilder
 	private var _featureRows: some View {
-        // Shown only when this copy can run Zag VPN (the extension is
-        // embedded and the profile grants Packet Tunnel).
-        if ZagVPNController.isAvailable {
-            NavigationLink(value: ZagSettingsDestination.integratedVPN) {
-                _featureLinkLabel("Zag VPN", icon: "globe")
-            }
+        // Always shown: without the Packet Tunnel capability the page
+        // presents the external tunnel this copy uses.
+        NavigationLink(value: ZagSettingsDestination.integratedVPN) {
+            _featureLinkLabel("Zag VPN", icon: "globe")
         }
 		NavigationLink(value: ZagSettingsDestination.installation) {
 			_featureLinkLabel(.localized("Installation"), icon: "arrow.down.circle")

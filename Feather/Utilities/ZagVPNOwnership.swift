@@ -179,14 +179,7 @@ struct ZagVPNPresentation: Equatable, Sendable {
 	let detail: String
 
 	static func make(_ i: Input) -> ZagVPNPresentation {
-		guard i.available else {
-			if i.otherTunnel {
-				return .init(visual: .limited, title: "Compatible Tunnel",
-							 detail: "Another app's local tunnel is connected. Zag VPN isn't included in this copy of Zag Store.")
-			}
-			return .init(visual: .disconnected, title: "Unavailable",
-						 detail: "This copy of Zag Store was signed without the Packet Tunnel capability, so Zag VPN can't run.")
-		}
+		guard i.available else { return external(i) }
 		switch i.tunnel {
 		case .on:
 			switch i.services {
@@ -223,6 +216,32 @@ struct ZagVPNPresentation: Equatable, Sendable {
 						 detail: i.connectsAutomatically
 							? "Connects by itself when Zag Store installs, updates or removes apps."
 							: "Connect to install, update or remove apps.")
+		}
+	}
+
+	/// External tunnel mode: this copy of Zag Store can't run Zag VPN, so a
+	/// tunnel from another app carries device services. Its interface says
+	/// it is up; only a device-service answer makes it "Connected".
+	private static func external(_ i: Input) -> ZagVPNPresentation {
+		let up = i.otherTunnel || i.otherVPN
+		guard up else {
+			return .init(visual: .disconnected, title: "External Tunnel Off",
+						 detail: "Turn on your local tunnel app to install, update or remove apps.")
+		}
+		switch i.services {
+		case .reachable:
+			return .init(visual: .connected, title: "External Tunnel",
+						 detail: "Device services answered through your external tunnel.")
+		case .refused where i.cellular:
+			return .init(visual: .limited, title: "Limited",
+						 detail: "iOS refuses device services through the tunnel while Mobile Data is the active connection. Connect to Wi-Fi to install.")
+		case .refused, .unreachable:
+			return .init(visual: .limited, title: "Limited",
+						 detail: i.otherTunnel
+							? "Your external tunnel is on, but device services didn't answer."
+							: "A VPN is on, but device services didn't answer through it. Use a local device tunnel.")
+		case .checking, .unknown:
+			return .init(visual: .limited, title: "Checking", detail: "Your external tunnel is on. Checking device services…")
 		}
 	}
 }

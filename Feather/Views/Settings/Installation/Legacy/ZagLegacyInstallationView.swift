@@ -76,7 +76,7 @@ struct ZagLegacyInstallationView: View {
 			                         value: "Pairing File", indicator: "iphone.gen1", color: .secondary)
 			ZagInstallationStatusRow(title: "Pairing", usesPairingIcon: true,
 			                         value: pairing.text, indicator: pairing.icon, color: pairing.color)
-			ZagInstallationStatusRow(title: zagVPN.capability == .available ? "Zag VPN" : "Local Tunnel", systemImage: "network",
+			ZagInstallationStatusRow(title: zagVPN.capability == .available ? "Zag VPN" : "External Tunnel", systemImage: "network",
 			                         value: tunnel.text, indicator: tunnel.icon, color: tunnel.color)
 			ZagInstallationStatusRow(title: "Device Services", systemImage: "arrow.down.app",
 			                         value: connection.text, indicator: connection.icon, color: connection.color)
@@ -160,18 +160,18 @@ struct ZagLegacyInstallationView: View {
 					.labelStyle(ZagInstallationRowLabelStyle(tinted: true))
 					.foregroundStyle(.secondary)
 			}
-			if zagVPN.capability == .available {
-				NavigationLink {
-					ZagVPNView()
-				} label: {
-					Label("Zag VPN", systemImage: "globe")
-						.labelStyle(ZagInstallationRowLabelStyle(tinted: false))
-				}
+			NavigationLink {
+				ZagVPNView()
+			} label: {
+				Label(zagVPN.usesExternalTunnel ? "External Tunnel" : "Zag VPN", systemImage: "globe")
+					.labelStyle(ZagInstallationRowLabelStyle(tinted: false))
 			}
 		} header: {
 			Text("Connection")
 		} footer: {
-			Text("Device services are reached at \(ZagDeviceLink.peerAddress) through Zag VPN. The lockdown heartbeat needs Zag VPN connected; keep it connected while you rely on installation.")
+			Text(zagVPN.usesExternalTunnel
+				 ? "Device services are reached at \(ZagDeviceLink.peerAddress) through your external tunnel. Keep it connected while you rely on installation."
+				 : "Device services are reached at \(ZagDeviceLink.peerAddress) through Zag VPN. The lockdown heartbeat needs Zag VPN connected; keep it connected while you rely on installation.")
 		}
 	}
 
@@ -285,7 +285,7 @@ struct ZagLegacyInstallationView: View {
 		if tunnelUp { return ("Connected", "checkmark.circle.fill", .green) }
 		switch vpn.model.service {
 		case .notChecked: return ("Checking…", "circle.dotted", .secondary)
-		default: return (zagVPN.capability == .available ? "Not Connected" : "Unavailable", "exclamationmark.circle", .orange)
+		default: return (zagVPN.capability == .available ? "Not Connected" : "Off", "exclamationmark.circle", .orange)
 		}
 	}
 

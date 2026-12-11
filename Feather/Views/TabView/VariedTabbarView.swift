@@ -632,11 +632,10 @@ struct ZagAccountPopup: View {
                             }
                         }
                     }
-                    // The same Zag VPN page and controller as Settings.
-                    if ZagVPNController.isAvailable {
-                        NavigationLink(value: AccountDestination.vpn) {
-                            Text("Zag VPN")
-                        }
+                    // The same Zag VPN page and controller as Settings, in
+                    // either Zag VPN or external tunnel mode.
+                    NavigationLink(value: AccountDestination.vpn) {
+                        Text("Zag VPN")
                     }
                     NavigationLink(value: AccountDestination.installation) {
                         Text("Installation")
@@ -996,7 +995,9 @@ private struct ZagLocalVPNDetailsView: View {
             return model.tunnel == .disconnected
                 ? (vpn.connectsAutomatically
                     ? "Zag VPN is disconnected. It connects by itself for installs, updates and removals."
-                    : "No local tunnel is connected. Open Zag VPN and connect.")
+                    : (vpn.usesExternalTunnel
+                        ? "No local tunnel is connected. Turn on your local tunnel app."
+                        : "No local tunnel is connected. Open Zag VPN and connect."))
                 : "Nothing answered through the tunnel. Reconnect Zag VPN and refresh."
         case .unreachable:
             return "The tunnel works, but the \(ZagDeviceWording.noun) did not accept the RemotePairing connection. Run the RPPairing health check for details."
@@ -1057,15 +1058,13 @@ private struct ZagLocalVPNDetailsView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            if vpn.capability == .available {
-                Button {
-                    showDashboard = true
-                } label: {
-                    Label("Open Zag VPN", systemImage: "globe")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
+            Button {
+                showDashboard = true
+            } label: {
+                Label("Open Zag VPN", systemImage: "globe")
+                    .frame(maxWidth: .infinity)
             }
+            .buttonStyle(.borderedProminent)
         }
         .padding(18)
         .frame(width: 300)

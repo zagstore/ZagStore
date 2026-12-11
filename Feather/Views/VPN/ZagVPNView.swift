@@ -60,10 +60,15 @@ struct ZagVPNView: View {
 				hero
 				readinessTiles
 				if let notice = recoveryNotice { noticeCard(notice) }
-				automationSection
-				sessionSection
+				if vpn.usesExternalTunnel {
+					// External tunnel mode: only what works in this copy.
+					externalTunnelSection
+				} else {
+					automationSection
+					sessionSection
+				}
 				endpointsSection
-				historySection
+				if !vpn.usesExternalTunnel || !vpn.history.isEmpty { historySection }
 				aboutFooter
 			}
 			.frame(maxWidth: 720)
@@ -116,9 +121,10 @@ struct ZagVPNView: View {
 				.accessibilityLabel("Diagnostics")
 		}
 		ToolbarItemGroup(placement: .topBarTrailing) {
-			Button { sheet = .configuration } label: { Image(systemName: "slider.horizontal.3") }
-				.accessibilityLabel("Configuration")
-				.disabled(vpn.capability != .available)
+			if !vpn.usesExternalTunnel {
+				Button { sheet = .configuration } label: { Image(systemName: "slider.horizontal.3") }
+					.accessibilityLabel("Configuration")
+			}
 			Menu {
 				Button { Task { await refresh() } } label: { Label("Check Again", systemImage: "arrow.clockwise") }
 				Button {
@@ -126,7 +132,7 @@ struct ZagVPNView: View {
 					copied = true
 				} label: { Label(copied ? "Report Copied" : "Copy Diagnostic Report", systemImage: copied ? "checkmark" : "doc.on.doc") }
 				ShareLink(item: vpn.diagnosticReport()) { Label("Share Diagnostic Report", systemImage: "square.and.arrow.up") }
-				if !vpn.configuration.isStandard {
+				if !vpn.usesExternalTunnel, !vpn.configuration.isStandard {
 					Divider()
 					Button(role: .destructive) { Task { _ = await vpn.resetConfiguration() } } label: {
 						Label("Reset Configuration", systemImage: "arrow.uturn.backward")
@@ -225,6 +231,22 @@ struct ZagVPNView: View {
 				.controlSize(.large)
 				.disabled(!vpn.canConnect || vpn.otherVPN == .different)
 			}
+		} else {
+			// External tunnel mode: the one action that works here.
+			Button {
+				Task { await refresh() }
+			} label: {
+				HStack(spacing: 8) {
+					if link.model.checking { ProgressView().controlSize(.small) }
+					Text(link.model.checking ? "Checking…" : "Check Device Services")
+				}
+				.frame(maxWidth: 280)
+				.padding(.vertical, 4)
+			}
+			.buttonStyle(.bordered)
+			.buttonBorderShape(.capsule)
+			.controlSize(.large)
+			.disabled(link.model.checking)
 		}
 	}
 
@@ -239,14 +261,30 @@ struct ZagVPNView: View {
 	private var readinessTiles: some View {
 		let columns = typeSize.isAccessibilitySize ? [GridItem(.flexible())] : Array(repeating: GridItem(.flexible(), spacing: 10), count: 3)
 		return LazyVGrid(columns: columns, spacing: 10) {
-			tile("Tunnel", value: tunnelValue, symbol: "point.3.connected.trianglepath.dotted", tone: vpn.isConnected ? .green : (vpn.isActive ? .orange : .secondary))
+			tile(vpn.usesExternalTunnel ? "External Tunnel" : "Tunnel", value: tunnelValue, symbol: "point.3.connected.trianglepath.dotted", tone: tunnelTone)
 			tile("Device Services", value: servicesValue.0, symbol: "iphone.radiowaves.left.and.right", tone: servicesValue.1)
 			tile("Network", value: networkValue, symbol: networkSymbol, tone: .secondary)
 		}
 	}
 
+	private var servicesReachable: Bool {
+		if case .reachable = link.model.service { return true }
+		return false
+	}
+
+	private var tunnelTone: Color {
+		if vpn.usesExternalTunnel { return vpn.otherVPN == .none ? .secondary : (servicesReachable ? .green : .orange) }
+		return vpn.isConnected ? .green : (vpn.isActive ? .orange : .secondary)
+	}
+
 	private var tunnelValue: String {
-		if vpn.capability != .available { return vpn.otherVPN == .compatibleTunnel ? "Other app" : "Unavailable" }
+		if vpn.usesExternalTunnel {
+			switch vpn.otherVPN {
+			case .compatibleTunnel: return "On"
+			case .different: return "Other VPN"
+			case .none: return "Off"
+			}
+		}
 		if vpn.otherVPN == .compatibleTunnel && !vpn.isActive { return "Other app" }
 		return vpn.statusTitle
 	}
@@ -255,7 +293,9 @@ struct ZagVPNView: View {
 		switch link.model.service {
 		case .reachable: return ("Reachable", .green)
 		case .unreachable(.refused, _): return ("Refused", .orange)
-		case .unreachable, .noResponse: return (vpn.isActive ? "No answer" : "Not reached", vpn.isActive ? .orange : .secondary)
+		case .unreachable, .noResponse:
+			let tunnelUp = vpn.usesExternalTunnel ? vpn.otherVPN != .none : vpn.isActive
+			return (tunnelUp ? "No answer" : "Not reached", tunnelUp ? .orange : .secondary)
 		case .notChecked: return (link.model.checking ? "Checking…" : "Not checked", .secondary)
 		}
 	}
@@ -305,10 +345,14 @@ struct ZagVPNView: View {
 	private struct Notice { let title: String; let message: String; let symbol: String; let color: Color }
 
 	private var recoveryNotice: Notice? {
-		if vpn.capability == .notEntitled {
-			return Notice(title: "Packet Tunnel not granted",
-						  message: "The provisioning profile this copy was signed with doesn't include Network Extensions, so iOS won't run Zag VPN. Sign with a profile that includes Packet Tunnel, or use a compatible local tunnel.",
-						  symbol: "lock.shield", color: .orange)
+		if vpn.usesExternalTunnel {
+			// The signing explanation is the External Tunnel section itself.
+			if (vpn.otherVPN != .none), case .unreachable(.refused, _) = link.model.service,
+			   ZagNetworkKind.classify(link.physicalNetworks) == .cellular {
+				return Notice(title: "Mobile Data", message: ZagDeviceOperationError.cellularBlocked.localizedDescription,
+							  symbol: "antenna.radiowaves.left.and.right.slash", color: .orange)
+			}
+			return nil
 		}
 		if vpn.permission == .denied {
 			return Notice(title: "VPN configuration not allowed",
@@ -535,8 +579,65 @@ struct ZagVPNView: View {
 		}
 	}
 
+	// MARK: External tunnel
+
+	private var externalTunnelSection: some View {
+		VStack(alignment: .leading, spacing: 8) {
+			ZagSectionHeading(title: "External Tunnel", subtitle: "Used by this copy of Zag Store")
+			ZagActivityGroup {
+				VStack(alignment: .leading, spacing: 14) {
+					HStack(alignment: .top, spacing: 12) {
+						Image(systemName: "signature")
+							.font(.title3)
+							.foregroundStyle(.secondary)
+							.frame(width: 28)
+							.accessibilityHidden(true)
+						VStack(alignment: .leading, spacing: 4) {
+							Text("Why an external tunnel").font(.subheadline.weight(.semibold))
+							Text(vpn.externalTunnelReason)
+								.font(.footnote)
+								.foregroundStyle(.secondary)
+								.fixedSize(horizontal: false, vertical: true)
+						}
+					}
+					ZagActivityDivider(leading: 40)
+					externalStep(1, "Open your local tunnel app and connect it.", done: vpn.otherVPN != .none)
+					externalStep(2, "Zag Store checks device services through it.", done: servicesReachable)
+					externalStep(3, "Install, update and refresh apps as usual. Zag Store never changes or disconnects the tunnel.", done: false)
+				}
+				.padding(16)
+			}
+			Text("Installs, updates, refreshes and removals use the same device operations as Zag VPN; only the route to this \(ZagDeviceWording.noun)'s services differs. Signing with a profile that grants Packet Tunnel turns on Zag VPN.")
+				.font(.footnote)
+				.foregroundStyle(.secondary)
+				.fixedSize(horizontal: false, vertical: true)
+				.padding(.horizontal, 4)
+		}
+	}
+
+	private func externalStep(_ number: Int, _ text: String, done: Bool) -> some View {
+		HStack(alignment: .firstTextBaseline, spacing: 12) {
+			ZStack {
+				Circle().fill(done ? Color.green.opacity(0.18) : Color.secondary.opacity(0.14))
+				if done {
+					Image(systemName: "checkmark").font(.caption.weight(.bold)).foregroundStyle(.green)
+				} else {
+					Text("\(number)").font(.caption.weight(.bold)).foregroundStyle(.secondary)
+				}
+			}
+			.frame(width: 24, height: 24)
+			.accessibilityHidden(true)
+			Text(text).font(.subheadline).fixedSize(horizontal: false, vertical: true)
+			Spacer(minLength: 0)
+		}
+		.accessibilityElement(children: .combine)
+		.accessibilityValue(done ? "Done" : "")
+	}
+
 	private var aboutFooter: some View {
-		Text("Zag VPN is a local tunnel, not a privacy VPN. It only carries traffic between Zag Store and this \(ZagDeviceWording.noun)'s device services; websites and other apps keep using your normal connection.")
+		Text(vpn.usesExternalTunnel
+			 ? "Zag VPN pages show the external tunnel's real state. Zag Store reads it but never starts, stops or reconfigures another app's VPN."
+			 : "Zag VPN is a local tunnel, not a privacy VPN. It only carries traffic between Zag Store and this \(ZagDeviceWording.noun)'s device services; websites and other apps keep using your normal connection.")
 			.font(.footnote)
 			.foregroundStyle(.secondary)
 			.fixedSize(horizontal: false, vertical: true)

@@ -79,8 +79,11 @@ final class ZagOnboardingModel: ObservableObject {
 	/// The user refused the iOS VPN prompt.
 	@Published private(set) var vpnDenied = false
 	@Published private(set) var vpnRequesting = false
-	/// This copy can run Zag VPN; without it the step is not shown.
+	/// This copy can run Zag VPN. Without it the same step introduces the
+	/// external tunnel this copy uses instead.
 	var vpnAvailable: Bool { ZagVPNController.isAvailable }
+	/// External tunnel mode: another app's local tunnel is connected.
+	@Published private(set) var externalTunnelOn = false
 
 	var appleIDReady: Bool { appleIDName != nil }
 	var isLegacyDevice: Bool { ZagDeviceTransport.current.isLegacy }
@@ -94,7 +97,7 @@ final class ZagOnboardingModel: ObservableObject {
 	}
 
 	/// The steps shown in the progress indicator (Welcome is not counted).
-	var progressSteps: [Step] { vpnAvailable ? [.signing, .account, .vpn, .pairing, .done] : [.signing, .account, .pairing, .done] }
+	var progressSteps: [Step] { [.signing, .account, .vpn, .pairing, .done] }
 
 	/// `pairingRejected`: this launch's live check found the saved record
 	/// no longer accepted, so it needs setting up again.
@@ -106,8 +109,9 @@ final class ZagOnboardingModel: ObservableObject {
 		appleIDName = active.map(\.label)
 		pairingReady = ZagRPPairingCore.shared.hasSavedPairing && !pairingRejected
 		let vpn = ZagVPNController.shared
-		vpnReady = vpn.permission == .granted
-		vpnDenied = vpn.permission == .denied
+		vpnReady = vpnAvailable && vpn.permission == .granted
+		vpnDenied = vpnAvailable && vpn.permission == .denied
+		externalTunnelOn = !vpnAvailable && vpn.otherVPN != .none
 		if pairingReady && ZagOnboardingProgress.pairingPending { ZagOnboardingProgress.pairingPending = false }
 		if method == nil {
 			if certificateReady { method = .certificate } else if appleIDReady { method = .appleID }
@@ -147,7 +151,11 @@ final class ZagOnboardingModel: ObservableObject {
 	/// Steps visited, so Back returns along the path actually taken.
 	private var history: [Step] = []
 
-	private var afterAccount: Step { vpnAvailable && !vpnReady ? .vpn : afterVPN }
+	private var afterAccount: Step {
+		if vpnAvailable { return vpnReady ? afterVPN : .vpn }
+		// External tunnel: introduced once; nothing to allow.
+		return ZagOnboardingProgress.vpnIntroduced ? afterVPN : .vpn
+	}
 	private var afterVPN: Step { pairingReady ? .done : .pairing }
 
 	/// Asks iOS to allow Zag VPN's configuration (the system VPN prompt).

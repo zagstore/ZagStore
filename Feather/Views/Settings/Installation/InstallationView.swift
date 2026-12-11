@@ -58,27 +58,16 @@ private struct RPPairingView: View {
 				color: pairingCore.hasSavedPairing ? .green : .orange
 			)
 
-			if vpn.capability == .available {
-				NavigationLink {
-					ZagVPNView()
-				} label: {
-					directStatusRow(
-						"Zag VPN",
-						titleSystemImage: "network",
-						value: zagVPNStatusText,
-						systemImage: tunnelVerified ? "checkmark.circle.fill" : (vpn.isConnected ? "circle.dotted" : "globe"),
-						color: tunnelVerified ? .green : .accentColor
-					)
-				}
-			} else {
-				// No Zag VPN in this copy: report a compatible local tunnel
-				// without calling it Zag VPN.
+			// Zag VPN, or the external tunnel this copy uses; the same page.
+			NavigationLink {
+				ZagVPNView()
+			} label: {
 				directStatusRow(
-					"Local Tunnel",
+					vpn.usesExternalTunnel ? "External Tunnel" : "Zag VPN",
 					titleSystemImage: "network",
-					value: tunnelVerified ? "Connected" : "Not Connected",
-					systemImage: tunnelVerified ? "checkmark.circle.fill" : "exclamationmark.circle",
-					color: tunnelVerified ? .green : .orange
+					value: zagVPNStatusText,
+					systemImage: tunnelVerified ? "checkmark.circle.fill" : (vpn.isConnected ? "circle.dotted" : "globe"),
+					color: tunnelVerified ? .green : (vpn.usesExternalTunnel ? .orange : .accentColor)
 				)
 			}
 
@@ -94,7 +83,9 @@ private struct RPPairingView: View {
 		} header: {
 			Text("Status")
 		} footer: {
-			Text("Direct installation needs pairing and Zag VPN. Zag VPN connects by itself while Zag Store talks to this \(ZagDeviceWording.noun), unless you change that in Zag VPN.")
+			Text(vpn.usesExternalTunnel
+				 ? "Direct installation needs pairing and your external tunnel. This copy's signature can't run Zag VPN; see Zag VPN for why."
+				 : "Direct installation needs pairing and Zag VPN. Zag VPN connects by itself while Zag Store talks to this \(ZagDeviceWording.noun), unless you change that in Zag VPN.")
 		}
 
 		Section {
@@ -349,7 +340,7 @@ private struct RPPairingView: View {
 	private var zagVPNStatusText: String {
 		if tunnelVerified { return "Connected" }
 		if vpn.isActive { return vpn.statusTitle }
-		if vpn.capability != .available { return "Unavailable" }
+		if vpn.usesExternalTunnel { return vpn.otherVPN == .none ? "Off" : "Not Answering" }
 		return vpn.connectsAutomatically ? "Automatic" : "Off"
 	}
 

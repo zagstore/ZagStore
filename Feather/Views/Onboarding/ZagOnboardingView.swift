@@ -177,6 +177,7 @@ struct ZagOnboardingView: View {
 		case .account:
 			if model.methodReady { ("Continue", true) }
 			else { (model.method == .appleID ? "Sign In with Apple ID" : "Import Certificate", true) }
+		case .vpn where !model.vpnAvailable: ("Continue", true)
 		case .vpn: (model.vpnReady ? "Continue" : (model.vpnRequesting ? "Waiting for iOS…" : (model.vpnDenied ? "Try Again" : "Allow Zag VPN")), !model.vpnRequesting)
 		case .pairing: (model.pairingReady ? "Continue" : "Set Up Pairing", true)
 		case .done: ("Open Zag Store", true)
@@ -187,7 +188,7 @@ struct ZagOnboardingView: View {
 		switch model.step {
 		case .account where !model.methodReady:
 			if model.method == .appleID { showsAppleIDSignIn = true } else { showsCertificateImport = true }
-		case .vpn where !model.vpnReady:
+		case .vpn where model.vpnAvailable && !model.vpnReady:
 			model.requestVPNPermission()
 		case .pairing where !model.pairingReady:
 			showsPairingSetup = true
@@ -202,7 +203,7 @@ struct ZagOnboardingView: View {
 	private var secondaryAction: (title: String, perform: () -> Void)? {
 		switch model.step {
 		case .signing, .account where !model.methodReady: ("Set Up Later", { model.skipSigning() })
-		case .vpn where !model.vpnReady: ("Not Now", { model.deferVPN() })
+		case .vpn where model.vpnAvailable && !model.vpnReady: ("Not Now", { model.deferVPN() })
 		case .pairing where !model.pairingReady: ("Not Now", { model.deferPairing() })
 		default: nil
 		}
@@ -307,7 +308,34 @@ struct ZagOnboardingView: View {
 		}
 	}
 
-	private var vpnPage: some View {
+	@ViewBuilder private var vpnPage: some View {
+		if model.vpnAvailable { zagVPNPage } else { externalTunnelPage }
+	}
+
+	/// This copy's signature can't run Zag VPN: the same step introduces
+	/// the external tunnel, with the real reason and the tunnel's state.
+	private var externalTunnelPage: some View {
+		VStack(spacing: 22) {
+			ZagVPNGlobe(visual: model.externalTunnelOn ? .limited : .disconnected, tint: tint, size: 170)
+			ZagSetupHeader(symbol: model.externalTunnelOn ? "checkmark.seal.fill" : "point.3.connected.trianglepath.dotted",
+						   tone: model.externalTunnelOn ? .success : .accent,
+						   title: model.externalTunnelOn ? "External Tunnel Found" : "Use an External Tunnel",
+						   message: ZagVPNController.shared.externalTunnelReason)
+			VStack(alignment: .leading, spacing: 14) {
+				feature("point.3.connected.trianglepath.dotted", "Your local tunnel app", "Connect it whenever Zag Store installs, updates or renews apps. Zag Store never changes or disconnects it.")
+				feature("checkmark.shield", "Checked, not assumed", "Zag Store shows the tunnel as ready only after this \(ZagDeviceWording.noun)'s services answer through it.")
+				feature("globe", "Same Zag VPN page", "Its status, device services and history stay in Zag VPN in Settings.")
+			}
+			.padding(20)
+			.background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+		}
+		.task {
+			await ZagVPNController.shared.reload()
+			model.refresh()
+		}
+	}
+
+	private var zagVPNPage: some View {
 		VStack(spacing: 22) {
 			ZagVPNGlobe(visual: model.vpnReady ? .connected : (model.vpnDenied ? .limited : .disconnected), tint: tint, size: 170)
 			ZagSetupHeader(symbol: model.vpnReady ? "checkmark.seal.fill" : "globe",
@@ -344,11 +372,17 @@ struct ZagOnboardingView: View {
 					if model.isLegacyDevice {
 						step(1, "Create a pairing file for this \(ZagDeviceWording.noun == "iPhone" ? "phone" : ZagDeviceWording.noun) on a computer with Zag Loader")
 						step(2, "Save the file to Files on this \(ZagDeviceWording.noun), then import it in Pairing setup.")
-						step(3, "Connect Zag VPN so Zag Store can reach this \(ZagDeviceWording.noun)'s services.")
-					} else {
+						step(3, model.vpnAvailable
+							 ? "Connect Zag VPN so Zag Store can reach this \(ZagDeviceWording.noun)'s services."
+							 : "Connect your local tunnel app so Zag Store can reach this \(ZagDeviceWording.noun)'s services.")
+					} else if model.vpnAvailable {
 						step(1, "Tap Set Up Pairing. Zag VPN connects for it.")
 						step(2, "This \(ZagDeviceWording.noun) pairs with itself; no computer is needed.")
 						step(3, "Afterwards Zag VPN connects by itself whenever apps install or renew.")
+					} else {
+						step(1, "Connect your local tunnel app, then tap Set Up Pairing.")
+						step(2, "This \(ZagDeviceWording.noun) pairs with itself; no computer is needed.")
+						step(3, "Keep the tunnel connected whenever apps install or renew.")
 					}
 					if model.method == .appleID {
 						note("hammer.fill", "Settings › Privacy & Security › Developer Mode.")
@@ -366,9 +400,11 @@ struct ZagOnboardingView: View {
 						   message: "Zag Store is ready!")
 			VStack(spacing: 0) {
 				summaryRow("signature", "Signing", value: signingSummary.0, ready: signingSummary.1)
+				Divider().padding(.leading, 52)
 				if model.vpnAvailable {
-					Divider().padding(.leading, 52)
 					summaryRow("globe", "Zag VPN", value: model.vpnReady ? "Allowed" : "Set up later", ready: model.vpnReady)
+				} else {
+					summaryRow("globe", "External Tunnel", value: model.externalTunnelOn ? "Connected" : "Connect when needed", ready: model.externalTunnelOn)
 				}
 				Divider().padding(.leading, 52)
 				summaryRow("iphone.gen3.radiowaves.left.and.right", "Pairing",
