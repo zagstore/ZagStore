@@ -91,6 +91,11 @@ final class ZagVPNController: ObservableObject {
 	/// Set while Zag Store itself stops the tunnel, so the drop isn't
 	/// treated as unexpected.
 	private var expectingDisconnect = false
+	private var selfUpdateShutdownLease: UUID?
+	private var selfUpdateShutdownInProgress: Bool {
+		guard let id = selfUpdateShutdownLease else { return false }
+		return ownership.leases[id] == "Zag Store update"
+	}
 	private var started = false
 
 	private static let preferencesKey = "ZagStore.vpn.preferences.v1"
@@ -319,14 +324,15 @@ final class ZagVPNController: ObservableObject {
 				record(.disconnected, "Disconnected by iOS")
 			}
 			fetchDisconnectReason()
-			if acknowledgedSelfUpdateInProgress {
-				record(.operation, "VPN stopped after Upgrade acknowledgement; leaving replacement to iOS")
+			if selfUpdateShutdownInProgress || acknowledgedSelfUpdateInProgress {
+				record(.operation, "VPN stopped during self-update handoff; leaving replacement to iOS")
 			} else if ownership.unexpectedDisconnect() {
 				let updateOnly = ownership.purposes == ["Zag Store update"]
 				Task { @MainActor in
 					// An acknowledgement or completion may have arrived while queued.
 					if updateOnly {
 						guard self.ownership.purposes.contains("Zag Store update"),
+							  !self.selfUpdateShutdownInProgress,
 							  !self.acknowledgedSelfUpdateInProgress else { return }
 					}
 					self.record(.reconnect, "Reconnecting for \(self.ownership.purposes.joined(separator: ", "))")
@@ -438,6 +444,7 @@ final class ZagVPNController: ObservableObject {
 	/// Connects Zag VPN. Never replaces a different VPN.
 	@discardableResult
 	func connect(origin: Origin = .user, anchor requestedAnchor: ZagVPNAnchor = .device) async -> Bool {
+		guard !selfUpdateShutdownInProgress else { return false }
 		guard capability == .available, let id = Self.providerID else { return false }
 		// Another caller is already connecting: an operation waits for that
 		// connection instead of failing; a second tap does nothing.
@@ -483,6 +490,32 @@ final class ZagVPNController: ObservableObject {
 			handleSaveError(error)
 			return false
 		}
+	}
+
+	/// Experimental self-replacement escape hatch. Never stop an external
+	/// VPN or another operation's connection. A sent request is not proof of
+	/// acceptance; the coordinator must retain pending executable verification.
+	@discardableResult
+	func stopForUnacknowledgedSelfUpdate() -> Bool {
+		let core = ZagRPPairingCore.shared
+		guard capability == .available, !busy, !selfUpdateShutdownInProgress,
+		      ownership.leases.count == 1, ownership.batchHolds == 0,
+		      let lease = ownership.leases.first, lease.value == "Zag Store update",
+		      core.isGate4Running, core.gate4SelfUpdateCommandSent,
+		      !core.gate4UpgradeAcknowledged, core.gate4State == .upgradeSubmitted,
+		      let manager, let id = Self.providerID, Self.matches(manager, id: id),
+		      manager.connection.status == .connected else { return false }
+		selfUpdateShutdownLease = lease.key
+		cancelRestore()
+		expectingDisconnect = true
+		// Keep the lease, but don't restore or reconnect this intentionally stopped tunnel.
+		ownership.userTookOwnership()
+		persistOwnership()
+		core.recordSelfUpdateVPNShutdown()
+		record(.operation, "Stopping Zag VPN for Zag Store replacement after Upgrade transmission")
+		manager.connection.stopVPNTunnel()
+		updateStatus()
+		return true
 	}
 
 	/// Disconnects Zag VPN unless a device operation is using it.
@@ -579,6 +612,7 @@ final class ZagVPNController: ObservableObject {
 	/// Takes a lease. Throws ZagDeviceOperationError when no tunnel can be
 	/// provided. `ownTunnel` is true when Zag VPN carries the traffic.
 	func acquireLease(_ purpose: String) async throws -> (UUID, ownTunnel: Bool) {
+		guard !selfUpdateShutdownInProgress else { throw ZagDeviceOperationError.vpnDidNotConnect }
 		cancelRestore()
 		refreshOtherVPN()
 		if status == .invalid, capability == .available { await reload() }
@@ -628,6 +662,7 @@ final class ZagVPNController: ObservableObject {
 	}
 
 	func releaseLease(_ id: UUID) {
+		if selfUpdateShutdownLease == id { selfUpdateShutdownLease = nil }
 		let action = ownership.release(id)
 		persistOwnership()
 		if case .scheduleRestore(let grace) = action { scheduleRestore(after: grace) }

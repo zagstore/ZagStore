@@ -798,6 +798,12 @@ final class ZagRPPairingCore: ObservableObject {
 		}
 	}
 
+	/// Persist the deliberate stop separately from a native success callback.
+	func recordSelfUpdateVPNShutdown() {
+		recordGate4Event("Upgrade transmitted; no acknowledgement after 3 seconds; requesting Zag VPN shutdown for replacement")
+		_ = UserDefaults.standard.synchronize()
+	}
+
 	/// A user-initiated exit is allowed only once the exact self-update
 	/// Upgrade request has been transmitted. It is not proof of acceptance.
 	/// Caller may terminate the process only after this record is flushed.

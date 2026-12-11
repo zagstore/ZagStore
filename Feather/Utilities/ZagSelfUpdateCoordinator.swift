@@ -1470,10 +1470,29 @@ final class ZagSelfUpdateCoordinator: ObservableObject {
         onStaged: @escaping () -> Void,
         onFinished: @escaping ([ZagGate4Event]) -> Void
     ) async throws {
-        // Keep the VPN lease through the installer response. Never stop
-        // the transport merely because the IPA was staged or Upgrade sent.
-        // On the next launch the normal Connect on Launch preference applies.
+        // Normally keep the transport through completion. Only a stalled,
+        // unacknowledged self-replacement may request an intentional stop.
+        // A disconnected tunnel is never evidence of successful installation.
         try await ZagVPNController.shared.withDeviceAccess("Zag Store update") {
+        let core = ZagRPPairingCore.shared
+        let watchdog = Task { @MainActor in
+            // The continuation starts the worker synchronously before this
+            // main-actor task runs. A terminal callback cancels the watchdog.
+            while !Task.isCancelled && core.isGate4Running {
+                if core.gate4SelfUpdateCommandSent {
+                    do { try await Task.sleep(nanoseconds: 3_000_000_000) }
+                    catch { return }
+                    guard !Task.isCancelled, self.pendingInstallation != nil,
+                          UserDefaults.standard.synchronize() else { return }
+                    // Controller rechecks the exact stage, lease and acknowledgement.
+                    _ = ZagVPNController.shared.stopForUnacknowledgedSelfUpdate()
+                    return
+                }
+                do { try await Task.sleep(nanoseconds: 100_000_000) }
+                catch { return }
+            }
+        }
+        defer { watchdog.cancel() }
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             do {
                 try ZagRPPairingCore.shared.installGate4IPA(
