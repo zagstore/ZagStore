@@ -20,16 +20,36 @@ struct ZagVPNGlobe: View {
 	@Environment(\.colorScheme) private var colorScheme
 	@Environment(\.scenePhase) private var scenePhase
 
+	@State private var compactAnimationReady = false
+
+	private var compactAnimationEnabled: Bool {
+		compact && !reduceMotion && scenePhase == .active && visual != .disconnected
+	}
+
 	var body: some View {
-		TimelineView(.animation(minimumInterval: 1.0 / (compact ? 24.0 : 60.0),
-								paused: reduceMotion || scenePhase != .active || (compact && visual == .disconnected))) { context in
-			let time = reduceMotion || (compact && visual == .disconnected) ? 1.35 : context.date.timeIntervalSinceReferenceDate
-			Canvas { canvas, area in
+		TimelineView(.animation(minimumInterval: 1.0 / (compact ? 20.0 : 60.0),
+								paused: reduceMotion || scenePhase != .active || (compact && (!compactAnimationReady || visual == .disconnected)))) { context in
+			let still = reduceMotion || (compact && (!compactAnimationReady || visual == .disconnected))
+			let time = still ? 1.35 : context.date.timeIntervalSinceReferenceDate
+			Canvas(rendersAsynchronously: compact) { canvas, area in
 				draw(in: &canvas, size: area, time: time)
 			}
 		}
 		.frame(width: size, height: size)
 		.animation(reduceMotion ? nil : .smooth(duration: 0.6), value: visual)
+		// Keep a complete still globe during the initial navigation transition.
+		// A view-scoped task is cancelled when the toolbar disappears.
+		.task(id: compactAnimationEnabled) {
+			guard compact else { return }
+			compactAnimationReady = false
+			guard compactAnimationEnabled else { return }
+			do { try await Task.sleep(nanoseconds: 300_000_000) } catch { return }
+			guard !Task.isCancelled else { return }
+			compactAnimationReady = true
+		}
+		.onDisappear {
+			if compact { compactAnimationReady = false }
+		}
 		.accessibilityHidden(true)
 	}
 
@@ -189,9 +209,14 @@ struct ZagVPNGlobe: View {
 	private func drawPacket(in canvas: inout GraphicsContext, at point: CGPoint, radius: CGFloat, opacity: Double) {
 		guard opacity > 0 else { return }
 		let glow = radius * 2.4
-		canvas.fill(Path(ellipseIn: CGRect(x: point.x - glow, y: point.y - glow, width: glow * 2, height: glow * 2)),
-					with: .radialGradient(Gradient(colors: [accent.opacity(0.5 * opacity), accent.opacity(0)]),
-										  center: point, startRadius: 0, endRadius: glow))
+		let glowPath = Path(ellipseIn: CGRect(x: point.x - glow, y: point.y - glow, width: glow * 2, height: glow * 2))
+		if compact {
+			// A sub-point packet halo does not need its own radial gradient.
+			canvas.fill(glowPath, with: .color(accent.opacity(0.18 * opacity)))
+		} else {
+			canvas.fill(glowPath, with: .radialGradient(Gradient(colors: [accent.opacity(0.5 * opacity), accent.opacity(0)]),
+											  center: point, startRadius: 0, endRadius: glow))
+		}
 		canvas.fill(Path(ellipseIn: CGRect(x: point.x - radius, y: point.y - radius, width: radius * 2, height: radius * 2)),
 					with: .color(Color.white.opacity(0.95 * opacity)))
 	}

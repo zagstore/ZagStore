@@ -895,7 +895,20 @@ struct ZagLocalVPNToolbarStatus: View {
     private var provider: String { external ? String(localized: "External VPN") : String(localized: "Zag VPN") }
     private var tint: Color { Color(hex: themeColorHex) }
 
+    // The text reports device readiness, independently of the globe's
+    // provider/tunnel artwork. Restore the original Display P3 status palette.
+    private static let green = Color(uiColor: UIColor(displayP3Red: 0, green: 1, blue: 0.22, alpha: 1))
+
     private var statusColor: Color {
+        switch badge {
+        case .checking, .unknown, .standby: return .secondary
+        case .attention, .cellularBlocked: return .orange
+        case .failed: return .red
+        case .reachable, .working: return Self.green
+        }
+    }
+
+    private var outlineColor: Color {
         switch presentation.visual {
         case .connected: return tint
         case .limited: return .orange
@@ -931,7 +944,7 @@ struct ZagLocalVPNToolbarStatus: View {
             .frame(height: 36)
             .background(.ultraThinMaterial, in: Capsule())
             .overlay {
-                Capsule().strokeBorder(statusColor.opacity(0.18), lineWidth: 0.75)
+                Capsule().strokeBorder(outlineColor.opacity(0.18), lineWidth: 0.75)
             }
             .frame(minWidth: 44, minHeight: 44)
             .contentShape(Rectangle())
