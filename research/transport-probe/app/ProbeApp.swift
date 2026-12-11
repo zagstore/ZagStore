@@ -27,7 +27,19 @@ enum ProbePaths {
 	/// Imported legacy lockdown record (unchanged behaviour).
 	static var importedPairing: URL { support.appendingPathComponent("pairing.plist") }
 	/// RemotePairing credentials created on-device by the native engine.
-	static var nativePairing: URL { support.appendingPathComponent("rppairing.plist") }
+	// The old probe used Stable's deterministic host identifier. Never reuse
+	// its record or host IRK. Keep both old files untouched for investigation.
+	static let nativeHostName = "Zag Probe"
+	static let nativeHostIdentifier = "c1e983e1-d431-396d-8c7b-d986d4aa0b51"
+	static var nativePairingDirectory: URL { support.appendingPathComponent("zag-probe-identity-v1", isDirectory: true) }
+	static var nativePairing: URL { nativePairingDirectory.appendingPathComponent("rppairing.plist") }
+	static var nativeHostIdentity: URL { nativePairingDirectory.appendingPathComponent("rppairing-host-identity.bin") }
+	static var nativePairingExists: Bool {
+		guard let data = try? Data(contentsOf: nativePairing),
+			  let record = (try? PropertyListSerialization.propertyList(from: data, format: nil)) as? [String: Any],
+			  let identifier = record["identifier"] as? String else { return false }
+		return identifier.lowercased() == nativeHostIdentifier
+	}
 }
 
 /// On-device Bonjour discovery: does the device advertise any of its own
@@ -235,7 +247,7 @@ final class NativePairingModel: ObservableObject {
 	}
 
 	@Published var phase: Phase = .idle
-	@Published var pairingExists = FileManager.default.fileExists(atPath: ProbePaths.nativePairing.path)
+	@Published var pairingExists = ProbePaths.nativePairingExists
 	@Published var gate2Running = false
 	@Published var gate2Steps: [String] = []
 	@Published var vpnPresent = false
@@ -280,7 +292,11 @@ final class NativePairingModel: ObservableObject {
 	}
 
 	func start() {
-		guard !isRunning else { return }
+		guard !isRunning, !gate2Running, !pairingExists else { return }
+		guard !FileManager.default.fileExists(atPath: ProbePaths.nativePairing.path) else {
+			phase = .failed("Stored Zag Probe identity is invalid. Delete Native Credentials before creating a new Probe pairing.")
+			return
+		}
 		vpnPresent = LocalInterfaces.localDevTunnel(LocalInterfaces.current()) != nil
 		trace = []
 		lastReason = nil
@@ -292,7 +308,7 @@ final class NativePairingModel: ObservableObject {
 		session = counter
 		phase = .starting
 		log("start requested (session \(session), LocalDevVPN tunnel present=\(vpnPresent))")
-		let started = "Zag Store".withCString { host in
+		let started = ProbePaths.nativeHostName.withCString { host in
 			ProbePaths.nativePairing.path.withCString { out in
 				zag_rppairing_start_scoped(host, out, session, scopedPairingCallback)
 			}
@@ -320,7 +336,7 @@ final class NativePairingModel: ObservableObject {
 
 	func deletePairing() {
 		try? FileManager.default.removeItem(at: ProbePaths.nativePairing)
-		try? FileManager.default.removeItem(at: ProbePaths.support.appendingPathComponent("rppairing-host-identity.bin"))
+		try? FileManager.default.removeItem(at: ProbePaths.nativeHostIdentity)
 		pairingExists = false
 		phase = .idle
 	}
@@ -379,7 +395,7 @@ final class NativePairingModel: ObservableObject {
 			advertiser.stop()
 			endBackgroundTime()
 			self.session = 0
-			pairingExists = FileManager.default.fileExists(atPath: ProbePaths.nativePairing.path)
+			pairingExists = ProbePaths.nativePairingExists
 			let name = message.split(separator: "|", omittingEmptySubsequences: false).first.map(String.init) ?? "This device"
 			phase = pairingExists ? .paired(name) : .failed("Pairing completed, but credentials were not saved.")
 			UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["zag-rppairing-pin"])
@@ -456,7 +472,7 @@ final class NativePairingModel: ObservableObject {
 	// MARK: Authenticated probe (needs the device's RemotePairing endpoint)
 
 	func runAuthenticatedProbe() {
-		guard !gate2Running, pairingExists else { return }
+		guard !gate2Running, !isRunning, pairingExists, ProbePaths.nativePairingExists else { return }
 		if incompleteProbe && !Gate2Relay.shared.isTerminal() {
 			gate2Steps.append("Previous probe has not finished. Wait for it or relaunch the Probe before retrying.")
 			return
@@ -510,6 +526,7 @@ final class NativePairingModel: ObservableObject {
 		if case .pin = phase { reportPhase = "PIN displayed (omitted)" }
 		else { reportPhase = String(describing: phase) }
 		return """
+		Pairing host: Zag Probe (isolated identity)
 		Native pairing phase: \(reportPhase)
 		Outcome reason: \(lastReason ?? "—")
 		Credentials present: \(pairingExists)
@@ -660,7 +677,7 @@ final class ProbeModel: ObservableObject {
 		Task.detached {
 			let discovered = await ServiceDiscovery.scan()
 			let header = ([
-				"Zag Transport Probe report",
+				"Zag Probe report",
 				"Date: \(ISO8601DateFormatter().string(from: Date()))",
 				"iOS: \(await UIDevice.current.systemVersion)",
 				"Wi-Fi interface present: \(entries.contains { $0.name == "en0" && !$0.isIPv6 } ? "yes" : "no")",
@@ -708,7 +725,7 @@ struct ProbeView: View {
 	var body: some View {
 		NavigationStack {
 			List {
-				nativePairingSection
+				if #available(iOS 17.0, *) { nativePairingSection }
 				Section {
 					Label(model.pairingImported ? "Legacy record imported" : "No imported record", systemImage: model.pairingImported ? "checkmark.seal" : "seal")
 					Button("Import Existing Pairing Record…") { importing = true }
@@ -718,7 +735,7 @@ struct ProbeView: View {
 				} header: {
 					Text("Imported pairing (iOS 16 legacy)")
 				} footer: {
-					Text("For the legacy lockdown path, import the same pairing file Zag Store uses. On iOS 17+, create pairing above instead.")
+					Text("On iOS 16, import your existing trusted lockdown pairing file. No new system pairing is created by this test.")
 				}
 				Section {
 					Toggle("Temporary staging file test", isOn: $model.afcWrite)
@@ -738,7 +755,7 @@ struct ProbeView: View {
 					}
 				}
 			}
-			.navigationTitle("Transport Probe")
+			.navigationTitle("Zag Probe")
 			.fileImporter(isPresented: $importing, allowedContentTypes: [.propertyList, .xml, .data]) { result in
 				if case .success(let url) = result { model.importPairing(url) }
 			}
@@ -763,7 +780,7 @@ struct ProbeView: View {
 			case .idle:
 				Label(pairing.pairingExists ? "RemotePairing credentials present" : "No native credentials", systemImage: pairing.pairingExists ? "checkmark.seal.fill" : "seal")
 			case .starting: Text("Starting the pairing host…")
-			case .advertising: Text("Advertising on loopback. Now open Settings ▸ Privacy & Security ▸ Developer Mode and choose Pair with Zag Store. Keep the Probe running in the background.")
+			case .advertising: Text("Advertising on loopback. Now open Settings ▸ Privacy & Security ▸ Developer Mode and choose Pair with Zag Probe. Keep the Probe running in the background.")
 			case .connected: Text("Device connected. A pairing code is coming — it also arrives as a notification.")
 			case .pin(let code): VStack(alignment: .leading, spacing: 4) {
 				Text("Enter this code on the device:")
@@ -779,11 +796,17 @@ struct ProbeView: View {
 			if pairing.isRunning {
 				Button("Cancel Pairing", role: .destructive) { pairing.cancel() }
 			} else {
-				Button("Create Pairing on This Device") { pairing.start() }
+				if !pairing.pairingExists {
+					Button("Create Zag Probe Pairing") { pairing.start() }
+						.disabled(pairing.gate2Running)
+				}
 				if pairing.pairingExists {
 					Button(pairing.gate2Running ? "Running authenticated probe…" : "Run Authenticated RemotePairing Probe") { pairing.runAuthenticatedProbe() }
 						.disabled(pairing.gate2Running)
+				}
+				if FileManager.default.fileExists(atPath: ProbePaths.nativePairing.path) {
 					Button("Delete Native Credentials", role: .destructive) { pairing.deletePairing() }
+						.disabled(pairing.gate2Running)
 				}
 			}
 			ForEach(pairing.gate2Steps, id: \.self) { Text($0).font(.caption.monospaced()) }
@@ -793,7 +816,7 @@ struct ProbeView: View {
 		} header: {
 			Text("Native pairing (iOS 17+, reused from Zag Store)")
 		} footer: {
-			Text("Creates credentials on-device with no VPN: this app advertises a pairable host on loopback and the device connects in, with a background assertion held so switching to Settings does not suspend it. The separate authenticated probe afterwards connects out to the device's RemotePairing endpoint — that step is where a tunnel may be required.")
+			Text("Zag Probe has its own pairing identity. Old Probe records made under the Zag Store name are not reused. Pair only with Zag Probe in Developer Mode. The authenticated session is tested separately.")
 		}
 	}
 }
