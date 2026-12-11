@@ -55,3 +55,33 @@ jobs:
       - name: Test Apple authentication protocol offline
         working-directory: AppleAuthCore/zag-isideload
         run: cargo "+$env:RUST_TOOLCHAIN" test --locked --all-targets --target $env:WINDOWS_TARGET
+  windows-zsign:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          submodules: true
+          persist-credentials: false
+      - name: Build and inspect the pinned Zsign-Zag command line tool
+        run: |
+          $vswhere = Join-Path "${env:ProgramFiles(x86)}" 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $vs = & $vswhere -latest -version '[17.0,18.0)' -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if ($LASTEXITCODE -ne 0 -or -not $vs) { throw 'Visual Studio 2022 C++ tools are required' }
+          $msbuild = Join-Path $vs 'MSBuild/Current/Bin/amd64/MSBuild.exe'
+          $project = 'Zsign/build/windows/vs2022/zsign.sln'
+          $output = Join-Path $env:RUNNER_TEMP 'zsign-build'
+          & $msbuild $project /m /p:Configuration=Release /p:Platform=x64 "/p:OutDir=$output" /verbosity:minimal
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $binary = Join-Path $output 'zsign.exe'
+          & $binary --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $toolVersion = (Get-Content (Join-Path $vs 'VC/Auxiliary/Build/Microsoft.VCToolsVersion.default.txt')).Trim()
+          $dumpbin = Join-Path $vs "VC/Tools/MSVC/$toolVersion/bin/Hostx64/x64/dumpbin.exe"
+          $headers = & $dumpbin /headers $binary
+          if ($LASTEXITCODE -ne 0 -or -not ($headers -match '8664 machine \(x64\)')) {
+            throw 'Expected x64 Zsign-Zag executable'
+          }
+          & $dumpbin /dependents $binary
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-FileHash -Algorithm SHA256 $binary

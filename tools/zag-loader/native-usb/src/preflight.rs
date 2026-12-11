@@ -162,7 +162,7 @@ mod tests {
     fn plan() -> PreflightPlan {
         PreflightPlan {
             schema:1,
-            ipa_path:"/tmp/signed.ipa".into(),
+            ipa_path:std::env::temp_dir().join("signed.ipa").into_os_string().into_string().unwrap(),
             ipa_sha256:"0".repeat(64),
             ipa_bytes:256,
             bundle_identifier:"app.zagstore.ios.FTB8PRW638".into(),
@@ -186,6 +186,9 @@ mod tests {
         assert!(validate(&req).is_err());
         req = plan();
         req.ipa_bytes = 0;
+        assert!(validate(&req).is_err());
+        req = plan();
+        req.ipa_path = "signed.ipa".into();
         assert!(validate(&req).is_err());
     }
     #[test]
