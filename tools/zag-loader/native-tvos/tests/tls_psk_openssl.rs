@@ -55,6 +55,7 @@ async fn connect(port: u16, psk: &[u8]) -> Result<(), String> {
 }
 
 #[tokio::test]
+#[cfg(not(windows))]
 async fn handshake_interoperates_with_openssl_s_server() {
     let Some(openssl) = openssl() else {
         panic!("OpenSSL 3 is required for this test (set ZAG_OPENSSL_PREFIX)");
