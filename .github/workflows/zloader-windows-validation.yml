@@ -9,6 +9,7 @@ on:
       - 'tools/zag-loader/**'
       - 'AppleAuthCore/zag-isideload/**'
       - 'IDeviceKitten'
+      - 'Zsign'
   workflow_dispatch:
 
 permissions:
@@ -69,6 +70,19 @@ jobs:
           $vs = & $vswhere -latest -version '[17.0,18.0)' -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
           if ($LASTEXITCODE -ne 0 -or -not $vs) { throw 'Visual Studio 2022 C++ tools are required' }
           $msbuild = Join-Path $vs 'MSBuild/Current/Bin/amd64/MSBuild.exe'
+          # Keep provisioning embedded when adapting the pinned CLI to the
+          # current SignFolder signature. The submodule revision stays fixed.
+          $cli = (Resolve-Path 'Zsign/src/zsign.cpp').Path
+          $source = [IO.File]::ReadAllText($cli)
+          $argumentTail = 'arrDylibFiles, bForce, bWeakInject, bEnableCache);'
+          if ([regex]::Matches($source, [regex]::Escape($argumentTail)).Count -ne 1) {
+            throw 'Pinned Zsign CLI no longer matches the build adapter'
+          }
+          [IO.File]::WriteAllText($cli, $source.Replace($argumentTail,
+            'arrDylibFiles, bForce, bWeakInject, bEnableCache, false);'))
+          # The pinned fork's external-signer bridge still uses OpenSSL's
+          # deprecated RSA methods. Keep those APIs visible under MSVC /sdl.
+          $env:_CL_ = '/DOPENSSL_SUPPRESS_DEPRECATED'
           $project = 'Zsign/build/windows/vs2022/zsign.sln'
           $output = Join-Path $env:RUNNER_TEMP 'zsign-build'
           & $msbuild $project /m /p:Configuration=Release /p:Platform=x64 "/p:OutDir=$output" /verbosity:minimal
