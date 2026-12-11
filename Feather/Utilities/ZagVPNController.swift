@@ -97,6 +97,10 @@ final class ZagVPNController: ObservableObject {
 		return ownership.leases[id] == "Zag Store update"
 	}
 	private var started = false
+	// One foreground launch decision per process, never an always-on policy.
+	private var launchTask: Task<Void, Never>?
+	private var launchEvaluated = false
+	private var launchUserOverride = false
 
 	private static let preferencesKey = "ZagStore.vpn.preferences.v1"
 	private static let historyKey = "ZagStore.vpn.history.v1"
@@ -225,9 +229,8 @@ final class ZagVPNController: ObservableObject {
 
 	// MARK: Lifecycle
 
-	/// Loads the configuration and starts observing. Connects when the user
-	/// chose Connect on Launch; restores a connection that automation left
-	/// behind if Zag Store was closed during an operation.
+	/// Loads and observes Zag VPN. Launch connection is evaluated once, when
+	/// the app is active and iOS has had time to settle its VPN configuration.
 	func start() {
 		guard !started else { return }
 		started = true
@@ -237,28 +240,86 @@ final class ZagVPNController: ObservableObject {
 		NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
 			Task { @MainActor in
 				guard let self else { return }
+				if !self.launchEvaluated {
+					self.scheduleLaunchEvaluation()
+					return
+				}
+				// Don't reload a manager while the launch connection is starting.
+				guard self.launchTask == nil else { return }
 				await self.reload()
-				// A restore that was due while iOS suspended Zag Store.
 				if self.ownership.automationOwnsConnection, !self.ownership.isInUse, self.ownership.batchHolds == 0,
 				   self.isActive, self.restoreTask == nil {
 					self.scheduleRestore(after: 2)
 				}
 			}
 		}
-		Task { @MainActor in
-			await reload()
-			if ownership.automationOwnsConnection, !ownership.isInUse, isActive {
-				// Zag Store was closed while an operation it connected for
-				// was running. Put things back as they were.
-				scheduleRestore(after: 2)
-			} else if !isActive {
-				setAutomationOwnership(false)
+		scheduleLaunchEvaluation()
+	}
+
+	private func scheduleLaunchEvaluation() {
+		guard !launchEvaluated, launchTask == nil,
+		      UIApplication.shared.applicationState == .active else { return }
+		launchTask = Task { @MainActor [weak self] in
+			guard let self else { return }
+			defer { self.launchTask = nil }
+			await self.evaluateLaunchConnection()
+		}
+	}
+
+	private func evaluateLaunchConnection() async {
+		// A foreground launch may initially see stale utun interfaces or a
+		// transitional status left by the outgoing provider during replacement.
+		// Re-read those states for a bounded interval; never stop another VPN.
+		for attempt in 0...8 {
+			guard !Task.isCancelled, UIApplication.shared.applicationState == .active else { return }
+			guard !launchUserOverride else { launchEvaluated = true; return }
+			guard !busy, !ownership.isInUse, ownership.batchHolds == 0 else {
+				launchEvaluated = true
+				if preferences.connectOnLaunch { record(.operation, "Connect on Launch skipped: device operation already active") }
+				return
 			}
-			if preferences.connectOnLaunch, capability == .available, permission != .denied, !isActive, otherVPN != .different {
-				record(.automaticConnect, "Connect on Launch")
-				await connect(origin: .launch)
+			await reload()
+			guard !Task.isCancelled, UIApplication.shared.applicationState == .active else { return }
+			guard !launchUserOverride, !busy, !ownership.isInUse, ownership.batchHolds == 0,
+			      !selfUpdateShutdownInProgress else {
+				launchEvaluated = true
+				return
+			}
+			guard preferences.connectOnLaunch else {
+				launchEvaluated = true
+				if ownership.automationOwnsConnection, isActive { scheduleRestore(after: 2) }
+				else if !isActive { setAutomationOwnership(false) }
+				return
+			}
+			guard capability == .available, permission != .denied else {
+				launchEvaluated = true
+				record(.operation, "Connect on Launch skipped: VPN unavailable or not allowed")
+				return
+			}
+			if isConnected {
+				// A connection explicitly requested on launch must not be
+				// undone by a stale operation-owned restoration timer.
+				launchEvaluated = true
+				keepConnected()
+				record(.operation, "Connect on Launch: already connected")
+				return
+			}
+			if status == .disconnected || status == .invalid {
+				if otherVPN == .none {
+					launchEvaluated = true
+					keepConnected()
+					record(.automaticConnect, "Connect on Launch")
+					let ok = await connect(origin: .launch)
+					if !ok { record(.failed, "Connect on Launch: " + (lastError ?? "connection did not start")) }
+					return
+				}
+			}
+			if attempt < 8 {
+				do { try await Task.sleep(nanoseconds: 500_000_000) } catch { return }
 			}
 		}
+		launchEvaluated = true
+		record(.operation, "Connect on Launch skipped: status=\(statusSummary), other VPN=\(otherVPN)")
 	}
 
 	/// Reloads Zag VPN's saved configuration from iOS.
@@ -457,7 +518,10 @@ final class ZagVPNController: ObservableObject {
 			lastError = "Another VPN is connected. Disconnect it first; Zag VPN won't replace it."
 			return false
 		}
-		if origin == .user { ownership.userTookOwnership(); persistOwnership(); cancelRestore() }
+		if origin == .user {
+			launchUserOverride = true
+			ownership.userTookOwnership(); persistOwnership(); cancelRestore()
+		}
 		if isConnected && requestedAnchor == anchor { return true }
 		busy = true
 		lastError = nil
@@ -542,6 +606,7 @@ final class ZagVPNController: ObservableObject {
 			lastError = "Zag VPN is in use by \(ownership.purposes.joined(separator: ", ")). It disconnects when that finishes."
 			return false
 		}
+		launchUserOverride = true
 		cancelRestore()
 		expectingDisconnect = true
 		manager.connection.stopVPNTunnel()
@@ -805,6 +870,7 @@ final class ZagVPNController: ObservableObject {
 					 "iOS: \(UIDevice.current.systemVersion)",
 					 "Capability: \(capability)", "Permission: \(permission.rawValue)",
 					 "Status: \(statusTitle)", "Anchor: \(anchor.rawValue)",
+					 "Connect on Launch: \(preferences.connectOnLaunch)", "Launch evaluated: \(launchEvaluated)",
 					 "Saved configuration: \(configuration.providerConfiguration.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: " "))",
 					 "Applied configuration: \(applied.providerConfiguration.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: " "))",
 					 "Other VPN: \(otherVPN)", "Leases: \(ownership.purposes.joined(separator: ", "))",
