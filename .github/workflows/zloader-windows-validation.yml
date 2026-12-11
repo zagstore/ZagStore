@@ -56,6 +56,9 @@ jobs:
       - name: Test Apple authentication protocol offline
         working-directory: AppleAuthCore/zag-isideload
         run: cargo "+$env:RUST_TOOLCHAIN" test --locked --all-targets --target $env:WINDOWS_TARGET
+      - name: Build the shared Apple authentication helper
+        working-directory: AppleAuthCore/zag-isideload
+        run: cargo "+$env:RUST_TOOLCHAIN" build --release --locked --features live-network --example zag_desktop --target $env:WINDOWS_TARGET
   windows-zsign:
     runs-on: windows-2022
     timeout-minutes: 15

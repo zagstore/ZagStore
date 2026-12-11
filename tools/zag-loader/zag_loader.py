@@ -1333,13 +1333,22 @@ def main():
     args = parser.parse_args()
     channel = None
     try:
-        artifact.require(sys.platform == "darwin", "Use macOS")
+        windows = sys.platform == "win32"
+        artifact.require(sys.platform == "darwin" or windows, "Use macOS or Windows")
+        if windows:
+            artifact.require(args.mode in ("sign-in", "sign-out", "session-status", "app-ids"),
+                             "This Windows engine build supports account operations only")
+            artifact.require(args.precompiled_helpers is not None and
+                             (args.ui_pipe or args.mode == "session-status"),
+                             "Windows account operations require packaged helpers and the private pipe")
         if args.mode == "session-status":
             artifact.require(not args.ui_pipe and args.precompiled_helpers is not None
                              and 0 < len(args.account) <= 32,
                              "Session status requires packaged helpers and explicit accounts")
-            cache = desktop.PrecompiledCache(args.precompiled_helpers)
-            signer, _ = cache.signer_tools(ROOT)
+            signer = None
+            if not windows:
+                cache = desktop.PrecompiledCache(args.precompiled_helpers)
+                signer, _ = cache.signer_tools(ROOT)
             store = desktop.credential_store(signer)
             print(json.dumps([desktop.local_session_status(store, email.strip()) for email in args.account]))
             return 0
@@ -1388,10 +1397,17 @@ def main():
                              and not helper.is_symlink() and helper.is_file()
                              and os.access(helper, os.X_OK),
                              "Native developer mode requires an absolute executable --native-dev-helper")
-        with desktop.locked_cache(precompiled=args.precompiled_helpers) as cache:
+        if windows:
+            from windows_account import locked_accounts
+            cache_context = locked_accounts(args.precompiled_helpers)
+        else:
+            cache_context = desktop.locked_cache(precompiled=args.precompiled_helpers)
+        with cache_context as cache:
             if args.mode == "sign-out":
                 account = args.account.strip()
-                signer, _ = cache.signer_tools(ROOT)
+                signer = None
+                if not windows:
+                    signer, _ = cache.signer_tools(ROOT)
                 desktop.credential_store(signer).delete_session(desktop.session_scope(account))
                 result = {"signed_out": account}
             elif args.mode == "sign-in":
