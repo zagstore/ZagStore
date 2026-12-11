@@ -119,6 +119,8 @@ jobs:
       - name: Build and test strict Zsign signer
         run: |
           $stage = Join-Path $env:RUNNER_TEMP 'strict-signer'
+          tools/zag-loader/windows/build-strict-signer.ps1 -OutputDirectory $stage
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           tools/zag-loader/windows/build-strict-signer.ps1 -OutputDirectory $stage -OfflineTest
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $openssl = (Get-Command openssl.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source
@@ -170,9 +172,25 @@ jobs:
           path: ${{ runner.temp }}/apple-auth-stage
           if-no-files-found: error
           retention-days: 3
+  windows-openssl:
+    if: github.event.repository.private
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Build pinned OpenSSL
+        run: tools/zag-loader/windows/build-openssl.ps1 -OutputDirectory (Join-Path $env:RUNNER_TEMP 'openssl')
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: openssl
+          path: ${{ runner.temp }}/openssl
+          if-no-files-found: error
+          retention-days: 3
   windows-candidate:
     if: github.event.repository.private
-    needs: [windows-components, windows-zsign, windows-local-adi]
+    needs: [windows-components, windows-zsign, windows-local-adi, windows-openssl]
     runs-on: windows-2022
     timeout-minutes: 60
     steps:
@@ -186,8 +204,6 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           path: ${{ runner.temp }}/windows-components
-      - name: Build pinned OpenSSL
-        run: tools/zag-loader/windows/build-openssl.ps1 -OutputDirectory (Join-Path $env:RUNNER_TEMP 'windows-components/openssl')
       - name: Package and validate unsigned Windows development candidate
         run: |
           tools/zag-loader/windows/package.ps1 -Components (Join-Path $env:RUNNER_TEMP 'windows-components') -Output (Join-Path $env:RUNNER_TEMP 'windows-candidate')
