@@ -75,17 +75,22 @@ struct ZagNativeAppleIDKeychain: ZagNativeAppleIDVault {
 
 	func saveCatalog(_ value: ZagNativeAppleIDCatalog) throws {
 		try storage.save(JSONEncoder().encode(value), kind: .accountRecord, account: catalogID)
+		Self.signingStateChanged()
 	}
 
 	func token(_ scope: String) throws -> ZagPersistedDeveloperToken? { try ZagDeveloperTokenStore().read(scope: scope) }
 	func saveToken(_ value: ZagPersistedDeveloperToken, scope: String) throws {
 		try ZagDeveloperTokenStore().save(value, scope: scope)
+		Self.signingStateChanged()
 	}
 	func session(_ scope: String) throws -> Data? { try ZagAppleAuthSessionStore().read(scope: scope) }
 	func saveSession(_ value: Data, scope: String) throws {
 		try ZagAppleAuthSessionStore().save(value, scope: scope)
 	}
-	func deleteToken(_ scope: String) throws { try ZagDeveloperTokenStore().delete(scope: scope) }
+	func deleteToken(_ scope: String) throws {
+		try ZagDeveloperTokenStore().delete(scope: scope)
+		Self.signingStateChanged()
+	}
 	func deleteSession(_ scope: String) throws { try ZagAppleAuthSessionStore().delete(scope: scope) }
 	func transferredIdentity(_ id: UUID) throws -> Data? {
 		try ZagAppleAuthMachineStore().load(scope: ZagAppleAuthMachine.transferredIdentityScope(id))
@@ -95,6 +100,11 @@ struct ZagNativeAppleIDKeychain: ZagNativeAppleIDVault {
 	}
 	func deleteTransferredIdentity(_ id: UUID) throws {
 		try ZagAppleAuthMachineStore().delete(scope: ZagAppleAuthMachine.transferredIdentityScope(id))
+	}
+
+	/// Signing readiness (Devices, Settings) recomputes from the catalog.
+	private static func signingStateChanged() {
+		NotificationCenter.default.post(name: .zagSigningStateDidChange, object: nil)
 	}
 }
 
@@ -364,4 +374,10 @@ final class ZagNativeAuthenticationAttempt {
 	func checkpoint() throws {
 		if cancelled || Task.isCancelled { throw CancellationError() }
 	}
+}
+
+extension Notification.Name {
+	/// Posted after the Apple ID catalog, the Active Apple ID or a signing
+	/// session changes.
+	static let zagSigningStateDidChange = Notification.Name("ZagStore.signingStateDidChange")
 }

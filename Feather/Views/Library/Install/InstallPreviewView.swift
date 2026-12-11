@@ -128,8 +128,9 @@ struct InstallPreviewView: View {
 							viewModel.status = .installing
 						}
 
-						// Mobile Data Fix wraps the existing installer; installing Zag Store
-						// itself (self-update) keeps the direct path.
+						// The device operation coordinator wraps the existing installer.
+						// Installing Zag Store itself (self-update) holds a Zag VPN lease
+						// only: iOS ends this process while it installs.
 						let installWithInstaller: () async throws -> Void = {
 							try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
 								Task { @MainActor in
@@ -161,11 +162,11 @@ struct InstallPreviewView: View {
 						}
 						let (isSelfInstall, jobID) = await MainActor.run { (app.identifier == Bundle.main.bundleIdentifier, app.uuid ?? UUID().uuidString) }
 						if isSelfInstall {
-							try await installWithInstaller()
+							try await ZagVPNController.shared.withDeviceAccess("Zag Store update") { try await installWithInstaller() }
 						} else {
 							do {
-								try await ZagMobileDataInstallCoordinator.shared.install(jobID: jobID) { try await installWithInstaller() }
-							} catch let reason as ZagMobileDataInstallError {
+								try await ZagDeviceOperationCoordinator.shared.install(jobID: jobID) { try await installWithInstaller() }
+							} catch let reason as ZagDeviceOperationError {
 								// The installer never started, so show why here.
 								await MainActor.run { viewModel.status = .broken(reason) }
 								throw reason

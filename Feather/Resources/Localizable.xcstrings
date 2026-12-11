@@ -2792,16 +2792,10 @@
         }
       }
     },
-    "Checking local VPN connection" : {
-
-    },
     "Checking…" : {
 
     },
     "Checks for updates on launch and when returning to Zag Store. Downloads and installation require your approval." : {
-
-    },
-    "Checks whether iPhone device services are reachable through the local tunnel. This does not read LocalDevVPN's own connection state." : {
 
     },
     "Choose from Files" : {
@@ -3222,12 +3216,6 @@
       }
     },
     "Configured repositories" : {
-
-    },
-    "Connect LocalDevVPN first. This verifies pairing, Pair-Verify, TLS-PSK, RSD, Installation Proxy, app lookup, and AFC/PublicStaging write-read-cleanup." : {
-
-    },
-    "Connect to LocalDevVPN" : {
 
     },
     "Connection" : {
@@ -4599,9 +4587,6 @@
 
     },
     "Download again: %@" : {
-
-    },
-    "Download LocalDevVPN" : {
 
     },
     "Download StosVPN" : {
@@ -9261,15 +9246,6 @@
     "LOCAL" : {
 
     },
-    "Local VPN" : {
-
-    },
-    "Local VPN device services reachable" : {
-
-    },
-    "Local VPN status unknown" : {
-
-    },
     "Lock Advanced Settings" : {
 
     },
@@ -12395,9 +12371,6 @@
     "Recovery Readiness" : {
 
     },
-    "Refresh Local VPN status" : {
-
-    },
     "Refresh Repositories" : {
 
     },
@@ -13932,9 +13905,6 @@
 
     },
     "RPPairing Diagnostics" : {
-
-    },
-    "RPPairing requires pairing and a LocalDevVPN connection for direct installation." : {
 
     },
     "Run Full Health Check" : {

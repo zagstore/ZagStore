@@ -91,11 +91,13 @@ enum ZagNativeAccountInstall {
 	static let namespace = "app.zagstore.native-account"
 	static var secrets: ZagKeychainFreeAccountSecretStore { .init(service: namespace) }
 
+	/// One Apple ID signing operation at a time. It reads the device before
+	/// signing and installs after, so Zag VPN stays connected throughout.
 	static func withExclusiveOperation<T>(_ operation: () async throws -> T) async throws -> T {
 		guard !running else { throw Failure.busy }
 		running = true
 		defer { running = false }
-		return try await operation()
+		return try await ZagVPNController.shared.withDeviceAccess("Apple ID signing") { try await operation() }
 	}
 
 	static func portal(token: ZagPersistedDeveloperToken, consent: ZagAccountMutationConsent, maxRequests: Int? = nil) -> ZagNativeDeveloperPortal {
@@ -155,8 +157,12 @@ enum ZagNativeAccountInstall {
 
 		static func endBatch() { batchRunning = false }
 
+		/// Every Apple ID refresh and profile step that talks to the device
+		/// runs here, with Zag VPN connected for it.
 		static func onDevice<T: Sendable>(_ operation: @escaping @MainActor () async throws -> T) async throws -> T {
-			try await deviceQueue.run(operation)
+			try await deviceQueue.run {
+				try await ZagVPNController.shared.withDeviceAccess("Refresh") { try await operation() }
+			}
 		}
 
 		static func reserve(_ uuid: String) throws {
@@ -1073,7 +1079,7 @@ extension ZagNativeAccountInstall {
 		case Failure.separateCopyConflict:
 			message = Failure.separateCopyConflict.localizedDescription
 		case Failure.pairing:
-			message = "Check LocalDevVPN and installation pairing, then try again."
+			message = "Check Zag VPN and installation pairing, then try again."
 		default:
 			message = expiredRefresh == .expiryNotExtended ? "Apple did not issue a profile with a later expiration." : phase.message
 		}

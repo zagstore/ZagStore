@@ -10,7 +10,7 @@ swiftc -warnings-as-errors -parse-as-library "$ROOT/Feather/Utilities/ZagOnboard
 swiftc -warnings-as-errors -parse-as-library "$ROOT/Feather/Utilities/ZagOnboardingPolicy.swift" "$ROOT/Feather/Utilities/ZagDeviceWording.swift" "$ROOT/Feather/Utilities/ZagDeviceFamilyPolicy.swift" \
     "$ROOT/Feather/Utilities/ZagPairingLaunchCoordinator.swift" \
     "$ROOT/Feather/Utilities/ZagRPPairingLaunchService.swift" \
-    "$ROOT/Feather/Utilities/ZagDeviceLink.swift" \
+    "$ROOT/Feather/Utilities/ZagDeviceLink.swift" "$ROOT/Feather/Utilities/ZagVPNConfiguration.swift" \
     "$ROOT/scripts/ZagPairingLaunchServiceTests.swift" -o "$WORK/service-tests"
 "$WORK/service-tests"
 python3 - "$ROOT" <<'PY'
@@ -70,7 +70,14 @@ root = Path(sys.argv[1])
 w = (root / 'Feather/Views/Onboarding/ZagOnboardingView.swift').read_text()
 for copy in ['Initial Setup', 'Your repositories', 'Altstore compatible sources.', 'Own certificate or free Apple IDs.', 'No computer needed.', 'Use a .p12 and .mobileprovision. Apps last as long as the certificate.', 'Sign with free Apple IDs. Apps renew every 7 days, up to 3 at a time.', 'Zag Store is ready!', 'on a computer with Zag Loader']:
     assert copy in w, copy
-assert w.count('"Set up later"') == 2
+assert w.count('"Set up later"') == 3
+# Zag VPN step: before pairing, honest about what it is, handles refusal.
+progress = (root / 'Feather/Utilities/ZagOnboardingProgress.swift').read_text()
+assert 'case welcome, signing, account, vpn, pairing, done' in progress
+assert 'Not a privacy VPN' in w and 'model.requestVPNPermission()' in w and 'model.deferVPN()' in w and 'model.vpnDenied' in w
+assert 'LocalDevVPN' not in w and 'Shortcut' not in w
+app = (root / 'Feather/FeatherApp.swift').read_text()
+assert '!ZagOnboardingProgress.vpnIntroduced' in app and 'setupGuide = .vpn' in app
 assert 'Set up later in Settings' not in w
 assert 'Welcome to Zag Store' not in w
 assert 'lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)' in w

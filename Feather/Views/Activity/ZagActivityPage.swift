@@ -551,7 +551,7 @@ final class ZagAppActivityModel: ObservableObject {
 		switch reason {
 		case .signedOut: return "The Apple Account is signed out. Sign in again to refresh."
 		case .network: return "The network was unavailable."
-		case .deviceUnreachable: return "This device didn't respond. Check that LocalDevVPN is connected."
+		case .deviceUnreachable: return "This device didn't respond. Check Zag VPN."
 		case .appIDCapacity: return "The Apple Account has reached its App ID limit."
 		case .installSlots: return "The Apple Account has no free app slots on this device."
 		case .signingFailed: return "Signing didn't finish."

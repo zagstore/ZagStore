@@ -50,7 +50,11 @@ final class ZagBatchCoordinator: ObservableObject {
 		let batch = identifier == nil ? UUID().uuidString : nil
 		let report = await ZagAppOperationContext.$batchID.withValue(batch) {
 			await Self.$allowsForegroundInteraction.withValue(origin != .shortcut && origin != .automatic) {
-				await execute(operation, origin: origin, only: identifier)
+				// One Zag VPN connection for the whole batch, made only when
+				// the first item reaches the device.
+				await ZagVPNController.shared.withBatch {
+					await execute(operation, origin: origin, only: identifier)
+				}
 			}
 		}
 		if !report.diagnostics.isEmpty {
@@ -468,12 +472,11 @@ final class ZagBatchCoordinator: ObservableObject {
 					try ZagRPPairingFreeAccountInstaller.package(stagedApp, in: staging)
 				}.value
 				try jobs.checkpoint(job)
-				jobs.advance(job, to: .preparingMobileDataFix)
-				let coordinator = ZagMobileDataInstallCoordinator.shared
+				jobs.advance(job, to: .connectingDevice)
+				let coordinator = ZagDeviceOperationCoordinator.shared
 				try await coordinator.install(jobID: job, bundleID: replacement.bundleIdentifier,
 					cancelRequested: { jobs.isCancelRequested(job) }) {
 					try jobs.beginInstalling(job)
-					defer { if coordinator.usingMobileDataFix { jobs.advance(job, to: .restoringMobileData) } }
 					try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
 						do {
 							try pairing.installGate4IPA(at: ipa, retryTransientFailures: true) {

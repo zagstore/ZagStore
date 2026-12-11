@@ -19,6 +19,11 @@ struct ZagDevicesPage: View {
 	@ObservedObject private var pairingCore = ZagRPPairingCore.shared
 	@ObservedObject private var verification = ZagRPPairingLaunchService.shared
 	@ObservedObject private var link = ZagLocalVPNMonitor.shared
+	@ObservedObject private var vpn = ZagVPNController.shared
+	/// Signing readiness from the native Apple ID catalog and certificates,
+	/// recomputed on sign-in, sign-out, account switching, certificate and
+	/// Signing Method changes.
+	@ObservedObject private var signingMonitor = ZagSigningReadinessMonitor.shared
 	@State private var battery = ZagBatterySnapshot.unavailable
 	@State private var showAllFacts = false
 	@State private var checkRequestedAt: Date?
@@ -60,6 +65,7 @@ struct ZagDevicesPage: View {
 		}
 		.onAppear {
 			link.startIfNeeded()
+			signingMonitor.refresh()
 			storage.refresh(force: false)
 			battery = ZagBatterySnapshot.read()
 		}
@@ -105,7 +111,9 @@ struct ZagDevicesPage: View {
 		case .off:
 			connection = link.model.service == .notChecked && link.model.tunnel == .unknown ? .notChecked : .disconnected
 		}
-		return ZagDeviceReadiness(pairing: pairing, connection: connection, signingMethods: ZagSigningSummary.current().usable)
+		var readiness = ZagDeviceReadiness(pairing: pairing, connection: connection, signing: signingMonitor.readiness)
+		readiness.connectsAutomatically = vpn.connectsAutomatically
+		return readiness
 	}
 
 	private var isChecking: Bool {
@@ -117,6 +125,7 @@ struct ZagDevicesPage: View {
 	/// because the view redrew.
 	private func requestCheck() {
 		checkRequestedAt = Date()
+		signingMonitor.refresh()
 		link.refresh()
 		if !ZagDeviceTransport.current.isLegacy, verification.hasPairingRecord, !verification.isBusy {
 			verification.verify()
@@ -169,7 +178,7 @@ struct ZagDevicesPage: View {
 	private var readinessSection: some View {
 		let readiness = readiness
 		let now = Date()
-		let signing = ZagSigningSummary.current()
+		let signing = readiness.signing
 		return VStack(alignment: .leading, spacing: 8) {
 			ZagSectionHeading(title: "Readiness")
 			ZagActivityGroup {
@@ -177,13 +186,13 @@ struct ZagDevicesPage: View {
 						  detail: pairingDetail(readiness, now: now),
 						  tone: tone(for: readiness.pairing))
 				ZagActivityDivider(leading: 16)
-				statusRow("Connection", value: readiness.connectionText,
-						  detail: connectionDetail(readiness, now: now),
-						  tone: tone(for: readiness.connection))
+				statusRow("Zag VPN", value: zagVPNText, detail: zagVPNDetail, tone: zagVPNTone)
 				ZagActivityDivider(leading: 16)
-				statusRow("Signing", value: signing.usable.isEmpty ? "Not set up" : signing.usable.joined(separator: ", "),
-						  detail: signing.usable.isEmpty ? "Add an Apple Account or import a certificate in Settings." : nil,
-						  tone: signing.usable.isEmpty ? .action : .good)
+				statusRow("Device Services", value: readiness.connectionText,
+						  detail: connectionDetail(readiness, now: now),
+						  tone: tone(for: readiness.connection, automatic: readiness.connectsAutomatically))
+				ZagActivityDivider(leading: 16)
+				signingRow(signing)
 				ZagActivityDivider(leading: 16)
 				// iOS doesn't let apps read Developer Mode, so the row claims
 				// nothing about it; where to check is all it says.
@@ -220,8 +229,8 @@ struct ZagDevicesPage: View {
 				.padding(14)
 			}
 			Text(ZagDeviceTransport.current.isLegacy
-				 ? "This version of iOS uses lockdown pairing and LocalDevVPN for installation."
-				 : "This version of iOS uses RemotePairing and LocalDevVPN for installation.")
+				 ? "This version of iOS uses lockdown pairing and Zag VPN for installation."
+				 : "This version of iOS uses RemotePairing and Zag VPN for installation.")
 				.font(.footnote)
 				.foregroundStyle(.secondary)
 				.padding(.horizontal, 4)
@@ -239,12 +248,54 @@ struct ZagDevicesPage: View {
 		}
 	}
 
-	private func tone(for connection: ZagDeviceReadiness.Connection) -> Tone {
+	private func tone(for connection: ZagDeviceReadiness.Connection, automatic: Bool) -> Tone {
 		switch connection {
 		case .connected: return .good
 		case .checking, .notChecked: return .neutral
 		case .problem: return .warning
-		case .disconnected: return .warning
+		case .disconnected: return automatic ? .neutral : .warning
+		}
+	}
+
+	// Zag VPN on its own row: a connected tunnel says nothing about the
+	// device services or the pairing, which have their own rows.
+	private var zagVPNText: String {
+		switch vpn.capability {
+		case .notInBuild, .notEntitled:
+			return vpn.otherVPN == .compatibleTunnel ? "Compatible tunnel" : "Unavailable"
+		case .available:
+			if vpn.isActive { return vpn.statusTitle }
+			if vpn.otherVPN == .compatibleTunnel { return "Compatible tunnel" }
+			if vpn.permission == .denied { return "Not allowed" }
+			return vpn.connectsAutomatically ? "Connects when needed" : "Off"
+		}
+	}
+
+	private var zagVPNDetail: String? {
+		if vpn.capability != .available {
+			return vpn.otherVPN == .compatibleTunnel
+				? "Another local tunnel is connected; Zag Store uses it as it is."
+				: "This copy of Zag Store was installed without Zag VPN."
+		}
+		if vpn.permission == .denied { return "Open Zag VPN and tap Allow." }
+		if !vpn.inUseBy.isEmpty { return "In use: " + vpn.inUseBy.joined(separator: ", ") }
+		return nil
+	}
+
+	private var zagVPNTone: Tone {
+		if vpn.isConnected { return .good }
+		if vpn.capability != .available { return vpn.otherVPN == .compatibleTunnel ? .good : .warning }
+		if vpn.permission == .denied { return .action }
+		return vpn.connectsAutomatically ? .neutral : .warning
+	}
+
+	private func signingRow(_ signing: ZagSigningReadiness) -> some View {
+		switch signing.state {
+		case .ready(let summary):
+			return statusRow("Signing", value: "Ready", detail: summary, tone: .good)
+		case .needsAction(let reason):
+			return statusRow("Signing", value: signing.usableMethods.isEmpty ? "Not set up" : "Needs attention",
+							 detail: reason, tone: .action)
 		}
 	}
 
@@ -261,9 +312,12 @@ struct ZagDevicesPage: View {
 
 	private func connectionDetail(_ readiness: ZagDeviceReadiness, now: Date) -> String? {
 		switch readiness.connection {
-		case .connected(let date): return ZagDeviceReadiness.freshness(of: date, now: now).map { "LocalDevVPN · checked \($0)" } ?? "LocalDevVPN"
-		case .problem(let detail): return detail + " Reconnect LocalDevVPN and try again."
-		case .disconnected: return "Turn on LocalDevVPN to install apps."
+		case .connected(let date): return ZagDeviceReadiness.freshness(of: date, now: now).map { "Reachable · checked \($0)" } ?? "Reachable"
+		case .problem(let detail): return detail + " Open Zag VPN for details."
+		case .disconnected:
+			return readiness.connectsAutomatically
+				? "Checked when Zag VPN connects for an installation."
+				: "Connect Zag VPN to install apps."
 		case .notChecked, .checking: return nil
 		}
 	}
@@ -430,27 +484,6 @@ private struct ZagBatterySnapshot: Equatable {
 		case .full: return percent + ", charged"
 		default: return percent
 		}
-	}
-}
-
-/// Usable signing methods, from local storage only.
-struct ZagSigningSummary {
-	let usable: [String]
-
-	static func current() -> ZagSigningSummary {
-		var usable: [String] = []
-		let key = ZagAppleAccountsFeature.configuration().namespace + ".registry.v2"
-		if ZagSigningMethodAvailability.freeAccountEnabled,
-		   let data = UserDefaults.standard.data(forKey: key),
-		   let registry = try? JSONDecoder().decode(ZagAccountRegistry.self, from: data),
-		   !registry.accounts.isEmpty {
-			usable.append(registry.accounts.count == 1 ? "Apple Account" : "\(registry.accounts.count) Apple Accounts")
-		}
-		let request = CertificatePair.fetchRequest()
-		let certificates = (try? Storage.shared.context.fetch(request)) ?? []
-		let valid = certificates.filter { !$0.revoked && ($0.expiration ?? .distantPast) > Date() }.count
-		if valid > 0 { usable.append(valid == 1 ? "1 certificate" : "\(valid) certificates") }
-		return ZagSigningSummary(usable: usable)
 	}
 }
 

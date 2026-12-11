@@ -51,7 +51,7 @@ struct ZagInstallLabelFont: Equatable {
 enum ZagInstallRing: Equatable {
 	/// Determinate ring, 0…1.
 	case progress(Double, ZagInstallGlyph)
-	/// Indeterminate ring (signing, packaging, Mobile Data Fix).
+	/// Indeterminate ring (signing, packaging, connecting).
 	case spinner(ZagInstallGlyph)
 
 	var glyph: ZagInstallGlyph {

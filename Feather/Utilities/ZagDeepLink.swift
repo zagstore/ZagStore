@@ -32,7 +32,7 @@ enum ZagDeepLink {
               let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
               parts.user == nil, parts.password == nil, parts.port == nil else { return nil }
         let host = (url.host ?? "").lowercased()
-        // LocalDevVPN's existing `scheme=feather` callback is a return only.
+        // A compatible tunnel app's `scheme=feather` callback is a return only.
         if host.isEmpty, url.path.isEmpty, parts.query == nil, parts.fragment == nil { return .returnFromVPN }
         if host == "export-certificate" { return .disabledExport }
         if host == "source" || host == "install" {

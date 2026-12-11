@@ -686,13 +686,48 @@ enum ZagDevicesActivityTests {
 		check(ZagDeviceSystem.hardwareIdentifier != "Unknown" && ZagDeviceSystem.osBuild != nil, "hardware identifier and OS build come from sysctl")
 
 		typealias R = ZagDeviceReadiness
-		let ready = R(pairing: .verified(Date()), connection: .connected(Date()), signingMethods: ["Apple Account"])
+		typealias S = ZagSigningReadiness
+		func signing(_ preference: S.Preference = .appleID, signedIn: Int = 0, usable: Int = 0, active: Bool = false,
+					 certificates: Int = 0, selected: Bool = false, appleID: Bool = true) -> S {
+			S(preference: preference,
+			  appleIDs: .init(signedIn: signedIn, usable: usable, activeUsable: active, activeLabel: active ? "p•••@icloud.com" : nil),
+			  certificates: .init(valid: certificates, selectedValid: selected, selectedName: selected ? "Team" : nil),
+			  appleIDSigningAvailable: appleID)
+		}
+		let activeAppleID = signing(signedIn: 1, usable: 1, active: true)
+		let ready = R(pairing: .verified(Date()), connection: .connected(Date()), signing: activeAppleID)
 		check(ready.level == .ready && ready.headline == "Ready to sign and install", "verified pairing, connection and signing are ready")
-		check(R(pairing: .missing, connection: .connected(nil), signingMethods: ["x"]).level == .actionRequired, "missing pairing needs action")
-		check(R(pairing: .saved, connection: .connected(nil), signingMethods: []).headline == "Add a signing method to sign apps", "no signing method needs action")
-		let offline = R(pairing: .saved, connection: .disconnected, signingMethods: ["x"])
-		check(offline.level == .attention && offline.headline == "Connect LocalDevVPN to install", "a disconnected VPN is attention, not an error")
-		check(R(pairing: .saved, connection: .notChecked, signingMethods: ["x"]).level != .actionRequired, "an unchecked connection is never alarming")
+		check(R(pairing: .missing, connection: .connected(nil), signing: activeAppleID).level == .actionRequired, "missing pairing needs action")
+		check(R(pairing: .saved, connection: .connected(nil), signing: signing()).headline == "Add a signing method to sign apps", "no signing method needs action")
+		let offline = R(pairing: .saved, connection: .disconnected, signing: activeAppleID)
+		check(offline.level == .attention && offline.headline == "Ready to sign · connect Zag VPN to install", "a disconnected tunnel without automatic connection is attention")
+		var standby = offline; standby.connectsAutomatically = true
+		check(standby.level == .ready && standby.connectionText == "On demand", "Zag VPN on demand: a disconnected tunnel is not a problem")
+		check(R(pairing: .saved, connection: .notChecked, signing: activeAppleID).level != .actionRequired, "an unchecked connection is never alarming")
+
+		// Regression: an active, authenticated Apple ID is ready to sign
+		// (the page read an empty bridge registry and stayed red).
+		check(activeAppleID.isReady && activeAppleID.state == .ready("Apple ID: p•••@icloud.com"), "Active Apple ID with a usable session is ready")
+		check(R(pairing: .verified(Date()), connection: .connected(nil), signing: activeAppleID).level == .ready, "Devices is green with an authenticated Active Apple ID")
+		// Accurate warnings remain.
+		check(signing(signedIn: 2, usable: 2).state == .needsAction("Choose an Active Apple ID in Apple IDs."), "signed in without an Active Apple ID asks to choose one")
+		check(signing(signedIn: 1).state == .needsAction("Your Apple ID session expired. Sign in again in Apple IDs."), "expired session is reported")
+		check(signing().state == .needsAction("Sign in to an Apple ID in Settings."), "no Apple ID asks to sign in")
+		check(!signing(signedIn: 1, usable: 1, active: true, appleID: false).isReady, "Apple ID signing missing from the build is not ready")
+		check(R(pairing: .verified(Date()), connection: .connected(nil), signing: signing(signedIn: 1)).level == .actionRequired, "expired session keeps Devices red")
+		// Switching the Active Apple ID to an expired account loses readiness.
+		check(!signing(signedIn: 2, usable: 1, active: false).isReady, "Active Apple ID without a session is not ready, even with another usable account")
+		// Certificates.
+		check(signing(.certificate, certificates: 1, selected: true).state == .ready("Certificate: Team"), "selected valid certificate is ready")
+		check(signing(.certificate, certificates: 2).state == .needsAction("Select a valid certificate in Settings."), "valid certificates without a valid selection need action")
+		check(signing(.certificate).state == .needsAction("Import a certificate, or switch Signing Method to Apple ID."), "no certificate needs action")
+		check(!signing(.certificate, signedIn: 1, usable: 1, active: true).isReady, "Certificate method ignores Apple IDs")
+		// Always Ask.
+		check(signing(.askEveryTime, certificates: 1).isReady && signing(.askEveryTime, signedIn: 1, usable: 1, active: true).isReady, "Always Ask is ready with either method")
+		check(signing(.askEveryTime, signedIn: 1).state == .needsAction("Your Apple ID session expired. Sign in again in Apple IDs."), "Always Ask reports the expired Apple ID")
+		check(signing(.askEveryTime).state == .needsAction("Sign in to an Apple ID or import a certificate in Settings."), "Always Ask with nothing needs action")
+		check(signing(.external).isReady, "an external installer needs no signing identity")
+		check(signing(.askEveryTime, signedIn: 1, usable: 1, active: true, certificates: 2).usableMethods == ["Apple ID (p•••@icloud.com)", "2 certificates"], "usable methods are listed")
 		let now = Date()
 		check(R.freshness(of: now.addingTimeInterval(-30), now: now) == "just now" && R.freshness(of: now.addingTimeInterval(-600), now: now) == "10 min ago", "freshness is shown")
 		check(R.freshness(of: nil, now: now) == nil, "no evidence shows no freshness")

@@ -13,7 +13,7 @@ import Combine
     var isTransportBusy = false
     var isGate2Running = false
     var isRunning = false
-    var gate2Endpoint: ZagRPPairingEndpoint = .localDevVPN
+    var gate2Endpoint: ZagRPPairingEndpoint = .zagVPN
     var checks = 0
     func startGate2Probe(endpoint: ZagRPPairingEndpoint) {
         checks += 1
@@ -50,7 +50,7 @@ import Combine
         core.localPairingCleanupPending = false
         check(service.hasPairingRecord, "cleanup recovery restores eligibility for a fresh check only")
         service.verify()
-        check(core.checks == 1 && core.gate2Endpoint == .localDevVPN, "launch uses existing production-endpoint Gate 2 verifier")
+        check(core.checks == 1 && core.gate2Endpoint == .zagVPN, "launch uses existing production-endpoint Gate 2 verifier")
         core.gate2State = .pairRecord("accepted")
         check(results.isEmpty, "partial credential verification is not operational health-check completion")
         core.gate2State = .complete
@@ -58,7 +58,7 @@ import Combine
         core.gate2Endpoint = .loopbackExperimental
         core.gate2State = .complete
         check(results == [.verified], "experimental-endpoint result cannot bypass launch")
-        core.gate2Endpoint = .localDevVPN
+        core.gate2Endpoint = .zagVPN
         core.gate2State = .failed("Unable to read saved RPPairing credentials: malformed file")
         check(results.last == .invalid, "corrupt record classified invalid")
         core.gate2State = .failed("RPPairing pair-verify failed: rejected")

@@ -15,86 +15,41 @@ struct ZagAppleSigningSettingsView: View {
 	@ObservedObject private var runningInstallation = ZagRunningInstallation.shared
 	#endif
 
+	private var tint: Color { Color(hex: themeColorHex) }
+	private var activeAccount: ZagNativeAppleID? { catalog.accounts.first { $0.id == catalog.activeID } }
+
+	// Shows only what is held on this device: the Apple ID catalog, each
+	// session's local validity, the pairing record and the cached capacity.
+	// Opening the page makes no Apple request.
 	var body: some View {
-		List {
-			if ZagAppleAuthMachine.isLinked {
-				Section("Apple IDs") {
-					ForEach(catalog.accounts) { account in
-						ZagDeferredNavigationLink(scope: Self.self) {
-							ZagAppleIDAccountDetail(account: account)
-								.onDisappear { reload() }
-						} label: {
-							ZagAppleIDAccountLabel(account: account, isActive: account.id == catalog.activeID)
-						}
-					}
-					ZagDeferredNavigationLink(scope: Self.self) {
-						ZagAppleIDAuthenticationView(account: nil)
-							.onDisappear { reload() }
-					} label: { Label("Add Apple ID", systemImage: "plus.circle") }
-				}
-				Section("Device") {
-					Label(pairing.hasSavedPairing ? "Installation pairing saved" : "Set up installation pairing",
-						  systemImage: pairing.hasSavedPairing ? "checkmark.circle.fill" : "iphone")
-				}
-				#if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
-				Section("Zag Store Installation") {
-					if Bundle.main.bundleIdentifier?.hasPrefix("app.zagstore.ios.") == true {
-						ZagDeferredNavigationLink("Receive Desktop Signing Identity", scope: Self.self) { ZagIdentityHandoffView() }
-					}
-					LabeledContent("Signing Method", value: runningInstallation.method == .imported ? "Certificate" : runningInstallation.method.rawValue)
-					LabeledContent("Expiration", value: runningInstallation.expiry?.formatted(date: .abbreviated, time: .omitted) ?? "Unknown")
-					if let pair = runningInstallation.importedCertificate,
-					   let name = pair.nickname ?? Storage.shared.getProvisionFileDecoded(for: pair)?.Name {
-						LabeledContent("Certificate", value: name)
-					}
-					if let expiry = runningInstallation.expiry {
-						LabeledContent("Validity") {
-							Text(expiry.expirationInfo(from: Date()).formatted).foregroundStyle(expiry.expirationInfo(from: Date()).color)
-						}
-					}
-					if ZagBatchCoordinator.shared.canRefreshRunning() {
-						LabeledContent("Profile renewal", value: "Available")
-					}
-					if let recovery = runningInstallation.recovery {
-						Text(recovery).font(.footnote).foregroundStyle(.secondary)
-						Button("Retry Verification") {
-							Task { await runningInstallation.inspect(verifyPersonal: true, retry: true) }
-						}
-						.disabled(runningInstallation.inspecting)
+		ScrollView {
+			VStack(alignment: .leading, spacing: 26) {
+				if ZagAppleAuthMachine.isLinked {
+					activeHero
+					accountsSection
+					#if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
+					capacitySection
+					installationSection
+					#endif
+					deviceSection
+				} else {
+					ZagActivityGroup {
+						Label("Apple ID signing requires an iPhone build with the native engine.", systemImage: "info.circle")
+							.padding(16)
 					}
 				}
-				.task { await runningInstallation.inspect(verifyPersonal: true) }
-				Section {
-					LabeledContent("Free-signed apps", value: deviceCount.map { "At least \($0)" } ?? "Unknown")
-					LabeledContent("Standard free limit", value: "3")
-					if let count = deviceCount {
-						HStack(spacing: 5) {
-							ForEach(0..<3, id: \.self) { index in
-								Capsule().fill(index < count ? Color(hex: themeColorHex) : Color.secondary.opacity(0.2)).frame(height: 6)
-							}
-						}
-						.accessibilityLabel("At least \(count) verified free-signed apps")
-						LabeledContent("Possible available slots", value: "Up to \(max(0, 3 - count))")
-					}
-					if let deviceCheckedAt {
-						LabeledContent("Last checked") { Text(deviceCheckedAt, style: .relative).foregroundStyle(.secondary) }
-					}
-					if deviceCheckFailed { Text("Could not refresh device capacity. Previous results may be stale.").font(.footnote).foregroundStyle(.secondary) }
-					Button(checkingDevice ? "Checking" : "Refresh") { Task { await refreshDevice(force: true) } }
-						.disabled(checkingDevice || runningInstallation.inspecting || !pairing.hasSavedPairing)
-				} header: {
-					Text("Device Capacity")
-				} footer: {
-					Text("The count is a verified minimum, not a complete device inventory. The standard limit is three; iOS determines actual installation eligibility.")
-				}
-				#endif
-			} else {
-				Label("Apple ID signing requires an iPhone build with the native engine.", systemImage: "info.circle")
 			}
+			.frame(maxWidth: 720)
+			.padding(.horizontal, ZagListLayout.horizontalInset)
+			.padding(.top, 10)
+			.frame(maxWidth: .infinity)
 		}
+		.zagDockClearance()
+		.zagWallpaperSurface()
 		.zagDeferredDestinations(for: Self.self)
 		.navigationTitle("Apple IDs")
-		.tint(Color(hex: themeColorHex))
+		.navigationBarTitleDisplayMode(.inline)
+		.tint(tint)
 		.onAppear { reload() }
 		#if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
 		.task {
@@ -104,16 +59,258 @@ struct ZagAppleSigningSettingsView: View {
 			}
 			await refreshDevice(force: false)
 		}
+		.task { await runningInstallation.inspect(verifyPersonal: true) }
 		.onReceive(ZagNativeAppInventory.changes) { _ in
 			ZagAppleIDCapacity.invalidateDevice()
 			deviceCheckFailed = true
 			Task { await refreshDevice(force: false) }
 		}
 		#endif
+		.onReceive(NotificationCenter.default.publisher(for: .zagSigningStateDidChange)) { _ in reload() }
 		.alert("Apple ID", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
 			Button("OK", role: .cancel) {}
 		} message: { Text(failure ?? "") }
 	}
+
+	// MARK: Active Apple ID
+
+	private var activeHero: some View {
+		let active = activeAccount
+		let connected = active.map { ZagNativeAppleIDs.shared.connectedToken($0.id) != nil } ?? false
+		return VStack(spacing: 12) {
+			ZStack {
+				Circle()
+					.fill(LinearGradient(colors: [tint.opacity(0.35), tint.opacity(0.08)], startPoint: .topLeading, endPoint: .bottomTrailing))
+					.frame(width: 84, height: 84)
+				Text(active.map { String($0.label.prefix(1)).uppercased() } ?? "?")
+					.font(.system(size: 36, weight: .bold, design: .rounded))
+					.foregroundStyle(tint)
+				Circle()
+					.fill(connected ? Color.green : Color.orange)
+					.frame(width: 18, height: 18)
+					.overlay(Circle().strokeBorder(Color(uiColor: .systemBackground), lineWidth: 3))
+					.offset(x: 30, y: 30)
+					.opacity(active == nil ? 0 : 1)
+			}
+			.accessibilityHidden(true)
+			VStack(spacing: 4) {
+				Text("Active Apple ID")
+					.font(.footnote.weight(.semibold))
+					.foregroundStyle(.secondary)
+					.textCase(.uppercase)
+				Text(active?.label ?? "None")
+					.font(.title2.weight(.bold))
+					.lineLimit(1)
+					.minimumScaleFactor(0.7)
+				if let active {
+					Text(connected ? "Signed in" + (active.teams.first.map { " · \($0.name)" } ?? "") : "Sign-in required")
+						.font(.subheadline)
+						.foregroundStyle(connected ? .secondary : Color.orange)
+				} else {
+					Text(catalog.accounts.isEmpty ? "Add an Apple ID to sign apps on this \(ZagDeviceWording.noun)." : "Choose which Apple ID signs new apps.")
+						.font(.subheadline)
+						.foregroundStyle(.secondary)
+						.multilineTextAlignment(.center)
+				}
+			}
+			HStack(spacing: 10) {
+				stat("\(catalog.accounts.count)", "Apple IDs")
+				stat("\(catalog.accounts.filter { ZagNativeAppleIDs.shared.connectedToken($0.id) != nil }.count)", "Signed in")
+				stat("\(Set(catalog.accounts.flatMap { $0.teams.map(\.identifier) }).count)", "Teams")
+			}
+			.padding(.top, 4)
+		}
+		.frame(maxWidth: .infinity)
+		.accessibilityElement(children: .combine)
+	}
+
+	private func stat(_ value: String, _ title: String) -> some View {
+		VStack(spacing: 2) {
+			Text(value)
+				.font(.system(.title3, design: .rounded).weight(.semibold))
+				.monospacedDigit()
+			Text(title).font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+		}
+		.frame(maxWidth: .infinity)
+		.padding(.vertical, 10)
+		.background(.thinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+	}
+
+	// MARK: Accounts
+
+	private var accountsSection: some View {
+		VStack(alignment: .leading, spacing: 8) {
+			ZagSectionHeading(title: "Apple IDs")
+			ZagActivityGroup {
+				ForEach(Array(catalog.accounts.enumerated()), id: \.element.id) { index, account in
+					if index > 0 { ZagActivityDivider(leading: 64) }
+					ZagDeferredNavigationLink(scope: Self.self) {
+						ZagAppleIDAccountDetail(account: account)
+							.onDisappear { reload() }
+					} label: {
+						ZagAppleIDAccountLabel(account: account, isActive: account.id == catalog.activeID)
+							.foregroundStyle(.primary)
+							.padding(.horizontal, 16)
+							.padding(.vertical, 10)
+							.frame(maxWidth: .infinity, alignment: .leading)
+							.contentShape(Rectangle())
+					}
+					.buttonStyle(ZagActivityRowButtonStyle())
+				}
+				if !catalog.accounts.isEmpty { ZagActivityDivider(leading: 64) }
+				ZagDeferredNavigationLink(scope: Self.self) {
+					ZagAppleIDAuthenticationView(account: nil)
+						.onDisappear { reload() }
+				} label: {
+					Label("Add Apple ID", systemImage: "plus.circle.fill")
+						.font(.body.weight(.semibold))
+						.foregroundStyle(tint)
+						.padding(.horizontal, 16)
+						.padding(.vertical, 14)
+						.frame(maxWidth: .infinity, alignment: .leading)
+						.contentShape(Rectangle())
+				}
+				.buttonStyle(ZagActivityRowButtonStyle())
+			}
+			Text("Each Apple ID keeps its own session and teams. The Active Apple ID signs new apps; apps keep renewing with the Apple ID that signed them.")
+				.font(.footnote)
+				.foregroundStyle(.secondary)
+				.padding(.horizontal, 4)
+		}
+	}
+
+	// MARK: Device
+
+	private var deviceSection: some View {
+		VStack(alignment: .leading, spacing: 8) {
+			ZagSectionHeading(title: "Device")
+			ZagActivityGroup {
+				HStack(spacing: 12) {
+					Image(systemName: pairing.hasSavedPairing ? "checkmark.circle.fill" : "iphone")
+						.foregroundStyle(pairing.hasSavedPairing ? .green : .secondary)
+					Text(pairing.hasSavedPairing ? "Installation pairing saved" : "Set up installation pairing")
+					Spacer()
+				}
+				.padding(16)
+			}
+		}
+	}
+
+	#if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
+	private var capacitySection: some View {
+		VStack(alignment: .leading, spacing: 8) {
+			ZagSectionHeading(title: "Device Capacity")
+			ZagActivityGroup {
+				VStack(alignment: .leading, spacing: 12) {
+					HStack(alignment: .firstTextBaseline) {
+						Text(deviceCount.map { "At least \($0)" } ?? "Unknown")
+							.font(.system(.title2, design: .rounded).weight(.semibold))
+						Text("of 3 free-signed apps").foregroundStyle(.secondary)
+						Spacer()
+						if checkingDevice { ProgressView().controlSize(.small) }
+					}
+					HStack(spacing: 5) {
+						ForEach(0..<3, id: \.self) { index in
+							Capsule().fill(index < (deviceCount ?? 0) ? tint : Color.secondary.opacity(0.2)).frame(height: 8)
+						}
+					}
+					.accessibilityLabel(deviceCount.map { "At least \($0) verified free-signed apps" } ?? "Unknown")
+					if let count = deviceCount {
+						Text("Possible available slots: up to \(max(0, 3 - count))").font(.subheadline)
+					}
+					HStack {
+						if let deviceCheckedAt {
+							(Text("Checked ") + Text(deviceCheckedAt, style: .relative) + Text(" ago"))
+								.font(.footnote).foregroundStyle(.secondary)
+						}
+						Spacer()
+						Button(checkingDevice ? "Checking" : "Refresh") { Task { await refreshDevice(force: true) } }
+							.buttonStyle(.bordered)
+							.buttonBorderShape(.capsule)
+							.disabled(checkingDevice || runningInstallation.inspecting || !pairing.hasSavedPairing)
+					}
+					if deviceCheckFailed {
+						Text("Could not refresh device capacity. Previous results may be stale.")
+							.font(.footnote).foregroundStyle(.secondary)
+					}
+				}
+				.padding(16)
+			}
+			Text("The count is a verified minimum, not a complete device inventory. The standard limit is three; iOS determines actual installation eligibility.")
+				.font(.footnote)
+				.foregroundStyle(.secondary)
+				.padding(.horizontal, 4)
+		}
+	}
+
+	private var installationSection: some View {
+		VStack(alignment: .leading, spacing: 8) {
+			ZagSectionHeading(title: "Zag Store Installation")
+			ZagActivityGroup {
+				if Bundle.main.bundleIdentifier?.hasPrefix("app.zagstore.ios.") == true {
+					ZagDeferredNavigationLink(scope: Self.self) { ZagIdentityHandoffView() } label: {
+						row("Receive Desktop Signing Identity", value: nil, chevron: true)
+					}
+					.buttonStyle(ZagActivityRowButtonStyle())
+					ZagActivityDivider(leading: 16)
+				}
+				row("Signing Method", value: runningInstallation.method == .imported ? "Certificate" : runningInstallation.method.rawValue)
+				ZagActivityDivider(leading: 16)
+				HStack(spacing: 12) {
+					if let expiry = runningInstallation.expiry {
+						ZagCalendarTile(date: expiry, now: Date(), width: 40)
+					}
+					VStack(alignment: .leading, spacing: 2) {
+						Text("Expiration")
+						if let expiry = runningInstallation.expiry {
+							let info = expiry.expirationInfo(from: Date())
+							Text(info.formatted).font(.footnote).foregroundStyle(info.color)
+						} else {
+							Text("Unknown").font(.footnote).foregroundStyle(.secondary)
+						}
+					}
+					Spacer()
+				}
+				.padding(.horizontal, 16)
+				.padding(.vertical, 12)
+				if let pair = runningInstallation.importedCertificate,
+				   let name = pair.nickname ?? Storage.shared.getProvisionFileDecoded(for: pair)?.Name {
+					ZagActivityDivider(leading: 16)
+					row("Certificate", value: name)
+				}
+				if ZagBatchCoordinator.shared.canRefreshRunning() {
+					ZagActivityDivider(leading: 16)
+					row("Profile renewal", value: "Available")
+				}
+				if let recovery = runningInstallation.recovery {
+					ZagActivityDivider(leading: 16)
+					VStack(alignment: .leading, spacing: 8) {
+						Text(recovery).font(.footnote).foregroundStyle(.secondary)
+						Button("Retry Verification") {
+							Task { await runningInstallation.inspect(verifyPersonal: true, retry: true) }
+						}
+						.buttonStyle(.bordered)
+						.buttonBorderShape(.capsule)
+						.disabled(runningInstallation.inspecting)
+					}
+					.padding(16)
+				}
+			}
+		}
+	}
+
+	private func row(_ title: String, value: String?, chevron: Bool = false) -> some View {
+		HStack {
+			Text(title).foregroundStyle(.primary)
+			Spacer(minLength: 8)
+			if let value { Text(value).foregroundStyle(.secondary).multilineTextAlignment(.trailing) }
+			if chevron { Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary) }
+		}
+		.padding(.horizontal, 16)
+		.padding(.vertical, 12)
+		.contentShape(Rectangle())
+	}
+	#endif
 
 	#if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
 	private func refreshDevice(force: Bool) async {
@@ -143,7 +340,7 @@ private struct ZagAppleIDAccountLabel: View {
 			VStack(alignment: .leading, spacing: 3) {
 				Text(account.label)
 				HStack(spacing: 0) {
-					Text(connected ? (isActive ? "Active" : "Signed in") : "Sign-in required")
+					Text(connected ? (isActive ? "Active Apple ID" : "Signed in") : "Sign-in required")
 						.foregroundStyle(connected && isActive ? Color.green : Color.secondary)
 					if let team = account.teams.first?.name {
 						Text(" · " + team).foregroundStyle(.secondary)

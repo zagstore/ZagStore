@@ -50,7 +50,7 @@ enum ZagPageSlide {
 			  let tabs = tabBarController(),
 			  let page = tabs.selectedViewController, page.view.window != nil else { return }
 		// The content under the top bar, so the bar, its buttons and the
-		// Local VPN badge stay put and only change.
+		// Zag VPN badge stay put and only change.
 		if let parts = parts(of: page),
 		   let snapshot = parts.content.snapshotView(afterScreenUpdates: false) {
 			pending = Pending(snapshot: snapshot, oldView: page.view,

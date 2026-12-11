@@ -27,7 +27,7 @@ import Foundation
         let encoded = raw.addingPercentEncoding(withAllowedCharacters: .alphanumerics)!
         check(parse("FEATHER://install/" + encoded) == .download(URL(string: raw)!), "fully encoded nested URL decoded once")
         check(parse("feather://source/https://example.com/repo.json?a=1&b=2") == .source(URL(string: "https://example.com/repo.json?a=1&b=2")!), "legacy source query preserved")
-        check(parse("feather://") == .returnFromVPN, "LocalDevVPN return performs no action")
+        check(parse("feather://") == .returnFromVPN, "a compatible tunnel app's return link performs no action")
         check(parse("feather://export-certificate") == .disabledExport, "legacy export stays disabled")
         check(parse("file:///tmp/app.tipa") == .package(URL(string: "file:///tmp/app.tipa")!), "document URL parsed for later scope validation")
         var cert = URLComponents(string: "feather://import-certificate")!
@@ -38,12 +38,10 @@ import Foundation
         check(ZagDeepLink.parse(cert.url!) == nil, "duplicate certificate parameters rejected")
         check(parse("feather://import-certificate?p12=eA==&mobileprovision=eA==") == nil, "missing certificate password rejected")
         check(parse("feather://import-certificate?p12=!&mobileprovision=eA==&password=") == nil, "malformed certificate bytes rejected")
-        let op = ZagMobileDataToggle.Operation.new(.status)
-        let callback = ZagMobileDataToggle.callbackURL(op, .success) + "&result=zag-mobile-data-toggle%3Av1%3Aready"
-        check(ZagMobileDataToggle.parse(URL(string: callback)!)?.id == op.id, "generated shortcut callback round trip")
-        for bad in [callback + "&id=other", callback + "&result=other", callback + "#extra", callback.replacingOccurrences(of: "://", with: "://user@") ] {
-            check(ZagMobileDataToggle.parse(URL(string: bad)!) == nil, "ambiguous shortcut callback rejected")
-        }
+        // Mobile Data Fix (removed): a late callback from its Shortcut is not
+        // a supported link and cannot trigger anything.
+        let retired = "zagstore://shortcut-callback?id=\(UUID().uuidString)&outcome=success&result=zag-mobile-data-toggle%3Av1%3Aready"
+        check(ZagDeepLink.parse(URL(string: retired)!) == nil, "a retired Shortcut callback is not handled")
         _ = ZagStoreRouter.open(ZagStoreRoute.installation.url)
         check(!ZagStoreRouter.open(URL(string: "unknown://route")!) && ZagStoreRouter.pendingRoute == .installation, "unsupported link cannot erase pending navigation")
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

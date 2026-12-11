@@ -62,7 +62,7 @@ struct LibraryCellView: View {
 	private var _awaitingPresentation: Bool {
 		app is Signed && !_presentation.isLoaded
 	}
-	/// The authoritative per-job state; survives scrolling and Shortcuts handoffs.
+	/// The authoritative per-job state; survives scrolling and app switches.
 	@ObservedObject private var jobs = ZagInstallJobs.shared
 	@ObservedObject private var updateTransaction = ZagUpdateTransactionManager.shared
 
@@ -111,7 +111,7 @@ struct LibraryCellView: View {
 	}
 
 	private static func _isCancellation(_ error: Error) -> Bool {
-		error is ZagInstallCancelled || (error as? ZagMobileDataInstallError) == .cancelled
+		error is ZagInstallCancelled || (error as? ZagDeviceOperationError) == .cancelled
 	}
 
 	private var _jobCaption: String? {
@@ -120,7 +120,8 @@ struct LibraryCellView: View {
 		switch job.stage {
 		case .signing: return "Signing"
 		case .installing: return "Installing"
-		case .packaging, .preparingMobileDataFix, .restoringMobileData: return "Preparing"
+		case .packaging: return "Preparing"
+		case .connectingDevice: return "Connecting"
 		default: return nil
 		}
 	}
@@ -788,14 +789,13 @@ extension LibraryCellView {
 				}
 				// Safe point: packaging finished.
 				try jobs.checkpoint(key)
-				jobs.advance(key, to: .preparingMobileDataFix)
+				jobs.advance(key, to: .connectingDevice)
 
-				// Mobile Data Fix wraps the existing installer when Mobile Data blocks it.
-				let coordinator = ZagMobileDataInstallCoordinator.shared
+				// Zag VPN connects for the installer and the device services are checked first.
+				let coordinator = ZagDeviceOperationCoordinator.shared
 				try await coordinator.install(jobID: app.uuid ?? UUID().uuidString, bundleID: app.identifier, cancelRequested: { jobs.isCancelRequested(key) }) {
 					// Last safe point; after this the installer must finish.
 					try jobs.beginInstalling(key)
-					defer { if coordinator.usingMobileDataFix { jobs.advance(key, to: .restoringMobileData) } }
 					try await withCheckedThrowingContinuation {
 						(continuation: CheckedContinuation<Void, Error>) in
 

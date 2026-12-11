@@ -4,7 +4,7 @@ import Foundation
 /// Every installation, inventory, profile, pairing and heartbeat path asks
 /// this value; nothing else checks the OS version for transport.
 ///
-/// - iOS/iPadOS 17 and newer: RemotePairing (RPPairing) through LocalDevVPN.
+/// - iOS/iPadOS 17 and newer: RemotePairing (RPPairing) through Zag VPN.
 ///   `remotepairingd` and its pairing protocol first shipped in iOS 17.
 /// - iOS/iPadOS 16: the classic lockdown transport (lockdownd on port 62078)
 ///   with an imported lockdown pairing file, kept alive by the heartbeat.
@@ -25,7 +25,7 @@ enum ZagDeviceTransport: String, Sendable, CaseIterable {
 		return .legacyLockdown
 	}()
 
-	/// The device itself, as seen through LocalDevVPN (ZagDeviceLink.peerAddress).
+	/// The device itself, as seen through Zag VPN (ZagDeviceLink.peerAddress).
 	static let peerAddress = "10.7.0.1"
 	static let lockdownPort: UInt16 = 62078
 	static let remotePairingPort: UInt16 = 49152

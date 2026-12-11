@@ -1453,11 +1453,15 @@ final class ZagSelfUpdateCoordinator: ObservableObject {
         onStaged: @escaping () -> Void,
         onFinished: @escaping ([ZagGate4Event]) -> Void
     ) async throws {
+        // Zag VPN stays connected for the replacement. If iOS ends this
+        // process while installing, the next launch restores Zag VPN's
+        // previous state.
+        try await ZagVPNController.shared.withDeviceAccess("Zag Store update") {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             do {
                 try ZagRPPairingCore.shared.installGate4IPA(
                     at: packageURL,
-                    deviceIP: "10.7.0.1",
+                    deviceIP: ZagDeviceLink.peerAddress,
                     staged: onStaged,
                     completion: { result in
                         // Snapshot this attempt's callbacks at the moment it
@@ -1470,6 +1474,7 @@ final class ZagSelfUpdateCoordinator: ObservableObject {
             } catch {
                 continuation.resume(throwing: error)
             }
+        }
         }
     }
 

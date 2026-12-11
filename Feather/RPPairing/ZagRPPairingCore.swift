@@ -196,7 +196,7 @@ final class ZagRPPairingCore: ObservableObject {
 			} catch { continuation.resume(throwing: error) }
 		}
 		guard let pairedIdentity else {
-			throw InstalledAppsError.refreshFailed("The paired \(ZagDeviceWording.noun) did not provide its device identifier. Check the LocalDevVPN connection and try again.")
+			throw InstalledAppsError.refreshFailed("The paired \(ZagDeviceWording.noun) did not provide its device identifier. Check Zag VPN and try again.")
 		}
 		return (pairedIdentity, installedApps)
 	}
@@ -307,7 +307,7 @@ final class ZagRPPairingCore: ObservableObject {
         modernCandidateActivate = activate
         modernCandidateDigest = nil
         modernCandidateRunning = true
-        modernCandidateResult = "Checking candidate via LocalDevVPN…"
+        modernCandidateResult = "Checking candidate via Zag VPN…"
         modernCandidateUDIDMatches = false
         modernCandidateSelfFound = false
         modernCandidatePermit = permit
@@ -362,7 +362,7 @@ final class ZagRPPairingCore: ObservableObject {
                 if modernCandidateActivate {
                     activateVerifiedModernCandidate()
                 } else {
-                    finishModernCandidate("PASS: RemotePairing, LocalDevVPN tunnel, authenticated device identity and app inventory verified. Existing pairing unchanged.")
+                    finishModernCandidate("PASS: RemotePairing, Zag VPN tunnel, authenticated device identity and app inventory verified. Existing pairing unchanged.")
                 }
             } else {
                 finishModernCandidate("FAIL: Device identity or running app did not match. Existing pairing unchanged.")
@@ -446,8 +446,8 @@ final class ZagRPPairingCore: ObservableObject {
 	private var gate2StartedAt = Date()
 	private var pendingGate2Endpoint: ZagRPPairingEndpoint?
 	/// The endpoint of the current or most recent health check. Fixed when a
-	/// check starts; every check without an explicit endpoint uses LocalDevVPN.
-	@Published private(set) var gate2Endpoint: ZagRPPairingEndpoint = .localDevVPN
+	/// check starts; every check without an explicit endpoint uses Zag VPN.
+	@Published private(set) var gate2Endpoint: ZagRPPairingEndpoint = .zagVPN
 	@Published private(set) var gate2ControlPort: UInt16 = ZagDeviceLink.rsdPort
 	private func acquireTransport(_ operation: String) -> Bool {
         guard !localPairingCleanupPending, !isRunning else { return false }
@@ -680,9 +680,9 @@ final class ZagRPPairingCore: ObservableObject {
 		Task { @MainActor [weak self] in
 			try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
 			// Retry only while the tunnel is plausibly there. With no tunnel
-			// interface and no answer, LocalDevVPN is off: fail now rather than
+			// interface and no answer, the tunnel is off: fail now rather than
 			// spend another full connection timeout.
-			let tunnel = ZagTunnelInterface.containsLocalDevTunnel(ZagTunnelInterface.current())
+			let tunnel = ZagTunnelInterface.containsLocalTunnel(ZagTunnelInterface.current())
 			let probe = await ZagEndpointProbe.connect(host: self?.gate4DeviceIP ?? ZagDeviceLink.peerAddress, timeout: 2)
 			guard let self, self.gate4RetryPlan.active else { return }
 			if ZagDeviceLinkModel.tunnelIsDown(probe, interfacePresent: tunnel) {
@@ -795,7 +795,7 @@ final class ZagRPPairingCore: ObservableObject {
 
 	func uninstallGate4App(
 		bundleID: String,
-		deviceIP: String = "10.7.0.1",
+		deviceIP: String = ZagDeviceLink.peerAddress,
 		completion: @escaping (Result<Void, Error>) -> Void
 	) throws {
 		guard !gate4UninstallRunning else {
@@ -846,7 +846,7 @@ final class ZagRPPairingCore: ObservableObject {
 
 	func installPairingFileInSideStore(
 		bundleID: String = "com.SideStore.SideStore",
-		deviceIP: String = "10.7.0.1"
+		deviceIP: String = ZagDeviceLink.peerAddress
 	) throws {
 		guard !houseArrestPairingInstallRunning else { return }
 		if let reason = transport.unsupportedReason(.sideStorePairingTransfer) {
@@ -895,7 +895,7 @@ final class ZagRPPairingCore: ObservableObject {
 
 	func listSharedDocuments(
 		bundleID: String,
-		deviceIP: String = "10.7.0.1"
+		deviceIP: String = ZagDeviceLink.peerAddress
 	) throws {
 		guard !houseArrestRunning else { return }
 		if let reason = transport.unsupportedReason(.sharedDocuments) {
@@ -1058,7 +1058,7 @@ final class ZagRPPairingCore: ObservableObject {
 
 	func refreshInstalledAppIcons(
 		bundleIDs: [String],
-		deviceIP: String = "10.7.0.1"
+		deviceIP: String = ZagDeviceLink.peerAddress
 	) throws {
 		guard !installedAppIconsRefreshing else { return }
 		guard pairingFileExists else { throw InstalledAppsError.notPaired }
@@ -1133,7 +1133,7 @@ final class ZagRPPairingCore: ObservableObject {
 	/// returns them (misagent, read only). Used to confirm which profile, and
 	/// so which expiry, an app signed by Zag Store was installed with.
 	func readInstalledProfiles(
-		deviceIP: String = "10.7.0.1",
+		deviceIP: String = ZagDeviceLink.peerAddress,
 		completion: @escaping (Result<[Data], Error>) -> Void
 	) {
 		manageProfiles(deviceIP: deviceIP, installing: nil, completion: completion)
@@ -1217,10 +1217,10 @@ final class ZagRPPairingCore: ObservableObject {
 	}
 
 	/// Change only the TCP control port; keep the paired device and credentials.
-	/// No running worker or Mobile Data restoration may be interrupted.
+	/// No running worker or device operation may be interrupted.
 	private var canChangeControlPort: Bool {
 		!isRunning && !isGate2Running && !isTransportBusy && !localPairingCleanupPending &&
-		!ZagMobileDataInstallCoordinator.shared.isBusy
+		!ZagDeviceOperationCoordinator.shared.isBusy
 	}
 
 	func selectControlPort(_ port: UInt16) -> Bool {
@@ -1248,13 +1248,13 @@ final class ZagRPPairingCore: ObservableObject {
 		gate2Steps = []
 		gate2Failure = nil
 		gate2ControlPort = port
-		gate2Endpoint = .localDevVPN
+		gate2Endpoint = .zagVPN
 		gate2State = .idle
 		ZagLocalVPNMonitor.shared.controlPortChanged(refreshImmediately: refreshImmediately)
 		return true
 	}
 
-	func startGate2Probe(endpoint: ZagRPPairingEndpoint = .localDevVPN) {
+	func startGate2Probe(endpoint: ZagRPPairingEndpoint = .zagVPN) {
         guard !localPairingCleanupPending else {
             gate2State = .failed("Retry Local Cleanup before checking pairing again.")
             return
@@ -1368,7 +1368,7 @@ final class ZagRPPairingCore: ObservableObject {
 			let kind = ZagRPPairingFailure.classify(message, installationStarted: false)
 			if kind != .other { publishGate2Readiness(.failed(kind, Date())) }
 			gate2State = .failed(message)
-			if kind == .deviceUnreachable, gate2Endpoint == .localDevVPN, ZagDeviceLink.automaticControlPort {
+			if kind == .deviceUnreachable, gate2Endpoint == .zagVPN, ZagDeviceLink.automaticControlPort {
 				ZagLocalVPNMonitor.shared.startIfNeeded()
 				ZagLocalVPNMonitor.shared.refresh()
 			}
@@ -1385,7 +1385,7 @@ final class ZagRPPairingCore: ObservableObject {
 			stage = "Start"
 			let networks = ZagLocalVPNMonitor.shared.physicalNetworks
 			let tunnels = ZagLocalVPNMonitor.tunnelInterfaceNames()
-			detail = "endpoint \(gate2Endpoint.address):\(gate2ControlPort) (\(gate2Endpoint.label)); network \(networks.isEmpty ? "none" : networks.joined(separator: ", ")); LocalDevVPN interface \(tunnels.isEmpty ? "not present" : tunnels.joined(separator: ", "))"
+			detail = "endpoint \(gate2Endpoint.address):\(gate2ControlPort) (\(gate2Endpoint.label)); network \(networks.isEmpty ? "none" : networks.joined(separator: ", ")); tunnel interface \(tunnels.isEmpty ? "not present" : tunnels.joined(separator: ", "))"
 		case 102: stage = "TCP connection to \(gate2Endpoint.address):\(gate2ControlPort)"
 		case 103: stage = "Handshake started"
 		case 114: stage = "Handshake completed; Pair-Verify started"
@@ -1713,21 +1713,11 @@ final class ZagRPPairingCore: ObservableObject {
 		UIApplication.shared.endBackgroundTask(task)
 	}
 
-	// The isolated VPN test build must not displace Stable or Zag Probe's trust.
-	private static var nativePairingHostName: String {
-		#if ZAG_VPN_RESEARCH
-		return "Zag VPN Research"
-		#else
-		return "Zag Store"
-		#endif
-	}
-	private static var nativePairingDirectory: String {
-		#if ZAG_VPN_RESEARCH
-		return "ZagVPNResearchPairing"
-		#else
-		return "ZagStore"
-		#endif
-	}
+	// The production pairing identity ("Pair with Zag Store"). Records an
+	// earlier isolated VPN test build left under ZagVPNResearchPairing belong
+	// to a different host identity: they are never read, reused or removed.
+	private static let nativePairingHostName = "Zag Store"
+	private static let nativePairingDirectory = "ZagStore"
 
 	private static var hostIdentityURL: URL {
 		let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
@@ -1778,7 +1768,7 @@ final class ZagRPPairingCore: ObservableObject {
 	enum LegacyVerification: Equatable {
 		/// A session confirmed the exact device; its identity is now bound.
 		case verified(ZagPairedDeviceIdentity)
-		/// The device could not be reached (LocalDevVPN, device services).
+		/// The device could not be reached (Zag VPN, device services).
 		case unreachable(String)
 		/// The device refused this pairing record.
 		case rejected(String)
@@ -2093,7 +2083,7 @@ private enum Gate4InstallError: LocalizedError, CustomNSError {
 			if message.localizedCaseInsensitiveContains("pair-verify failed") &&
 				message.localizedCaseInsensitiveContains("socket io failed") {
 				return message + "\n\nThe \(ZagDeviceWording.noun)'s RPPairing connection closed before installation. " +
-				"Check that LocalDevVPN is connected and the device is reachable at 10.7.0.1, " +
+				"Check that Zag VPN is connected and the device is reachable at \(ZagDeviceLink.peerAddress), " +
 				"then retry. If it persists, run the RPPairing health probe and verify the saved pairing file. " +
 				"No installation was confirmed."
 			}
@@ -2105,7 +2095,7 @@ private enum Gate4InstallError: LocalizedError, CustomNSError {
 }
 
 extension Notification.Name {
-	/// Ask the Local VPN monitor to check the device link now.
+	/// Ask the device-link monitor to check the device link now.
 	static let zagDeviceLinkRecheckRequested = Notification.Name("ZagDeviceLinkRecheckRequested")
 	/// Posted with a ZagRPPairingReadiness object after a real RPPairing session.
 	static let zagRPPairingReadinessDidChange = Notification.Name("ZagRPPairingReadinessDidChange")

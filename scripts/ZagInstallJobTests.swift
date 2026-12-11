@@ -40,10 +40,10 @@ extension ZagDeviceLinkTests {
 			return j.requestCancel("x")
 		}
 		expect(response(at: .downloading) == .now && response(at: .paused) == .now, "cancel: immediate while downloading or paused")
-		for stage in [ZagInstallStage.importing, .signing, .packaging, .preparingMobileDataFix] {
+		for stage in [ZagInstallStage.importing, .signing, .packaging, .connectingDevice] {
 			expect(response(at: stage) == .afterCurrentStep, "cancel: \(stage) finishes its current step first")
 		}
-		expect(response(at: .installing) == .notPossible && response(at: .restoringMobileData) == .notPossible, "cancel: not possible once RPPairing installation begins")
+		expect(response(at: .installing) == .notPossible, "cancel: not possible once RPPairing installation begins")
 		expect(ZagInstallJobs().requestCancel("none") == .noJob, "cancel: no job, nothing to cancel")
 
 		let native = ZagInstallJobs()
@@ -70,7 +70,7 @@ extension ZagDeviceLinkTests {
 		installing.begin("k", stage: .packaging)
 		try? installing.beginInstalling("k")
 		installing.setProgress("k", 0.5)
-		installing.advance("k", to: .preparingMobileDataFix)
+		installing.advance("k", to: .connectingDevice)
 		expect(installing.job("k")?.stage == .installing, "job: installing never returns to a cancellable stage")
 		expect(installing.requestCancel("k") == .notPossible && !installing.isCancelRequested("k"), "job: a cancel during installation is refused and not recorded")
 		installing.finish("k")
@@ -336,66 +336,72 @@ extension ZagDeviceLinkTests {
 		}
 	}
 
-	// MARK: - Cancellation through the Mobile Data flow
+	// MARK: - Cancellation through the device operation flow
+
+	/// A device operation flow with a fake tunnel and device.
+	@MainActor final class FakeDevice {
+		var network = ZagNetworkKind.wifi
+		var endpoint = ZagDeviceEndpoint.reachable
+		var calls: [String] = []
+		lazy var flow = ZagDeviceOperationFlow(environment: .init(
+			network: { self.network },
+			endpoint: { self.endpoint },
+			acquire: { _ in self.calls.append("lease"); return (UUID(), .init(ownTunnel: true)) },
+			release: { _ in self.calls.append("release") },
+			setAnchor: { self.calls.append("anchor:\($0.rawValue)"); return true },
+			systemVersion: { "27.3" },
+			loadEvidence: { nil },
+			saveEvidence: { _ in },
+			sleep: { _ in },
+			now: { Date() },
+			stage: { _ in },
+			log: { _ in }))
+	}
 
 	@MainActor static func installCancelTests() async {
 		let id = "repo:app"
-		func run(_ f: FakeMobileData, jobs: ZagInstallJobs, cancelWhen: @escaping ([String]) -> Bool) async -> ZagMobileDataInstallOutcome {
-			let flow = ZagMobileDataInstallFlow(environment: f.environment)
-			return await flow.run(jobID: id, cancelRequested: {
+		func run(_ f: FakeDevice, jobs: ZagInstallJobs, cancelWhen: @escaping ([String]) -> Bool) async -> ZagDeviceOperationOutcome {
+			await f.flow.run(purpose: "Installation", cancelRequested: {
 				if cancelWhen(f.calls), jobs.job(id)?.stage.allowsCancel == true { _ = jobs.requestCancel(id) }
 				return jobs.isCancelRequested(id)
 			}) {
 				try jobs.beginInstalling(id)
-				try await f.operation()
+				f.calls.append("install")
 			}
 		}
 
-		// Cancel before Mobile Data OFF: nothing changes.
-		var f = FakeMobileData.mobileDataBlocked()
-		var jobs = ZagInstallJobs(); jobs.begin(id, stage: .preparingMobileDataFix)
+		// Cancel while connecting: nothing installed, lease released.
+		var f = FakeDevice()
+		var jobs = ZagInstallJobs(); jobs.begin(id, stage: .connectingDevice)
 		var o = await run(f, jobs: jobs) { _ in true }
-		expect(o.notAttempted == .cancelled && !f.calls.contains("off") && !f.calls.contains("install") && f.record == nil,
-			"cancel before OFF: Mobile Data untouched, nothing installed (\(f.calls))")
-
-		// Cancel during the OFF Shortcut handoff: the command finishes, then
-		// Mobile Data is restored.
-		f = FakeMobileData.mobileDataBlocked()
-		jobs = ZagInstallJobs(); jobs.begin(id, stage: .preparingMobileDataFix)
-		o = await run(f, jobs: jobs) { $0.contains("off") }
-		expect(o.notAttempted == .cancelled && f.calls == ["consent", "off", "on"] && o.restoration == .restored && f.record == nil,
-			"cancel during Shortcuts handoff: OFF completes, nothing installed, ON restores (\(f.calls))")
-
-		// Cancel after OFF but restoration can't be confirmed: recovery kept.
-		f = FakeMobileData(); f.networks = [.cellular]; f.endpoints = [.refused, .reachable]; f.replies[.on] = .timedOut
-		jobs = ZagInstallJobs(); jobs.begin(id, stage: .preparingMobileDataFix)
-		o = await run(f, jobs: jobs) { $0.contains("off") }
-		expect(o.notAttempted == .cancelled && o.restoration == .unconfirmed && f.record != nil,
-			"cancel after OFF: unconfirmed restoration keeps the recovery record and banner")
+		expect(o.notAttempted == .cancelled && !f.calls.contains("install") && f.calls.last == "release",
+			"cancel while connecting: nothing installed, Zag VPN lease released (\(f.calls))")
 
 		// Cancel requested once the installer started: refused, install completes.
-		f = FakeMobileData.mobileDataBlocked()
-		jobs = ZagInstallJobs(); jobs.begin(id, stage: .preparingMobileDataFix)
+		f = FakeDevice()
+		jobs = ZagInstallJobs(); jobs.begin(id, stage: .connectingDevice)
 		o = await run(f, jobs: jobs) { $0.contains("install") }
-		expect(o.installed && !jobs.isCancelRequested(id) && f.calls.last == "on",
-			"no cancel once RPPairing installation begins: the install completes and Mobile Data is restored")
+		expect(o.succeeded && !jobs.isCancelRequested(id) && f.calls == ["lease", "install", "release"],
+			"no cancel once RPPairing installation begins: the install completes")
 
-		// Wi-Fi: cancel before install is honoured at the last safe point.
-		f = FakeMobileData()
-		jobs = ZagInstallJobs(); jobs.begin(id, stage: .preparingMobileDataFix); _ = jobs.requestCancel(id)
+		// Cancel before install is honoured at the last safe point.
+		f = FakeDevice()
+		jobs = ZagInstallJobs(); jobs.begin(id, stage: .connectingDevice); _ = jobs.requestCancel(id)
 		o = await run(f, jobs: jobs) { _ in false }
-		expect(!o.installed && o.installError is ZagInstallCancelled && !f.calls.contains("install"),
-			"cancel on Wi-Fi before installation: the installer never starts")
+		expect(!o.succeeded && !f.calls.contains("install"), "cancel before installation: the installer never starts")
+
+		// Mobile Data stays on: no Shortcut, no switching, only the tunnel.
+		f = FakeDevice(); f.network = .cellular
+		jobs = ZagInstallJobs(); jobs.begin(id, stage: .connectingDevice)
+		o = await run(f, jobs: jobs) { _ in false }
+		expect(o.succeeded && f.calls == ["lease", "install", "release"] && jobs.job(id)?.stage == .installing,
+			"Mobile Data with reachable device services installs directly")
 
 		// No regressions without cancellation.
-		f = FakeMobileData()
-		jobs = ZagInstallJobs(); jobs.begin(id, stage: .preparingMobileDataFix)
+		f = FakeDevice()
+		jobs = ZagInstallJobs(); jobs.begin(id, stage: .connectingDevice)
 		o = await run(f, jobs: jobs) { _ in false }
-		expect(o.installed && f.calls == ["install"] && jobs.job(id)?.stage == .installing, "no cancel: Wi-Fi installs as before")
-		f = FakeMobileData.mobileDataBlocked()
-		jobs = ZagInstallJobs(); jobs.begin(id, stage: .preparingMobileDataFix)
-		o = await run(f, jobs: jobs) { _ in false }
-		expect(o.installed && f.calls == ["consent", "off", "install", "on"], "no cancel: Mobile Data installs as before")
+		expect(o.succeeded && jobs.job(id)?.stage == .installing, "no cancel: installs as before")
 
 		// Pipeline safe points: committed records are kept.
 		final class Records { var imported = false; var signed = false; var packageDir = false }
@@ -417,7 +423,7 @@ extension ZagDeviceLinkTests {
 				r.packageDir = true                     // job-owned package
 				defer { r.packageDir = false }          // removed on every path
 				try j.checkpoint(id)
-				j.advance(id, to: .preparingMobileDataFix)
+				j.advance(id, to: .connectingDevice)
 				try j.beginInstalling(id)
 				return (r, true)
 			} catch {

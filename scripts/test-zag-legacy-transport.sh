@@ -26,7 +26,7 @@ if xcrun swiftc -parse-as-library "$ROOT/Feather/Utilities/ZagDeviceWording.swif
 	"$ROOT/Feather/Utilities/ZagLegacyPairing.swift" \
 	"$ROOT/Feather/RPPairing/ZagLegacyLockdownWorker.swift" \
 	"$ROOT/Feather/Views/Settings/Installation/Legacy/ZagLegacyInstallationText.swift" \
-	"$ROOT/Feather/Utilities/ZagDeviceLink.swift" \
+	"$ROOT/Feather/Utilities/ZagDeviceLink.swift" "$ROOT/Feather/Utilities/ZagVPNConfiguration.swift" \
 	"$ROOT/Feather/Utilities/ZagLockdownProbe.swift" \
 	"$ROOT/Feather/Utilities/ZagTransportTrace.swift" \
 	"$ROOT/scripts/ZagLegacyTransportTests.swift" \

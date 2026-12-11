@@ -81,7 +81,7 @@ struct ZagTodayPage: View {
 
 	// MARK: Toolbar
 
-	/// Discover's top bar, unchanged: Filters and Surprise Me, the Local VPN
+	/// Discover's top bar, unchanged: Filters and Surprise Me, the Zag VPN
 	/// status, Saved and the profile.
 	@ToolbarContentBuilder
 	private var toolbar: some ToolbarContent {

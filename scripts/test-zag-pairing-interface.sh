@@ -134,27 +134,8 @@ native_accessory = guide.split('private struct ZagNativeListDisclosureAccessory:
 assert 'Image(systemName:' not in native_accessory and '.font(' not in native_accessory
 assert 'tintColor' not in native_accessory and 'alpha' not in native_accessory
 assert 'cell.isUserInteractionEnabled = false' in native_accessory
-mobile = (root / 'Feather/Views/Settings/Installation/ZagMobileDataFixView.swift').read_text()
-assert mobile.count('ZagMobileDataFixStatusLabel(status: status, compact: true)') == 2
-assert 'ZagMobileDataFixStatusLabel(status: status)\n' not in mobile
-assert 'Text(status.isVerified ? "Mobile Data Fix" : "Apply Fix")' in mobile
-assert 'NBList(status.isVerified ? "Mobile Data Fix" : ZagMobileDataToggle.setupActionTitle)' in mobile
-assert '.font(ZagInstallationStatusStyle.font)' in mobile
-assert 'if case .verificationRequired = status { return "Not Verified" }' in mobile
-compact = mobile.split('if compact {', 1)[1].split('} else {', 1)[0]
-assert compact.index('Text(compactTitle)') < compact.index('ZagInstallationStatusIndicator(systemName: style.icon)')
-assert 'HStack(spacing: 8)' in compact and '.frame(width: 22, alignment: .center)' in compact
-assert '.lineLimit(dynamicTypeSize > .large ? nil : 1)' in compact
-assert '.fixedSize(horizontal: dynamicTypeSize <= .large, vertical: true)' in compact
-assert '.font(ZagInstallationStatusStyle.font)' in compact
-# Destination help and all shortcut actions are unchanged outside its status call.
-old_mobile = subprocess.check_output(['git', 'show', '8c26dda6:Feather/Views/Settings/Installation/ZagMobileDataFixView.swift'], cwd=root, text=True)
-old_destination = old_mobile.split('/// Setup and verification', 1)[1]
-new_destination = mobile.split('/// Setup and verification', 1)[1]
-normalized_destination = new_destination.replace('ZagMobileDataFixStatusLabel(status: status, compact: true)', 'ZagMobileDataFixStatusLabel(status: status)')
-normalized_destination = normalized_destination.replace('Text(verified)\n                                .font(ZagInstallationStatusStyle.font)\n                                .foregroundStyle(.secondary)', 'Text(verified).foregroundStyle(.secondary)')
-assert normalized_destination == old_destination
-assert new_destination.count('Text(verified)\n                                .font(ZagInstallationStatusStyle.font)') == 2
+# Mobile Data Fix and its Shortcut setup screen were removed.
+assert not (root / 'Feather/Views/Settings/Installation/ZagMobileDataFixView.swift').exists()
 # Exactly the two requested visual corrections relative to this checkpoint.
 prior_guide = subprocess.check_output(['git', 'show', '862110dd:Feather/Views/Settings/Installation/ZagDeveloperModeGuidanceView.swift'], cwd=root, text=True)
 # No changes to label, native disclosure content, alignment or mask/hit testing.

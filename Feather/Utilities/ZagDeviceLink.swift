@@ -1,13 +1,16 @@
 import Foundation
 
-/// The LocalDevVPN loopback that Zag Store uses to reach the iPhone's own
-/// device services. Nothing here depends on Wi-Fi: traffic to the peer
-/// address is routed into the VPN's tunnel and never reaches a physical
-/// interface, so it behaves the same on Wi-Fi, 4G and 5G.
+/// The local tunnel loopback that Zag Store uses to reach the iPhone's own
+/// device services. Traffic to the device address is routed into the
+/// tunnel and reflected back into this iPhone, so it never reaches a
+/// physical interface.
 ///
 /// Pure Foundation so host-side tests can compile it directly.
 enum ZagDeviceLink {
-	static let peerAddress = "10.7.0.1"
+	/// The device address of the configuration Zag VPN was last started
+	/// with, so device services and the running tunnel always agree. The
+	/// standard 10.7.0.1 until a custom configuration has been applied.
+	static var peerAddress: String { ZagVPNAppliedConfiguration.current.device.address }
 	/// Experimental: this iPhone's own loopback address, used only by the
 	/// loopback health check in RPPairing Diagnostics.
 	static let loopbackAddress = "127.0.0.1"
@@ -145,34 +148,34 @@ enum ZagEndpointProbeResult: Equatable {
 /// installation services, runs inside the encrypted tunnel on addresses the
 /// iPhone assigns, so this is the only transport choice.
 ///
-/// Production paths always use `.localDevVPN`. `.loopbackExperimental` is
+/// Production paths always use `.zagVPN`. `.loopbackExperimental` is
 /// only offered by the diagnostics screen, for one health check at a time.
 enum ZagRPPairingEndpoint: Equatable {
-	case localDevVPN
+	case zagVPN
 	case loopbackExperimental
 
 	var address: String {
 		switch self {
-		case .localDevVPN: return ZagDeviceLink.peerAddress
+		case .zagVPN: return ZagDeviceLink.peerAddress
 		case .loopbackExperimental: return ZagDeviceLink.loopbackAddress
 		}
 	}
 
 	var label: String {
 		switch self {
-		case .localDevVPN: return "LocalDevVPN"
+		case .zagVPN: return "Zag VPN"
 		case .loopbackExperimental: return "Loopback (experimental)"
 		}
 	}
 
 	/// Only the production transport may update the toolbar's RPPairing
 	/// state. A loopback success says nothing about the tunnel.
-	var publishesReadiness: Bool { self == .localDevVPN }
+	var publishesReadiness: Bool { self == .zagVPN }
 
 	/// Accepts only the two known addresses.
 	static func validated(_ address: String) -> ZagRPPairingEndpoint? {
 		switch address {
-		case ZagDeviceLink.peerAddress: return .localDevVPN
+		case ZagDeviceLink.peerAddress: return .zagVPN
 		case ZagDeviceLink.loopbackAddress: return .loopbackExperimental
 		default: return nil
 		}
@@ -191,7 +194,7 @@ enum ZagRPPairingReadiness: Equatable {
 /// Three independent layers, each with explicit "not checked" semantics.
 enum ZagTunnelState: Equatable {
 	case unknown
-	/// A LocalDevVPN-style interface exists, but nothing has answered yet.
+	/// A local tunnel interface exists, but nothing has answered yet.
 	case interfaceDetected
 	/// The iPhone answered through the tunnel (accepted, refused or reset).
 	case operational
@@ -232,20 +235,23 @@ enum ZagPairingState: Equatable {
 	}
 }
 
-/// What the toolbar badge shows. Built from the device-link evidence plus
-/// Mobile Data Fix readiness; it never runs a probe of its own.
+/// What the toolbar badge shows. Built from the device-link evidence and
+/// Zag VPN's state; it never runs a probe of its own.
 enum ZagLocalVPNBadge: Equatable {
-	/// RemotePairing accepted, or a real session verified recently.
+	/// Device services accepted, or a real session verified recently.
 	case reachable
-	/// RemotePairing refuses because of Mobile Data, and the verified,
-	/// authorised Mobile Data Fix will handle installs. The endpoint is not
-	/// directly reachable; installs work through the fix.
-	case mobileDataFixReady
-	/// A Mobile Data Fix install or removal is running.
+	/// Zag VPN is disconnected and connects by itself when a device
+	/// operation needs it. Nothing is wrong.
+	case standby
+	/// A device operation is running through the tunnel.
 	case working
-	/// Connected, but RPPairing is unavailable and the fix can't help now.
+	/// iOS refuses device services through the tunnel while Mobile Data is
+	/// the active network.
+	case cellularBlocked
+	/// Connected, but device services are unavailable.
 	case attention
-	/// LocalDevVPN is not connected, or the credentials were rejected.
+	/// No tunnel and none will connect by itself, or the credentials were
+	/// rejected.
 	case failed
 	case checking
 	case unknown
@@ -253,10 +259,10 @@ enum ZagLocalVPNBadge: Equatable {
 	static func make(
 		model: ZagDeviceLinkModel,
 		wifiConnected: Bool,
-		mobileDataFixReady: Bool,
-		mobileDataFixRunning: Bool
+		connectsAutomatically: Bool,
+		operationRunning: Bool
 	) -> ZagLocalVPNBadge {
-		if mobileDataFixRunning { return .working }
+		if operationRunning { return .working }
 		if case .failed(let kind, let date) = model.pairing,
 		   kind == .pairingRejected || kind == .pairingFile,
 		   date >= (model.service.date ?? .distantPast) {
@@ -267,17 +273,15 @@ enum ZagLocalVPNBadge: Equatable {
 		case .checking: return .checking
 		case .off:
 			switch model.tunnel {
-			case .disconnected: return .failed
+			case .disconnected: return connectsAutomatically ? .standby : .failed
 			// The tunnel interface exists but nothing answers through it.
 			case .interfaceDetected: return .attention
-			case .unknown, .operational: return .unknown
+			case .unknown, .operational: return connectsAutomatically ? .standby : .unknown
 			}
 		case .warning:
-			// The Mobile Data block: the iPhone refuses RemotePairing through
-			// a working tunnel while Wi-Fi is absent.
-			if case .unreachable(.refused, _) = model.service, !wifiConnected, mobileDataFixReady {
-				return .mobileDataFixReady
-			}
+			// The Mobile Data block: the iPhone refuses device services
+			// through a working tunnel while Wi-Fi is absent.
+			if case .unreachable(.refused, _) = model.service, !wifiConnected { return .cellularBlocked }
 			return .attention
 		}
 	}
@@ -296,7 +300,7 @@ enum ZagLinkIndicator: Equatable {
 	case checking
 }
 
-/// Pure state for the Local VPN indicator. Every input carries the time it
+/// Pure state for the Zag VPN toolbar indicator. Every input carries the time it
 /// was observed, and older evidence never replaces newer evidence.
 struct ZagDeviceLinkModel: Equatable {
 	/// A verified RPPairing session is trusted for this long without a new
@@ -412,16 +416,19 @@ struct ZagDeviceLinkModel: Equatable {
 // MARK: - Tunnel interface
 
 enum ZagTunnelInterface {
-	/// LocalDevVPN puts its own end of the tunnel in 10.7.0.0/16 (10.7.1.1 by
-	/// default; StosVPN used 10.7.0.0) on a utun interface.
-	static func isLocalDevTunnel(name: String, ipv4: String) -> Bool {
+	/// A local device tunnel: a utun interface in 10.7.0.0/16 (Zag VPN's
+	/// standard 10.7.0.0, and the convention compatible tunnels follow), or
+	/// at the tunnel address of Zag VPN's applied configuration.
+	static func isLocalTunnel(name: String, ipv4: String,
+							  configured: String = ZagVPNAppliedConfiguration.current.interface.address) -> Bool {
 		guard name.hasPrefix("utun") else { return false }
+		if ipv4 == configured { return true }
 		let parts = ipv4.split(separator: ".").compactMap { Int($0) }
 		return parts.count == 4 && parts[0] == 10 && parts[1] == 7
 	}
 
-	static func containsLocalDevTunnel(_ interfaces: [(name: String, ipv4: String)]) -> Bool {
-		interfaces.contains { isLocalDevTunnel(name: $0.name, ipv4: $0.ipv4) }
+	static func containsLocalTunnel(_ interfaces: [(name: String, ipv4: String)]) -> Bool {
+		interfaces.contains { isLocalTunnel(name: $0.name, ipv4: $0.ipv4) }
 	}
 
 	/// The device's current IPv4 interfaces.
@@ -557,13 +564,13 @@ enum ZagRPPairingFailure {
 		case .pairingFile:
 			return "The saved pairing file is missing or unreadable. Import or create a pairing file, then try again."
 		case .deviceUnreachable:
-			return "Zag Store could not reach the \(ZagDeviceWording.noun)'s device services at \(ZagDeviceLink.peerAddress). Check that LocalDevVPN is connected, then try again."
+			return "Zag Store could not reach the \(ZagDeviceWording.noun)'s device services at \(ZagDeviceLink.peerAddress). Check Zag VPN, then try again."
 		case .connectionInterrupted:
 			return "The connection to the \(ZagDeviceWording.noun)'s device services closed before installation began, for example during a network change. Nothing was installed."
 		case .pairingRejected:
 			return "The \(ZagDeviceWording.noun) rejected the saved pairing credentials. You may need to pair Zag Store again."
 		case .sessionSetup:
-			return "The secure device session could not be set up. Nothing was installed. Try again; if it persists, check LocalDevVPN."
+			return "The secure device session could not be set up. Nothing was installed. Try again; if it persists, open Zag VPN."
 		case .installation:
 			return "The connection failed after installation began on the \(ZagDeviceWording.noun). Zag Store does not retry this automatically; check whether the app installed, then try again."
 		case .other:
@@ -633,7 +640,7 @@ enum ZagDiagnosticReport {
 		var legacyLockdownProbe: ZagDeviceProbeResult?
 		var steps: [ZagDiagnosticStep]
 		var sessionFailure: String?
-		var endpoint: ZagRPPairingEndpoint = .localDevVPN
+		var endpoint: ZagRPPairingEndpoint = .zagVPN
 		var controlPort: UInt16 = ZagDeviceLink.rsdPort
 	}
 

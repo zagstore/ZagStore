@@ -574,7 +574,7 @@ struct ZagAccountPopup: View {
     @State private var accountPath = NavigationPath()
 
     private enum AccountDestination: Hashable {
-        case profile, updates, certificates, installation, signing, notifications, devices, activity, selfUpdate, settings
+        case profile, updates, vpn, certificates, installation, notifications, devices, activity, selfUpdate, settings
     }
 
     private var themeTint: Color { Color(hex: themeColorHex) }
@@ -632,14 +632,17 @@ struct ZagAccountPopup: View {
                             }
                         }
                     }
-                    NavigationLink(value: AccountDestination.certificates) {
-                        Text("Certificates")
+                    // The same Zag VPN page and controller as Settings.
+                    if ZagVPNController.isAvailable {
+                        NavigationLink(value: AccountDestination.vpn) {
+                            Text("Zag VPN")
+                        }
                     }
                     NavigationLink(value: AccountDestination.installation) {
                         Text("Installation")
                     }
-                    NavigationLink(value: AccountDestination.signing) {
-                        Text("Signing")
+                    NavigationLink(value: AccountDestination.certificates) {
+                        Text("Certificates")
                     }
                     NavigationLink(value: AccountDestination.devices) {
                         Text("Devices")
@@ -709,8 +712,8 @@ struct ZagAccountPopup: View {
                     case .profile: ZagAccountAvatarEditor()
                     case .updates: ZagUpdatesPopup(updates: updateManager.updates, embeddedInAccountNavigation: true)
                     case .certificates: CertificatesView()
+                    case .vpn: ZagVPNView()
                     case .installation: InstallationView()
-                    case .signing: ConfigurationView()
                     case .notifications: ZagAccountNotificationsView()
                     case .devices: ZagDevicesPage().tint(themeTint)
                     // The same screen and model as the Activity page, pushed
@@ -731,7 +734,9 @@ struct ZagAccountPopup: View {
                     }
                 }
                 .toolbar {
-                    if destination != .settings && destination != .certificates {
+                    // Settings and Certificates keep their own; Zag VPN puts
+                    // the X after its own trailing tools.
+                    if destination != .settings && destination != .certificates && destination != .vpn {
                         ToolbarItem(placement: .topBarTrailing) {
                             Button(action: onClose) {
                                 Image(systemName: "xmark")
@@ -871,17 +876,16 @@ private struct ZagAccountAvatarEditor: View {
 
 struct ZagLocalVPNToolbarStatus: View {
     @StateObject private var monitor = ZagLocalVPNMonitor.shared
-    @ObservedObject private var mobileDataFix = ZagMobileDataInstallCoordinator.shared
-    @ObservedObject private var shortcut = ZagMobileDataToggleController.shared
+    @ObservedObject private var vpn = ZagVPNController.shared
+    @ObservedObject private var operations = ZagDeviceOperationCoordinator.shared
     @State private var showDetails = false
 
     private var badge: ZagLocalVPNBadge {
         ZagLocalVPNBadge.make(
             model: monitor.model,
             wifiConnected: monitor.physicalNetworks.contains("Wi-Fi"),
-            mobileDataFixReady: ZagMobileDataToggle.canRunAutomatically(shortcut.record)
-                && mobileDataFix.automaticHandling == true,
-            mobileDataFixRunning: mobileDataFix.usingMobileDataFix
+            connectsAutomatically: vpn.connectsAutomatically,
+            operationRunning: operations.stage != .idle
         )
     }
 
@@ -889,10 +893,10 @@ struct ZagLocalVPNToolbarStatus: View {
 
     private var statusColor: Color {
         switch badge {
-        case .checking, .unknown: return .secondary
-        case .attention: return .orange
+        case .checking, .unknown, .standby: return .secondary
+        case .attention, .cellularBlocked: return .orange
         case .failed: return .red
-        case .reachable, .mobileDataFixReady, .working: return Self.green
+        case .reachable, .working: return Self.green
         }
     }
 
@@ -900,31 +904,31 @@ struct ZagLocalVPNToolbarStatus: View {
         switch badge {
         case .checking, .working: return "…"
         case .unknown: return "—"
-        case .attention, .failed: return "!"
+        case .attention, .failed, .cellularBlocked: return "!"
         case .reachable: return "ON"
-        case .mobileDataFixReady: return "AUTO"
+        case .standby: return "AUTO"
         }
     }
 
     private var accessibilityText: String {
         switch badge {
-        case .checking: return "Checking local VPN connection"
-        case .unknown: return "Local VPN status unknown"
-        case .attention: return "Local VPN connected, device connection unavailable"
-        case .failed: return "Local VPN not connected or device connection failed"
-        case .reachable: return "Local VPN device connection reachable"
-        case .mobileDataFixReady: return "Local VPN connected, installs use Mobile Data Fix"
-        case .working: return "Mobile Data Fix in progress"
+        case .checking: return "Checking Zag VPN"
+        case .unknown: return "Zag VPN status unknown"
+        case .standby: return "Zag VPN connects automatically when needed"
+        case .attention: return "Zag VPN connected, device services unavailable"
+        case .cellularBlocked: return "Zag VPN connected, device services refused over Mobile Data"
+        case .failed: return "Zag VPN not connected or device connection failed"
+        case .reachable: return "Zag VPN connected, device services reachable"
+        case .working: return "Device operation in progress through Zag VPN"
         }
     }
 
     var body: some View {
         VStack(spacing: 0) {
-            Text("LOCAL")
+            Text("ZAG")
                 .font(.system(size: 8, weight: .semibold, design: .rounded))
                 .foregroundStyle(.secondary)
-            // 13.34 pt renders VPN as wide as LOCAL (26.73 vs 26.74 pt in SF
-            // Pro Rounded), so the three lines share one visual width.
+            // 13.34 pt keeps VPN at its established width above the status.
             Text("VPN")
                 .font(.system(size: 13.34, weight: .bold, design: .rounded))
                 .foregroundStyle(.primary)
@@ -947,6 +951,8 @@ struct ZagLocalVPNToolbarStatus: View {
 
 private struct ZagLocalVPNDetailsView: View {
     @ObservedObject private var monitor = ZagLocalVPNMonitor.shared
+    @ObservedObject private var vpn = ZagVPNController.shared
+    @State private var showDashboard = false
 
     private var model: ZagDeviceLinkModel { monitor.model }
 
@@ -979,11 +985,8 @@ private struct ZagLocalVPNDetailsView: View {
     }
 
     private var guidance: String? {
-        if case .unreachable(.refused, _) = model.service,
-           !monitor.physicalNetworks.contains("Wi-Fi"),
-           ZagMobileDataToggle.canRunAutomatically(ZagMobileDataToggleController.shared.record),
-           ZagMobileDataInstallCoordinator.shared.automaticHandling == true {
-            return "The \(ZagDeviceWording.noun) refuses device services while Mobile Data is on. Installs and removals turn Mobile Data off briefly with Mobile Data Fix."
+        if case .unreachable(.refused, _) = model.service, !monitor.physicalNetworks.contains("Wi-Fi") {
+            return ZagDeviceOperationError.cellularBlocked.localizedDescription
         }
         if case .failed(let kind, _) = model.pairing, model.indicator == .warning {
             return ZagRPPairingFailure.explanation(kind)
@@ -991,8 +994,10 @@ private struct ZagLocalVPNDetailsView: View {
         switch model.service {
         case .noResponse:
             return model.tunnel == .disconnected
-                ? "LocalDevVPN does not appear to be connected. Connect it, then return to Zag Store."
-                : "Nothing answered through the tunnel. Reconnect LocalDevVPN and refresh."
+                ? (vpn.connectsAutomatically
+                    ? "Zag VPN is disconnected. It connects by itself for installs, updates and removals."
+                    : "No local tunnel is connected. Open Zag VPN and connect.")
+                : "Nothing answered through the tunnel. Reconnect Zag VPN and refresh."
         case .unreachable:
             return "The tunnel works, but the \(ZagDeviceWording.noun) did not accept the RemotePairing connection. Run the RPPairing health check for details."
         default:
@@ -1003,7 +1008,7 @@ private struct ZagLocalVPNDetailsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Label("Local VPN", systemImage: "network")
+                Label("Zag VPN", systemImage: "network")
                     .font(.headline)
                 Spacer()
                 Button {
@@ -1012,9 +1017,12 @@ private struct ZagLocalVPNDetailsView: View {
                     Image(systemName: "arrow.clockwise")
                 }
                 .disabled(model.checking)
-                .accessibilityLabel("Refresh Local VPN status")
+                .accessibilityLabel("Refresh Zag VPN status")
             }
             Divider()
+            LabeledContent("Zag VPN") {
+                Text(vpn.statusTitle).foregroundStyle(vpn.isConnected ? .green : .secondary)
+            }
             LabeledContent("Tunnel") {
                 Text(tunnelText.0).foregroundStyle(tunnelText.1)
             }
@@ -1045,13 +1053,25 @@ private struct ZagLocalVPNDetailsView: View {
                     .font(.caption)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Text("Checks that the \(ZagDeviceWording.noun) accepts the RemotePairing connection through the local tunnel, on Wi-Fi or mobile data. RPPairing shows the latest health check or installation.")
+            Text("Checks that the \(ZagDeviceWording.noun) accepts the RemotePairing connection through Zag VPN. RPPairing shows the latest health check or installation.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            if vpn.capability == .available {
+                Button {
+                    showDashboard = true
+                } label: {
+                    Label("Open Zag VPN", systemImage: "globe")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+            }
         }
         .padding(18)
         .frame(width: 300)
+        .sheet(isPresented: $showDashboard) {
+            NavigationStack { ZagVPNView() }
+        }
     }
 }
 

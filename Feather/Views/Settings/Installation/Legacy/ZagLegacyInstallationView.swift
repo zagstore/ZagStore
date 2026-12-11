@@ -4,7 +4,7 @@ import IDeviceSwift
 import UniformTypeIdentifiers
 
 /// Installation on iOS/iPadOS 16: an imported lockdown pairing file,
-/// LocalDevVPN and the lockdown heartbeat. Mirrors the RPPairing screen.
+/// Zag VPN and the lockdown heartbeat. Mirrors the RPPairing screen.
 ///
 /// Every row only reads published state or enqueues work: device I/O runs
 /// on worker threads with deadlines (ZagLegacyLockdownWorker), and the
@@ -19,7 +19,7 @@ struct ZagLegacyInstallationView: View {
 	@State private var importing = false
 	@State private var confirmingRemoval = false
 	@State private var notice: Notice?
-	@State private var localDevVPNInstalled = false
+	@ObservedObject private var zagVPN = ZagVPNController.shared
 
 	private struct Notice: Identifiable {
 		let id = UUID()
@@ -29,8 +29,6 @@ struct ZagLegacyInstallationView: View {
 
 	static let pairingTypes: [UTType] = [.mobiledevicepairing, .xmlPropertyList, .propertyList]
 	static let pairingGuideURL = URL(string: "https://github.com/claration/Impactor#pairing-file")
-	static let localDevVPNStoreURL = URL(string: "https://apps.apple.com/us/app/localdevvpn/id6755608044")
-	static let localDevVPNConnectURL = URL(string: "localdevvpn://enable?scheme=feather")
 
 	var body: some View {
 		NBList(.localized("Installation")) {
@@ -62,7 +60,6 @@ struct ZagLegacyInstallationView: View {
 			Alert(title: Text(notice.title), message: Text(notice.message), dismissButton: .cancel(Text("OK")))
 		}
 		.onAppear {
-			localDevVPNInstalled = Self.localDevVPNConnectURL.map { UIApplication.shared.canOpenURL($0) } ?? false
 			ZagLocalVPNMonitor.shared.startIfNeeded()
 			checkIfIdle()
 		}
@@ -79,7 +76,7 @@ struct ZagLegacyInstallationView: View {
 			                         value: "Pairing File", indicator: "iphone.gen1", color: .secondary)
 			ZagInstallationStatusRow(title: "Pairing", usesPairingIcon: true,
 			                         value: pairing.text, indicator: pairing.icon, color: pairing.color)
-			ZagInstallationStatusRow(title: "LocalDevVPN", systemImage: "network",
+			ZagInstallationStatusRow(title: zagVPN.capability == .available ? "Zag VPN" : "Local Tunnel", systemImage: "network",
 			                         value: tunnel.text, indicator: tunnel.icon, color: tunnel.color)
 			ZagInstallationStatusRow(title: "Device Services", systemImage: "arrow.down.app",
 			                         value: connection.text, indicator: connection.icon, color: connection.color)
@@ -151,23 +148,30 @@ struct ZagLegacyInstallationView: View {
 
 	private var networkSection: some View {
 		Section {
-			if !tunnelUp {
+			if !tunnelUp, zagVPN.canConnect {
 				Button {
-					open(localDevVPNInstalled ? Self.localDevVPNConnectURL : Self.localDevVPNStoreURL)
+					Task { _ = await zagVPN.connect() }
 				} label: {
-					Label(localDevVPNInstalled ? "Connect LocalDevVPN" : "Download LocalDevVPN",
-					      systemImage: localDevVPNInstalled ? "link" : "arrow.down.app")
+					Label("Connect Zag VPN", systemImage: "link")
 						.labelStyle(ZagInstallationRowLabelStyle(tinted: false))
 				}
-			} else {
-				Label("LocalDevVPN Connected", systemImage: "checkmark.circle")
+			} else if tunnelUp {
+				Label("Zag VPN Connected", systemImage: "checkmark.circle")
 					.labelStyle(ZagInstallationRowLabelStyle(tinted: true))
 					.foregroundStyle(.secondary)
+			}
+			if zagVPN.capability == .available {
+				NavigationLink {
+					ZagVPNView()
+				} label: {
+					Label("Zag VPN", systemImage: "globe")
+						.labelStyle(ZagInstallationRowLabelStyle(tinted: false))
+				}
 			}
 		} header: {
 			Text("Connection")
 		} footer: {
-			Text("Device services are reached at \(ZagDeviceLink.peerAddress) through LocalDevVPN on any network.")
+			Text("Device services are reached at \(ZagDeviceLink.peerAddress) through Zag VPN. The lockdown heartbeat needs Zag VPN connected; keep it connected while you rely on installation.")
 		}
 	}
 
@@ -209,7 +213,7 @@ struct ZagLegacyInstallationView: View {
 			do {
 				try FR.movePairing(url)
 				notice = Notice(title: "Pairing File Imported",
-				                message: "Zag Store is checking the connection. Keep LocalDevVPN connected.")
+				                message: "Zag Store is checking the connection. Keep Zag VPN connected.")
 				core.startGate2Probe()
 			} catch {
 				notice = Notice(title: "Pairing File Not Imported", message: error.localizedDescription)
@@ -281,7 +285,7 @@ struct ZagLegacyInstallationView: View {
 		if tunnelUp { return ("Connected", "checkmark.circle.fill", .green) }
 		switch vpn.model.service {
 		case .notChecked: return ("Checking…", "circle.dotted", .secondary)
-		default: return (localDevVPNInstalled ? "Not Connected" : "Not Installed", "exclamationmark.circle", .orange)
+		default: return (zagVPN.capability == .available ? "Not Connected" : "Unavailable", "exclamationmark.circle", .orange)
 		}
 	}
 

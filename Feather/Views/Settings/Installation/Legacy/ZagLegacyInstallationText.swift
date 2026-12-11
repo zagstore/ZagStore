@@ -27,18 +27,18 @@ enum ZagLegacyInstallationText {
 
 	static func troubleshooting(hasPairing: Bool, pairingRejected: Bool, tunnelUp: Bool, servicesVerified: Bool, developerMode: Bool?) -> String {
 		if !hasPairing {
-			return "Import a pairing file created on a computer for this device, then connect LocalDevVPN."
+			return "Import a pairing file created on a computer for this device, then connect Zag VPN."
 		}
 		if pairingRejected { return rejected }
 		if !tunnelUp {
-			return "Connect LocalDevVPN to reach this device's services, then tap Reconnect."
+			return "Connect Zag VPN to reach this device's services, then tap Reconnect."
 		}
 		if !servicesVerified {
-			return "LocalDevVPN is connected. Tap Reconnect to check the device services."
+			return "Zag VPN is connected. Tap Reconnect to check the device services."
 		}
 		if developerMode == false {
 			return "Apps signed with an Apple ID need Developer Mode: Settings → Privacy & Security → Developer Mode."
 		}
-		return "Ready to install. Keep LocalDevVPN connected while apps install or renew."
+		return "Ready to install. Zag VPN connects by itself while apps install or renew."
 	}
 }

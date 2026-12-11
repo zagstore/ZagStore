@@ -128,7 +128,7 @@ struct ZagSignedAppRecord: Codable, Equatable, Sendable {
 enum ZagRefreshFailureReason: String, Codable, Sendable {
 	case signedOut
 	case network
-	/// LocalDevVPN is off or the device's services did not answer.
+	/// Zag VPN is off or the device's services did not answer.
 	case deviceUnreachable
 	case appIDCapacity
 	case installSlots

@@ -58,7 +58,7 @@ enum ZagEndpointProbe {
 /// Diagnostic evidence only: the RPPairing transport does not use this port.
 ///
 /// Both probes use default TCP parameters, so they are never tied to Wi-Fi
-/// or cellular: the system routes the peer address into the LocalDevVPN
+/// or cellular: the system routes the peer address into the local
 /// tunnel on any network. The connection is always cancelled when the probe
 /// ends, whatever the outcome.
 enum ZagLockdownProbe {

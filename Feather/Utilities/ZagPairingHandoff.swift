@@ -151,7 +151,7 @@ enum ZagPairingHandoff {
 		/// exact device. Installation is now possible.
 		case activated
 		/// The record is valid and installed, but the device could not be
-		/// reached to confirm it (LocalDevVPN not connected). Not final.
+		/// reached to confirm it (Zag VPN not connected). Not final.
 		case staged
 		/// The app already had this exact pairing. Nothing was changed.
 		case unchanged

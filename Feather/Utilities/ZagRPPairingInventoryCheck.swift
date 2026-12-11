@@ -1,8 +1,8 @@
 import Foundation
 
 // Reads the device's installed apps over RPPairing until an expected change
-// shows up, bounded. Used while Mobile Data Fix still has Mobile Data off:
-// after `on`, the iPhone refuses RPPairing again and the list can't be read.
+// shows up, bounded. Used inside a device operation, while Zag VPN is still
+// held for it, so the confirmation uses the same connection.
 // Foundation only, with every dependency injected, so it is tested on the host.
 
 @MainActor

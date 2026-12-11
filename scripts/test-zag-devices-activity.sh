@@ -9,7 +9,7 @@ U="$ROOT/Feather/Utilities"
 
 xcrun swiftc -parse-as-library -warnings-as-errors \
 	"$U/ZagAccountActivity.swift" "$U/ZagAppOperationLog.swift" "$U/ZagAppActivityTimeline.swift" \
-	"$U/ZagStorageUsage.swift" "$U/ZagDeviceProfile.swift" "$U/ZagSourcesOverview.swift" \
+	"$U/ZagStorageUsage.swift" "$U/ZagDeviceProfile.swift" "$U/ZagSigningReadiness.swift" "$U/ZagSourcesOverview.swift" \
 	"$ROOT/scripts/ZagDevicesActivityTests.swift" -o "$WORK/tests"
 TMPDIR="$WORK/" "$WORK/tests"
 
@@ -80,7 +80,16 @@ checks = {
         "udid" not in devices.lower() and "artifactDeviceUDID" not in activity,
     "pairing checks run only on request":
         devices.count("verification.verify()") == 1 and "func requestCheck()" in devices
-        and ".onAppear {\n\t\t\tlink.startIfNeeded()\n\t\t\tstorage.refresh(force: false)" in devices,
+        and ".onAppear {\n\t\t\tlink.startIfNeeded()\n\t\t\tsigningMonitor.refresh()\n\t\t\tstorage.refresh(force: false)" in devices,
+    "Devices: signing readiness comes from the native Apple ID catalog, refreshed on every change":
+        "@ObservedObject private var signingMonitor = ZagSigningReadinessMonitor.shared" in devices
+        and "signing: signingMonitor.readiness" in devices and "ZagSigningSummary" not in devices
+        and ".registry.v2" not in devices,
+    "Devices: Zag VPN, device services, pairing and signing are separate rows":
+        all(f'statusRow("{t}"' in devices for t in ["Pairing", "Zag VPN", "Device Services"]) and "signingRow(signing)" in devices
+        and "LocalDevVPN" not in devices,
+    "Signing changes are announced by the Apple ID keychain":
+        (F / "Utilities/FreeAccount/ZagNativeAppleIDs.swift").read_text().count("signingStateChanged()") >= 4,
     "storage is measured off the main thread and reused":
         "Task.detached(priority: .utility) { () -> Result<ZagStorageReport, Error>" in devices
         and "reuseInterval: TimeInterval = 5 * 60" in devices,
@@ -143,6 +152,13 @@ checks = {
     "inside the Avatar popup Activity shows no Avatar and keeps its tools":
         page.count("ZagProfileToolbarButton()") == 1
         and page.index("if insideAccountPopup {") < page.index("filterMenu\n\t\t\t\tmoreMenu") < page.index("} else {", page.index("if insideAccountPopup {")),
+    "Avatar popup: no Signing row; App Updates, Zag VPN, Installation, Certificates, Devices, Activity, Notifications":
+        "AccountDestination.signing" not in popup and "case .signing" not in popup
+        and [popup.index(f"NavigationLink(value: AccountDestination.{d})") for d in ["updates", "vpn", "installation", "certificates", "devices", "activity", "notifications"]]
+            == sorted(popup.index(f"NavigationLink(value: AccountDestination.{d})") for d in ["updates", "vpn", "installation", "certificates", "devices", "activity", "notifications"]),
+    "Avatar popup: Zag VPN opens the same page as Settings":
+        "case .vpn: ZagVPNView()" in popup and "ZagVPNView()" in (F / "Views/Settings/SettingsView.swift").read_text()
+        and "ZagIntegratedVPN" not in tabbar,
     "the Avatar popup pushes Activity in its own stack with a chevron":
         "NavigationLink(value: AccountDestination.activity)" in popup and "case .activity: ZagActivityScreen()" in popup
         and "onOpenActivity" not in tabbar and "ZagActivityPage()" not in popup and "activityHandoff" not in tabbar,

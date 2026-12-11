@@ -352,7 +352,7 @@ import Foundation
 		let t = ZagLegacyInstallationText.troubleshooting
 		expect(t(false, false, false, false, nil).hasPrefix("Import a pairing file"), "without pairing the first step is importing one")
 		expect(t(true, true, true, true, true) == ZagLegacyInstallationText.rejected, "a rejected pairing takes priority")
-		expect(t(true, false, false, false, nil).contains("Connect LocalDevVPN"), "without the tunnel the user is told to connect")
+		expect(t(true, false, false, false, nil).contains("Connect Zag VPN"), "without the tunnel the user is told to connect Zag VPN")
 		expect(t(true, false, true, false, nil).contains("Reconnect"), "with the tunnel the user is told to reconnect")
 		expect(t(true, false, true, true, false).contains("Developer Mode"), "Developer Mode off is explained")
 		expect(t(true, false, true, true, true).hasPrefix("Ready"), "a verified setup is ready")

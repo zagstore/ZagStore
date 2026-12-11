@@ -32,8 +32,8 @@ struct InstallationView: View {
 
 
 private struct RPPairingView: View {
-	@State private var isLocalDevVpnAvailable = true
 	@StateObject private var pairingCore = ZagRPPairingCore.shared
+	@ObservedObject private var vpn = ZagVPNController.shared
     @ObservedObject private var pairingVerification = ZagRPPairingLaunchService.shared
 	@State private var showGate4Importer = false
     @State private var showModernCandidateImporter = false
@@ -58,23 +58,29 @@ private struct RPPairingView: View {
 				color: pairingCore.hasSavedPairing ? .green : .orange
 			)
 
-			Button {
-				guard !tunnelVerified else { return }
-				if isLocalDevVpnAvailable {
-					UIApplication.open("localdevvpn://enable?scheme=feather")
-				} else {
-					UIApplication.open("https://apps.apple.com/us/app/localdevvpn/id6755608044")
+			if vpn.capability == .available {
+				NavigationLink {
+					ZagVPNView()
+				} label: {
+					directStatusRow(
+						"Zag VPN",
+						titleSystemImage: "network",
+						value: zagVPNStatusText,
+						systemImage: tunnelVerified ? "checkmark.circle.fill" : (vpn.isConnected ? "circle.dotted" : "globe"),
+						color: tunnelVerified ? .green : .accentColor
+					)
 				}
-			} label: {
+			} else {
+				// No Zag VPN in this copy: report a compatible local tunnel
+				// without calling it Zag VPN.
 				directStatusRow(
-					"LocalDevVPN",
+					"Local Tunnel",
 					titleSystemImage: "network",
-					value: tunnelVerified ? "Connected" : (isLocalDevVpnAvailable ? "Connect" : "Download"),
-					systemImage: tunnelVerified ? "checkmark.circle.fill" : "link",
-					color: tunnelVerified ? .green : .accentColor
+					value: tunnelVerified ? "Connected" : "Not Connected",
+					systemImage: tunnelVerified ? "checkmark.circle.fill" : "exclamationmark.circle",
+					color: tunnelVerified ? .green : .orange
 				)
 			}
-			.buttonStyle(.plain)
 
 			directStatusRow(
 				"Installation",
@@ -88,7 +94,7 @@ private struct RPPairingView: View {
 		} header: {
 			Text("Status")
 		} footer: {
-			Text("RPPairing requires pairing and a LocalDevVPN connection for direct installation.")
+			Text("Direct installation needs pairing and Zag VPN. Zag VPN connects by itself while Zag Store talks to this \(ZagDeviceWording.noun), unless you change that in Zag VPN.")
 		}
 
 		Section {
@@ -226,14 +232,6 @@ private struct RPPairingView: View {
 		}
 
 		Section {
-			ZagMobileDataFixRow()
-		} header: {
-			Text("Mobile Data")
-		} footer: {
-			Text("Install over 4G or 5G by letting an Apple Shortcut turn Mobile Data off during the install.")
-		}
-
-		Section {
 			ZagDeferredNavigationLink(scope: RPPairingView.self) {
 				RPPairingDiagnosticsView()
                     .zagSettingsDestinationAvatar()
@@ -347,6 +345,13 @@ private struct RPPairingView: View {
         case .failed(let message): unpairError = message
         }
     }
+
+	private var zagVPNStatusText: String {
+		if tunnelVerified { return "Connected" }
+		if vpn.isActive { return vpn.statusTitle }
+		if vpn.capability != .available { return "Unavailable" }
+		return vpn.connectsAutomatically ? "Automatic" : "Off"
+	}
 
 	private var tunnelVerified: Bool {
 		switch pairingCore.gate2State {
@@ -491,9 +496,8 @@ struct RPPairingDiagnosticsView: View {
 
 	private enum ReportState { case idle, preparing, copied }
 	@State private var traceState: ReportState = .idle
-	@ObservedObject private var mobileDataToggle = ZagMobileDataToggleController.shared
-	@ObservedObject private var mobileDataInstall = ZagMobileDataInstallCoordinator.shared
-	@State private var toggleLogCopied = false
+	@ObservedObject private var operations = ZagDeviceOperationCoordinator.shared
+	@State private var operationLogCopied = false
 	@State private var traceSummary: [String] = []
 
 	var body: some View {
@@ -538,14 +542,14 @@ struct RPPairingDiagnosticsView: View {
 			} footer: {
 				Text("Automatic mode keeps the last selected port and looks for this \(ZagDeviceWording.noun)’s Bonjour advertisement when the connection fails. Apply Port or Use Default Port switches to manual mode. If discovery is unavailable, connect to Wi-Fi and allow Local Network access. Pairing credentials are preserved.")
 			}
-			.disabled(pairingCore.isRunning || pairingCore.isGate2Running || pairingCore.isTransportBusy || mobileDataInstall.isBusy)
+			.disabled(pairingCore.isRunning || pairingCore.isGate2Running || pairingCore.isTransportBusy || operations.isBusy)
 			.onChange(of: pairingCore.gate2ControlPort) { port in
 				if !manualControlPort { controlPortInput = String(port) }
 			}
 
 			Section {
 				gate2Row("Pairing Credentials", complete: pairingCore.pairingFileExists)
-				gate2Row("LocalDevVPN / RPPairing", stage: .lockdown)
+				gate2Row("Zag VPN / RPPairing", stage: .lockdown)
 				gate2Row("RPPairing Pair-Verify", stage: .pairRecord)
 				gate2Row("TLS-PSK Device Tunnel", stage: .coreDevice)
 				gate2Row("RSD", stage: .rsd)
@@ -577,10 +581,10 @@ struct RPPairingDiagnosticsView: View {
 
 				Button {
 					guard pairingCore.pairingFileExists else {
-						healthMessage = "Pair this \(ZagDeviceWording.noun) first. The full health check needs saved RPPairing credentials before it can test LocalDevVPN, Pair-Verify, RSD, Installation Proxy and AFC."
+						healthMessage = "Pair this \(ZagDeviceWording.noun) first. The full health check needs saved RPPairing credentials before it can test Zag VPN, Pair-Verify, RSD, Installation Proxy and AFC."
 						return
 					}
-					pairingCore.startGate2Probe()
+					pairingCore.startHealthCheckThroughZagVPN()
 				} label: {
 					Label(pairingCore.isGate2Running ? "Running Health Check…" : "Run Full Health Check", systemImage: pairingCore.isGate2Running ? "wave.3.right" : "stethoscope")
 				}
@@ -597,7 +601,7 @@ struct RPPairingDiagnosticsView: View {
 				}
 				.disabled(pairingCore.isGate2Running)
 
-				if pairingCore.gate2Endpoint != .localDevVPN || pairingCore.gate2ControlPort != ZagDeviceLink.defaultControlPort {
+				if pairingCore.gate2Endpoint != .zagVPN || pairingCore.gate2ControlPort != ZagDeviceLink.defaultControlPort {
 					LabeledContent("Target") {
 						Text("\(pairingCore.gate2Endpoint.address):\(pairingCore.gate2ControlPort)")
 							.font(.footnote.monospaced())
@@ -630,7 +634,7 @@ struct RPPairingDiagnosticsView: View {
 			} header: {
 				Text("Health Checks")
 			} footer: {
-				Text("Connect LocalDevVPN first. This verifies pairing, Pair-Verify, TLS-PSK, RSD, Installation Proxy, app lookup, and AFC/PublicStaging write-read-cleanup. The copied report includes the network type, timings and the first failing step, without device names, identifiers or keys.")
+				Text("Zag VPN connects for the check. This verifies pairing, Pair-Verify, TLS-PSK, RSD, Installation Proxy, app lookup, and AFC/PublicStaging write-read-cleanup. The copied report includes the network type, timings and the first failing step, without device names, identifiers or keys.")
 			}
 
 			Section {
@@ -665,54 +669,27 @@ struct RPPairingDiagnosticsView: View {
 			} header: {
 				Text("Connection Trace")
 			} footer: {
-				Text("Tests whether TCP crosses LocalDevVPN and how the RemotePairing port answers on this network, then copies a redacted trace. Nothing is sent on these connections. Run it on Wi-Fi and on mobile data and compare.")
+				Text("Tests whether TCP crosses Zag VPN and how the RemotePairing port answers on this network, then copies a redacted trace. Nothing is sent on these connections. Run it on Wi-Fi and on mobile data and compare.")
 			}
 
-			Section {
-				ForEach(ZagMobileDataToggle.Command.allCases, id: \.self) { command in
+			if !operations.decisionLog.isEmpty {
+				Section {
+					ForEach(Array(operations.decisionLog.enumerated()), id: \.offset) { _, line in
+						Text(line)
+							.font(.footnote.monospaced())
+							.textSelection(.enabled)
+					}
 					Button {
-						toggleLogCopied = false
-						mobileDataToggle.run(command)
+						UIPasteboard.general.string = "Last device operation\n" + operations.decisionLog.joined(separator: "\n")
+						operationLogCopied = true
 					} label: {
-						Label("Run \(command.rawValue)", systemImage: command == .status ? "checkmark.shield" : (command == .off ? "antenna.radiowaves.left.and.right.slash" : "antenna.radiowaves.left.and.right"))
+						Label(operationLogCopied ? "Log Copied" : "Copy Operation Log", systemImage: operationLogCopied ? "checkmark" : "doc.on.doc")
 					}
-					.disabled(mobileDataToggle.isBusy || pairingCore.isGate2Running)
+				} header: {
+					Text("Last Device Operation")
+				} footer: {
+					Text("How Zag VPN and the device services were checked before the last installation, update, refresh or removal.")
 				}
-
-				if mobileDataToggle.isBusy {
-					Button("Cancel", role: .cancel) { mobileDataToggle.cancel() }
-				}
-
-				ForEach(mobileDataToggle.events) { event in
-					Text("+\(event.milliseconds) ms  \(event.text)")
-						.font(.footnote.monospaced())
-						.textSelection(.enabled)
-				}
-
-				if !mobileDataInstall.decisionLog.isEmpty {
-					DisclosureGroup("Last Install or Removal Decision") {
-						ForEach(Array(mobileDataInstall.decisionLog.enumerated()), id: \.offset) { _, line in
-							Text(line)
-								.font(.footnote.monospaced())
-								.textSelection(.enabled)
-						}
-					}
-				}
-
-				if !mobileDataToggle.events.isEmpty || !mobileDataInstall.decisionLog.isEmpty {
-					Button {
-						UIPasteboard.general.string = mobileDataToggle.report()
-							+ "\n\nLast install or removal decision\n"
-							+ mobileDataInstall.decisionLog.joined(separator: "\n")
-						toggleLogCopied = true
-					} label: {
-						Label(toggleLogCopied ? "Log Copied" : "Copy Shortcut Log", systemImage: toggleLogCopied ? "checkmark" : "doc.on.doc")
-					}
-				}
-			} header: {
-				Text(ZagMobileDataToggle.shortcutName)
-			} footer: {
-				Text("Runs the Shortcut with one command and records every callback parameter Shortcuts returns. After off, RPPairing readiness is confirmed by the full health check; after on, by the system network path.")
 			}
 
 			Section {

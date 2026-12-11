@@ -1354,12 +1354,9 @@ extension LibraryView {
 		guard rppairingCore.pairingFileExists else { return false }
 
 		let installedBundleIDs: Set<String>
-		if let uuid = app.uuid, let captured = ZagMobileDataInstallCoordinator.shared.takeInventory(jobID: uuid) {
-			// Mobile Data install: the device list was read before Mobile
-			// Data came back on; a new query now would be refused.
-			installedBundleIDs = captured
-		} else { do {
-			installedBundleIDs = try await withCheckedThrowingContinuation {
+		do {
+			// Read through the same Zag VPN connection the installation used.
+			installedBundleIDs = try await ZagVPNController.shared.withDeviceAccess("App inventory") { try await withCheckedThrowingContinuation {
 				(continuation: CheckedContinuation<Set<String>, Error>) in
 				do {
 					try rppairingCore.refreshInstalledApps { result in
@@ -1368,14 +1365,14 @@ extension LibraryView {
 				} catch {
 					continuation.resume(throwing: error)
 				}
-			}
+			} }
 		} catch {
 			print("[Zag Store Inventory] Post-install confirmation failed: " + error.localizedDescription)
 			if let uuid = app.uuid {
 				withAnimation(.easeInOut(duration: 0.35)) { _transactionSignedUUIDs.remove(uuid) }
 			}
 			return false
-		} }
+		}
 
 		guard installedBundleIDs.contains(identifier) else {
 			if let uuid = app.uuid {
@@ -1399,10 +1396,9 @@ extension LibraryView {
 	}
 
 	private func _refreshInstalledAppsFromDevice() {
-		// While Mobile Data Fix runs, returning from Shortcuts must not start
-		// an inventory session: it would hold the one RPPairing connection
-		// the install or removal needs. The operation refreshes afterwards.
-		guard !ZagMobileDataInstallCoordinator.shared.isBusy else { return }
+		// While a device operation runs, an inventory session would hold the
+		// one RPPairing connection it needs. The operation refreshes afterwards.
+		guard !ZagDeviceOperationCoordinator.shared.isBusy else { return }
 		guard rppairingCore.pairingFileExists else {
 			_reconcileManagedInstalledApps()
 			_updateRepositoryUpdates()
@@ -1532,33 +1528,28 @@ extension LibraryView {
 			}
 		}
 
-		// Mobile Data Fix wraps the unchanged RPPairing uninstall when Mobile
-		// Data blocks it; on Wi-Fi it runs directly as before. With Mobile
-		// Data off, the removal is submitted once the connection is free and
-		// confirmed against the device's app list before Mobile Data returns.
+		// The shared device operation coordinator connects Zag VPN, checks the
+		// device services, then runs the RPPairing removal and confirms it
+		// against a fresh device app list.
 		Task { @MainActor in
-			let coordinator = ZagMobileDataInstallCoordinator.shared
+			let coordinator = ZagDeviceOperationCoordinator.shared
 			do {
 				try await coordinator.perform(.uninstall, jobID: "uninstall-\(identifier)") {
-					if coordinator.usingMobileDataFix {
-						let confirmation = try await ZagRPPairingUninstall(env: Self.uninstallEnvironment()).run(bundleID: identifier)
-						coordinator.note("Uninstall confirmed: \(confirmation)")
-					} else {
-						try await Self.submitUninstall(identifier).get()
-					}
+					let confirmation = try await ZagRPPairingUninstall(env: Self.uninstallEnvironment()).run(bundleID: identifier)
+					coordinator.note("Uninstall confirmed: \(confirmation)")
 				}
 				finishDirectRemoval()
-			} catch let reason as ZagMobileDataInstallError {
+			} catch let reason as ZagDeviceOperationError {
 				// The RPPairing uninstall never started; say why rather than
-				// trying a fallback that cannot help on Mobile Data.
+				// trying a fallback that cannot help.
 				_removingBundleIDs.remove(identifier)
 				UIAlertController.showAlertWithOk(
 					title: .localized("Remove App"),
 					message: reason.localizedDescription
 				)
 			} catch let reason as ZagRPPairingUninstallFailure {
-				// Mobile Data path: report the real result. The installed
-				// marker stays, because the app was not confirmed removed.
+				// Report the real result. The installed marker stays,
+				// because the app was not confirmed removed.
 				_removingBundleIDs.remove(identifier)
 				UIAlertController.showAlertWithOk(
 					title: .localized("Remove App"),
@@ -1576,7 +1567,7 @@ extension LibraryView {
 	private static func submitUninstall(_ bundleID: String) async -> Result<Void, Error> {
 		await withCheckedContinuation { continuation in
 			do {
-				try ZagRPPairingCore.shared.uninstallGate4App(bundleID: bundleID, deviceIP: "10.7.0.1") { result in
+				try ZagRPPairingCore.shared.uninstallGate4App(bundleID: bundleID, deviceIP: ZagDeviceLink.peerAddress) { result in
 					continuation.resume(returning: result)
 				}
 			} catch {
@@ -1601,7 +1592,7 @@ extension LibraryView {
 			},
 			sleep: { seconds in try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000)) },
 			now: { Date() },
-			log: { ZagMobileDataInstallCoordinator.shared.note($0) }
+			log: { ZagDeviceOperationCoordinator.shared.note($0) }
 		)
 	}
 
@@ -3839,8 +3830,8 @@ final class ZagUpdateTransactionManager: ObservableObject {
 
 		defer { try? FileManager.default.removeItem(at: packageURL.deletingLastPathComponent()) }
 
-		// Mobile Data Fix wraps the existing installer when Mobile Data blocks it.
-		try await ZagMobileDataInstallCoordinator.shared.install(jobID: signedUUID, bundleID: signed.identifier) {
+		// Zag VPN connects for the installer and the device services are checked first.
+		try await ZagDeviceOperationCoordinator.shared.install(jobID: signedUUID, bundleID: signed.identifier) {
 			try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
 				Task { @MainActor in
 					do {
@@ -3859,9 +3850,7 @@ final class ZagUpdateTransactionManager: ObservableObject {
 
 		if verifyDevice {
 			let pairing = ZagRPPairingCore.shared
-			if ZagMobileDataInstallCoordinator.shared.takeInventory(jobID: signedUUID) == nil {
-				_ = try await pairing.signingDeviceInventory()
-			}
+			_ = try await ZagVPNController.shared.withDeviceAccess("App inventory") { try await pairing.signingDeviceInventory() }
 			let bundle = Storage.shared.getAppDirectory(for: signed).flatMap(Bundle.init(url:))
 			let build = bundle?.object(forInfoDictionaryKey: "CFBundleVersion") as? String
 			guard let identifier = signed.identifier, let installed = pairing.installedAppInfo(bundleID: identifier),

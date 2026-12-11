@@ -28,7 +28,7 @@ import Combine
     var verificationEvents: AnyPublisher<ZagOnboardingPolicy.Verification, Never> {
         // Drop the publisher's initial cached value. Only this new live check counts.
         core.$gate2State.dropFirst().compactMap { [weak self] state -> ZagOnboardingPolicy.Verification? in
-            guard self?.core.gate2Endpoint == .localDevVPN, self?.core.localPairingCleanupPending == false else { return nil }
+            guard self?.core.gate2Endpoint == .zagVPN, self?.core.localPairingCleanupPending == false else { return nil }
             switch state {
             case .complete: return .verified
             case .failed(let message):
@@ -58,7 +58,7 @@ import Combine
     func verify() {
         // Diagnostic mode validates a copy of the saved credentials without
         // pair-setup fallback or rewriting them, then checks the device services.
-        core.startGate2Probe(endpoint: .localDevVPN)
+        core.startGate2Probe(endpoint: .zagVPN)
     }
 }
 

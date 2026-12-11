@@ -22,6 +22,7 @@ LINK="$ROOT/Feather/Utilities/ZagDeviceLink.swift"
 PROBE="$ROOT/Feather/Utilities/ZagLockdownProbe.swift"
 SELFUPDATE="$ROOT/Feather/Utilities/ZagSelfUpdateCoordinator.swift"
 MONITOR="$ROOT/Feather/Utilities/ZagLocalVPNMonitor.swift"
+LIBV="$ROOT/Feather/Views/Library/LibraryView.swift"
 monitor=$(cat "$MONITOR")
 
 check "indicator checks the endpoint the selected transport uses" grep -q 'ZagEndpointProbe.connect(port: transport.isLegacy ? transport.servicePort : originalPort)' <<< "$monitor"
@@ -39,8 +40,8 @@ check "health checks publish readiness only through the endpoint guard" test "$(
 check "the readiness guard checks the endpoint" grep -q 'guard gate2Endpoint.publishesReadiness else { return }' "$CORE"
 check "loopback is requested only from the diagnostics screen" test "$(grep -rl 'loopbackExperimental' "$ROOT/Feather" | grep -v ZagDeviceLink.swift)" = "$ROOT/Feather/Views/Settings/Installation/InstallationView.swift"
 check "no production call site uses the loopback address" bash -c "! grep -rn '127\.0\.0\.1' '$ROOT/Feather' | grep -v 'ZagDeviceLink.swift\|ZagTransportTrace.swift'"
-check "installs, inventory and self-update keep the LocalDevVPN address" bash -c "! grep -rnE 'installGate4IPA|refreshInstalledApps|uninstall' '$ROOT/Feather' | grep -q 'loopback'"
-check "health checks default to LocalDevVPN" grep -q 'func startGate2Probe(endpoint: ZagRPPairingEndpoint = .localDevVPN)' "$CORE"
+check "installs, inventory and self-update keep the Zag VPN device address" bash -c "! grep -rnE 'installGate4IPA|refreshInstalledApps|uninstall' '$ROOT/Feather' | grep -q 'loopback'"
+check "health checks default to Zag VPN" grep -q 'func startGate2Probe(endpoint: ZagRPPairingEndpoint = .zagVPN)' "$CORE"
 check "the endpoint is fixed only after the running-check guard" bash -c "sed -n '/func startGate2Probe(endpoint/,/^	}/p' '$CORE' | awk '/guard !isRunning, !isGate2Running/{g=NR} /gate2Endpoint = endpoint/{e=NR} END{exit !(g && e && g<e)}'"
 check "a queued check keeps its own endpoint" grep -q 'startGate2Probe(endpoint: endpoint)' "$CORE"
 check "no global mutable endpoint override" absent 'static var' "$(sed -n '/enum ZagRPPairingEndpoint/,/^}/p' "$LINK")"
@@ -52,7 +53,7 @@ for file in "$TABBAR" "$LINK" "$PROBE" "$CORE" "$MONITOR"; do
 done
 check "probe uses default TCP parameters (any interface)" grep -q 'using: .tcp' "$PROBE"
 check "probe always cancels its connection" grep -q 'connection.cancel()' "$PROBE"
-check "toolbar keeps the three-line LOCAL / VPN / status layout" bash -c "grep -q 'Text(\"LOCAL\")' '$TABBAR' && grep -q 'Text(\"VPN\")' '$TABBAR' && grep -q 'Text(statusText)' '$TABBAR'"
+check "toolbar keeps the three-line ZAG / VPN / status layout" bash -c "grep -q 'Text(\"ZAG\")' '$TABBAR' && grep -q 'Text(\"VPN\")' '$TABBAR' && grep -q 'Text(statusText)' '$TABBAR'"
 check "Gate4 classifies failures before deciding on a retry" grep -q 'ZagRPPairingFailure.classify(message, installationStarted: installationStarted)' "$CORE"
 check "Gate4 never retries once installation has begun" grep -q 'gate4InstallationCodes: Set<Int32> = \[205, 206, 208, 209, 210\]' "$CORE"
 check "Gate4 retries are opt-in" grep -q 'retryTransientFailures: Bool = false' "$CORE"
@@ -88,28 +89,6 @@ check "rust: only diagnostic sessions trace the control socket" grep -q 'Box::ne
 check "rust: production sessions keep the plain socket" grep -q 'Box::new(stream)' <<< "$(sed -n 4p <<< "$control")"
 check "rust: the wire log never formats buffer contents" bash -c "! sed -n '/^struct TracedStream/,/^fn wire_summary/p' '$RUST' | grep -qE 'from_utf8|\{data|\{buf|filled\(\)\[|:\?\}\", data|hex'"
 check "swift: idle checks send nothing" bash -c "! sed -n '/static func idle(/,/^	}/p' '$TRACE' | grep -q 'send('"
-APP="$ROOT/Feather/FeatherApp.swift"
-CTRL="$ROOT/Feather/Utilities/ZagMobileDataToggleController.swift"
-FIXVIEW="$ROOT/Feather/Views/Settings/Installation/ZagMobileDataFixView.swift"
-check "toggle: callbacks are handled before existing routing" bash -c "sed -n '/private func _handleURL/,/^	}/p' '$APP' | awk '/ZagMobileDataToggleController.shared.handle/{a=NR} /ZagStoreRouter.open/{b=NR} END{exit !(a && b && a<b)}'"
-check "toggle: the router has no shortcut route" absent 'shortcut-callback' "$(cat "$ROOT/Feather/Utils/ZagStoreRouter.swift")"
-check "toggle: launched with the public UIApplication.open API" grep -q 'UIApplication.shared.open(url, options: \[:\])' "$CTRL"
-check "toggle: no private Settings URL schemes" bash -c "! grep -rqE 'App-Prefs:|prefs:root' '$ROOT/Feather'"
-check "toggle: never touches installation, signing or self-update" bash -c "! grep -qE 'installGate4IPA|SigningHandler|ArchiveHandler|ZagSelfUpdate' '$CTRL' '$FIXVIEW'"
-check "toggle: off is confirmed by the health check, not the callback" grep -q 'core.startGate2Probe()' "$CTRL"
-check "toggle: on is confirmed by the network path" grep -q 'physicalNetworks.contains("Cellular")' "$CTRL"
-check "toggle: no automatic retries" bash -c "[ \$(grep -c 'UIApplication.shared.open(url' '$CTRL') -eq 1 ]"
-check "toggle: the temporary launch test is gone" bash -c "[ ! -e '$ROOT/Feather/Utilities/ZagShortcutLaunchTest.swift' ] && ! grep -rq 'ZagShortcutLaunchTest' '$ROOT/Feather'"
-check "toggle: Settings row uses the approved labels" bash -c "grep -q 'Enable app installation over Mobile Data' '$FIXVIEW' && ! grep -rqi 'cellular installation' '$ROOT/Feather' && grep -q '\"Mobile Data Fix\"' '$FIXVIEW'"
-check "toggle: completions are saved to the stored record" grep -q 'update { \$0 = Toggle.record(\$0, after: completion) }' "$CTRL"
-check "toggle: Last Verified is absolute, never relative" bash -c "grep -q 'at.formatted(date: .abbreviated, time: .shortened)' '$FIXVIEW' && ! grep -qE 'style: \\.(relative|timer|offset)|RelativeDateTimeFormatter|doesRelativeDateFormatting' '$FIXVIEW'"
-check "toggle: the app has one setup URL, under /shortcuts/" bash -c "[ \$(grep -rho 'https://zagstore.app/[a-z/-]*' '$ROOT/Feather' | sort -u | grep -c mobile-data-fix) -eq 1 ] && grep -q 'https://zagstore.app/shortcuts/mobile-data-fix/' '$ROOT/Feather/Utilities/ZagMobileDataToggle.swift' && ! grep -rqE 'zagstore.app/mobile-data-fix|icloud.com/shortcuts|\.shortcut\"' '$ROOT/Feather'"
-check "toggle: user-facing text says Mobile Data, not Cellular Data" bash -c "! grep -n 'Cellular Data' '$CTRL' '$FIXVIEW' '$ROOT/Feather/Utilities/ZagMobileDataToggle.swift' && ! grep -n 'Cellular Data' '$ROOT/Feather/Views/Settings/Installation/InstallationView.swift'"
-check "toggle: no Verification Failed label remains" bash -c "! grep -rn 'Verification Failed' '$ROOT/Feather'"
-COORD="$ROOT/Feather/Utilities/ZagMobileDataInstallCoordinator.swift"
-for f in Feather/Views/Sources/Apps/DownloadButtonView.swift Feather/Views/Library/LibraryCellView.swift Feather/Views/Library/LibraryView.swift Feather/Views/Library/Install/InstallPreviewView.swift; do
-	check "install: $(basename $f) installs through Mobile Data Fix" grep -qE '(ZagMobileDataInstallCoordinator.shared|coordinator)\.install\(jobID:' "$ROOT/$f"
-done
 install_reuses_pairing() {
     python3 - "$CORE" <<'PYCODE'
 from pathlib import Path
@@ -124,15 +103,9 @@ assert "case 405:" in source and "savePairedIdentity(device)" in source
 PYCODE
 }
 check "install: the shared worker reuses saved pairing and publishes completion" install_reuses_pairing
-check "install: self-update never uses Mobile Data Fix" bash -c "! grep -q 'ZagMobileDataInstall' '$ROOT/Feather/Utilities/ZagSelfUpdateCoordinator.swift' && grep -q 'if isSelfInstall {' '$ROOT/Feather/Views/Library/Install/InstallPreviewView.swift'"
 check "uninstall: Library removal goes through the shared coordinator" grep -q 'coordinator.perform(.uninstall' "$ROOT/Feather/Views/Library/LibraryView.swift"
 check "uninstall: only one RPPairing uninstall entry point exists" bash -c "[ \$(grep -rn 'uninstallGate4App(' '$ROOT/Feather' | grep -vc 'func uninstallGate4App') -eq 1 ]"
 check "decision: no exact interface-count rule remains" bash -c "! grep -rqE 'count == 1 \\? \\.mobileDataOnly|mobileDataOnly' '$ROOT/Feather'"
-check "decision: Mobile Data Fix requires a refusal through LocalDevVPN" grep -q 'guard endpoint == .refused, tunnel else' "$ROOT/Feather/Utilities/ZagMobileDataInstallFlow.swift"
-OVERLAY="$ROOT/Feather/Views/Settings/Installation/ZagMobileDataInstallOverlay.swift"
-check "ui: no floating installation progress capsule" bash -c "! grep -qE 'StageCapsule|stageText|in: Capsule|coordinator.stage, coordinator' '$OVERLAY'"
-check "ui: no other floating Mobile Data progress UI" bash -c "! grep -rqE 'usingMobileDataFix' '$ROOT/Feather/Views' --include=*.swift --exclude=VariedTabbarView.swift --exclude=LibraryView.swift --exclude=DownloadButtonView.swift --exclude=LibraryCellView.swift && [ \$(grep 'usingMobileDataFix' '$ROOT/Feather/Views/Library/LibraryView.swift' | grep -vc 'jobs.advance(job, to: .restoringMobileData)') -eq 1 ] && for f in Sources/Apps/DownloadButtonView.swift Library/LibraryCellView.swift; do [ \$(grep -c 'usingMobileDataFix' \"$ROOT/Feather/Views/\$f\") -eq 1 ] && grep -q 'if coordinator.usingMobileDataFix { jobs.advance(key, to: .restoringMobileData) }' \"$ROOT/Feather/Views/\$f\" || exit 1; done"
-check "ui: consent alert and recovery banner remain" bash -c "grep -q 'Allow Automatically' '$OVERLAY' && grep -q 'Mobile Data may still be off' '$OVERLAY' && grep -q 'Turn On Mobile Data' '$OVERLAY'"
 CONTROL="$ROOT/Feather/Views/ZagInstallControl.swift"
 BODY="$ROOT/Feather/Views/ZagInstallControlBody.swift"
 check "control: one shared component keeps the 31 pt ring, 2.3 pt stroke and theme tint" bash -c "grep -q 'let size = ZagInstallControlLayout.circle' '$BODY' && grep -q 'arc.lineWidth = ZagInstallControlLayout.ringStroke' '$BODY' && grep -q 'ZagWideGamutTint.color(hex: tintHex)' '$CONTROL'"
@@ -174,38 +147,47 @@ check "ui: safe points keep committed Imported and Signed records" bash -c "[ \$
 check "ui: install jobs are used only by the in-scope rows" bash -c "! grep -rlE 'ZagInstallJobs' '$ROOT/Feather/Views' | grep -vE 'DownloadButtonView.swift|LibraryCellView.swift|LibraryView.swift'"
 
 check "badge: toolbar uses the badge mapping, not the raw indicator" bash -c "grep -q 'ZagLocalVPNBadge.make' '$TABBAR' && ! grep -q 'private var indicator: ZagLinkIndicator' '$TABBAR'"
-check "badge: toolbar observes Shortcut verification and consent" bash -c "grep -q 'ZagMobileDataToggleController.shared' '$TABBAR' && grep -q 'automaticHandling == true' '$TABBAR'"
-check "badge: no badge probes while Mobile Data Fix runs" grep -q 'if ZagMobileDataInstallCoordinator.shared.usingMobileDataFix {' "$MONITOR"
-check "badge: rechecks when Mobile Data Fix finishes" grep -q 'zagDeviceLinkRecheckRequested' "$COORD"
 check "badge: toolbar size and typography unchanged" bash -c "grep -q '.frame(width: 44, height: 39)' '$TABBAR' && grep -q 'size: 9, weight: .bold' '$TABBAR'"
-LIBV="$ROOT/Feather/Views/Library/LibraryView.swift"
-check "uninstall: Wi-Fi path still calls the original RPPairing uninstall directly" bash -c "grep -q 'try await Self.submitUninstall(identifier).get()' '$LIBV' && grep -q 'try ZagRPPairingCore.shared.uninstallGate4App(bundleID: bundleID, deviceIP: \"10.7.0.1\")' '$LIBV'"
-check "uninstall: Mobile Data path verifies before the flow restores" grep -q 'if coordinator.usingMobileDataFix {' "$LIBV"
-check "uninstall: Mobile Data failures never fall back to LaunchServices" grep -q 'catch let reason as ZagRPPairingUninstallFailure' "$LIBV"
-check "uninstall: app-list refreshes pause while Mobile Data Fix runs" bash -c "grep -A4 'private func _refreshInstalledAppsFromDevice' '$LIBV' | grep -q 'ZagMobileDataInstallCoordinator.shared.isBusy' && grep -q '!ZagMobileDataInstallCoordinator.shared.isBusy' '$ROOT/Feather/Views/Sources/Apps/Detail/SourceAppsDetailView.swift'"
 check "badge: no status dot; the label alone is the third line" bash -c "body=\$(sed -n '/struct ZagLocalVPNToolbarStatus/,/struct ZagLocalVPNDetailsView/p' '$TABBAR'); ! grep -qE 'Circle\\(\\)|HStack' <<< \"\$body\" && grep -q 'VStack(spacing: 0)' <<< \"\$body\" && grep -q 'Text(statusText)' <<< \"\$body\""
-check "signed: Library install passes the bundle ID for confirmation" grep -q 'install(jobID: app.uuid ?? UUID().uuidString, bundleID: app.identifier, cancelRequested:' "$ROOT/Feather/Views/Library/LibraryCellView.swift"
-check "signed: confirmation uses the list read before Mobile Data returns" grep -q 'ZagMobileDataInstallCoordinator.shared.takeInventory(jobID: uuid)' "$LIBV"
-check "signed: the list is captured inside the operation, before ON" bash -c "grep -A6 'func install(jobID: String, bundleID' '$COORD' | grep -q 'await self.captureInventory'"
 check "signed: no optimistic marking before the device list confirms" bash -c "sed -n '/private func _confirmInstalledApp/,/^\\t}/p' '$LIBV' | awk '/guard installedBundleIDs.contains/{g=1} /_markManagedAppInstalled/{ if(!g) bad=1 } END{exit bad}'"
 DLM="$ROOT/Feather/Backend/Observable/DownloadManager.swift"
 check "pause: uses genuine URLSession resume data" bash -c "grep -q 'cancel(byProducingResumeData:' '$DLM' && grep -q 'downloadTask(withResumeData: data)' '$DLM'"
 check "pause: a pause never reports the transfer as failed" bash -c "grep -B2 -A2 'Pausing cancels the transfer on purpose' '$DLM' | grep -q 'guard !download.isPaused else { return }'"
 check "pause: server restarts on resume are stopped, not accepted" grep -q 'ZagDownloadPauseError.serverRestarted' "$DLM"
 check "pause: background task stopped while paused and keep-alive ignores paused downloads" bash -c "grep -A12 'func pauseDownload' '$DLM' | grep -q 'stopTask(for: download, success: false)' && grep -q 'downloads.contains(where: { !\$0.isPaused })' '$DLM'"
-check "cancel: the Mobile Data flow honours a job cancel without cancelling Swift tasks" bash -c "grep -q 'cancelRequested: @escaping () -> Bool' '$ROOT/Feather/Utilities/ZagMobileDataInstallFlow.swift' && ! grep -rq '\.cancel()' '$ROOT/Feather/Utilities/ZagMobileDataInstallFlow.swift'"
-check "install: diagnostics installs stay direct" bash -c "! grep -q 'ZagMobileDataInstallCoordinator.shared.install' '$ROOT/Feather/Views/Settings/Installation/InstallationView.swift'"
-check "install: no background execution is requested" bash -c "! grep -qE 'beginBackgroundTask|BGTaskScheduler' '$COORD' '$ROOT/Feather/Utilities/ZagMobileDataInstallFlow.swift'"
-check "install: consent text is exact" bash -c "grep -q 'Mobile Data Installation' '$ROOT/Feather/Views/Settings/Installation/ZagMobileDataInstallOverlay.swift' && grep -q 'Zag Store needs to temporarily turn off Mobile Data to install this app. It will restore your connection when installation finishes.' '$ROOT/Feather/Views/Settings/Installation/ZagMobileDataInstallOverlay.swift' && grep -q 'Allow Automatically' '$ROOT/Feather/Views/Settings/Installation/ZagMobileDataInstallOverlay.swift'"
-check "install: perform never repeats or queues a command" bash -c "grep -q 'guard !isBusy, waiter == nil else { return .handOffRejected }' '$CTRL'"
-check "toggle: row lives in Installation Settings" grep -q 'ZagMobileDataFixRow()' "$ROOT/Feather/Views/Settings/Installation/InstallationView.swift"
+# Mobile Data Fix and its Shortcut are gone; device operations go through
+# ZagDeviceOperationCoordinator with a Zag VPN lease.
+OPS="$ROOT/Feather/Utilities/ZagDeviceOperationCoordinator.swift"
+FLOW="$ROOT/Feather/Utilities/ZagDeviceOperationFlow.swift"
+check "mobile data: Shortcut workflow files are removed" bash -c "for f in Utilities/ZagMobileDataToggle.swift Utilities/ZagMobileDataToggleController.swift Utilities/ZagMobileDataInstallFlow.swift Utilities/ZagMobileDataInstallCoordinator.swift Views/Settings/Installation/ZagMobileDataFixView.swift Views/Settings/Installation/ZagMobileDataInstallOverlay.swift; do [ ! -e '$ROOT/Feather/'\$f ] || exit 1; done"
+check "mobile data: no Shortcut launch, callback or setup URL remains" bash -c "! grep -rnE 'shortcuts://|x-callback|ZagMobileDataToggle|mobile-data-fix|ZagMobileDataInstall|usingMobileDataFix|restoringMobileData|preparingMobileDataFix' '$ROOT/Feather' --include='*.swift'"
+check "mobile data: no Mobile Data Fix wording remains in the app" bash -c "! grep -rn 'Mobile Data Fix' '$ROOT/Feather' --include='*.swift' | grep -vE 'ZagDeviceOperationCoordinator.swift|ZagLegacyMobileDataBanner.swift'"
+check "mobile data: Zag Store never switches Mobile Data" bash -c "! grep -q 'UIApplication.shared.open' '$OPS' '$FLOW'"
+check "mobile data: a legacy recovery record is resolved, never silently dropped" bash -c "grep -q 'ZagStore.mobileDataFix.recovery.v1' '$OPS' && grep -q 'ZagLegacyMobileDataBanner()' '$ROOT/Feather/FeatherApp.swift' && grep -q 'ZagLegacyMobileDataRecovery.shared.refresh(networks: networks)' '$MONITOR'"
+check "mobile data: the blocker message names the real cause and no Shortcut" bash -c "grep -q 'iOS refuses device services through Zag VPN while Mobile Data is the active connection' '$FLOW' && ! grep -qi 'shortcut' <<< \"\$(sed -n '/var errorDescription/,/^	}/p' '$FLOW')\""
+for f in Feather/Views/Sources/Apps/DownloadButtonView.swift Feather/Views/Library/LibraryCellView.swift Feather/Views/Library/Install/InstallPreviewView.swift; do
+	check "install: $(basename $f) installs through the device operation coordinator" grep -qE '(ZagDeviceOperationCoordinator.shared|coordinator)\.install\(jobID:' "$ROOT/$f"
+done
+check "install: self-update holds a Zag VPN lease" bash -c "grep -q 'withDeviceAccess(\"Zag Store update\")' '$ROOT/Feather/Utilities/ZagSelfUpdateCoordinator.swift' && grep -q 'withDeviceAccess(\"Zag Store update\")' '$ROOT/Feather/Views/Library/Install/InstallPreviewView.swift'"
+check "install: Apple ID signing and refresh hold Zag VPN" bash -c "grep -q 'withDeviceAccess(\"Apple ID signing\")' '$ROOT/Feather/Utilities/ZagNativeAccountInstall.swift' && grep -q 'withDeviceAccess(\"Refresh\")' '$ROOT/Feather/Utilities/ZagNativeAccountInstall.swift'"
+check "batch: Refresh All and Update All keep one Zag VPN connection" grep -q 'ZagVPNController.shared.withBatch' "$ROOT/Feather/Utilities/ZagBatchCoordinator.swift"
+check "install: no background execution is requested" bash -c "! grep -qE 'beginBackgroundTask|BGTaskScheduler' '$OPS' '$FLOW'"
+check "cancel: the device operation flow honours a job cancel without cancelling Swift tasks" bash -c "grep -q 'cancelRequested: @escaping () -> Bool' '$FLOW' && ! grep -q '\.cancel()' '$FLOW'"
+check "badge: toolbar observes Zag VPN and device operations" bash -c "grep -q 'ZagVPNController.shared' '$TABBAR' && grep -q 'ZagDeviceOperationCoordinator.shared' '$TABBAR' && grep -q 'connectsAutomatically: vpn.connectsAutomatically' '$TABBAR'"
+check "badge: no badge probes while a device operation runs" grep -q 'if ZagDeviceOperationCoordinator.shared.isBusy {' "$MONITOR"
+check "uninstall: RPPairing removal runs inside the device operation" bash -c "grep -q 'coordinator.perform(.uninstall' '$LIBV' && grep -q 'try ZagRPPairingCore.shared.uninstallGate4App(bundleID: bundleID, deviceIP: ZagDeviceLink.peerAddress)' '$LIBV'"
+check "uninstall: unconfirmed removals never fall back to LaunchServices" grep -q 'catch let reason as ZagRPPairingUninstallFailure' "$LIBV"
+check "uninstall: app-list refreshes pause while a device operation runs" bash -c "grep -A4 'private func _refreshInstalledAppsFromDevice' '$LIBV' | grep -q 'ZagDeviceOperationCoordinator.shared.isBusy' && grep -q '!ZagDeviceOperationCoordinator.shared.isBusy' '$ROOT/Feather/Views/Sources/Apps/Detail/SourceAppsDetailView.swift'"
+check "signed: confirmation reads the device list through Zag VPN" grep -q 'withDeviceAccess("App inventory")' "$LIBV"
+check "signed: Library install passes the bundle ID for confirmation" grep -q 'install(jobID: app.uuid ?? UUID().uuidString, bundleID: app.identifier, cancelRequested:' "$ROOT/Feather/Views/Library/LibraryCellView.swift"
+check "no hard-coded device address outside the legacy transport" bash -c "! grep -rn '\"10\.7\.0\.1\"' '$ROOT/Feather' --include='*.swift' | grep -vE 'ZagDeviceTransport.swift|ZagVPNConfiguration.swift|Heartbeat|IDeviceSwift'"
 check "rust: IDeviceKit stays pinned at 191f36ca" grep -q 'rev = "191f36cae9b08b21b6610452fb1771880b4eae45"' "$ROOT/RPPairingCore/rust-core/Cargo.toml"
 # Compare actual pinned Beta 9 blobs, including in isolated source copies.
 # No Git checkout is required and dependency drift still fails closed.
 check "rust: Cargo.lock is unchanged" bash -c 'test "$(git hash-object --no-filters "$1/RPPairingCore/rust-core/Cargo.lock")" = 471628ebaf5e901ef9aa4e90146e39925fe8b55a && test "$(git hash-object --no-filters "$1/RPPairingCore/rust-core/Cargo.toml")" = 2be467d59f2d47d0b0d0c68f8cbe004975a143f1' _ "$ROOT"
 check "user-facing text makes no unproven cellular claim" bash -c 'test -f "$1/InstallationView.swift" && ! grep -rFq --include="*.swift" "WiFi or Airplane" "$1"' _ "$ROOT/Feather/Views/Settings/Installation"
 
-if xcrun swiftc -parse-as-library -O "$LINK" "$PROBE" "$ROOT/Feather/Utilities/ZagTransportTrace.swift" "$ROOT/Feather/Utilities/ZagMobileDataToggle.swift" "$ROOT/Feather/Utilities/ZagMobileDataInstallFlow.swift" "$ROOT/Feather/Utilities/ZagRPPairingUninstall.swift" "$ROOT/Feather/Utilities/ZagRPPairingInventoryCheck.swift" "$ROOT/Feather/Utilities/ZagInstallJob.swift" "$ROOT/Feather/Utilities/ZagInstallControlModel.swift" "$ROOT/Feather/Views/ZagInstallControlMeasure.swift" "$ROOT/scripts/ZagDeviceLinkTests.swift" "$ROOT/scripts/ZagInstallJobTests.swift" "$ROOT/Feather/Utilities/ZagDeviceWording.swift" "$ROOT/Feather/Utilities/ZagDeviceFamilyPolicy.swift" \
+if xcrun swiftc -parse-as-library -O "$LINK" "$PROBE" "$ROOT/Feather/Utilities/ZagTransportTrace.swift" "$ROOT/Feather/Utilities/ZagVPNConfiguration.swift" "$ROOT/Feather/Utilities/ZagVPNOwnership.swift" "$ROOT/Feather/Utilities/ZagDeviceOperationFlow.swift" "$ROOT/Feather/Utilities/ZagRPPairingUninstall.swift" "$ROOT/Feather/Utilities/ZagRPPairingInventoryCheck.swift" "$ROOT/Feather/Utilities/ZagInstallJob.swift" "$ROOT/Feather/Utilities/ZagInstallControlModel.swift" "$ROOT/Feather/Views/ZagInstallControlMeasure.swift" "$ROOT/scripts/ZagDeviceLinkTests.swift" "$ROOT/scripts/ZagInstallJobTests.swift" "$ROOT/Feather/Utilities/ZagDeviceWording.swift" "$ROOT/Feather/Utilities/ZagDeviceFamilyPolicy.swift" \
 	-o "$WORK/tests" 2>"$WORK/swiftc.log"; then
 	if perl -e 'alarm 120; exec @ARGV' "$WORK/tests"; then echo "PASS  device link behaviour tests"; else FAILURES=$((FAILURES + 1)); fi
 else

@@ -87,7 +87,7 @@ final class ZagRunningInstallation: ObservableObject {
 		} catch let failure as ZagNativeAccountInstall.SelfRenewalFailure {
 			recovery = failure.localizedDescription
 		} catch {
-			recovery = "Check LocalDevVPN and installation pairing, then retry verification."
+			recovery = "Check Zag VPN and installation pairing, then retry verification."
 		}
 	}
 

@@ -345,9 +345,9 @@ import Network
 		calm.probeFinished(.accepted(milliseconds: 3), interfacePresent: true, startedAt: at(0), finishedAt: at(0))
 		expect(calm.pollInterval == 60 && silent.pollInterval == 12, "model: polling relaxes to 60 s once ON")
 
-		expect(ZagTunnelInterface.isLocalDevTunnel(name: "utun4", ipv4: "10.7.1.1"), "tunnel: LocalDevVPN default address is recognised")
-		expect(!ZagTunnelInterface.isLocalDevTunnel(name: "en0", ipv4: "10.7.1.1"), "tunnel: a physical interface is not the tunnel")
-		expect(!ZagTunnelInterface.isLocalDevTunnel(name: "utun3", ipv4: "10.8.0.2"), "tunnel: another VPN's address is not LocalDevVPN")
+		expect(ZagTunnelInterface.isLocalTunnel(name: "utun4", ipv4: "10.7.1.1"), "tunnel: a compatible tunnel's default address is recognised")
+		expect(!ZagTunnelInterface.isLocalTunnel(name: "en0", ipv4: "10.7.1.1"), "tunnel: a physical interface is not the tunnel")
+		expect(!ZagTunnelInterface.isLocalTunnel(name: "utun3", ipv4: "10.8.0.2"), "tunnel: another VPN's address is not a local tunnel")
 	}
 
 	static func reportTests() {
@@ -491,16 +491,16 @@ import Network
 		expect(ZagDeviceLink.controlEndpoint(address: "10.7.0.1", port: 55900) == "10.7.0.1:55900", "port: native endpoint carries selected port")
 		expect(ZagDiagnosticReport.failingOperation("Unable to reach RPPairing at 10.7.0.1:55900: Connection refused (os error 61)") == "TCP connect to 55900", "report: dynamic control port is preserved")
 		// 1, 3. Default and explicit endpoints.
-		expect(ZagRPPairingEndpoint.localDevVPN.address == "10.7.0.1", "endpoint: LocalDevVPN uses 10.7.0.1")
+		expect(ZagRPPairingEndpoint.zagVPN.address == "10.7.0.1", "endpoint: Zag VPN uses 10.7.0.1 by default")
 		expect(ZagRPPairingEndpoint.loopbackExperimental.address == "127.0.0.1", "endpoint: loopback uses 127.0.0.1")
 		// 4. Validation accepts only the two known addresses.
-		expect(ZagRPPairingEndpoint.validated("10.7.0.1") == .localDevVPN && ZagRPPairingEndpoint.validated("127.0.0.1") == .loopbackExperimental,
+		expect(ZagRPPairingEndpoint.validated("10.7.0.1") == .zagVPN && ZagRPPairingEndpoint.validated("127.0.0.1") == .loopbackExperimental,
 			"endpoint: the two known addresses validate")
 		for bad in ["", "localhost", "10.7.1.1", "8.8.8.8", "::1", "127.0.0.1 ", "10.7.0.1:49152"] {
 			expect(ZagRPPairingEndpoint.validated(bad) == nil, "endpoint: \"\(bad)\" is rejected")
 		}
 		// 2, 14. Only the production endpoint can change the toolbar.
-		expect(ZagRPPairingEndpoint.localDevVPN.publishesReadiness && !ZagRPPairingEndpoint.loopbackExperimental.publishesReadiness,
+		expect(ZagRPPairingEndpoint.zagVPN.publishesReadiness && !ZagRPPairingEndpoint.loopbackExperimental.publishesReadiness,
 			"endpoint: loopback results never publish readiness")
 
 		// 6-10. Loopback failures at each stage keep their classification.
@@ -600,314 +600,7 @@ import Network
 			"idle: both open points at a check after the request")
 	}
 
-	static func mobileDataToggleTests() {
-		typealias T = ZagMobileDataToggle
-		let t0 = Date(timeIntervalSince1970: 1_800_000_000)
-		expect(T.shortcutName == "Zag Mobile Data Toggle" && T.setupActionTitle == "Apply Mobile Data Fix", "toggle: official names")
-		expect(T.setupPage.absoluteString == "https://zagstore.app/shortcuts/mobile-data-fix/", "toggle: stable https setup page, no iCloud link in the app")
-
-		// URL generation and command encoding
-		let op = T.Operation(id: "6F1C2E9A-1111-4222-8333-944455556666", command: .off, startedAt: t0)
-		guard let url = T.launchURL(for: op), let comps = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
-			expect(false, "toggle: launch URL builds"); return
-		}
-		expect(url.scheme == "shortcuts" && url.host == "x-callback-url" && url.path == "/run-shortcut", "toggle: documented run-shortcut x-callback format")
-		let q = Dictionary(uniqueKeysWithValues: (comps.queryItems ?? []).map { ($0.name, $0.value ?? "") })
-		expect(q["name"] == "Zag Mobile Data Toggle", "toggle: name encoded and decoded intact")
-		expect(q["input"] == "text" && q["text"] == "off", "toggle: command passed as text input")
-		expect(q["x-success"] == "zagstore://shortcut-callback/off/success?id=\(op.id)", "toggle: x-success scoped to command and id")
-		expect(q["x-cancel"] == "zagstore://shortcut-callback/off/cancel?id=\(op.id)", "toggle: x-cancel scoped")
-		expect(q["x-error"] == "zagstore://shortcut-callback/off/error?id=\(op.id)", "toggle: x-error scoped")
-		expect(q.count == 6, "toggle: nested callback parameters stay nested")
-		for command in T.Command.allCases {
-			let text = T.launchURL(for: .init(id: "x", command: command, startedAt: t0)).flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "text" }?.value }
-			expect(text == command.rawValue, "toggle: \(command.rawValue) is sent explicitly, never as a toggle")
-		}
-		let a = T.Operation.new(.status), b = T.Operation.new(.status)
-		expect(a.id != b.id && UUID(uuidString: a.id) != nil, "toggle: operation ids are fresh random UUIDs")
-		expect(T.Command.status.expectedResult() == "zag-mobile-data-toggle:v1:ready", "toggle: status reply is versioned")
-		expect(T.Command.off.expectedResult() == "zag-mobile-data-toggle:v1:off:done", "toggle: off reply")
-		expect(T.Command.on.expectedResult() == "zag-mobile-data-toggle:v1:on:done", "toggle: on reply")
-
-		// Callback parsing
-		func cb(_ s: String) -> T.Callback? { URL(string: s).flatMap(T.parse) }
-		let ok = cb("zagstore://shortcut-callback/off/success?id=\(op.id)&result=zag-mobile-data-toggle%3Av1%3Aoff%3Adone")
-		expect(ok?.result == "zag-mobile-data-toggle:v1:off:done" && ok?.parameterNames == ["id", "result"], "callback: result and parameter names read")
-		expect(cb("zagstore://shortcut-callback/status/error?id=x&errorMessage=Shortcut%20not%20found")?.errorMessage == "Shortcut not found", "callback: errorMessage read")
-		for bad in ["zagstore://shortcut-callback/off/success", "zagstore://shortcut-callback/reboot/success?id=x",
-					"zagstore://shortcut-callback/off/maybe?id=x", "zagstore://shortcut-callback/success?id=x"] {
-			expect(cb(bad) == nil, "callback: malformed \(bad) rejected")
-			expect(URL(string: bad).map(T.isCallback) == true, "callback: malformed \(bad) still kept away from the router")
-		}
-		for other in ["zagstore://settings", "zagstore://settings/diagnostics/installation/rppairing", "zagstore://apps",
-					  "feather://import-certificate?p12=x", "https://zagstore.app/shortcut-callback/off/success?id=x"] {
-			expect(URL(string: other).map(T.isCallback) == false, "callback: \(other) left to normal routing")
-		}
-
-		// Responses
-		expect(T.interpret(" zag-mobile-data-toggle:v1:ready\n") == .ready(version: 1), "response: whitespace tolerated")
-		expect(T.interpret("zag-mobile-data-toggle:v2:ready") == .ready(version: 2), "response: other version read")
-		expect(T.interpret("zag-mobile-data-toggle:v1:status:done") == .other, "response: status is never a done command")
-		expect(T.interpret("zag-mobile-data-toggle:v1:error:unknown-command") == .other, "response: unknown-command reply is not success")
-		expect(T.interpret("ready") == .other && T.interpret("") == .missing && T.interpret(nil) == .missing, "response: junk and empty")
-
-		// Validation
-		func eval(_ s: String, _ pending: T.Operation?, at: Date = t0.addingTimeInterval(2)) -> T.Decision {
-			T.evaluate(cb(s)!, pending: pending, now: at)
-		}
-		let base = "zagstore://shortcut-callback/off/success?id=\(op.id)&result="
-		expect(eval(base + "zag-mobile-data-toggle:v1:off:done", op) == .complete(.confirmed), "validate: matching reply confirmed")
-		expect(eval(base + "zag-mobile-data-toggle:v1:off:done", nil) == .ignore("no operation is waiting"), "validate: duplicate after completion ignored")
-		if case .ignore = eval("zagstore://shortcut-callback/off/success?id=OTHER&result=zag-mobile-data-toggle:v1:off:done", op) {} else { expect(false, "validate: wrong id ignored") }
-		if case .ignore = eval("zagstore://shortcut-callback/on/success?id=\(op.id)&result=zag-mobile-data-toggle:v1:on:done", op) {} else { expect(false, "validate: wrong command ignored") }
-		if case .ignore = eval(base + "zag-mobile-data-toggle:v1:off:done", op, at: t0.addingTimeInterval(T.operationLifetime + 1)) {} else { expect(false, "validate: expired operation ignored") }
-		expect(eval(base + "zag-mobile-data-toggle:v1:on:done", op) == .complete(.unexpectedResult), "validate: reply for the other command rejected")
-		expect(eval(base + "zag-mobile-data-toggle:v1:ready", op) == .complete(.unexpectedResult), "validate: status reply to off rejected")
-		expect(eval("zagstore://shortcut-callback/off/success?id=\(op.id)", op) == .complete(.missingResult), "validate: success without result is not proof")
-		expect(eval("zagstore://shortcut-callback/off/cancel?id=\(op.id)", op) == .complete(.cancelled), "validate: cancel")
-		expect(eval("zagstore://shortcut-callback/off/error?id=\(op.id)&errorMessage=not%20found", op) == .complete(.failed(message: "not found")), "validate: missing Shortcut reported as error")
-		let st = T.Operation(id: "S", command: .status, startedAt: t0)
-		expect(eval("zagstore://shortcut-callback/status/success?id=S&result=zag-mobile-data-toggle:v1:ready", st) == .complete(.confirmed), "validate: status v1 confirmed")
-		expect(eval("zagstore://shortcut-callback/status/success?id=S&result=zag-mobile-data-toggle:v2:ready", st) == .complete(.incompatible(found: 2)), "validate: other version is incompatible")
-		expect(eval("zagstore://shortcut-callback/status/success?id=S&result=hello", st) == .complete(.unexpectedResult), "validate: wrong reply rejected")
-
-		// Stored state
-		var r = T.Record()
-		expect(T.status(of: r, now: t0) == .notSetUp, "status: not set up")
-		expect(T.Status.failed(reason: "x").title == "Failed", "status: a failed verification is labelled Failed")
-		expect(T.Status.verified(version: 1, at: t0).title == "Verified", "status: success is still labelled Verified")
-		r.setupPageOpenedAt = t0
-		if case .verificationRequired = T.status(of: r, now: t0) {} else { expect(false, "status: opening the website does not verify") }
-		r = T.record(r, after: .confirmed, now: t0)
-		expect(T.status(of: r, now: t0.addingTimeInterval(3600)) == .verified(version: 1, at: t0), "status: verified after handshake")
-		if case .verificationRequired = T.status(of: r, now: t0.addingTimeInterval(T.verificationLifetime + 1)) {} else { expect(false, "status: stale verification needs re-checking") }
-		expect(T.record(r, after: .cancelled, now: t0) == r, "status: cancel leaves state alone")
-		let failed = T.record(r, after: .failed(message: "not found"), now: t0.addingTimeInterval(10))
-		if case .failed = T.status(of: failed, now: t0.addingTimeInterval(11)) {} else { expect(false, "status: a failure withdraws Verified") }
-		for c in [T.Completion.noResponse, .timedOut, .missingResult, .unexpectedResult, .handOffRejected] {
-			if case .failed = T.status(of: T.record(r, after: c, now: t0.addingTimeInterval(5)), now: t0.addingTimeInterval(6)) {} else { expect(false, "status: \(c) withdraws Verified") }
-		}
-		expect(T.status(of: T.record(failed, after: .confirmed, now: t0.addingTimeInterval(20)), now: t0.addingTimeInterval(21)).isVerified, "status: a new handshake recovers")
-		expect(T.status(of: T.record(r, after: .incompatible(found: 2), now: t0), now: t0) == .updateRequired(found: 2), "status: update required")
-		var old = r; old.verifiedVersion = 0
-		if case .verificationRequired = T.status(of: old, now: t0) {} else { expect(false, "status: an older verified protocol needs re-checking") }
-		var future = r; future.verifiedAt = t0.addingTimeInterval(86_400)
-		if case .verificationRequired = T.status(of: future, now: t0) {} else { expect(false, "status: a verification dated in the future is not trusted") }
-		let roundTrip = try? JSONDecoder().decode(T.Record.self, from: JSONEncoder().encode(r))
-		expect(roundTrip == r, "status: record survives storage")
-		expect(!T.message(for: .failed(message: String(repeating: "x", count: 500))).contains(String(repeating: "x", count: 200)), "status: Shortcuts error text is truncated")
-	}
-
-	@MainActor final class FakeMobileData {
-		typealias Command = ZagMobileDataToggle.Command
-		var networks: [ZagMobileDataNetwork] = [.wifi]
-		var endpoints: [ZagMobileDataEndpoint] = [.reachable]
-		var tunnel = true
-		var ready = true
-		var consent: ZagMobileDataConsent = .allowed
-		var replies: [Command: ZagMobileDataToggle.Completion] = [.off: .confirmed, .on: .confirmed]
-		var record: ZagMobileDataRecoveryRecord?
-		var calls: [String] = []
-		var stages: [ZagMobileDataInstallStage] = []
-		var endpointChecks = 0
-		var recordSavedBeforeOff: Bool?
-		var operationError: Error?
-		var holdOperation = false
-		var heldOperation: CheckedContinuation<Void, Never>?
-		var operationName = "install"
-
-		private func next<T>(_ list: inout [T]) -> T { list.count > 1 ? list.removeFirst() : list[0] }
-
-		var environment: ZagMobileDataInstallFlow.Environment {
-			ZagMobileDataInstallFlow.Environment(
-				network: { [unowned self] in self.next(&self.networks) },
-				endpoint: { [unowned self] in self.endpointChecks += 1; return self.next(&self.endpoints) },
-				tunnelPresent: { [unowned self] in self.tunnel },
-				shortcutReady: { [unowned self] in self.ready },
-				consent: { [unowned self] in self.calls.append("consent"); return self.consent },
-				runShortcut: { [unowned self] command in
-					if command == .off { self.recordSavedBeforeOff = self.record != nil }
-					self.calls.append(command.rawValue)
-					return self.replies[command] ?? .confirmed
-				},
-				waitUntilActive: {},
-				sleep: { _ in },
-				now: { Date(timeIntervalSince1970: 1_800_000_000) },
-				loadRecord: { [unowned self] in self.record },
-				saveRecord: { [unowned self] in self.record = $0 },
-				stage: { [unowned self] in self.stages.append($0) },
-				log: { _ in }
-			)
-		}
-
-		/// Stands in for installGate4IPA or uninstallGate4App.
-		func operation() async throws {
-			calls.append(operationName)
-			if holdOperation { await withCheckedContinuation { heldOperation = $0 } }
-			if let operationError { throw operationError }
-		}
-
-		func run(job: String = "job-1") async -> ZagMobileDataInstallOutcome {
-			let flow = ZagMobileDataInstallFlow(environment: environment)
-			return await flow.run(jobID: job) { try await self.operation() }
-		}
-
-		/// The device failure: Wi-Fi off, Mobile Data on, LocalDevVPN up,
-		/// installer refused (os 61). After `off` the port answers; after
-		/// `on` it refuses again.
-		static func mobileDataBlocked(_ interfaces: ZagMobileDataNetwork = .cellular) -> FakeMobileData {
-			let f = FakeMobileData()
-			f.networks = [interfaces]
-			f.endpoints = [.refused, .reachable, .refused]
-			return f
-		}
-	}
-
-	struct FakeInstallError: Error {}
-
-	@MainActor static func mobileDataInstallTests() async {
-		let off = ZagMobileDataToggle.Command.off, on = ZagMobileDataToggle.Command.on
-
-		// Regression: the device failure. The old flow needed the interface
-		// list to be exactly ["Cellular"]; any other report went straight to
-		// the installer, which failed with os 61 and never ran the Shortcut.
-		for listed in [ZagMobileDataNetwork.cellular, .other, .none] {
-			let f = FakeMobileData.mobileDataBlocked(listed)
-			let o = await f.run()
-			expect(f.calls == ["consent", "off", "install", "on"] && o.installed && o.restoration == .restored && f.record == nil,
-				"regression: refused through LocalDevVPN with interfaces \(listed) runs OFF → install → ON (calls \(f.calls))")
-		}
-		expect(ZagMobileDataNetwork.classify(["Cellular", "Cellular"]) == .cellular, "classify: several Mobile Data interfaces are Mobile Data")
-		expect(ZagMobileDataNetwork.classify(["Cellular", "Wired"]) == .cellular, "classify: Mobile Data with another interface is Mobile Data")
-		expect(ZagMobileDataNetwork.classify(["Cellular", "Wi-Fi"]) == .wifi && ZagMobileDataNetwork.classify([]) == .none, "classify: Wi-Fi wins; nothing listed is none")
-
-		// Wi-Fi: no Shortcut, no probe
-		var f = FakeMobileData()
-		var o = await f.run()
-		expect(f.calls == ["install"] && f.endpointChecks == 0 && o.installed && !o.usedMobileDataFix, "install: Wi-Fi installs directly with no Shortcut")
-		f = FakeMobileData(); f.operationName = "uninstall"
-		o = await f.run()
-		expect(f.calls == ["uninstall"] && o.installed, "uninstall: Wi-Fi removes directly with no Shortcut")
-
-		// Unrelated failures never turn Mobile Data off
-		f = FakeMobileData(); f.networks = [.wifi]; f.endpoints = [.refused]
-		o = await f.run()
-		expect(f.calls == ["install"], "install: a refusal on Wi-Fi is not a Mobile Data block")
-		f = FakeMobileData(); f.networks = [.cellular]; f.endpoints = [.refused]; f.tunnel = false
-		o = await f.run()
-		expect(f.calls == ["install"], "install: a refusal without LocalDevVPN is not a Mobile Data block")
-		f = FakeMobileData(); f.networks = [.cellular]; f.endpoints = [.unreachable]
-		o = await f.run()
-		expect(f.calls == ["install"], "install: no answer at all (LocalDevVPN down) keeps today's behaviour")
-
-		// Order, record and stages
-		f = FakeMobileData.mobileDataBlocked()
-		o = await f.run()
-		expect(f.recordSavedBeforeOff == true && f.record == nil, "install: recovery record saved before off, cleared once Mobile Data is back")
-		expect(f.stages == [.checkingConnection, .disablingMobileData, .connecting, .installing, .restoringMobileData, .idle], "install: stages in order")
-		expect(f.calls.filter { $0 == "off" }.count == 1 && f.calls.filter { $0 == "on" }.count == 1, "install: one OFF and one ON per job")
-
-		// Uninstall: same safeguards; failure is reported, never success
-		f = FakeMobileData.mobileDataBlocked(); f.operationName = "uninstall"
-		o = await f.run()
-		expect(f.calls == ["consent", "off", "uninstall", "on"] && o.installed, "uninstall: Mobile Data runs OFF → uninstall → ON")
-		f = FakeMobileData.mobileDataBlocked(); f.operationName = "uninstall"; f.operationError = FakeInstallError()
-		o = await f.run()
-		expect(!o.installed && o.installError != nil && o.restoration == .restored && f.calls.last == "on", "uninstall: a failed uninstall is reported as failed and Mobile Data is restored")
-
-		// Shortcut not ready / missing
-		f = FakeMobileData.mobileDataBlocked(); f.ready = false
-		o = await f.run()
-		expect(o.notAttempted == .shortcutNotReady && f.calls.isEmpty && f.record == nil, "install: unverified Shortcut is never run")
-		f = FakeMobileData(); f.networks = [.cellular]; f.endpoints = [.refused]; f.replies[off] = .failed(message: "not found")
-		o = await f.run()
-		expect(o.notAttempted == .connectionUnavailable && f.calls == ["consent", "off"] && f.record == nil && o.restoration == .notChanged, "install: deleted Shortcut fails without ON (installer still refused)")
-
-		// OFF callback lost or late
-		f = FakeMobileData(); f.networks = [.cellular]; f.endpoints = [.refused]; f.replies[off] = .timedOut
-		o = await f.run()
-		expect(f.calls.filter { $0 == "off" }.count == 1 && !f.calls.contains("on") && o.notAttempted == .connectionUnavailable, "install: OFF timeout with Mobile Data still on is not retried")
-		f = FakeMobileData.mobileDataBlocked(); f.replies[off] = .noResponse
-		o = await f.run()
-		expect(f.calls == ["consent", "off", "install", "on"] && o.installed, "install: lost OFF callback continues once the installer answers, without resending off")
-
-		// Unreachable after OFF while Mobile Data is off (no answer): restore
-		f = FakeMobileData(); f.networks = [.cellular, .none, .cellular]; f.endpoints = [.refused, .unreachable]
-		o = await f.run()
-		expect(o.notAttempted == .connectionUnavailable && f.calls == ["consent", "off", "on"] && o.restoration == .restored, "install: unreachable after OFF restores Mobile Data")
-
-		// Operation failure
-		f = FakeMobileData.mobileDataBlocked(); f.operationError = FakeInstallError()
-		o = await f.run()
-		expect(o.installError != nil && !o.installed && o.restoration == .restored, "install: failure is reported separately from restoration")
-
-		// Cancellation
-		f = FakeMobileData(); f.networks = [.cellular]; f.endpoints = [.refused]; f.replies[off] = .cancelled
-		o = await f.run()
-		expect(o.notAttempted == .cancelled && f.calls == ["consent", "off"] && f.record == nil, "install: cancel in Shortcuts installs nothing and sends no ON")
-		f = FakeMobileData.mobileDataBlocked(); f.replies[off] = .cancelled
-		o = await f.run()
-		expect(o.notAttempted == .cancelled && f.calls == ["consent", "off", "on"], "install: cancel after Mobile Data went off restores it and installs nothing")
-		f = FakeMobileData.mobileDataBlocked()
-		let cancelled = Task { @MainActor in await f.run() }
-		cancelled.cancel()
-		o = await cancelled.value
-		expect(o.notAttempted == .cancelled && !f.calls.contains("off") && f.record == nil, "install: a cancelled task never turns Mobile Data off")
-
-		// Restoration not confirmed (installer keeps answering = still off)
-		f = FakeMobileData(); f.networks = [.cellular]; f.endpoints = [.refused, .reachable]; f.replies[on] = .timedOut
-		o = await f.run()
-		expect(o.installed && o.restoration == .unconfirmed && f.calls.filter { $0 == "on" }.count == 1 && f.record?.onRequestedAt != nil, "install: ON timeout is not retried and leaves a recovery record")
-		f = FakeMobileData(); f.networks = [.cellular]; f.endpoints = [.refused, .reachable]; f.replies[on] = .failed(message: "x")
-		o = await f.run()
-		expect(o.installed && o.restoration == .unconfirmed && f.record != nil, "install: success with restoration failure reports both")
-		f = FakeMobileData(); f.networks = [.cellular]; f.endpoints = [.refused, .reachable]
-		o = await f.run()
-		expect(o.restoration == .unconfirmed, "install: an ON reply alone is not proof; the installer still answering means not restored")
-
-		// Relaunch after termination
-		f = FakeMobileData(); f.record = ZagMobileDataRecoveryRecord(jobID: "old", offRequestedAt: .distantPast)
-		f.networks = [.none]; f.endpoints = [.reachable]
-		o = await f.run(job: "job-2")
-		expect(o.installed && f.calls == ["install"] && f.record?.jobID == "old", "relaunch: Mobile Data still off → installs directly, keeps the old record, sends no ON")
-		f = FakeMobileData.mobileDataBlocked(); f.record = ZagMobileDataRecoveryRecord(jobID: "old", offRequestedAt: .distantPast)
-		o = await f.run(job: "job-2")
-		expect(o.installed && f.record == nil && f.calls == ["consent", "off", "install", "on"], "relaunch: refusal shows Mobile Data back on and resolves the old record")
-
-		// Repeated taps
-		f = FakeMobileData(); f.holdOperation = true
-		let flow = ZagMobileDataInstallFlow(environment: f.environment)
-		let first = Task { @MainActor in await flow.run(jobID: "a") { try await f.operation() } }
-		for _ in 0..<50 where f.heldOperation == nil { await Task.yield() }
-		let second = await flow.run(jobID: "b") { try await f.operation() }
-		f.heldOperation?.resume()
-		let firstOutcome = await first.value
-		expect(second.notAttempted == .alreadyRunning && firstOutcome.installed && f.calls == ["install"], "install: a second tap while one is running is rejected")
-
-		// Mobile Data already off: never turned on
-		f = FakeMobileData(); f.networks = [.none]; f.endpoints = [.reachable]
-		o = await f.run()
-		expect(f.calls == ["install"] && o.restoration == .notChanged, "install: Mobile Data already off is left off")
-
-		// Consent
-		f = FakeMobileData.mobileDataBlocked(); f.consent = .declined
-		o = await f.run()
-		expect(o.notAttempted == .consentDeclined && f.calls == ["consent"] && f.record == nil, "install: Not Now changes nothing")
-		f = FakeMobileData.mobileDataBlocked(); f.consent = .disabled
-		o = await f.run()
-		expect(o.notAttempted == .automaticDisabled && !f.calls.contains("off"), "install: switched-off automatic handling changes nothing")
-
-		// Automatic eligibility
-		typealias T = ZagMobileDataToggle
-		let t0 = Date(timeIntervalSince1970: 1_800_000_000)
-		var r = T.record(T.Record(), after: .confirmed, now: t0)
-		expect(T.canRunAutomatically(r, now: t0), "auto: verified Shortcut may run")
-		expect(T.canRunAutomatically(r, now: t0.addingTimeInterval(T.verificationLifetime + 10)), "auto: a stale v1 verification may run (reply still checked)")
-		expect(!T.canRunAutomatically(T.Record(), now: t0), "auto: never without verification")
-		r = T.record(r, after: .failed(message: nil), now: t0.addingTimeInterval(5))
-		expect(!T.canRunAutomatically(r, now: t0.addingTimeInterval(6)), "auto: never after a failure")
-		expect(!T.canRunAutomatically(T.record(T.Record(), after: .incompatible(found: 2), now: t0), now: t0), "auto: never with another version")
-	}
+	struct FakeInstallError: LocalizedError { var errorDescription: String? { "install failed" } }
 
 	@MainActor final class FakeUninstall {
 		var busyPolls = 0
@@ -992,46 +685,6 @@ import Network
 		r = await cancelled.value
 		expect(failure(r) == .cancelled && u.calls.isEmpty, "uninstall: cancelled before submission removes nothing")
 
-		// Inside the Mobile Data flow: OFF → uninstall → verified → ON
-		func flowRun(_ f: FakeMobileData, _ u: FakeUninstall) async -> ZagMobileDataInstallOutcome {
-			let env = u.environment
-			var wrapped = env
-			wrapped.uninstall = { id in f.calls.append("uninstall"); let r = await env.uninstall(id); f.calls.append("reply"); return r }
-			wrapped.installedApps = { f.calls.append("verify"); return await env.installedApps() }
-			let flow = ZagMobileDataInstallFlow(environment: f.environment)
-			return await flow.run(jobID: "uninstall-\(id)") {
-				_ = try await ZagRPPairingUninstall(env: wrapped).run(bundleID: id)
-			}
-		}
-		func onIsLast(_ calls: [String]) -> Bool {
-			guard let on = calls.lastIndex(of: "on") else { return false }
-			return calls.indices.filter { ["uninstall", "reply", "verify"].contains(calls[$0]) }.allSatisfy { $0 < on }
-		}
-
-		var f = FakeMobileData.mobileDataBlocked()
-		u = FakeUninstall(); u.lists = [.success([id]), .success([])]
-		var o = await flowRun(f, u)
-		expect(f.calls == ["consent", "off", "uninstall", "reply", "verify", "verify", "on"] && o.installed && o.restoration == .restored,
-			"mobile data uninstall: OFF → uninstall → verified removal → ON (\(f.calls))")
-		f = FakeMobileData.mobileDataBlocked(); u = FakeUninstall(); u.replyDelaySteps = 8; u.busyPolls = 4
-		o = await flowRun(f, u)
-		expect(onIsLast(f.calls) && o.installed, "mobile data uninstall: ON never precedes a delayed reply or verification")
-		f = FakeMobileData.mobileDataBlocked(); u = FakeUninstall(); u.reply = .failure(FakeUninstall.Lost())
-		o = await flowRun(f, u)
-		expect(!o.installed && o.restoration == .restored && onIsLast(f.calls), "mobile data uninstall: request failure is reported, then Mobile Data is restored")
-		f = FakeMobileData.mobileDataBlocked(); u = FakeUninstall(); u.lists = [.success([id])]
-		o = await flowRun(f, u)
-		expect(!o.installed && (o.installError as? ZagRPPairingUninstallFailure) == .stillInstalled && onIsLast(f.calls), "mobile data uninstall: verification timeout is a failure, restored after verification ends")
-		f = FakeMobileData.mobileDataBlocked(); u = FakeUninstall(); u.busyForever = true
-		o = await flowRun(f, u)
-		expect(!o.installed && !f.calls.contains("uninstall") && f.calls.last == "on", "mobile data uninstall: busy connection fails without submitting; Mobile Data restored")
-		f = FakeMobileData(); f.networks = [.cellular]; f.endpoints = [.refused, .reachable]; f.replies[.on] = .timedOut
-		u = FakeUninstall()
-		o = await flowRun(f, u)
-		expect(o.installed && o.restoration == .unconfirmed && f.record != nil, "mobile data uninstall: removal confirmed but restoration unconfirmed reports both and keeps recovery")
-		f = FakeMobileData(); u = FakeUninstall()
-		o = await flowRun(f, u)
-		expect(o.installed && !f.calls.contains("off") && !f.calls.contains("on"), "wifi uninstall: no Shortcut")
 	}
 
 	@MainActor static func inventoryTests() async {
@@ -1074,40 +727,6 @@ import Network
 		o = await ZagRPPairingInventoryCheck(env: env(d)).run(bundleID: nil, expectInstalled: true, label: "Inventory", start: t0)
 		expect(o.confirmed && d.reads == 1, "inventory: without a bundle ID one read is enough")
 
-		// Inside the Mobile Data flow, as the coordinator runs it
-		func installRun(_ f: FakeMobileData, _ d: Device, fail: Bool = false) async -> (ZagMobileDataInstallOutcome, Set<String>?) {
-			var snapshot: Set<String>?
-			let flow = ZagMobileDataInstallFlow(environment: f.environment)
-			let outcome = await flow.run(jobID: "signed-1") {
-				f.calls.append("install")
-				if fail { throw FakeInstallError() }
-				if f.stages.contains(.disablingMobileData) {
-					let r = await ZagRPPairingInventoryCheck(env: env(d) { f.calls.append("inventory") })
-						.run(bundleID: id, expectInstalled: true, label: "Inventory", start: t0)
-					snapshot = r.list
-				}
-			}
-			return (outcome, snapshot)
-		}
-		func installedSection(_ snapshot: Set<String>?) -> Bool { snapshot?.contains(id) ?? false }
-
-		var f = FakeMobileData.mobileDataBlocked()
-		d = Device([.success(["other"]), .success([id])])
-		var (out, snap) = await installRun(f, d)
-		expect(f.calls == ["consent", "off", "install", "inventory", "inventory", "on"] && out.installed && installedSection(snap),
-			"signed → installed (Mobile Data): the device list is read before ON and confirms the install (\(f.calls))")
-		f = FakeMobileData(); d = Device([.success([id])])
-		(out, snap) = await installRun(f, d)
-		expect(f.calls == ["install"] && snap == nil && out.installed, "signed → installed (Wi-Fi): no capture; the existing query confirms as before")
-		f = FakeMobileData.mobileDataBlocked(); d = Device([.success([id])])
-		(out, snap) = await installRun(f, d, fail: true)
-		expect(!out.installed && snap == nil && !f.calls.contains("inventory") && f.calls.last == "on", "signed (failed install): no device list, stays Signed, Mobile Data restored")
-		f = FakeMobileData.mobileDataBlocked(); d = Device([.success(["other"])])
-		(out, snap) = await installRun(f, d)
-		expect(out.installed && !installedSection(snap), "signed (installer success, never listed): not marked Installed without the device confirming")
-		f = FakeMobileData.mobileDataBlocked(); d = Device([.failure(Refused())])
-		(out, snap) = await installRun(f, d)
-		expect(snap == nil && f.calls.last == "on", "signed (list unreadable): nothing marked; Mobile Data restored")
 	}
 
 	static func badgeTests() {
@@ -1118,26 +737,26 @@ import Network
 			if let pairing { m.pairingEvent(pairing) }
 			return m
 		}
-		func badge(_ m: ZagDeviceLinkModel, wifi: Bool = false, ready: Bool = false, running: Bool = false) -> ZagLocalVPNBadge {
-			ZagLocalVPNBadge.make(model: m, wifiConnected: wifi, mobileDataFixReady: ready, mobileDataFixRunning: running)
+		func badge(_ m: ZagDeviceLinkModel, wifi: Bool = false, auto: Bool = false, running: Bool = false) -> ZagLocalVPNBadge {
+			ZagLocalVPNBadge.make(model: m, wifiConnected: wifi, connectsAutomatically: auto, operationRunning: running)
 		}
 		let reachable = model(.accepted(milliseconds: 12))
 		let refused = model(.failed(.refused))
 		let disconnected = model(.failed(.timedOut), interface: false)
 
-		expect(badge(reachable, wifi: true) == .reachable, "badge: Wi-Fi with RPPairing reachable is green (reachable)")
-		expect(badge(reachable, wifi: false, ready: true) == .reachable, "badge: a reachable endpoint stays reachable, never relabelled as the fix")
-		expect(badge(refused, ready: true) == .mobileDataFixReady, "badge: Mobile Data + LocalDevVPN + authorised verified fix is green (fix ready)")
-		expect(badge(refused, ready: true) != .reachable, "badge: the fix never claims the endpoint is directly reachable")
-		expect(badge(refused, ready: false) == .attention, "badge: Mobile Data with the fix unavailable or unauthorised is amber")
-		expect(badge(refused, wifi: true, ready: true) == .attention, "badge: a refusal on Wi-Fi is amber, not the Mobile Data fix")
-		expect(badge(model(.failed(.reset)), ready: true) == .attention, "badge: a reset is not the Mobile Data block")
-		expect(badge(disconnected) == .failed && badge(disconnected, ready: true) == .failed, "badge: LocalDevVPN disconnected is red")
+		expect(badge(reachable, wifi: true) == .reachable, "badge: Wi-Fi with device services reachable is green")
+		expect(badge(reachable, wifi: false) == .reachable, "badge: reachable over Mobile Data is green")
+		expect(badge(refused) == .cellularBlocked, "badge: refused through the tunnel without Wi-Fi is the Mobile Data block")
+		expect(badge(refused, wifi: true) == .attention, "badge: a refusal on Wi-Fi is amber, not the Mobile Data block")
+		expect(badge(model(.failed(.reset))) == .attention, "badge: a reset is not the Mobile Data block")
+		expect(badge(disconnected) == .failed, "badge: no tunnel and no automatic connection is red")
+		expect(badge(disconnected, auto: true) == .standby, "badge: Zag VPN on standby is not a failure")
 		expect(badge(model(.failed(.timedOut), interface: true)) == .attention, "badge: tunnel present but silent is amber")
 		expect(badge(model(.accepted(milliseconds: 5), pairing: .failed(.pairingRejected, t0.addingTimeInterval(5)))) == .failed, "badge: rejected credentials are red")
+		expect(badge(model(.accepted(milliseconds: 5), pairing: .failed(.pairingRejected, t0.addingTimeInterval(5))), auto: true) == .failed, "badge: rejected credentials stay red on standby")
 		expect(badge(model(.accepted(milliseconds: 5), pairing: .failed(.connectionInterrupted, t0.addingTimeInterval(5)))) == .attention, "badge: a transient session failure is amber")
 		for m in [refused, disconnected, reachable, model(nil)] {
-			expect(badge(m, ready: true, running: true) == .working, "badge: a running Mobile Data Fix shows working, never failure")
+			expect(badge(m, running: true) == .working, "badge: a running operation shows working, never failure")
 		}
 		expect(badge(model(nil)) == .unknown, "badge: nothing checked yet is neutral")
 		var checking = ZagDeviceLinkModel(); checking.probeStarted()
@@ -1151,8 +770,6 @@ import Network
 		reportTests()
 		endpointTests()
 		protocolStageTests()
-		mobileDataToggleTests()
-		await mobileDataInstallTests()
 		badgeTests()
 		await uninstallTests()
 		await inventoryTests()

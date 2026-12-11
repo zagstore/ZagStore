@@ -2,17 +2,16 @@ import Foundation
 import Combine
 
 // One shared state per installation job, independent of any row's view
-// lifecycle, so scrolling, Shortcuts handoffs and foreground/background
-// transitions keep the stage and progress. Foundation only, so the rules are
-// tested on the host.
+// lifecycle, so scrolling and foreground/background transitions keep the
+// stage and progress. Foundation only, so the rules are tested on the host.
 //
 // Cancellation rules:
 // - Download stages (downloading, paused, resuming): cancel now.
-// - Importing, signing, packaging, preparing Mobile Data Fix: the current
+// - Importing, signing, packaging, connecting to the device: the current
 //   step can't be interrupted, so the request is honoured at the next safe
 //   point. Records a finished step committed (Imported, Signed) are kept.
-// - Installing and restoring Mobile Data: not cancellable. The RPPairing
-//   worker has no cancel signal, and iOS may already be installing.
+// - Installing: not cancellable. The RPPairing worker has no cancel
+//   signal, and iOS may already be installing.
 
 enum ZagInstallStage: Equatable {
 	case downloading
@@ -21,9 +20,9 @@ enum ZagInstallStage: Equatable {
 	case importing
 	case signing
 	case packaging
-	case preparingMobileDataFix
+	/// Zag VPN connects and the device services are checked.
+	case connectingDevice
 	case installing
-	case restoringMobileData
 	case completed
 	case cancelled
 	case failed
@@ -36,13 +35,13 @@ enum ZagInstallStage: Equatable {
 	/// Cancel waits for the current step, then stops before the next one.
 	var cancelsAtSafePoint: Bool {
 		switch self {
-		case .importing, .signing, .packaging, .preparingMobileDataFix: return true
+		case .importing, .signing, .packaging, .connectingDevice: return true
 		default: return false
 		}
 	}
 	var allowsCancel: Bool { cancelsImmediately || cancelsAtSafePoint }
 	/// RPPairing owns the device now; the job can only finish.
-	var isFinishing: Bool { self == .installing || self == .restoringMobileData }
+	var isFinishing: Bool { self == .installing }
 }
 
 enum ZagInstallCancelResponse: Equatable {

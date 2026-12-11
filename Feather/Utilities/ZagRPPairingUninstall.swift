@@ -1,15 +1,15 @@
 import Foundation
 
-// Removes an app over RPPairing while Mobile Data Fix has Mobile Data off,
-// and confirms the removal before Mobile Data comes back on.
+// Removes an app over RPPairing and confirms the removal against the
+// device's app list, inside a device operation (Zag VPN connected).
 //
-// It runs as the coordinator's operation body, so the flow sends `on` only
-// after this returns or throws. Foundation only, with every dependency
+// It runs as the coordinator's operation body, so Zag VPN's lease is
+// released only after this returns or throws. Foundation only, with every dependency
 // injected, so each path is tested on the host.
 //
 // Steps:
 // 1. Wait (bounded) for the single RPPairing transport to be free. Returning
-//    from Shortcuts makes Library and app-detail screens refresh the device's
+//    to the app makes Library and app-detail screens refresh the device's
 //    app list, which holds that transport for a few seconds.
 // 2. Submit the uninstall once. installation_proxy reports completion only
 //    after iOS has finished; that reply is required.

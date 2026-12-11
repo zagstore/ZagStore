@@ -208,19 +208,27 @@ struct ZagDeviceReadiness: Equatable, Sendable {
 
 	let pairing: Pairing
 	let connection: Connection
-	/// Usable signing methods ("Apple Account", "2 certificates").
-	let signingMethods: [String]
+	/// Signing readiness for the selected Signing Method, from the
+	/// authoritative Apple ID catalog and certificates.
+	let signing: ZagSigningReadiness
+	/// Zag VPN connects by itself when a device operation needs it, so a
+	/// disconnected tunnel is not a problem.
+	var connectsAutomatically = false
+
+	/// Usable signing methods ("Apple ID (name)", "2 certificates").
+	var signingMethods: [String] { signing.usableMethods }
 
 	var level: Level {
 		switch pairing {
 		case .missing, .cleanupPending, .invalid: return .actionRequired
 		default: break
 		}
-		if signingMethods.isEmpty { return .actionRequired }
+		if !signing.isReady { return .actionRequired }
 		switch connection {
 		case .connected: return .ready
 		case .problem: return .attention
-		case .notChecked, .checking, .disconnected: return .attention
+		case .notChecked, .disconnected: return connectsAutomatically ? .ready : .attention
+		case .checking: return .attention
 		}
 	}
 
@@ -232,12 +240,15 @@ struct ZagDeviceReadiness: Equatable, Sendable {
 		case .invalid: return "Pairing needs to be renewed"
 		default: break
 		}
-		if signingMethods.isEmpty { return "Add a signing method to sign apps" }
+		if !signing.isReady {
+			return signing.usableMethods.isEmpty ? "Add a signing method to sign apps" : "Signing needs attention"
+		}
 		switch connection {
 		case .connected: return "Ready to sign and install"
 		case .checking: return "Checking connection…"
 		case .problem: return "Connection needs attention"
-		case .notChecked, .disconnected: return "Connect LocalDevVPN to install"
+		case .notChecked, .disconnected:
+			return connectsAutomatically ? "Ready to sign and install" : "Ready to sign · connect Zag VPN to install"
 		}
 	}
 
@@ -256,9 +267,9 @@ struct ZagDeviceReadiness: Equatable, Sendable {
 		switch connection {
 		case .notChecked: return "Not checked"
 		case .checking: return "Checking…"
-		case .connected: return "Connected"
+		case .connected: return "Reachable"
 		case .problem: return "Not responding"
-		case .disconnected: return "Not connected"
+		case .disconnected: return connectsAutomatically ? "On demand" : "Not connected"
 		}
 	}
 

@@ -532,8 +532,8 @@ private extension SourceAppsDetailView {
 
 	func _refreshInstalledState() {
 		guard
-			// Not while Mobile Data Fix holds the RPPairing connection.
-			!ZagMobileDataInstallCoordinator.shared.isBusy,
+			// Not while a device operation holds the RPPairing connection.
+			!ZagDeviceOperationCoordinator.shared.isBusy,
 			pairingCore.pairingFileExists,
 			pairingCore.installedAppsState != .refreshing
 		else {

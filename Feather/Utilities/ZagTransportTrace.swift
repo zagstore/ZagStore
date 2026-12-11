@@ -4,7 +4,7 @@ import Network
 // Developer diagnostic: locates where a connection to the RemotePairing
 // endpoint fails, using only public APIs and a fixed set of connections.
 //
-// LocalDevVPN does not forward traffic anywhere. Its tunnel swaps the IPv4
+// The local tunnel (Zag VPN) does not forward traffic anywhere. Its tunnel swaps the IPv4
 // source and destination of every packet and writes it back, so a SYN sent to
 // 10.7.0.1:P re-enters this iPhone's own TCP stack addressed to the tunnel
 // address (for example 10.7.1.1:P). Every answer therefore comes from this
@@ -90,7 +90,7 @@ enum ZagTransportTrace {
 		result.systemPathExpensive = system.expensive
 		step("System path", system.networks.isEmpty ? "no physical network" : system.networks.joined(separator: ", "))
 
-		let tunnels = ZagTunnelInterface.current().filter { ZagTunnelInterface.isLocalDevTunnel(name: $0.name, ipv4: $0.ipv4) }
+		let tunnels = ZagTunnelInterface.current().filter { ZagTunnelInterface.isLocalTunnel(name: $0.name, ipv4: $0.ipv4) }
 		result.tunnelInterfaces = tunnels.map { "\($0.name) \($0.ipv4)" }
 		result.tunnelAddress = overrideAddress ?? tunnels.first?.ipv4
 		step("Tunnel interface", result.tunnelInterfaces.isEmpty ? "none" : result.tunnelInterfaces.joined(separator: ", "))
@@ -134,7 +134,7 @@ enum ZagTransportTrace {
 		if let skipped = r.skipped { return ["Trace skipped: \(skipped)"] }
 		var out: [String] = []
 		if r.tunnelInterfaces.isEmpty {
-			out.append("Observed: no LocalDevVPN interface (utun with a 10.7.x.x address). Results below cannot involve the tunnel.")
+			out.append("Observed: no local tunnel interface (Zag VPN or compatible). Results below cannot involve the tunnel.")
 		}
 		if r.peerPathUsesCellular == true {
 			out.append("Observed: iOS reports the path to the peer as using cellular, so the tunnel is treated as running over cellular.")
@@ -144,13 +144,13 @@ enum ZagTransportTrace {
 		switch r.tunnelLoopback {
 		case .accepted?:
 			tunnelWorks = true
-			out.append("Observed: TCP crosses the tunnel in both directions. A connection to the peer address came back reflected and was accepted by Zag Store's own listener, so the SYN does reach LocalDevVPN and is returned (cases A and B ruled out on this network).")
+			out.append("Observed: TCP crosses the tunnel in both directions. A connection to the peer address came back reflected and was accepted by Zag Store's own listener, so the SYN does reach the tunnel and is returned (cases A and B ruled out on this network).")
 		case .failed(let failure)?:
 			tunnelWorks = false
 			if failure == .refused || failure == .reset {
 				out.append("Observed: even Zag Store's own unrestricted listener was \(failure.summary.lowercased()) through the tunnel. The tunnel returns packets but they are not delivered to listeners on this network.")
 			} else {
-				out.append("Observed: no answer through the tunnel (\(failure.summary)). The SYN is not reaching LocalDevVPN, or is not being returned (case A or B).")
+				out.append("Observed: no answer through the tunnel (\(failure.summary)). The SYN is not reaching the tunnel, or is not being returned (case A or B).")
 			}
 		case nil:
 			tunnelWorks = false
@@ -333,7 +333,7 @@ enum ZagTransportTrace {
 	}
 
 	/// Opens a short-lived listener on an ephemeral port and connects to it
-	/// through the peer address. Through LocalDevVPN the connection only
+	/// through the peer address. Through the tunnel the connection only
 	/// reaches the listener if TCP crosses the tunnel both ways.
 	static func loopback(peer: String, prohibitCellular: Bool, timeout: TimeInterval) async -> ZagEndpointProbeResult {
 		let parameters = NWParameters.tcp

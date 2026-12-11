@@ -3,8 +3,8 @@ import Network
 import UIKit
 import IDeviceSwift
 
-/// Drives the Local VPN indicator from three independent layers:
-/// - tunnel: whether the iPhone answers through the LocalDevVPN tunnel;
+/// Drives the Zag VPN toolbar indicator from three independent layers:
+/// - tunnel: whether the iPhone answers through the Zag VPN tunnel;
 /// - device service: a connect-only check of the RemotePairing endpoint
 ///   (10.7.0.1:49152), the first connection every RPPairing session makes;
 /// - RPPairing: timestamped results of real sessions (health checks and
@@ -92,10 +92,10 @@ final class ZagLocalVPNMonitor: ObservableObject {
 			scheduleTick()
 			return
 		}
-		// Mobile Data Fix checks the installer itself and is toggling Mobile
-		// Data; a badge probe now would only add a connection and show a
-		// passing state. It asks for a recheck when it finishes.
-		if ZagMobileDataInstallCoordinator.shared.usingMobileDataFix {
+		// A device operation checks the device services itself, possibly
+		// while restarting Zag VPN; a badge probe now would only add a
+		// connection. The badge is logged again when it finishes.
+		if ZagDeviceOperationCoordinator.shared.isBusy {
 			scheduleTick()
 			return
 		}
@@ -125,7 +125,7 @@ final class ZagLocalVPNMonitor: ObservableObject {
 
 	/// A redacted report for physical-device testing. Runs one endpoint check
 	/// and one legacy lockdown check, unless a real session is active.
-	func makeReport(steps: [ZagDiagnosticStep], sessionFailure: String?, endpoint: ZagRPPairingEndpoint = .localDevVPN, controlPort: UInt16 = ZagDeviceTransport.current.isLegacy ? ZagDeviceTransport.lockdownPort : ZagDeviceLink.rsdPort) async -> String {
+	func makeReport(steps: [ZagDiagnosticStep], sessionFailure: String?, endpoint: ZagRPPairingEndpoint = .zagVPN, controlPort: UInt16 = ZagDeviceTransport.current.isLegacy ? ZagDeviceTransport.lockdownPort : ZagDeviceLink.rsdPort) async -> String {
 		var endpointProbe: ZagEndpointProbeResult?
 		var legacy: ZagDeviceProbeResult?
 		var routeComparison = ""
@@ -167,6 +167,7 @@ final class ZagLocalVPNMonitor: ObservableObject {
 
 	private func pathChanged(_ networks: [String]) {
 		physicalNetworks = networks
+		ZagLegacyMobileDataRecovery.shared.refresh(networks: networks)
 		var next = model
 		next.networkChanged(to: networks.first)
 		apply(next)
@@ -207,7 +208,7 @@ final class ZagLocalVPNMonitor: ObservableObject {
 			if !transport.isLegacy, case .failed = result, interfacePresent, ZagDeviceLink.automaticControlPort,
 			   ZagRPPairingCore.shared.hasSavedPairing,
 			   !ZagRPPairingCore.shared.isRunning, !ZagRPPairingCore.shared.isTransportBusy,
-			   !ZagMobileDataInstallCoordinator.shared.isBusy,
+			   !ZagDeviceOperationCoordinator.shared.isBusy,
 			   Date().timeIntervalSince(self.lastPortDiscovery) >= 30 {
 				self.lastPortDiscovery = Date()
 				let candidate = await ZagLocalRemotePairingDiscovery().discover()
@@ -216,7 +217,7 @@ final class ZagLocalVPNMonitor: ObservableObject {
 				   ZagDeviceLink.rsdPort == originalPort,
 				   !ZagRPPairingCore.shared.isTransportBusy,
 				   !ZagRPPairingCore.shared.isRunning,
-				   !ZagMobileDataInstallCoordinator.shared.isBusy {
+				   !ZagDeviceOperationCoordinator.shared.isBusy {
 					let check = await ZagEndpointProbe.connect(port: candidate)
 					guard !Task.isCancelled, self.scheduler.running == generation else { return }
 					if case .accepted = check, ZagDeviceLink.rsdPort == originalPort,
@@ -271,19 +272,17 @@ final class ZagLocalVPNMonitor: ObservableObject {
 	/// One app-log line whenever the toolbar badge, or anything it is
 	/// decided from, changes, so a badge stuck on amber can be explained
 	/// from an exported log. `force` logs even when nothing changed (after
-	/// a Mobile Data Fix install or removal). Categories only: no
+	/// a device operation). Categories only: no
 	/// addresses, credentials or times.
 	func logBadgeState(after trigger: String, force: Bool = false) {
 		let wifi = physicalNetworks.contains("Wi-Fi")
-		let shortcutReady = ZagMobileDataToggle.canRunAutomatically(ZagMobileDataToggleController.shared.record)
-		let coordinator = ZagMobileDataInstallCoordinator.shared
-		let automatic = coordinator.automaticHandling == true
-		let running = coordinator.usingMobileDataFix
+		let vpn = ZagVPNController.shared
+		let running = ZagDeviceOperationCoordinator.shared.isBusy
 		let badge = ZagLocalVPNBadge.make(
 			model: model,
 			wifiConnected: wifi,
-			mobileDataFixReady: shortcutReady && automatic,
-			mobileDataFixRunning: running
+			connectsAutomatically: vpn.connectsAutomatically,
+			operationRunning: running
 		)
 		let pairing: String
 		switch model.pairing {
@@ -295,8 +294,8 @@ final class ZagLocalVPNMonitor: ObservableObject {
 		let line = "Badge \(badge): indicator \(model.indicator); tunnel \(model.tunnel); "
 			+ "service \(ZagDiagnosticReport.describe(model.service)); RPPairing \(pairing); "
 			+ "networks [\(physicalNetworks.joined(separator: ", "))]; "
-			+ "LocalDevVPN interface \(ZagTunnelInterface.containsLocalDevTunnel(ZagTunnelInterface.current()) ? "present" : "absent"); "
-			+ "Shortcut \(shortcutReady ? "ready" : "not ready"); automatic \(automatic ? "on" : "off"); fix running \(running ? "yes" : "no")"
+			+ "tunnel interface \(ZagTunnelInterface.containsLocalTunnel(ZagTunnelInterface.current()) ? "present" : "absent"); "
+			+ "Zag VPN \(vpn.statusSummary); automatic \(vpn.connectsAutomatically ? "on" : "off"); operation running \(running ? "yes" : "no")"
 		guard force || line != lastBadgeLine else { return }
 		lastBadgeLine = line
 		ZagLogger.shared.info("LocalVPN", "\(line) (after \(trigger))")
@@ -315,7 +314,7 @@ final class ZagLocalVPNMonitor: ObservableObject {
 
 	static func tunnelInterfaceNames() -> [String] {
 		ZagTunnelInterface.current()
-			.filter { ZagTunnelInterface.isLocalDevTunnel(name: $0.name, ipv4: $0.ipv4) }
+			.filter { ZagTunnelInterface.isLocalTunnel(name: $0.name, ipv4: $0.ipv4) }
 			.map(\.name)
 	}
 }

@@ -29,7 +29,15 @@ Next gates:
 5. Validate legacy iOS 16, Wi-Fi/mobile data, cold starts and lifecycle; confirm
    free Apple ID capability separately. No production changes until approved.
 
-## Phase 2 — isolated build lane
+## Phase 2 — isolated build lane (retired)
+
+Superseded by the production integration: Zag VPN ships in Zag Store itself
+(`ZagTunnel/`, `ZagVPNController`) and is packaged with
+`scripts/zag-package-apptesters-vpn.sh`. The research script and the
+ZAG_VPN_RESEARCH identity below were removed; the record is kept for history.
+Pairing records the research build saved under ZagVPNResearchPairing are
+never read by production builds.
+
 
 `bash scripts/zag-build-vpn-research.sh /absolute/new/output-directory` builds
 an unsigned candidate with app.zagstore.research.vpn and its .Tunnel provider.

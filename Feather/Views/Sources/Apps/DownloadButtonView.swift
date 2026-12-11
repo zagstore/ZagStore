@@ -19,7 +19,7 @@ struct DownloadButtonView: View {
 
 	private let downloadManager = DownloadManager.shared
 	private let pairingCore = ZagRPPairingCore.shared
-	/// The authoritative per-job state; survives scrolling and Shortcuts handoffs.
+	/// The authoritative per-job state; survives scrolling and app switches.
 	private let jobs = ZagInstallJobs.shared
 	@Environment(\.colorScheme) private var colorScheme
 	#if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
@@ -172,7 +172,7 @@ struct DownloadButtonView: View {
 	}
 
 	private static func _isCancellation(_ error: Error) -> Bool {
-		error is ZagInstallCancelled || (error as? ZagMobileDataInstallError) == .cancelled
+		error is ZagInstallCancelled || (error as? ZagDeviceOperationError) == .cancelled
 	}
 
 	/// Committed Imported and Signed records are kept; the row returns to
@@ -1183,13 +1183,12 @@ struct DownloadButtonView: View {
 				try jobs.checkpoint(key)
 
 				do {
-					// Mobile Data Fix wraps the existing installer when Mobile Data blocks it.
-					jobs.advance(key, to: .preparingMobileDataFix)
-					let coordinator = ZagMobileDataInstallCoordinator.shared
+					// Zag VPN connects for the installer and the device services are checked first.
+					jobs.advance(key, to: .connectingDevice)
+					let coordinator = ZagDeviceOperationCoordinator.shared
 					try await coordinator.install(jobID: signed.uuid ?? UUID().uuidString, cancelRequested: { jobs.isCancelRequested(key) }) {
 						// Last safe point; after this the installer must finish.
 						try jobs.beginInstalling(key)
-						defer { if coordinator.usingMobileDataFix { jobs.advance(key, to: .restoringMobileData) } }
 						try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
 							do {
 								try ZagRPPairingCore.shared.installGate4IPA(

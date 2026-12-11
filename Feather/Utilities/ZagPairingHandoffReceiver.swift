@@ -296,7 +296,7 @@ final class ZagPairingHandoffReceiver: ObservableObject {
 			}
 			guard generation == attempt, phase == .activating else { return }
 			guard let device else {
-				fail("Computer pairing could not be activated. Connect LocalDevVPN and restart Signing Setup. Existing pairing was preserved.", reason: .busy)
+				fail("Computer pairing could not be activated. Connect Zag VPN and restart Signing Setup. Existing pairing was preserved.", reason: .busy)
 				return
 			}
 			// Pairing activation and ownership verification are distinct. Allow
@@ -497,7 +497,7 @@ final class ZagPairingHandoffReceiver: ObservableObject {
 		case .library: return "This pairing record could not be loaded. Nothing was changed."
 		case .trust: return "This device does not trust the pairing from the Mac. Reconnect it to the Mac, tap Trust, and start setup again."
 		case .storage: return "The pairing could not be saved. Nothing was changed."
-		case .busy: return "The device could not confirm the new pairing, so the current pairing was kept. Connect LocalDevVPN and start setup again on the Mac."
+		case .busy: return "The device could not confirm the new pairing, so the current pairing was kept. Connect Zag VPN and start setup again on the Mac."
 		case .expired: return "The setup expired. Start setup again on the Mac."
 		}
 	}
@@ -523,12 +523,12 @@ struct ZagPairingHandoffSection: View {
 					Button("Keep Current Pairing") { Task { await receiver.keepCurrent() } }
 					Button("Request a New Pairing…") { confirmingNewRequest = true }
 				case .unverified:
-					Text("This device has an installation pairing that could not be confirmed now. Connect LocalDevVPN and check again, or ask the Mac for a new one.")
+					Text("This device has an installation pairing that could not be confirmed now. Connect Zag VPN and check again, or ask the Mac for a new one.")
 					Button("Check Again") { Task { await receiver.checkExisting() } }
 					Button("Request a New Pairing…") { confirmingNewRequest = true }
 					Button("Not Now", role: .cancel) { receiver.decline() }
 				case .none:
-					Text("The Mac can also set up installation pairing, so Zag Store can install and renew apps without a computer. Connect LocalDevVPN before requesting the pairing.")
+					Text("The Mac can also set up installation pairing, so Zag Store can install and renew apps without a computer. Connect Zag VPN before requesting the pairing.")
 					Button { Task { await receiver.accept() } } label: {
 						Text("Use Pairing from This Mac").multilineTextAlignment(.center)
 							.frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
@@ -570,11 +570,11 @@ struct ZagPairingHandoffSection: View {
 				}
 				.padding(.vertical, 4)
 			case .staged:
-				Text("Pairing received and validated. Connect LocalDevVPN so this device can confirm it; until then installation is not available.")
+				Text("Pairing received and validated. Connect Zag VPN so this device can confirm it; until then installation is not available.")
 				Button("Check Again") { Task { await receiver.retryVerification() } }
 			case .unchanged(let verified):
 				Text(verified ? "This pairing is already active. Nothing was changed."
-				              : "This pairing is already installed. Connect LocalDevVPN to confirm it.")
+				              : "This pairing is already installed. Connect Zag VPN to confirm it.")
 				if verified { installationLine } else {
 					Button("Check Again") { Task { await receiver.retryVerification() } }
 				}

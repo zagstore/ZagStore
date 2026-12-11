@@ -232,7 +232,9 @@ enum ZagSettingsDestination: Hashable {
         case .installation:
             InstallationView().zagSettingsDestinationAvatar()
         case .integratedVPN:
-            ZagIntegratedVPNView().zagSettingsDestinationAvatar()
+            // Its own toolbar: History and Diagnostics, Configuration and
+            // More, and the popup's X.
+            ZagVPNView()
         case .signingOptions:
             ConfigurationView().zagSettingsDestinationAvatar()
         case .archive:
@@ -428,18 +430,13 @@ struct SettingsView: View {
 	private var _settingsCertificateSummary: some View {
 		#if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
 		if let cert = _activeAppleCertificate, _signingPreference == .appleAccount || selectedCertificate == nil {
-			HStack(spacing: 12) {
-				Image(systemName: "checkmark.shield.fill")
-					.foregroundStyle(.green)
-				VStack(alignment: .leading, spacing: 4) {
-					Text("Apple Development").font(.subheadline.weight(.semibold))
-					Text(_nativeSettingsAccounts.labels[cert.scope.accountID] ?? "Personal Team")
-						.font(.footnote).foregroundStyle(.secondary)
-					Text(cert.expires, style: .date)
-						.font(.caption).foregroundStyle(.secondary)
-				}
-			}
-			.padding(.vertical, 4)
+			ZagSigningIdentityCard(
+				kind: .appleID,
+				title: "Apple Development",
+				subtitle: _nativeSettingsAccounts.labels[cert.scope.accountID] ?? "Personal Team",
+				expiry: cert.expires,
+				health: .evaluate(expiry: cert.expires, revoked: false)
+			)
 		} else {
 			_importedSettingsCertificateSummary
 		}
@@ -451,8 +448,14 @@ struct SettingsView: View {
 	@ViewBuilder
 	private var _importedSettingsCertificateSummary: some View {
 				if let cert = selectedCertificate {
-					CertificatesCellView(cert: cert)
-                        .padding(.vertical, 0)
+					ZagSigningIdentityCard(
+						kind: .imported,
+						title: cert.nickname ?? "Certificate",
+						subtitle: "Imported certificate",
+						expiry: cert.expiration,
+						health: .evaluate(expiry: cert.expiration, revoked: cert.revoked,
+										  missing: Storage.shared.getFile(.certificate, from: cert) == nil ? "P12 missing" : nil)
+					)
 					.contentShape(Rectangle())
 					.onTapGesture { _selectedCertificateInfo = cert }
                     .listRowInsets(EdgeInsets(top: 10, leading: 20, bottom: 10, trailing: 20))
@@ -464,9 +467,7 @@ struct SettingsView: View {
 						}
 					}
 				} else {
-					Text(.localized("No Certificate"))
-						.font(.footnote)
-						.foregroundColor(.disabled())
+					ZagSigningIdentityEmptyState()
 				}
 
 	}
@@ -818,7 +819,11 @@ extension SettingsView {
 							.font(.caption).foregroundStyle(.secondary)
 					}
 				} icon: {
-					Image(systemName: "key.horizontal.fill")
+					// People glyph for the accounts; centred in the same icon
+					// column as the other Settings rows.
+					Image(systemName: "person.2.fill")
+						.imageScale(.medium)
+						.frame(width: 28, alignment: .center)
 				}
 			}
 			.accessibilityIdentifier("settings.appleSigning")
@@ -1021,27 +1026,14 @@ extension SettingsView {
 
 				_settingsCertificateSummary
 
-				LabeledContent("Signing Method") {
-					Menu {
-						Picker("Signing Method", selection: $_signingPreference) {
-							ForEach(ZagSigningPreference.allCases.filter { $0 != .trollStore || (_trollStoreEnabled && ZagTrollStorePreference.supportedPlatform) || $0 == _signingPreference }, id: \.self) { method in
-								Text(method.title).tag(method)
-							}
-						}
-					} label: {
-						HStack(spacing: 6) {
-							Text(_signingPreference.title)
-							Image(systemName: "chevron.up.chevron.down").font(.caption).accessibilityHidden(true)
-						}
-						.foregroundStyle(.secondary)
-						.fixedSize(horizontal: true, vertical: false)
-					}
-				}
-				.lineLimit(1)
+				ZagSigningMethodSelector(
+					selection: $_signingPreference,
+					options: ZagSigningPreference.allCases.filter { $0 != .trollStore || (_trollStoreEnabled && ZagTrollStorePreference.supportedPlatform) || $0 == _signingPreference }
+				)
 			} header: {
 				Text(.localized("Certificates"))
 			} footer: {
-				Text("Manage the certificates used to sign apps.")
+				Text("The identity Zag Store signs with, and how it chooses. Always Ask lets you pick for each app.")
 			}
 
 		case .features:
@@ -1136,9 +1128,11 @@ extension SettingsView {
 
 	@ViewBuilder
 	private var _featureRows: some View {
-        if ZagIntegratedVPNController.isAvailable {
+        // Shown only when this copy can run Zag VPN (the extension is
+        // embedded and the profile grants Packet Tunnel).
+        if ZagVPNController.isAvailable {
             NavigationLink(value: ZagSettingsDestination.integratedVPN) {
-                _featureLinkLabel("Zag VPN", icon: "network")
+                _featureLinkLabel("Zag VPN", icon: "globe")
             }
         }
 		NavigationLink(value: ZagSettingsDestination.installation) {

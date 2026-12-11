@@ -8,6 +8,14 @@ enum ZagOnboardingProgress {
 	/// Set when the saved pairing is removed; cleared when pairing is set up
 	/// again or the user chooses Not Now. Other setup progress is unaffected.
 	static let pairingPendingKey = "ZagStore.onboarding.pairingPending"
+	/// Set once the Zag VPN step was shown, to a new or an existing user.
+	/// Existing users see only that step once; the rest of setup stays done.
+	static let vpnIntroducedKey = "ZagStore.onboarding.zagVPNIntroduced"
+
+	static var vpnIntroduced: Bool {
+		get { UserDefaults.standard.bool(forKey: vpnIntroducedKey) }
+		set { UserDefaults.standard.set(newValue, forKey: vpnIntroducedKey) }
+	}
 
 	static var isComplete: Bool { UserDefaults.standard.bool(forKey: completedKey) }
 
@@ -48,7 +56,7 @@ enum ZagOnboardingProgress {
 @MainActor
 final class ZagOnboardingModel: ObservableObject {
 	enum Step: Int, CaseIterable, Identifiable {
-		case welcome, signing, account, pairing, done
+		case welcome, signing, account, vpn, pairing, done
 		var id: Int { rawValue }
 	}
 
@@ -66,6 +74,13 @@ final class ZagOnboardingModel: ObservableObject {
 	@Published private(set) var certificateReady = false
 	@Published private(set) var appleIDName: String?
 	@Published private(set) var pairingReady = false
+	/// iOS allowed Zag VPN's configuration.
+	@Published private(set) var vpnReady = false
+	/// The user refused the iOS VPN prompt.
+	@Published private(set) var vpnDenied = false
+	@Published private(set) var vpnRequesting = false
+	/// This copy can run Zag VPN; without it the step is not shown.
+	var vpnAvailable: Bool { ZagVPNController.isAvailable }
 
 	var appleIDReady: Bool { appleIDName != nil }
 	var isLegacyDevice: Bool { ZagDeviceTransport.current.isLegacy }
@@ -79,7 +94,7 @@ final class ZagOnboardingModel: ObservableObject {
 	}
 
 	/// The steps shown in the progress indicator (Welcome is not counted).
-	var progressSteps: [Step] { [.signing, .account, .pairing, .done] }
+	var progressSteps: [Step] { vpnAvailable ? [.signing, .account, .vpn, .pairing, .done] : [.signing, .account, .pairing, .done] }
 
 	/// `pairingRejected`: this launch's live check found the saved record
 	/// no longer accepted, so it needs setting up again.
@@ -90,6 +105,9 @@ final class ZagOnboardingModel: ObservableObject {
 		let active = connected.first { $0.id == catalog?.activeID } ?? connected.first
 		appleIDName = active.map(\.label)
 		pairingReady = ZagRPPairingCore.shared.hasSavedPairing && !pairingRejected
+		let vpn = ZagVPNController.shared
+		vpnReady = vpn.permission == .granted
+		vpnDenied = vpn.permission == .denied
 		if pairingReady && ZagOnboardingProgress.pairingPending { ZagOnboardingProgress.pairingPending = false }
 		if method == nil {
 			if certificateReady { method = .certificate } else if appleIDReady { method = .appleID }
@@ -101,6 +119,9 @@ final class ZagOnboardingModel: ObservableObject {
 		case .welcome: go(.signing)
 		case .signing: go(methodReady ? afterAccount : .account)
 		case .account: go(afterAccount)
+		case .vpn:
+			ZagOnboardingProgress.vpnIntroduced = true
+			go(afterVPN)
 		case .pairing: go(.done)
 		case .done: break
 		}
@@ -126,7 +147,30 @@ final class ZagOnboardingModel: ObservableObject {
 	/// Steps visited, so Back returns along the path actually taken.
 	private var history: [Step] = []
 
-	private var afterAccount: Step { pairingReady ? .done : .pairing }
+	private var afterAccount: Step { vpnAvailable && !vpnReady ? .vpn : afterVPN }
+	private var afterVPN: Step { pairingReady ? .done : .pairing }
+
+	/// Asks iOS to allow Zag VPN's configuration (the system VPN prompt).
+	/// Only saves the configuration; nothing connects.
+	func requestVPNPermission() {
+		guard !vpnRequesting else { return }
+		vpnRequesting = true
+		Task { @MainActor in
+			let vpn = ZagVPNController.shared
+			vpn.start()
+			_ = await vpn.installConfiguration()
+			vpnRequesting = false
+			vpnReady = vpn.permission == .granted
+			vpnDenied = vpn.permission == .denied
+			ZagOnboardingProgress.vpnIntroduced = true
+		}
+	}
+
+	/// "Not Now" on the Zag VPN step.
+	func deferVPN() {
+		ZagOnboardingProgress.vpnIntroduced = true
+		go(afterVPN)
+	}
 
 	private func go(_ next: Step) {
 		history.append(step)

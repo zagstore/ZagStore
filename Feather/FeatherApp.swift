@@ -82,7 +82,7 @@ private struct FeatherOperationalRoot: View {
                 } else {
                 VariedTabbarView()
 					.environment(\.managedObjectContext, storage.context)
-					.modifier(ZagMobileDataInstallOverlay())
+					.modifier(ZagLegacyMobileDataBanner())
 					.zagPairingRepairPrompt()
 					.overlay(alignment: .top) {
 						// Manual transfers float above the app rather than
@@ -115,7 +115,6 @@ private struct FeatherOperationalRoot: View {
             #endif
             .onOpenURL { url in
                 guard url.absoluteString.utf8.count <= 4 * 1024 * 1024 else { return }
-                if ZagMobileDataToggleController.shared.handle(url) { return }
                 #if ZAG_BYOC_HANDOFF
                 if let link = ZagCertificateHandoff.Link.parse(url) {
                     ZagCertificateHandoffCenter.shared.open(link)
@@ -133,6 +132,9 @@ private struct FeatherOperationalRoot: View {
                     HeartbeatManager.shared.start()
                 }
                 ZagMainThreadStallMonitor.shared.start()
+                // Restores Zag VPN after an interrupted operation and, when
+                // chosen, connects it on launch.
+                ZagVPNController.shared.start()
                 // Apps rows' files load in the background, ready before Apps is opened.
                 ZagLibraryPresentation.shared.start()
                 launch.setSceneActive(scenePhase == .active)
@@ -209,7 +211,16 @@ private struct FeatherOperationalRoot: View {
 	
     /// Once per removal (or once for an installation updated without a
     /// pairing), the guide opens at the pairing step; Not Now ends it.
+    /// Existing users who finished setup before Zag VPN existed see its
+    /// step once, without the rest of the welcome.
     private func offerPairingGuideIfNeeded() {
+        if onboardingComplete, !ZagOnboardingProgress.vpnIntroduced, ZagVPNController.isAvailable {
+            ZagOnboardingProgress.vpnIntroduced = true
+            if ZagVPNController.shared.permission != .granted {
+                setupGuide = .vpn
+                return
+            }
+        }
         guard onboardingComplete, !ZagRPPairingCore.shared.hasSavedPairing else { return }
         let decided = UserDefaults.standard.object(forKey: ZagOnboardingProgress.pairingPendingKey) != nil
         guard !decided || ZagOnboardingProgress.pairingPending else { return }
@@ -222,7 +233,6 @@ private struct FeatherOperationalRoot: View {
     }
 
     private func _handleURL(_ url: URL) {
-        if ZagMobileDataToggleController.shared.handle(url) { return }
         guard let action = ZagDeepLink.parse(url) else {
             showLinkError("This link is incomplete or is not supported by Zag Store.")
             return

@@ -5,7 +5,7 @@ import Foundation
 /// Three separate facts: `hasSavedPairing` (a record exists: earlier setup,
 /// never current authentication), `isPairingVerified` (a live check passed
 /// this session) and `isConnectionUnavailable` (the last check could not
-/// reach the device, e.g. LocalDevVPN off; says nothing about the pairing).
+/// reach the device, e.g. Zag VPN off; says nothing about the pairing).
 /// `canEnterMain` is presentation only: device operations keep their own live
 /// verification and must never rely on it.
 struct ZagOnboardingPolicy {
