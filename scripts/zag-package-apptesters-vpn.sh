@@ -123,7 +123,7 @@ codesign --force --sign "$IDENTITY" --entitlements "$STAGE/entitlements.plist" -
 
 codesign --verify --deep --strict "$APP" || fail "Signature does not verify"
 for target in "$APP" "$EXT"; do
-	codesign -dvv "$target" 2>&1 | grep -Fxq "Authority=$IDENTITY" || fail "$(basename "$target") not signed by $IDENTITY"
+	info=$(codesign -dvv "$target" 2>&1); grep -Fxq "Authority=$IDENTITY" <<<"$info" || fail "$(basename "$target") not signed by $IDENTITY"
 	codesign -d --entitlements - --xml "$target" 2>/dev/null > "$STAGE/signed.plist"
 	[[ "$(pb application-identifier "$STAGE/signed.plist")" == "$TEAM_ID.$BUNDLE_ID" ]] || fail "$(basename "$target") application-identifier"
 	grep -q '<string>packet-tunnel-provider</string>' "$STAGE/signed.plist" || fail "$(basename "$target") lacks packet-tunnel-provider"
