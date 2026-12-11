@@ -74,6 +74,7 @@ final class ZagVPNController: ObservableObject {
 	@Published var preferences: Preferences {
 		didSet {
 			guard preferences != oldValue else { return }
+			if oldValue.connectOnLaunch && !preferences.connectOnLaunch { launchUserOverride = true }
 			ownership.policy.connectForOperations = preferences.connectForOperations
 			ownership.policy.restoreAfterOperations = preferences.restoreAfterOperations
 			Self.store(preferences, Self.preferencesKey)
@@ -309,8 +310,7 @@ final class ZagVPNController: ObservableObject {
 					launchEvaluated = true
 					keepConnected()
 					record(.automaticConnect, "Connect on Launch")
-					let ok = await connect(origin: .launch)
-					if !ok { record(.failed, "Connect on Launch: " + (lastError ?? "connection did not start")) }
+					await connectOnLaunchWithRetry()
 					return
 				}
 			}
@@ -320,6 +320,36 @@ final class ZagVPNController: ObservableObject {
 		}
 		launchEvaluated = true
 		record(.operation, "Connect on Launch skipped: status=\(statusSummary), other VPN=\(otherVPN)")
+	}
+
+	/// A failed provider start can be transient after app replacement. Limit
+	/// recovery to this foreground launch, not every foreground activation.
+	private func connectOnLaunchWithRetry() async {
+		if await connect(origin: .launch) { return }
+		record(.failed, "Connect on Launch: " + (lastError ?? "connection did not start"))
+		for (index, delay) in [UInt64(5_000_000_000), UInt64(10_000_000_000)].enumerated() {
+			guard launchRetryAllowed else { return }
+			record(.operation, "Connect on Launch: retry \(index + 1) scheduled in \(delay / 1_000_000_000)s")
+			do { try await Task.sleep(nanoseconds: delay) } catch { return }
+			guard launchRetryAllowed else { return }
+			await reload()
+			guard launchRetryAllowed else { return }
+			if isConnected { return }
+			// Never stop a transitional session or replace any other VPN.
+			guard status == .disconnected, otherVPN == .none else { return }
+			keepConnected()
+			record(.automaticConnect, "Connect on Launch retry \(index + 1)/2")
+			if await connect(origin: .launch) { return }
+			record(.failed, "Connect on Launch retry \(index + 1): " + (lastError ?? "connection did not start"))
+		}
+	}
+
+	private var launchRetryAllowed: Bool {
+		!Task.isCancelled && UIApplication.shared.applicationState == .active &&
+		preferences.connectOnLaunch && !launchUserOverride && !busy &&
+		capability == .available && permission == .granted &&
+		!ownership.isInUse && ownership.batchHolds == 0 &&
+		!selfUpdateShutdownInProgress
 	}
 
 	/// Reloads Zag VPN's saved configuration from iOS.
