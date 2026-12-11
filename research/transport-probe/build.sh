@@ -11,7 +11,7 @@ typeset -a VPN_FLAGS
 VPN_FLAGS=()
 if [[ "${ZAG_PROBE_TUNNEL:-0}" == 1 ]]; then
   OUT=build-tunnel
-  VPN_FLAGS=(-D ZAG_PROBE_TUNNEL app/ProbeVPN.swift -framework NetworkExtension)
+  VPN_FLAGS=(-D ZAG_PROBE_TUNNEL app/ProbeVPN.swift tunnel/TunnelExperiment.swift -framework NetworkExtension)
 fi
 rm -rf "$OUT"; mkdir -p "$OUT/Payload/ZagTransportProbe.app"
 SDK=$(xcrun --sdk iphoneos --show-sdk-path)
@@ -27,11 +27,11 @@ if [[ "${ZAG_PROBE_TUNNEL:-0}" == 1 ]]; then
   APP="$OUT/Payload/ZagTransportProbe.app"
   EXT="$APP/PlugIns/ZagProbeTunnel.appex"
   mkdir -p "$EXT"
-  plutil -replace CFBundleShortVersionString -string 0.3.5 "$APP/Info.plist"
-  plutil -replace CFBundleVersion -string 8 "$APP/Info.plist"
+  plutil -replace CFBundleShortVersionString -string 0.3.6 "$APP/Info.plist"
+  plutil -replace CFBundleVersion -string 9 "$APP/Info.plist"
   xcrun -sdk iphoneos swiftc -O -parse-as-library -emit-executable -application-extension \
     -target arm64-apple-ios16.0 -sdk "$SDK" -module-name ZagProbeTunnel \
-    tunnel/LocalPacketReflection.swift tunnel/PacketTunnelProvider.swift \
+    tunnel/LocalPacketReflection.swift tunnel/TunnelExperiment.swift tunnel/PacketTunnelProvider.swift \
     -framework Foundation -framework UIKit -framework NetworkExtension \
     -Xlinker -e -Xlinker _NSExtensionMain -o "$EXT/ZagProbeTunnel"
   plutil -convert binary1 -o "$EXT/Info.plist" tunnel/Info.plist

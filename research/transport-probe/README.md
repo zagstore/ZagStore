@@ -86,3 +86,28 @@ entitlements. An installed FlareStore accepting a different arrangement
 does not prove normal provisioning is available for the Probe.
 The optional build is unsigned, not ready for device installation until
 signing requirements are satisfied. No production code or signer changes.
+
+## VPN compatibility matrix (0.3.6, build 9)
+
+Baseline remains the 0.3.5 route and fixed 1500 MTU. The new UI can explicitly
+exclude the default IPv4 route and independently leave MTU to iOS. The
+peer /32, fixed interface address, packet filter and pairing code are unchanged.
+Stop the VPN before changing either setting. Start applies the selection;
+Refresh VPN status reloads the saved configuration. Read VPN counters obtains
+an aggregate snapshot via the provider session; no packet payloads, addresses,
+credentials or network identifiers are collected. Reflected means prepared
+for reinjection, not proof of delivery; rejected writes counts failed batches.
+
+Once properly provisioned, use the same existing Probe pairing and Wi-Fi
+throughout. Run the baseline first, then change only default exclusion, then
+return to baseline routing and change only MTU. Test both changes together
+only if needed. Capture the active settings, authenticated probe's last stage,
+and counter snapshot for each trial. Stop if the baseline passes all stages.
+A green VPN status or successful TLS-PSK alone is not proof of RSD access.
+
+Reference: the publicly available LocalDevVPN provider uses explicit default
+exclusion and does not force an MTU (reviewed upstream commit
+7b4ebe74c42ec05a02f91b44c62c42b1cfd9240d). These are standard NetworkExtension
+settings; no upstream packet-processing code is imported. This experiment
+does not change the profile preflight, grant entitlements, or resolve
+provisioning. No production deployment.

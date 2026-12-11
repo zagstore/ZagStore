@@ -8,7 +8,12 @@ final class ZagProbeVPNModel: ObservableObject {
     @Published private(set) var busy = false
     @Published private(set) var canStop = false
     @Published private(set) var error: String?
+    @Published var experiment = TunnelExperiment()
+    @Published private(set) var diagnostics: TunnelDiagnostics?
     private var manager: NETunnelProviderManager?
+    private var diagnosticRequest = UUID()
+
+    var canConfigure: Bool { !busy && !canStop && status != "Disconnecting" }
 
     private var expectedIdentifier: String? {
         guard let id = Bundle.main.bundleIdentifier,
@@ -34,6 +39,7 @@ final class ZagProbeVPNModel: ObservableObject {
         @unknown default: status = "Unknown"
         }
         canStop = [.connecting, .connected, .reasserting].contains(manager.connection.status)
+        if manager.connection.status != .connected { diagnostics = nil; diagnosticRequest = UUID() }
     }
 
     func refresh() async {
@@ -41,6 +47,10 @@ final class ZagProbeVPNModel: ObservableObject {
         do {
             let all = try await NETunnelProviderManager.loadAllFromPreferences()
             manager = all.first { matches($0, id: id) }
+            if let config = manager?.protocolConfiguration as? NETunnelProviderProtocol,
+               let mode = TunnelExperiment(configuration: config.providerConfiguration) {
+                experiment = mode
+            }
             updateStatus()
         } catch { self.error = error.localizedDescription }
     }
@@ -76,6 +86,9 @@ final class ZagProbeVPNModel: ObservableObject {
             let config = NETunnelProviderProtocol()
             config.providerBundleIdentifier = id
             config.serverAddress = "Zag Probe Local"
+            config.providerConfiguration = experiment.providerConfiguration
+            diagnostics = nil
+            diagnosticRequest = UUID()
             selected.protocolConfiguration = config
             selected.localizedDescription = "Zag Probe VPN"
             selected.isEnabled = true
@@ -83,6 +96,27 @@ final class ZagProbeVPNModel: ObservableObject {
             try await selected.saveToPreferences()
             try await selected.loadFromPreferences()
             try selected.connection.startVPNTunnel()
+        } catch { self.error = error.localizedDescription }
+    }
+
+    func readDiagnostics() {
+        guard let selected = manager, selected.connection.status == .connected,
+              let session = selected.connection as? NETunnelProviderSession else { return }
+        let token = UUID()
+        diagnosticRequest = token
+        error = nil
+        do {
+            try session.sendProviderMessage(TunnelDiagnostics.request) { [weak self] data in
+                Task { @MainActor in
+                    guard let self, self.manager === selected,
+                          self.diagnosticRequest == token, selected.connection.status == .connected else { return }
+                    guard let data, let snapshot = try? JSONDecoder().decode(TunnelDiagnostics.self, from: data) else {
+                        self.error = "The VPN did not return a diagnostic snapshot."
+                        return
+                    }
+                    self.diagnostics = snapshot
+                }
+            }
         } catch { self.error = error.localizedDescription }
     }
 
@@ -99,10 +133,29 @@ struct ZagProbeVPNSection: View {
     var body: some View {
         Section {
             LabeledContent("Status", value: vpn.status)
+            Picker("Routing", selection: $vpn.experiment.route) {
+                Text("Baseline").tag(TunnelExperiment.Route.baseline)
+                Text("Exclude default").tag(TunnelExperiment.Route.excludeDefault)
+            }.disabled(!vpn.canConfigure)
+            Picker("MTU", selection: $vpn.experiment.mtu) {
+                Text("1500").tag(TunnelExperiment.MTU.fixed1500)
+                Text("System").tag(TunnelExperiment.MTU.system)
+            }.disabled(!vpn.canConfigure)
             Button(vpn.busy ? "Working…" : "Start Zag Probe VPN") { Task { await vpn.start() } }
                 .disabled(vpn.busy || vpn.canStop)
             Button("Stop Zag Probe VPN") { vpn.stop() }.disabled(vpn.busy || !vpn.canStop)
             Button("Refresh VPN status") { Task { await vpn.refresh() } }.disabled(vpn.busy)
+            Button("Read VPN counters") { vpn.readDiagnostics() }.disabled(vpn.status != "Connected" || vpn.busy)
+            if let stats = vpn.diagnostics {
+                LabeledContent("Active routing", value: stats.experiment.route.rawValue)
+                LabeledContent("Active MTU", value: stats.experiment.mtu.rawValue)
+                LabeledContent("Batches", value: String(stats.batches))
+                LabeledContent("Received", value: String(stats.received))
+                LabeledContent("Reflected", value: String(stats.reflected))
+                LabeledContent("Dropped", value: String(stats.dropped))
+                LabeledContent("Reflected bytes", value: String(stats.reflectedBytes))
+                LabeledContent("Rejected writes", value: String(stats.rejectedWrites))
+            }
             if let error = vpn.error { Text(error).font(.footnote).foregroundStyle(.red) }
         } header: {
             Text("Integrated local VPN")
