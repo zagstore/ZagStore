@@ -718,85 +718,6 @@ struct SettingsView: View {
 	}
 }
 
-// A shared Form cell keeps the background continuous across fractional row boundaries on iOS 26.
-@available(iOS 26.0, *)
-private struct ZagContinuousSettingsCard<Rows: View>: View {
-    @Environment(\.defaultMinListRowHeight) private var rowHeight
-    var verticalPadding: CGFloat = 15
-    @ViewBuilder var rows: Rows
-
-    var body: some View {
-        ZagContinuousSettingsCardLayout {
-            Group(subviews: rows) { children in
-                ForEach(children.indices, id: \.self) { index in
-                    children[index]
-                        .padding(.vertical, verticalPadding)
-                        .frame(minHeight: rowHeight)
-                        .contentShape(Rectangle())
-                    if index < children.count - 1 {
-                        // Reuse the native Label's icon slot to align the
-                        // separator with the titles at every text size.
-                        Label {
-                            ZagSettingsCardDivider().frame(height: 1)
-                        } icon: {
-                            Color.clear.frame(width: 25, height: 25)
-                        }
-                        .frame(height: 1)
-                        .accessibilityHidden(true)
-                    }
-                }
-            }
-        }
-        // Each action must handle its own taps inside the shared Form cell.
-        .buttonStyle(.borderless)
-    }
-}
-
-private struct ZagContinuousSettingsCardLayout: Layout {
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let width = proposal.width ?? subviews.first?.sizeThatFits(.unspecified).width ?? 0
-        let height = stride(from: 0, to: subviews.count, by: 2).reduce(CGFloat.zero) {
-            $0 + subviews[$1].sizeThatFits(ProposedViewSize(width: width, height: nil)).height
-        }
-        return CGSize(width: width, height: height)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        var y = bounds.minY
-        for index in stride(from: 0, to: subviews.count, by: 2) {
-            let height = subviews[index].sizeThatFits(
-                ProposedViewSize(width: bounds.width, height: nil)
-            ).height
-            subviews[index].place(
-                at: CGPoint(x: bounds.minX, y: y), anchor: .topLeading,
-                proposal: ProposedViewSize(width: bounds.width, height: height)
-            )
-            y += height
-            // Native list separators occupy the bottom point of a row;
-            // they do not add height or spacing between the actions.
-            if index + 1 < subviews.count {
-                subviews[index + 1].place(
-                    at: CGPoint(x: bounds.minX, y: y - 1), anchor: .topLeading,
-                    proposal: ProposedViewSize(width: bounds.width, height: 1)
-                )
-            }
-        }
-    }
-}
-
-// Match the native list's one-point separator and adaptive UIKit colour.
-private struct ZagSettingsCardDivider: UIViewRepresentable {
-    func makeUIView(context: Context) -> UIView {
-        let view = UIView()
-        view.backgroundColor = .separator
-        view.isOpaque = false
-        view.isUserInteractionEnabled = false
-        return view
-    }
-
-    func updateUIView(_ view: UIView, context: Context) {}
-}
-
 // Custom GitHub-inspired cat silhouette, tinted like the native toolbar icons.
 // Exact Octicons GitHub mark supplied as the shape reference.
 // The 16×16 vector is scaled to the same 23-point height as neighbouring toolbar icons.
@@ -1125,13 +1046,8 @@ extension SettingsView {
 
 		case .features:
 			Section {
-				if #available(iOS 26.0, *) {
-					ZagContinuousSettingsCard(verticalPadding: 8) { _featureRows }
-						.listRowInsets(.vertical, 0)
-						.listRowSeparator(.hidden)
-				} else {
-					_featureRows
-				}
+				// Keep each NavigationLink in its own native Form row.
+				_featureRows
 			} header: {
 				Text(.localized("Features"))
 			} footer: {
@@ -1354,13 +1270,8 @@ extension SettingsView {
 	@ViewBuilder
 	private func _feedback() -> some View {
         Section {
-            if #available(iOS 26.0, *) {
-                ZagContinuousSettingsCard { _aboutRows }
-                    .listRowInsets(.vertical, 0)
-                    .listRowSeparator(.hidden)
-            } else {
-                _aboutRows
-            }
+            // Independent Form rows keep navigation and buttons isolated.
+            _aboutRows
         } header: {
             Text("About")
         }
