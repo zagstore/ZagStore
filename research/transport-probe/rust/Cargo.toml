@@ -1,20 +1,25 @@
 [package]
 name = "zag-transport-probe"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 publish = false
-description = "Research-only diagnostic: which device-service stages succeed per local address."
+description = "Research-only diagnostic: which device-service stages succeed per local address, plus native on-device pairing reused from RPPairingCore."
 
 [lib]
 crate-type = ["staticlib", "rlib"]
 
 [dependencies]
-# Same fork and revision as RPPairingCore/rust-core.
-idevice = { git = "https://github.com/zagorskey/IDeviceKit-Zag", rev = "191f36cae9b08b21b6610452fb1771880b4eae45", default-features = false, features = ["aws-lc", "tcp", "installation_proxy", "afc", "misagent"] }
-tokio = { version = "1.43", features = ["rt", "net", "time"] }
+# Same fork and revision as RPPairingCore/rust-core, with that crate's full
+# feature set so its unmodified source (embedded as `zagcore`) compiles here.
+idevice = { git = "https://github.com/zagorskey/IDeviceKit-Zag", rev = "191f36cae9b08b21b6610452fb1771880b4eae45", default-features = false, features = ["remote_pairing", "tunnel_tcp_stack", "rsd", "tcp", "xpc", "core_device", "core_device_proxy", "pair", "installation_proxy", "afc", "house_arrest", "misagent", "aws-lc"] }
+tokio = { version = "1.43", features = ["rt-multi-thread", "net", "time", "io-util"] }
+mdns-sd = "0.19"
+uuid = { version = "1", features = ["v4"] }
+async_zip = { version = "0.0.18", features = ["tokio"] }
+futures = "0.3"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-plist = "1"
+plist = "1.10.1"
 rand = "0.8"
 
 [profile.release]

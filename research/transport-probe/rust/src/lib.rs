@@ -8,6 +8,13 @@
 //! deletes and verifies gone. Reports carry labels, never addresses,
 //! identifiers or pairing material.
 
+// Zag Store's unmodified device core, embedded for reuse (native pairing,
+// authenticated RemotePairing probe). Exposes its #[no_mangle] FFI directly.
+#[allow(dead_code, unused_imports, clippy::all)]
+mod zagcore {
+    include!(concat!(env!("OUT_DIR"), "/zagcore.rs"));
+}
+
 use std::ffi::{c_char, CStr, CString};
 use std::net::{IpAddr, SocketAddr, SocketAddrV6};
 use std::time::{Duration, Instant};
