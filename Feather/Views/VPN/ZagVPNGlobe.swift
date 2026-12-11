@@ -15,13 +15,15 @@ struct ZagVPNGlobe: View {
 	let visual: ZagVPNPresentation.Visual
 	let tint: Color
 	var size: CGFloat = 220
+	var compact = false
 	@Environment(\.accessibilityReduceMotion) private var reduceMotion
 	@Environment(\.colorScheme) private var colorScheme
 	@Environment(\.scenePhase) private var scenePhase
 
 	var body: some View {
-		TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: reduceMotion || scenePhase != .active)) { context in
-			let time = reduceMotion ? 1.35 : context.date.timeIntervalSinceReferenceDate
+		TimelineView(.animation(minimumInterval: 1.0 / (compact ? 24.0 : 60.0),
+								paused: reduceMotion || scenePhase != .active || (compact && visual == .disconnected))) { context in
+			let time = reduceMotion || (compact && visual == .disconnected) ? 1.35 : context.date.timeIntervalSinceReferenceDate
 			Canvas { canvas, area in
 				draw(in: &canvas, size: area, time: time)
 			}
@@ -43,7 +45,7 @@ struct ZagVPNGlobe: View {
 
 	private func draw(in canvas: inout GraphicsContext, size: CGSize, time: TimeInterval) {
 		let centre = CGPoint(x: size.width / 2, y: size.height / 2)
-		let radius = min(size.width, size.height) * 0.34
+		let radius = min(size.width, size.height) * (compact ? 0.39 : 0.34)
 		let dark = colorScheme == .dark
 
 		// Rotation speed is part of the state's language.
@@ -70,10 +72,10 @@ struct ZagVPNGlobe: View {
 		globe.translateBy(x: centre.x, y: centre.y)
 		globe.rotate(by: .degrees(-18))
 		let lineOpacity: Double = visual == .disconnected ? 0.28 : 0.55
-		let lineWidth: CGFloat = max(0.8, radius / 110)
+		let lineWidth: CGFloat = compact ? 0.42 : max(0.8, radius / 110)
 
 		// Latitudes: ellipses foreshortened by the viewing angle.
-		for index in 1...5 {
+		for index in (compact ? [1, 3, 5] : [1, 2, 3, 4, 5]) {
 			let latitude = Double(index - 3) * .pi / 7.5
 			let y = radius * sin(latitude)
 			let width = radius * cos(latitude)
@@ -82,7 +84,7 @@ struct ZagVPNGlobe: View {
 		}
 		// Meridians: half-ellipses whose width follows the rotation; the
 		// ones turning towards the viewer are brighter.
-		let meridians = 8
+		let meridians = compact ? 5 : 8
 		for index in 0..<meridians {
 			let angle = spin + Double(index) * .pi / Double(meridians)
 			let width = radius * cos(angle)
@@ -95,7 +97,7 @@ struct ZagVPNGlobe: View {
 
 		// Outline: solid when the tunnel exists, dashed when at rest.
 		let outlineStyle = visual == .disconnected
-			? StrokeStyle(lineWidth: lineWidth * 1.6, dash: [4, 5])
+			? StrokeStyle(lineWidth: lineWidth * 1.6, dash: compact ? [1.5, 2] : [4, 5])
 			: StrokeStyle(lineWidth: lineWidth * 1.6)
 		canvas.stroke(sphere, with: .color(accent.opacity(visual == .disconnected ? 0.55 : 0.9)), style: outlineStyle)
 
@@ -135,12 +137,12 @@ struct ZagVPNGlobe: View {
 						  style: StrokeStyle(lineWidth: lineWidth * 2, lineCap: .round))
 		} else {
 			canvas.stroke(arc, with: .color(accent.opacity(0.4)),
-						  style: StrokeStyle(lineWidth: lineWidth * 1.4, lineCap: .round, dash: [2, 6]))
+						  style: StrokeStyle(lineWidth: lineWidth * 1.4, lineCap: .round, dash: compact ? [1, 2] : [2, 6]))
 		}
 
 		// Packets: out and reflected back when connected; out and stalled
 		// halfway when limited.
-		let count = visual == .connected ? 4 : 3
+		let count = compact ? 2 : (visual == .connected ? 4 : 3)
 		for index in 0..<count {
 			let offset = Double(index) / Double(count)
 			var phase = (time * (visual == .connected ? 0.42 : 0.3) + offset).truncatingRemainder(dividingBy: 1)

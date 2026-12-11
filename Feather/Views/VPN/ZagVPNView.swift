@@ -1,33 +1,11 @@
 import SwiftUI
 import NetworkExtension
 
-/// Zag VPN: the one page for the built-in local tunnel, opened from Settings,
-/// the Avatar popup, Installation and the toolbar status. Everything shown
-/// is measured: the tunnel's state from iOS, device services from the link
-/// monitor, counters from the tunnel itself. A connected tunnel alone is
-/// never shown as ready; device services have to answer.
-struct ZagVPNView: View {
-	@ObservedObject private var vpn = ZagVPNController.shared
-	@ObservedObject private var link = ZagLocalVPNMonitor.shared
-	@ObservedObject private var operations = ZagDeviceOperationCoordinator.shared
-	@AppStorage("Feather.userTintColor") private var themeColorHex = "#0090FF"
-	@Environment(\.zagInsideAccountPopup) private var insideAccountPopup
-	@Environment(\.zagAccountClose) private var closeAccount
-	@Environment(\.dynamicTypeSize) private var typeSize
-	@Environment(\.horizontalSizeClass) private var sizeClass
-	@State private var sheet: Sheet?
-	@State private var copied = false
-
-	enum Sheet: String, Identifiable {
-		case history, diagnostics, configuration
-		var id: String { rawValue }
-	}
-
-	private var tint: Color { Color(hex: themeColorHex) }
-
-	// MARK: State
-
-	private var presentationInput: ZagVPNPresentation.Input {
+// Shared presentation for the full dashboard and the small navigation globe.
+// The controller remains the sole authority for tunnel capability and ownership.
+@MainActor
+extension ZagVPNPresentation {
+	static func dashboardInput(vpn: ZagVPNController, link: ZagLocalVPNMonitor) -> ZagVPNPresentation.Input {
 		var input = ZagVPNPresentation.Input()
 		input.available = vpn.capability == .available
 		input.permissionDenied = vpn.permission == .denied
@@ -50,7 +28,47 @@ struct ZagVPNView: View {
 		return input
 	}
 
-	private var presentation: ZagVPNPresentation { .make(presentationInput) }
+
+	static func dashboard(vpn: ZagVPNController, link: ZagLocalVPNMonitor) -> ZagVPNPresentation {
+		.make(dashboardInput(vpn: vpn, link: link))
+	}
+
+	static func displaysExternalVPN(_ vpn: ZagVPNController) -> Bool {
+		vpn.usesExternalTunnel || (!vpn.isActive && vpn.otherVPN != .none)
+	}
+}
+
+/// Zag VPN: the one page for the built-in local tunnel, opened from Settings,
+/// the Avatar popup, Installation and the toolbar status. Everything shown
+/// is measured: the tunnel's state from iOS, device services from the link
+/// monitor, counters from the tunnel itself. A connected tunnel alone is
+/// never shown as ready; device services have to answer.
+struct ZagVPNView: View {
+	@ObservedObject private var vpn = ZagVPNController.shared
+	@ObservedObject private var link = ZagLocalVPNMonitor.shared
+	@ObservedObject private var operations = ZagDeviceOperationCoordinator.shared
+	@AppStorage("Feather.userTintColor") private var themeColorHex = "#0090FF"
+	@Environment(\.zagInsideAccountPopup) private var insideAccountPopup
+	@Environment(\.zagAccountClose) private var closeAccount
+	@Environment(\.dismiss) private var dismiss
+	@Environment(\.dynamicTypeSize) private var typeSize
+	@Environment(\.horizontalSizeClass) private var sizeClass
+	@State private var sheet: Sheet?
+	@State private var copied = false
+
+	enum Sheet: String, Identifiable {
+		case history, diagnostics, configuration
+		var id: String { rawValue }
+	}
+
+	private var tint: Color { Color(hex: themeColorHex) }
+
+	// MARK: State
+
+	private var presentation: ZagVPNPresentation { .dashboard(vpn: vpn, link: link) }
+	private var providerTitle: String {
+		ZagVPNPresentation.displaysExternalVPN(vpn) ? String(localized: "External VPN") : String(localized: "Zag VPN")
+	}
 
 	// MARK: Body
 
@@ -78,11 +96,11 @@ struct ZagVPNView: View {
 		}
 		.zagDockClearance()
 		.zagWallpaperSurface()
-		.navigationTitle("Zag VPN")
+		.navigationTitle(sizeClass == .regular ? providerTitle : "")
 		.navigationBarTitleDisplayMode(.inline)
+		.navigationBarBackButtonHidden(true)
 		.toolbar { toolbar }
-		// Buttons are monochrome like the rest of Zag Store; state colours,
-		// the globe and destructive roles keep their own colours.
+		// Secondary tools stay monochrome; the primary actions set their own tint.
 		.tint(.primary)
 		.refreshable { await refresh() }
 		.onAppear {
@@ -110,8 +128,8 @@ struct ZagVPNView: View {
 
 	// MARK: Toolbar
 
-	/// Back (or the popup's back) stays first; History and Diagnostics lead,
-	/// Configuration and More trail, then the popup's X.
+	/// One leading tool group and a separate native Close button. The hero
+	/// provides the title on compact screens so tools do not crowd it.
 	@ToolbarContentBuilder
 	private var toolbar: some ToolbarContent {
 		ToolbarItemGroup(placement: .topBarLeading) {
@@ -119,13 +137,15 @@ struct ZagVPNView: View {
 				.accessibilityLabel("Connection History")
 			Button { sheet = .diagnostics } label: { Image(systemName: "stethoscope") }
 				.accessibilityLabel("Diagnostics")
-		}
-		ToolbarItemGroup(placement: .topBarTrailing) {
 			if !vpn.usesExternalTunnel {
 				Button { sheet = .configuration } label: { Image(systemName: "slider.horizontal.3") }
 					.accessibilityLabel("Configuration")
 			}
 			Menu {
+				if insideAccountPopup, closeAccount != nil {
+					Button { dismiss() } label: { Label("Back", systemImage: "chevron.left") }
+					Divider()
+				}
 				Button { Task { await refresh() } } label: { Label("Check Again", systemImage: "arrow.clockwise") }
 				Button {
 					UIPasteboard.general.string = vpn.diagnosticReport()
@@ -140,11 +160,17 @@ struct ZagVPNView: View {
 				}
 			} label: { Image(systemName: "ellipsis.circle") }
 				.accessibilityLabel("More")
-			if insideAccountPopup, let closeAccount {
-				Button(action: closeAccount) { Image(systemName: "xmark") }
-					.tint(.primary)
-					.accessibilityLabel("Close")
+		}
+		ToolbarItem(placement: .topBarTrailing) {
+			Button {
+				if insideAccountPopup, let closeAccount { closeAccount() }
+				else { dismiss() }
+			} label: {
+				Image(systemName: "xmark")
+					.font(.system(size: 16, weight: .semibold))
 			}
+			.tint(.primary)
+			.accessibilityLabel("Close")
 		}
 	}
 
@@ -157,7 +183,7 @@ struct ZagVPNView: View {
 			ZagVPNGlobe(visual: presentation.visual, tint: tint, size: globeSize)
 				.padding(.top, 4)
 			VStack(spacing: 6) {
-				Text("Zag VPN")
+				Text(providerTitle)
 					.font(.system(.largeTitle, design: .rounded).weight(.bold))
 				HStack(spacing: 8) {
 					stateBadge(presentation)
@@ -207,10 +233,12 @@ struct ZagVPNView: View {
 					_ = vpn.disconnect()
 				} label: {
 					Label(vpn.ownership.isInUse ? "In Use" : "Disconnect", systemImage: "stop.fill")
+						.foregroundStyle(Color.white)
 						.frame(maxWidth: 280)
 						.padding(.vertical, 4)
 				}
-				.buttonStyle(.bordered)
+				.buttonStyle(.borderedProminent)
+				.tint(Color(uiColor: .systemRed))
 				.buttonBorderShape(.capsule)
 				.controlSize(.large)
 				.disabled(!vpn.canDisconnect)
@@ -219,14 +247,15 @@ struct ZagVPNView: View {
 					Task { _ = await vpn.connect() }
 				} label: {
 					HStack(spacing: 8) {
-						if vpn.busy { ProgressView().controlSize(.small).tint(Color(uiColor: .systemBackground)) }
+						if vpn.busy { ProgressView().controlSize(.small).tint(.white) }
 						Text(vpn.busy ? "Connecting…" : (vpn.permission == .granted ? "Connect" : "Allow & Connect"))
 					}
-					.foregroundStyle(Color(uiColor: .systemBackground))
+					.foregroundStyle(Color.white)
 					.frame(maxWidth: 280)
 					.padding(.vertical, 4)
 				}
 				.buttonStyle(.borderedProminent)
+				.tint(Color(uiColor: .systemBlue))
 				.buttonBorderShape(.capsule)
 				.controlSize(.large)
 				.disabled(!vpn.canConnect || vpn.otherVPN == .different)
@@ -237,13 +266,15 @@ struct ZagVPNView: View {
 				Task { await refresh() }
 			} label: {
 				HStack(spacing: 8) {
-					if link.model.checking { ProgressView().controlSize(.small) }
+					if link.model.checking { ProgressView().controlSize(.small).tint(.white) }
 					Text(link.model.checking ? "Checking…" : "Check Device Services")
 				}
+				.foregroundStyle(Color.white)
 				.frame(maxWidth: 280)
 				.padding(.vertical, 4)
 			}
-			.buttonStyle(.bordered)
+			.buttonStyle(.borderedProminent)
+			.tint(Color(uiColor: .systemBlue))
 			.buttonBorderShape(.capsule)
 			.controlSize(.large)
 			.disabled(link.model.checking)

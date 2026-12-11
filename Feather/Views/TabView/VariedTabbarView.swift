@@ -877,6 +877,8 @@ struct ZagLocalVPNToolbarStatus: View {
     @StateObject private var monitor = ZagLocalVPNMonitor.shared
     @ObservedObject private var vpn = ZagVPNController.shared
     @ObservedObject private var operations = ZagDeviceOperationCoordinator.shared
+    @AppStorage("Feather.userTintColor") private var themeColorHex = "#0090FF"
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showDetails = false
 
     private var badge: ZagLocalVPNBadge {
@@ -888,58 +890,57 @@ struct ZagLocalVPNToolbarStatus: View {
         )
     }
 
-    private static let green = Color(uiColor: UIColor(displayP3Red: 0, green: 1, blue: 0.22, alpha: 1))
+    private var presentation: ZagVPNPresentation { .dashboard(vpn: vpn, link: monitor) }
+    private var external: Bool { ZagVPNPresentation.displaysExternalVPN(vpn) }
+    private var provider: String { external ? String(localized: "External VPN") : String(localized: "Zag VPN") }
+    private var tint: Color { Color(hex: themeColorHex) }
 
     private var statusColor: Color {
-        switch badge {
-        case .checking, .unknown, .standby: return .secondary
-        case .attention, .cellularBlocked: return .orange
-        case .failed: return .red
-        case .reachable, .working: return Self.green
-        }
-    }
-
-    private var statusText: String {
-        switch badge {
-        case .checking, .working: return "…"
-        case .unknown: return "—"
-        case .attention, .failed, .cellularBlocked: return "!"
-        case .reachable: return "ON"
-        case .standby: return "AUTO"
+        switch presentation.visual {
+        case .connected: return tint
+        case .limited: return .orange
+        case .disconnected: return .secondary
         }
     }
 
     private var accessibilityText: String {
         switch badge {
-        case .checking: return "Checking Zag VPN"
-        case .unknown: return "Zag VPN status unknown"
-        case .standby: return "Zag VPN connects automatically when needed"
-        case .attention: return "Zag VPN connected, device services unavailable"
-        case .cellularBlocked: return "Zag VPN connected, device services refused over Mobile Data"
-        case .failed: return "Zag VPN not connected or device connection failed"
-        case .reachable: return "Zag VPN connected, device services reachable"
-        case .working: return "Device operation in progress through Zag VPN"
+        case .checking: return String(localized: "Checking device services")
+        case .unknown: return String(localized: "Connection status unknown")
+        case .standby: return String(localized: "Connects automatically when needed")
+        case .attention: return String(localized: "Connected, device services unavailable")
+        case .cellularBlocked: return String(localized: "Device services refused over Mobile Data")
+        case .failed: return String(localized: "Not connected or device connection failed")
+        case .reachable: return String(localized: "Device services reachable")
+        case .working: return String(localized: "Device operation in progress")
         }
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            Text("ZAG")
-                .font(.system(size: 9.5, weight: .semibold, design: .rounded))
-                .foregroundStyle(.secondary)
-            // 13.34 pt keeps VPN at its established width above the status.
-            Text("VPN")
-                .font(.system(size: 13.34, weight: .bold, design: .rounded))
-                .foregroundStyle(.primary)
-            Text(statusText)
-                .font(.system(size: 9, weight: .bold, design: .rounded))
-                .foregroundStyle(statusColor)
+        Button { showDetails = true } label: {
+            HStack(spacing: 1) {
+                ZagVPNGlobe(visual: presentation.visual, tint: tint, size: 34, compact: true)
+                Text(external ? "VPN" : "ZAG")
+                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                    .tracking(0.35)
+                    .foregroundStyle(statusColor)
+                    .fixedSize()
+            }
+            .padding(.leading, 2)
+            .padding(.trailing, 8)
+            .frame(height: 36)
+            .background(.ultraThinMaterial, in: Capsule())
+            .overlay {
+                Capsule().strokeBorder(statusColor.opacity(0.18), lineWidth: 0.75)
+            }
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: presentation.visual)
         }
-        .frame(width: 44, height: 39)
-        .accessibilityLabel(accessibilityText)
-        .contentShape(Rectangle())
-        .onTapGesture { showDetails = true }
-        .accessibilityAddTraits(.isButton)
+        .buttonStyle(.plain)
+        .accessibilityLabel(provider)
+        .accessibilityValue("\(presentation.title). \(accessibilityText)")
+        .accessibilityHint("Shows VPN status and diagnostics")
         .popover(isPresented: $showDetails, arrowEdge: .top) {
             ZagLocalVPNDetailsView()
                 .presentationCompactAdaptation(.popover)
