@@ -725,6 +725,9 @@ struct ProbeView: View {
 	var body: some View {
 		NavigationStack {
 			List {
+				#if ZAG_PROBE_TUNNEL
+				ZagProbeVPNSection()
+				#endif
 				if #available(iOS 17.0, *) { nativePairingSection }
 				Section {
 					Label(model.pairingImported ? "Legacy record imported" : "No imported record", systemImage: model.pairingImported ? "checkmark.seal" : "seal")

@@ -54,3 +54,35 @@ Build: `bash tests/check-endpoints.sh` then `zsh build.sh`.
 The build writes `build/ZagTransportProbe-unsigned.ipa`. No device interaction
 or signing occurs during build. Reports may include device names and local
 network addresses; review before sharing. Never share pairing files or PINs.
+
+
+## Optional integrated VPN experiment (0.3.5)
+
+The ordinary build remains 0.3.4, with no extension. The opt-in build
+(`ZAG_PROBE_TUNNEL=1 zsh build.sh`) writes to build-tunnel and adds a
+small native packet-tunnel provider. It uses only a /32 route to 10.7.0.1,
+no default route, DNS, remote server, or automatic VPN activation.
+The UI only manages its own configuration. Existing Probe pairing storage
+is unchanged.
+
+Run host regression tests first:
+```sh
+bash tests/check-endpoints.sh
+bash tests/check-tunnel.sh
+```
+
+Before signing, use the exact two explicit, device-specific provisioning
+profiles for app.zagstore.research.transportprobe and its .Tunnel extension.
+Both must grant packet-tunnel-provider. The preflight verifies the CMS
+chain against a supplied trusted Apple CA bundle and checks the profile
+relationship. It intentionally rejects a reused single-profile identity:
+```sh
+python3 tunnel/preflight.py APP.mobileprovision EXT.mobileprovision --apple-ca-file APPLE-CA.pem
+```
+This is not a signing tool. Use standard Xcode signing with authorised
+profiles for the two targets. Do not sign the Probe using Stable's explicit
+bundle ID, duplicate mismatched provisioning profiles or copy third-party
+entitlements. An installed FlareStore accepting a different arrangement
+does not prove normal provisioning is available for the Probe.
+The optional build is unsigned, not ready for device installation until
+signing requirements are satisfied. No production code or signer changes.
