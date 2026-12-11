@@ -501,9 +501,20 @@ mod tests {
     }
 
     fn scratch() -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("zag-pairing-tx-{}-{}", std::process::id(),
-            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
-        dir.join("PairingTransactions")
+        // Create each test root atomically. Timestamp-only names can collide
+        // when Windows runs adjacent tests on coarse-resolution temp volumes.
+        let temp = std::env::temp_dir();
+        for attempt in 0..128u32 {
+            let name = format!("zag-pairing-tx-{}-{}-{attempt}", std::process::id(),
+                std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos());
+            let root = temp.join(name);
+            match fs::create_dir(&root) {
+                Ok(()) => return root.join("PairingTransactions"),
+                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(error) => panic!("could not create unique test directory: {error}"),
+            }
+        }
+        panic!("could not allocate a unique pairing test directory")
     }
 
     fn sha(bytes: &[u8]) -> String { hex(&Sha256::digest(bytes)) }
