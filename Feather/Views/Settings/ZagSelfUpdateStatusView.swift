@@ -485,10 +485,32 @@ struct ZagSelfUpdateStatusView: View {
         }
     }
 
+    private var vpnRestartPill: some View {
+        VStack(spacing: 8) {
+            Button { coordinator.restartAfterVPNHandoff() } label: {
+                Text("Restart to Complete…")
+                    .font(.headline.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, minHeight: 54)
+                    .background {
+                        ZagUpdateSpectrumSurface(morph: 0, progress: 1,
+                            theme: ZagWideGamutTint.color(hex: themeColorHex),
+                            moving: false, success: true)
+                    }
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            Text("Zag VPN disconnected. Close Zag Store to allow iOS to finish. Reopen to verify the update.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        }
+    }
+
     @ViewBuilder
     private var gate4ProgressDisplay: some View {
         ZagUpdateLiveInstallerDetails {
-            if gate4ShouldShowProgress {
+            if gate4ShouldShowProgress && !coordinator.vpnRestartReady {
                 VStack(alignment: .leading, spacing: 14) {
                     HStack(spacing: 10) {
                         Image(systemName: "arrow.triangle.2.circlepath.circle.fill")
@@ -612,6 +634,9 @@ struct ZagSelfUpdateStatusView: View {
         let _ = installerPresentation.stage
         // Only a pending self-update may interpret the shared installer's events.
         if coordinator.pendingInstallation != nil {
+            if gate4.isGate4Running && ZagVPNController.shared.shouldDeferSelfUpdateRestart {
+                return .progress(message: gate4ProgressTitle, fraction: gate4MeasuredPercentage.map { Double($0) / 100 })
+            }
             return .pendingAttempt(handoff: coordinator.handoffState,
                                    installerRunning: gate4.isGate4Running,
                                    installerTitle: gate4ProgressTitle,
@@ -632,6 +657,7 @@ struct ZagSelfUpdateStatusView: View {
 
     /// `Restart to Complete...`: ends the process only after a successful handoff.
     private func completeUpdate() {
+        guard !gate4.isGate4Running || !ZagVPNController.shared.shouldDeferSelfUpdateRestart else { return }
         ZagUpdateCompletion.complete(actionState: updateActionState,
                                      handoff: coordinator.handoffState,
                                      pendingRecorded: coordinator.pendingInstallation != nil)
@@ -761,7 +787,7 @@ struct ZagSelfUpdateStatusView: View {
                 }
             }
 
-            if coordinator.pendingInstallation != nil && !coordinator.handoffState.isSuccessfulHandoff && !gate4.isGate4Running && !installBusy {
+            if coordinator.pendingInstallation != nil && !coordinator.vpnRestartReady && !coordinator.handoffState.isSuccessfulHandoff && !gate4.isGate4Running && !installBusy {
                 Section {
                     Label("Previous update not confirmed", systemImage: "exclamationmark.triangle")
                         .font(.headline)
@@ -775,6 +801,10 @@ struct ZagSelfUpdateStatusView: View {
                         showClearPendingConfirmation = true
                     }
                 }
+            }
+
+            if coordinator.vpnRestartReady {
+                Section { vpnRestartPill }
             }
 
             if showsUpToDate {
@@ -834,12 +864,14 @@ struct ZagSelfUpdateStatusView: View {
                         ZagUpdateReleaseNotesView(markdown: ZagUpdateReleaseNotes.whatsNew(from: release.releaseNotes) ?? "Release notes are not available for this update.", version: release.version, build: release.build)
                             .id([release.version, release.build, release.ipaURL.absoluteString, release.releaseNotes ?? ""])
                         Divider()
+                        if !coordinator.vpnRestartReady {
                         ZagUpdateTransferActionControl(state: updateActionState,
                                                    usesInstallerProgress: coordinator.pendingInstallation != nil,
                                                    disabled: coordinator.pendingInstallation != nil,
                                                    progress: installerPresentation.progress,
                                                    complete: completeUpdate) {
                             beginUpdate(release)
+                        }
                         }
 
                         ZagSelfUpdateLearnMoreLink(tint: ZagWideGamutTint.color(hex: themeColorHex))

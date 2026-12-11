@@ -804,6 +804,11 @@ final class ZagRPPairingCore: ObservableObject {
 		_ = UserDefaults.standard.synchronize()
 	}
 
+    func recordSelfUpdateRestartReady() {
+        recordGate4Event("Zag VPN disconnected; restart available; replacement not yet verified")
+        _ = UserDefaults.standard.synchronize()
+    }
+
 	/// A user-initiated exit is allowed only once the exact self-update
 	/// Upgrade request has been transmitted. It is not proof of acceptance.
 	/// Caller may terminate the process only after this record is flushed.

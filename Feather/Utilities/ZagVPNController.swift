@@ -518,6 +518,23 @@ final class ZagVPNController: ObservableObject {
 		return true
 	}
 
+    var shouldDeferSelfUpdateRestart: Bool {
+        ownership.purposes == ["Zag Store update"] &&
+            (isActive || status == .disconnecting || selfUpdateShutdownInProgress)
+    }
+
+    // Query the owned manager directly; a cached status is not sufficient.
+    var selfUpdateTunnelIsStopped: Bool {
+        guard let manager, let id = Self.providerID, Self.matches(manager, id: id) else { return false }
+        return manager.connection.status == .disconnected
+    }
+
+    func confirmSelfUpdateTunnelStopped() async -> Bool {
+        guard await waitForStatus([.disconnected], timeout: 12) else { return false }
+        updateStatus()
+        return selfUpdateTunnelIsStopped
+    }
+
 	/// Disconnects Zag VPN unless a device operation is using it.
 	@discardableResult
 	func disconnect() -> Bool {

@@ -506,6 +506,19 @@ final class ZagSelfUpdateCoordinator: ObservableObject {
     @Published private(set) var upToDateChannel: UpdateChannel?
     @Published private(set) var lastVerifiedInstallation: PendingInstallation?
     @Published private(set) var pendingInstallation: PendingInstallation?
+    // Process-local consent to close after the specific, persisted handoff.
+    // Never reconstructed from an old pending record on cold launch.
+    @Published private var vpnRestartHandoff: Date?
+    var vpnRestartReady: Bool {
+        guard let stamp = vpnRestartHandoff else { return false }
+        return pendingInstallation?.startedAt == stamp
+    }
+
+    func restartAfterVPNHandoff() {
+        guard vpnRestartReady, ZagVPNController.shared.selfUpdateTunnelIsStopped,
+              UserDefaults.standard.synchronize() else { return }
+        ZagUpdateCompletion.terminateProcess()
+    }
     @Published private(set) var installedIdentityVerified = false
     @Published private(set) var postUpdateMessage: ZagPostUpdateMessage?
     private let postUpdateMessageStore = ZagPostUpdateMessageStore()
@@ -1485,7 +1498,18 @@ final class ZagSelfUpdateCoordinator: ObservableObject {
                     guard !Task.isCancelled, self.pendingInstallation != nil,
                           UserDefaults.standard.synchronize() else { return }
                     // Controller rechecks the exact stage, lease and acknowledgement.
-                    _ = ZagVPNController.shared.stopForUnacknowledgedSelfUpdate()
+                    if ZagVPNController.shared.stopForUnacknowledgedSelfUpdate(),
+                       let stamp = self.pendingInstallation?.startedAt {
+                        // Independent of the installer continuation: closing the
+                        // tunnel can end its socket before the provider stops.
+                        Task { @MainActor [weak self] in
+                            guard await ZagVPNController.shared.confirmSelfUpdateTunnelStopped(),
+                                  let self, self.pendingInstallation?.startedAt == stamp,
+                                  UserDefaults.standard.synchronize() else { return }
+                            self.vpnRestartHandoff = stamp
+                            ZagRPPairingCore.shared.recordSelfUpdateRestartReady()
+                        }
+                    }
                     return
                 }
                 do { try await Task.sleep(nanoseconds: 100_000_000) }
