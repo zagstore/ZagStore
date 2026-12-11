@@ -31,11 +31,11 @@ async fn trusted_lockdown(provider: &UsbmuxdProvider, pairing: &idevice::pairing
     }
 }
 
-async fn connect_service<S: IdeviceService>(provider: &UsbmuxdProvider) -> Result<S, idevice::IdeviceError> {
+async fn connect_service<S: IdeviceService>(provider: &UsbmuxdProvider, transport: &str) -> Result<S, idevice::IdeviceError> {
     #[cfg(windows)]
-    { windows_device_trust::connect_service(provider).await }
+    { windows_device_trust::connect_service(provider, transport).await }
     #[cfg(not(windows))]
-    { S::connect(provider).await }
+    { let _ = transport; S::connect(provider).await }
 }
 
 fn diagnostic(code: &str) -> serde_json::Value {
@@ -91,13 +91,13 @@ fn mobile_device_class_must_match_product() {
 
 // Query the authenticated Lockdown domain first: the AMFI service may
 // be unavailable over network transport. Never interpret absence as enabled.
-async fn developer_mode_status(lockdown: &mut LockdownClient, provider: &UsbmuxdProvider) -> Option<bool> {
+async fn developer_mode_status(lockdown: &mut LockdownClient, provider: &UsbmuxdProvider, transport: &str) -> Option<bool> {
     if let Ok(value) = lockdown.get_value(Some("DeveloperModeStatus"), Some("com.apple.security.mac.amfi")).await {
         if let Some(enabled) = value.as_boolean() {
             return Some(enabled);
         }
     }
-    match connect_service::<AmfiClient>(provider).await {
+    match connect_service::<AmfiClient>(provider, transport).await {
         Ok(mut amfi) => amfi.get_developer_mode_status().await.ok(),
         Err(_) => None,
     }
@@ -163,6 +163,7 @@ async fn inspect(mode: &str, team: Option<&str>, target: Target<'_>) -> Result<s
         return Err("Exactly one matching device required".into());
     }
     let d = &devices[0];
+    let transport = connection_kind(&d.connection_type).ok_or("Unknown device connection")?;
     let provider = UsbmuxdProvider { addr, tag: 2, udid: d.udid.clone(), device_id: d.device_id, label: "Zag Loader".into() };
     let pairing = match provider.get_pairing_file().await {
         Ok(value) => value,
@@ -202,10 +203,10 @@ async fn inspect(mode: &str, team: Option<&str>, target: Target<'_>) -> Result<s
         if mode == "status" { return Ok(diagnostic("unsupported_device")); }
         return Err("Expected a supported iPhone or iPad".into());
     }
-    let developer_mode = developer_mode_status(&mut lockdown, &provider).await;
+    let developer_mode = developer_mode_status(&mut lockdown, &provider, transport).await;
     let mut result = json!({"transport":"system-usbmuxd","trust_verified":true,
         "developer_mode":developer_mode,"udid":d.udid,"device":info,
-        "connection":connection_kind(&d.connection_type).ok_or("Unknown device connection")?});
+        "connection":transport});
     // Lightweight authenticated status for the GUI poller. No app enumeration.
     if mode == "status" { return Ok(result); }
     // Local GUI pipe only. Do not print profile details to diagnostic logs.
@@ -213,7 +214,7 @@ async fn inspect(mode: &str, team: Option<&str>, target: Target<'_>) -> Result<s
     if mode == "device-profiles" {
         use base64::{Engine as _, engine::general_purpose::STANDARD};
         use idevice::misagent::MisagentClient;
-        let mut client = connect_service::<MisagentClient>(&provider).await?;
+        let mut client = connect_service::<MisagentClient>(&provider, transport).await?;
         let profiles = client.copy_all().await?;
         let mut size = 0usize;
         if profiles.len() > 256 { return Err("Oversized profile inventory".into()); }
@@ -227,7 +228,7 @@ async fn inspect(mode: &str, team: Option<&str>, target: Target<'_>) -> Result<s
         }
         return Ok(json!({"udid":d.udid,"profiles":encoded}));
     }
-    let mut proxy = connect_service::<InstallationProxyClient>(&provider).await?;
+    let mut proxy = connect_service::<InstallationProxyClient>(&provider, transport).await?;
     if mode == "user-apps" {
         let apps = proxy.get_apps(Some("User"), None).await?;
         if apps.len() > 2000 { return Err("Oversized user app inventory".into()); }
@@ -302,7 +303,7 @@ async fn install_renewal_profiles(target: Target<'_>, input: &str) -> Result<ser
     if rows.len() != 1 { return Err("Exactly one matching device required".into()); }
     let d = &rows[0];
     let provider = UsbmuxdProvider { addr, tag: 2, udid: d.udid.clone(), device_id: d.device_id, label: "zLoader renewal".into() };
-    let mut proxy = connect_service::<InstallationProxyClient>(&provider).await?;
+    let mut proxy = connect_service::<InstallationProxyClient>(&provider, transport).await?;
     let inventory = proxy.get_apps(Some("User"), None).await?;
     let mut seen = std::collections::HashSet::new();
     let mut new_profiles = Vec::new();
@@ -321,7 +322,7 @@ async fn install_renewal_profiles(target: Target<'_>, input: &str) -> Result<ser
         if profile.is_empty() || profile.len() > 512 * 1024 { return Err("Invalid profile size".into()); }
         new_profiles.push(profile);
     }
-    let mut client = connect_service::<MisagentClient>(&provider).await?;
+    let mut client = connect_service::<MisagentClient>(&provider, transport).await?;
     let old = client.copy_all().await?;
     let old_hashes: std::collections::HashSet<String> = old.iter().map(|data| format!("{:x}", Sha256::digest(data))).collect();
     if !plan.components.iter().all(|component| old_hashes.contains(&component.old_sha256)) {
@@ -332,7 +333,7 @@ async fn install_renewal_profiles(target: Target<'_>, input: &str) -> Result<ser
     if !new_profiles.iter().all(|profile| current.contains(profile)) {
         return Err("Profile installation readback not confirmed".into());
     }
-    let mut proxy = connect_service::<InstallationProxyClient>(&provider).await?;
+    let mut proxy = connect_service::<InstallationProxyClient>(&provider, transport).await?;
     let inventory = proxy.get_apps(Some("User"), None).await?;
     for component in &plan.components {
         let info = inventory.get(&component.identifier).and_then(plist::Value::as_dictionary).ok_or("Component identity unavailable after handoff")?;
@@ -349,7 +350,7 @@ async fn install_renewal_profiles(target: Target<'_>, input: &str) -> Result<ser
 async fn export_pairing(target: Target<'_>, destination: &std::path::Path) -> Result<(), Box<dyn std::error::Error>> {
     let (id, transport) = target.ok_or("Explicit device required")?;
     #[cfg(windows)]
-    let _pairing_lock = lock_wired_transactions(target, id)?;
+    let _pairing_lock = lock_device_transaction(target, id, true)?;
     if !destination.is_absolute() || destination.extension().and_then(|v| v.to_str()) != Some("mobiledevicepairing") {
         return Err("Invalid pairing export destination".into());
     }
@@ -824,11 +825,11 @@ fn require_no_pending_pairing_change(udid: &str) -> Result<(), Box<dyn std::erro
 }
 
 #[cfg(windows)]
-fn lock_wired_transactions(target: Target<'_>, expected: &str)
+fn lock_device_transaction(target: Target<'_>, expected: &str, wired_only: bool)
     -> Result<pairing_transaction::Lock, Box<dyn std::error::Error>> {
-    let (udid, transport) = target.ok_or("Explicit wired target required")?;
-    if transport != "usb" || !udid.eq_ignore_ascii_case(expected) {
-        return Err("Operation requires the original wired device".into());
+    let (udid, transport) = target.ok_or("Explicit device target required")?;
+    if (wired_only && transport != "usb") || !udid.eq_ignore_ascii_case(expected) {
+        return Err("Operation requires the original selected device and an eligible transport".into());
     }
     let store = pairing_transaction::Store::open_default()?;
     let key = pairing_transaction::Store::key(udid);
@@ -929,7 +930,7 @@ async fn handoff_command(args: &[String], target: Target<'_>) -> Result<serde_js
     }
     let max_wire = message.max_wire();
     #[cfg(windows)]
-    let _pairing_lock = lock_wired_transactions(target, expected_udid)?;
+    let _pairing_lock = lock_device_transaction(target, expected_udid, true)?;
 
     // The provider, pairing session and installed bundle are all bound to the
     // same explicitly selected device and transport (or legacy sole USB).
@@ -941,6 +942,7 @@ async fn handoff_command(args: &[String], target: Target<'_>) -> Result<serde_js
         return Err("Signing handoff target is unavailable or ambiguous".into());
     }
     let dev = &devices[0];
+    let transport = connection_kind(&dev.connection_type).ok_or("Unknown device connection")?;
     let provider = UsbmuxdProvider { addr, tag: 2, udid: dev.udid.clone(),
         device_id: dev.device_id, label: "Zag Loader handoff".into() };
     let pairing = provider.get_pairing_file().await?;
@@ -951,11 +953,11 @@ async fn handoff_command(args: &[String], target: Target<'_>) -> Result<serde_js
         .is_some_and(|id| id.eq_ignore_ascii_case(&provider.udid)) {
         return Err(pairing_transaction::IDENTITY_MISMATCH.into());
     }
-    if developer_mode_status(&mut lockdown, &provider).await != Some(true) {
+    if developer_mode_status(&mut lockdown, &provider, transport).await != Some(true) {
         return Err("Developer Mode is disabled".into());
     }
     let team = bundle.strip_prefix("app.zagstore.ios.").ok_or("Invalid team bundle")?;
-    let mut proxy = connect_service::<InstallationProxyClient>(&provider).await?;
+    let mut proxy = connect_service::<InstallationProxyClient>(&provider, transport).await?;
     let matches = inventory::targeted_lookup(&mut proxy, team).await?;
     if !matches.contains_key(bundle) {
         return Err("The Personal Team copy is not verified as installed".into());
@@ -963,7 +965,7 @@ async fn handoff_command(args: &[String], target: Target<'_>) -> Result<serde_js
 
     if args[0] == "handoff-read" {
         // Never print any request contents or verification material to stdout.
-        let data = app_container::read_message(&provider, bundle, remote).await?;
+        let data = app_container::read_message(&provider, transport, bundle, remote).await?;
         write_private_work_file(local, &data)?;
         Ok(json!({"operation":"handoff-read","bundleIdentifier":bundle,
             "bytes":data.len(),"sha256":format!("{:x}",Sha256::digest(&data))}))
@@ -983,7 +985,7 @@ async fn handoff_command(args: &[String], target: Target<'_>) -> Result<serde_js
             }
             data
         };
-        let digest = app_container::write_envelope(&provider, bundle, remote, &data).await?;
+        let digest = app_container::write_envelope(&provider, transport, bundle, remote, &data).await?;
         Ok(json!({"operation":"handoff-write","bundleIdentifier":bundle,
             "bytes":data.len(),"sha256":digest.iter().map(|b|format!("{b:02x}")).collect::<String>()}))
     }
@@ -1012,7 +1014,7 @@ async fn install_developer(args: &[String], target: Target<'_>) -> Result<serde_
         return Err("Exact interactive installation confirmation is required".into());
     }
     #[cfg(windows)]
-    let _pairing_lock = lock_wired_transactions(target, &plan.device_udid)?;
+    let _pairing_lock = lock_device_transaction(target, &plan.device_udid, false)?;
     let observed = if plan.schema == 2 {
         inspect("inventory-imported", Some(&plan.bundle_identifier), target).await?
     } else {
@@ -1042,6 +1044,7 @@ async fn install_developer(args: &[String], target: Target<'_>) -> Result<serde_
         return Err("The original device and transport are no longer available".into());
     }
     let device = &devices[0];
+    let transport = connection_kind(&device.connection_type).ok_or("Unknown device connection")?;
     let provider = UsbmuxdProvider {addr, tag:2, udid:device.udid.clone(),
         device_id:device.device_id, label:"Zag Loader native installation developer mode".into()};
     let pairing = provider.get_pairing_file().await?;
@@ -1052,7 +1055,7 @@ async fn install_developer(args: &[String], target: Target<'_>) -> Result<serde_
         .is_some_and(|id| id.eq_ignore_ascii_case(&provider.udid)) {
         return Err(pairing_transaction::IDENTITY_MISMATCH.into());
     }
-    if developer_mode_status(&mut lockdown, &provider).await != Some(true) {
+    if developer_mode_status(&mut lockdown, &provider, transport).await != Some(true) {
         return Err("Refusing to install without Developer Mode".into());
     }
     let hash_bytes = plan.ipa_sha256.as_bytes();
@@ -1073,7 +1076,7 @@ async fn install_developer(args: &[String], target: Target<'_>) -> Result<serde_
         // release provenance. Do not enable this path in production.
         authorization_verified:true,
     };
-    let result = installation::install_authorized(&provider, &request).await?;
+    let result = installation::install_authorized(&provider, transport, &request).await?;
     Ok(json!({"installed_bundle":plan.bundle_identifier,"version":result.version,
         "build":result.build,"mode":"native-install-dev","installed":true,
         "legacy_app_untouched":true}))
@@ -1174,7 +1177,7 @@ async fn main() {
                 let value = lockdown.get_value(Some(key), None).await?;
                 info.insert(key.into(), json!(value.as_string().ok_or("Unexpected device metadata")?));
             }
-            let developer_mode = developer_mode_status(&mut lockdown, &provider).await;
+            let developer_mode = developer_mode_status(&mut lockdown, &provider, connection).await;
             Ok::<_, Box<dyn std::error::Error>>(json!({"connection":connection,
                 "trust_verified":true,"developer_mode":developer_mode,"device":info}))
         };

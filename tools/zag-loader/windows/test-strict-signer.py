@@ -104,6 +104,22 @@ def main():
         directory = Path(temp)
         app = directory / "Fixture.app"
         key, leaf, certificate, authority = make_identity(openssl, directory)
+        csr = command(production, "csr", input=key.read_bytes()).stdout
+        command(openssl, "req", "-verify", "-noout", input=csr)
+        requested_public = command(openssl, "req", "-pubkey", "-noout", input=csr).stdout
+        if requested_public != command(openssl, "pkey", "-pubout", input=key.read_bytes()).stdout:
+            raise RuntimeError("CSR did not use the existing private key")
+        password = b"offline-fixture-password"
+        exported = command(production, "export-pkcs12", certificate, input=password + b"\0" + key.read_bytes()).stdout
+        p12 = directory / "identity.p12"
+        p12.write_bytes(exported)
+        command(openssl, "pkcs12", "-in", p12, "-noout", "-passin", "stdin", input=password + b"\n")
+        if command(openssl, "pkcs12", "-in", p12, "-noout", "-passin", "stdin",
+                   input=b"incorrect\n", check=False).returncode == 0:
+            raise RuntimeError("Exported identity opened with an incorrect password")
+        if command(production, "export-pkcs12", certificate,
+                   input=password + b"\0" + (directory / "ca.key").read_bytes(), check=False).returncode == 0:
+            raise RuntimeError("Export accepted a mismatched key")
         manifest = make_manifest(directory, app, openssl, key, leaf, certificate)
         environment = {**os.environ, "ZAG_SIGNER_FIXTURE_CA": str(authority)}
         if command(production, "certificate", certificate, env=environment, check=False).returncode == 0:

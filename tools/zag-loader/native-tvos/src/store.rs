@@ -3,8 +3,8 @@
 //! One JSON record per paired device, holding this host's own Ed25519 identity
 //! for that device and the device's long-term public key and identity. The
 //! directory must be owned by the current user with mode 0700, records are
-//! 0600, and every write goes through a temporary file, fsync, rename and a
-//! directory fsync. Records from other tools are never read or imported.
+//! 0600 on Unix. Windows uses current-user DPAPI for every record and endpoint
+//! cache. All writes use temporary files and an atomic commit. Records from other tools are never read or imported.
 //!
 //! Secrets (the host private key and both IRKs) live either inline in the
 //! record (`zag-tvos-pairing/1`, the default) or in a `SecretVault`
@@ -12,10 +12,20 @@
 //! macOS Keychain vault is opt-in through an explicit migration; an iOS
 //! integration can provide its own vault behind the same trait.
 
-use std::fs::{self, DirBuilder, File, OpenOptions};
-use std::io::{Read, Write};
-use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
-use std::path::PathBuf;
+use std::fs;
+use std::path::{Path, PathBuf};
+#[cfg(unix)]
+use std::{
+    fs::{DirBuilder, File, OpenOptions},
+    io::{Read, Write},
+    os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt},
+};
+#[cfg(windows)]
+use std::os::windows::fs::MetadataExt;
+
+#[cfg(windows)]
+#[path = "../../windows/pairing_files.rs"]
+mod pairing_files;
 
 use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
 use ed25519_dalek::{SigningKey, VerifyingKey};
@@ -296,13 +306,31 @@ impl std::fmt::Debug for Store {
 
 impl Store {
     pub fn default_dir() -> Result<PathBuf, Failure> {
-        let home = std::env::var_os("HOME").ok_or_else(|| Failure::new("storage_error", "HOME is not set"))?;
-        Ok(PathBuf::from(home).join("Library/Application Support/app.zagstore.desktop-installer/tvos-pairings"))
+        #[cfg(windows)]
+        {
+            let local = std::env::var_os("LOCALAPPDATA")
+                .ok_or_else(|| Failure::new("storage_error", "LOCALAPPDATA is not set"))?;
+            let local = PathBuf::from(local);
+            if !local.is_absolute() {
+                return Err(Failure::new("storage_error", "LOCALAPPDATA must be absolute"));
+            }
+            let app = local.join("Zag Loader");
+            pairing_files::create_private_dir(&app).map_err(io("opening the application directory"))?;
+            Ok(app.join("tvos-pairings"))
+        }
+        #[cfg(unix)]
+        {
+            let home = std::env::var_os("HOME").ok_or_else(|| Failure::new("storage_error", "HOME is not set"))?;
+            Ok(PathBuf::from(home).join("Library/Application Support/app.zagstore.desktop-installer/tvos-pairings"))
+        }
     }
 
     /// Opens (creating if needed) a private store directory.
     pub fn open(dir: impl Into<PathBuf>) -> Result<Self, Failure> {
         let dir = dir.into();
+        #[cfg(windows)]
+        pairing_files::create_private_dir(&dir).map_err(io("creating the store"))?;
+        #[cfg(unix)]
         if fs::symlink_metadata(&dir).is_err() {
             if let Some(parent) = dir.parent() {
                 DirBuilder::new().recursive(true).mode(0o700).create(parent).map_err(io("creating the store parent"))?;
@@ -324,11 +352,24 @@ impl Store {
         self
     }
 
-    fn write_atomic(&self, target: &std::path::Path, bytes: &[u8], tag: &str) -> Result<(), Failure> {
+    fn write_atomic(&self, target: &Path, bytes: &[u8], tag: &str, replace: bool) -> Result<(), Failure> {
         let mut nonce = [0u8; 8];
         OsRng.fill_bytes(&mut nonce);
         let temp = self.dir.join(format!(".{tag}.{}.tmp", nonce.iter().map(|b| format!("{b:02x}")).collect::<String>()));
+        #[cfg(windows)]
         let result = (|| {
+            let binding = windows_binding(target)?;
+            pairing_files::write_private(&temp, &binding, bytes).map_err(io("protecting the pairing record"))?;
+            match pairing_files::commit(&temp, target, replace) {
+                Ok(()) => Ok(()),
+                Err(error) if !replace && error.kind() == std::io::ErrorKind::AlreadyExists =>
+                    Err(Failure::new("already_paired", "a pairing record for this Apple TV already exists")),
+                Err(error) => Err(io("committing the pairing record")(error)),
+            }
+        })();
+        #[cfg(unix)]
+        let result = (|| {
+            let _ = replace; // Preserve the existing Unix locking & replacement behavior.
             let mut file = OpenOptions::new()
                 .write(true)
                 .create_new(true)
@@ -358,7 +399,7 @@ impl Store {
         if vault.get(id)?.as_deref() != Some(blob.as_slice()) {
             return Err(Failure::new("vault_error", "the vault did not return what was written"));
         }
-        self.write_atomic(&self.path(id)?, &record.to_json(Some(vault.name())), id)?;
+        self.write_atomic(&self.path(id)?, &record.to_json(Some(vault.name())), id, true)?;
         // Prove the migrated record loads before reporting success.
         self.load(id).map(|_| ())
     }
@@ -380,7 +421,7 @@ impl Store {
         if !replace && fs::symlink_metadata(&target).is_ok() {
             return Err(Failure::new("already_paired", "a pairing record for this Apple TV already exists; pass --replace to pair again"));
         }
-        self.write_atomic(&target, &record.to_json(None), &record.id())?;
+        self.write_atomic(&target, &record.to_json(None), &record.id(), replace)?;
         // A replaced record's old endpoint hint and vault entry would otherwise linger.
         if replace {
             self.forget_endpoints(&record.id());
@@ -402,25 +443,23 @@ impl Store {
         if let Some(vault) = &self.vault { vault.delete(id)?; }
         fs::remove_file(&path).map_err(io("forgetting the pairing"))?;
         self.forget_endpoints(id);
-        File::open(&self.dir).and_then(|d| d.sync_all()).map_err(io("syncing the store"))
+        #[cfg(unix)]
+        File::open(&self.dir).and_then(|d| d.sync_all()).map_err(io("syncing the store"))?;
+        Ok(())
     }
 
     pub fn load(&self, id: &str) -> Result<PairingRecord, Failure> {
         let path = self.path(id)?;
-        let mut file = match OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW).open(&path) {
-            Ok(file) => file,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                return Err(Failure::new("not_paired", "no pairing record for this Apple TV; pair it explicitly first"))
-            }
-            Err(e) => return Err(io("opening the pairing record")(e)),
+        let bytes = match read_record(&path, MAX_RECORD_BYTES) {
+            Ok(bytes) => bytes,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound =>
+                return Err(Failure::new("not_paired", "no pairing record for this Apple TV; pair it explicitly first")),
+            Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied =>
+                return Err(Failure::new("storage_insecure", "pairing record is not private")),
+            Err(error) if error.kind() == std::io::ErrorKind::InvalidData =>
+                return Err(Failure::new("storage_corrupt", "pairing record is corrupted or does not match its file name")),
+            Err(error) => return Err(io("reading the pairing record")(error)),
         };
-        let meta = file.metadata().map_err(io("inspecting the pairing record"))?;
-        check_private(&meta, false)?;
-        if meta.len() > MAX_RECORD_BYTES {
-            return Err(Failure::new("storage_corrupt", "pairing record is too large"));
-        }
-        let mut bytes = Vec::new();
-        Read::take(&mut file, MAX_RECORD_BYTES + 1).read_to_end(&mut bytes).map_err(io("reading the pairing record"))?;
         let record = PairingRecord::from_json(&bytes, self.vault.as_deref(), id)?;
         if record.id() != id {
             return Err(Failure::new("storage_corrupt", "pairing record does not match its file name"));
@@ -437,14 +476,7 @@ impl Store {
     pub fn cached_endpoints(&self, id: &str, now: u64) -> Option<Vec<std::net::SocketAddr>> {
         let path = self.endpoint_path(id).ok()?;
         let read = (|| {
-            let mut file = OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW).open(&path).ok()?;
-            let meta = file.metadata().ok()?;
-            check_private(&meta, false).ok()?;
-            if meta.len() > MAX_ENDPOINT_BYTES {
-                return None;
-            }
-            let mut bytes = Vec::new();
-            Read::take(&mut file, MAX_ENDPOINT_BYTES).read_to_end(&mut bytes).ok()?;
+            let bytes = read_record(&path, MAX_ENDPOINT_BYTES).ok()?;
             let value: Value = serde_json::from_slice(&bytes).ok()?;
             let saved = value["saved"].as_u64()?;
             if value["format"] != ENDPOINT_FORMAT || value["id"] != id || saved > now + 60 || now.saturating_sub(saved) > ENDPOINT_TTL_SECONDS {
@@ -468,7 +500,7 @@ impl Store {
             "saved": now,
             "addresses": addresses.iter().take(6).map(|a| a.to_string()).collect::<Vec<_>>(),
         });
-        self.write_atomic(&self.endpoint_path(id)?, &serde_json::to_vec(&value).expect("JSON"), id)
+        self.write_atomic(&self.endpoint_path(id)?, &serde_json::to_vec(&value).expect("JSON"), id, true)
     }
 
     pub fn forget_endpoints(&self, id: &str) {
@@ -494,15 +526,53 @@ impl Store {
     }
 }
 
+#[cfg(windows)]
+fn windows_binding(path: &Path) -> Result<String, Failure> {
+    let name = path.file_name().and_then(|name| name.to_str())
+        .ok_or_else(|| Failure::new("storage_error", "invalid pairing record path"))?;
+    Ok(format!("app.zagstore.loader/tvos/v1/{name}"))
+}
+
+#[cfg(windows)]
+fn read_record(path: &Path, limit: u64) -> std::io::Result<Vec<u8>> {
+    let binding = windows_binding(path).map_err(|_| std::io::ErrorKind::InvalidInput)?;
+    pairing_files::read_private(path, &binding, limit).map_err(|error| match error.kind() {
+        std::io::ErrorKind::NotFound | std::io::ErrorKind::PermissionDenied => error,
+        _ => std::io::Error::new(std::io::ErrorKind::InvalidData, "could not open protected pairing record"),
+    })
+}
+
+#[cfg(unix)]
+fn read_record(path: &Path, limit: u64) -> std::io::Result<Vec<u8>> {
+    let file = OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW).open(path)?;
+    let meta = file.metadata()?;
+    check_private(&meta, false).map_err(|_| std::io::ErrorKind::PermissionDenied)?;
+    if meta.len() > limit {
+        return Err(std::io::ErrorKind::InvalidData.into());
+    }
+    let mut bytes = Vec::new();
+    file.take(limit + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > limit {
+        return Err(std::io::ErrorKind::InvalidData.into());
+    }
+    Ok(bytes)
+}
+
 fn check_private(meta: &fs::Metadata, directory: bool) -> Result<(), Failure> {
     let insecure = |why: &str| Failure::new("storage_insecure", format!("refusing pairing storage: {why}"));
     let kind_ok = if directory { meta.file_type().is_dir() } else { meta.file_type().is_file() };
     if !kind_ok {
         return Err(insecure(if directory { "store is not a plain directory" } else { "record is not a regular file" }));
     }
+    #[cfg(windows)]
+    if meta.file_attributes() & pairing_files::REPARSE_POINT != 0 {
+        return Err(insecure("Windows reparse point"));
+    }
+    #[cfg(unix)]
     if meta.uid() != unsafe { libc::geteuid() } {
         return Err(insecure("owned by another user"));
     }
+    #[cfg(unix)]
     if meta.mode() & 0o077 != 0 {
         return Err(insecure("accessible to other users"));
     }
@@ -516,13 +586,17 @@ fn io(what: &'static str) -> impl Fn(std::io::Error) -> Failure {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    #[cfg(unix)]
     use std::os::unix::fs::PermissionsExt;
 
     pub fn temp_dir(tag: &str) -> PathBuf {
         let mut n = [0u8; 6];
         OsRng.fill_bytes(&mut n);
         let dir = std::env::temp_dir().join(format!("zag-tvos-{tag}-{}", n.iter().map(|b| format!("{b:02x}")).collect::<String>()));
+        #[cfg(unix)]
         DirBuilder::new().mode(0o700).create(&dir).unwrap();
+        #[cfg(windows)]
+        pairing_files::create_private_dir(&dir).unwrap();
         dir
     }
 
@@ -567,10 +641,12 @@ pub(crate) mod tests {
     fn records_round_trip_with_private_permissions() {
         let dir = temp_dir("store").join("pairings");
         let store = Store::open(&dir).unwrap();
+        #[cfg(unix)]
         assert_eq!(fs::metadata(&dir).unwrap().mode() & 0o777, 0o700);
         let record = sample_record("device-a");
         store.save(&record, false).unwrap();
         let path = dir.join(format!("{}.json", record.id()));
+        #[cfg(unix)]
         assert_eq!(fs::metadata(&path).unwrap().mode() & 0o777, 0o600);
         let loaded = store.load(&record.id()).unwrap();
         assert_eq!(loaded.peer, record.peer);
@@ -618,7 +694,7 @@ pub(crate) mod tests {
         store.save(&record, false).unwrap();
         store.migrate_to_vault(&record.id()).unwrap();
 
-        let file = fs::read_to_string(dir.join(format!("{}.json", record.id()))).unwrap();
+        let file = String::from_utf8(read_record(&dir.join(format!("{}.json", record.id())), MAX_RECORD_BYTES).unwrap()).unwrap();
         assert!(file.contains("zag-tvos-pairing/2"));
         assert!(!file.contains("private_key") && !file.contains("alt_irk"));
         assert!(!file.contains(&B64.encode(record.host.signing_key.to_bytes())));
@@ -649,6 +725,7 @@ pub(crate) mod tests {
         assert!(store.load(&record.id()).is_ok());
     }
 
+    #[cfg(unix)]
     #[test]
     fn records_without_a_stored_host_public_key_still_load() {
         let dir = temp_dir("legacy");
@@ -683,7 +760,10 @@ pub(crate) mod tests {
         store.save_endpoints(&id, &addresses, 10_000).unwrap();
         assert!(store.cached_endpoints(&id, 1_000).is_none());
         store.save_endpoints(&id, &addresses, 1_000).unwrap();
+        #[cfg(unix)]
         fs::set_permissions(dir.join(format!("{id}.endpoint")), fs::Permissions::from_mode(0o644)).unwrap();
+        #[cfg(windows)]
+        fs::write(dir.join(format!("{id}.endpoint")), b"tampered").unwrap();
         assert!(store.cached_endpoints(&id, 1_000).is_none());
     }
 
@@ -700,6 +780,28 @@ pub(crate) mod tests {
         assert_eq!(store.load(&first.id()).unwrap().host.identifier, second.host.identifier);
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn windows_credential_files_are_protected_and_bound_to_device() {
+        let dir = temp_dir("dpapi");
+        let store = Store::open(&dir).unwrap();
+        let record = sample_record("first");
+        let id = record.id();
+        store.save(&record, false).unwrap();
+        let path = store.path(&id).unwrap();
+        let protected = fs::read(&path).unwrap();
+        assert!(!String::from_utf8_lossy(&protected).contains("zag-tvos-pairing"));
+        let renamed = sample_record("other").id();
+        fs::copy(&path, store.path(&renamed).unwrap()).unwrap();
+        assert_eq!(store.load(&renamed).unwrap_err().code, "storage_corrupt");
+        fs::write(&path, &protected[..protected.len() / 2]).unwrap();
+        assert_eq!(store.load(&id).unwrap_err().code, "storage_corrupt");
+        fs::write(&path, record.to_json(None)).unwrap();
+        assert_eq!(store.load(&id).unwrap_err().code, "storage_corrupt");
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[cfg(unix)]
     #[test]
     fn insecure_or_tampered_storage_is_refused() {
         let dir = temp_dir("perm");

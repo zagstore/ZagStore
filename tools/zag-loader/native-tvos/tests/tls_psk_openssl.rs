@@ -7,10 +7,13 @@ use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
 fn openssl() -> Option<String> {
-    let candidates = match std::env::var("ZAG_OPENSSL_PREFIX") {
+    let candidates = if let Ok(executable) = std::env::var("ZAG_TEST_OPENSSL_EXE") {
+        vec![executable]
+    } else { match std::env::var("ZAG_OPENSSL_PREFIX") {
         Ok(prefix) => vec![format!("{prefix}/bin/openssl")],
         Err(_) => vec!["/opt/homebrew/opt/openssl@3/bin/openssl".into(), "/usr/local/opt/openssl@3/bin/openssl".into(), "openssl".into()],
-    };
+    }};
+
     candidates.into_iter().find(|c| {
         Command::new(c).arg("version").output().is_ok_and(|o| o.stdout.starts_with(b"OpenSSL 3"))
     })

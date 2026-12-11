@@ -84,6 +84,7 @@ fn require_destination(expected: Option<&VersionStamp>, observed: Option<&Versio
 #[allow(dead_code)]
 pub async fn install_authorized(
     provider: &UsbmuxdProvider,
+    transport: &str,
     request: &AuthorizedInstall<'_>,
 ) -> Result<VersionStamp, Box<dyn Error>> {
     if !is_personal_team_bundle(request.bundle) && !is_imported_bundle(request.bundle) {
@@ -97,7 +98,7 @@ pub async fn install_authorized(
     if !valid_version(&request.expected.version) || !valid_version(&request.expected.build) {
         return Err("Invalid requested version or build".into());
     }
-    let mut proxy = crate::connect_service::<InstallationProxyClient>(provider).await?;
+    let mut proxy = crate::connect_service::<InstallationProxyClient>(provider, transport).await?;
     let before = installed(&mut proxy, request.bundle).await?;
     require_destination(request.previous.as_ref(), before.as_ref())?;
     // The fresh path is restricted to an exact mapped bundle; the unrelated
@@ -105,7 +106,7 @@ pub async fn install_authorized(
     // The caller's explicit INSTALL approval must occur before reaching here.
     // This call verifies both local and remote SHA256 before returning.
     let remote = transfer::stage_and_verify(
-        provider, request.ipa, request.job_token, request.sha256
+        provider, transport, request.ipa, request.job_token, request.sha256
     ).await?;
     let result: Result<VersionStamp, Box<dyn Error>> = async {
         let during = installed(&mut proxy, request.bundle).await?;
@@ -126,7 +127,7 @@ pub async fn install_authorized(
         }
         observed.ok_or_else(|| "Installed Zag Store app is missing".into())
     }.await;
-    let cleanup = transfer::cleanup_stage(provider, request.job_token).await;
+    let cleanup = transfer::cleanup_stage(provider, transport, request.job_token).await;
     match (result, cleanup) {
         (Ok(v), Ok(())) => Ok(v),
         (Ok(_), Err(_)) => Err("Installation succeeded but staging cleanup requires attention".into()),

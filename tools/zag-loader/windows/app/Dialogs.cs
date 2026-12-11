@@ -118,10 +118,12 @@ internal sealed class SettingsDialog : FormDialog
     private readonly ComboBox language;
     private readonly ComboBox appearance;
     private readonly ComboBox channel;
+    private readonly CheckBox consent;
     private sealed record Choice(string Value, string Title);
 
     internal SettingsDialog(Window owner, Func<string, string> text, string[] languages,
-                            string selectedLanguage, string selectedAppearance, string selectedChannel)
+                            string selectedLanguage, string selectedAppearance, string selectedChannel,
+                            bool shareStatistics)
         : base(owner, text, text("Settings"))
     {
         language = Menu(languages.Select(tag => new Choice(tag, Localisation.Name(tag))), selectedLanguage);
@@ -131,6 +133,14 @@ internal sealed class SettingsDialog : FormDialog
         Row(Text("Language"), language);
         Row(Text("Appearance"), appearance);
         Row(Text("Release Channel"), channel);
+        consent = new CheckBox { Content = Text("Share anonymous usage statistics?"), IsChecked = shareStatistics,
+                                 Margin = new Thickness(0, 14, 0, 4) };
+        Form.Children.Add(consent);
+        Form.Children.Add(new TextBlock
+        {
+            Text = Text("Usage statistics include the app version and installation events. Apple IDs, credentials and device identifiers are excluded."),
+            TextWrapping = TextWrapping.Wrap
+        });
         Actions("Save");
     }
 
@@ -144,6 +154,7 @@ internal sealed class SettingsDialog : FormDialog
     internal string LanguageTag => (language.SelectedItem as Choice)?.Value ?? "en";
     internal string Appearance => (appearance.SelectedItem as Choice)?.Value ?? "System";
     internal string Channel => (channel.SelectedItem as Choice)?.Value ?? "beta";
+    internal bool ShareStatistics => consent.IsChecked == true;
 }
 
 internal sealed class VerificationDialog : FormDialog
@@ -210,6 +221,7 @@ internal sealed record CertificateRow(string Name, string Serial, string Fingerp
 internal sealed class CertificatesDialog : FormDialog
 {
     internal CertificateRow? Revoke { get; private set; }
+    internal CertificateRow? Export { get; private set; }
 
     internal CertificatesDialog(Window owner, Func<string, string> text, List<CertificateRow> rows,
                                 bool permitRevocation)
@@ -244,7 +256,20 @@ internal sealed class CertificatesDialog : FormDialog
                 if (Revoke is not null)
                     DialogResult = true;
             };
-            Form.Children.Add(revoke);
+            var export = new Button { Content = Text("Export Certificate"), IsEnabled = false,
+                                      Margin = new Thickness(0, 9, 8, 0) };
+            inventory.SelectionChanged += (_, _) => export.IsEnabled =
+                inventory.SelectedItem is ListBoxItem { Tag: CertificateRow { HasKey: true } };
+            export.Click += (_, _) =>
+            {
+                Export = (inventory.SelectedItem as ListBoxItem)?.Tag as CertificateRow;
+                if (Export is { HasKey: true })
+                    DialogResult = true;
+            };
+            var actions = new WrapPanel();
+            actions.Children.Add(export);
+            actions.Children.Add(revoke);
+            Form.Children.Add(actions);
         }
         Actions("Close");
     }

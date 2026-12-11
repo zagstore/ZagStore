@@ -448,9 +448,10 @@ class Identity:
             self.store.write(self.key_item, self.key)
         # All CSR fields are explicit. Do not depend on a build-machine
         # openssl.cnf or load a user-supplied request configuration.
-        csr = command([self.openssl, "req", "-config", "/dev/null", "-new", "-key", "/dev/stdin",
-                       "-subj", "/CN=Zag Loader"],
-                      self.key, "Create certificate request")
+        csr_args = ([Path(self.openssl).with_name("zag-desktop-signer.exe"), "csr"] if os.name == "nt" else
+                    [self.openssl, "req", "-config", "/dev/null", "-new", "-key", "/dev/stdin",
+                     "-subj", "/CN=Zag Loader"])
+        csr = command(csr_args, self.key, "Create certificate request")
         # Save before returning the CSR. A failed response can hide successful issuance.
         machine_id = self.store.read(self.machine_item)
         if machine_id is None:
@@ -1097,20 +1098,28 @@ def export_development_identity(identity, encoded, destination):
     with tempfile.TemporaryDirectory(prefix="zag-cert-export-") as folder:
         cert = Path(folder) / "certificate.pem"
         cert.write_bytes(pem)
-        reader, writer = os.pipe()
-        try:
+        if os.name == "nt":
+            cert = Path(folder) / "certificate.der"
+            cert.write_bytes(der)
+            helper = Path(identity.openssl).with_name("zag-desktop-signer.exe")
+            result = subprocess.run([helper, "export-pkcs12", cert],
+                                    input=password.encode("utf-8") + b"\x00" + identity.key,
+                                    capture_output=True, timeout=120)
+        else:
+            reader, writer = os.pipe()
             try:
-                os.write(writer, password.encode("utf-8") + b"\n")
+                try:
+                    os.write(writer, password.encode("utf-8") + b"\n")
+                finally:
+                    os.close(writer)
+                result = subprocess.run([identity.openssl, "pkcs12", "-export", "-inkey", "/dev/stdin",
+                                         "-in", str(cert), "-passout", f"fd:{reader}"],
+                                        input=identity.key, pass_fds=(reader,), capture_output=True, timeout=120)
             finally:
-                os.close(writer)
-            result = subprocess.run([identity.openssl, "pkcs12", "-export", "-inkey", "/dev/stdin",
-                                     "-in", str(cert), "-passout", f"fd:{reader}"],
-                                    input=identity.key, pass_fds=(reader,), capture_output=True, timeout=120)
-        finally:
-            os.close(reader)
+                os.close(reader)
     require(result.returncode == 0 and 0 < len(result.stdout) <= 4 * 1024 * 1024,
             "Could not create encrypted PKCS#12 export")
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0), 0o600)
     try:
         with os.fdopen(fd, "wb") as output:
             output.write(result.stdout)

@@ -6,6 +6,7 @@ use std::{
     ffi::c_void,
     fs::{self, File, OpenOptions},
     io::{self, Read, Write},
+    mem::size_of,
     os::windows::{ffi::OsStrExt, fs::{MetadataExt, OpenOptionsExt}, io::AsRawHandle},
     path::Path,
     ptr,
@@ -95,7 +96,7 @@ pub fn write_owner_file(path: &Path, bytes: &[u8]) -> io::Result<()> {
         return Err(io::ErrorKind::InvalidInput.into());
     }
     let parent = fs::canonicalize(path.parent().ok_or(io::ErrorKind::InvalidInput)?)?;
-    let directory = OpenOptions::new().read(true)
+    let directory = OpenOptions::new().read(true).share_mode(1 | 2)
         .custom_flags(0x0200_0000 | OPEN_REPARSE_POINT).open(&parent)?;
     let metadata = directory.metadata()?;
     if !metadata.is_dir() || metadata.file_attributes() & pairing_files::REPARSE_POINT != 0 {
@@ -131,7 +132,8 @@ pub fn write_owner_file(path: &Path, bytes: &[u8]) -> io::Result<()> {
     }
     let mut security = SecurityAttributes { size: size_of::<SecurityAttributes>() as u32,
         descriptor: descriptor.0, inherit_handle: 0 };
-    let handle = unsafe { CreateFileW(name.as_ptr(), 0x4000_0000, 0, &mut security, 1, OPEN_REPARSE_POINT, ptr::null_mut()) };
+    let file_access = 0x4000_0000 | 0x80; // GENERIC_WRITE | FILE_READ_ATTRIBUTES
+    let handle = unsafe { CreateFileW(name.as_ptr(), file_access, 0, &mut security, 1, OPEN_REPARSE_POINT, ptr::null_mut()) };
     if handle == (-1isize) as *mut c_void {
         return Err(io::Error::last_os_error());
     }

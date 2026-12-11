@@ -21,7 +21,7 @@ internal static class Engine
 
     internal static bool Flag(this JsonElement value, string name) => value.Field(name).ValueKind == JsonValueKind.True;
 
-    private static Process Start(string file, IEnumerable<string> arguments)
+    private static Process Start(string file, IEnumerable<string> arguments, Analytics? analytics = null)
     {
         if (!File.Exists(file))
             throw new InvalidOperationException("A required Zag Loader runtime file is missing. Reinstall Zag Loader.");
@@ -32,9 +32,50 @@ internal static class Engine
             StandardInputEncoding = new UTF8Encoding(false),
             StandardOutputEncoding = new UTF8Encoding(false)
         };
+        Analytics.ClearEnvironment(info.Environment);
+        analytics?.AddEnvironment(info.Environment);
         foreach (var argument in arguments)
             info.ArgumentList.Add(argument);
         return Process.Start(info) ?? throw new InvalidOperationException("Could not launch the Zag Loader helper.");
+    }
+
+    private static string TvExecutable => Path.Combine(Helpers, "zag-tvos.exe");
+    internal static bool TvAvailable => File.Exists(TvExecutable);
+
+    internal static Task<JsonElement> TvAsync(params string[] arguments) =>
+        ReadAsync(TvExecutable, arguments, TimeSpan.FromSeconds(35));
+
+    internal static async Task<JsonElement> PairTvAsync(string target, Func<string?> readPin)
+    {
+        using var child = Start(TvExecutable, ["pair", "--target", target, "--ui-pipe"]);
+        using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+        try
+        {
+            var discard = child.StandardError.BaseStream.CopyToAsync(Stream.Null, deadline.Token);
+            var first = await child.StandardOutput.ReadLineAsync(deadline.Token);
+            if (first is not null && first.Trim() == "{\"event\":\"pairing_pin_requested\"}")
+            {
+                var pin = readPin();
+                if (pin is not null)
+                    await child.StandardInput.WriteLineAsync(pin);
+                first = null;
+            }
+            child.StandardInput.Close();
+            var report = first + await child.StandardOutput.ReadToEndAsync(deadline.Token);
+            await child.WaitForExitAsync(deadline.Token);
+            await discard;
+            if (child.ExitCode != 0 || report.Length is 0 or > 2_000_000)
+                throw new InvalidOperationException("Apple TV pairing could not be verified.");
+            using var parsed = JsonDocument.Parse(report);
+            if (!parsed.RootElement.Flag("ok"))
+                throw new InvalidOperationException("Apple TV pairing could not be verified.");
+            return parsed.RootElement.Clone();
+        }
+        finally
+        {
+            if (!child.HasExited)
+                child.Kill(entireProcessTree: true);
+        }
     }
 
     internal static Task<JsonElement> DeviceAsync(params string[] arguments) =>
@@ -42,6 +83,20 @@ internal static class Engine
 
     internal static Task<JsonElement> InspectIpaAsync(string path) =>
         ReadAsync(Python, ["-I", "-B", Path.Combine(Tools, "ipa_preview.py"), path], TimeSpan.FromSeconds(25));
+
+    internal static Task<JsonElement> VerifyUpdateAsync(string manifest, string installer, string version, int build) =>
+        ReadAsync(Python, ["-I", "-B", Path.Combine(Tools, "windows_update.py"), manifest, installer,
+            Path.Combine(Helpers, "openssl.exe"), version, build.ToString(System.Globalization.CultureInfo.InvariantCulture)],
+            TimeSpan.FromSeconds(45));
+
+    internal static async Task<bool> UpdateAvailableAsync()
+    {
+        var script = Path.Combine(Tools, "windows_update.py");
+        if (!File.Exists(script) || !File.Exists(Path.Combine(Root, "unins000.exe")))
+            return false;
+        var capabilities = await ReadAsync(Python, ["-I", "-B", script, "--capabilities"], TimeSpan.FromSeconds(10));
+        return capabilities.Flag("signed_installer_updates");
+    }
 
     internal static Task<JsonElement> SessionsAsync(IEnumerable<string> accounts) =>
         ReadAsync(Python, PythonArgs(false).Concat(["session-status"])
@@ -76,10 +131,19 @@ internal static class Engine
         new[] { "-I", "-B", Path.Combine(Tools, "zag_loader.py"), "--precompiled-helpers", Helpers }
             .Concat(pipe ? ["--ui-pipe"] : Array.Empty<string>());
 
-    internal static async Task<JsonElement> RunAsync(IEnumerable<string> arguments,
-        Func<JsonElement, Task<string?>> prompt, Action<JsonElement> observe)
+    internal static Task<JsonElement> RunAsync(IEnumerable<string> arguments,
+        Func<JsonElement, Task<string?>> prompt, Action<JsonElement> observe, Analytics? analytics = null) =>
+        RunPipeAsync(PythonArgs(true).Concat(arguments), prompt, observe, analytics);
+
+    internal static Task<JsonElement> InstallTvAsync(IEnumerable<string> arguments,
+        Func<JsonElement, Task<string?>> prompt, Action<JsonElement> observe) =>
+        RunPipeAsync(new[] { "-I", "-B", Path.Combine(Tools, "tvos_gui.py"), "--helpers", Helpers }
+            .Concat(arguments), prompt, observe, null);
+
+    private static async Task<JsonElement> RunPipeAsync(IEnumerable<string> arguments,
+        Func<JsonElement, Task<string?>> prompt, Action<JsonElement> observe, Analytics? analytics)
     {
-        using var child = Start(Python, PythonArgs(true).Concat(arguments));
+        using var child = Start(Python, arguments, analytics);
         try
         {
             var discard = child.StandardError.BaseStream.CopyToAsync(Stream.Null);
@@ -114,7 +178,9 @@ internal static class Engine
             }
             await child.WaitForExitAsync();
             await discard;
-            if (child.ExitCode != 0 || result.ValueKind != JsonValueKind.Object)
+            if (result.ValueKind != JsonValueKind.Object ||
+                (child.ExitCode != 0 && (failure is not null || result.Text("signing_setup") != "incomplete"
+                    || result.Text("installed_bundle").Length == 0)))
                 throw new InvalidOperationException(failure ?? "The Zag Loader operation did not complete.");
             return result;
         }

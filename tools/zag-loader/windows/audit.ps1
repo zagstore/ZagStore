@@ -28,12 +28,14 @@ foreach ($file in (Get-ChildItem $root -Recurse -File | Where-Object Extension -
         if ($machine -ne 0x14c -or $file.Extension -ne '.dll') {
             throw "Unexpected architecture: $($file.Name)"
         }
+        $stream = [IO.File]::OpenRead($file.FullName)
         try {
-            $assembly = [Reflection.AssemblyName]::GetAssemblyName($file.FullName)
-            if ($assembly.ProcessorArchitecture -ne 'MSIL') { throw 'Non-portable managed architecture' }
-        } catch {
-            throw "Unexpected non-x64 runtime dependency: $($file.Name)"
-        }
+            $reader = [System.Reflection.PortableExecutable.PEReader]::new($stream)
+            $clr = $reader.PEHeaders.CorHeader
+            if (-not $clr -or (([int]$clr.Flags -band 3) -ne 1)) {
+                throw "Unexpected non-x64 runtime dependency: $($file.Name)"
+            }
+        } finally { $stream.Dispose() }
     }
     $relative = [IO.Path]::GetRelativePath($root, $file.FullName)
     $report.Add("$relative (PE machine 0x$($machine.ToString('x4')))")

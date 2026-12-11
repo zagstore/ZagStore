@@ -1064,7 +1064,9 @@ def install_verified(release, local_source, apple_root, endpoint, upgrade_team, 
     if isinstance(channel, ui_protocol.Channel):
         channel.setup_capabilities(info.get("ZagAutomaticSigningSetup") is True,
                                    info.get("ZagDesktopAccountBootstrap") is True)
-    account_bootstrap = ((defer_setup or account_bootstrap_dev)
+    wired_setup_required = (sys.platform == "win32" and isinstance(device, StandaloneUSB)
+                            and device.target_transport == "network")
+    account_bootstrap = (not wired_setup_required and (defer_setup or account_bootstrap_dev)
                          and endpoint is None and anisette is not None
                          and info.get("ZagAutomaticSigningSetup") is True
                          and info.get("ZagDesktopAccountBootstrap") is True)
@@ -1095,6 +1097,9 @@ def install_verified(release, local_source, apple_root, endpoint, upgrade_team, 
     if defer_setup and info.get("ZagAutomaticSigningSetup") is not True:
         result["signing_setup"] = "unsupported"
     if info.get("ZagAutomaticSigningSetup") is True:
+        if wired_setup_required:
+            result["signing_setup"] = "requires_usb"
+            return result
         if defer_setup and not (account_bootstrap and portal.account_credential):
             portal.account_credential = None
             result["signing_setup"] = "incomplete"
@@ -1234,9 +1239,9 @@ def native_gui_helper(args):
                          "Local candidate development mode is disabled")
     windows = sys.platform == "win32"
     if windows:
-        artifact.require(args.mode in ("install", "install-imported", "setup") and args.target_transport == "usb"
-                         and args.target_udid is not None,
-                         "Windows installation requires an explicitly selected wired device")
+        artifact.require(args.mode in ("install", "install-imported", "setup") and args.target_transport in ("usb", "network")
+                         and (args.mode != "setup" or args.target_transport == "usb") and args.target_udid is not None,
+                         "Select a trusted device. Signing setup requires USB.")
     expected = ROOT / "helpers"
     artifact.require(args.precompiled_helpers == expected and not expected.is_symlink(),
                      "Native GUI developer mode requires its bundled helpers")
@@ -1438,9 +1443,6 @@ def main():
                                      "Certificate import requires an explicit authenticated account and team")
                     scope = (args.import_account, args.import_team)
                 export = None
-                if windows:
-                    artifact.require(args.export_fingerprint is None and args.export_path is None,
-                                     "PKCS#12 export is unavailable on Windows")
                 if args.export_fingerprint is not None or args.export_path is not None:
                     artifact.require(scope is not None and isinstance(args.export_fingerprint, str)
                                      and re.fullmatch(r"[0-9a-f]{64}", args.export_fingerprint)

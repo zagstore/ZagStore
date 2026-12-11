@@ -7,6 +7,8 @@
 #include <stdexcept>
 #include <openssl/crypto.h>
 #include <openssl/kdf.h>
+#include <openssl/pem.h>
+#include <openssl/pkcs12.h>
 #include <openssl/rand.h>
 #include <openssl/x509.h>
 
@@ -214,8 +216,57 @@ void VerifyCertificate(const string& der, const vector<string>& intermediates)
 
 #include "SealHandoff.inc"
 
+void WriteIdentityDocument(const fs::path* certificatePath)
+{
+#ifdef _WIN32
+    Require(_setmode(_fileno(stdin), _O_BINARY) != -1 && _setmode(_fileno(stdout), _O_BINARY) != -1);
+#endif
+    KeyInput input;
+    const size_t length = std::fread(input.buffer.data(), 1, input.buffer.size(), stdin);
+    Require(!std::ferror(stdin) && length > 0 && length <= kMaximumKey);
+    char* keyStart = input.buffer.data();
+    if (certificatePath) {
+        auto separator = std::find(keyStart, keyStart + length, '\0');
+        Require(separator != keyStart + length && separator - keyStart >= 8 && separator - keyStart <= 1024);
+        keyStart = separator + 1;
+    }
+    const int keyLength = static_cast<int>(input.buffer.data() + length - keyStart);
+    Require(keyLength > 0);
+    std::unique_ptr<BIO, decltype(&BIO_free)> bio(BIO_new_mem_buf(keyStart, keyLength), BIO_free);
+    Require(bool(bio));
+    std::unique_ptr<EVP_PKEY, decltype(&EVP_PKEY_free)> key(
+        PEM_read_bio_PrivateKey(bio.get(), nullptr, [](char*, int, int, void*) { return 0; }, nullptr), EVP_PKEY_free);
+    Require(bool(key));
+    if (certificatePath) {
+        const auto der = ReadFile(*certificatePath, kMaximumCertificate);
+        const auto* first = reinterpret_cast<const unsigned char*>(der.data());
+        auto cursor = first;
+        std::unique_ptr<X509, decltype(&X509_free)> leaf(d2i_X509(nullptr, &cursor, static_cast<long>(der.size())), X509_free);
+        Require(leaf && cursor == first + der.size() && X509_check_private_key(leaf.get(), key.get()) == 1);
+        std::unique_ptr<PKCS12, decltype(&PKCS12_free)> p12(PKCS12_create(input.buffer.data(), "Zag Loader",
+            key.get(), leaf.get(), nullptr, NID_aes_256_cbc, NID_aes_256_cbc, 100000, 100000, 0), PKCS12_free);
+        Require(p12 && i2d_PKCS12_fp(stdout, p12.get()) == 1);
+    } else {
+        std::unique_ptr<X509_REQ, decltype(&X509_REQ_free)> req(X509_REQ_new(), X509_REQ_free);
+        Require(req && X509_REQ_set_version(req.get(), 0) == 1 &&
+            X509_NAME_add_entry_by_txt(X509_REQ_get_subject_name(req.get()), "CN", MBSTRING_ASC,
+                reinterpret_cast<const unsigned char*>("Zag Loader"), -1, -1, 0) == 1 &&
+            X509_REQ_set_pubkey(req.get(), key.get()) == 1 && X509_REQ_sign(req.get(), key.get(), EVP_sha256()) > 0 &&
+            PEM_write_X509_REQ(stdout, req.get()) == 1);
+    }
+    Require(std::fflush(stdout) == 0);
+}
+
 int Run(const vector<fs::path>& args)
 {
+    if (args.size() == 2 && args[1] == "csr") {
+        WriteIdentityDocument(nullptr);
+        return 0;
+    }
+    if (args.size() == 3 && args[1] == "export-pkcs12") {
+        WriteIdentityDocument(&args[2]);
+        return 0;
+    }
     if (args.size() == 3 && (args[1] == "seal-handoff" || args[1] == "seal-pairing")) {
         SealHandoff(args[2], args[1] == "seal-pairing");
         return 0;

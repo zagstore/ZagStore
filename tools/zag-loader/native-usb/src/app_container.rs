@@ -78,10 +78,10 @@ fn check_bundle(bundle: &str) -> Result<(), Box<dyn Error>> {
 }
 
 async fn container(
-    provider: &UsbmuxdProvider, bundle: &str
+    provider: &UsbmuxdProvider, transport: &str, bundle: &str
 ) -> Result<AfcClient, Box<dyn Error>> {
     check_bundle(bundle)?;
-    let arrest = crate::connect_service::<HouseArrestClient>(provider).await?;
+    let arrest = crate::connect_service::<HouseArrestClient>(provider, transport).await?;
     Ok(arrest.vend_container(bundle.to_owned()).await?)
 }
 
@@ -89,12 +89,12 @@ async fn container(
 /// the caller and must still be authenticated by handoff.py before use.
 #[allow(dead_code)]
 pub async fn read_message(
-    provider: &UsbmuxdProvider, bundle: &str, remote: &str
+    provider: &UsbmuxdProvider, transport: &str, bundle: &str, remote: &str
 ) -> Result<Vec<u8>, Box<dyn Error>> {
     let message = Message::from_read_path(remote)?;
     let path = message.path();
     let max_wire = message.max_wire();
-    let mut afc = container(provider, bundle).await?;
+    let mut afc = container(provider, transport, bundle).await?;
     let metadata = afc.get_file_info(path).await?;
     if metadata.st_ifmt != "S_IFREG" || metadata.st_link_target.is_some()
         || metadata.size == 0 || metadata.size > max_wire {
@@ -120,7 +120,7 @@ pub async fn read_message(
 /// The native transport never handles or persists plaintext private keys.
 #[allow(dead_code)]
 pub async fn write_envelope(
-    provider: &UsbmuxdProvider, bundle: &str, remote: &str,
+    provider: &UsbmuxdProvider, transport: &str, bundle: &str, remote: &str,
     ciphertext: &[u8],
 ) -> Result<[u8;32], Box<dyn Error>> {
     let message = Message::from_write_path(remote)?;
@@ -128,7 +128,7 @@ pub async fn write_envelope(
     if ciphertext.is_empty() || ciphertext.len() > message.max_wire() {
         return Err("Invalid encrypted handoff envelope size".into());
     }
-    let mut afc = container(provider, bundle).await?;
+    let mut afc = container(provider, transport, bundle).await?;
     if let Ok(meta) = afc.get_file_info(path).await {
         if meta.st_ifmt != "S_IFREG" || meta.st_link_target.is_some() {
             return Err("Refusing to overwrite nonregular or linked handoff file".into());

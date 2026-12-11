@@ -127,11 +127,15 @@ jobs:
           if (-not $openssl) { $openssl = Join-Path $env:ProgramFiles 'Git/mingw64/bin/openssl.exe' }
           if (-not (Test-Path -LiteralPath $openssl -PathType Leaf)) { throw 'OpenSSL fixture utility is missing' }
           py -3 tools/zag-loader/windows/test-strict-signer.py (Join-Path $stage 'zag-desktop-signer.exe') (Join-Path $stage 'zag-desktop-signer-fixture.exe') $openssl
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item (Join-Path $env:RUNNER_TEMP 'zsign-build/zsign.exe') $stage
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: github.event.repository.private
         with:
           name: strict-signer
-          path: ${{ runner.temp }}/strict-signer/zag-desktop-signer.exe
+          path: |
+            ${{ runner.temp }}/strict-signer/zag-desktop-signer.exe
+            ${{ runner.temp }}/strict-signer/zsign.exe
           if-no-files-found: error
           retention-days: 3
   windows-local-adi:
@@ -172,6 +176,25 @@ jobs:
           path: ${{ runner.temp }}/apple-auth-stage
           if-no-files-found: error
           retention-days: 3
+  windows-tvos:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - name: Install pinned x64 Rust compiler
+        run: rustup toolchain install 1.98.1 --profile minimal --target x86_64-pc-windows-msvc
+      - name: Build and test the Apple TV transport
+        run: tools/zag-loader/windows/build-tvos.ps1 -OutputDirectory (Join-Path $env:RUNNER_TEMP 'tvos')
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: github.event.repository.private
+        with:
+          name: tvos
+          path: ${{ runner.temp }}/tvos/zag-tvos.exe
+          if-no-files-found: error
+          retention-days: 3
   windows-openssl:
     if: github.event.repository.private
     runs-on: windows-2022
@@ -180,7 +203,14 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
+      - name: Restore verified OpenSSL build
+        id: openssl-cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ runner.temp }}/openssl
+          key: zag-windows-2022-x64-openssl-${{ hashFiles('tools/zag-loader/windows/build-openssl.ps1') }}
       - name: Build pinned OpenSSL
+        if: steps.openssl-cache.outputs.cache-hit != 'true'
         run: tools/zag-loader/windows/build-openssl.ps1 -OutputDirectory (Join-Path $env:RUNNER_TEMP 'openssl')
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -190,7 +220,7 @@ jobs:
           retention-days: 3
   windows-candidate:
     if: github.event.repository.private
-    needs: [windows-components, windows-zsign, windows-local-adi, windows-openssl]
+    needs: [windows-components, windows-zsign, windows-local-adi, windows-openssl, windows-tvos]
     runs-on: windows-2022
     timeout-minutes: 60
     steps:

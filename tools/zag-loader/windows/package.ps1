@@ -29,10 +29,15 @@ Expand-Archive $pythonZip -DestinationPath $python
 $app = Join-Path $PSScriptRoot 'app/ZagLoader.csproj'
 & dotnet publish $app --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=false --output $payload
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+$dotnet = Split-Path (Get-Command dotnet.exe).Source -Parent
+foreach ($file in @('LICENSE.txt', 'ThirdPartyNotices.txt')) {
+    Copy-Item (Join-Path $dotnet $file) (Join-Path $notices "dotnet-$file")
+}
 
 $engineFiles = @('zag_loader.py', 'desktop.py', 'handoff.py', 'releases.py', 'ui_protocol.py',
     'native_preflight.py', 'ipa_preview.py', 'renewal.py', 'usb_discovery.py', 'windows_account.py',
-    'windows_anisette.py', 'windows_credentials.py', 'windows_files.py', 'windows_release.py')
+    'windows_anisette.py', 'windows_credentials.py', 'windows_files.py', 'windows_release.py', 'windows_update.py',
+    'tvos_gui.py', 'tvos_signing.py', 'tvos_extensions.py')
 foreach ($file in $engineFiles) { Copy-Item (Join-Path $loader $file) $engine }
 foreach ($resource in @('icons', 'Localizations')) { Copy-Item (Join-Path $loader $resource) $engine -Recurse }
 foreach ($relative in @('scripts/zag-personal-ota.py', 'AppleAuthCore/zag-isideload/src/assets/apple_root.cer')) {
@@ -40,7 +45,7 @@ foreach ($relative in @('scripts/zag-personal-ota.py', 'AppleAuthCore/zag-isidel
     $null = New-Item -ItemType Directory -Path (Split-Path $destination -Parent) -Force
     Copy-Item (Join-Path $repo $relative) $destination
 }
-foreach ($name in @('zag-usb.exe', 'zag_desktop.exe', 'zag-desktop-signer.exe', 'openssl.exe',
+foreach ($name in @('zag-usb.exe', 'zag-tvos.exe', 'zag_desktop.exe', 'zag-desktop-signer.exe', 'zsign.exe', 'openssl.exe',
         'apple_auth_client.dll', 'apple_auth.dll')) {
     $item = @(Get-ChildItem $Components -Recurse -File -Filter $name)
     if ($item.Count -ne 1) { throw "Expected exactly one packaged component for $name" }
@@ -66,7 +71,7 @@ Copy-Item $adiNotices (Join-Path $notices 'apple-auth') -Recurse
 
 # App-local C++ runtime for the clean-room helper and the Windows Desktop Runtime.
 $vswhere = Join-Path "${env:ProgramFiles(x86)}" 'Microsoft Visual Studio/Installer/vswhere.exe'
-$vs = & $vswhere -latest -version '[17.0,18.0)' -products '*' -requires Microsoft.VisualStudio.Component.VC.Redist.14.Latest -property installationPath
+$vs = & $vswhere -latest -version '[17.0,18.0)' -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
 if ($LASTEXITCODE -ne 0 -or -not $vs) { throw 'Missing redistributable Visual C++ runtime' }
 $redistVersion = (Get-Content (Join-Path $vs 'VC/Auxiliary/Build/Microsoft.VCRedistVersion.default.txt')).Trim()
 $crt = Join-Path $vs "VC/Redist/MSVC/$redistVersion/x64/Microsoft.VC143.CRT/*.dll"
@@ -84,7 +89,7 @@ try {
 $env:ZAG_TEST_OPENSSL = Join-Path $helpers 'openssl.exe'
 Push-Location $loader
 try {
-    & (Join-Path $python 'python.exe') -I -B -c "import sys,unittest; sys.path.insert(0, r'$loader'); sys.exit(not unittest.main(module='test_windows_release', exit=False).result.wasSuccessful())"
+    & (Join-Path $python 'python.exe') -I -B -c "import sys,unittest; sys.path.insert(0, r'$loader'); suite=unittest.defaultTestLoader.loadTestsFromNames(['test_windows_release','test_windows_update']); sys.exit(not unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful())"
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 } finally { Pop-Location }
 
@@ -102,12 +107,15 @@ if ((Get-AuthenticodeSignature $installer).Status -ne 'NotSigned') { throw 'Unex
 $testRoot = Join-Path $env:RUNNER_TEMP 'zag-installed-smoke'
 $smoke = Start-Process $installer -ArgumentList "/DIR=`"$testRoot`"", '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -PassThru -Wait
 if ($smoke.ExitCode -ne 0) { throw "Installer smoke test failed (exit $($smoke.ExitCode))" }
+$uninstaller = Join-Path $testRoot 'unins000.exe'
 try {
     $installedApp = Join-Path $testRoot 'ZagLoader.exe'
     if ((Get-FileHash $installedApp).Hash -ne (Get-FileHash (Join-Path $payload 'ZagLoader.exe')).Hash) {
         throw 'Installed application digest mismatch'
     }
-    $uninstaller = Join-Path $testRoot 'unins000.exe'
+    $gui = Start-Process $installedApp -ArgumentList '--smoke-test' -PassThru
+    if (-not $gui.WaitForExit(120000)) { $gui.Kill(); throw 'Installed GUI smoke test timed out' }
+    if ($gui.ExitCode -ne 0) { throw "Installed GUI smoke test failed (exit $($gui.ExitCode))" }
 } finally {
     $uninstall = Start-Process $uninstaller -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -PassThru -Wait
     if ($uninstall.ExitCode -ne 0) { throw "Uninstall smoke test failed (exit $($uninstall.ExitCode))" }

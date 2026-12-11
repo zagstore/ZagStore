@@ -81,9 +81,16 @@ fn read_pin(ui_pipe: bool) -> Result<String, Failure> {
             .map_err(|_| Failure::new("invalid_pin", "PIN request could not be delivered"))?;
     }
     let stdin = std::io::stdin();
-    let tty = stdin.is_terminal();
     eprint!("Enter the PIN shown on the Apple TV: ");
     let _ = std::io::stderr().flush();
+    let mut line = String::new();
+    read_pin_line(&stdin, &mut line)?;
+    Ok(line.trim().to_owned())
+}
+
+#[cfg(unix)]
+fn read_pin_line(stdin: &std::io::Stdin, line: &mut String) -> Result<(), Failure> {
+    let tty = stdin.is_terminal();
     let fd = libc::STDIN_FILENO;
     let mut saved: libc::termios = unsafe { std::mem::zeroed() };
     let restore = tty && unsafe { libc::tcgetattr(fd, &mut saved) } == 0;
@@ -92,14 +99,45 @@ fn read_pin(ui_pipe: bool) -> Result<String, Failure> {
         quiet.c_lflag &= !libc::ECHO;
         unsafe { libc::tcsetattr(fd, libc::TCSANOW, &quiet) };
     }
-    let mut line = String::new();
-    let read = stdin.lock().take_line(&mut line);
+    let read = stdin.lock().take_line(line);
     if restore {
         unsafe { libc::tcsetattr(fd, libc::TCSANOW, &saved) };
         eprintln!();
     }
     read.map_err(|_| Failure::new("invalid_pin", "could not read the PIN"))?;
-    Ok(line.trim().to_owned())
+    Ok(())
+}
+
+#[cfg(windows)]
+fn read_pin_line(stdin: &std::io::Stdin, line: &mut String) -> Result<(), Failure> {
+    use std::ffi::c_void;
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetStdHandle(which: u32) -> *mut c_void;
+        fn GetConsoleMode(console: *mut c_void, mode: *mut u32) -> i32;
+        fn SetConsoleMode(console: *mut c_void, mode: u32) -> i32;
+    }
+    struct ConsoleEcho { console: *mut c_void, original: u32 }
+    impl Drop for ConsoleEcho {
+        fn drop(&mut self) {
+            unsafe { SetConsoleMode(self.console, self.original) };
+            eprintln!();
+        }
+    }
+    let _restore = if stdin.is_terminal() {
+        let console = unsafe { GetStdHandle((-10i32) as u32) }; // STD_INPUT_HANDLE
+        let mut original = 0;
+        if unsafe { GetConsoleMode(console, &mut original) } == 0
+            || unsafe { SetConsoleMode(console, original & !4) } == 0 { // ENABLE_ECHO_INPUT
+            return Err(Failure::new("invalid_pin", "could not disable PIN echo in the console"));
+        }
+        Some(ConsoleEcho { console, original })
+    } else {
+        None
+    };
+    stdin.lock().take_line(line).map_err(|_| Failure::new("invalid_pin", "could not read the PIN"))?;
+    Ok(())
 }
 
 trait TakeLine {
@@ -196,6 +234,9 @@ async fn run(args: Args) -> Value {
             report.set("tvos_app_extensions", json!(cfg!(feature = "native-install-dev")));
             report.set("tvos_import_updates", json!(cfg!(feature = "native-install-dev")));
             report.set("keychain", json!(cfg!(target_os = "macos")));
+            if cfg!(windows) {
+                report.set("windows_dpapi", json!(true));
+            }
             report.finish(Ok(()))
         }
         "keychain-migrate" => {

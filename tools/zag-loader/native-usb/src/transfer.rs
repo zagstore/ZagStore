@@ -18,7 +18,7 @@ pub(crate) fn valid_token(token: &str) -> bool {
 }
 
 #[allow(dead_code)]
-pub async fn stage_and_verify(provider: &UsbmuxdProvider, local: &Path,
+pub async fn stage_and_verify(provider: &UsbmuxdProvider, transport: &str, local: &Path,
     token: &str, expected: [u8; 32]) -> Result<String, Box<dyn std::error::Error>> {
     if !valid_token(token) { return Err("Invalid staging token".into()); }
     let metadata = tokio::fs::symlink_metadata(local).await?;
@@ -26,7 +26,7 @@ pub async fn stage_and_verify(provider: &UsbmuxdProvider, local: &Path,
         return Err("Invalid IPA source".into());
     }
     let mut source = tokio::fs::File::open(local).await?;
-    let mut afc = crate::connect_service::<AfcClient>(provider).await?;
+    let mut afc = crate::connect_service::<AfcClient>(provider, transport).await?;
     // Create AFC's public staging root only when absent. This must be
     // provisioned separately from our per-job exclusive directory.
     if afc.get_file_info("PublicStaging").await.is_err() {
@@ -97,10 +97,11 @@ pub async fn stage_and_verify(provider: &UsbmuxdProvider, local: &Path,
 #[allow(dead_code)]
 pub async fn cleanup_stage(
     provider: &UsbmuxdProvider,
+    transport: &str,
     token: &str,
 ) -> Result<(), Box<dyn std::error::Error>> {
     if !valid_token(token) { return Err("Invalid staging token".into()); }
-    let mut afc = crate::connect_service::<AfcClient>(provider).await?;
+    let mut afc = crate::connect_service::<AfcClient>(provider, transport).await?;
     let directory = format!("PublicStaging/zag-{token}");
     let file = format!("{directory}/package.ipa");
     if afc.get_file_info(&file).await.is_ok() {

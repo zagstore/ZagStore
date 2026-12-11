@@ -15,6 +15,7 @@
 //! with the expected build.
 
 use std::future::Future;
+use std::io::Read;
 use std::path::Path;
 use std::time::Duration;
 
@@ -102,11 +103,30 @@ pub fn read_bound(path: &Path, sha256: &str) -> Result<Vec<u8>, Failure> {
     if sha256.len() != 64 || !sha256.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err(Failure::new("invalid_argument", "--sha256 must be 64 hex digits"));
     }
-    let meta = std::fs::symlink_metadata(path).map_err(|_| Failure::new("invalid_argument", "the IPA cannot be read"))?;
-    if !meta.is_file() || meta.len() == 0 || meta.len() > MAX_IPA {
-        return Err(Failure::new("invalid_argument", "the IPA must be a regular file under 512 MiB"));
+    let invalid = || Failure::new("invalid_argument", "the IPA must be a regular file under 512 MiB");
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::custom_flags(&mut options, libc::O_NOFOLLOW | libc::O_NONBLOCK);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        options.custom_flags(0x0020_0000).share_mode(1); // Open reparse point itself, share only reads.
     }
-    let bytes = std::fs::read(path).map_err(|_| Failure::new("invalid_argument", "the IPA cannot be read"))?;
+    let file = options.open(path).map_err(|_| invalid())?;
+    let meta = file.metadata().map_err(|_| invalid())?;
+    #[cfg(windows)]
+    if std::os::windows::fs::MetadataExt::file_attributes(&meta) & 0x400 != 0 {
+        return Err(invalid());
+    }
+    if !meta.is_file() || meta.len() == 0 || meta.len() > MAX_IPA {
+        return Err(invalid());
+    }
+    let mut bytes = Vec::with_capacity(meta.len() as usize);
+    file.take(meta.len() + 1).read_to_end(&mut bytes).map_err(|_| invalid())?;
+    if bytes.len() as u64 != meta.len() {
+        return Err(invalid());
+    }
     let digest: String = Sha256::digest(&bytes).iter().map(|b| format!("{b:02x}")).collect();
     if !digest.eq_ignore_ascii_case(sha256) {
         return Err(Failure::new("checksum_mismatch", "the IPA does not match --sha256"));
@@ -225,10 +245,13 @@ mod tests {
         assert_eq!(read_bound(&path, &digest.to_uppercase()).unwrap(), b"ipa bytes");
         assert_eq!(read_bound(&path, &"0".repeat(64)).unwrap_err().code, "checksum_mismatch");
         assert_eq!(read_bound(&path, "abc").unwrap_err().code, "invalid_argument");
-        let link = dir.join("link.ipa");
-        let _ = std::fs::remove_file(&link);
-        std::os::unix::fs::symlink(&path, &link).unwrap();
-        assert_eq!(read_bound(&link, &digest).unwrap_err().code, "invalid_argument");
+        #[cfg(unix)]
+        {
+            let link = dir.join("link.ipa");
+            let _ = std::fs::remove_file(&link);
+            std::os::unix::fs::symlink(&path, &link).unwrap();
+            assert_eq!(read_bound(&link, &digest).unwrap_err().code, "invalid_argument");
+        }
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

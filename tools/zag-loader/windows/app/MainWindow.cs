@@ -22,6 +22,10 @@ public sealed class MainWindow : Window
         public string Channel { get; set; } = "beta";
         public List<string> Accounts { get; set; } = [];
         public string? Active { get; set; }
+        public Dictionary<string, string> PendingSetup { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+        public string? AnalyticsClient { get; set; }
+        public bool AnalyticsLaunchQueued { get; set; }
+        public bool AnalyticsInstallQueued { get; set; }
     }
 
     private sealed record Device(string Id, string Transport, string Model, string Name,
@@ -32,6 +36,8 @@ public sealed class MainWindow : Window
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Zag Loader");
     private static string PreferencesPath => Path.Combine(UserDirectory, "desktop.json");
     private readonly Localisation language = new();
+    private readonly Analytics analytics = new(UserDirectory);
+    private readonly DispatcherTimer analyticsTimer = new() { Interval = TimeSpan.FromSeconds(30) };
     private readonly Preferences preferences;
     private readonly DispatcherTimer refresh = new() { Interval = TimeSpan.FromSeconds(12) };
     private List<Device> devices = [];
@@ -40,6 +46,7 @@ public sealed class MainWindow : Window
     private bool busy;
     private bool probing;
     private bool installEnabled;
+    private bool signedUpdatesEnabled;
     private string? deviceWarning;
     private string? sessionEmail;
     private bool newAccount;
@@ -51,10 +58,13 @@ public sealed class MainWindow : Window
     private Button browse = null!;
     private Button official = null!;
     private Button? pair;
+    private Button? resume;
 
-    public MainWindow()
+    public MainWindow() : this(false) { }
+
+    internal MainWindow(bool smoke)
     {
-        preferences = LoadPreferences();
+        preferences = smoke ? new() : LoadPreferences();
         language.Select(preferences.Language);
         ApplyTheme();
         Title = "Zag Loader";
@@ -67,15 +77,26 @@ public sealed class MainWindow : Window
         FontSize = 14;
         Icon = BitmapFrame.Create(new Uri("pack://application:,,,/ZagLoader.ico"));
         Render();
+        if (smoke)
+            return;
         Loaded += async (_, _) =>
         {
+            await CheckUpdateCapabilityAsync();
             await RefreshDevicesAsync();
             await RefreshSessionsAsync();
             refresh.Start();
+            ConfigureAnalytics();
+            analyticsTimer.Start();
         };
         Closing += (_, e) => { if (busy) e.Cancel = true; };
-        Closed += (_, _) => refresh.Stop();
+        Closed += (_, _) =>
+        {
+            refresh.Stop();
+            analyticsTimer.Stop();
+            analytics.Dispose();
+        };
         refresh.Tick += async (_, _) => await RefreshDevicesAsync();
+        analyticsTimer.Tick += async (_, _) => await analytics.FlushAsync();
     }
 
     private string T(string phrase) => language.Get(phrase);
@@ -94,6 +115,11 @@ public sealed class MainWindow : Window
                 saved.Active = saved.Accounts.FirstOrDefault();
             if (saved.Channel is not ("stable" or "beta" or "nightly"))
                 saved.Channel = "beta";
+            saved.PendingSetup = (saved.PendingSetup ?? []).Where(entry =>
+                ValidDeviceId(entry.Key) && Regex.IsMatch(entry.Value, @"\A[A-Z0-9]{10}\z"))
+                .Take(32).ToDictionary(entry => entry.Key.ToLowerInvariant(), entry => entry.Value);
+            if (saved.AnalyticsClient is not null && !Regex.IsMatch(saved.AnalyticsClient, @"\A[a-f0-9]{32}\z"))
+                saved.AnalyticsClient = null;
             return saved;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException)
@@ -143,6 +169,10 @@ public sealed class MainWindow : Window
         navigation.Children.Add(Action("Donate", (_, _) => OpenLink("https://zagstore.app/contribute")));
         navigation.Children.Add(Action("Discord", (_, _) => OpenLink("https://discord.zagstore.app")));
         navigation.Children.Add(Action("GitHub", (_, _) => OpenLink("https://github.com/zagstore/ZagLoader")));
+        if (Engine.TvAvailable)
+            navigation.Children.Add(Action("Apple TV", async (_, _) => await AppleTvAsync()));
+        if (signedUpdatesEnabled)
+            navigation.Children.Add(Action("Install signed update…", async (_, _) => await UpdateAsync()));
         navigation.Children.Add(Action("Settings", (_, _) => Settings()));
         DockPanel.SetDock(navigation, Dock.Right);
         header.Children.Add(navigation);
@@ -213,6 +243,8 @@ public sealed class MainWindow : Window
         actions.Children.Add(browse);
         pair = Action("Pair Device", async (_, _) => await PairDeviceAsync());
         actions.Children.Add(pair);
+        resume = Action("Resume Signing Setup", async (_, _) => await ResumeSetupAsync());
+        actions.Children.Add(resume);
         DockPanel.SetDock(actions, Dock.Bottom);
         main.Children.Add(actions);
         deviceList = new ListBox { AllowDrop = true };
@@ -288,7 +320,7 @@ public sealed class MainWindow : Window
     }
 
     private bool CanInstall => !busy && installEnabled &&
-                               selected is { Transport: "usb", Trusted: true, DeveloperMode: true };
+                               selected is { Trusted: true, DeveloperMode: true };
 
     private void UpdateActions()
     {
@@ -297,11 +329,17 @@ public sealed class MainWindow : Window
         accountActions.IsEnabled = accountList.IsEnabled = deviceList.IsEnabled = !busy;
         official.IsEnabled = browse.IsEnabled = CanInstall;
         official.ToolTip = browse.ToolTip = !installEnabled ? T("Installation requires a write-enabled build.")
-            : !CanInstall ? T("Select a trusted USB device with Developer Mode enabled.") : null;
+            : !CanInstall ? T("Select a trusted device with Developer Mode enabled.") : null;
         if (pair is not null)
         {
             pair.Visibility = installEnabled ? Visibility.Visible : Visibility.Collapsed;
             pair.IsEnabled = !busy && selected?.Transport == "usb";
+        }
+        if (resume is not null)
+        {
+            var known = selected is not null && preferences.PendingSetup.ContainsKey(selected.Id.ToLowerInvariant());
+            resume.Visibility = known ? Visibility.Visible : Visibility.Collapsed;
+            resume.IsEnabled = CanInstall && known && selected?.Transport == "usb";
         }
     }
 
@@ -411,6 +449,12 @@ public sealed class MainWindow : Window
     private Task<JsonElement> RunEngineAsync(IEnumerable<string> arguments, Action<JsonElement>? observe = null) =>
         Engine.RunAsync(arguments, PromptAsync, message =>
         {
+            ObserveProgress(message);
+            observe?.Invoke(message);
+        }, analytics);
+
+    private void ObserveProgress(JsonElement message)
+    {
             if (message.Text("type") == "progress")
             {
                 var stage = message.Text("stage");
@@ -429,8 +473,14 @@ public sealed class MainWindow : Window
                 if (!progress.IsIndeterminate)
                     progress.Value = Math.Clamp(percent.GetDouble(), 0, 100);
             }
-            observe?.Invoke(message);
-        });
+            if (message.Text("type") == "handoff_phase")
+                status.Text = T(message.Text("phase") switch
+                {
+                    "delivering" => "Preparing Signing Setup…",
+                    "awaiting" => "Open Zag Store on the device to finish Signing Setup.",
+                    _ => "Setting up signing…"
+                });
+    }
 
     private Task<string?> PromptAsync(JsonElement prompt)
     {
@@ -522,16 +572,31 @@ public sealed class MainWindow : Window
         var team = result.Text("team");
         var canRevoke = ValidEmail(account) && Regex.IsMatch(team, @"\A[A-Z0-9]{10}\z");
         var dialog = new CertificatesDialog(this, T, rows, permitRevocation: canRevoke);
-        if (dialog.ShowDialog() == true && dialog.Revoke is { } certificate && canRevoke)
+        var selected = dialog.ShowDialog();
+        status.Text = T("Ready");
+        if (selected != true || !canRevoke)
+            return;
+        sessionEmail = account;
+        if (dialog.Revoke is { } certificate)
         {
-            sessionEmail = account;
             status.Text = T("Revoking certificate…");
             await RunEngineAsync(["certificates", "--import-account", account, "--import-team", team,
                                   "--revoke-fingerprint", certificate.Fingerprint]);
             status.Text = T("Certificate revoked");
         }
-        else
-            status.Text = T("Ready");
+        else if (dialog.Export is { } export)
+        {
+            var picker = new SaveFileDialog { Title = T("Export Certificate"), DefaultExt = ".p12",
+                Filter = "PKCS#12 (*.p12)|*.p12", FileName = "ZagLoader-" + team + ".p12", AddExtension = true };
+            if (picker.ShowDialog(this) != true)
+                return;
+            if (File.Exists(picker.FileName))
+                throw new InvalidOperationException("Choose a new file for the certificate export.");
+            status.Text = T("Exporting certificate…");
+            await RunEngineAsync(["certificates", "--import-account", account, "--import-team", team,
+                                  "--export-fingerprint", export.Fingerprint, "--export-path", picker.FileName]);
+            status.Text = T("Certificate exported");
+        }
     });
 
     private static string? SingleIpa(IDataObject data) =>
@@ -579,10 +644,21 @@ public sealed class MainWindow : Window
                                     "--version", ipa.Text("version"), "--build", ipa.Text("build")]);
             }
             var result = await RunEngineAsync(arguments);
+            if (file is null && Regex.Match(result.Text("installed_bundle"), @"\Aapp\.zagstore\.ios\.([A-Z0-9]{10})\z") is { Success: true } bundle)
+            {
+                var id = target.Id.ToLowerInvariant();
+                if (result.Text("signing_setup") is "deferred" or "incomplete" or "requires_usb" &&
+                    (preferences.PendingSetup.Count < 32 || preferences.PendingSetup.ContainsKey(id)))
+                    preferences.PendingSetup[id] = bundle.Groups[1].Value;
+                else
+                    preferences.PendingSetup.Remove(id);
+                SavePreferences();
+            }
             status.Text = T(result.Text("signing_setup") switch
             {
                 "incomplete" => "Installed. Signing setup is incomplete.",
                 "deferred" => "Installed. Signing setup is pending.",
+                "requires_usb" => "Installed over Wi-Fi. Connect through USB to resume Signing Setup.",
                 _ => "Installation complete"
             });
             await RefreshSessionsAsync();
@@ -611,23 +687,172 @@ public sealed class MainWindow : Window
         await RefreshDevicesAsync();
     }
 
+    private Task ResumeSetupAsync()
+    {
+        if (!CanInstall || selected is not { Transport: "usb" } target ||
+            !preferences.PendingSetup.TryGetValue(target.Id.ToLowerInvariant(), out var team))
+            return Task.CompletedTask;
+        return RunOperationAsync(async () =>
+        {
+            status.Text = T("Open Zag Store on the device to finish Signing Setup.");
+            var result = await RunEngineAsync(["--usb-transport", "standalone", "--native-gui-dev",
+                "--target-udid", target.Id, "--target-transport", target.Transport, "setup", "--team", team]);
+            if (result.Text("signing_setup") == "incomplete")
+                status.Text = T("Signing setup is incomplete.");
+            else
+            {
+                preferences.PendingSetup.Remove(target.Id.ToLowerInvariant());
+                SavePreferences();
+                status.Text = T("Signing Setup complete");
+            }
+        });
+    }
+
+    private async Task AppleTvAsync()
+    {
+        if (busy)
+            return;
+        var tv = new AppleTvWindow(this, T);
+        if (tv.ShowDialog() != true || tv.Selection is not { } target)
+            return;
+        await RunOperationAsync(async () =>
+        {
+            status.Text = T("Inspecting IPA…");
+            using var source = new FileStream(target.Ipa, FileMode.Open, FileAccess.Read, FileShare.Read);
+            if (source.Length is <= 0 or > 512L * 1024L * 1024L)
+                throw new InvalidOperationException("The IPA is too large.");
+            var sourceDigest = Convert.ToHexStringLower(await System.Security.Cryptography.SHA256.HashDataAsync(source));
+            var ipa = await Engine.InspectIpaAsync(target.Ipa);
+            if (ipa.Text("bundle").Length == 0 || ipa.Text("version").Length == 0 || ipa.Text("build").Length == 0)
+                throw new InvalidOperationException("The IPA is missing required app metadata.");
+            await Engine.InstallTvAsync(["--record", target.Record, "--udid", target.Udid,
+                "--os", target.Version, "--ipa", target.Ipa, "--source-sha256", sourceDigest, "--bundle", ipa.Text("bundle"),
+                "--version", ipa.Text("version"), "--build", ipa.Text("build")], PromptAsync, ObserveProgress);
+            status.Text = T("Installation complete");
+        });
+    }
+
+    private void ConfigureAnalytics()
+    {
+        analytics.Configure(preferences.AnalyticsClient);
+        if (preferences.AnalyticsClient is null)
+            return;
+        try
+        {
+            bool changed = false;
+            if (!preferences.AnalyticsLaunchQueued && analytics.QueueMilestone("loader_first_launch"))
+            {
+                preferences.AnalyticsLaunchQueued = true;
+                changed = true;
+            }
+            if (!preferences.AnalyticsInstallQueued && File.Exists(Path.Combine(Engine.Root, "unins000.exe")) &&
+                analytics.QueueMilestone("loader_installed"))
+            {
+                preferences.AnalyticsInstallQueued = true;
+                changed = true;
+            }
+            if (changed)
+                SavePreferences();
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+        _ = analytics.FlushAsync();
+    }
+
+    private async Task CheckUpdateCapabilityAsync()
+    {
+        try
+        {
+            signedUpdatesEnabled = await Engine.UpdateAvailableAsync();
+            if (signedUpdatesEnabled)
+                Render();
+        }
+        catch (Exception error) when (error is IOException or InvalidOperationException or JsonException or
+                                       OperationCanceledException or System.ComponentModel.Win32Exception) { }
+    }
+
+    private Task UpdateAsync() => RunOperationAsync(async () =>
+    {
+        if (!signedUpdatesEnabled)
+            return;
+        var manifest = new OpenFileDialog { Title = T("Choose signed update manifest"),
+            Filter = "Signed update JSON (*.json)|*.json", CheckFileExists = true };
+        if (manifest.ShowDialog(this) != true)
+            return;
+        var installer = new OpenFileDialog { Title = T("Choose Windows update installer"),
+            Filter = "Windows installer (*.exe)|*.exe", CheckFileExists = true };
+        if (installer.ShowDialog(this) != true)
+            return;
+        status.Text = T("Verifying Windows update…");
+        var current = typeof(MainWindow).Assembly.GetName().Version ??
+            throw new InvalidOperationException("Could not read the installed version.");
+        var verified = await Engine.VerifyUpdateAsync(manifest.FileName, installer.FileName,
+            current.ToString(3), current.Revision);
+        if (verified.Text("error") is { Length: > 0 } error)
+            throw new InvalidOperationException(error);
+        var hash = verified.Text("sha256");
+        if (!Regex.IsMatch(hash, @"\A[a-f0-9]{64}\z"))
+            throw new InvalidOperationException("The signed update did not verify.");
+        var targetVersion = $"{verified.Text("version")} ({verified.Field("build").GetInt32()})";
+        if (MessageBox.Show(this, T("Install the verified Zag Loader update?") + "\n" + targetVersion,
+            Title, MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel) != MessageBoxResult.OK)
+            return;
+
+        var staging = Path.Combine(UserDirectory, "Updates");
+        Directory.CreateDirectory(staging);
+        if (File.GetAttributes(staging).HasFlag(FileAttributes.ReparsePoint))
+            throw new InvalidOperationException("The update staging folder could not be verified.");
+        var staged = Path.Combine(staging, Guid.NewGuid().ToString("N") + ".exe");
+        try
+        {
+            using var source = new FileStream(installer.FileName, FileMode.Open, FileAccess.Read, FileShare.Read);
+            if (source.Length is <= 2 or > 512L * 1024L * 1024L)
+                throw new InvalidOperationException("The signed update changed before installation.");
+            await using (var target = new FileStream(staged, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                await source.CopyToAsync(target);
+            using var locked = new FileStream(staged, FileMode.Open, FileAccess.Read, FileShare.Read);
+            var digest = await System.Security.Cryptography.SHA256.HashDataAsync(locked);
+            if (!digest.SequenceEqual(Convert.FromHexString(hash)))
+                throw new InvalidOperationException("The signed update changed before installation.");
+            var start = new ProcessStartInfo(staged) { UseShellExecute = false, WorkingDirectory = staging };
+            start.ArgumentList.Add("/DIR=" + Path.TrimEndingDirectorySeparator(Engine.Root));
+            start.ArgumentList.Add("/CLOSEAPPLICATIONS");
+            using var process = Process.Start(start) ?? throw new InvalidOperationException("Could not start the installer.");
+        }
+        catch
+        {
+            File.Delete(staged);
+            throw;
+        }
+        busy = false;
+        Application.Current.Shutdown();
+    });
+
     private void Settings()
     {
         if (busy)
             return;
         var dialog = new SettingsDialog(this, T, language.Languages, preferences.Language,
-                                        preferences.Theme, preferences.Channel);
+                                        preferences.Theme, preferences.Channel, preferences.AnalyticsClient is not null);
         if (dialog.ShowDialog() != true)
             return;
         preferences.Language = dialog.LanguageTag;
         preferences.Theme = dialog.Appearance;
         preferences.Channel = dialog.Channel;
+        if (dialog.ShareStatistics && preferences.AnalyticsClient is null)
+            preferences.AnalyticsClient = Guid.NewGuid().ToString("N");
+        else if (!dialog.ShareStatistics)
+        {
+            preferences.AnalyticsClient = null;
+            preferences.AnalyticsLaunchQueued = false;
+            preferences.AnalyticsInstallQueued = false;
+        }
         try
         {
             SavePreferences();
             language.Select(preferences.Language);
             ApplyTheme();
             Render();
+            ConfigureAnalytics();
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {

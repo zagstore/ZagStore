@@ -68,7 +68,7 @@ impl Service {
 }
 
 /// A raw per-interface answer, before merging.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Answer {
     pub service_type: String,
     pub instance: String,
@@ -106,7 +106,8 @@ pub fn merge(answers: Vec<Answer>) -> Vec<Service> {
     for answer in answers {
         let txt = parse_txt(&answer.txt);
         let existing = services.iter_mut().find(|s| {
-            s.service_type == answer.service_type && s.instance == answer.instance && s.port == answer.port && s.txt == txt
+            s.service_type == answer.service_type && s.instance == answer.instance && s.port == answer.port
+                && s.txt == txt && (!cfg!(windows) || s.host.eq_ignore_ascii_case(&answer.host))
         });
         let service = match existing {
             Some(service) => service,
@@ -123,7 +124,8 @@ pub fn merge(answers: Vec<Answer>) -> Vec<Service> {
             }
         };
         for ip in answer.addresses {
-            if !service.addresses.iter().any(|(known, _)| *known == ip) {
+            let scoped = cfg!(windows) && matches!(ip, IpAddr::V6(v6) if v6.is_unicast_link_local());
+            if !service.addresses.iter().any(|(known, interface)| *known == ip && (!scoped || *interface == answer.interface)) {
                 service.addresses.push((ip, answer.interface));
             }
         }
@@ -193,6 +195,13 @@ pub fn proves_identity(answer: &Answer, alt_irk: &[u8; 16]) -> bool {
 
 #[cfg(target_vendor = "apple")]
 pub use dnssd::{browse, browse_until};
+
+#[cfg(any(windows, test))]
+#[cfg_attr(not(windows), allow(dead_code))]
+#[path = "windows_discovery.rs"]
+mod windows;
+#[cfg(windows)]
+pub use windows::browse_until;
 
 /// The system Bonjour client (`dns_sd.h`, part of libSystem on macOS and iOS).
 #[cfg(target_vendor = "apple")]

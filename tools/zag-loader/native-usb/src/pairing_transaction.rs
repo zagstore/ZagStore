@@ -518,6 +518,7 @@ mod tests {
     fn pair_candidate_is_captured_before_the_request_and_advanced_atomically() {
         let dir = scratch();
         let store = Store::open(dir.clone()).unwrap();
+        #[cfg(unix)]
         assert_eq!(fs::metadata(&dir).unwrap().permissions().mode() & 0o777, 0o700);
         let key = Store::key("00008030-001A2B3C4D5E6F70");
         assert_eq!(key, Store::key("00008030-001a2b3c4d5e6f70"));
@@ -531,10 +532,20 @@ mod tests {
         assert!(store.begin(&key, &j, Some(&previous), Some(&early)).is_err(), "candidate hash must be recorded");
         j.candidate_sha256 = Some(sha(&early));
         store.begin(&key, &j, Some(&previous), Some(&early)).unwrap();
+        #[cfg(unix)]
         for name in files(&dir) {
             assert_eq!(fs::metadata(dir.join(&name)).unwrap().permissions().mode() & 0o777, 0o600, "{name}");
         }
-        let text = fs::read_to_string(store.path(&key, "journal")).unwrap();
+        #[cfg(windows)]
+        for (capture, secret) in [("previous", &previous), ("candidate", &early)] {
+            let path = if capture == "previous" { store.path(&key, "previous") } else {
+                store.candidate_path(&key, j.candidate_sha256.as_ref().unwrap())
+            };
+            let protected = fs::read(path).unwrap();
+            assert!(!protected.windows(secret.len()).any(|part| part == secret.as_slice()),
+                "{capture} record must be protected at rest");
+        }
+        let text = String::from_utf8(read_private(&store.path(&key, "journal"), 4096).unwrap()).unwrap();
         assert!(!text.contains("record") && !text.to_ascii_lowercase().contains("00008030"));
         assert_eq!(store.pending(&key).unwrap(), Some((j.clone(), Some(previous.clone()), Some(early.clone()))));
         assert!(store.begin(&key, &j, Some(&previous), Some(&early)).is_err(), "one transaction per device");
