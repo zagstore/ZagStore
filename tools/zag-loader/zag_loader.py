@@ -520,8 +520,9 @@ class StandaloneUSB:
         artifact.require(result.returncode == 0 and result.stdout.strip() == b'{"prepared":true}',
                          "Dedicated pairing was not confirmed. Unlock the original device and retry.")
         info = Path(destination).lstat()
-        artifact.require(stat.S_ISREG(info.st_mode) and info.st_mode & 0o077 == 0
-                         and info.st_uid == os.getuid() and 0 < info.st_size <= 32768,
+        artifact.require(stat.S_ISREG(info.st_mode) and 0 < info.st_size <= 32768
+                         and (sys.platform == "win32" or
+                              (info.st_mode & 0o077 == 0 and info.st_uid == os.getuid())),
                          "Invalid dedicated pairing record")
 
     def copy_from_app(self, identifier, bundle, remote, destination):
@@ -1063,7 +1064,7 @@ def install_verified(release, local_source, apple_root, endpoint, upgrade_team, 
     if isinstance(channel, ui_protocol.Channel):
         channel.setup_capabilities(info.get("ZagAutomaticSigningSetup") is True,
                                    info.get("ZagDesktopAccountBootstrap") is True)
-    account_bootstrap = (sys.platform != "win32" and (defer_setup or account_bootstrap_dev)
+    account_bootstrap = ((defer_setup or account_bootstrap_dev)
                          and endpoint is None and anisette is not None
                          and info.get("ZagAutomaticSigningSetup") is True
                          and info.get("ZagDesktopAccountBootstrap") is True)
@@ -1071,8 +1072,9 @@ def install_verified(release, local_source, apple_root, endpoint, upgrade_team, 
                      "Local candidate does not advertise experimental account bootstrap")
     if account_bootstrap:
         artifact.require(confirm_action(approve,
-            "Use the Apple ID from this Mac in Zag Store if its account library is empty? "
-            "Only its developer session and signing identity will be transferred privately over the selected trusted connection.",
+            ("Use the Apple ID from this PC in Zag Store if its account library is empty? " if sys.platform == "win32"
+             else "Use the Apple ID from this Mac in Zag Store if its account library is empty? ")
+            + "Only its developer session and signing identity will be transferred privately over the selected trusted connection.",
             "ACCOUNT", "Continue") == "ACCOUNT", "Apple ID transfer cancelled")
         portal.account_bootstrap = True
     progress("authentication")
@@ -1093,9 +1095,6 @@ def install_verified(release, local_source, apple_root, endpoint, upgrade_team, 
     if defer_setup and info.get("ZagAutomaticSigningSetup") is not True:
         result["signing_setup"] = "unsupported"
     if info.get("ZagAutomaticSigningSetup") is True:
-        if sys.platform == "win32":
-            result["signing_setup"] = "unsupported"
-            return result
         if defer_setup and not (account_bootstrap and portal.account_credential):
             portal.account_credential = None
             result["signing_setup"] = "incomplete"
@@ -1235,7 +1234,7 @@ def native_gui_helper(args):
                          "Local candidate development mode is disabled")
     windows = sys.platform == "win32"
     if windows:
-        artifact.require(args.mode in ("install", "install-imported") and args.target_transport == "usb"
+        artifact.require(args.mode in ("install", "install-imported", "setup") and args.target_transport == "usb"
                          and args.target_udid is not None,
                          "Windows installation requires an explicitly selected wired device")
     expected = ROOT / "helpers"
@@ -1346,9 +1345,9 @@ def main():
         artifact.require(sys.platform == "darwin" or windows, "Use macOS or Windows")
         if windows:
             artifact.require(args.mode in ("sign-in", "sign-out", "session-status", "app-ids",
-                                          "certificates", "install", "install-imported"),
+                                          "certificates", "install", "install-imported", "setup"),
                              "This Windows engine build does not support this operation")
-            artifact.require(args.mode not in ("install", "install-imported") or args.native_gui_dev,
+            artifact.require(args.mode not in ("install", "install-imported", "setup") or args.native_gui_dev,
                              "Windows installation requires the bundled development device transport")
             artifact.require(args.precompiled_helpers is not None and
                              (args.ui_pipe or args.mode == "session-status"),
@@ -1416,7 +1415,7 @@ def main():
             cache_context = desktop.locked_cache(precompiled=args.precompiled_helpers)
         with cache_context as cache:
             if windows:
-                if args.mode in ("install", "install-imported"):
+                if args.mode in ("install", "install-imported", "setup"):
                     artifact.windows_signer, artifact.windows_openssl = cache.signer_tools(ROOT)
                 elif args.mode == "certificates":
                     artifact.windows_openssl = cache.openssl_tool()

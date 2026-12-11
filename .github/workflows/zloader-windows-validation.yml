@@ -38,13 +38,13 @@ jobs:
       - name: Test and build the shared device helper
         working-directory: tools/zag-loader/native-usb
         run: |
-          cargo "+$env:RUST_TOOLCHAIN" test --locked --target $env:WINDOWS_TARGET
+          cargo "+$env:RUST_TOOLCHAIN" test --locked --features windows-native-install --target $env:WINDOWS_TARGET
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cargo "+$env:RUST_TOOLCHAIN" build --release --locked --target $env:WINDOWS_TARGET
+          cargo "+$env:RUST_TOOLCHAIN" build --release --locked --features windows-native-install --target $env:WINDOWS_TARGET
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $helper = "target/$env:WINDOWS_TARGET/release/zag-usb.exe"
           $capabilities = & $helper capabilities
-          if ($LASTEXITCODE -ne 0 -or $capabilities -cne '{"native_install_dev":false}') {
+          if ($LASTEXITCODE -ne 0 -or $capabilities -cne '{"native_install_dev":true}') {
             throw 'Unexpected Windows USB helper capabilities'
           }
           $binary = [IO.File]::ReadAllBytes((Resolve-Path $helper).Path)
@@ -121,7 +121,9 @@ jobs:
           $stage = Join-Path $env:RUNNER_TEMP 'strict-signer'
           tools/zag-loader/windows/build-strict-signer.ps1 -OutputDirectory $stage -OfflineTest
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $openssl = Join-Path $env:ProgramFiles 'Git/usr/bin/openssl.exe'
+          $openssl = (Get-Command openssl.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source
+          if (-not $openssl) { $openssl = Join-Path $env:ProgramFiles 'Git/mingw64/bin/openssl.exe' }
+          if (-not (Test-Path -LiteralPath $openssl -PathType Leaf)) { throw 'OpenSSL fixture utility is missing' }
           py -3 tools/zag-loader/windows/test-strict-signer.py (Join-Path $stage 'zag-desktop-signer.exe') (Join-Path $stage 'zag-desktop-signer-fixture.exe') $openssl
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: github.event.repository.private

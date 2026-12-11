@@ -5,8 +5,8 @@
 //! these operations return errors rather than falling back to another app's
 //! container or to a host-side copy of the signing key.
 use std::error::Error;
-use idevice::{IdeviceService, house_arrest::HouseArrestClient,
-    afc::{AfcClient, opcode::AfcFopenMode}, provider::IdeviceProvider};
+use idevice::{house_arrest::HouseArrestClient,
+    afc::{AfcClient, opcode::AfcFopenMode}, provider::UsbmuxdProvider};
 use sha2::{Digest, Sha256};
 
 const MAX_WIRE: usize = 24 * 1024;
@@ -78,10 +78,10 @@ fn check_bundle(bundle: &str) -> Result<(), Box<dyn Error>> {
 }
 
 async fn container(
-    provider: &dyn IdeviceProvider, bundle: &str
+    provider: &UsbmuxdProvider, bundle: &str
 ) -> Result<AfcClient, Box<dyn Error>> {
     check_bundle(bundle)?;
-    let arrest = HouseArrestClient::connect(provider).await?;
+    let arrest = crate::connect_service::<HouseArrestClient>(provider).await?;
     Ok(arrest.vend_container(bundle.to_owned()).await?)
 }
 
@@ -89,7 +89,7 @@ async fn container(
 /// the caller and must still be authenticated by handoff.py before use.
 #[allow(dead_code)]
 pub async fn read_message(
-    provider: &dyn IdeviceProvider, bundle: &str, remote: &str
+    provider: &UsbmuxdProvider, bundle: &str, remote: &str
 ) -> Result<Vec<u8>, Box<dyn Error>> {
     let message = Message::from_read_path(remote)?;
     let path = message.path();
@@ -120,7 +120,7 @@ pub async fn read_message(
 /// The native transport never handles or persists plaintext private keys.
 #[allow(dead_code)]
 pub async fn write_envelope(
-    provider: &dyn IdeviceProvider, bundle: &str, remote: &str,
+    provider: &UsbmuxdProvider, bundle: &str, remote: &str,
     ciphertext: &[u8],
 ) -> Result<[u8;32], Box<dyn Error>> {
     let message = Message::from_write_path(remote)?;

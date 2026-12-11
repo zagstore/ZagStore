@@ -39,6 +39,7 @@ try {
     [IO.File]::WriteAllText($common, $text)
     $projectDirectory = Join-Path $stage 'build/windows/vs2022/zsign'
     Copy-Item (Join-Path $PSScriptRoot 'DesktopStrictSigner.cpp') $projectDirectory
+    Copy-Item (Join-Path $PSScriptRoot 'SealHandoff.inc') $projectDirectory
     Copy-Item (Join-Path $PSScriptRoot 'DesktopStrictSigner.manifest') $projectDirectory
 
     $project = Join-Path $projectDirectory 'zsign.vcxproj'

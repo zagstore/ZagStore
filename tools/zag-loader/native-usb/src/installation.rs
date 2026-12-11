@@ -5,7 +5,7 @@
 //! bundle, version and build BEFORE this function can be called in production.
 //! No install command is exported by the current zag-usb CLI.
 use std::{error::Error, path::Path};
-use idevice::{IdeviceService, installation_proxy::InstallationProxyClient, provider::IdeviceProvider};
+use idevice::{installation_proxy::InstallationProxyClient, provider::UsbmuxdProvider};
 use crate::inventory;
 
 use crate::transfer;
@@ -83,7 +83,7 @@ fn require_destination(expected: Option<&VersionStamp>, observed: Option<&Versio
 /// unexposed until end-to-end verification and explicit user opt-in.
 #[allow(dead_code)]
 pub async fn install_authorized(
-    provider: &dyn IdeviceProvider,
+    provider: &UsbmuxdProvider,
     request: &AuthorizedInstall<'_>,
 ) -> Result<VersionStamp, Box<dyn Error>> {
     if !is_personal_team_bundle(request.bundle) && !is_imported_bundle(request.bundle) {
@@ -97,7 +97,7 @@ pub async fn install_authorized(
     if !valid_version(&request.expected.version) || !valid_version(&request.expected.build) {
         return Err("Invalid requested version or build".into());
     }
-    let mut proxy = InstallationProxyClient::connect(provider).await?;
+    let mut proxy = crate::connect_service::<InstallationProxyClient>(provider).await?;
     let before = installed(&mut proxy, request.bundle).await?;
     require_destination(request.previous.as_ref(), before.as_ref())?;
     // The fresh path is restricted to an exact mapped bundle; the unrelated

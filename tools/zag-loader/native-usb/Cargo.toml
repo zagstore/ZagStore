@@ -10,6 +10,9 @@ default = []
 # Developer-only build: introduces native Installation Proxy writes; never
 # enable in public, packaged, or unattended Zag Loader builds.
 native-install-dev = []
+# Windows packaged development candidate, with explicit wired target and
+# DPAPI-protected recovery journal. Does not enable physical fault injection.
+windows-native-install = []
 # Test-only: controlled pairing faults for physical-device validation. Never packaged.
 pairing-fault-injection = ["native-install-dev"]
 
@@ -26,3 +29,7 @@ sha1 = { version = "0.10", features = ["oid"] }
 x509-cert = { version = "0.2", default-features = false, features = ["builder", "pem"] }
 plist = "1.8"
 serde = { version = "1", features = ["derive"] }
+
+[target.'cfg(windows)'.dependencies]
+rustls = { version = "0.23", default-features = false, features = ["std", "aws_lc_rs", "tls12"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["aws_lc_rs", "tls12"] }

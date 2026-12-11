@@ -6,6 +6,8 @@
 #include <regex>
 #include <stdexcept>
 #include <openssl/crypto.h>
+#include <openssl/kdf.h>
+#include <openssl/rand.h>
 #include <openssl/x509.h>
 
 #ifdef _WIN32
@@ -210,8 +212,14 @@ void VerifyCertificate(const string& der, const vector<string>& intermediates)
     Require(allowed);
 }
 
+#include "SealHandoff.inc"
+
 int Run(const vector<fs::path>& args)
 {
+    if (args.size() == 3 && (args[1] == "seal-handoff" || args[1] == "seal-pairing")) {
+        SealHandoff(args[2], args[1] == "seal-pairing");
+        return 0;
+    }
     vector<string> intermediates;
 #ifdef ZAG_SIGNER_OFFLINE_TEST
     // Present only in the fixture executable. The shipping executable has

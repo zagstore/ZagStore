@@ -946,7 +946,7 @@ class Provisioning:
             payload = json.dumps(credential, separators=(",", ":")).encode()
             require(len(payload) <= 4096, "Portable developer credential exceeds handoff limit")
             # Only the profile used by this native provisioning session.
-            if self.native.item == scope("anisette", "clean-room-mac-legacy-v1", self.email.casefold()):
+            if os.name != "nt" and self.native.item == scope("anisette", "clean-room-mac-legacy-v1", self.email.casefold()):
                 identity = portable_authentication_identity(self.native.state)
                 if identity is not None:
                     candidate = json.dumps({**credential, "identity": identity}, separators=(",", ":")).encode()

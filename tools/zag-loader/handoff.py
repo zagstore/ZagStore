@@ -154,7 +154,7 @@ def private_write(path, content, *, limit=MAX_WIRE_SIZE):
     """
     if not isinstance(content, bytes) or not 0 < len(content) <= limit:
         raise ValueError("Invalid private setup message size")
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
     try:
         with os.fdopen(fd, "wb") as destination:
             destination.write(content)
@@ -242,8 +242,29 @@ def verify_key(openssl, key, certificate):
                                          certificate, "Check the iPhone signing certificate")
     desktop.require(public == certificate_public, "The desktop private key does not match the iPhone certificate")
 
+def windows_seal(repo, cache, request, payload, *, pairing=False):
+    with request.open("rb") as stream:
+        raw = stream.read(PAIRING_PAYLOAD + 1)
+    desktop.require(0 < len(raw) <= (PAIRING_PAYLOAD if pairing else MAX_SIZE),
+                    "Invalid signing handoff request size")
+    info = strict_pairing_json(raw)
+    recipient = base64.b64decode(info["recipient"], validate=True)
+    desktop.require(len(recipient) == 32, "Invalid signing handoff recipient")
+    signer, _ = cache.signer_tools(repo)
+    sealed = desktop.command(
+        [signer, "seal-pairing" if pairing else "seal-handoff", request],
+        recipient + payload, "Encrypt private setup payload for the iPhone")
+    desktop.require(len(sealed) == 32 + 12 + len(payload) + 16,
+                    "Invalid encrypted setup payload")
+    return json.dumps({"sender": base64.b64encode(sealed[:32]).decode("ascii"),
+                       "box": base64.b64encode(sealed[32:]).decode("ascii")},
+                      separators=(",", ":")).encode("ascii")
+
+
 def encrypt_payload(repo, cache, request, payload, *, account_v2=False):
     desktop.require(isinstance(payload, bytes) and 0 < len(payload) <= (ACCOUNT_V2_PAYLOAD if account_v2 else 4096), "Invalid encrypted setup payload")
+    if os.name == "nt":
+        return windows_seal(repo, cache, request, payload)
     helper = cache.build_swift("handoff", [
         Path(__file__).with_name("DesktopHandoff.swift"),
         repo / "Feather/Utilities/ZagIdentityHandoffEnvelope.swift",
@@ -508,10 +529,13 @@ def pairing_exchange(repo, cache, scratch, device, target, udid, bundle, secret,
                         clear = json.dumps({"protocolVersion": 1, "format": MODERN_PAIRING_FORMAT if modern else LEGACY_PAIRING_FORMAT,
                             "udid": udid, "record": base64.b64encode(record).decode()}, separators=(",", ":")).encode()
                         private_write(request_file, request_raw, limit=PAIRING_PAYLOAD)
-                        helper = cache.build_swift("handoff", [
-                            Path(__file__).with_name("DesktopHandoff.swift"),
-                            repo / "Feather/Utilities/ZagIdentityHandoffEnvelope.swift"])
-                        sealed = desktop.command([helper, "--pairing-v1", request_file], clear, "Encrypt dedicated pairing")
+                        if os.name == "nt":
+                            sealed = windows_seal(repo, cache, request_file, clear, pairing=True)
+                        else:
+                            helper = cache.build_swift("handoff", [
+                                Path(__file__).with_name("DesktopHandoff.swift"),
+                                repo / "Feather/Utilities/ZagIdentityHandoffEnvelope.swift"])
+                            sealed = desktop.command([helper, "--pairing-v1", request_file], clear, "Encrypt dedicated pairing")
                         desktop.require(0 < len(sealed) <= PAIRING_PAYLOAD, "Invalid encrypted pairing response")
                         private_write(response_file, wrap(secret, bootstrap, "pairing-response", sealed),
                                       limit=PAIRING_WIRE)
@@ -564,7 +588,7 @@ def automatic(repo, cache, scratch, device, target, udid, team, item, certificat
                      and re.fullmatch(r"(?:17\.(?:[4-9]|[1-9][0-9]+)|(?:1[89]|2[0-6])\.[0-9]+)(?:\.[0-9]+)?", info["ProductVersion"])
                      and callable(getattr(device, "modern_pairing_available", None))
                      and device.modern_pairing_available())
-    pairing_enabled = (os.environ.get("ZAG_PAIRING_HANDOFF_DEV") == "1"
+    pairing_enabled = ((os.name == "nt" or os.environ.get("ZAG_PAIRING_HANDOFF_DEV") == "1")
                        and bool(legacy_mobile or modern_mobile)
                        and getattr(device, "target_transport", None) == "usb"
                        and getattr(device, "native_install_dev", False) is True

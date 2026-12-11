@@ -1,5 +1,5 @@
 //! Native IPA staging. Not exposed by the preview CLI.
-use idevice::{IdeviceService, afc::{AfcClient, opcode::AfcFopenMode}, provider::IdeviceProvider};
+use idevice::{afc::{AfcClient, opcode::AfcFopenMode}, provider::UsbmuxdProvider};
 use sha2::{Digest, Sha256};
 use tokio::io::AsyncReadExt;
 use std::path::Path;
@@ -18,7 +18,7 @@ pub(crate) fn valid_token(token: &str) -> bool {
 }
 
 #[allow(dead_code)]
-pub async fn stage_and_verify(provider: &dyn IdeviceProvider, local: &Path,
+pub async fn stage_and_verify(provider: &UsbmuxdProvider, local: &Path,
     token: &str, expected: [u8; 32]) -> Result<String, Box<dyn std::error::Error>> {
     if !valid_token(token) { return Err("Invalid staging token".into()); }
     let metadata = tokio::fs::symlink_metadata(local).await?;
@@ -26,7 +26,7 @@ pub async fn stage_and_verify(provider: &dyn IdeviceProvider, local: &Path,
         return Err("Invalid IPA source".into());
     }
     let mut source = tokio::fs::File::open(local).await?;
-    let mut afc = AfcClient::connect(provider).await?;
+    let mut afc = crate::connect_service::<AfcClient>(provider).await?;
     // Create AFC's public staging root only when absent. This must be
     // provisioned separately from our per-job exclusive directory.
     if afc.get_file_info("PublicStaging").await.is_err() {
@@ -96,11 +96,11 @@ pub async fn stage_and_verify(provider: &dyn IdeviceProvider, local: &Path,
 /// are accepted. Caller uses an unguessable 32-digit random staging token.
 #[allow(dead_code)]
 pub async fn cleanup_stage(
-    provider: &dyn IdeviceProvider,
+    provider: &UsbmuxdProvider,
     token: &str,
 ) -> Result<(), Box<dyn std::error::Error>> {
     if !valid_token(token) { return Err("Invalid staging token".into()); }
-    let mut afc = AfcClient::connect(provider).await?;
+    let mut afc = crate::connect_service::<AfcClient>(provider).await?;
     let directory = format!("PublicStaging/zag-{token}");
     let file = format!("{directory}/package.ipa");
     if afc.get_file_info(&file).await.is_ok() {

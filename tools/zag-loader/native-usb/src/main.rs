@@ -2,16 +2,41 @@ mod transfer;
 mod installation;
 mod inventory;
 mod preflight;
-// These commands depend on Unix file protections and recovery semantics.
-#[cfg(not(windows))]
 mod app_container;
-#[cfg(not(windows))]
 mod pairing_transaction;
-#[cfg(all(feature = "native-install-dev", not(windows)))]
+#[cfg(windows)]
+mod windows_pairing_store;
+#[cfg(windows)]
+mod windows_device_trust;
+#[cfg(any(all(feature = "native-install-dev", not(windows)), all(feature = "windows-native-install", windows)))]
 mod staged_pair;
 use idevice::{IdeviceService, lockdown::LockdownClient, provider::{IdeviceProvider, UsbmuxdProvider}, usbmuxd::{Connection, UsbmuxdAddr}, installation_proxy::InstallationProxyClient, amfi::AmfiClient};
 use serde_json::json;
 use std::time::Duration;
+
+
+// Windows authenticates the device certificate and handshake signatures before
+// accepting any privileged lockdown response. macOS preserves its existing
+// connection behavior.
+async fn trusted_lockdown(provider: &UsbmuxdProvider, pairing: &idevice::pairing_file::PairingFile)
+    -> Result<LockdownClient, idevice::IdeviceError>
+{
+    #[cfg(windows)]
+    { windows_device_trust::open_lockdown(provider, pairing).await }
+    #[cfg(not(windows))]
+    {
+        let mut lockdown = LockdownClient::connect(provider).await?;
+        lockdown.start_session(pairing).await?;
+        Ok(lockdown)
+    }
+}
+
+async fn connect_service<S: IdeviceService>(provider: &UsbmuxdProvider) -> Result<S, idevice::IdeviceError> {
+    #[cfg(windows)]
+    { windows_device_trust::connect_service(provider).await }
+    #[cfg(not(windows))]
+    { S::connect(provider).await }
+}
 
 fn diagnostic(code: &str) -> serde_json::Value {
     json!({"transport":"system-usbmuxd","trust_verified":false,"diagnostic":code})
@@ -72,7 +97,7 @@ async fn developer_mode_status(lockdown: &mut LockdownClient, provider: &Usbmuxd
             return Some(enabled);
         }
     }
-    match AmfiClient::connect(provider).await {
+    match connect_service::<AmfiClient>(provider).await {
         Ok(mut amfi) => amfi.get_developer_mode_status().await.ok(),
         Err(_) => None,
     }
@@ -144,14 +169,27 @@ async fn inspect(mode: &str, team: Option<&str>, target: Target<'_>) -> Result<s
         Err(_) if mode == "status" => return Ok(diagnostic("pairing_unavailable")),
         Err(err) => return Err(err.into()),
     };
+    #[cfg(windows)]
+    let mut lockdown = match trusted_lockdown(&provider, &pairing).await {
+        Ok(value) => value,
+        Err(_) if mode == "status" => return Ok(diagnostic("session_failed")),
+        Err(err) => return Err(err.into()),
+    };
+    #[cfg(not(windows))]
     let mut lockdown = match LockdownClient::connect(&provider).await {
         Ok(value) => value,
         Err(_) if mode == "status" => return Ok(diagnostic("connection_failed")),
         Err(err) => return Err(err.into()),
     };
+    #[cfg(not(windows))]
     if let Err(err) = lockdown.start_session(&pairing).await {
         if mode == "status" { return Ok(diagnostic("session_failed")); }
         return Err(err.into());
+    }
+    #[cfg(windows)]
+    if !lockdown.get_value(Some("UniqueDeviceID"), None).await?.as_string()
+        .is_some_and(|id| id.eq_ignore_ascii_case(&provider.udid)) {
+        return Err(pairing_transaction::IDENTITY_MISMATCH.into());
     }
     let mut info = serde_json::Map::new();
     for key in ["DeviceName", "ProductType", "ProductVersion", "DeviceClass"] {
@@ -175,7 +213,7 @@ async fn inspect(mode: &str, team: Option<&str>, target: Target<'_>) -> Result<s
     if mode == "device-profiles" {
         use base64::{Engine as _, engine::general_purpose::STANDARD};
         use idevice::misagent::MisagentClient;
-        let mut client = MisagentClient::connect(&provider).await?;
+        let mut client = connect_service::<MisagentClient>(&provider).await?;
         let profiles = client.copy_all().await?;
         let mut size = 0usize;
         if profiles.len() > 256 { return Err("Oversized profile inventory".into()); }
@@ -189,7 +227,7 @@ async fn inspect(mode: &str, team: Option<&str>, target: Target<'_>) -> Result<s
         }
         return Ok(json!({"udid":d.udid,"profiles":encoded}));
     }
-    let mut proxy = InstallationProxyClient::connect(&provider).await?;
+    let mut proxy = connect_service::<InstallationProxyClient>(&provider).await?;
     if mode == "user-apps" {
         let apps = proxy.get_apps(Some("User"), None).await?;
         if apps.len() > 2000 { return Err("Oversized user app inventory".into()); }
@@ -264,7 +302,7 @@ async fn install_renewal_profiles(target: Target<'_>, input: &str) -> Result<ser
     if rows.len() != 1 { return Err("Exactly one matching device required".into()); }
     let d = &rows[0];
     let provider = UsbmuxdProvider { addr, tag: 2, udid: d.udid.clone(), device_id: d.device_id, label: "zLoader renewal".into() };
-    let mut proxy = InstallationProxyClient::connect(&provider).await?;
+    let mut proxy = connect_service::<InstallationProxyClient>(&provider).await?;
     let inventory = proxy.get_apps(Some("User"), None).await?;
     let mut seen = std::collections::HashSet::new();
     let mut new_profiles = Vec::new();
@@ -283,7 +321,7 @@ async fn install_renewal_profiles(target: Target<'_>, input: &str) -> Result<ser
         if profile.is_empty() || profile.len() > 512 * 1024 { return Err("Invalid profile size".into()); }
         new_profiles.push(profile);
     }
-    let mut client = MisagentClient::connect(&provider).await?;
+    let mut client = connect_service::<MisagentClient>(&provider).await?;
     let old = client.copy_all().await?;
     let old_hashes: std::collections::HashSet<String> = old.iter().map(|data| format!("{:x}", Sha256::digest(data))).collect();
     if !plan.components.iter().all(|component| old_hashes.contains(&component.old_sha256)) {
@@ -294,7 +332,7 @@ async fn install_renewal_profiles(target: Target<'_>, input: &str) -> Result<ser
     if !new_profiles.iter().all(|profile| current.contains(profile)) {
         return Err("Profile installation readback not confirmed".into());
     }
-    let mut proxy = InstallationProxyClient::connect(&provider).await?;
+    let mut proxy = connect_service::<InstallationProxyClient>(&provider).await?;
     let inventory = proxy.get_apps(Some("User"), None).await?;
     for component in &plan.components {
         let info = inventory.get(&component.identifier).and_then(plist::Value::as_dictionary).ok_or("Component identity unavailable after handoff")?;
@@ -308,10 +346,10 @@ async fn install_renewal_profiles(target: Target<'_>, input: &str) -> Result<ser
 
 /// Export only an existing pairing record for an explicitly selected and
 /// authenticated device. No new pairing, unpairing, stdout secrets or overwrite.
-#[cfg(not(windows))]
 async fn export_pairing(target: Target<'_>, destination: &std::path::Path) -> Result<(), Box<dyn std::error::Error>> {
-    use std::{fs::OpenOptions, io::Write, os::unix::fs::OpenOptionsExt};
     let (id, transport) = target.ok_or("Explicit device required")?;
+    #[cfg(windows)]
+    let _pairing_lock = lock_wired_transactions(target, id)?;
     if !destination.is_absolute() || destination.extension().and_then(|v| v.to_str()) != Some("mobiledevicepairing") {
         return Err("Invalid pairing export destination".into());
     }
@@ -324,31 +362,47 @@ async fn export_pairing(target: Target<'_>, destination: &std::path::Path) -> Re
     require_no_pending_pairing_change(&d.udid)?;
     let provider = UsbmuxdProvider { addr, tag: 2, udid: d.udid.clone(), device_id: d.device_id, label: "zLoader pairing export".into() };
     let mut pairing = provider.get_pairing_file().await?;
-    let mut lockdown = LockdownClient::connect(&provider).await?;
-    lockdown.start_session(&pairing).await?;
+    let _lockdown = trusted_lockdown(&provider, &pairing).await?;
     if pairing.udid.as_ref().is_some_and(|value| !value.eq_ignore_ascii_case(id)) {
         return Err("Pairing record identity mismatch".into());
     }
     pairing.udid = Some(d.udid.clone());
     let payload = pairing.serialize()?;
     if payload.is_empty() || payload.len() > 1024 * 1024 { return Err("Invalid pairing record".into()); }
-    let mut output = OpenOptions::new().write(true).create_new(true).mode(0o600).open(destination)?;
-    if let Err(error) = output.write_all(&payload).and_then(|_| output.sync_all()) {
-        drop(output);
-        let _ = std::fs::remove_file(destination);
-        return Err(error.into());
-    }
+    write_private_work_file(destination, &payload)?;
     Ok(())
 }
 
-#[cfg(not(windows))]
+fn write_private_work_file(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
+    #[cfg(windows)]
+    { windows_pairing_store::write_owner_file(path, bytes) }
+    #[cfg(not(windows))]
+    {
+        use std::{fs::OpenOptions, io::Write, os::unix::fs::OpenOptionsExt};
+        let mut output = OpenOptions::new().write(true).create_new(true).mode(0o600).open(path)?;
+        if let Err(error) = output.write_all(bytes).and_then(|_| output.sync_all()) {
+            drop(output);
+            let _ = std::fs::remove_file(path);
+            return Err(error);
+        }
+        Ok(())
+    }
+}
+
 fn read_pairing_file(source: &std::path::Path, id: &str) -> Result<idevice::pairing_file::PairingFile, Box<dyn std::error::Error>> {
+    #[cfg(not(windows))]
     use std::io::Read;
     if !source.is_absolute() { return Err("Absolute file path required".into()); }
-    let file = std::fs::File::open(source)?;
-    if !file.metadata()?.is_file() { return Err("Expected regular file".into()); }
-    let mut payload = Vec::new();
-    file.take(1024 * 1024 + 1).read_to_end(&mut payload)?;
+    #[cfg(windows)]
+    let payload = windows_pairing_store::read_owner_input(source, 1024 * 1024)?;
+    #[cfg(not(windows))]
+    let payload = {
+        let file = std::fs::File::open(source)?;
+        if !file.metadata()?.is_file() { return Err("Expected regular file".into()); }
+        let mut payload = Vec::new();
+        file.take(1024 * 1024 + 1).read_to_end(&mut payload)?;
+        payload
+    };
     if payload.is_empty() || payload.len() > 1024 * 1024 { return Err("Invalid pairing file size".into()); }
     let pairing = idevice::pairing_file::PairingFile::from_bytes(&payload)?;
     if pairing.udid.as_ref().is_some_and(|value| !value.eq_ignore_ascii_case(id)) {
@@ -357,7 +411,6 @@ fn read_pairing_file(source: &std::path::Path, id: &str) -> Result<idevice::pair
     Ok(pairing)
 }
 
-#[cfg(not(windows))]
 async fn usb_pairing_target(target: Target<'_>) -> Result<UsbmuxdProvider, Box<dyn std::error::Error>> {
     let (id, transport) = target.ok_or("Explicit device required")?;
     if transport != "usb" { return Err("USB device required".into()); }
@@ -370,10 +423,8 @@ async fn usb_pairing_target(target: Target<'_>) -> Result<UsbmuxdProvider, Box<d
     Ok(UsbmuxdProvider { addr, tag: 2, udid: d.udid.clone(), device_id: d.device_id, label: "zLoader pairing".into() })
 }
 
-#[cfg(not(windows))]
 async fn verify_pairing_session(provider: &UsbmuxdProvider, pairing: &idevice::pairing_file::PairingFile) -> Result<(), Box<dyn std::error::Error>> {
-    let mut lockdown = LockdownClient::connect(provider).await?;
-    lockdown.start_session(pairing).await?;
+    let mut lockdown = trusted_lockdown(provider, pairing).await?;
     let identity = lockdown.get_value(Some("UniqueDeviceID"), None).await?;
     if !identity.as_string().is_some_and(|value| value.eq_ignore_ascii_case(&provider.udid)) {
         return Err(pairing_transaction::IDENTITY_MISMATCH.into());
@@ -383,7 +434,6 @@ async fn verify_pairing_session(provider: &UsbmuxdProvider, pairing: &idevice::p
 }
 
 /// Validate first, without touching stored system pairing records.
-#[cfg(not(windows))]
 async fn validate_pairing(target: Target<'_>, source: &std::path::Path) -> Result<serde_json::Value, Box<dyn std::error::Error>> {
     let provider = usb_pairing_target(target).await?;
     let pairing = read_pairing_file(source, &provider.udid)?;
@@ -393,20 +443,20 @@ async fn validate_pairing(target: Target<'_>, source: &std::path::Path) -> Resul
 
 /// Controlled faults for physical-device validation (`ZAG_PAIRING_FAULT`, comma
 /// separated). Compiled only into the test helper; packaged builds always say no.
-#[cfg(all(feature = "native-install-dev", not(windows)))]
+#[cfg(any(all(feature = "native-install-dev", not(windows)), all(feature = "windows-native-install", windows)))]
 fn pairing_fault(point: &str) -> bool {
-    #[cfg(feature = "pairing-fault-injection")]
+    #[cfg(all(feature = "pairing-fault-injection", not(windows)))]
     { std::env::var("ZAG_PAIRING_FAULT").is_ok_and(|v| v.split(',').any(|f| f == point)) }
-    #[cfg(not(feature = "pairing-fault-injection"))]
+    #[cfg(not(all(feature = "pairing-fault-injection", not(windows))))]
     { let _ = point; false }
 }
 
 /// Set once a candidate record has been handed to usbmuxd (for `stale:` faults).
-#[cfg(all(feature = "native-install-dev", not(windows)))]
+#[cfg(any(all(feature = "native-install-dev", not(windows)), all(feature = "windows-native-install", windows)))]
 static CANDIDATE_SAVED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Whether the device accepts the live record right now, without any test faults.
-#[cfg(all(feature = "native-install-dev", not(windows)))]
+#[cfg(any(all(feature = "native-install-dev", not(windows)), all(feature = "windows-native-install", windows)))]
 async fn live_session_verified(provider: &UsbmuxdProvider) -> bool {
     let Ok(mut mux) = UsbmuxdAddr::default().connect(1).await else { return false };
     let Ok(record) = mux.get_pair_record(&provider.udid).await else { return false };
@@ -417,17 +467,17 @@ async fn live_session_verified(provider: &UsbmuxdProvider) -> bool {
 /// (the device refuses this record); `stale:ID` (refuses it until a candidate is saved);
 /// `reject-next` (the first probe in this process fails); `reject-after-save` (the
 /// first probe after the candidate is saved fails).
-#[cfg(all(feature = "native-install-dev", not(windows)))]
+#[cfg(any(all(feature = "native-install-dev", not(windows)), all(feature = "windows-native-install", windows)))]
 async fn probe_record(provider: &UsbmuxdProvider, record: &idevice::pairing_file::PairingFile) -> pairing_transaction::Probe {
     use pairing_transaction::{Probe, classify};
-    #[cfg(feature = "pairing-fault-injection")]
+    #[cfg(all(feature = "pairing-fault-injection", not(windows)))]
     use pairing_transaction::identity;
     if record.udid.as_ref().is_some_and(|value| !value.eq_ignore_ascii_case(&provider.udid)) { return Probe::Rejected; }
     let probe = match verify_pairing_session(provider, record).await {
         Ok(()) => Probe::Verified,
         Err(error) => classify(error.as_ref()),
     };
-    #[cfg(feature = "pairing-fault-injection")]
+    #[cfg(all(feature = "pairing-fault-injection", not(windows)))]
     {
         let id = identity(record);
         if pairing_fault("unavailable") { return Probe::Unavailable; }
@@ -447,7 +497,7 @@ async fn probe_record(provider: &UsbmuxdProvider, record: &idevice::pairing_file
 
 /// The live usbmuxd record and what the device says about it. `Missing` only when
 /// usbmuxd answers without a readable record; a lost connection is `Unavailable`.
-#[cfg(all(feature = "native-install-dev", not(windows)))]
+#[cfg(any(all(feature = "native-install-dev", not(windows)), all(feature = "windows-native-install", windows)))]
 async fn probe_system_pairing(provider: &UsbmuxdProvider) -> (pairing_transaction::Probe, Option<idevice::pairing_file::PairingFile>) {
     use pairing_transaction::Probe;
     let record = match UsbmuxdAddr::default().connect(1).await {
@@ -465,7 +515,7 @@ async fn probe_system_pairing(provider: &UsbmuxdProvider) -> (pairing_transactio
 /// Save only if the live record is still the one the decision was based on, so a
 /// record Finder, Xcode or macOS wrote meanwhile is never overwritten. `Ok(false)`:
 /// it changed; decide again. Test fault: `external-change` (the first check sees a change).
-#[cfg(all(feature = "native-install-dev", not(windows)))]
+#[cfg(any(all(feature = "native-install-dev", not(windows)), all(feature = "windows-native-install", windows)))]
 async fn save_if_unchanged(provider: &UsbmuxdProvider, expected: Option<&str>, bytes: Vec<u8>) -> Result<bool, idevice::IdeviceError> {
     let mut mux = UsbmuxdAddr::default().connect(1).await?;
     let live = match mux.get_pair_record(&provider.udid).await {
@@ -473,7 +523,7 @@ async fn save_if_unchanged(provider: &UsbmuxdProvider, expected: Option<&str>, b
         Err(idevice::IdeviceError::UnexpectedResponse(_)) => None,
         Err(error) => return Err(error),
     };
-    #[cfg(feature = "pairing-fault-injection")]
+    #[cfg(all(feature = "pairing-fault-injection", not(windows)))]
     {
         use std::sync::atomic::{AtomicBool, Ordering};
         static FIRST: AtomicBool = AtomicBool::new(true);
@@ -488,13 +538,13 @@ async fn save_if_unchanged(provider: &UsbmuxdProvider, expected: Option<&str>, b
 /// only sends it in the Pair reply; some services need it while locked), or when it
 /// has the single-key layout of earlier zLoader pairings, which macOS MobileDevice
 /// rejects so that Finder or Xcode pair again. macOS never shares the two keys.
-#[cfg(all(feature = "native-install-dev", not(windows)))]
+#[cfg(any(all(feature = "native-install-dev", not(windows)), all(feature = "windows-native-install", windows)))]
 fn incomplete(record: Option<&idevice::pairing_file::PairingFile>) -> bool {
     record.is_some_and(|record| record.escrow_bag.as_ref().is_none_or(|bag| bag.is_empty())
         || record.root_private_key == record.host_private_key)
 }
 
-#[cfg(all(feature = "native-install-dev", not(windows)))]
+#[cfg(any(all(feature = "native-install-dev", not(windows)), all(feature = "windows-native-install", windows)))]
 fn sha256_hex(bytes: &[u8]) -> String {
     use sha2::Digest;
     sha2::Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
@@ -503,7 +553,7 @@ fn sha256_hex(bytes: &[u8]) -> String {
 /// Resolve an interrupted or just-saved change for this device; see
 /// pairing_transaction for the semantics. Returns None when nothing was pending.
 /// Never deletes records; leaves the journal whenever the device cannot answer.
-#[cfg(all(feature = "native-install-dev", not(windows)))]
+#[cfg(any(all(feature = "native-install-dev", not(windows)), all(feature = "windows-native-install", windows)))]
 async fn resolve_pairing_transaction(provider: &UsbmuxdProvider, store: &pairing_transaction::Store, key: &str)
     -> Result<Option<&'static str>, Box<dyn std::error::Error>> {
     use pairing_transaction::{Examined, Probe, Step, after_restore, examine, identity, kept, outcome, plan};
@@ -575,7 +625,7 @@ async fn resolve_pairing_transaction(provider: &UsbmuxdProvider, store: &pairing
 }
 
 /// A pairing change in progress: the device lock is held and any earlier change resolved.
-#[cfg(all(feature = "native-install-dev", not(windows)))]
+#[cfg(any(all(feature = "native-install-dev", not(windows)), all(feature = "windows-native-install", windows)))]
 struct Change {
     provider: UsbmuxdProvider,
     store: pairing_transaction::Store,
@@ -585,7 +635,7 @@ struct Change {
     existing: Option<idevice::pairing_file::PairingFile>,
 }
 
-#[cfg(all(feature = "native-install-dev", not(windows)))]
+#[cfg(any(all(feature = "native-install-dev", not(windows)), all(feature = "windows-native-install", windows)))]
 impl Change {
     fn report(&self, status: &str) -> serde_json::Value {
         json!({"status":status,"udid":self.provider.udid,"recovered":self.recovered})
@@ -646,7 +696,7 @@ impl Change {
 /// Pair Device. iOS replaces its trust for this Mac (same SystemBUID) when the
 /// user taps Trust, so this recovers forward: the complete candidate is journalled
 /// before the Pair request, and once the device accepts it, it is kept.
-#[cfg(all(feature = "native-install-dev", not(windows)))]
+#[cfg(any(all(feature = "native-install-dev", not(windows)), all(feature = "windows-native-install", windows)))]
 async fn pair_device(target: Target<'_>, host_id: &str) -> Result<serde_json::Value, Box<dyn std::error::Error>> {
     use pairing_transaction::{Operation, State, identity, outcome};
     use staged_pair::Answer;
@@ -699,7 +749,7 @@ async fn pair_device(target: Target<'_>, host_id: &str) -> Result<serde_json::Va
 /// Import Mac Trust File. The device is not changed, so a candidate that is not
 /// confirmed after saving is rolled back; the rollback counts only if the device
 /// accepts the restored record.
-#[cfg(all(feature = "native-install-dev", not(windows)))]
+#[cfg(any(all(feature = "native-install-dev", not(windows)), all(feature = "windows-native-install", windows)))]
 async fn import_trust(target: Target<'_>, source: &std::path::Path) -> Result<serde_json::Value, Box<dyn std::error::Error>> {
     use pairing_transaction::{Operation, Probe, State, classify, identity};
     let change = match Change::start(target).await? { Ok(change) => change, Err(report) => return Ok(report) };
@@ -732,7 +782,7 @@ async fn import_trust(target: Target<'_>, source: &std::path::Path) -> Result<se
 }
 
 /// Read-only: would Pair Device replace anything? Lets the app warn first.
-#[cfg(all(feature = "native-install-dev", not(windows)))]
+#[cfg(any(all(feature = "native-install-dev", not(windows)), all(feature = "windows-native-install", windows)))]
 async fn pairing_check(target: Target<'_>) -> Result<serde_json::Value, Box<dyn std::error::Error>> {
     use pairing_transaction::{Probe, Store};
     let provider = usb_pairing_target(target).await?;
@@ -750,7 +800,7 @@ async fn pairing_check(target: Target<'_>) -> Result<serde_json::Value, Box<dyn 
 }
 
 /// Resolve an interrupted Mac trust change, if one is journalled for this device.
-#[cfg(all(feature = "native-install-dev", not(windows)))]
+#[cfg(any(all(feature = "native-install-dev", not(windows)), all(feature = "windows-native-install", windows)))]
 async fn recover_pairing(target: Target<'_>) -> Result<serde_json::Value, Box<dyn std::error::Error>> {
     let (id, _) = target.ok_or("Explicit device required")?;
     let store = pairing_transaction::Store::open_default()?;
@@ -765,22 +815,36 @@ async fn recover_pairing(target: Target<'_>) -> Result<serde_json::Value, Box<dy
 
 /// Pairing operations that read the system record must not run while a Mac trust
 /// change for the same device is unresolved.
-#[cfg(not(windows))]
 fn require_no_pending_pairing_change(udid: &str) -> Result<(), Box<dyn std::error::Error>> {
     let store = pairing_transaction::Store::open_default()?;
     if store.pending(&pairing_transaction::Store::key(udid))?.is_some() {
-        return Err("An interrupted Mac trust change must be resolved first".into());
+        return Err("An interrupted computer trust change must be resolved first".into());
     }
     Ok(())
+}
+
+#[cfg(windows)]
+fn lock_wired_transactions(target: Target<'_>, expected: &str)
+    -> Result<pairing_transaction::Lock, Box<dyn std::error::Error>> {
+    let (udid, transport) = target.ok_or("Explicit wired target required")?;
+    if transport != "usb" || !udid.eq_ignore_ascii_case(expected) {
+        return Err("Operation requires the original wired device".into());
+    }
+    let store = pairing_transaction::Store::open_default()?;
+    let key = pairing_transaction::Store::key(udid);
+    let held = store.lock(&key)?;
+    if store.pending(&key)?.is_some() {
+        return Err("An interrupted pairing change must be resolved first".into());
+    }
+    Ok(held)
 }
 
 // Dedicated Zag Store identity: create a new trusted host without updating
 // or deleting the system usbmuxd pairing record. Never fall back to exporting
 // the existing Mac host. This command requires explicit user approval.
-#[cfg(all(feature = "native-install-dev", not(windows)))]
+#[cfg(any(all(feature = "native-install-dev", not(windows)), all(feature = "windows-native-install", windows)))]
 async fn prepare_zag_pairing(target: Target<'_>, destination: &std::path::Path,
     host_id: &str, buid: &str) -> Result<(), Box<dyn std::error::Error>> {
-    use std::{fs::OpenOptions, io::Write, os::unix::fs::OpenOptionsExt};
     fn uuid_like(value: &str) -> bool {
         value.len() == 36 && value.bytes().enumerate().all(|(i,b)|
             if matches!(i,8|13|18|23) { b == b'-' } else { b.is_ascii_hexdigit() })
@@ -795,8 +859,7 @@ async fn prepare_zag_pairing(target: Target<'_>, destination: &std::path::Path,
     require_no_pending_pairing_change(&provider.udid)?;
     let existing = provider.get_pairing_file().await?;
     verify_pairing_session(&provider, &existing).await?;
-    let mut lockdown = LockdownClient::connect(&provider).await?;
-    lockdown.start_session(&existing).await?;
+    let mut lockdown = trusted_lockdown(&provider, &existing).await?;
     verify_mobile_device(&mut lockdown).await?;
     let version = lockdown.get_value(Some("ProductVersion"), None).await?;
     let mut parts = version.as_string().ok_or("Missing OS version")?.split('.');
@@ -829,20 +892,16 @@ async fn prepare_zag_pairing(target: Target<'_>, destination: &std::path::Path,
     if payload.is_empty() || payload.len() > 32_768 {
         return Err("Invalid dedicated pairing record size".into());
     }
-    let mut output = OpenOptions::new().write(true).create_new(true).mode(0o600).open(destination)?;
-    if let Err(error) = output.write_all(&payload).and_then(|_| output.sync_all()) {
-        drop(output);
-        let _ = std::fs::remove_file(destination);
-        return Err(error.into());
-    }
+    write_private_work_file(destination, &payload)?;
     Ok(())
 }
 
 /// Handle only the existing, explicitly requested encrypted signing-setup
 /// transport. No app installation, arbitrary file path, or other bundle access.
-#[cfg(not(windows))]
 async fn handoff_command(args: &[String], target: Target<'_>) -> Result<serde_json::Value, Box<dyn std::error::Error>> {
-    use std::{fs, io::Write, os::unix::fs::{MetadataExt, OpenOptionsExt}, path::Path};
+    use std::path::Path;
+    #[cfg(not(windows))]
+    use std::{fs, os::unix::fs::MetadataExt};
     use sha2::{Digest, Sha256};
 
     if args.len() != 6 || !matches!(args[0].as_str(), "handoff-read" | "handoff-write") {
@@ -869,6 +928,8 @@ async fn handoff_command(args: &[String], target: Target<'_>) -> Result<serde_js
         return Err("Pairing handoff requires an explicit USB target".into());
     }
     let max_wire = message.max_wire();
+    #[cfg(windows)]
+    let _pairing_lock = lock_wired_transactions(target, expected_udid)?;
 
     // The provider, pairing session and installed bundle are all bound to the
     // same explicitly selected device and transport (or legacy sole USB).
@@ -883,14 +944,18 @@ async fn handoff_command(args: &[String], target: Target<'_>) -> Result<serde_js
     let provider = UsbmuxdProvider { addr, tag: 2, udid: dev.udid.clone(),
         device_id: dev.device_id, label: "Zag Loader handoff".into() };
     let pairing = provider.get_pairing_file().await?;
-    let mut lockdown = LockdownClient::connect(&provider).await?;
-    lockdown.start_session(&pairing).await?;
+    let mut lockdown = trusted_lockdown(&provider, &pairing).await?;
     verify_mobile_device(&mut lockdown).await?;
+    #[cfg(windows)]
+    if !lockdown.get_value(Some("UniqueDeviceID"), None).await?.as_string()
+        .is_some_and(|id| id.eq_ignore_ascii_case(&provider.udid)) {
+        return Err(pairing_transaction::IDENTITY_MISMATCH.into());
+    }
     if developer_mode_status(&mut lockdown, &provider).await != Some(true) {
         return Err("Developer Mode is disabled".into());
     }
     let team = bundle.strip_prefix("app.zagstore.ios.").ok_or("Invalid team bundle")?;
-    let mut proxy = InstallationProxyClient::connect(&provider).await?;
+    let mut proxy = connect_service::<InstallationProxyClient>(&provider).await?;
     let matches = inventory::targeted_lookup(&mut proxy, team).await?;
     if !matches.contains_key(bundle) {
         return Err("The Personal Team copy is not verified as installed".into());
@@ -899,25 +964,25 @@ async fn handoff_command(args: &[String], target: Target<'_>) -> Result<serde_js
     if args[0] == "handoff-read" {
         // Never print any request contents or verification material to stdout.
         let data = app_container::read_message(&provider, bundle, remote).await?;
-        let mut output = fs::OpenOptions::new().write(true).create_new(true)
-            .mode(0o600).open(local)?;
-        if let Err(err) = output.write_all(&data) {
-            let _ = fs::remove_file(local);
-            return Err(err.into());
-        }
-        output.sync_all()?;
+        write_private_work_file(local, &data)?;
         Ok(json!({"operation":"handoff-read","bundleIdentifier":bundle,
             "bytes":data.len(),"sha256":format!("{:x}",Sha256::digest(&data))}))
     } else {
-        let meta = fs::symlink_metadata(local)?;
-        if !meta.is_file() || meta.len() == 0 || meta.len() > max_wire as u64 ||
-            meta.mode() & 0o077 != 0 {
-            return Err("The encrypted handoff source must be a private regular file".into());
-        }
-        let data = fs::read(local)?;
-        if data.len() != meta.len() as usize || data.is_empty() || data.len() > max_wire {
-            return Err("Encrypted handoff file changed during read".into());
-        }
+        #[cfg(windows)]
+        let data = windows_pairing_store::read_owner_input(local, max_wire)?;
+        #[cfg(not(windows))]
+        let data = {
+            let meta = fs::symlink_metadata(local)?;
+            if !meta.is_file() || meta.len() == 0 || meta.len() > max_wire as u64 ||
+                meta.mode() & 0o077 != 0 {
+                return Err("The encrypted handoff source must be a private regular file".into());
+            }
+            let data = fs::read(local)?;
+            if data.len() != meta.len() as usize || data.is_empty() || data.len() > max_wire {
+                return Err("Encrypted handoff file changed during read".into());
+            }
+            data
+        };
         let digest = app_container::write_envelope(&provider, bundle, remote, &data).await?;
         Ok(json!({"operation":"handoff-write","bundleIdentifier":bundle,
             "bytes":data.len(),"sha256":digest.iter().map(|b|format!("{b:02x}")).collect::<String>()}))
@@ -925,16 +990,15 @@ async fn handoff_command(args: &[String], target: Target<'_>) -> Result<serde_js
 }
 
 
-#[cfg(all(feature = "native-install-dev", not(windows)))]
+#[cfg(any(all(feature = "native-install-dev", not(windows)), all(feature = "windows-native-install", windows)))]
 fn install_dev_confirmation(bundle: &str, udid: &str, upgrading: bool) -> String {
     let action = if upgrading { "UPGRADE" } else { "INSTALL" };
     format!("{action} {bundle} ON {udid}")
 }
 
-#[cfg(all(feature = "native-install-dev", not(windows)))]
+#[cfg(any(all(feature = "native-install-dev", not(windows)), all(feature = "windows-native-install", windows)))]
 async fn install_developer(args: &[String], target: Target<'_>) -> Result<serde_json::Value, Box<dyn std::error::Error>> {
-    // NEVER an ordinary release command: this developer-only entry point
-    // assumes the calling macOS signer has already verified Apple's IPA
+    // The caller must verify the strict signer result and Apple's IPA
     // signature, certificate, profile, exact device and signed release.
     // An arbitrary JSON plan is NOT cryptographic proof of authorization.
     if args.len() != 4 || args[0] != "install-signed-dev" {
@@ -947,6 +1011,8 @@ async fn install_developer(args: &[String], target: Target<'_>) -> Result<serde_
     if args[3] != install_dev_confirmation(&plan.bundle_identifier, &plan.device_udid, plan.previous.is_some()) {
         return Err("Exact interactive installation confirmation is required".into());
     }
+    #[cfg(windows)]
+    let _pairing_lock = lock_wired_transactions(target, &plan.device_udid)?;
     let observed = if plan.schema == 2 {
         inspect("inventory-imported", Some(&plan.bundle_identifier), target).await?
     } else {
@@ -979,9 +1045,13 @@ async fn install_developer(args: &[String], target: Target<'_>) -> Result<serde_
     let provider = UsbmuxdProvider {addr, tag:2, udid:device.udid.clone(),
         device_id:device.device_id, label:"Zag Loader native installation developer mode".into()};
     let pairing = provider.get_pairing_file().await?;
-    let mut lockdown = LockdownClient::connect(&provider).await?;
-    lockdown.start_session(&pairing).await?;
+    let mut lockdown = trusted_lockdown(&provider, &pairing).await?;
     verify_mobile_device(&mut lockdown).await?;
+    #[cfg(windows)]
+    if !lockdown.get_value(Some("UniqueDeviceID"), None).await?.as_string()
+        .is_some_and(|id| id.eq_ignore_ascii_case(&provider.udid)) {
+        return Err(pairing_transaction::IDENTITY_MISMATCH.into());
+    }
     if developer_mode_status(&mut lockdown, &provider).await != Some(true) {
         return Err("Refusing to install without Developer Mode".into());
     }
@@ -1009,7 +1079,7 @@ async fn install_developer(args: &[String], target: Target<'_>) -> Result<serde_
         "legacy_app_untouched":true}))
 }
 
-#[cfg(all(test, feature = "native-install-dev", not(windows)))]
+#[cfg(all(test, any(all(feature = "native-install-dev", not(windows)), all(feature = "windows-native-install", windows))))]
 mod developer_install_gate_tests {
     use super::*;
     #[test]
@@ -1093,8 +1163,12 @@ async fn main() {
             let provider = UsbmuxdProvider { addr, tag: 2, udid: d.udid.clone(),
                 device_id: d.device_id, label: "zLoader device status".into() };
             let pairing = provider.get_pairing_file().await?;
-            let mut lockdown = LockdownClient::connect(&provider).await?;
-            lockdown.start_session(&pairing).await?;
+            let mut lockdown = trusted_lockdown(&provider, &pairing).await?;
+            #[cfg(windows)]
+            if !lockdown.get_value(Some("UniqueDeviceID"), None).await?.as_string()
+                .is_some_and(|id| id.eq_ignore_ascii_case(&provider.udid)) {
+                return Err(pairing_transaction::IDENTITY_MISMATCH.into());
+            }
             let mut info = serde_json::Map::new();
             for key in ["DeviceName", "ProductType", "ProductVersion", "DeviceClass"] {
                 let value = lockdown.get_value(Some(key), None).await?;
@@ -1144,10 +1218,10 @@ async fn main() {
         return;
     }
     if args.len() == 1 && args[0] == "capabilities" {
-        println!("{}", json!({"native_install_dev": cfg!(all(feature = "native-install-dev", not(windows)))}));
+        println!("{}", json!({"native_install_dev": cfg!(any(all(feature = "native-install-dev", not(windows)), all(feature = "windows-native-install", windows)))}));
         return;
     }
-    #[cfg(all(feature = "native-install-dev", not(windows)))]
+    #[cfg(any(all(feature = "native-install-dev", not(windows)), all(feature = "windows-native-install", windows)))]
     if args.first().is_some_and(|a| a == "install-signed-dev") {
         // This feature is never compiled into default / GUI release builds.
         // No fixed short timeout on device installation: a large IPA can take
@@ -1159,7 +1233,7 @@ async fn main() {
         }
         return;
     }
-    #[cfg(not(windows))]
+    #[cfg(any(not(windows), feature = "windows-native-install"))]
     if matches!(args.first().map(String::as_str), Some("handoff-read" | "handoff-write")) {
         let job = handoff_command(&args, target);
         match tokio::time::timeout(Duration::from_secs(45), job).await {
@@ -1189,7 +1263,7 @@ async fn main() {
         }
         return;
     }
-    #[cfg(all(feature = "native-install-dev", not(windows)))]
+    #[cfg(any(all(feature = "native-install-dev", not(windows)), all(feature = "windows-native-install", windows)))]
     if args.len() == 3 && matches!(args[0].as_str(), "import-pairing" | "pair-device") {
         let importing = args[0] == "import-pairing";
         if !matches!(target, Some((_, "usb"))) || args[2] != (if importing { "IMPORT-PAIRING" } else { "PAIR-DEVICE" }) {
@@ -1218,7 +1292,7 @@ async fn main() {
         }
         return;
     }
-    #[cfg(all(feature = "native-install-dev", not(windows)))]
+    #[cfg(any(all(feature = "native-install-dev", not(windows)), all(feature = "windows-native-install", windows)))]
     if args.len() == 2 && args[0] == "pairing-check" {
         if !matches!(target, Some((_, "usb"))) || args[1] != "CHECK-PAIRING" {
             eprintln!("Explicit USB pairing check required"); std::process::exit(2);
@@ -1229,7 +1303,7 @@ async fn main() {
         }
         return;
     }
-    #[cfg(all(feature = "native-install-dev", not(windows)))]
+    #[cfg(any(all(feature = "native-install-dev", not(windows)), all(feature = "windows-native-install", windows)))]
     if args.len() == 2 && args[0] == "recover-pairing" {
         if !matches!(target, Some((_, "usb"))) || args[1] != "RECOVER-PAIRING" {
             eprintln!("Explicit USB pairing recovery required"); std::process::exit(2);
@@ -1240,7 +1314,7 @@ async fn main() {
         }
         return;
     }
-    #[cfg(all(feature = "native-install-dev", not(windows)))]
+    #[cfg(any(all(feature = "native-install-dev", not(windows)), all(feature = "windows-native-install", windows)))]
     if args.len() == 5 && args[0] == "prepare-zag-pairing" {
         if !matches!(target, Some((_, "usb"))) || args[4] != "CREATE-DEDICATED-ZAG-PAIRING" {
             eprintln!("Explicit dedicated USB pairing confirmation required"); std::process::exit(2);
@@ -1252,7 +1326,6 @@ async fn main() {
         }
         return;
     }
-    #[cfg(not(windows))]
     if args.len() == 3 && args[0] == "validate-pairing" {
         if !matches!(target, Some((_, "usb"))) || args[2] != "VALIDATE-PAIRING" {
             eprintln!("Explicit USB pairing validation required"); std::process::exit(2);
@@ -1263,7 +1336,7 @@ async fn main() {
         }
         return;
     }
-    #[cfg(not(windows))]
+    #[cfg(any(not(windows), feature = "windows-native-install"))]
     if args.len() == 3 && args[0] == "export-pairing" {
         if target.is_none() || args[2] != "EXPORT-PAIRING" {
             eprintln!("Explicit pairing export confirmation required"); std::process::exit(2);

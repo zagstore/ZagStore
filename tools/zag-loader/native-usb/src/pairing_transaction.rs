@@ -9,12 +9,10 @@
 //! device, so it may roll back to the previous record; a rollback is only reported
 //! when the device accepts the restored record, never because bytes match.
 //!
-//! Files live in ~/Library/Application Support/Zag Loader/PairingTransactions (0700
-//! directory, 0600 files), keyed by a digest of the UDID, and only while a change is
-//! in flight; journals hold digests only. Any process of this user can already read
-//! the Mac record from usbmuxd, so the backup adds no new exposure. A locked,
-//! disconnected or unresponsive device never commits, rolls back or fails a change:
-//! the journal stays until the device can answer.
+//! Journals and record captures are keyed by a device digest and kept while a
+//! change is in flight. macOS uses a 0700 directory and 0600 files. Windows protects
+//! both the journal and each record capture with current-user DPAPI. If the device
+//! cannot answer, recovery leaves the journal intact.
 //!
 //! Finder, Xcode and macOS write the same usbmuxd records and cannot be locked out.
 //! A live record that is neither the previous one nor the candidate was written by
@@ -23,11 +21,15 @@
 //! first; usbmuxd has no compare-and-swap, so a write landing in the milliseconds
 //! between that read and the save is only caught by the verification afterwards.
 // Public builds only check for an unresolved journal before exporting.
-#![cfg_attr(not(feature = "native-install-dev"), allow(dead_code))]
+#![cfg_attr(not(any(feature = "native-install-dev", feature = "windows-native-install")), allow(dead_code))]
 use idevice::{IdeviceError, pairing_file::PairingFile};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::{fs::{self, File, OpenOptions}, io::Write, os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt}, path::{Path, PathBuf}};
+use std::{fs::{self, File}, path::{Path, PathBuf}};
+#[cfg(unix)]
+use std::{fs::OpenOptions, io::Write, os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt}};
+#[cfg(windows)]
+use crate::windows_pairing_store as platform;
 
 /// What the device says about a record.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -199,21 +201,30 @@ pub struct Lock(#[allow(dead_code)] File);
 
 impl Store {
     pub fn open_default() -> Result<Store, Box<dyn std::error::Error>> {
-        let home = std::env::var_os("HOME").ok_or("Home directory unavailable")?;
-        let support = Path::new(&home).join("Library/Application Support/Zag Loader");
+        #[cfg(unix)]
+        let support = PathBuf::from(std::env::var_os("HOME").ok_or("Home directory unavailable")?)
+            .join("Library/Application Support/Zag Loader");
+        #[cfg(windows)]
+        let support = PathBuf::from(std::env::var_os("LOCALAPPDATA").ok_or("Local application data directory unavailable")?)
+            .join("Zag Loader");
         Store::open(support.join("PairingTransactions"))
     }
 
     pub fn open(dir: PathBuf) -> Result<Store, Box<dyn std::error::Error>> {
         if let Some(parent) = dir.parent() { fs::create_dir_all(parent)?; }
-        match fs::DirBuilder::new().mode(0o700).create(&dir) {
-            Err(e) if e.kind() != std::io::ErrorKind::AlreadyExists => return Err(e.into()),
-            _ => {}
+        #[cfg(unix)]
+        {
+            match fs::DirBuilder::new().mode(0o700).create(&dir) {
+                Err(e) if e.kind() != std::io::ErrorKind::AlreadyExists => return Err(e.into()),
+                _ => {}
+            }
+            let meta = fs::symlink_metadata(&dir)?;
+            if !meta.is_dir() || meta.uid() != uid() || meta.mode() & 0o077 != 0 {
+                return Err("Pairing transaction directory is not private".into());
+            }
         }
-        let meta = fs::symlink_metadata(&dir)?;
-        if !meta.is_dir() || meta.uid() != uid() || meta.mode() & 0o077 != 0 {
-            return Err("Pairing transaction directory is not private".into());
-        }
+        #[cfg(windows)]
+        platform::create_private_dir(&dir)?;
         Ok(Store { dir })
     }
 
@@ -227,8 +238,11 @@ impl Store {
     fn path(&self, key: &str, suffix: &str) -> PathBuf { self.dir.join(format!("{key}.{suffix}")) }
 
     pub fn lock(&self, key: &str) -> Result<Lock, Box<dyn std::error::Error>> {
+        #[cfg(unix)]
         let file = OpenOptions::new().read(true).write(true).create(true).mode(0o600)
             .custom_flags(0x0100 /* O_NOFOLLOW */).open(self.path(key, "lock"))?;
+        #[cfg(windows)]
+        let file = platform::open_lock(&self.path(key, "lock"))?;
         file.try_lock().map_err(|_| "Another pairing operation is in progress")?;
         Ok(Lock(file))
     }
@@ -263,14 +277,27 @@ impl Store {
         }
         if let (Some(bytes), Some(sha)) = (candidate, &journal.candidate_sha256) {
             let path = self.candidate_path(key, sha);
-            let _ = fs::remove_file(&path);
-            write_private(&path, bytes)?;
+            // A prior journal can still refer to this capture. Preserve it
+            // until the new journal is durable, even when the bytes are unchanged.
+            if path.try_exists()? {
+                if read_private(&path, 1024 * 1024)? != bytes {
+                    return Err("Pairing transaction capture already differs".into());
+                }
+            } else {
+                write_private(&path, bytes)?;
+            }
         }
         let temporary = self.path(key, "journal.next");
         let _ = fs::remove_file(&temporary);
         write_private(&temporary, &serde_json::to_vec(journal)?)?;
-        fs::rename(&temporary, self.path(key, "journal"))?;
-        File::open(&self.dir)?.sync_all()?;
+        let destination = self.path(key, "journal");
+        #[cfg(unix)]
+        {
+            fs::rename(&temporary, destination)?;
+            File::open(&self.dir)?.sync_all()?;
+        }
+        #[cfg(windows)]
+        platform::replace(&temporary, &destination)?;
         Ok(())
     }
 
@@ -317,10 +344,16 @@ impl Store {
 
     /// Removing the journal is the commit point; the record copies go afterwards.
     pub fn finish(&self, key: &str) -> Result<(), Box<dyn std::error::Error>> {
-        match fs::remove_file(self.path(key, "journal")) {
+        let journal = self.path(key, "journal");
+        #[cfg(unix)]
+        let retire = fs::remove_file(journal);
+        #[cfg(windows)]
+        let retire = platform::replace(&journal, &self.path(key, "finished"));
+        match retire {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
             _ => {}
         }
+        #[cfg(unix)]
         File::open(&self.dir)?.sync_all()?;
         self.clear(key);
         Ok(())
@@ -329,11 +362,13 @@ impl Store {
 
 fn is_digest(value: &str) -> bool { value.len() == 64 && value.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) }
 
+#[cfg(unix)]
 fn uid() -> u32 {
     unsafe extern "C" { fn getuid() -> u32; }
     unsafe { getuid() }
 }
 
+#[cfg(unix)]
 fn write_private(path: &Path, bytes: &[u8]) -> Result<(), Box<dyn std::error::Error>> {
     let mut file = OpenOptions::new().write(true).create_new(true).mode(0o600).custom_flags(0x0100).open(path)?;
     if let Err(e) = file.write_all(bytes).and_then(|_| file.sync_all()) {
@@ -344,6 +379,7 @@ fn write_private(path: &Path, bytes: &[u8]) -> Result<(), Box<dyn std::error::Er
     Ok(())
 }
 
+#[cfg(unix)]
 fn read_private(path: &Path, limit: u64) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
     use std::io::Read;
     let file = OpenOptions::new().read(true).custom_flags(0x0100).open(path)?;
@@ -354,6 +390,16 @@ fn read_private(path: &Path, limit: u64) -> Result<Vec<u8>, Box<dyn std::error::
     let mut bytes = Vec::new();
     file.take(limit + 1).read_to_end(&mut bytes)?;
     Ok(bytes)
+}
+
+#[cfg(windows)]
+fn write_private(path: &Path, bytes: &[u8]) -> Result<(), Box<dyn std::error::Error>> {
+    Ok(platform::write_private(path, bytes)?)
+}
+
+#[cfg(windows)]
+fn read_private(path: &Path, limit: u64) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+    Ok(platform::read_private(path, limit)?)
 }
 
 #[cfg(test)]
@@ -557,6 +603,41 @@ mod tests {
         fs::remove_dir_all(dir.parent().unwrap()).unwrap();
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn encrypted_records_cannot_be_read_or_moved_into_another_device_scope() {
+        let dir = scratch();
+        let store = Store::open(dir.clone()).unwrap();
+        let first = Store::key("first-device");
+        let second = Store::key("other-device");
+        let j = journal(Operation::Import, State::Saving, None);
+        store.begin(&first, &j, None, None).unwrap();
+        let encrypted = fs::read(store.path(&first, "journal")).unwrap();
+        assert!(serde_json::from_slice::<Journal>(&encrypted).is_err());
+        fs::write(store.path(&second, "journal"), encrypted).unwrap();
+        assert!(store.pending(&second).is_err());
+        assert_eq!(store.pending(&first).unwrap(), Some((j, None, None)));
+        store.finish(&first).unwrap();
+        store.finish(&second).unwrap();
+        assert!(files(&dir).is_empty());
+        fs::remove_dir_all(dir.parent().unwrap()).unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn personal_export_cannot_replace_any_existing_file() {
+        let dir = scratch();
+        let _store = Store::open(dir.clone()).unwrap();
+        let output = dir.join("fixture.mobiledevicepairing");
+        platform::write_owner_file(&output, b"synthetic pairing export").unwrap();
+        assert_eq!(platform::read_owner_input(&output, 1024).unwrap(), b"synthetic pairing export");
+        assert!(platform::read_owner_input(&output, 2).is_err());
+        assert!(platform::write_owner_file(&output, b"replacement").is_err());
+        assert_eq!(fs::read(&output).unwrap(), b"synthetic pairing export");
+        fs::remove_dir_all(dir.parent().unwrap()).unwrap();
+    }
+
+    #[cfg(unix)]
     #[test]
     fn shared_or_linked_directories_are_refused() {
         let dir = scratch();
