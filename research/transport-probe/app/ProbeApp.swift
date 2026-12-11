@@ -338,7 +338,9 @@ final class NativePairingModel: ObservableObject {
 				self.endBackgroundTime()
 			}
 		}
-		log("background assertion armed; remaining=\(Int(UIApplication.shared.backgroundTimeRemaining))s")
+		// UIKit backgroundTimeRemaining is not valid in the foreground and
+		// may exceed Int.max. Do not read or convert it during startup.
+		log(backgroundTask == .invalid ? "background assertion unavailable" : "background assertion armed")
 	}
 
 	private func endBackgroundTime() {
@@ -363,7 +365,9 @@ final class NativePairingModel: ObservableObject {
 			log("ignored stale callback \(stageName(code)) from session \(session)")
 			return
 		}
-		log("engine → \(stageName(code))\(message.isEmpty ? "" : ": \(message)")")
+		// Pairing PIN and raw host metadata are not diagnostic report content.
+		let diagnosticMessage = (code == 2 || code == 4 || code == 5) ? "" : message
+		log("engine → \(stageName(code))\(diagnosticMessage.isEmpty ? "" : ": \(diagnosticMessage)")")
 		switch code {
 		case 1: phase = .starting
 		case 2: startAdvertising(from: message)
@@ -488,8 +492,11 @@ final class NativePairingModel: ObservableObject {
 	}
 
 	var report: String {
-		"""
-		Native pairing phase: \(phase)
+		let reportPhase: String
+		if case .pin = phase { reportPhase = "PIN displayed (omitted)" }
+		else { reportPhase = String(describing: phase) }
+		return """
+		Native pairing phase: \(reportPhase)
 		Outcome reason: \(lastReason ?? "—")
 		Credentials present: \(pairingExists)
 		LocalDevVPN tunnel at pairing time: \(vpnPresent)
