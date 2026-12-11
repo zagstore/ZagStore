@@ -631,6 +631,11 @@ fn remote_pairing_endpoint(value: &str) -> Result<SocketAddr, String> {
     Ok(endpoint)
 }
 
+fn remote_pairing_tunnel_endpoint(mut control: SocketAddr, port: u16) -> SocketAddr {
+    control.set_port(port);
+    control
+}
+
 async fn with_zag_device_session<F, Fut, T, P>(
     device_ip: &str,
     pairing_path: &PathBuf,
@@ -659,8 +664,6 @@ where
 {
     let diagnostic = mode == SessionMode::Diagnostic;
     let control_endpoint = remote_pairing_endpoint(&device_ip)?;
-    let ip = control_endpoint.ip();
-    let device_ip = ip;
 
     let mut pairing_file = RpPairingFile::read_from_file(pairing_path)
         .await
@@ -740,17 +743,18 @@ where
             }
         })?;
 
+    let tunnel_endpoint = remote_pairing_tunnel_endpoint(control_endpoint, tunnel_port);
     let tunnel_stream = timeout(
         Duration::from_secs(8),
-        TcpStream::connect((ip, tunnel_port)),
+        TcpStream::connect(tunnel_endpoint),
     )
     .await
-    .map_err(|_| format!("Timed out reaching RPPairing tunnel at {device_ip}:{tunnel_port}"))?
+    .map_err(|_| format!("Timed out reaching RPPairing tunnel at {tunnel_endpoint}"))?
     .map_err(|error| {
         if diagnostic {
-            format!("Unable to reach RPPairing tunnel at {device_ip}:{tunnel_port}: {}", io_error_detail(&error))
+            format!("Unable to reach RPPairing tunnel at {tunnel_endpoint}: {}", io_error_detail(&error))
         } else {
-            format!("Unable to reach RPPairing tunnel at {device_ip}:{tunnel_port}: {error}")
+            format!("Unable to reach RPPairing tunnel at {tunnel_endpoint}: {error}")
         }
     })?;
 
@@ -2833,6 +2837,22 @@ mod wire_trace_tests {
 #[cfg(test)]
 mod remote_pairing_endpoint_tests {
     use super::*;
+
+    #[test]
+    fn scoped_ipv6_tunnel_retains_interface() {
+        let control = remote_pairing_endpoint("[fe80::1%4]:49152").unwrap();
+        let tunnel = remote_pairing_tunnel_endpoint(control, 53563);
+        match tunnel {
+            SocketAddr::V6(addr) => {
+                assert_eq!(addr.scope_id(), 4);
+                assert_eq!(addr.port(), 53563);
+                assert_eq!(*addr.ip(), "fe80::1".parse::<std::net::Ipv6Addr>().unwrap());
+            }
+            _ => panic!("expected IPv6"),
+        }
+        assert_eq!(remote_pairing_tunnel_endpoint(remote_pairing_endpoint("10.7.0.1:49152").unwrap(), 53563),
+                   "10.7.0.1:53563".parse::<SocketAddr>().unwrap());
+    }
 
     #[test]
     fn explicit_control_port_and_legacy_default() {

@@ -9,7 +9,7 @@ export RUSTFLAGS="--remap-path-prefix=$HOME=/build --remap-path-prefix=$PWD=/src
 OUT=build; rm -rf $OUT; mkdir -p $OUT/Payload/ZagTransportProbe.app
 SDK=$(xcrun --sdk iphoneos --show-sdk-path)
 xcrun -sdk iphoneos swiftc -O -parse-as-library -debug-prefix-map "$PWD=/src" -file-prefix-map "$PWD=/src" -target arm64-apple-ios16.0 -sdk "$SDK" \
-  -import-objc-header app/ZagTransportProbe-Bridging.h app/ProbeApp.swift \
+  -import-objc-header app/ZagTransportProbe-Bridging.h app/ProbeEndpoints.swift app/ProbeApp.swift \
   -L rust/target/aarch64-apple-ios/release -lzag_transport_probe -lc++ -lresolv \
   -framework Security -framework SystemConfiguration \
   -Xlinker -dead_strip -o $OUT/Payload/ZagTransportProbe.app/ZagTransportProbe

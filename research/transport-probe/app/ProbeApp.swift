@@ -77,7 +77,7 @@ enum ServiceDiscovery {
 }
 
 enum LocalInterfaces {
-	struct Entry { let name: String; let address: String; let isIPv6: Bool }
+	typealias Entry = ProbeInterface
 
 	static func current() -> [Entry] {
 		var result: [Entry] = []
@@ -254,6 +254,7 @@ final class NativePairingModel: ObservableObject {
 	/// determined the outcome, the engine's later `-1 "Pairing cancelled"`
 	/// must not overwrite the real reason.
 	private var outcomeDecided = false
+	private var incompleteProbe = false
 
 	var isRunning: Bool {
 		switch phase { case .starting, .advertising, .connected, .pin: return true; default: return false }
@@ -456,15 +457,19 @@ final class NativePairingModel: ObservableObject {
 
 	func runAuthenticatedProbe() {
 		guard !gate2Running, pairingExists else { return }
+		if incompleteProbe && !Gate2Relay.shared.isTerminal() {
+			gate2Steps.append("Previous probe has not finished. Wait for it or relaunch the Probe before retrying.")
+			return
+		}
+		incompleteProbe = false
 		gate2Running = true
 		gate2Steps = ["Resolving the device's RemotePairing endpoint…"]
 		let entries = LocalInterfaces.current()
-		let tunnel = LocalInterfaces.localDevTunnel(entries)
 		Task {
 			let port = await RemotePairingResolver().resolvePort()
-			var candidates: [(String, String)] = []
-			if let port { candidates.append(("loopback (self-contained, no VPN)", "127.0.0.1:\(port)")) }
-			if tunnel != nil, let port { candidates.append(("LocalDevVPN peer 10.7.0.1", "10.7.0.1:\(port)")) }
+			let candidates = port.map { port in
+				ProbeEndpoints.candidates(port: port, entries: entries, scopeIndex: { if_nametoindex($0) })
+			} ?? []
 			if candidates.isEmpty {
 				await MainActor.run {
 					self.gate2Steps.append(port == nil ? "No loopback _remotepairing._tcp endpoint resolved on-device." : "No endpoint candidates.")
@@ -473,8 +478,10 @@ final class NativePairingModel: ObservableObject {
 				return
 			}
 			let bundle = Bundle.main.bundleIdentifier ?? "app.zagstore.research.transportprobe"
-			for (label, endpoint) in candidates {
-				await MainActor.run { self.gate2Steps.append("— Trying \(label): \(endpoint)") }
+			for candidate in candidates {
+				let label = candidate.label
+				let endpoint = candidate.endpoint
+				await MainActor.run { self.gate2Steps.append("— Trying \(label): \(redact(endpoint))") }
 				Gate2Relay.shared.reset()
 				let ok: Bool = endpoint.withCString { ep in
 					ProbePaths.nativePairing.path.withCString { pp in
@@ -484,8 +491,15 @@ final class NativePairingModel: ObservableObject {
 					}
 				}
 				if !ok { await MainActor.run { self.gate2Steps.append("  could not start") }; continue }
-				let steps = await Gate2Relay.shared.drain()
-				await MainActor.run { self.gate2Steps.append(contentsOf: steps.map { "  \($0)" }) }
+				let result = await Gate2Relay.shared.drain()
+				await MainActor.run { self.gate2Steps.append(contentsOf: result.steps.map { "  \($0)" }) }
+				if !result.terminal {
+					await MainActor.run {
+						self.incompleteProbe = true
+						self.gate2Steps.append("Timed out waiting for a terminal callback. Remaining endpoints skipped to prevent overlapping sessions.")
+					}
+					break
+				}
 			}
 			await MainActor.run { self.gate2Running = false }
 		}
@@ -537,11 +551,14 @@ final class Gate2Relay: @unchecked Sendable {
 	func push(code: Int32, message: String) {
 		lock.lock(); steps.append(redact("[\(code)] \(label(code)): \(message)")); if code == 113 || code == -2 { terminal = true }; lock.unlock()
 	}
-	private func isTerminal() -> Bool { lock.lock(); defer { lock.unlock() }; return terminal }
-	private func snapshot() -> [String] { lock.lock(); defer { lock.unlock() }; return steps }
-	func drain() async -> [String] {
-		// Wait up to ~20s for a terminal step, polling the shared buffer.
-		for _ in 0..<200 {
+	func isTerminal() -> Bool { lock.lock(); defer { lock.unlock() }; return terminal }
+	private func snapshot() -> (steps: [String], terminal: Bool) {
+		lock.lock(); defer { lock.unlock() }
+		return (steps, terminal)
+	}
+	func drain() async -> (steps: [String], terminal: Bool) {
+		// Do not reset this unscoped callback relay until the previous run ends.
+		for _ in 0..<300 {
 			if isTerminal() { break }
 			try? await Task.sleep(nanoseconds: 100_000_000)
 		}
@@ -549,8 +566,8 @@ final class Gate2Relay: @unchecked Sendable {
 	}
 	private func label(_ code: Int32) -> String {
 		switch code {
-		case 101: return "starting"; case 102: return "service reached"; case 103: return "pair-verify"
-		case 104: return "credentials verified"; case 105: return "TLS-PSK tunnel"; case 106: return "RSD handshake"
+		case 101: return "starting"; case 102: return "service reached"; case 103: return "initial handshake / pair-verify"
+		case 114: return "initial handshake complete"; case 104: return "credentials verified"; case 105: return "TLS-PSK tunnel"; case 106: return "RSD handshake"
 		case 107: return "device info"; case 108: return "installation_proxy"; case 109: return "app inventory"
 		case 110: return "AFC"; case 111: return "staging write"; case 112: return "staging read-back"
 		case 113: return "staging deleted (PASS)"; case -2: return "FAILURE"; default: return "step"
@@ -746,7 +763,7 @@ struct ProbeView: View {
 			case .idle:
 				Label(pairing.pairingExists ? "RemotePairing credentials present" : "No native credentials", systemImage: pairing.pairingExists ? "checkmark.seal.fill" : "seal")
 			case .starting: Text("Starting the pairing host…")
-			case .advertising: Text("Advertising on loopback. Now open Settings ▸ General ▸ VPN & Device Management ▸ (Developer Mode pairing) and choose this host. Keep the Probe running in the background.")
+			case .advertising: Text("Advertising on loopback. Now open Settings ▸ Privacy & Security ▸ Developer Mode and choose Pair with Zag Store. Keep the Probe running in the background.")
 			case .connected: Text("Device connected. A pairing code is coming — it also arrives as a notification.")
 			case .pin(let code): VStack(alignment: .leading, spacing: 4) {
 				Text("Enter this code on the device:")
