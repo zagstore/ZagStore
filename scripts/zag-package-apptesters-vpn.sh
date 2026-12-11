@@ -141,7 +141,7 @@ pass "Signatures, identities, entitlements and extension metadata"
 (cd "$STAGE" && /usr/bin/zip -qry -X "$STAGE/out.ipa" Payload)
 unzip -tq "$STAGE/out.ipa" >/dev/null
 bash scripts/zag-check-bundle-contents.sh "$STAGE/out.ipa"
-unzip -Z1 "$STAGE/out.ipa" | grep -qx 'Payload/Feather.app/PlugIns/ZagTunnel.appex/ZagTunnel' || fail "ZagTunnel.appex missing from the IPA"
+listing=$(unzip -Z1 "$STAGE/out.ipa"); grep -qx 'Payload/Feather.app/PlugIns/ZagTunnel.appex/ZagTunnel' <<<"$listing" || fail "ZagTunnel.appex missing from the IPA"
 [[ ! -e "$OUTPUT" ]] || fail "$OUTPUT appeared during packaging"
 mv "$STAGE/out.ipa" "$OUTPUT"
 (cd "$(dirname "$OUTPUT")" && shasum -a 256 "$(basename "$OUTPUT")") | tee "$OUTPUT.sha256"
