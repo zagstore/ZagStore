@@ -457,6 +457,11 @@ enum ZagNativeAccountInstall {
 		}.value
 		ZagSigningDiagnostics.elapsed("Copy app bundle", since: copyStart)
 		try Task.checkCancellation()
+		// Apple ID profiles never grant Packet Tunnel: Zag VPN's extension is
+		// removed from this private copy before components are enumerated.
+		if try ZagTunnelExtensionCompatibility.removeUnsupported(from: app) {
+			ZagSigningDiagnostics.record("Zag VPN extension omitted: Apple ID signing cannot grant Packet Tunnel")
+		}
 		let main = try component(at: app, name: name)
 		let extensions = try ZagFreeAccountSigningAdapter.extensionPaths(in: app).values.sorted().map {
 			try component(at: app.appendingPathComponent($0), name: appendingName(name, path: $0))

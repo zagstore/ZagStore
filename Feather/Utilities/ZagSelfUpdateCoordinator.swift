@@ -1022,6 +1022,14 @@ final class ZagSelfUpdateCoordinator: ObservableObject {
         // profile compatibility alone is not installation authorization.
         options.appEntitlementsFile = nil
 
+        // A certificate whose profile lacks Packet Tunnel can't run Zag VPN:
+        // its extension is removed from the imported staging copy first.
+        if !ZagTunnelExtensionCompatibility.grantsPacketTunnel(
+               Storage.shared.getProvisionFileDecoded(for: certificate)?.Entitlements?.mapValues(\.value)),
+           let staged = Storage.shared.getAppDirectory(for: imported) {
+            try ZagTunnelExtensionCompatibility.removeUnsupported(from: staged)
+        }
+
         let signedUUID: String = try await withCheckedThrowingContinuation { continuation in
             var resultingUUID: String?
             FR.signPackageFile(
