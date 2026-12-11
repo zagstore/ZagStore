@@ -13,3 +13,5 @@ grep -q 'ZagTunnelExtensionCompatibility.removeUnsupported(from: app)' "$ROOT/Fe
 	&& echo "PASS  Apple ID signing removes it before enumerating components" || { echo "FAIL  Apple ID signing hook"; exit 1; }
 grep -q 'ZagTunnelExtensionCompatibility.removeUnsupported(from: staged)' "$ROOT/Feather/Utilities/ZagSelfUpdateCoordinator.swift" \
 	&& echo "PASS  certificate self-update removes it when the profile lacks Packet Tunnel" || { echo "FAIL  self-update hook"; exit 1; }
+grep -q 'throw UpdateError.wouldRemoveZagVPN' "$ROOT/Feather/Utilities/ZagSelfUpdateCoordinator.swift" \
+	&& echo "PASS  a Zag VPN installation never self-updates to a copy without it" || { echo "FAIL  Zag VPN update guard"; exit 1; }

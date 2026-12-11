@@ -178,6 +178,8 @@ final class ZagSelfUpdateCoordinator: ObservableObject {
     enum UpdateError: LocalizedError {
         case invalidRelease
         case incompatibleBundleIdentifier
+        /// The update has no Zag VPN extension, but this installation runs Zag VPN.
+        case wouldRemoveZagVPN
         case insecureDownload
         case checksumMismatch
         case noUpdateAvailable
@@ -200,6 +202,7 @@ final class ZagSelfUpdateCoordinator: ObservableObject {
             case .invalidRelease: return "The release metadata is incomplete or invalid."
             case .channelNotPublished: return "No release manifest has been published for this channel yet."
             case .incompatibleBundleIdentifier: return "The update does not match this Zag Store installation."
+            case .wouldRemoveZagVPN: return "This update doesn't include Zag VPN, which this installation uses. Install the Zag VPN edition of this release instead."
             case .insecureDownload: return "Zag Store updates require HTTPS downloads."
             case .checksumMismatch: return "The downloaded IPA failed its SHA-256 verification."
             case .noUpdateAvailable: return "This Zag Store version is already up to date."
@@ -1024,10 +1027,15 @@ final class ZagSelfUpdateCoordinator: ObservableObject {
 
         // A certificate whose profile lacks Packet Tunnel can't run Zag VPN:
         // its extension is removed from the imported staging copy first.
-        if !ZagTunnelExtensionCompatibility.grantsPacketTunnel(
-               Storage.shared.getProvisionFileDecoded(for: certificate)?.Entitlements?.mapValues(\.value)),
-           let staged = Storage.shared.getAppDirectory(for: imported) {
-            try ZagTunnelExtensionCompatibility.removeUnsupported(from: staged)
+        // One that grants it never updates to a copy without Zag VPN.
+        let grantsTunnel = ZagTunnelExtensionCompatibility.grantsPacketTunnel(
+            Storage.shared.getProvisionFileDecoded(for: certificate)?.Entitlements?.mapValues(\.value))
+        if let staged = Storage.shared.getAppDirectory(for: imported) {
+            if !grantsTunnel {
+                try ZagTunnelExtensionCompatibility.removeUnsupported(from: staged)
+            } else if ZagVPNController.isAvailable, ZagTunnelExtensionCompatibility.zagTunnel(in: staged) == nil {
+                throw UpdateError.wouldRemoveZagVPN
+            }
         }
 
         let signedUUID: String = try await withCheckedThrowingContinuation { continuation in
