@@ -2,7 +2,7 @@ import datetime
 import importlib.util
 import pathlib
 import unittest
-spec = importlib.util.spec_from_file_location("preflight", pathlib.Path(__file__).resolve().parents[1] / "tunnel" / "preflight.py")
+spec = importlib.util.spec_from_file_location("preflight", pathlib.Path(__file__).resolve().parents[1] / "preflight.py")
 m = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(m)
 
