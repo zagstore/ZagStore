@@ -1,0 +1,57 @@
+name: Zag Loader Windows component validation
+
+on:
+  push:
+    branches:
+      - feature/zag-loader-windows
+    paths:
+      - '.github/workflows/zloader-windows-validation.yml'
+      - 'tools/zag-loader/**'
+      - 'AppleAuthCore/zag-isideload/**'
+      - 'IDeviceKitten'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-components:
+    runs-on: windows-2022
+    timeout-minutes: 40
+    env:
+      CARGO_TERM_COLOR: always
+      PYTHONDONTWRITEBYTECODE: '1'
+      RUST_TOOLCHAIN: '1.98.1'
+      WINDOWS_TARGET: x86_64-pc-windows-msvc
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - name: Install x64 Rust toolchain
+        run: rustup toolchain install $env:RUST_TOOLCHAIN --profile minimal --target $env:WINDOWS_TARGET
+      - name: Test Windows storage and USB transport fixtures
+        working-directory: tools/zag-loader
+        run: py -3 -m unittest -v test_windows_credentials test_usb_discovery
+      - name: Test and build the shared device helper
+        working-directory: tools/zag-loader/native-usb
+        run: |
+          cargo "+$env:RUST_TOOLCHAIN" test --locked --target $env:WINDOWS_TARGET
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo "+$env:RUST_TOOLCHAIN" build --release --locked --target $env:WINDOWS_TARGET
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $helper = "target/$env:WINDOWS_TARGET/release/zag-usb.exe"
+          $capabilities = & $helper capabilities
+          if ($LASTEXITCODE -ne 0 -or $capabilities -cne '{"native_install_dev":false}') {
+            throw 'Unexpected Windows USB helper capabilities'
+          }
+          $binary = [IO.File]::ReadAllBytes((Resolve-Path $helper).Path)
+          $header = [BitConverter]::ToInt32($binary, 0x3c)
+          if ([BitConverter]::ToUInt32($binary, $header) -ne 0x4550 -or
+              [BitConverter]::ToUInt16($binary, $header + 4) -ne 0x8664) {
+            throw 'Expected an x64 Portable Executable'
+          }
+          Get-FileHash -Algorithm SHA256 $helper
+      - name: Test Apple authentication protocol offline
+        working-directory: AppleAuthCore/zag-isideload
+        run: cargo "+$env:RUST_TOOLCHAIN" test --locked --all-targets --target $env:WINDOWS_TARGET

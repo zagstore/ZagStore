@@ -136,6 +136,13 @@ class Keychain:
         return result.stdout
 
 
+def credential_store(helper):
+    if os.name == "nt":
+        from windows_credentials import WindowsCredentials
+        return WindowsCredentials()
+    return Keychain(helper)
+
+
 def session_scope(email):
     require(isinstance(email, str) and 0 < len(email) <= 320
             and email == email.strip() and all(ord(c) >= 32 and ord(c) != 127 for c in email),

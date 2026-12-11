@@ -1,5 +1,6 @@
-"""Read-only discovery via the macOS system usbmuxd socket."""
+"""Read-only discovery via the system Apple device service."""
 import json
+import os
 import plistlib
 import re
 import socket
@@ -17,13 +18,25 @@ def read_exact(sock, count):
         data.extend(chunk)
     return bytes(data)
 
+def connect_service():
+    if os.name == "nt":
+        # Match IDeviceKit's Windows transport. Never send requests to a remote mux.
+        return socket.create_connection(("127.0.0.1", 27015), timeout=5)
+    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+        sock.settimeout(5)
+        sock.connect("/var/run/usbmuxd")
+        return sock
+    except OSError:
+        sock.close()
+        raise
+
+
 def wired_devices():
     payload = plistlib.dumps({"MessageType": "ListDevices",
                               "ClientVersionString": "Zag Loader",
                               "kLibUSBMuxVersion": 3})
-    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
-        sock.settimeout(5)
-        sock.connect("/var/run/usbmuxd")
+    with connect_service() as sock:
         sock.sendall(struct.pack("<IIII", 16 + len(payload), 1, 8, 1) + payload)
         length, version, kind, tag = struct.unpack("<IIII", read_exact(sock, 16))
         if not 16 < length <= MAX_PACKET or (version, kind, tag) != (1, 8, 1):
@@ -51,5 +64,10 @@ if __name__ == "__main__":
         print(json.dumps({"wired_count": len(devices),
                           "transport": "system-usbmuxd",
                           "trust_verified": False}))
-    except (OSError, ValueError, KeyError, TypeError, plistlib.InvalidFileException):
+    except OSError:
+        if os.name == "nt":
+            raise SystemExit("Apple device service unavailable. Install or repair Apple Devices, "
+                             "then reconnect the unlocked device.")
+        raise SystemExit("USB discovery failed")
+    except (ValueError, KeyError, TypeError, plistlib.InvalidFileException):
         raise SystemExit("USB discovery failed")

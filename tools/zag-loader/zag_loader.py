@@ -802,7 +802,7 @@ def install_imported(source, expected_bundle, expected_version, expected_build, 
         channel.progress("provisioning")
         return team
     auth, helper, openssl, anisette = cache.installer_tools(ROOT, native=True)
-    store = desktop.Keychain(helper)
+    store = desktop.credential_store(helper)
     portal = ImportedProvisioning(None, udid, store, openssl, choose_team, approve, anisette,
                                   components=components, imported_bundle=original, imported_name=display_name)
     channel.progress("authentication")
@@ -1053,7 +1053,7 @@ def install_verified(release, local_source, apple_root, endpoint, upgrade_team, 
         return team
 
     auth, helper, openssl, anisette = cache.installer_tools(ROOT, native=endpoint is None)
-    store = desktop.Keychain(helper)
+    store = desktop.credential_store(helper)
     portal = desktop.Provisioning(endpoint, udid, store, openssl, choose_team, approve, anisette, upgrade or fresh_local, components)
     # Offer portability for capable official releases, including verified
     # in-place upgrades. The receiving app validates an empty account library,
@@ -1255,7 +1255,7 @@ def list_account_app_ids(cache, approve, *, authentication_only=False, certifica
         artifact.require(re.fullmatch(r"[0-9]{1,5}", choice) and 1 <= int(choice) <= len(teams), "Team selection cancelled")
         return teams[int(choice) - 1]["id"]
     auth, signer, openssl, anisette = cache.installer_tools(ROOT, native=True)
-    portal = desktop.AppIDInventory(desktop.Keychain(signer), openssl, choose_team, approve, anisette,
+    portal = desktop.AppIDInventory(desktop.credential_store(signer), openssl, choose_team, approve, anisette,
                                     authentication_only=authentication_only, certificates_only=certificates_only,
                                     certificate_import_scope=certificate_import_scope, certificate_export=certificate_export,
                                     certificate_revoke=certificate_revoke)
@@ -1340,7 +1340,7 @@ def main():
                              "Session status requires packaged helpers and explicit accounts")
             cache = desktop.PrecompiledCache(args.precompiled_helpers)
             signer, _ = cache.signer_tools(ROOT)
-            store = desktop.Keychain(signer)
+            store = desktop.credential_store(signer)
             print(json.dumps([desktop.local_session_status(store, email.strip()) for email in args.account]))
             return 0
         if args.ui_pipe:
@@ -1392,7 +1392,7 @@ def main():
             if args.mode == "sign-out":
                 account = args.account.strip()
                 signer, _ = cache.signer_tools(ROOT)
-                desktop.Keychain(signer).delete_session(desktop.session_scope(account))
+                desktop.credential_store(signer).delete_session(desktop.session_scope(account))
                 result = {"signed_out": account}
             elif args.mode == "sign-in":
                 session, account, team = list_account_app_ids(cache, approve, authentication_only=True)
