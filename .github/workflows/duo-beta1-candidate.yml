@@ -1,0 +1,114 @@
+name: Duo Beta 1 private candidate
+on:
+  push:
+    branches: [ci/duo-beta1-build27]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: duo-beta1-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  candidate:
+    if: ${{ github.event.repository.private == true }}
+    runs-on: xcode-27
+    timeout-minutes: 60
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - name: Verify toolchain and initialise output
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          xcodebuild -version
+          SDK=$(xcrun --sdk iphoneos --show-sdk-version)
+          python3 - "$SDK" <<'PY'
+          import sys
+          assert tuple(map(int,sys.argv[1].split('.')[:2])) >= (27,1), 'Native foldable SDK required'
+          PY
+          mkdir -p "$RUNNER_TEMP/duo-report" "$RUNNER_TEMP/duo-candidate"
+          echo "REPORT=$RUNNER_TEMP/duo-report" >> "$GITHUB_ENV"
+          echo "OUT=$RUNNER_TEMP/duo-candidate" >> "$GITHUB_ENV"
+          echo "STAGE=$RUNNER_TEMP/duo-stage" >> "$GITHUB_ENV"
+      - name: Install Rust target
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup target add aarch64-apple-ios
+      - name: Build pinned native dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd IDeviceKitten/ffi && \
+            BINDGEN_EXTRA_CLANG_ARGS="--sysroot=$(xcrun --sdk iphoneos --show-sdk-path)" \
+            IPHONEOS_DEPLOYMENT_TARGET=16.4 \
+            cargo build --release --target aarch64-apple-ios --features obfuscate)
+          cp IDeviceKitten/ffi/idevice.h IDeviceKitten/swift/include/idevice.h
+          rm -rf IDeviceKitten/swift/IDevice.xcframework
+          xcodebuild -create-xcframework \
+            -library IDeviceKitten/target/aarch64-apple-ios/release/libidevice_ffi.a \
+            -headers IDeviceKitten/swift/include \
+            -output IDeviceKitten/swift/IDevice.xcframework
+          bash RPPairingCore/build-rust.sh
+          make apple-bridge-iphoneos
+      - name: Build unsigned device app
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$STAGE"
+          status=0
+          xcodebuild -project Feather.xcodeproj -scheme Feather -configuration Release \
+            -destination generic/platform=iOS -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            -skipPackagePluginValidation CODE_SIGNING_ALLOWED=NO \
+            ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES=NO CURRENT_PROJECT_VERSION=27 \
+            DSTROOT="$STAGE/_build" build > "$REPORT/build.log" 2>&1 || status=$?
+          grep -E 'error:|BUILD (SUCCEEDED|FAILED)' "$REPORT/build.log" | tail -60 || true
+          test "$status" -eq 0
+          grep -qE -- '-D ?ZAG_FOLDABLE_SDK' "$REPORT/build.log"
+      - name: Package and verify extension-free test IPA
+        shell: bash
+        run: |
+          set -euo pipefail
+          apps=("$STAGE"/_build/Applications/*.app)
+          [[ ${#apps[@]} == 1 && -d "${apps[0]}" ]]
+          mkdir -p "$STAGE/Payload"
+          APP="$STAGE/Payload/Feather.app"
+          ditto "${apps[0]}" "$APP"
+          rm -f "$APP/server.crt" "$APP/server.pem" "$APP/commonName.txt"
+          python3 - "$APP" <<'PY'
+          import plistlib,sys,pathlib
+          p=pathlib.Path(sys.argv[1]); d=plistlib.loads((p/'Info.plist').read_bytes())
+          for k,v in {'CFBundleIdentifier':'app.zagstore.ios','CFBundleShortVersionString':'1.1.0','CFBundleVersion':'27','MinimumOSVersion':'16.4','ZagReleaseChannel':'beta'}.items():
+              assert str(d.get(k))==v,(k,d.get(k))
+          assert str(d.get('ZagPrereleaseNumber'))=='1',d.get('ZagPrereleaseNumber')
+          assert not list(p.rglob('ZagTunnel.appex')), 'Unexpected tunnel extension'
+          assert not list(p.rglob('embedded.mobileprovision')), 'Unexpected embedded profile'
+          assert not any(f.is_file() and (f.suffix.lower() in {'.p12','.p8','.key'} or 'privatekey' in f.name.lower()) for f in p.rglob('*')), 'Unexpected key material'
+          PY
+          if grep -rqaF -- 'ZAG-FIRST-LAUNCH-TEST-BUILD-NOT-FOR-RELEASE' "$APP"; then exit 1; fi
+          bash scripts/zag-check-bundle-contents.sh "$APP"
+          IPA="$OUT/ZagStore-1.1.0-Beta1-build27-Duo-unsigned.ipa"
+          (cd "$STAGE" && zip -qry -X "$IPA" Payload)
+          unzip -tq "$IPA"
+          bash scripts/zag-check-bundle-contents.sh "$IPA"
+          bash scripts/verify-zag-duo-ipa.sh "$IPA" | tee "$REPORT/binary.txt"
+          (cd "$OUT" && shasum -a 256 "$(basename "$IPA")" > "$(basename "$IPA").sha256")
+          git rev-parse HEAD > "$OUT/source-commit.txt"
+      - name: Upload private test candidate
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ZagStore-Duo-Beta1-build27-unsigned
+          path: ${{ runner.temp }}/duo-candidate
+          if-no-files-found: error
+          retention-days: 7
+      - name: Upload build diagnostics
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ZagStore-Duo-build-report
+          path: ${{ runner.temp }}/duo-report
+          retention-days: 7
