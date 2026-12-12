@@ -509,6 +509,11 @@ final class ZagSelfUpdateCoordinator: ObservableObject {
     // Process-local consent to close after the specific, persisted handoff.
     // Never reconstructed from an old pending record on cold launch.
     @Published private var vpnRestartHandoff: Date?
+    @Published private var vpnShutdownHandoff: Date?
+    var vpnShutdownPending: Bool {
+        guard let stamp = vpnShutdownHandoff else { return false }
+        return pendingInstallation?.startedAt == stamp
+    }
     var vpnRestartReady: Bool {
         guard let stamp = vpnRestartHandoff else { return false }
         return pendingInstallation?.startedAt == stamp
@@ -1502,9 +1507,14 @@ final class ZagSelfUpdateCoordinator: ObservableObject {
                        let stamp = self.pendingInstallation?.startedAt {
                         // Independent of the installer continuation: closing the
                         // tunnel can end its socket before the provider stops.
+                        self.vpnShutdownHandoff = stamp
                         Task { @MainActor [weak self] in
+                            guard let self else { return }
+                            defer {
+                                if self.vpnShutdownHandoff == stamp { self.vpnShutdownHandoff = nil }
+                            }
                             guard await ZagVPNController.shared.confirmSelfUpdateTunnelStopped(),
-                                  let self, self.pendingInstallation?.startedAt == stamp,
+                                  self.pendingInstallation?.startedAt == stamp,
                                   UserDefaults.standard.synchronize() else { return }
                             self.vpnRestartHandoff = stamp
                             ZagRPPairingCore.shared.recordSelfUpdateRestartReady()

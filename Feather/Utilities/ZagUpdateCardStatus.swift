@@ -79,6 +79,7 @@ enum ZagUpdateCardStatus {
         // The same transition that turns the control into the green
         // `Restart to Complete...` pill: verified staging or native completion.
         case .handedOff: return "Update successful."
+        case .vpnRestartReady: return "Ready to restart."
         case .awaitingVerification: return "Update not verified."
         case .progress: return "Update requested..."
         case .idle:

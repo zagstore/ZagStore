@@ -74,6 +74,9 @@ enum ZagSelfUpdateActionState: Equatable {
     case idle
     case progress(message: String, fraction: Double?)
     case handedOff
+    /// The exact pending Upgrade was sent and our own VPN is confirmed stopped.
+    /// Installation itself is not verified; the owner may close Zag Store.
+    case vpnRestartReady
     /// A failed or ambiguous attempt whose pending record is kept for launch
     /// verification. Terminal: the capsule returns, never as success.
     case awaitingVerification
@@ -83,7 +86,7 @@ enum ZagSelfUpdateActionState: Equatable {
         case .idle: return "Update Now"
         case .progress(let message, _): return message
         case .awaitingVerification: return "Installation not verified. Reopen Zag Store to check."
-        case .handedOff: return "Restart to Complete..."
+        case .handedOff, .vpnRestartReady: return "Restart to Complete..."
         }
     }
     /// The line below the control: a stage message and, for byte transfers
@@ -94,6 +97,7 @@ enum ZagSelfUpdateActionState: Equatable {
         case .progress(let message, let measured):
             return ZagUpdateStatusLine(message: message, percent: measured.map(ZagUpdateProgressFormatting.percent))
         case .handedOff: return ZagUpdateStatusLine(message: "Update successful. Reopen Zag Store to complete.", percent: nil)
+        case .vpnRestartReady: return ZagUpdateStatusLine(message: "Zag VPN disconnected. Reopen Zag Store to verify the update.", percent: nil)
         }
     }
     var status: String? { statusLine?.text }
@@ -102,11 +106,13 @@ enum ZagSelfUpdateActionState: Equatable {
     var isActionable: Bool { self == .idle }
     /// The website's signing-success treatment is reserved for the successful
     /// end of the in-app operation; never failed, cancelled or unverified states.
-    var showsSuccess: Bool { self == .handedOff }
+    var showsSuccess: Bool { self == .handedOff || self == .vpnRestartReady }
 
     /// Detailed explanations are for the existing developer diagnostics only.
     var guidance: String {
         switch self {
+        case .vpnRestartReady:
+            return "The Upgrade request was sent and Zag VPN is disconnected. Tap Restart to Complete, then reopen Zag Store to verify the installed version."
         case .handedOff:
             return "The signed IPA is staged on the device at its verified size and Zag Store then sends the Upgrade request, or the installer reported completion. This running app cannot verify its replacement. Close Zag Store in the App Switcher and open it again to verify the installed update."
         default:

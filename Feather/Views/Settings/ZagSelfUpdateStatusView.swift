@@ -485,28 +485,6 @@ struct ZagSelfUpdateStatusView: View {
         }
     }
 
-    private var vpnRestartPill: some View {
-        VStack(spacing: 8) {
-            Button { coordinator.restartAfterVPNHandoff() } label: {
-                Text("Restart to Complete…")
-                    .font(.headline.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity, minHeight: 54)
-                    .background {
-                        ZagUpdateSpectrumSurface(morph: 0, progress: 1,
-                            theme: ZagWideGamutTint.color(hex: themeColorHex),
-                            moving: false, success: true)
-                    }
-                    .contentShape(Capsule())
-            }
-            .buttonStyle(.plain)
-            Text("Zag VPN disconnected. Close Zag Store to allow iOS to finish. Reopen to verify the update.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-        }
-    }
-
     @ViewBuilder
     private var gate4ProgressDisplay: some View {
         ZagUpdateLiveInstallerDetails {
@@ -592,7 +570,8 @@ struct ZagSelfUpdateStatusView: View {
 
     /// Failures shown to every user, not only in diagnostics.
     private var userVisibleUpdateIssue: String? {
-        guard !releaseDownloadBusy, !installBusy else { return nil }
+        guard !releaseDownloadBusy, !installBusy,
+              !coordinator.vpnShutdownPending, !coordinator.vpnRestartReady else { return nil }
         if installStatus.hasPrefix("FAILED") || installStatus.hasPrefix("UNVERIFIED") {
             return installStatus
         }
@@ -634,6 +613,10 @@ struct ZagSelfUpdateStatusView: View {
         let _ = installerPresentation.stage
         // Only a pending self-update may interpret the shared installer's events.
         if coordinator.pendingInstallation != nil {
+            if coordinator.vpnRestartReady { return .vpnRestartReady }
+            if coordinator.vpnShutdownPending {
+                return .progress(message: "Disconnecting Zag VPN…", fraction: nil)
+            }
             if gate4.isGate4Running && ZagVPNController.shared.shouldDeferSelfUpdateRestart {
                 return .progress(message: gate4ProgressTitle, fraction: gate4MeasuredPercentage.map { Double($0) / 100 })
             }
@@ -657,7 +640,12 @@ struct ZagSelfUpdateStatusView: View {
 
     /// `Restart to Complete...`: ends the process only after a successful handoff.
     private func completeUpdate() {
-        guard !gate4.isGate4Running || !ZagVPNController.shared.shouldDeferSelfUpdateRestart else { return }
+        if coordinator.vpnRestartReady {
+            coordinator.restartAfterVPNHandoff()
+            return
+        }
+        guard !coordinator.vpnShutdownPending,
+              !gate4.isGate4Running || !ZagVPNController.shared.shouldDeferSelfUpdateRestart else { return }
         ZagUpdateCompletion.complete(actionState: updateActionState,
                                      handoff: coordinator.handoffState,
                                      pendingRecorded: coordinator.pendingInstallation != nil)
@@ -787,7 +775,7 @@ struct ZagSelfUpdateStatusView: View {
                 }
             }
 
-            if coordinator.pendingInstallation != nil && !coordinator.vpnRestartReady && !coordinator.handoffState.isSuccessfulHandoff && !gate4.isGate4Running && !installBusy {
+            if coordinator.pendingInstallation != nil && !coordinator.vpnRestartReady && !coordinator.vpnShutdownPending && !coordinator.handoffState.isSuccessfulHandoff && !gate4.isGate4Running && !installBusy {
                 Section {
                     Label("Previous update not confirmed", systemImage: "exclamationmark.triangle")
                         .font(.headline)
@@ -803,8 +791,14 @@ struct ZagSelfUpdateStatusView: View {
                 }
             }
 
-            if coordinator.vpnRestartReady {
-                Section { vpnRestartPill }
+            // Keep a recovery control even if release metadata is no longer
+            // visible. Normally the existing release card owns the same pill.
+            if (coordinator.availableRelease == nil || showsUpToDate) &&
+                (coordinator.vpnShutdownPending || coordinator.vpnRestartReady) {
+                Section {
+                    ZagSelfUpdateActionControl(state: updateActionState,
+                                               disabled: true, complete: completeUpdate) {}
+                }
             }
 
             if showsUpToDate {
@@ -864,14 +858,12 @@ struct ZagSelfUpdateStatusView: View {
                         ZagUpdateReleaseNotesView(markdown: ZagUpdateReleaseNotes.whatsNew(from: release.releaseNotes) ?? "Release notes are not available for this update.", version: release.version, build: release.build)
                             .id([release.version, release.build, release.ipaURL.absoluteString, release.releaseNotes ?? ""])
                         Divider()
-                        if !coordinator.vpnRestartReady {
                         ZagUpdateTransferActionControl(state: updateActionState,
-                                                   usesInstallerProgress: coordinator.pendingInstallation != nil,
+                                                   usesInstallerProgress: coordinator.pendingInstallation != nil && !coordinator.vpnShutdownPending,
                                                    disabled: coordinator.pendingInstallation != nil,
                                                    progress: installerPresentation.progress,
                                                    complete: completeUpdate) {
                             beginUpdate(release)
-                        }
                         }
 
                         ZagSelfUpdateLearnMoreLink(tint: ZagWideGamutTint.color(hex: themeColorHex))
