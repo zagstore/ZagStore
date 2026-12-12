@@ -4,6 +4,7 @@ import UIKit
 import ContactsUI
 import PhotosUI
 import ImageIO
+import WebKit
 
 struct ZagAppleSigningSettingsView: View {
 	@AppStorage("Feather.userTintColor") private var themeColorHex = "#0090FF"
@@ -412,10 +413,11 @@ private struct ZagAppleIDAvatarEditor: View {
 	@State private var photo: PhotosPickerItem?
 	@State private var loading = false
 	@State private var error: String?
-	@State private var probe: String?
-	@AppStorage("ZagStore.advancedSettingsUnlocked") private var advanced = false
+	@State private var applePhoto = false
 	var body: some View {
 		Section {
+			Button { applePhoto = true } label: { Label("Import Apple Account Photo", systemImage: "icloud.and.arrow.down") }
+			.disabled(loading || ZagNativeAppleIDs.shared.connectedToken(account.id) == nil)
 			Button {
 				contactPicker = true
 			} label: { Label("Use Contact Photo", systemImage: "person.crop.circle") }
@@ -429,16 +431,13 @@ private struct ZagAppleIDAvatarEditor: View {
 					.disabled(loading)
 			}
 			if loading { ProgressView("Preparing photo…") }
-			if advanced {
-				Button("Check Apple Photo Availability") {
-					probe = ZagNativeAppleIDs.shared.avatarSessionMetadataStatus(for: account.id)
-				}
-				if let probe { Text(probe).font(.footnote).foregroundStyle(.secondary) }
-			}
 		} header: {
 			Text("Profile Photo")
 		} footer: {
-			Text("Choose your own contact card or a photo for this Apple ID. It stays in Zag Store and does not change your Apple Account picture.")
+			Text("Import your own iCloud contact picture directly from Apple, or choose a local photo. Only the thumbnail is saved. Signing credentials are unchanged.")
+		}
+		.sheet(isPresented: $applePhoto) {
+			ZagAppleCloudPhotoSheet(account: account, changed: changed)
 		}
 		.sheet(isPresented: $contactPicker) {
 			ZagAppleIDContactPhotoPicker(selected: { data in
@@ -473,6 +472,197 @@ private struct ZagAppleIDAvatarEditor: View {
 			UISelectionFeedbackGenerator().selectionChanged()
 			changed()
 		} catch { self.error = "The profile photo could not be saved." }
+	}
+}
+
+/// An isolated, user-authorised iCloud session. No credential interception,
+/// cookie export, signing-token reuse, background login or address-book fetch.
+@MainActor
+private final class ZagAppleCloudPhotoSession: NSObject, ObservableObject, WKNavigationDelegate {
+	let web: WKWebView
+	@Published private(set) var busy = false
+	@Published private(set) var message = "Sign in on Apple's page, then tap Import Apple Photo."
+	private var closed = false
+	init(account: ZagNativeAppleID) {
+		let configuration = WKWebViewConfiguration()
+		configuration.websiteDataStore = .nonPersistent()
+		configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
+		web = WKWebView(frame: .zero, configuration: configuration)
+		super.init()
+		web.navigationDelegate = self
+		web.load(URLRequest(url: URL(string: "https://www.icloud.com/settings/")!))
+	}
+	func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
+		decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+		guard let url = navigationAction.request.url else { decisionHandler(.cancel); return }
+		if url.absoluteString == "about:blank" { decisionHandler(.allow); return }
+		guard let host = url.host?.lowercased(), url.scheme == "https", url.user == nil, url.password == nil,
+			  url.port == nil, navigationAction.targetFrame != nil,
+			  host == "icloud.com" || host.hasSuffix(".icloud.com") || host == "apple.com" || host.hasSuffix(".apple.com") else {
+			decisionHandler(.cancel); return
+		}
+		decisionHandler(.allow)
+	}
+	func close() { closed = true; web.stopLoading() }
+	func importPhoto(for id: UUID) async -> Bool {
+		guard !closed, !busy else { return false }
+		guard let token = ZagNativeAppleIDs.shared.connectedToken(id), !token.accountID.isEmpty else {
+			message = "Sign in to this Apple ID in Zag Store first."; return false
+		}
+		let expected = token.accountID
+		guard web.url?.scheme == "https", web.url?.host == "www.icloud.com" else {
+			message = "Finish signing in on Apple's iCloud page first."; return false
+		}
+		busy = true
+		message = "Retrieving your Apple Account photo…"
+		defer { busy = false }
+		do {
+			let result = try await web.callAsyncJavaScript(Self.request, arguments: ["expectedADSID": expected, "clientID": UUID().uuidString.lowercased()], in: nil, contentWorld: .defaultClient)
+			guard !closed, !Task.isCancelled else { return false }
+			guard let payload = result as? [String: Any], let status = payload["status"] as? String else {
+				message = "iCloud did not return a usable photo response."; return false
+			}
+			guard status == "ok" else {
+				switch status {
+				case "signin": message = "Finish the Apple sign-in and any verification, then try again."
+				case "wrongAccount", "identity": message = "The iCloud account could not be matched to this Apple ID. No photo was saved."
+				case "contactsUnavailable": message = "Apple did not make the Contacts service available to this session."
+				case "noPhoto": message = "Apple returned no usable picture for your own contact card."
+				case "photoHost": message = "Apple returned an unsupported photo location."
+				case "validateFailed": message = "The iCloud session could not be validated."
+				case "mecardDenied", "mecardFailed": message = "Apple did not allow the MeCard request in this session."
+				default: message = "Apple did not allow the photo download in this session."
+				}
+				return false
+			}
+			guard let base64 = payload["image"] as? String, base64.utf8.count <= 11_184_812,
+				  let bytes = Data(base64Encoded: base64), bytes.count <= 8*1024*1024,
+				  let jpeg = Self.prepare(bytes, crop: payload["crop"] as? [Double] ?? []) else {
+				message = "Apple's image could not be prepared."; return false
+			}
+			guard !closed, !Task.isCancelled,
+				  ZagNativeAppleIDs.shared.connectedToken(id)?.accountID == expected else {
+				message = "The selected Apple ID changed. No photo was saved."; return false
+			}
+			try ZagNativeAppleIDs.shared.setAvatar(jpeg, for: id)
+			UISelectionFeedbackGenerator().selectionChanged()
+			return true
+		} catch {
+			if !closed { message = "The Apple photo request could not be completed. Your signing session is unchanged." }
+			return false
+		}
+	}
+	private static func prepare(_ bytes: Data, crop: [Double]) -> Data? {
+		guard let source = CGImageSourceCreateWithData(bytes as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
+			  let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+			  let width = properties[kCGImagePropertyPixelWidth] as? NSNumber,
+			  let height = properties[kCGImagePropertyPixelHeight] as? NSNumber,
+			  width.intValue > 0, height.intValue > 0, width.intValue <= 4096, height.intValue <= 4096 else { return nil }
+		if crop.count == 4, crop.allSatisfy({ $0.isFinite && $0 >= 0 && $0 <= 4096 }), crop[2] > 0, crop[3] > 0,
+		   crop[0]+crop[2] <= width.doubleValue, crop[1]+crop[3] <= height.doubleValue,
+		   let image = CGImageSourceCreateImageAtIndex(source, 0, nil),
+		   let cropped = image.cropping(to: CGRect(x: crop[0], y: crop[1], width: crop[2], height: crop[3]).integral),
+		   let data = UIImage(cgImage: cropped).jpegData(compressionQuality: 0.9) {
+			return ZagAppleIDAvatarEncoding.jpeg(data)
+		}
+		return ZagAppleIDAvatarEncoding.jpeg(bytes)
+	}
+	private static let request = #"""
+const fail = code => ({status: code});
+if (location.origin !== 'https://www.icloud.com') return fail('signin');
+const controller = new AbortController();
+const timer = setTimeout(() => controller.abort(), 25000);
+const opts = {credentials:'include', redirect:'error', cache:'no-store', signal:controller.signal};
+const allowed = (raw, suffixes) => {
+  try { const u = new URL(raw); return u.protocol === 'https:' && !u.username && !u.password && !u.port && suffixes.some(s => u.hostname === s || u.hostname.endsWith('.'+s)) ? u : null; } catch (_) { return null; }
+};
+const params = new URLSearchParams({clientBuildNumber:'2642Build35',clientMasteringNumber:'2642Build35',clientId:clientID});
+async function bounded(response, limit) {
+  const size = Number(response.headers.get('content-length') || 0);
+  if (size > limit || !response.body) throw new Error('size');
+  const reader = response.body.getReader();
+  let length = 0, parts = [];
+  try { while (true) { const {done,value} = await reader.read(); if (done) break; length += value.length; if (length > limit) throw new Error('size'); parts.push(value); } }
+  finally { await reader.cancel().catch(()=>{}); }
+  const result = new Uint8Array(length); let pos=0; for (const part of parts) {result.set(part,pos);pos+=part.length;}
+  return result;
+}
+let stage='validate';
+try {
+  const validation = await fetch('https://setup.icloud.com/setup/ws/1/validate?' + params, {...opts, method:'POST', body:'null'});
+  if (!validation.ok) return fail('signin');
+  const account = JSON.parse(new TextDecoder().decode(await bounded(validation, 2*1024*1024)));
+  if (account.hsaChallengeRequired === true || !account.dsInfo) return fail('signin');
+  // Native GrandSlam developer authentication retains adsid. Compare with
+  // the authenticated web service's aDsID, not a user-supplied account name.
+  if (String(account.dsInfo.aDsID ?? '') !== expectedADSID) return fail('wrongAccount');
+  const dsid = String(account.dsInfo.dsid ?? '');
+  if (!/^\d+$/.test(dsid)) return fail('identity');
+  const service = allowed(account.webservices?.contacts?.url, ['icloud.com']);
+  if (!service || !/^(?:p\d+-)?contactsws\.icloud\.com$/.test(service.hostname)) return fail('contactsUnavailable');
+  params.set('dsid',dsid);
+  stage='mecard';
+  const endpoint = new URL('/co/mecard/',service); endpoint.search=params.toString();
+  const cardResponse = await fetch(endpoint.href,opts);
+  if (!cardResponse.ok) return fail('mecardDenied');
+  const card = JSON.parse(new TextDecoder().decode(await bounded(cardResponse, 1024*1024)));
+  if (!Array.isArray(card.contacts) || card.contacts.length !== 1) return fail('noPhoto');
+  const photo = card.contacts[0]?.photo;
+  const url = allowed(typeof photo === 'string' ? photo : photo?.url, ['icloud.com','icloud-content.com','apple.com','mzstatic.com']);
+  if (!url) return fail(photo ? 'photoHost' : 'noPhoto');
+  stage='photo';
+  // Never forward signing credentials or read browser cookies. WebKit applies
+  // its own origin/cookie rules to the explicitly authorised iCloud session.
+  const image = await fetch(url.href,opts);
+  if (!image.ok || !/^image\/(jpeg|png|heic|heif|webp|gif)(?:;|$)/i.test(image.headers.get('content-type') || '')) return fail('photoDenied');
+  const bytes = await bounded(image,8*1024*1024);
+  if (!bytes.length) return fail('noPhoto');
+  let binary=''; for (let i=0;i<bytes.length;i+=8192) binary += String.fromCharCode(...bytes.subarray(i,i+8192));
+  const crop = photo?.crop;
+  const rect = crop && ['x','y','width','height'].every(k=>Number.isFinite(crop[k])) ? [crop.x,crop.y,crop.width,crop.height] : [];
+  return {status:'ok',image:btoa(binary),crop:rect};
+} catch (_) { return fail(stage+'Failed'); } finally { clearTimeout(timer); }
+"""#
+}
+
+private struct ZagAppleCloudPhotoWebView: UIViewRepresentable {
+	let web: WKWebView
+	func makeUIView(context: Context) -> WKWebView { web }
+	func updateUIView(_ uiView: WKWebView, context: Context) {}
+}
+
+@MainActor
+private struct ZagAppleCloudPhotoSheet: View {
+	let account: ZagNativeAppleID
+	let changed: () -> Void
+	@Environment(\.dismiss) private var dismiss
+	@StateObject private var session: ZagAppleCloudPhotoSession
+	init(account: ZagNativeAppleID, changed: @escaping () -> Void) {
+		self.account = account
+		self.changed = changed
+		_session = StateObject(wrappedValue: ZagAppleCloudPhotoSession(account: account))
+	}
+	var body: some View {
+		NavigationStack {
+			VStack(spacing: 0) {
+				Text("Import the photo for \(account.label) from iCloud. Your signing session is not changed.")
+					.font(.footnote).multilineTextAlignment(.center).padding(12)
+				ZagAppleCloudPhotoWebView(web: session.web)
+				VStack(spacing: 8) {
+					Text(session.message).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+					Button {
+						Task { if await session.importPhoto(for: account.id) { changed(); dismiss() } }
+					} label: {
+						HStack { if session.busy { ProgressView() }; Text(session.busy ? "Importing…" : "Import Apple Photo") }
+							.frame(maxWidth: .infinity)
+					}
+					.buttonStyle(.borderedProminent).disabled(session.busy)
+				}.padding(16)
+			}
+			.navigationTitle("Apple Account Photo").navigationBarTitleDisplayMode(.inline)
+			.toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+		}
+		.onDisappear { session.close() }
 	}
 }
 
