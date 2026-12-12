@@ -1027,8 +1027,10 @@ struct ZagNavigationZSlidersGlyph: View {
                     Image(uiImage: ZagSourcesTabIcon.image)
                         .resizable().renderingMode(.template).scaledToFit()
                         .foregroundStyle(selected ? ZagWideGamutTint.color(hex: tintHex) : ink)
-                        .frame(width: 8, height: 6)
-                        .frame(width: gap, height: 7)
+                        .frame(width: 7.5, height: 5.5)
+                        .frame(width: gap, height: 7.5)
+                        .background(Color(uiColor: colorScheme == .dark ? .systemGray3 : .systemGray4),
+                                    in: RoundedRectangle(cornerRadius: 2.5))
                     Capsule().fill(ink).frame(width: 24 - left - gap, height: 1.4)
                 }
                 .frame(width: 24, height: 7)
