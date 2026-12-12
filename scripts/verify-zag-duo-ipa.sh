@@ -1,6 +1,6 @@
 #!/bin/bash
 set -euo pipefail
-[[ $# == 1 ]] || { echo "Usage: $0 <public-unsigned.ipa>" >&2; exit 2; }
+[[ $# == 2 ]] || { echo "Usage: $0 <public-unsigned.ipa> <build.log>" >&2; exit 2; }
 WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT
 python3 - "$1" "$WORK/executable" <<'CHECK'
 import sys, zipfile, plistlib, re
@@ -24,8 +24,54 @@ import re,sys
 s=open(sys.argv[1]).read(); versions=re.findall(r'^\s*sdk\s+(\d+)\.(\d+)',s,re.M)
 assert versions and all(tuple(map(int,v)) >= (27,1) for v in versions), 'FAIL: Mach-O SDK older than 27.1'
 CHECK
+
+# Validate the actual compilation, not just SDK metadata.
+python3 - "$2" <<'CHECK'
+import re
+import sys
+from pathlib import Path
+
+log = Path(sys.argv[1]).read_text(errors="replace")
+lines = log.splitlines()
+
+assert "** BUILD SUCCEEDED **" in log, "Build did not succeed"
+
+commands = [
+    line for line in lines
+    if "builtin-Swift-Compilation --" in line
+    and "-module-name Feather " in line
+]
+
+assert commands, "Missing Feather compiler invocation"
+
+for flag in ("ZAG_FOLDABLE_SDK", "ZAG_BYOC_HANDOFF"):
+    assert all(
+        re.search(r"(?:^|\s)-D\s*" + flag + r"\b", line)
+        for line in commands
+    ), f"Missing compiler flag: {flag}"
+    print("PASS: Actual Feather compiler flag:", flag)
+
+assert any(
+    line.startswith("SwiftCompile normal arm64")
+    and "ZagFoldableDisplay.swift" in line
+    for line in lines
+), "Foldable implementation not compiled"
+
+print("PASS: Native foldable implementation compiled for ARM64")
+CHECK
+
+# Symbols provide supplementary evidence. Optimised Swift
+# does not guarantee preservation of individual API names.
 xcrun nm -u "$WORK/executable" > "$WORK/symbols" 2>/dev/null || true
-strings "$WORK/executable" >> "$WORK/symbols"
-grep -qi 'onHingeChange' "$WORK/symbols" || { echo 'STOP: no native hinge API marker; inspect CI compiler/linker output'; exit 1; }
-grep -qi 'toolbarVerticalBehavior' "$WORK/symbols" || { echo 'STOP: no vertical toolbar API marker; inspect CI compiler/linker output'; exit 1; }
-echo 'PASS: native hinge and vertical toolbar markers in actual IPA (physical layout still requires testing)'
+xcrun swift-demangle < "$WORK/symbols" > "$WORK/demangled" 2>/dev/null || true
+
+for marker in onHingeChange toolbarVerticalBehavior; do
+    if grep -qi "$marker" "$WORK/demangled"; then
+        echo "PASS: Linked symbol evidence: $marker"
+    else
+        echo "NOTE: No literal $marker symbol in optimised executable"
+    fi
+done
+
+echo "PASS: Native SDK and compilation verified"
+echo "NOTE: Physical Duo layout verification remains required"

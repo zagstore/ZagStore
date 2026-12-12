@@ -95,7 +95,7 @@ jobs:
           (cd "$STAGE" && zip -qry -X "$IPA" Payload)
           unzip -tq "$IPA"
           bash scripts/zag-check-bundle-contents.sh "$IPA"
-          bash scripts/verify-zag-duo-ipa.sh "$IPA" | tee "$REPORT/binary.txt"
+          bash scripts/verify-zag-duo-ipa.sh "$IPA" "$REPORT/build.log" | tee "$REPORT/binary.txt"
           (cd "$OUT" && shasum -a 256 "$(basename "$IPA")" > "$(basename "$IPA").sha256")
           git rev-parse HEAD > "$OUT/source-commit.txt"
       - name: Upload private test candidate
