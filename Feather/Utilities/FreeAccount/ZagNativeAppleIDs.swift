@@ -4,6 +4,8 @@ struct ZagNativeAppleID: Identifiable, Codable, Equatable, Sendable {
 	let id: UUID
 	var email: String?
 	var teams: [ZagDeveloperTeam] = []
+	// Optional, bounded, user-selected photo. Older catalogues decode without it.
+	var avatarJPEG: Data? = nil
 	var label: String { email ?? "Apple ID" }
 }
 
@@ -347,6 +349,44 @@ struct ZagNativeAppleIDs {
 			try vault.deleteSession("device")
 			try vault.deleteToken("device")
 		}
+	}
+
+
+	/// Photo metadata is separate from the signing identity. The selected account
+	/// must still be listed when an asynchronous photo import completes.
+	func setAvatar(_ jpeg: Data?, for id: UUID) throws {
+		guard jpeg.map({ !$0.isEmpty && $0.count <= 12_288 }) ?? true else { throw Failure.storage }
+		var value = try catalog()
+		guard let index = value.accounts.firstIndex(where: { $0.id == id }) else { throw Failure.unavailable }
+		value.accounts[index].avatarJPEG = jpeg
+		try vault.saveCatalog(value)
+	}
+
+	/// Development probe only. No requests, credentials, URLs, or session values
+	/// are emitted. Only explicitly named photo fields are considered. Presence
+	/// is not proof that a field is an Apple Account picture or can be downloaded.
+	func avatarSessionMetadataStatus(for id: UUID) -> String {
+		guard (try? catalog().accounts.contains { $0.id == id }) == true else { return "Apple ID unavailable" }
+		guard let bytes = try? vault.session(Self.scope(id)) else { return "No local GrandSlam session (for example, desktop token transfer)." }
+		guard let plist = try? PropertyListSerialization.propertyList(from: bytes, options: [], format: nil) else {
+			return "Stored session format could not be inspected."
+		}
+		let keys: Set<String> = ["photo", "photourl", "avatar", "avatarurl", "profilephoto", "profilephotourl", "profileimage", "profileimageurl", "accountphoto", "accountpicture", "pictureurl"]
+		var pending: [Any] = [plist]
+		var examined = 0
+		while let node = pending.popLast(), examined < 4096 {
+			examined += 1
+			if let dictionary = node as? [String: Any] {
+				for (key, value) in dictionary {
+					let normalized = key.lowercased().filter { $0.isLetter || $0.isNumber }
+					if keys.contains(normalized) { return "Possible photo field present. Retrieval and identity still need verification." }
+					if value is [String: Any] || value is [Any] { pending.append(value) }
+				}
+			} else if let array = node as? [Any] {
+				pending.append(contentsOf: array.prefix(256))
+			}
+		}
+		return pending.isEmpty ? "No recognised photo field in the stored session." : "Session scan reached its safety limit."
 	}
 
 	func signOut(_ id: UUID) throws {

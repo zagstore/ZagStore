@@ -1,6 +1,9 @@
 #if canImport(SwiftUI)
 import SwiftUI
 import UIKit
+import ContactsUI
+import PhotosUI
+import ImageIO
 
 struct ZagAppleSigningSettingsView: View {
 	@AppStorage("Feather.userTintColor") private var themeColorHex = "#0090FF"
@@ -331,6 +334,148 @@ struct ZagAppleSigningSettingsView: View {
 	}
 }
 
+
+/// Shared across the Apple IDs list, detail page and signing-account chooser.
+private struct ZagAppleIDAvatar: View {
+	let account: ZagNativeAppleID
+	let connected: Bool
+	let active: Bool
+	var body: some View {
+		Group {
+			if let data = account.avatarJPEG, let image = UIImage(data: data) {
+				Image(uiImage: image).resizable().scaledToFill()
+			} else {
+				Image(systemName: "person.crop.circle.fill")
+					.resizable().scaledToFit()
+					.foregroundStyle(connected ? Color.green : Color.secondary)
+			}
+		}
+		.frame(width: 34, height: 34)
+		.clipShape(Circle())
+		.overlay(alignment: .bottomTrailing) {
+			if connected {
+				Circle().fill(active ? Color.green : Color.secondary)
+					.frame(width: 10, height: 10)
+					.overlay { Circle().strokeBorder(Color(uiColor: .secondarySystemGroupedBackground), lineWidth: 2) }
+			}
+		}
+		.accessibilityHidden(true)
+	}
+}
+
+private enum ZagAppleIDAvatarEncoding {
+	static func jpeg(_ data: Data) -> Data? {
+		guard !data.isEmpty, data.count <= 20 * 1024 * 1024,
+			  let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary) else { return nil }
+		for pixels in [144, 112, 80] {
+			let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
+				kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: pixels,
+				kCGImageSourceShouldCacheImmediately: true]
+			guard let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+			let image = UIImage(cgImage: cg)
+			for quality: CGFloat in [0.82, 0.65, 0.45] {
+				if let jpeg = image.jpegData(compressionQuality: quality), jpeg.count <= 12_288 { return jpeg }
+			}
+		}
+		return nil
+	}
+}
+
+/// The native picker grants access to one selected contact only. It does not
+/// enumerate Contacts or silently associate the device's My Card with another ID.
+private struct ZagAppleIDContactPhotoPicker: UIViewControllerRepresentable {
+	let selected: (Data?) -> Void
+	let cancelled: () -> Void
+	func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
+	func makeUIViewController(context: Context) -> CNContactPickerViewController {
+		let picker = CNContactPickerViewController()
+		picker.delegate = context.coordinator
+		return picker
+	}
+	func updateUIViewController(_ controller: CNContactPickerViewController, context: Context) {}
+	final class Coordinator: NSObject, CNContactPickerDelegate {
+		let parent: ZagAppleIDContactPhotoPicker
+		init(parent: ZagAppleIDContactPhotoPicker) { self.parent = parent }
+		func contactPicker(_ picker: CNContactPickerViewController, didSelect contact: CNContact) {
+			let thumbnail = contact.isKeyAvailable(CNContactThumbnailImageDataKey) ? contact.thumbnailImageData : nil
+			let full = contact.isKeyAvailable(CNContactImageDataKey) ? contact.imageData : nil
+			parent.selected(thumbnail ?? full)
+		}
+		func contactPickerDidCancel(_ picker: CNContactPickerViewController) { parent.cancelled() }
+	}
+}
+
+private struct ZagAppleIDAvatarEditor: View {
+	let account: ZagNativeAppleID
+	let changed: () -> Void
+	@State private var contactPicker = false
+	@State private var photo: PhotosPickerItem?
+	@State private var loading = false
+	@State private var error: String?
+	@State private var probe: String?
+	@AppStorage("ZagStore.advancedSettingsUnlocked") private var advanced = false
+	var body: some View {
+		Section {
+			Button {
+				contactPicker = true
+			} label: { Label("Use Contact Photo", systemImage: "person.crop.circle") }
+			.disabled(loading)
+			PhotosPicker(selection: $photo, matching: .images) {
+				Label("Choose Photo", systemImage: "photo")
+			}
+			.disabled(loading)
+			if account.avatarJPEG != nil {
+				Button("Remove Photo", role: .destructive) { save(nil) }
+					.disabled(loading)
+			}
+			if loading { ProgressView("Preparing photo…") }
+			if advanced {
+				Button("Check Apple Photo Availability") {
+					probe = ZagNativeAppleIDs.shared.avatarSessionMetadataStatus(for: account.id)
+				}
+				if let probe { Text(probe).font(.footnote).foregroundStyle(.secondary) }
+			}
+		} header: {
+			Text("Profile Photo")
+		} footer: {
+			Text("Choose your own contact card or a photo for this Apple ID. It stays in Zag Store and does not change your Apple Account picture.")
+		}
+		.sheet(isPresented: $contactPicker) {
+			ZagAppleIDContactPhotoPicker(selected: { data in
+				contactPicker = false
+				if let data { importPhoto(data) }
+				else { error = "This contact has no accessible photo. Choose a photo instead." }
+			}, cancelled: { contactPicker = false })
+		}
+		.task(id: photo) {
+			guard let item = photo else { return }
+			loading = true
+			defer { loading = false; if photo == item { photo = nil } }
+			do {
+				guard let data = try await item.loadTransferable(type: Data.self) else {
+					error = "The photo could not be loaded."; return
+				}
+				guard !Task.isCancelled, photo == item else { return }
+				importPhoto(data)
+			} catch is CancellationError {} catch { error = "The photo could not be loaded." }
+		}
+		.alert("Profile Photo", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+			Button("OK", role: .cancel) {}
+		} message: { Text(error ?? "") }
+	}
+	private func importPhoto(_ data: Data) {
+		guard let jpeg = ZagAppleIDAvatarEncoding.jpeg(data) else { error = "This image could not be prepared. Try a smaller photo."; return }
+		save(jpeg)
+	}
+	private func save(_ jpeg: Data?) {
+		do {
+			try ZagNativeAppleIDs.shared.setAvatar(jpeg, for: account.id)
+			UISelectionFeedbackGenerator().selectionChanged()
+			changed()
+		} catch { self.error = "The profile photo could not be saved." }
+	}
+}
+
 private struct ZagAppleIDAccountLabel: View {
 	let account: ZagNativeAppleID
 	let isActive: Bool
@@ -349,8 +494,7 @@ private struct ZagAppleIDAccountLabel: View {
 				.font(.caption)
 			}
 		} icon: {
-			Image(systemName: connected ? "person.crop.circle.badge.checkmark" : "person.crop.circle")
-				.foregroundStyle(connected ? Color.green : Color.accentColor)
+			ZagAppleIDAvatar(account: account, connected: connected, active: isActive)
 		}
 	}
 }
@@ -396,6 +540,9 @@ private struct ZagAppleIDAccountDetail: View {
 				}
 			}
 			#endif
+			if let current = catalog.accounts.first(where: { $0.id == account.id }) {
+				ZagAppleIDAvatarEditor(account: current, changed: reload)
+			}
 			Section {
 				Button("Sign Out", role: .destructive) { confirmingSignOut = true }
 			}
