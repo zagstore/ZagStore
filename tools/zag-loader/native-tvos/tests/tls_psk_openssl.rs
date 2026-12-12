@@ -50,7 +50,7 @@ fn start(openssl: &str, psk_hex: &str, cipher: &str) -> (Server, u16, mpsc::Rece
     let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
     let mut child = Command::new(openssl)
         .args(["s_server", "-tls1_2", "-nocert", "-psk", psk_hex, "-psk_identity", "", "-cipher", cipher])
-        .args(["-accept", &format!("127.0.0.1:{port}"), "-naccept", "2", "-msg", "-state"])
+        .args(["-accept", &format!("127.0.0.1:{port}"), "-naccept", "1", "-msg", "-state"])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -102,8 +102,6 @@ async fn handshake_interoperates_with_openssl_s_server() {
         ready.recv_timeout(Duration::from_secs(5)).unwrap_or_else(|error| {
             panic!("{cipher}: OpenSSL did not report that its IPv4 listener was ready: {error}; {}", server.diagnostics())
         });
-        std::net::TcpStream::connect(("127.0.0.1", port))
-            .unwrap_or_else(|error| panic!("{cipher}: TCP readiness probe failed: {error}; {}", server.diagnostics()));
         if let Err(error) = connect(port, &psk).await {
             panic!("{cipher}: {error}; {}", server.diagnostics());
         }
@@ -112,8 +110,6 @@ async fn handshake_interoperates_with_openssl_s_server() {
         ready.recv_timeout(Duration::from_secs(5)).unwrap_or_else(|error| {
             panic!("{cipher}: OpenSSL did not report that its IPv4 listener was ready: {error}; {}", server.diagnostics())
         });
-        std::net::TcpStream::connect(("127.0.0.1", port))
-            .unwrap_or_else(|error| panic!("{cipher}: TCP readiness probe failed: {error}; {}", server.diagnostics()));
         assert!(connect(port, &[0xa5; 32]).await.is_err(), "{cipher}: wrong PSK must fail");
         let _ = server.diagnostics();
     }
