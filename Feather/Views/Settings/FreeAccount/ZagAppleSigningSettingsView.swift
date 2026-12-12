@@ -1,6 +1,7 @@
 #if canImport(SwiftUI)
 import SwiftUI
 import UIKit
+import Contacts
 import ContactsUI
 import PhotosUI
 import ImageIO
@@ -337,13 +338,45 @@ struct ZagAppleSigningSettingsView: View {
 
 
 /// Shared across the Apple IDs list, detail page and signing-account chooser.
+private enum ZagAutomaticContactPhoto {
+	static let preference = "ZagStore.automaticContactPhotos"
+	static let didSave = Notification.Name("ZagStore.automaticContactPhotoSaved")
+	static func canRead() -> Bool {
+		let status = CNContactStore.authorizationStatus(for: .contacts)
+		if status == .authorized { return true }
+		if #available(iOS 18.0, *), status == .limited { return true }
+		return false
+	}
+	static func lookup(_ email: String) async -> Data? {
+		guard !email.isEmpty, email.contains("@"), email.utf8.count <= 320, canRead() else { return nil }
+		return await Task.detached(priority: .utility) { () -> Data? in
+			guard canRead() else { return nil }
+			let keys = [CNContactEmailAddressesKey, CNContactThumbnailImageDataKey] as [CNKeyDescriptor]
+			let predicate = CNContact.predicateForContacts(matchingEmailAddress: email)
+			guard let contacts = try? CNContactStore().unifiedContacts(matching: predicate, keysToFetch: keys) else { return nil }
+			let matches = contacts.filter { contact in
+				contact.emailAddresses.contains { ($0.value as String).trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == email }
+			}
+			guard matches.count == 1, let bytes = matches[0].thumbnailImageData,
+				  !bytes.isEmpty, bytes.count <= 2 * 1024 * 1024 else { return nil }
+			return bytes
+		}.value
+	}
+}
+
 private struct ZagAppleIDAvatar: View {
 	let account: ZagNativeAppleID
 	let connected: Bool
 	let active: Bool
+	@AppStorage("ZagStore.automaticContactPhotos") private var automatic = false
+	@State private var resolved: Data?
+	@State private var resolvedID: UUID?
+	private var effectivePhoto: Data? {
+		account.avatarJPEG ?? ((account.suppressAutomaticAvatar != true && resolvedID == account.id) ? resolved : nil)
+	}
 	var body: some View {
 		Group {
-			if let data = account.avatarJPEG, let image = UIImage(data: data) {
+			if let data = effectivePhoto, let image = UIImage(data: data) {
 				Image(uiImage: image).resizable().scaledToFill()
 			} else {
 				Image(systemName: "person.crop.circle.fill")
@@ -359,6 +392,19 @@ private struct ZagAppleIDAvatar: View {
 					.frame(width: 10, height: 10)
 					.overlay { Circle().strokeBorder(Color(uiColor: .secondarySystemGroupedBackground), lineWidth: 2) }
 			}
+		}
+		.task(id: "\(account.id.uuidString):\(account.avatarJPEG == nil):\(account.suppressAutomaticAvatar == true):\(automatic):\(connected)") {
+			resolved = nil
+			resolvedID = nil
+			guard automatic, connected, account.avatarJPEG == nil, account.suppressAutomaticAvatar != true else { return }
+			let email = (account.email ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+			guard let bytes = await ZagAutomaticContactPhoto.lookup(email), !Task.isCancelled,
+				  UserDefaults.standard.bool(forKey: ZagAutomaticContactPhoto.preference),
+				  ZagAutomaticContactPhoto.canRead(), let jpeg = ZagAppleIDAvatarEncoding.jpeg(bytes) else { return }
+			guard (try? ZagNativeAppleIDs.shared.saveAutomaticAvatar(jpeg, for: account.id, email: email)) == true else { return }
+			resolvedID = account.id
+			resolved = jpeg
+			NotificationCenter.default.post(name: ZagAutomaticContactPhoto.didSave, object: account.id)
 		}
 		.accessibilityHidden(true)
 	}
@@ -413,7 +459,8 @@ private struct ZagAppleIDAvatarEditor: View {
 	@State private var photo: PhotosPickerItem?
 	@State private var loading = false
 	@State private var error: String?
-	@State private var nativeProfileDiagnostic: String?
+	@AppStorage("ZagStore.automaticContactPhotos") private var automatic = false
+	@State private var requestingContactAccess = false
 	let importApplePhoto: () -> Void
 	var body: some View {
 		Section {
@@ -431,21 +478,29 @@ private struct ZagAppleIDAvatarEditor: View {
 				Button("Remove Photo", role: .destructive) { save(nil) }
 					.disabled(loading)
 			}
+			Button {
+				if automatic { automatic = false; return }
+				requestingContactAccess = true
+				Task { @MainActor in
+					defer { requestingContactAccess = false }
+					if CNContactStore.authorizationStatus(for: .contacts) == .notDetermined {
+						_ = try? await CNContactStore().requestAccess(for: .contacts)
+					}
+					guard ZagAutomaticContactPhoto.canRead() else {
+						error = "Allow Contacts access in Settings, or use the contact picker to choose one photo."
+						return
+					}
+					automatic = true
+				}
+			} label: {
+				Label(automatic ? "Disable Automatic Contact Photos" : "Enable Automatic Contact Photos", systemImage: "person.crop.circle.badge.checkmark")
+			}
+			.disabled(loading || requestingContactAccess)
 			if loading { ProgressView("Preparing photo…") }
-			Button("Check Native Photo Metadata") {
-				nativeProfileDiagnostic = ZagNativeAppleIDs.shared.avatarSessionMetadataStatus(for: account.id)
-			}
-			.disabled(loading)
-			if let nativeProfileDiagnostic {
-				Text(nativeProfileDiagnostic)
-					.font(.footnote)
-					.foregroundStyle(.secondary)
-					.textSelection(.enabled)
-			}
 		} header: {
 			Text("Profile Photo")
 		} footer: {
-			Text("Import your own iCloud contact picture directly from Apple, or choose a local photo. Only the thumbnail is saved. Signing credentials are unchanged.")
+			Text("Import your iCloud contact picture or choose a local photo. Automatic contact photos match the Apple ID email using contacts you allow. Only the thumbnail is saved; removing it stops automatic replacement.")
 		}
 		.sheet(isPresented: $contactPicker) {
 			ZagAppleIDContactPhotoPicker(selected: { data in
@@ -453,6 +508,15 @@ private struct ZagAppleIDAvatarEditor: View {
 				if let data { importPhoto(data) }
 				else { error = "This contact has no accessible photo. Choose a photo instead." }
 			}, cancelled: { contactPicker = false })
+		}
+		.task(id: "\(account.id.uuidString):\(automatic):\(account.avatarJPEG == nil):\(account.suppressAutomaticAvatar == true)") {
+			guard automatic, account.avatarJPEG == nil, account.suppressAutomaticAvatar != true,
+				  ZagNativeAppleIDs.shared.connectedToken(account.id) != nil else { return }
+			let email = (account.email ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+			guard let bytes = await ZagAutomaticContactPhoto.lookup(email), !Task.isCancelled,
+				  UserDefaults.standard.bool(forKey: ZagAutomaticContactPhoto.preference),
+				  ZagAutomaticContactPhoto.canRead(), let jpeg = ZagAppleIDAvatarEncoding.jpeg(bytes) else { return }
+			if (try? ZagNativeAppleIDs.shared.saveAutomaticAvatar(jpeg, for: account.id, email: email)) == true { changed() }
 		}
 		.task(id: photo) {
 			guard let item = photo else { return }
@@ -494,6 +558,7 @@ private final class ZagAppleCloudPhotoSession: NSObject, ObservableObject, WKNav
 	private var started = false
 	@Published private(set) var pageLoading = true
 	@Published private(set) var pageFailed = false
+	@Published private(set) var completedSettingsNavigation = 0
 	init(account: ZagNativeAppleID) {
 		let configuration = WKWebViewConfiguration()
 		configuration.websiteDataStore = .nonPersistent()
@@ -522,6 +587,10 @@ private final class ZagAppleCloudPhotoSession: NSObject, ObservableObject, WKNav
 		guard !closed else { return }
 		pageLoading = false
 		pageFailed = false
+		if let url = webView.url, url.scheme == "https", url.host == "www.icloud.com",
+		   url.path == "/settings" || url.path.hasPrefix("/settings/") {
+			completedSettingsNavigation += 1
+		}
 	}
 	private func pageDidFail(_ error: Error) {
 		guard !closed else { return }
@@ -691,6 +760,7 @@ private struct ZagAppleCloudPhotoSheet: View {
 	let changed: () -> Void
 	@Environment(\.dismiss) private var dismiss
 	@StateObject private var session: ZagAppleCloudPhotoSession
+	@State private var automaticAttempts = 0
 	init(account: ZagNativeAppleID, changed: @escaping () -> Void) {
 		self.account = account
 		self.changed = changed
@@ -729,6 +799,15 @@ private struct ZagAppleCloudPhotoSheet: View {
 			.toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
 		}
 		.onAppear { session.start() }
+		.task(id: session.completedSettingsNavigation) {
+			guard session.completedSettingsNavigation > 0, automaticAttempts < 2 else { return }
+			try? await Task.sleep(nanoseconds: 600_000_000)
+			guard !Task.isCancelled, !session.busy, !session.pageLoading, !session.pageFailed,
+				  let url = session.web.url, url.scheme == "https", url.host == "www.icloud.com",
+				  url.path == "/settings" || url.path.hasPrefix("/settings/") else { return }
+			automaticAttempts += 1
+			if await session.importPhoto(for: account.id) { changed(); dismiss() }
+		}
 		.interactiveDismissDisabled(session.busy)
 		.onDisappear { session.close() }
 	}
@@ -833,6 +912,9 @@ private struct ZagAppleIDAccountDetail: View {
 			}
 		}) { request in
 			ZagAppleCloudPhotoSheet(account: request.account, changed: { applePhotoChanged = true })
+		}
+		.onReceive(NotificationCenter.default.publisher(for: ZagAutomaticContactPhoto.didSave)) { notice in
+			if notice.object as? UUID == account.id { reload() }
 		}
 	}
 	private func reload() {

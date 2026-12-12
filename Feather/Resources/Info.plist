@@ -279,5 +279,7 @@
         </dict>
     </dict>
 </dict>
+	<key>NSContactsUsageDescription</key>
+	<string>Zag Store can match your Apple ID email to an authorised contact to display its photo. Only the thumbnail is saved.</string>
 </dict>
 </plist>

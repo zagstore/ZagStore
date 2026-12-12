@@ -6,6 +6,8 @@ struct ZagNativeAppleID: Identifiable, Codable, Equatable, Sendable {
 	var teams: [ZagDeveloperTeam] = []
 	// Optional, bounded, user-selected photo. Older catalogues decode without it.
 	var avatarJPEG: Data? = nil
+	// Zag automatic profile photos v26: an explicit removal prevents repopulation.
+	var suppressAutomaticAvatar: Bool? = nil
 	var label: String { email ?? "Apple ID" }
 }
 
@@ -359,12 +361,26 @@ struct ZagNativeAppleIDs {
 		var value = try catalog()
 		guard let index = value.accounts.firstIndex(where: { $0.id == id }) else { throw Failure.unavailable }
 		value.accounts[index].avatarJPEG = jpeg
+		value.accounts[index].suppressAutomaticAvatar = (jpeg == nil)
 		try vault.saveCatalog(value)
 	}
 
 	/// Development probe only. No requests, credentials, URLs, or session values
 	/// are emitted. Only explicitly named photo fields are considered. Presence
 	/// is not proof that a field is an Apple Account picture or can be downloaded.
+	/// Compare-and-set: never replace a selected photo or repopulate a removed one.
+	func saveAutomaticAvatar(_ jpeg: Data, for id: UUID, email: String) throws -> Bool {
+		guard !jpeg.isEmpty, jpeg.count <= 12_288 else { return false }
+		var value = try catalog()
+		guard let index = value.accounts.firstIndex(where: { $0.id == id }),
+			  (value.accounts[index].email ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == email,
+			  value.accounts[index].avatarJPEG == nil,
+			  value.accounts[index].suppressAutomaticAvatar != true else { return false }
+		value.accounts[index].avatarJPEG = jpeg
+		try vault.saveCatalog(value)
+		return true
+	}
+
 	func avatarSessionMetadataStatus(for id: UUID) -> String {
 		// Zag native profile diagnostic v25: read-only, bounded, no field values leave this method.
 		guard (try? catalog().accounts.contains { $0.id == id }) == true else { return "Account unavailable." }
