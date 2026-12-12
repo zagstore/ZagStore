@@ -1295,39 +1295,82 @@ extension SettingsView {
 	}
 
 	private func _feedback() -> some View {
-		// Standard native Form rows, exactly like the Apple Accounts section.
-		// Do not suppress row separators or replace the system's Label style.
+		// One native Form cell, three independent actions. A previous fix
+		// (81d7cd44) removed a physical inter-cell seam in this same card.
+		// Individual native cells recreate that seam even with separators hidden.
 		Section {
-			NavigationLink(value: ZagSettingsDestination.about) {
-				Label { Text("Zag Store") } icon: {
-					FRAppIconView(size: 25)
-						.frame(width: 28, alignment: .center)
-				}
-			}
-			Button { _showFeedback = true } label: {
-				Label { Text("Feedback") } icon: {
-					Image(systemName: "text.bubble")
-						.imageScale(.medium)
-						.frame(width: 28, alignment: .center)
-				}
-			}
-			Button { _showsSetupGuide = true } label: {
-				Label {
-					VStack(alignment: .leading, spacing: 2) {
-						Text("Setup Guide")
-						Text("Signing, Apple IDs and pairing, step by step")
-							.font(.caption).foregroundStyle(.secondary)
+			VStack(spacing: 0) {
+				Button {
+					if embeddedInAccountNavigation {
+						onAccountNavigate?(.about)
+					} else {
+						_settingsPath.append(ZagSettingsDestination.about)
 					}
-				} icon: {
-					Image(systemName: "sparkles")
-						.imageScale(.medium)
-						.frame(width: 28, alignment: .center)
+				} label: {
+					_aboutCardRow(icon: { FRAppIconView(size: 25) }, title: {
+						Text("Zag Store").foregroundStyle(.primary)
+					}, chevron: true)
 				}
+				.buttonStyle(ZagActivityRowButtonStyle())
+				_aboutCardDivider
+				Button { _showFeedback = true } label: {
+					_aboutCardRow(icon: {
+						Image(systemName: "text.bubble").foregroundStyle(.tint)
+					}, title: { Text("Feedback").foregroundStyle(.tint) })
+				}
+				.buttonStyle(ZagActivityRowButtonStyle())
+				_aboutCardDivider
+				Button { _showsSetupGuide = true } label: {
+					_aboutCardRow(icon: {
+						Image(systemName: "sparkles").foregroundStyle(.tint)
+					}, title: {
+						VStack(alignment: .leading, spacing: 2) {
+							Text("Setup Guide").foregroundStyle(.tint)
+							Text("Signing, Apple IDs and pairing, step by step")
+								.font(.caption).foregroundStyle(.secondary)
+						}
+					})
+				}
+				.buttonStyle(ZagActivityRowButtonStyle())
+				.accessibilityIdentifier("settings.setupGuide")
 			}
-			.accessibilityIdentifier("settings.setupGuide")
+			.listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+			// No native internal separators: the two inset dividers are inside
+			// this one cell, while the system supplies its background and corners.
+			.listRowSeparator(.hidden)
 		} header: {
 			Text("About")
 		}
+	}
+
+	private func _aboutCardRow<Icon: View, Title: View>(
+		@ViewBuilder icon: () -> Icon,
+		@ViewBuilder title: () -> Title,
+		chevron: Bool = false
+	) -> some View {
+		HStack(alignment: .center, spacing: 12) {
+			icon().imageScale(.medium)
+				.frame(width: 28, alignment: .center)
+				.accessibilityHidden(true)
+			title().frame(maxWidth: .infinity, alignment: .leading)
+			if chevron {
+				Image(systemName: "chevron.right")
+					.font(.footnote.weight(.semibold))
+					.foregroundStyle(.tertiary)
+					.accessibilityHidden(true)
+			}
+		}
+		.padding(.horizontal, 20)
+		.padding(.vertical, 12)
+		.frame(minHeight: 52)
+		.contentShape(Rectangle())
+	}
+
+	private var _aboutCardDivider: some View {
+		Divider()
+			.padding(.leading, 60)
+			.padding(.trailing, 20)
+			.accessibilityHidden(true)
 	}
 
 	@ViewBuilder

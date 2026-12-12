@@ -107,21 +107,32 @@ struct ZagAppleSigningSettingsView: View {
 	}
 
 	private func stat(_ value: Int, _ title: String, _ symbol: String, _ color: Color) -> some View {
+		// Match ZagActivityStatTile's glyph and count, on the same line.
 		let layout = dynamicTypeSize >= .xxLarge
-			? AnyLayout(HStackLayout(spacing: 10)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+			? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
 		return layout {
 			HStack(alignment: .center, spacing: 8) {
 				Image(systemName: symbol)
-					.font(.title2.weight(.semibold))
-					.foregroundStyle(color)
+					.font(.system(size: 12, weight: .bold))
+					.foregroundStyle(.white)
+					.frame(width: 26, height: 26)
+					.background(color.gradient, in: Circle())
+					.overlay { Circle().strokeBorder(.white.opacity(0.35), lineWidth: 0.75) }
+					.shadow(color: color.opacity(0.35), radius: 4, y: 2)
 					.accessibilityHidden(true)
 				Text(value.formatted())
-					.font(.system(.title2, design: .rounded).weight(.bold)).monospacedDigit()
+					.font(.system(size: 30, weight: .bold, design: .rounded))
+					.monospacedDigit()
+					.foregroundStyle(value == 0 ? Color.secondary : Color.primary)
+					.lineLimit(1)
+					.minimumScaleFactor(0.6)
 					.modifier(ZagNumericTextTransition(value: value))
 			}
 			Text(title).font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+				.lineLimit(1).minimumScaleFactor(0.75)
 		}
-		.padding(12)
+		.padding(.horizontal, 12)
+		.padding(.vertical, 11)
 		.frame(maxWidth: .infinity, alignment: .leading)
 		.background(.thinMaterial, in: RoundedRectangle(cornerRadius: 16))
 		.background(color.opacity(0.09), in: RoundedRectangle(cornerRadius: 16))
@@ -134,7 +145,7 @@ struct ZagAppleSigningSettingsView: View {
 
 	private var accountsSection: some View {
 		VStack(alignment: .leading, spacing: 8) {
-			ZagSectionHeading(title: "Apple IDs")
+			ZagSectionHeading(title: "Remembered IDs")
 			ZagActivityGroup {
 				ForEach(Array(catalog.accounts.enumerated()), id: \.element.id) { index, account in
 					if index > 0 { ZagActivityDivider(leading: 66) }
@@ -161,6 +172,7 @@ struct ZagAppleSigningSettingsView: View {
 			}
 			.buttonStyle(.borderedProminent)
 			.buttonBorderShape(.capsule)
+			.padding(.top, 6)
 		}
 	}
 
