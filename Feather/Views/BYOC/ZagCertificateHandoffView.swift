@@ -64,6 +64,7 @@ struct ZagCertificateHandoffView: View {
 				VStack(spacing: 22) {
 					content
 				}
+				.tint(tint)
 				.frame(maxWidth: 420)
 				.padding(.horizontal, 24)
 				.padding(.top, 8)
@@ -77,7 +78,7 @@ struct ZagCertificateHandoffView: View {
 			.navigationBarTitleDisplayMode(.inline)
 			.zagSetupToolbar(toolbarAction)
 		}
-		.tint(tint)
+		.tint(.primary)
 		.zagAdaptiveSheet(contentHeight: contentHeight)
 		.presentationDragIndicator(isWaiting ? .hidden : .visible)
 		.interactiveDismissDisabled(isWaiting)

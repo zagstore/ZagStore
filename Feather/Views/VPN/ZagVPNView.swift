@@ -85,7 +85,7 @@ struct ZagVPNView: View {
 					automationSection
 					sessionSection
 				}
-				endpointsSection
+				if !vpn.usesExternalTunnel { endpointsSection }
 				if !vpn.usesExternalTunnel || !vpn.history.isEmpty { historySection }
 				aboutFooter
 			}
@@ -106,7 +106,7 @@ struct ZagVPNView: View {
 		.onAppear {
 			vpn.start()
 			link.startIfNeeded()
-			vpn.startStatistics()
+			if !vpn.usesExternalTunnel { vpn.startStatistics() }
 		}
 		.onDisappear { vpn.stopStatistics() }
 		.sheet(item: $sheet) { sheet in
@@ -640,7 +640,7 @@ struct ZagVPNView: View {
 				}
 				.padding(16)
 			}
-			Text("Installs, updates, refreshes and removals use the same device operations as Zag VPN; only the route to this \(ZagDeviceWording.noun)'s services differs. Signing with a profile that grants Packet Tunnel turns on Zag VPN.")
+			Text("Installs, updates, refreshes and removals use the same device operations as Zag VPN; only the route to this \(ZagDeviceWording.noun)'s services differs. To use Zag VPN, install the VPN-enabled edition with a compatible signing identity and provisioning profile.")
 				.font(.footnote)
 				.foregroundStyle(.secondary)
 				.fixedSize(horizontal: false, vertical: true)
