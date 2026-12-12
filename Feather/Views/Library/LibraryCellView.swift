@@ -180,6 +180,12 @@ struct LibraryCellView: View {
 						size: 62
 					)
 
+                    if runningInstallation != nil {
+                        ZagRunningStoreSpectrumBorder()
+                            .frame(width: 62, height: 62)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
 					if runningInstallation == nil {
 						ZagLibraryRepositoryBadge(bundleID: app.identifier, onTap: onRepositoryBadgeTap)
 					}
@@ -476,13 +482,16 @@ extension LibraryCellView {
 			let certificate = status == nil && !_isNativeAccountApp ? Storage.shared.getCertificate(from: app) : nil
 			let update = isManagedInstalled ? availableUpdate : nil
 			let certRevoked = certificate?.revoked == true
-			let expiry = status != nil ? status?.expiry :
+			let expiry = status != nil ? (status?.expiry ?? status?.verifiedMainAppExpiry) :
 				(_isNativeAccountApp ? _nativeProfileExpiry : (_receiptExpiry ?? certificate?.expiration))
+			let managePill = status != nil && _runningControlMode.pill?.title == "Manage"
 			ZStack {
 				// One control: Install contracts into the progress circle and
 				// expands back into Install, Update or Open.
 				ZagInstallControl(
 					mode: status == nil ? _signedControlMode(update: update) : _runningControlMode,
+                    tint: managePill ? .white : nil,
+                    fill: managePill ? .clear : nil,
 					action: {
 						if status == nil { _signedControlTap(update: update) }
 						else if jobs.job(_jobKey) == nil {
@@ -494,6 +503,18 @@ extension LibraryCellView {
 					},
 					cancelAction: _canCancelFromControl ? _requestCancel : nil
 				)
+                .background {
+                    if managePill, let pill = _runningControlMode.pill {
+                        Capsule()
+                            .fill(LinearGradient(colors: [
+                                Color(red: 0.05, green: 0.37, blue: 1.00),
+                                Color(red: 0.42, green: 0.18, blue: 1.00),
+                                Color(red: 0.95, green: 0.16, blue: 0.89)
+                            ], startPoint: .leading, endPoint: .trailing))
+                            .frame(width: ZagInstallControlMeasure.pillWidth(pill), height: ZagInstallControlLayout.pillHeight)
+                            .allowsHitTesting(false)
+                    }
+                }
 
 				if let caption = status == nil ? _signedCaption(update: update) : _jobCaption {
 					_progressCaption(caption)
@@ -1176,4 +1197,26 @@ private struct ZagRunningDetailsSheet: View {
 			.toolbar { ToolbarItem(placement: .confirmationAction) { Button { dismiss() } label: { Image(systemName: "xmark") }.accessibilityLabel("Close") } }
 		}
 	}
+}
+
+
+private struct ZagRunningStoreSpectrumBorder: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var rotating = false
+    private let spectrum: [Color] = [
+        Color(red: 0.00, green: 0.86, blue: 1.00),
+        Color(red: 0.05, green: 0.37, blue: 1.00),
+        Color(red: 0.42, green: 0.18, blue: 1.00),
+        Color(red: 0.95, green: 0.16, blue: 0.89),
+        Color(red: 0.00, green: 0.86, blue: 1.00)
+    ]
+    var body: some View {
+        RoundedRectangle(cornerRadius: 62 * 0.2677, style: .continuous)
+            .strokeBorder(AngularGradient(colors: spectrum, center: .center,
+                                           angle: .degrees(rotating ? 360 : 0)), lineWidth: 0.75)
+            .onAppear {
+                guard !reduceMotion else { return }
+                withAnimation(.linear(duration: 5).repeatForever(autoreverses: false)) { rotating = true }
+            }
+    }
 }

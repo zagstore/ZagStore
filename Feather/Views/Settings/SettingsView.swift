@@ -342,6 +342,9 @@ struct SettingsView: View {
 	@State private var _showFeedback = false
 	@Environment(\.openURL) private var openURL
 	@State private var _pendingCertificateDelete: CertificatePair?
+    @State private var _renameSettingsCertificate: CertificatePair?
+    @State private var _renameSettingsPresented = false
+    @State private var _renameSettingsName = ""
 	@State private var _settingsSectionOrder = zagDefaultSettingsSectionOrder
 	@State private var _showsSetupGuide = false
 	@State private var _isReorderingSettings = false
@@ -451,6 +454,7 @@ struct SettingsView: View {
 					ZagSigningIdentityCard(
 						kind: .imported,
 						title: cert.nickname ?? "Certificate",
+                        copyName: Storage.shared.getProvisionFileDecoded(for: cert)?.Name,
 						subtitle: "Imported certificate",
 						expiry: cert.expiration,
 						health: .evaluate(expiry: cert.expiration, revoked: cert.revoked,
@@ -458,6 +462,17 @@ struct SettingsView: View {
 					)
 					.contentShape(Rectangle())
 					.onTapGesture { _selectedCertificateInfo = cert }
+                    .contextMenu {
+                        Button("Rename", systemImage: "pencil") {
+                            _renameSettingsCertificate = cert
+                            _renameSettingsName = cert.nickname ?? ""
+                            _renameSettingsPresented = true
+                        }
+                        Button("Copy Name", systemImage: "doc.on.doc") {
+                            UIPasteboard.general.string = Storage.shared.getProvisionFileDecoded(for: cert)?.Name ?? cert.nickname ?? "Certificate"
+                            UINotificationFeedbackGenerator().notificationOccurred(.success)
+                        }
+                    }
                     .listRowInsets(EdgeInsets(top: 10, leading: 20, bottom: 10, trailing: 20))
 					.swipeActions(edge: .trailing) {
 						Button(role: .destructive) {
@@ -677,9 +692,21 @@ struct SettingsView: View {
                 }
 			}
 		}
+        .fullScreenCover(isPresented: $_showsSetupGuide) {
+            ZagOnboardingView(close: { _showsSetupGuide = false }) { _showsSetupGuide = false }
+        }
 		.sheet(item: $_selectedCertificateInfo) { cert in
             NavigationStack {
                 CertificatesInfoView(cert: cert)
+            }
+        }
+        .alert("Rename Certificate", isPresented: $_renameSettingsPresented, presenting: _renameSettingsCertificate) { cert in
+            TextField("Name", text: $_renameSettingsName)
+            Button("Cancel", role: .cancel) {}
+            Button("Save") {
+                let name = _renameSettingsName.trimmingCharacters(in: .whitespacesAndNewlines)
+                cert.nickname = name.isEmpty ? nil : name
+                Storage.shared.saveContext()
             }
         }
 		.alert("Send Feedback", isPresented: $_showFeedback) {
@@ -1305,9 +1332,7 @@ extension SettingsView {
 				}
 			}
 			.accessibilityIdentifier("settings.setupGuide")
-			.fullScreenCover(isPresented: $_showsSetupGuide) {
-				ZagOnboardingView(close: { _showsSetupGuide = false }) { _showsSetupGuide = false }
-			}
+
     }
     
 	@ViewBuilder

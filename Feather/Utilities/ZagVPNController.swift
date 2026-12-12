@@ -102,6 +102,8 @@ final class ZagVPNController: ObservableObject {
 	private var launchTask: Task<Void, Never>?
 	private var launchEvaluated = false
 	private var launchUserOverride = false
+	// Capture an observed failed start even when polling misses .connecting.
+	private var launchFailureGeneration: UInt64 = 0
 
 	private static let preferencesKey = "ZagStore.vpn.preferences.v1"
 	private static let historyKey = "ZagStore.vpn.history.v1"
@@ -327,7 +329,7 @@ final class ZagVPNController: ObservableObject {
 	private func connectOnLaunchWithRetry() async {
 		if await connect(origin: .launch) { return }
 		record(.failed, "Connect on Launch: " + (lastError ?? "connection did not start"))
-		for (index, delay) in [UInt64(5_000_000_000), UInt64(10_000_000_000)].enumerated() {
+		for (index, delay) in [UInt64(1_000_000_000), UInt64(3_000_000_000)].enumerated() {
 			guard launchRetryAllowed else { return }
 			record(.operation, "Connect on Launch: retry \(index + 1) scheduled in \(delay / 1_000_000_000)s")
 			do { try await Task.sleep(nanoseconds: delay) } catch { return }
@@ -410,6 +412,7 @@ final class ZagVPNController: ObservableObject {
 				return
 			}
 			if previous == .connecting {
+				launchFailureGeneration &+= 1
 				record(.failed, "The connection didn't start")
 			} else {
 				record(.disconnected, "Disconnected by iOS")
@@ -571,13 +574,16 @@ final class ZagVPNController: ObservableObject {
 				selected.connection.stopVPNTunnel()
 				_ = await waitForStatus([.disconnected, .invalid], timeout: 6)
 			}
+			// Snapshot before starting: a fast .connecting -> .disconnected
+			// notification can arrive between the 150 ms status samples.
+			let launchFailureBaseline: UInt64? = origin == .launch ? launchFailureGeneration : nil
 			try selected.connection.startVPNTunnel(options: [ZagVPNConfiguration.anchorKey: requestedAnchor.rawValue as NSString])
 			anchor = requestedAnchor
 			applied = configuration
 			ZagVPNAppliedConfiguration.record(configuration)
 			pendingApply = false
-			let connected = await waitForStatus([.connected], timeout: 12)
-			if !connected { lastError = "Zag VPN didn't connect." }
+			let connected = await waitForStatus([.connected], timeout: 12, launchFailureBaseline: launchFailureBaseline)
+			if !connected, origin != .launch || lastError == nil { lastError = "Zag VPN didn't connect." }
 			updateStatus()
 			return connected
 		} catch {
@@ -646,12 +652,19 @@ final class ZagVPNController: ObservableObject {
 		return true
 	}
 
-	private func waitForStatus(_ targets: Set<NEVPNStatus>, timeout: TimeInterval) async -> Bool {
+	private func waitForStatus(_ targets: Set<NEVPNStatus>, timeout: TimeInterval,
+							   launchFailureBaseline: UInt64? = nil) async -> Bool {
 		let deadline = Date().addingTimeInterval(timeout)
 		var sawProgress = false
 		while Date() < deadline {
 			guard let current = manager?.connection.status else { return false }
 			if targets.contains(current) { return true }
+			if let baseline = launchFailureBaseline, current == .disconnected,
+			   launchFailureGeneration != baseline {
+				// The status observer saw a failed launch attempt; do not wait
+				// another 12 seconds for a transition that already happened.
+				return false
+			}
 			if [.connecting, .reasserting].contains(current) { sawProgress = true }
 			// Started, then stopped by itself: a failure, not worth waiting out.
 			if sawProgress, current == .disconnected, !targets.contains(.disconnected) { return false }

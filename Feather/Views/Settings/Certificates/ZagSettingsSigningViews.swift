@@ -1,3 +1,4 @@
+import UIKit
 import SwiftUI
 
 /// The signing identity shown in Settings › Certificates: an imported
@@ -52,6 +53,7 @@ struct ZagSigningIdentityCard: View {
 
 	let kind: Kind
 	let title: String
+	var copyName: String? = nil
 	let subtitle: String
 	let expiry: Date?
 	let health: Health
@@ -73,18 +75,26 @@ struct ZagSigningIdentityCard: View {
 						.font(.footnote)
 						.foregroundStyle(.secondary)
 						.accessibilityHidden(true)
-					Text(title)
-						.font(.subheadline.weight(.semibold))
-						.lineLimit(1)
+					HStack(spacing: 5) {
+                        Text(title)
+                            .font(.subheadline.weight(.semibold))
+                            .lineLimit(1)
+					    if let copyName, !copyName.isEmpty {
+					        ZagSummaryCertificateCopyBadge(name: copyName)
+					    }
+					}
 				}
 				Text(subtitle)
 					.font(.footnote)
 					.foregroundStyle(.secondary)
 					.lineLimit(1)
-				Label(health.text, systemImage: health.symbol)
-					.font(.caption.weight(.semibold))
-					.foregroundStyle(health.color)
-					.labelStyle(.titleAndIcon)
+				HStack(spacing: 6) {
+				    Image(systemName: health.symbol)
+				        .accessibilityHidden(true)
+				    Text(health.text)
+				}
+				.font(.caption.weight(.semibold))
+				.foregroundStyle(health.color)
 			}
 			Spacer(minLength: 0)
 		}
@@ -182,4 +192,32 @@ struct ZagSigningMethodSelector: View {
 		}
 		.padding(.vertical, 6)
 	}
+}
+
+
+private struct ZagSummaryCertificateCopyBadge: View {
+    let name: String
+    @State private var copied = false
+    var body: some View {
+        Button {
+            UIPasteboard.general.string = name
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            UIAccessibility.post(notification: .announcement, argument: "Certificate name copied")
+            withAnimation(.easeInOut(duration: 0.18)) { copied = true }
+        } label: {
+            Image(systemName: copied ? "checkmark" : "doc.on.doc")
+                .font(.system(size: 10, weight: .medium))
+                .foregroundStyle(copied ? Color.green : Color.secondary)
+                .frame(width: 21, height: 21)
+                .background(Color.primary.opacity(0.05), in: Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Copy Certificate Name")
+        .task(id: copied) {
+            guard copied else { return }
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeInOut(duration: 0.18)) { copied = false }
+        }
+    }
 }

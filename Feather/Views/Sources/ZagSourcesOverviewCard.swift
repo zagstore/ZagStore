@@ -13,6 +13,8 @@ struct ZagSourcesOverviewCard: View {
 	let tints: [String: Color]
 	/// The atom icon animates while repositories refresh, as before.
 	let isRefreshing: Bool
+    var catalogueNewCount: Int? = nil
+    var catalogueNewCountDay: Date? = nil
 	@AppStorage("Feather.userTintColor") private var themeColorHex = "#3F8EF7"
 	@Environment(\.horizontalSizeClass) private var horizontalSizeClass
 	@Environment(\.dynamicTypeSize) private var typeSize
@@ -103,12 +105,16 @@ struct ZagSourcesOverviewCard: View {
 				.font(.system(.title3, design: .rounded, weight: .bold))
 				.foregroundStyle(.primary)
 				.fixedSize(horizontal: false, vertical: true)
-			Text(overview.entries.count == 1
-				 ? String(localized: "1 repository")
-				 : String(localized: "\(overview.entries.count) repositories"))
-				.font(.subheadline)
-				.foregroundStyle(.secondary)
-				.modifier(ZagNumericTextTransition(value: overview.entries.count))
+            TimelineView(.periodic(from: .now, by: 60)) { context in
+                let count = catalogueNewCountDay.map { Calendar.current.isDate($0, inSameDayAs: context.date) } == true
+                    ? (catalogueNewCount ?? 0) : 0
+                Text(catalogueNewCount == nil ? String(localized: "Tracking new apps")
+                     : count == 1 ? String(localized: "1 new app today")
+                     : String(localized: "\(count) new apps today"))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .modifier(ZagNumericTextTransition(value: count))
+            }
 		}
 	}
 

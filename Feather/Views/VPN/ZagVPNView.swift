@@ -138,7 +138,7 @@ struct ZagVPNView: View {
 			Button { sheet = .diagnostics } label: { Image(systemName: "stethoscope") }
 				.accessibilityLabel("Diagnostics")
 			if !vpn.usesExternalTunnel {
-				Button { sheet = .configuration } label: { Image(systemName: "slider.horizontal.3") }
+				Button { sheet = .configuration } label: { ZagVPNZSlidersGlyph() }
 					.accessibilityLabel("Configuration")
 			}
 			Menu {
@@ -233,6 +233,7 @@ struct ZagVPNView: View {
 					_ = vpn.disconnect()
 				} label: {
 					Label(vpn.ownership.isInUse ? "In Use" : "Disconnect", systemImage: "stop.fill")
+                        .font(.system(size: 21, weight: .bold))
 						.foregroundStyle(Color.white)
 						.frame(maxWidth: 280)
 						.padding(.vertical, 4)
@@ -249,6 +250,7 @@ struct ZagVPNView: View {
 					HStack(spacing: 8) {
 						if vpn.busy { ProgressView().controlSize(.small).tint(.white) }
 						Text(vpn.busy ? "Connecting…" : (vpn.permission == .granted ? "Connect" : "Allow & Connect"))
+                            .font(.system(size: 21, weight: .bold))
 					}
 					.foregroundStyle(Color.white)
 					.frame(maxWidth: 280)
@@ -1004,4 +1006,28 @@ struct ZagVPNConfigurationView: View {
 				.foregroundStyle(errors.contains(issue) ? .red : .orange)
 		}
 	}
+}
+
+
+/// Experimental signature-Z sliders, used only by the VPN configuration button.
+private struct ZagVPNZSlidersGlyph: View {
+    var body: some View {
+        VStack(spacing: 2) {
+            ForEach(0..<3) { row in
+                let x: CGFloat = [7, 15, 10][row]
+                ZStack(alignment: .leading) {
+                    Capsule().fill(.primary).frame(width: 24, height: 1.4)
+                    Image(uiImage: ZagSourcesTabIcon.image)
+                        .resizable().renderingMode(.template).scaledToFit()
+                        .frame(width: 8, height: 6)
+                        .padding(1.5)
+                        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 2))
+                        .offset(x: x - 5)
+                }
+                .frame(width: 24, height: 7)
+            }
+        }
+        .frame(width: 26, height: 26)
+        .accessibilityHidden(true)
+    }
 }

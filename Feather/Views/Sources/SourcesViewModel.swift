@@ -25,6 +25,8 @@ final class SourcesViewModel: ObservableObject {
 	@Published private(set) var isRefreshing = false
 	@Published private(set) var refreshingSourceURLs: Set<String> = []
 	@Published var sources: [AltSource: ASRepository] = [:]
+    @Published private(set) var catalogueNewCount: Int?
+    @Published private(set) var catalogueNewCountDay: Date?
 
 	// Non-observable row summaries: assigned before each live repository
 	// publication so reading them never triggers an extra SwiftUI update.
@@ -305,6 +307,21 @@ final class SourcesViewModel: ObservableObject {
 			ZagLogger.shared.warning("Updates", message)
 			return
 		}
+
+        // Use a complete, fresh snapshot only; retained or missing sources
+        // are not authoritative evidence of a newly published catalogue entry.
+        if summary.retainedCount == 0 {
+            let identities = configuredSourceURLs.compactMap { rowMetadataByURL[$0]?.catalogueIdentifiers }
+            if identities.count == configuredSourceURLs.count {
+                let result = await Task.detached(priority: .utility) {
+                    ZagDailyCatalogueAdditions.observe(sources: configuredSourceURLs, identities: identities)
+                }.value
+                if let result {
+                    catalogueNewCountDay = result.day
+                    catalogueNewCount = result.today.count
+                }
+            }
+        }
 
 		if diagnosticSkipReconciliation {
 			print("[Zag Refresh Diagnostic] Skipped origin + inventory/update reconciliation; total — " + String(format: "%.3fs", CFAbsoluteTimeGetCurrent() - diagnosticStart))
@@ -1925,4 +1942,44 @@ final class UpdateManager: ObservableObject {
 			.split { !$0.isNumber }
 			.compactMap { Int($0) }
 	}
+}
+
+
+// MARK: - Local daily catalogue additions (display only)
+// No API requests or per-render repository scans. Identifiers are recorded
+// locally only. A newly configured repository establishes a baseline.
+struct ZagDailyCatalogueAdditions: Codable, Equatable, Sendable {
+    var day: Date
+    var sources: Set<String>
+    var known: Set<String>
+    var today: Set<String>
+
+    static func next(previous: Self?, sources: Set<String>, identities: [Set<String>],
+                     now: Date, calendar: Calendar = .current) -> Self {
+        let current = identities.reduce(into: Set<String>()) { $0.formUnion($1) }
+        let day = calendar.startOfDay(for: now)
+        guard var state = previous else {
+            return Self(day: day, sources: sources, known: current, today: [])
+        }
+        if !calendar.isDate(state.day, inSameDayAs: now) { state.today.removeAll() }
+        if state.sources == sources { state.today.formUnion(current.subtracting(state.known)) }
+        state.known.formUnion(current)
+        state.sources = sources
+        state.day = day
+        return state
+    }
+
+    static func observe(sources: Set<String>, identities: [Set<String>]) -> Self? {
+        do {
+            let root = try FileManager.default.url(for: .applicationSupportDirectory,
+                in: .userDomainMask, appropriateFor: nil, create: true)
+                .appendingPathComponent("ZagStore", isDirectory: true)
+            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+            let url = root.appendingPathComponent("catalogue-additions-v1.json")
+            let previous = (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(Self.self, from: $0) }
+            let value = next(previous: previous, sources: sources, identities: identities, now: Date())
+            try JSONEncoder().encode(value).write(to: url, options: .atomic)
+            return value
+        } catch { return nil }
+    }
 }

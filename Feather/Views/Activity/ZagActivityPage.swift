@@ -228,7 +228,8 @@ struct ZagActivityScreen: View {
 			}
 		} label: {
 			Image(systemName: "line.3.horizontal.decrease")
-				.font(.system(size: 18, weight: active ? .semibold : .regular))
+				.font(.system(size: 19, weight: .semibold))
+                .frame(width: 26, height: 22)
 		}
 		.foregroundStyle(active ? themeTint : Color.primary)
 		.accessibilityLabel("Filter Activity")

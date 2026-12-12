@@ -629,6 +629,16 @@ extension CertificatesView {
 			}
 		}
 		.buttonStyle(.plain)
+        .swipeActions(edge: .leading, allowsFullSwipe: false) {
+            Button {
+                _newNickname = cert.nickname ?? ""
+                _certToRename = cert
+                _isRenamingPresenting = true
+            } label: {
+                Label("Rename", systemImage: "pencil")
+            }
+            .tint(_themeTint)
+        }
 		.swipeActions(edge: .trailing) {
 			Button(role: .destructive) {
 				_pendingCertificateDelete = cert

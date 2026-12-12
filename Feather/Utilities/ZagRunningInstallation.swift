@@ -21,6 +21,7 @@ final class ZagRunningInstallation: ObservableObject {
 
 	@Published private(set) var method: ZagRunningSigningMethod = .unknown
 	@Published private(set) var expiry: Date?
+    @Published private(set) var verifiedMainAppExpiry: Date?
 	@Published private(set) var recovery: String?
 	@Published private(set) var nativeUUID: String?
 	@Published private(set) var inspecting = false
@@ -55,7 +56,12 @@ final class ZagRunningInstallation: ObservableObject {
 			inspecting = true
 			let task = Task {
 				let cached = self.nativeReceipt?.installation
-				self.evidence = await Task.detached(priority: .utility) { Self.readEvidence(cached) }.value
+                let result = await Task.detached(priority: .utility) {
+                    let evidence = Self.readEvidence(cached)
+                    return (evidence, evidence == nil ? Self.readMainAppExpiry() : nil)
+                }.value
+                self.evidence = result.0
+                self.verifiedMainAppExpiry = result.1
 				self.applyEvidence()
 			}
 			inspection = task
@@ -163,6 +169,29 @@ final class ZagRunningInstallation: ObservableObject {
 			recovery = "The profile is verified, but no local account or imported certificate identifies its signing method."
 		}
 	}
+
+    // Display fallback only. The actual executable signer, CMS-authenticated
+    // main profile and its granted entitlements must match. Failure remains nil.
+    nonisolated private static func readMainAppExpiry() -> Date? {
+        guard let executable = Bundle.main.executableURL,
+              let identifier = Bundle.main.bundleIdentifier,
+              let binary = try? Data(contentsOf: executable, options: .mappedIfSafe),
+              let signers = ZagCodeSignatureInspection.signerCertificates(in: binary),
+              let signer = signers.first, signers.allSatisfy({ $0 == signer }),
+              let certificate = ZagCertificateInspection(der: signer),
+              let team = certificate.organizationalUnit,
+              let data = try? Data(contentsOf: Bundle.main.bundleURL.appendingPathComponent("embedded.mobileprovision")),
+              let decoded = try? ZagCMSVerifier.verify(data).get(),
+              let profile = ZagMobileProvision.parseUnverified(decoded),
+              let issued = try? ZagIssuedProfile(profileData: decoded),
+              profile.teamIdentifier == team, profile.developerCertificates.contains(signer),
+              ZagImportedIdentityProfileMatch.bundleMatches(target: identifier, applicationIdentifier: profile.applicationIdentifier, team: team),
+              let raw = try? ZagEntitlementSet(ZagMachOSignatureInspector.entitlements(at: executable)).data,
+              let entitlements = try? PropertyListSerialization.propertyList(from: raw, format: nil) as? [String: Any],
+              ZagEntitlementAudit.disallowed(requested: entitlements.mapValues(ZagEntitlementValue.init), granted: profile.entitlements).isEmpty
+        else { return nil }
+        return min(certificate.expiresAt, issued.expiresAt)
+    }
 
 	nonisolated private static func readEvidence(_ receipt: ZagNativeInstalledProfiles?) -> Evidence? {
 		let root = Bundle.main.bundleURL

@@ -31,12 +31,15 @@ struct ZagSourceRowMetadata: Sendable {
 	let appCount: Int
 	let kind: RepositoryKind
 	let lastUpdated: Date?
+	let catalogueIdentifiers: Set<String>
 
 	init(repository: ASRepository) {
 		appCount = repository.apps.count
 		var palCount = 0
 		var mostRecent: Date?
+        var identifiers = Set<String>()
 		for app in repository.apps {
+            if let id = app.id, !id.isEmpty { identifiers.insert(id.lowercased()) }
 			if let marketplaceID = app.marketplaceID,
 			   !marketplaceID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
 				palCount += 1
@@ -47,6 +50,7 @@ struct ZagSourceRowMetadata: Sendable {
 			}
 		}
 		lastUpdated = mostRecent
+		catalogueIdentifiers = identifiers
 		if palCount == 0 {
 			kind = .classic
 		} else if palCount == appCount {

@@ -231,9 +231,19 @@ struct VariedTabbarView: View {
 		for scene in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }) {
 			for window in scene.windows {
 				updateTabBars(in: window.rootViewController, color: color, appearance: appearance)
+                updateTabBarSubviews(in: window, color: color, appearance: appearance)
 			}
 		}
 	}
+
+    private func updateTabBarSubviews(in view: UIView, color: UIColor, appearance: UITabBarAppearance) {
+        if let bar = view as? UITabBar {
+            bar.tintColor = color
+            bar.standardAppearance = appearance
+            bar.scrollEdgeAppearance = appearance
+        }
+        for child in view.subviews { updateTabBarSubviews(in: child, color: color, appearance: appearance) }
+    }
 
 	private func updateTabBars(in controller: UIViewController?, color: UIColor, appearance: UITabBarAppearance) {
 		guard let controller else { return }
@@ -1053,7 +1063,7 @@ private struct ZagLocalVPNDetailsView: View {
             LabeledContent("RPPairing") {
                 Text(pairingText.0).foregroundStyle(pairingText.1)
             }
-            LabeledContent("Last successful check") {
+            LabeledContent("Last check") {
                 if let date = monitor.lastSuccess {
                     Text(date, style: .time)
                 } else {
@@ -1079,7 +1089,8 @@ private struct ZagLocalVPNDetailsView: View {
             Button {
                 showDashboard = true
             } label: {
-                Label("Open Zag VPN", systemImage: "globe")
+                Label("Open", systemImage: "globe")
+                    .font(.system(.headline).weight(.bold))
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
