@@ -81,6 +81,11 @@ foreach ($name in @('zag-usb.exe', 'zag-tvos.exe', 'zag_desktop.exe', 'zag-deskt
     if ($item.Count -ne 1) { throw "Expected exactly one packaged component for $name" }
     Copy-Item $item[0].FullName $helpers
 }
+$fixture = @(Get-ChildItem $Components -Recurse -File -Filter 'zag-desktop-signer-fixture.exe')
+if ($fixture.Count -ne 1) { throw 'Expected the offline Windows signer fixture' }
+py -3 (Join-Path $PSScriptRoot 'test-strict-signer.py') `
+    (Join-Path $helpers 'zag-desktop-signer.exe') $fixture[0].FullName (Join-Path $helpers 'openssl.exe')
+if ($LASTEXITCODE -ne 0) { throw 'Packaged OpenSSL certificate and PKCS#12 interoperability failed' }
 
 $licenseFiles = @{
     'ZagStore-LICENSE.txt' = 'LICENSE'

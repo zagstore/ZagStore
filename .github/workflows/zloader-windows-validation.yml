@@ -135,6 +135,7 @@ jobs:
           name: strict-signer
           path: |
             ${{ runner.temp }}/strict-signer/zag-desktop-signer.exe
+            ${{ runner.temp }}/strict-signer/zag-desktop-signer-fixture.exe
             ${{ runner.temp }}/strict-signer/zsign.exe
           if-no-files-found: error
           retention-days: 3
@@ -177,6 +178,7 @@ jobs:
           if-no-files-found: error
           retention-days: 3
   windows-tvos:
+    needs: [windows-openssl]
     runs-on: windows-2022
     timeout-minutes: 45
     steps:
@@ -186,8 +188,12 @@ jobs:
           persist-credentials: false
       - name: Install pinned x64 Rust compiler
         run: rustup toolchain install 1.98.1 --profile minimal --target x86_64-pc-windows-msvc
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: openssl
+          path: ${{ runner.temp }}/openssl
       - name: Build and test the Apple TV transport
-        run: tools/zag-loader/windows/build-tvos.ps1 -OutputDirectory (Join-Path $env:RUNNER_TEMP 'tvos')
+        run: tools/zag-loader/windows/build-tvos.ps1 -OutputDirectory (Join-Path $env:RUNNER_TEMP 'tvos') -OpenSSL (Join-Path $env:RUNNER_TEMP 'openssl/openssl.exe')
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: github.event.repository.private
         with:

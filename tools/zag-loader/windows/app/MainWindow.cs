@@ -167,7 +167,7 @@ public sealed class MainWindow : Window
     {
         var shell = new DockPanel { Margin = new Thickness(28, 22, 28, 18) };
         var header = new DockPanel { Margin = new Thickness(0, 0, 0, 24) };
-        var navigation = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right };
+        var navigation = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, MaxWidth = 490 };
         navigation.Children.Add(Action("Donate", (_, _) => OpenLink("https://zagstore.app/contribute")));
         navigation.Children.Add(Action("Discord", (_, _) => OpenLink("https://discord.zagstore.app")));
         navigation.Children.Add(Action("GitHub", (_, _) => OpenLink("https://github.com/zagstore/ZagLoader")));
@@ -180,7 +180,7 @@ public sealed class MainWindow : Window
         header.Children.Add(navigation);
         var brand = new StackPanel { Orientation = Orientation.Horizontal };
         brand.Children.Add(new Image { Source = artwork, Width = 48, Height = 48, Margin = new Thickness(0, 0, 12, 0) });
-        var brandText = new StackPanel();
+        var brandText = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         brandText.Children.Add(new TextBlock { Text = "Zag Loader", FontSize = 27, FontWeight = FontWeights.SemiBold });
         brandText.Children.Add(Label("1.2.0 (5)", 12));
         brand.Children.Add(brandText);
@@ -240,10 +240,14 @@ public sealed class MainWindow : Window
         main.Children.Add(deviceHeader);
         var actions = new WrapPanel { Margin = new Thickness(0, 12, 0, 0) };
         official = Action("Install Zag Store", async (_, _) => await InstallAsync(null));
+        official.Background = new LinearGradientBrush((Color)ColorConverter.ConvertFromString("#A92C65"),
+                                                      (Color)ColorConverter.ConvertFromString("#6540A8"), 20);
+        official.Foreground = Brushes.White;
         browse = Action("Choose IPA…", async (_, _) => await BrowseAsync());
         actions.Children.Add(official);
         actions.Children.Add(browse);
         pair = Action("Pair Device", async (_, _) => await PairDeviceAsync());
+        pair.ToolTip = T("Pair or recover a USB device");
         actions.Children.Add(pair);
         resume = Action("Resume Signing Setup", async (_, _) => await ResumeSetupAsync());
         actions.Children.Add(resume);
@@ -457,31 +461,31 @@ public sealed class MainWindow : Window
 
     private void ObserveProgress(JsonElement message)
     {
-            if (message.Text("type") == "progress")
+        if (message.Text("type") == "progress")
+        {
+            var stage = message.Text("stage");
+            status.Text = T(stage switch
             {
-                var stage = message.Text("stage");
-                status.Text = T(stage switch
-                {
-                    "installation" => "Installing on device…",
-                    "handoff" => "Setting up signing…",
-                    "preflight" => "Checking installation…",
-                    "signing" => "Signing app…",
-                    "download" => "Downloading Zag Store…",
-                    "provision" => "Preparing provisioning profiles…",
-                    _ => stage.Replace('_', ' ')
-                });
-                var percent = message.Field("percent");
-                progress.IsIndeterminate = percent.ValueKind != JsonValueKind.Number;
-                if (!progress.IsIndeterminate)
-                    progress.Value = Math.Clamp(percent.GetDouble(), 0, 100);
-            }
-            if (message.Text("type") == "handoff_phase")
-                status.Text = T(message.Text("phase") switch
-                {
-                    "delivering" => "Preparing Signing Setup…",
-                    "awaiting" => "Open Zag Store on the device to finish Signing Setup.",
-                    _ => "Setting up signing…"
-                });
+                "installation" => "Installing on device…",
+                "handoff" => "Setting up signing…",
+                "preflight" => "Checking installation…",
+                "signing" => "Signing app…",
+                "download" => "Downloading Zag Store…",
+                "provision" => "Preparing provisioning profiles…",
+                _ => stage.Replace('_', ' ')
+            });
+            var percent = message.Field("percent");
+            progress.IsIndeterminate = percent.ValueKind != JsonValueKind.Number;
+            if (!progress.IsIndeterminate)
+                progress.Value = Math.Clamp(percent.GetDouble(), 0, 100);
+        }
+        if (message.Text("type") == "handoff_phase")
+            status.Text = T(message.Text("phase") switch
+            {
+                "delivering" => "Preparing Signing Setup…",
+                "awaiting" => "Open Zag Store on the device to finish Signing Setup.",
+                _ => "Setting up signing…"
+            });
     }
 
     private Task<string?> PromptAsync(JsonElement prompt)
@@ -678,12 +682,13 @@ public sealed class MainWindow : Window
                 return;
             status.Text = T("Checking device pairing…");
             var check = await Engine.DeviceAsync("--target", target.Id, "usb", "pairing-check", "CHECK-PAIRING");
-            JsonElement response;
-            if (check.Text("status") == "recovery_pending")
-                response = await Engine.DeviceAsync("--target", target.Id, "usb", "recover-pairing", "RECOVER-PAIRING");
-            else
-                response = await Engine.DeviceAsync("--target", target.Id, "usb", "pair-device",
-                    Guid.NewGuid().ToString("D").ToUpperInvariant(), "PAIR-DEVICE");
+            var response = check.Text("status") switch
+            {
+                "recovery_pending" => await Engine.DeviceAsync("--target", target.Id, "usb", "recover-pairing", "RECOVER-PAIRING"),
+                "replacement_required" or "incomplete" => await Engine.DeviceAsync("--target", target.Id, "usb",
+                    "pair-device", Guid.NewGuid().ToString("D").ToUpperInvariant(), "PAIR-DEVICE"),
+                _ => check
+            };
             status.Text = T("Pairing status") + "  ·  " + T(response.Text("status").Replace('_', ' '));
         });
         await RefreshDevicesAsync();

@@ -5,6 +5,7 @@
 
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;
+use std::process::Output;
 
 fn openssl() -> Option<String> {
     let candidates = if let Ok(executable) = std::env::var("ZAG_TEST_OPENSSL_EXE") {
@@ -20,6 +21,21 @@ fn openssl() -> Option<String> {
 }
 
 struct Server(Child);
+impl Server {
+    fn diagnostics(&mut self) -> String {
+        let _ = self.0.kill();
+        match self.0.wait_with_output() {
+            Ok(output) => format_output(output),
+            Err(error) => format!("could not collect OpenSSL server output: {error}"),
+        }
+    }
+}
+
+fn format_output(output: Output) -> String {
+    format!("OpenSSL server exit={:?}; stdout={}; stderr={}",
+        output.status.code(), String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr))
+}
 impl Drop for Server {
     fn drop(&mut self) {
         let _ = self.0.kill();
@@ -33,8 +49,8 @@ fn start(openssl: &str, psk_hex: &str, cipher: &str) -> (Server, u16) {
         .args(["s_server", "-tls1_2", "-nocert", "-psk", psk_hex, "-psk_identity", "", "-cipher", cipher])
         .args(["-accept", &format!("127.0.0.1:{port}"), "-naccept", "1", "-quiet"])
         .stdin(Stdio::piped())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
         .spawn()
         .unwrap();
     (Server(child), port)
@@ -55,7 +71,6 @@ async fn connect(port: u16, psk: &[u8]) -> Result<(), String> {
 }
 
 #[tokio::test]
-#[cfg(not(windows))]
 async fn handshake_interoperates_with_openssl_s_server() {
     let Some(openssl) = openssl() else {
         panic!("OpenSSL 3 is required for this test (set ZAG_OPENSSL_PREFIX)");
@@ -63,10 +78,13 @@ async fn handshake_interoperates_with_openssl_s_server() {
     let psk = [0x5au8; 32];
     let hex: String = psk.iter().map(|b| format!("{b:02x}")).collect();
     for cipher in ["PSK-AES256-CBC-SHA384", "PSK-AES128-CBC-SHA"] {
-        let (_server, port) = start(&openssl, &hex, cipher);
-        connect(port, &psk).await.unwrap_or_else(|e| panic!("{cipher}: {e}"));
+        let (mut server, port) = start(&openssl, &hex, cipher);
+        if let Err(error) = connect(port, &psk).await {
+            panic!("{cipher}: {error}; {}", server.diagnostics());
+        }
 
-        let (_server, port) = start(&openssl, &hex, cipher);
+        let (mut server, port) = start(&openssl, &hex, cipher);
         assert!(connect(port, &[0xa5; 32]).await.is_err(), "{cipher}: wrong PSK must fail");
+        let _ = server.diagnostics();
     }
 }
