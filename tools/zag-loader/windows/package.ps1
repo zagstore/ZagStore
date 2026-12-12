@@ -13,6 +13,36 @@ $engine = Join-Path $payload 'tools/zag-loader'
 $notices = Join-Path $payload 'licenses'
 $null = New-Item -ItemType Directory -Path $payload, $python, $helpers, $engine, $notices, $Output -Force
 
+$iconPath = Join-Path $PSScriptRoot 'app/ZagLoader.ico'
+$icon = [IO.File]::ReadAllBytes($iconPath)
+if ($icon.Length -lt 6 -or [BitConverter]::ToUInt16($icon, 0) -ne 0 -or
+    [BitConverter]::ToUInt16($icon, 2) -ne 1) { throw 'Invalid Zag Loader ICO header' }
+$iconCount = [BitConverter]::ToUInt16($icon, 4)
+$iconSizes = [Collections.Generic.HashSet[int]]::new()
+for ($index = 0; $index -lt $iconCount; $index++) {
+    $entry = 6 + 16 * $index
+    $width = [int]$icon[$entry]
+    $height = [int]$icon[$entry + 1]
+    if ($width -eq 0) { $width = 256 }
+    if ($height -eq 0) { $height = 256 }
+    $length = [BitConverter]::ToUInt32($icon, $entry + 8)
+    $offset = [BitConverter]::ToUInt32($icon, $entry + 12)
+    if ($width -ne $height -or [BitConverter]::ToUInt16($icon, $entry + 6) -ne 32 -or
+        $offset -lt (6 + 16 * $iconCount) -or $length -lt 40 -or $offset + $length -gt $icon.Length) {
+        throw 'Invalid Zag Loader ICO frame'
+    }
+    $iconSizes.Add($width) | Out-Null
+}
+foreach ($size in @(16, 24, 32, 48, 64, 128, 256)) {
+    if (-not $iconSizes.Contains($size)) { throw "Zag Loader ICO is missing its $size pixel frame" }
+}
+$png = [IO.File]::ReadAllBytes((Join-Path $PSScriptRoot 'app/ZagLoader.png'))
+if ($png.Length -lt 24 -or [Convert]::ToHexString($png[0..7]) -ne '89504E470D0A1A0A' -or
+    [BitConverter]::ToUInt32([byte[]]@($png[19], $png[18], $png[17], $png[16]), 0) -ne 256 -or
+    [BitConverter]::ToUInt32([byte[]]@($png[23], $png[22], $png[21], $png[20]), 0) -ne 256) {
+    throw 'Invalid embedded Zag Loader PNG artwork'
+}
+
 function Get-VerifiedFile([string] $Uri, [string] $File, [string] $Digest) {
     Invoke-WebRequest $Uri -OutFile $File
     if ((Get-FileHash -Algorithm SHA256 $File).Hash -ne $Digest) {

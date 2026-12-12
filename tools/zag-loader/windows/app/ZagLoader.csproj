@@ -16,5 +16,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="ZagLoader.ico" />
+    <Resource Include="ZagLoader.png" />
   </ItemGroup>
 </Project>

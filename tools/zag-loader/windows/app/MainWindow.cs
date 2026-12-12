@@ -59,6 +59,7 @@ public sealed class MainWindow : Window
     private Button official = null!;
     private Button? pair;
     private Button? resume;
+    private BitmapImage artwork = null!;
 
     public MainWindow() : this(false) { }
 
@@ -75,7 +76,8 @@ public sealed class MainWindow : Window
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         FontFamily = new FontFamily("Segoe UI Variable, Segoe UI");
         FontSize = 14;
-        Icon = BitmapFrame.Create(new Uri("pack://application:,,,/ZagLoader.ico"));
+        artwork = new BitmapImage(new Uri("pack://application:,,,/ZagLoader.png"));
+        Icon = artwork;
         Render();
         if (smoke)
             return;
@@ -177,7 +179,7 @@ public sealed class MainWindow : Window
         DockPanel.SetDock(navigation, Dock.Right);
         header.Children.Add(navigation);
         var brand = new StackPanel { Orientation = Orientation.Horizontal };
-        brand.Children.Add(new Image { Source = Icon, Width = 48, Height = 48, Margin = new Thickness(0, 0, 12, 0) });
+        brand.Children.Add(new Image { Source = artwork, Width = 48, Height = 48, Margin = new Thickness(0, 0, 12, 0) });
         var brandText = new StackPanel();
         brandText.Children.Add(new TextBlock { Text = "Zag Loader", FontSize = 27, FontWeight = FontWeights.SemiBold });
         brandText.Children.Add(Label("1.2.0 (5)", 12));
