@@ -44,7 +44,7 @@ fn start(openssl: &str, psk_hex: &str, cipher: &str) -> (Server, u16) {
     let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
     let child = Command::new(openssl)
         .args(["s_server", "-tls1_2", "-nocert", "-psk", psk_hex, "-psk_identity", "", "-cipher", cipher])
-        .args(["-accept", &format!("127.0.0.1:{port}"), "-naccept", "1", "-quiet"])
+        .args(["-accept", &format!("127.0.0.1:{port}"), "-naccept", "1"])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
