@@ -1,5 +1,4 @@
 import SwiftUI
-import Security
 import Combine
 
 /// A projection of the running bundle for the existing Apps row. Renewal
@@ -21,7 +20,6 @@ final class ZagRunningInstallation: ObservableObject {
 
 	@Published private(set) var method: ZagRunningSigningMethod = .unknown
 	@Published private(set) var expiry: Date?
-    @Published private(set) var verifiedMainAppExpiry: Date?
 	@Published private(set) var recovery: String?
 	@Published private(set) var nativeUUID: String?
 	@Published private(set) var inspecting = false
@@ -41,6 +39,7 @@ final class ZagRunningInstallation: ObservableObject {
 
 	private var evidence: Evidence?
 	private var attempted = false
+	private var verificationFailure: ZagMainInstallationIdentity.Failure?
 
 	private init() {
 		ZagNativeAppInventory.changes.sink { [weak self] id in
@@ -50,25 +49,21 @@ final class ZagRunningInstallation: ObservableObject {
 	}
 
 	func inspect(verifyPersonal: Bool = false, retry: Bool = false) async {
-		if let inspection { await inspection.value }
-		if !attempted || retry {
+		if let inspection {
+			await inspection.value
+		} else if !attempted || retry {
 			attempted = true
 			inspecting = true
 			let task = Task {
 				let cached = self.nativeReceipt?.installation
-                let result = await Task.detached(priority: .utility) {
-                    let evidence = Self.readEvidence(cached)
-                    return (evidence, evidence == nil ? Self.readMainAppExpiry() : nil)
-                }.value
-                self.evidence = result.0
-                self.verifiedMainAppExpiry = result.1
-				self.applyEvidence()
+				await self.loadEvidence(cached)
+				self.inspection = nil
+				self.inspecting = false
 			}
 			inspection = task
 			await task.value
-			inspection = nil
-			inspecting = false
-		} else if verifyPersonal {
+		} else {
+			// Reclassify cached bundle evidence against current local accounts and certificates.
 			applyEvidence()
 		}
 
@@ -88,8 +83,7 @@ final class ZagRunningInstallation: ObservableObject {
 			try await ZagNativeAccountInstall.verifyRunningInstallation()
 			// Recheck actual code against the newly enrolled receipt.
 			let cached = nativeReceipt?.installation
-			self.evidence = await Task.detached(priority: .utility) { Self.readEvidence(cached) }.value
-			applyEvidence()
+			await loadEvidence(cached)
 		} catch let failure as ZagNativeAccountInstall.SelfRenewalFailure {
 			recovery = failure.localizedDescription
 		} catch {
@@ -101,7 +95,7 @@ final class ZagRunningInstallation: ObservableObject {
 	/// same certificate was also imported (method `.imported`): only the
 	/// Apple ID can issue the next seven-day profile, so it updates and renews.
 	var signedByPersonalTeam: Bool {
-		guard let evidence, method == .personal || method == .imported else { return false }
+		guard let evidence, !evidence.distribution, method == .personal || method == .imported else { return false }
 		if method == .personal { return true }
 		let accounts = (try? ZagNativeAppleIDs.shared.catalog().accounts) ?? []
 		return accounts.contains { $0.teams.contains { $0.identifier == evidence.team && $0.kind == .personalFree } }
@@ -136,7 +130,7 @@ final class ZagRunningInstallation: ObservableObject {
 			expiry = nil
 			nativeUUID = nil
 			importedCertificate = nil
-			recovery = "Zag Store could not match its signed code to an authentic provisioning profile."
+			recovery = verificationFailure?.diagnostic
 			return
 		}
 		let candidates = Storage.shared.getAllCertificates().filter { !$0.revoked }
@@ -170,37 +164,30 @@ final class ZagRunningInstallation: ObservableObject {
 		}
 	}
 
-    // Display fallback only. The actual executable signer, CMS-authenticated
-    // main profile and its granted entitlements must match. Failure remains nil.
-    nonisolated private static func readMainAppExpiry() -> Date? {
-        guard let executable = Bundle.main.executableURL,
-              let identifier = Bundle.main.bundleIdentifier,
-              let binary = try? Data(contentsOf: executable, options: .mappedIfSafe),
-              let signers = ZagCodeSignatureInspection.signerCertificates(in: binary),
-              let signer = signers.first, signers.allSatisfy({ $0 == signer }),
-              let certificate = ZagCertificateInspection(der: signer),
-              let team = certificate.organizationalUnit,
-              let data = try? Data(contentsOf: Bundle.main.bundleURL.appendingPathComponent("embedded.mobileprovision")),
-              let decoded = try? ZagCMSVerifier.verify(data).get(),
-              let profile = ZagMobileProvision.parseUnverified(decoded),
-              let issued = try? ZagIssuedProfile(profileData: decoded),
-              profile.teamIdentifier == team, profile.developerCertificates.contains(signer),
-              ZagImportedIdentityProfileMatch.bundleMatches(target: identifier, applicationIdentifier: profile.applicationIdentifier, team: team),
-              let raw = try? ZagEntitlementSet(ZagMachOSignatureInspector.entitlements(at: executable)).data,
-              let entitlements = try? PropertyListSerialization.propertyList(from: raw, format: nil) as? [String: Any],
-              ZagEntitlementAudit.disallowed(requested: entitlements.mapValues(ZagEntitlementValue.init), granted: profile.entitlements).isEmpty
-        else { return nil }
-        return min(certificate.expiresAt, issued.expiresAt)
-    }
+	private func loadEvidence(_ receipt: ZagNativeInstalledProfiles?) async {
+		let result = await Task.detached(priority: .utility) {
+			Result { try Self.readEvidence(receipt) }
+		}.value
+		switch result {
+		case .success(let value): evidence = value; verificationFailure = nil
+		case .failure(let error): evidence = nil; verificationFailure = error as? ZagMainInstallationIdentity.Failure ?? .executable
+		}
+		applyEvidence()
+	}
 
-	nonisolated private static func readEvidence(_ receipt: ZagNativeInstalledProfiles?) -> Evidence? {
+	nonisolated private static func readEvidence(_ receipt: ZagNativeInstalledProfiles?) throws -> Evidence {
 		let root = Bundle.main.bundleURL
-		guard let executable = Bundle.main.executableURL,
-			  let binary = try? Data(contentsOf: executable, options: .mappedIfSafe),
-			  let signers = ZagCodeSignatureInspection.signerCertificates(in: binary),
-			  let signer = signers.first, signers.allSatisfy({ $0 == signer }),
-			  let cert = ZagCertificateInspection(der: signer), let team = cert.organizationalUnit,
-			  let components = try? ZagNativeAccountInstall.runningComponents(certificate: signer) else { return nil }
+		let main = try ZagMainInstallationIdentity.inspect(executable: Bundle.main.executableURL,
+			identifier: Bundle.main.bundleIdentifier, profileURL: root.appendingPathComponent("embedded.mobileprovision"))
+		let renewal = renewalEvidence(main: main, receipt: receipt)
+		return Evidence(signer: main.signer, team: main.team, expiration: main.expiration,
+			matchesRenewalReceipt: renewal.matches, renewedCertificateExpiry: renewal.expiry, distribution: main.distribution)
+	}
+
+	nonisolated private static func renewalEvidence(main: ZagMainInstallationIdentity, receipt: ZagNativeInstalledProfiles?)
+		-> (matches: Bool, expiry: Date?) {
+		let signer = main.signer, team = main.team
+		let root = Bundle.main.bundleURL
 		let stored = ZagCertificateProfileReceipt.runningReceipt()
 		let replacement = stored.flatMap { value -> ZagProfileContents? in
 			guard value.runningBundleIdentifier == Bundle.main.bundleIdentifier,
@@ -211,8 +198,9 @@ final class ZagRunningInstallation: ObservableObject {
 				  profile.teamIdentifier == team, profile.developerCertificates.contains(signer) else { return nil }
 			return profile
 		}
+		guard receipt != nil || replacement != nil,
+			  let components = try? ZagNativeAccountInstall.runningComponents(certificate: signer) else { return (false, nil) }
 		var coversReplacement = replacement != nil
-		var expiry = cert.expiresAt
 		for path in [""] + ZagFreeAccountSigningAdapter.nestedBundles(in: root) {
 			let bundle = path.isEmpty ? root : root.appendingPathComponent(path)
 			guard let id = Bundle(url: bundle)?.bundleIdentifier, let raw = components[id],
@@ -220,12 +208,11 @@ final class ZagRunningInstallation: ObservableObject {
 				  let data = try? Data(contentsOf: bundle.appendingPathComponent("embedded.mobileprovision")),
 				  let decoded = try? ZagCMSVerifier.verify(data).get(),
 				  let profile = ZagMobileProvision.parseUnverified(decoded),
-				  let issued = try? ZagIssuedProfile(profileData: decoded),
+				  (try? ZagIssuedProfile(profileData: decoded)) != nil,
 				  profile.teamIdentifier == team, profile.developerCertificates.contains(signer),
 				  ZagImportedIdentityProfileMatch.bundleMatches(target: id, applicationIdentifier: profile.applicationIdentifier, team: team),
 				  ZagEntitlementAudit.disallowed(requested: entitlements.mapValues(ZagEntitlementValue.init),
-					granted: profile.entitlements).isEmpty else { return nil }
-			expiry = min(expiry, issued.expiresAt)
+					granted: profile.entitlements).isEmpty else { return (false, nil) }
 			if let replacement {
 				coversReplacement = coversReplacement &&
 					ZagImportedIdentityProfileMatch.bundleMatches(target: id, applicationIdentifier: replacement.applicationIdentifier, team: team) &&
@@ -234,11 +221,9 @@ final class ZagRunningInstallation: ObservableObject {
 			}
 		}
 		let receiptMatches = receipt.map { ZagNativeAccountInstall.matchesRunningComponents(components, receipt: $0) } ?? false
-		let name = cert.commonName ?? ""
-		let distribution = name.hasPrefix("Apple Distribution:") || name.hasPrefix("iPhone Distribution:")
-		return Evidence(signer: signer, team: team, expiration: expiry, matchesRenewalReceipt: receiptMatches,
-			renewedCertificateExpiry: coversReplacement ? stored.map { min($0.effectiveExpiration, cert.expiresAt) } : nil,
-			distribution: distribution)
+		guard coversReplacement, let stored, let replacement, let cert = ZagCertificateInspection(der: signer)
+		else { return (receiptMatches, nil) }
+		return (receiptMatches, min(stored.effectiveExpiration, replacement.expiresAt, cert.expiresAt))
 	}
 	#else
 	private init() {}
@@ -249,5 +234,10 @@ final class ZagRunningInstallation: ObservableObject {
 		ZagRunningApp(uuid: nativeUUID ?? "running:\(Bundle.main.bundleIdentifier ?? "ZagStore")")
 	}
 
-	func certificateDidRenew(to expiry: Date) { self.expiry = expiry }
+	func certificateDidRenew(to expiry: Date) {
+		self.expiry = expiry
+		#if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
+		attempted = false // Reread the verified replacement receipt on the next inspection.
+		#endif
+	}
 }

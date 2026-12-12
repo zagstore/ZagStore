@@ -482,7 +482,7 @@ extension LibraryCellView {
 			let certificate = status == nil && !_isNativeAccountApp ? Storage.shared.getCertificate(from: app) : nil
 			let update = isManagedInstalled ? availableUpdate : nil
 			let certRevoked = certificate?.revoked == true
-			let expiry = status != nil ? (status?.expiry ?? status?.verifiedMainAppExpiry) :
+			let expiry = status != nil ? status?.expiry :
 				(_isNativeAccountApp ? _nativeProfileExpiry : (_receiptExpiry ?? certificate?.expiration))
 			let managePill = status != nil && _runningControlMode.pill?.title == "Manage"
 			ZStack {

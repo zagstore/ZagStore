@@ -645,6 +645,24 @@ extension Tests {
 			check(registered == b && directory.connectedToken(a) == first && directory.connectedToken(b) == second
 				&& vault.sessions[aScope] == Data([1]) && vault.sessions[bScope] == Data([2]),
 				"adding a second account keeps tokens and GrandSlam sessions separately scoped")
+			let thumb = Data([7, 8]), manual = Data([9])
+			let email = ZagNativeAppleID.contactEmail(" Two@Example.Test ")
+			check(email == "two@example.test" && ZagNativeAppleID.contactEmail(" ") == nil, "contact email normalization")
+			let candidates = [["other@example.test"], [" TWO@example.test "]]
+			let match = ZagNativeAppleID.uniqueContact(for: "two@example.test", among: candidates) { $0 }
+			let ambiguous = ZagNativeAppleID.uniqueContact(for: "two@example.test", among: candidates + candidates) { $0 }
+			check(match == candidates[1] && ambiguous == nil, "only one exact matching contact may supply the photo")
+			let wrong = try directory.saveAutomaticAvatar(thumb, for: a, email: "two@example.test")
+			let saved = try directory.saveAutomaticAvatar(thumb, for: b, email: "two@example.test")
+			check(!wrong && saved && vault.index.accounts.first { $0.id == a }?.avatarJPEG == nil, "email and account must both match")
+			try directory.setAvatar(manual, for: b)
+			let overwrite = try directory.saveAutomaticAvatar(thumb, for: b, email: "two@example.test")
+			check(!overwrite && vault.index.accounts.first { $0.id == b }?.avatarJPEG == manual, "late contact result preserves manual photo")
+			try directory.setAvatar(nil, for: b)
+			let repopulated = try directory.saveAutomaticAvatar(thumb, for: b, email: "two@example.test")
+			let persisted = try JSONDecoder().decode(ZagNativeAppleIDCatalog.self, from: JSONEncoder().encode(vault.index))
+			check(!repopulated && persisted.accounts.first { $0.id == b }?.suppressAutomaticAvatar == true,
+				"explicit removal survives persistence and blocks later lookups")
 			try directory.activate(b)
 			let changed = try ZagNativeAppleIDs(vault: vault).catalog()
 			check(changed.activeID == b && directory.connectedToken(a) == first,

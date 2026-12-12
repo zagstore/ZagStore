@@ -73,6 +73,7 @@ struct ZagBatchPolicyTests {
 		precondition(ZagRunningSigningMethod.identify(imported: false, personal: true, paid: false) == .personal)
 		precondition(ZagRunningSigningMethod.identify(imported: false, personal: false, paid: true) == .paid)
 		precondition(ZagRunningSigningMethod.identify(imported: false, personal: false, paid: false, distribution: true) == .certificate)
+		precondition(ZagRunningSigningMethod.identify(imported: false, personal: false, paid: true, distribution: true) == .certificate)
 		precondition(ZagRunningSigningMethod.identify(imported: false, personal: true, paid: true) == .unknown)
 		precondition(ZagRunningSigningMethod.identify(imported: false, personal: false, paid: false) == .unknown)
 		let running = "com.cwd43.gu29.TEAM123456"

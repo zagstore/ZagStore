@@ -1294,47 +1294,33 @@ extension SettingsView {
 		}
 	}
 
-    @ViewBuilder
-    private func _feedback() -> some View {
-        Section {
-            NavigationLink(value: ZagSettingsDestination.about) {
-                Label {
-                    Text("Zag Store")
-                } icon: {
-                    FRAppIconView(size: 25)
-                }
-            }
-            Button {
-                _showFeedback = true
-            } label: {
-                Label {
-                    Text("Feedback")
-                } icon: {
-                    Image(systemName: "text.bubble")
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 25, height: 25)
-                }
-            }
-            Button { _showsSetupGuide = true } label: {
-                Label {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Setup Guide").foregroundStyle(.primary)
-                        Text("Signing, Apple IDs and pairing, step by step")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                } icon: {
-                    Image(systemName: "sparkles")
-                }
-            }
-            .id("settings.about.setupGuide.reinserted.v2")
-            .listRowSeparator(.hidden, edges: .bottom)
-            .accessibilityIdentifier("settings.setupGuide")
-        } header: {
-            Text("About")
-        }
-    }
-    
+	private func _feedback() -> some View {
+		Section("About") {
+			Group {
+				NavigationLink(value: ZagSettingsDestination.about) {
+					Label { Text("Zag Store") } icon: { FRAppIconView(size: 25) }
+				}
+				Button { _showFeedback = true } label: {
+					Label("Feedback", systemImage: "text.bubble")
+				}
+				Button { _showsSetupGuide = true } label: {
+					Label {
+						VStack(alignment: .leading, spacing: 2) {
+							Text("Setup Guide").foregroundStyle(.primary)
+							Text("Signing, Apple IDs and pairing, step by step")
+								.font(.caption).foregroundStyle(.secondary)
+						}
+					} icon: {
+						Image(systemName: "sparkles")
+					}
+				}
+				.accessibilityIdentifier("settings.setupGuide")
+			}
+			.labelStyle(ZagAboutRowLabelStyle())
+			.listRowSeparator(.hidden)
+		}
+	}
+
 	@ViewBuilder
 	private func _directories() -> some View {
 		Section {
@@ -3404,4 +3390,17 @@ private struct ZagPhoneSettingsIcon: View {
         }
         .accessibilityHidden(true)
     }
+}
+
+private struct ZagAboutRowLabelStyle: LabelStyle {
+	@ScaledMetric(relativeTo: .body) private var iconWidth: CGFloat = 26
+
+	func makeBody(configuration: Configuration) -> some View {
+		HStack(spacing: 12) {
+			configuration.icon.frame(width: iconWidth).foregroundStyle(.tint)
+			configuration.title.foregroundStyle(.primary)
+		}
+		.frame(maxWidth: .infinity, alignment: .leading)
+		.contentShape(Rectangle())
+	}
 }

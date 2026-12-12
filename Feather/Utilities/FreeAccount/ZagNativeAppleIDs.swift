@@ -6,9 +6,26 @@ struct ZagNativeAppleID: Identifiable, Codable, Equatable, Sendable {
 	var teams: [ZagDeveloperTeam] = []
 	// Optional, bounded, user-selected photo. Older catalogues decode without it.
 	var avatarJPEG: Data? = nil
-	// Zag automatic profile photos v26: an explicit removal prevents repopulation.
+	// An explicit removal prevents automatic replacement.
 	var suppressAutomaticAvatar: Bool? = nil
 	var label: String { email ?? "Apple ID" }
+	var contactEmail: String? { Self.contactEmail(email) }
+	static func contactEmail(_ value: String?) -> String? {
+		guard let email = value?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+			  email.contains("@"), email.utf8.count <= 320 else { return nil }
+		return email
+	}
+
+	static func uniqueContact<Contact>(for email: String, among contacts: [Contact],
+									   addresses: (Contact) -> [String]) -> Contact? {
+		let matches = contacts.filter { addresses($0).contains { contactEmail($0) == email } }
+		return matches.count == 1 ? matches.first : nil
+	}
+
+	/// A team name identifies a person only for an individual membership.
+	var holderName: String? {
+		teams.first { $0.kind == .personalFree || $0.kind == .individualPaid }?.name
+	}
 }
 
 struct ZagNativeAppleIDCatalog: Codable, Equatable, Sendable {
@@ -365,76 +382,17 @@ struct ZagNativeAppleIDs {
 		try vault.saveCatalog(value)
 	}
 
-	/// Development probe only. No requests, credentials, URLs, or session values
-	/// are emitted. Only explicitly named photo fields are considered. Presence
-	/// is not proof that a field is an Apple Account picture or can be downloaded.
 	/// Compare-and-set: never replace a selected photo or repopulate a removed one.
 	func saveAutomaticAvatar(_ jpeg: Data, for id: UUID, email: String) throws -> Bool {
 		guard !jpeg.isEmpty, jpeg.count <= 12_288 else { return false }
 		var value = try catalog()
 		guard let index = value.accounts.firstIndex(where: { $0.id == id }),
-			  (value.accounts[index].email ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == email,
+			  value.accounts[index].contactEmail == email, try usableToken(id) != nil,
 			  value.accounts[index].avatarJPEG == nil,
 			  value.accounts[index].suppressAutomaticAvatar != true else { return false }
 		value.accounts[index].avatarJPEG = jpeg
 		try vault.saveCatalog(value)
 		return true
-	}
-
-	func avatarSessionMetadataStatus(for id: UUID) -> String {
-		// Zag native profile diagnostic v25: read-only, bounded, no field values leave this method.
-		guard (try? catalog().accounts.contains { $0.id == id }) == true else { return "Account unavailable." }
-		guard let bytes = try? vault.session(Self.scope(id)) else {
-			return "No local native account session. A desktop-transferred account may not have one."
-		}
-		guard bytes.count <= 2 * 1024 * 1024 else { return "Session exceeds diagnostic size limit." }
-		guard let root = (try? PropertyListSerialization.propertyList(from: bytes, options: [], format: nil)) as? [String: Any] else {
-			return "Native account metadata format unavailable."
-		}
-		return Self.profileMetadataSummary(root)
-	}
-
-	private static func profileMetadataSummary(_ root: [String: Any]) -> String {
-		// Never report arbitrary keys, URLs, identifiers, token fields, or values.
-		let allowed: Set<String> = ["photo", "photourl", "photodata", "photoimage", "avatar", "avatarurl", "avatardata", "avatarimage", "profilephoto", "profilephotourl", "profilephotodata", "profileimage", "profileimageurl", "profilepicture", "profilepictureurl", "profilepic", "profilepicurl", "accountphoto", "accountphotourl", "accountimage", "accountimageurl", "accountpicture", "accountpictureurl", "picture", "pictureurl", "picturedata", "thumbnail", "thumbnailurl", "thumbnailimage", "thumbnailimagedata", "imageurl", "userphoto", "userpicture", "useravatar", "userimage"]
-		let excluded: Set<String> = ["t", "token", "tokens", "password", "credentials", "sk", "c", "gsidmstoken", "pet", "authorization", "cookie", "cookies"]
-		var pending: [(Any, Int)] = [(root, 0)]
-		var examined = 0
-		var truncated = false
-		var hits = Set<String>()
-		while let (node, depth) = pending.popLast() {
-			if examined >= 4096 { truncated = true; break }
-			examined += 1
-			if let dictionary = node as? [String: Any] {
-				if dictionary.count > 512 { truncated = true }
-				for (key, value) in dictionary.prefix(512) {
-					let normalized = key.lowercased().filter { $0.isLetter || $0.isNumber }
-					if excluded.contains(normalized) { continue }
-					if allowed.contains(normalized) {
-						let kind: String
-						if value is String { kind = "text" }
-						else if value is Data { kind = "data" }
-						else if value is [String: Any] { kind = "object" }
-						else if value is [Any] { kind = "array" }
-						else { kind = "other" }
-						hits.insert("\(normalized) (\(kind))")
-					}
-					if value is [String: Any] || value is [Any] {
-						if depth < 12 && pending.count < 4096 { pending.append((value, depth + 1)) }
-						else { truncated = true }
-					}
-				}
-			} else if let array = node as? [Any] {
-				if array.count > 256 { truncated = true }
-				for value in array.prefix(256) {
-					if depth < 12 && pending.count < 4096 { pending.append((value, depth + 1)) }
-					else { truncated = true }
-				}
-			}
-		}
-		let scope = truncated ? " (scan limited)" : " (scan complete)"
-		if hits.isEmpty { return "Native account metadata: no recognised photo fields" + scope + "." }
-		return "Native account metadata: possible photo fields" + scope + ": " + hits.sorted().joined(separator: ", ") + ". Availability and identity are not verified."
 	}
 
 	func signOut(_ id: UUID) throws {

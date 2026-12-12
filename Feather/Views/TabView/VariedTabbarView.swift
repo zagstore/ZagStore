@@ -279,7 +279,7 @@ private struct ZagProfilePressStyle: ButtonStyle {
 // A separate window-level badge layer avoids Liquid Glass clipping. The
 // coordinator owns one badge per window and follows the frontmost visible
 // avatar anchor, rather than leaving independent UILabels behind on pushes.
-private final class ZagProfileBadgeCoordinator {
+private final class ZagProfileBadgeCoordinator: ObservableObject {
     static let shared = ZagProfileBadgeCoordinator()
     private struct Entry {
         weak var anchor: UIView?
@@ -291,7 +291,7 @@ private final class ZagProfileBadgeCoordinator {
     private var visibleStates: [ObjectIdentifier: Bool] = [:]
     /// Sheets the badge is hidden behind, by presenter: the avatar's updates
     /// sheet ("updates", which posts no id), Add Source and setup sheets.
-    private var badgeHidingSheets: Set<String> = []
+    @Published private(set) var badgeHidingSheets = ZagBadgePresentations()
     private var importBannerPresented = false
     /// Setup and onboarding sheets currently in front (see zagSuppressesProfileBadge).
     private var launchSplashVisible = ZagSplashPreferences.isEnabled
@@ -320,11 +320,7 @@ private final class ZagProfileBadgeCoordinator {
         ) { [weak self] notification in
             guard let self else { return }
             let id = notification.userInfo?["id"] as? String ?? "updates"
-            if notification.userInfo?["presented"] as? Bool == true {
-                self.badgeHidingSheets.insert(id)
-            } else {
-                self.badgeHidingSheets.remove(id)
-            }
+            self.badgeHidingSheets.set(id, presented: notification.userInfo?["presented"] as? Bool == true)
             self.refresh()
         }
         NotificationCenter.default.addObserver(
@@ -407,7 +403,7 @@ private final class ZagProfileBadgeCoordinator {
                 }
                 let count = chosen.1.count
                 label.text = count.description
-                setBadgeVisible(count > 0 && !chosen.1.hidden && badgeHidingSheets.isEmpty && !importBannerPresented && !launchSplashVisible, for: key, label: label)
+                setBadgeVisible(count > 0 && !chosen.1.hidden && !badgeHidingSheets.isPresented && !importBannerPresented && !launchSplashVisible, for: key, label: label)
                 let width = max(23.5, CGFloat(count.description.count * 8) + 8.5)
                 let targetFrame = CGRect(x: chosen.2.maxX - width + 7,
                                          y: chosen.2.minY - 7, width: width, height: 18)
@@ -480,6 +476,7 @@ private struct ZagCircularToolbarBorder: ViewModifier {
 }
 
 struct ZagProfileToolbarButton: View {
+	@ObservedObject private var badge = ZagProfileBadgeCoordinator.shared
 	@StateObject private var updateManager = UpdateManager.shared
 	@State private var isAccountPresenting = false
 	@State private var avatarRevision = UUID()
@@ -501,7 +498,7 @@ struct ZagProfileToolbarButton: View {
                     if #available(iOS 17.0, *) {
                         EmptyView()
                     } else if updateManager.updateCount > 0,
-                              !isAccountPresenting {
+                              !isAccountPresenting, !badge.badgeHidingSheets.isPresented {
                         Text(updateManager.updateCount.description)
                             .font(.system(size: 12))
                             .foregroundColor(.white)
@@ -515,6 +512,8 @@ struct ZagProfileToolbarButton: View {
                 }
 		}
 		.buttonStyle(ZagProfilePressStyle())
+		.animation(.easeInOut(duration: 0.34), value: badge.badgeHidingSheets.isPresented)
+		.zagHidesProfileBadge(while: isAccountPresenting)
 		.modifier(ZagCircularToolbarBorder())
 		.tint(.primary)
 		.contentShape(Circle())
@@ -964,6 +963,7 @@ struct ZagLocalVPNToolbarStatus: View {
         .accessibilityLabel(provider)
         .accessibilityValue("\(presentation.title). \(accessibilityText)")
         .accessibilityHint("Shows VPN status and diagnostics")
+        .zagHidesProfileBadge(while: showDetails)
         .popover(isPresented: $showDetails, arrowEdge: .top) {
             ZagLocalVPNDetailsView()
                 .presentationCompactAdaptation(.popover)
@@ -1089,7 +1089,10 @@ private struct ZagLocalVPNDetailsView: View {
             Button {
                 showDashboard = true
             } label: {
-                Label("Open", systemImage: "globe")
+                HStack(spacing: 4) {
+                    Image(systemName: "globe").accessibilityHidden(true)
+                    Text("Open")
+                }
                     .font(.system(.headline).weight(.bold))
                     .frame(maxWidth: .infinity)
             }

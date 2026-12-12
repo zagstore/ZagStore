@@ -5,10 +5,10 @@ import Contacts
 import ContactsUI
 import PhotosUI
 import ImageIO
-import WebKit
 
 struct ZagAppleSigningSettingsView: View {
 	@AppStorage("Feather.userTintColor") private var themeColorHex = "#0090FF"
+	@Environment(\.dynamicTypeSize) private var dynamicTypeSize
 	@ObservedObject private var pairing = ZagRPPairingCore.shared
 	@State private var catalog = ZagNativeAppleIDCatalog()
 	@State private var failure: String?
@@ -28,7 +28,7 @@ struct ZagAppleSigningSettingsView: View {
 	// Opening the page makes no Apple request.
 	var body: some View {
 		ScrollView {
-			VStack(alignment: .leading, spacing: 26) {
+			VStack(alignment: .leading, spacing: ZagListLayout.sectionSpacing) {
 				if ZagAppleAuthMachine.isLinked {
 					activeHero
 					accountsSection
@@ -44,7 +44,6 @@ struct ZagAppleSigningSettingsView: View {
 					}
 				}
 			}
-			.frame(maxWidth: 720)
 			.padding(.horizontal, ZagListLayout.horizontalInset)
 			.padding(.top, 10)
 			.frame(maxWidth: .infinity)
@@ -56,6 +55,7 @@ struct ZagAppleSigningSettingsView: View {
 		.navigationBarTitleDisplayMode(.inline)
 		.tint(tint)
 		.onAppear { reload() }
+		.modifier(ZagContactPhotoMatching(accounts: catalog.accounts))
 		#if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
 		.task {
 			if let cached = ZagAppleIDCapacity.cachedDevice {
@@ -82,63 +82,47 @@ struct ZagAppleSigningSettingsView: View {
 	private var activeHero: some View {
 		let active = activeAccount
 		let connected = active.map { ZagNativeAppleIDs.shared.connectedToken($0.id) != nil } ?? false
-		return VStack(spacing: 12) {
-			ZStack {
-				Circle()
-					.fill(LinearGradient(colors: [tint.opacity(0.35), tint.opacity(0.08)], startPoint: .topLeading, endPoint: .bottomTrailing))
-					.frame(width: 84, height: 84)
-				Text(active.map { String($0.label.prefix(1)).uppercased() } ?? "?")
-					.font(.system(size: 36, weight: .bold, design: .rounded))
-					.foregroundStyle(tint)
-				Circle()
-					.fill(connected ? Color.green : Color.orange)
-					.frame(width: 18, height: 18)
-					.overlay(Circle().strokeBorder(Color(uiColor: .systemBackground), lineWidth: 3))
-					.offset(x: 30, y: 30)
-					.opacity(active == nil ? 0 : 1)
+		return VStack(spacing: 8) {
+			ZagAppleIDAvatar(account: active, connected: connected, active: true, hero: true)
+			Text(active?.label ?? "No active account")
+				.font(.title2.weight(.semibold))
+				.multilineTextAlignment(.center)
+			if let active {
+				ZagAppleIDStatus(account: active, connected: connected, active: true)
+					.font(.subheadline)
+			} else if !catalog.accounts.isEmpty {
+				Text("Choose which Apple ID signs new apps.").font(.subheadline).foregroundStyle(.secondary)
 			}
-			.accessibilityHidden(true)
-			VStack(spacing: 4) {
-				Text("Active Apple ID")
-					.font(.footnote.weight(.semibold))
-					.foregroundStyle(.secondary)
-					.textCase(.uppercase)
-				Text(active?.label ?? "None")
-					.font(.title2.weight(.bold))
-					.lineLimit(1)
-					.minimumScaleFactor(0.7)
-				if let active {
-					Text(connected ? "Signed in" + (active.teams.first.map { " · \($0.name)" } ?? "") : "Sign-in required")
-						.font(.subheadline)
-						.foregroundStyle(connected ? .secondary : Color.orange)
-				} else {
-					Text(catalog.accounts.isEmpty ? "Add an Apple ID to sign apps on this \(ZagDeviceWording.noun)." : "Choose which Apple ID signs new apps.")
-						.font(.subheadline)
-						.foregroundStyle(.secondary)
-						.multilineTextAlignment(.center)
-				}
+			let layout = dynamicTypeSize >= .xxLarge
+				? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
+			layout {
+				stat(catalog.accounts.count, "Apple IDs", "person.2.fill", .blue)
+				stat(catalog.accounts.filter { ZagNativeAppleIDs.shared.connectedToken($0.id) != nil }.count,
+					 "Signed In", "checkmark.seal.fill", .green)
+				stat(Set(catalog.accounts.flatMap { $0.teams.map(\.identifier) }).count, "Teams", "building.2.fill", .purple)
 			}
-			HStack(spacing: 10) {
-				stat("\(catalog.accounts.count)", "Apple IDs")
-				stat("\(catalog.accounts.filter { ZagNativeAppleIDs.shared.connectedToken($0.id) != nil }.count)", "Signed in")
-				stat("\(Set(catalog.accounts.flatMap { $0.teams.map(\.identifier) }).count)", "Teams")
-			}
-			.padding(.top, 4)
+			.padding(.top, 6)
 		}
 		.frame(maxWidth: .infinity)
-		.accessibilityElement(children: .combine)
 	}
 
-	private func stat(_ value: String, _ title: String) -> some View {
-		VStack(spacing: 2) {
-			Text(value)
-				.font(.system(.title3, design: .rounded).weight(.semibold))
-				.monospacedDigit()
+	private func stat(_ value: Int, _ title: String, _ symbol: String, _ color: Color) -> some View {
+		let layout = dynamicTypeSize >= .xxLarge
+			? AnyLayout(HStackLayout(spacing: 10)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+		return layout {
+			Image(systemName: symbol).foregroundStyle(color).accessibilityHidden(true)
+			Text(value.formatted())
+				.font(.system(.title2, design: .rounded).weight(.bold)).monospacedDigit()
+				.modifier(ZagNumericTextTransition(value: value))
 			Text(title).font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
 		}
-		.frame(maxWidth: .infinity)
-		.padding(.vertical, 10)
-		.background(.thinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+		.padding(12)
+		.frame(maxWidth: .infinity, alignment: .leading)
+		.background(.thinMaterial, in: RoundedRectangle(cornerRadius: 16))
+		.background(color.opacity(0.09), in: RoundedRectangle(cornerRadius: 16))
+		.accessibilityElement(children: .ignore)
+		.accessibilityLabel(title)
+		.accessibilityValue(String(value))
 	}
 
 	// MARK: Accounts
@@ -148,7 +132,7 @@ struct ZagAppleSigningSettingsView: View {
 			ZagSectionHeading(title: "Apple IDs")
 			ZagActivityGroup {
 				ForEach(Array(catalog.accounts.enumerated()), id: \.element.id) { index, account in
-					if index > 0 { ZagActivityDivider(leading: 64) }
+					if index > 0 { ZagActivityDivider(leading: 66) }
 					ZagDeferredNavigationLink(scope: Self.self) {
 						ZagAppleIDAccountDetail(account: account)
 							.onDisappear { reload() }
@@ -162,25 +146,16 @@ struct ZagAppleSigningSettingsView: View {
 					}
 					.buttonStyle(ZagActivityRowButtonStyle())
 				}
-				if !catalog.accounts.isEmpty { ZagActivityDivider(leading: 64) }
-				ZagDeferredNavigationLink(scope: Self.self) {
-					ZagAppleIDAuthenticationView(account: nil)
-						.onDisappear { reload() }
-				} label: {
-					Label("Add Apple ID", systemImage: "plus.circle.fill")
-						.font(.body.weight(.semibold))
-						.foregroundStyle(tint)
-						.padding(.horizontal, 16)
-						.padding(.vertical, 14)
-						.frame(maxWidth: .infinity, alignment: .leading)
-						.contentShape(Rectangle())
-				}
-				.buttonStyle(ZagActivityRowButtonStyle())
 			}
-			Text("Each Apple ID keeps its own session and teams. The Active Apple ID signs new apps; apps keep renewing with the Apple ID that signed them.")
-				.font(.footnote)
-				.foregroundStyle(.secondary)
-				.padding(.horizontal, 4)
+			ZagDeferredNavigationLink(scope: Self.self) {
+				ZagAppleIDAuthenticationView(account: nil).onDisappear { reload() }
+			} label: {
+				Label("Add Apple ID", systemImage: "plus")
+					.font(.headline)
+					.frame(maxWidth: .infinity, minHeight: 44)
+			}
+			.buttonStyle(.borderedProminent)
+			.buttonBorderShape(.roundedRectangle(radius: 14))
 		}
 	}
 
@@ -259,7 +234,7 @@ struct ZagAppleSigningSettingsView: View {
 					.buttonStyle(ZagActivityRowButtonStyle())
 					ZagActivityDivider(leading: 16)
 				}
-				row("Signing Method", value: runningInstallation.method == .imported ? "Certificate" : runningInstallation.method.rawValue)
+				row("Signing Method", value: runningInstallation.method.rawValue)
 				ZagActivityDivider(leading: 16)
 				HStack(spacing: 12) {
 					if let expiry = runningInstallation.expiry {
@@ -269,6 +244,7 @@ struct ZagAppleSigningSettingsView: View {
 						Text("Expiration")
 						if let expiry = runningInstallation.expiry {
 							let info = expiry.expirationInfo(from: Date())
+							Text(expiry.formatted(date: .long, time: .omitted)).font(.subheadline)
 							Text(info.formatted).font(.footnote).foregroundStyle(info.color)
 						} else {
 							Text("Unknown").font(.footnote).foregroundStyle(.secondary)
@@ -340,7 +316,20 @@ struct ZagAppleSigningSettingsView: View {
 /// Shared across the Apple IDs list, detail page and signing-account chooser.
 private enum ZagAutomaticContactPhoto {
 	static let preference = "ZagStore.automaticContactPhotos"
-	static let didSave = Notification.Name("ZagStore.automaticContactPhotoSaved")
+	@MainActor private static var accessRequest: Task<Bool, Never>?
+	@MainActor static func ensureAccess() async -> Bool {
+		if canRead() { return true }
+		guard CNContactStore.authorizationStatus(for: .contacts) == .notDetermined else { return false }
+		if let accessRequest { return await accessRequest.value }
+		let request = Task {
+			_ = try? await CNContactStore().requestAccess(for: .contacts)
+			return canRead()
+		}
+		accessRequest = request
+		let granted = await request.value
+		accessRequest = nil
+		return granted
+	}
 	static func canRead() -> Bool {
 		let status = CNContactStore.authorizationStatus(for: .contacts)
 		if status == .authorized { return true }
@@ -354,57 +343,78 @@ private enum ZagAutomaticContactPhoto {
 			let keys = [CNContactEmailAddressesKey, CNContactThumbnailImageDataKey] as [CNKeyDescriptor]
 			let predicate = CNContact.predicateForContacts(matchingEmailAddress: email)
 			guard let contacts = try? CNContactStore().unifiedContacts(matching: predicate, keysToFetch: keys) else { return nil }
-			let matches = contacts.filter { contact in
-				contact.emailAddresses.contains { ($0.value as String).trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == email }
+			let match = ZagNativeAppleID.uniqueContact(for: email, among: contacts) {
+				$0.emailAddresses.map { $0.value as String }
 			}
-			guard matches.count == 1, let bytes = matches[0].thumbnailImageData,
+			guard let bytes = match?.thumbnailImageData,
 				  !bytes.isEmpty, bytes.count <= 2 * 1024 * 1024 else { return nil }
 			return bytes
 		}.value
 	}
 }
 
+private struct ZagContactPhotoMatching: ViewModifier {
+	let accounts: [ZagNativeAppleID]
+	@Environment(\.scenePhase) private var scenePhase
+	@AppStorage(ZagAutomaticContactPhoto.preference) private var automatic = true
+
+	// A thumbnail write publishes a catalog change. Restart only for changes
+	// to identity, foreground access or the user's automatic matching preference.
+	private var lookupID: [String] {
+		[automatic.description, (scenePhase == .active).description] +
+			accounts.map { $0.id.uuidString + ":" + ($0.contactEmail ?? "") }
+	}
+
+	func body(content: Content) -> some View {
+		content.task(id: lookupID) {
+			guard automatic, scenePhase == .active, ZagAppleAuthMachine.isLinked,
+				  await ZagAutomaticContactPhoto.ensureAccess(), !Task.isCancelled else { return }
+			for account in accounts where account.avatarJPEG == nil && account.suppressAutomaticAvatar != true {
+				guard !Task.isCancelled else { return }
+				guard let email = account.contactEmail, ZagNativeAppleIDs.shared.connectedToken(account.id) != nil,
+					  let bytes = await ZagAutomaticContactPhoto.lookup(email),
+					  !Task.isCancelled, automatic, ZagAutomaticContactPhoto.canRead(),
+					  let jpeg = ZagAppleIDAvatarEncoding.jpeg(bytes) else { continue }
+				_ = try? ZagNativeAppleIDs.shared.saveAutomaticAvatar(jpeg, for: account.id, email: email)
+			}
+		}
+	}
+}
+
 private struct ZagAppleIDAvatar: View {
-	let account: ZagNativeAppleID
+	let account: ZagNativeAppleID?
 	let connected: Bool
 	let active: Bool
-	@AppStorage("ZagStore.automaticContactPhotos") private var automatic = false
-	@State private var resolved: Data?
-	@State private var resolvedID: UUID?
-	private var effectivePhoto: Data? {
-		account.avatarJPEG ?? ((account.suppressAutomaticAvatar != true && resolvedID == account.id) ? resolved : nil)
-	}
+	var hero = false
+	@AppStorage("Feather.userTintColor") private var themeColorHex = "#0090FF"
+	@Environment(\.accessibilityReduceMotion) private var reduceMotion
+
 	var body: some View {
-		Group {
-			if let data = effectivePhoto, let image = UIImage(data: data) {
+		let size: CGFloat = hero ? 76 : 38
+		ZStack {
+			if let data = account?.avatarJPEG, let image = UIImage(data: data) {
 				Image(uiImage: image).resizable().scaledToFill()
+					.id(data).transition(.opacity)
+			} else if hero {
+				let tint = Color(hex: themeColorHex)
+				Circle().fill(LinearGradient(colors: [tint.opacity(0.35), tint.opacity(0.08)],
+											 startPoint: .topLeading, endPoint: .bottomTrailing))
+				Text(account.map { String($0.label.prefix(1)).uppercased() } ?? "?")
+					.font(.system(size: 32, weight: .bold, design: .rounded)).foregroundStyle(tint)
 			} else {
-				Image(systemName: "person.crop.circle.fill")
-					.resizable().scaledToFit()
+				Image(systemName: "person.crop.circle.fill").resizable().scaledToFit()
 					.foregroundStyle(connected ? Color.green : Color.secondary)
 			}
 		}
-		.frame(width: 34, height: 34)
+		.frame(width: size, height: size)
 		.clipShape(Circle())
+		.animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: account?.avatarJPEG)
 		.overlay(alignment: .bottomTrailing) {
-			if connected {
-				Circle().fill(active ? Color.green : Color.secondary)
-					.frame(width: 10, height: 10)
+			if account != nil {
+				Circle().fill(connected ? (active ? Color.green : Color(uiColor: .lightGray)) : Color.orange)
+					.frame(width: hero ? 18 : 12, height: hero ? 18 : 12)
 					.overlay { Circle().strokeBorder(Color(uiColor: .secondarySystemGroupedBackground), lineWidth: 2) }
 			}
-		}
-		.task(id: "\(account.id.uuidString):\(account.avatarJPEG == nil):\(account.suppressAutomaticAvatar == true):\(automatic):\(connected)") {
-			resolved = nil
-			resolvedID = nil
-			guard automatic, connected, account.avatarJPEG == nil, account.suppressAutomaticAvatar != true else { return }
-			let email = (account.email ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-			guard let bytes = await ZagAutomaticContactPhoto.lookup(email), !Task.isCancelled,
-				  UserDefaults.standard.bool(forKey: ZagAutomaticContactPhoto.preference),
-				  ZagAutomaticContactPhoto.canRead(), let jpeg = ZagAppleIDAvatarEncoding.jpeg(bytes) else { return }
-			guard (try? ZagNativeAppleIDs.shared.saveAutomaticAvatar(jpeg, for: account.id, email: email)) == true else { return }
-			resolvedID = account.id
-			resolved = jpeg
-			NotificationCenter.default.post(name: ZagAutomaticContactPhoto.didSave, object: account.id)
 		}
 		.accessibilityHidden(true)
 	}
@@ -459,13 +469,9 @@ private struct ZagAppleIDAvatarEditor: View {
 	@State private var photo: PhotosPickerItem?
 	@State private var loading = false
 	@State private var error: String?
-	@AppStorage("ZagStore.automaticContactPhotos") private var automatic = false
-	@State private var requestingContactAccess = false
-	let importApplePhoto: () -> Void
+	@AppStorage(ZagAutomaticContactPhoto.preference) private var automatic = true
 	var body: some View {
 		Section {
-			Button { importApplePhoto() } label: { Label("Import Apple Account Photo", systemImage: "icloud.and.arrow.down") }
-			.disabled(loading || ZagNativeAppleIDs.shared.connectedToken(account.id) == nil)
 			Button {
 				contactPicker = true
 			} label: { Label("Use Contact Photo", systemImage: "person.crop.circle") }
@@ -478,45 +484,24 @@ private struct ZagAppleIDAvatarEditor: View {
 				Button("Remove Photo", role: .destructive) { save(nil) }
 					.disabled(loading)
 			}
-			Button {
-				if automatic { automatic = false; return }
-				requestingContactAccess = true
-				Task { @MainActor in
-					defer { requestingContactAccess = false }
-					if CNContactStore.authorizationStatus(for: .contacts) == .notDetermined {
-						_ = try? await CNContactStore().requestAccess(for: .contacts)
-					}
-					guard ZagAutomaticContactPhoto.canRead() else {
-						error = "Allow Contacts access in Settings, or use the contact picker to choose one photo."
-						return
-					}
-					automatic = true
-				}
-			} label: {
-				Label(automatic ? "Disable Automatic Contact Photos" : "Enable Automatic Contact Photos", systemImage: "person.crop.circle.badge.checkmark")
+			Toggle("Automatic Contact Photos", isOn: $automatic)
+				.disabled(loading)
+			if automatic && !ZagAutomaticContactPhoto.canRead() && CNContactStore.authorizationStatus(for: .contacts) != .notDetermined {
+				Link("Contacts Access in Settings", destination: URL(string: UIApplication.openSettingsURLString)!)
 			}
-			.disabled(loading || requestingContactAccess)
 			if loading { ProgressView("Preparing photo…") }
 		} header: {
 			Text("Profile Photo")
 		} footer: {
-			Text("Import your iCloud contact picture or choose a local photo. Automatic contact photos match the Apple ID email using contacts you allow. Only the thumbnail is saved; removing it stops automatic replacement.")
+			Text("Matches this Apple ID’s email in your allowed contacts. Removing a photo stops automatic replacement.")
 		}
+		.modifier(ZagContactPhotoMatching(accounts: [account]))
 		.sheet(isPresented: $contactPicker) {
 			ZagAppleIDContactPhotoPicker(selected: { data in
 				contactPicker = false
 				if let data { importPhoto(data) }
 				else { error = "This contact has no accessible photo. Choose a photo instead." }
 			}, cancelled: { contactPicker = false })
-		}
-		.task(id: "\(account.id.uuidString):\(automatic):\(account.avatarJPEG == nil):\(account.suppressAutomaticAvatar == true)") {
-			guard automatic, account.avatarJPEG == nil, account.suppressAutomaticAvatar != true,
-				  ZagNativeAppleIDs.shared.connectedToken(account.id) != nil else { return }
-			let email = (account.email ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-			guard let bytes = await ZagAutomaticContactPhoto.lookup(email), !Task.isCancelled,
-				  UserDefaults.standard.bool(forKey: ZagAutomaticContactPhoto.preference),
-				  ZagAutomaticContactPhoto.canRead(), let jpeg = ZagAppleIDAvatarEncoding.jpeg(bytes) else { return }
-			if (try? ZagNativeAppleIDs.shared.saveAutomaticAvatar(jpeg, for: account.id, email: email)) == true { changed() }
 		}
 		.task(id: photo) {
 			guard let item = photo else { return }
@@ -547,298 +532,35 @@ private struct ZagAppleIDAvatarEditor: View {
 	}
 }
 
-/// An isolated, user-authorised iCloud session. No credential interception,
-/// cookie export, signing-token reuse, background login or address-book fetch.
-@MainActor
-private final class ZagAppleCloudPhotoSession: NSObject, ObservableObject, WKNavigationDelegate {
-	let web: WKWebView
-	@Published private(set) var busy = false
-	@Published private(set) var message = "Sign in on Apple's page, then tap Import Apple Photo."
-	private var closed = false
-	private var started = false
-	@Published private(set) var pageLoading = true
-	@Published private(set) var pageFailed = false
-	@Published private(set) var completedSettingsNavigation = 0
-	init(account: ZagNativeAppleID) {
-		let configuration = WKWebViewConfiguration()
-		configuration.websiteDataStore = .nonPersistent()
-		configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
-		web = WKWebView(frame: .zero, configuration: configuration)
-		super.init()
-		web.navigationDelegate = self
-	}
-	func start() {
-		guard !started, !closed else { return }
-		started = true
-		retryPage()
-	}
-	func retryPage() {
-		guard !closed, !busy else { return }
-		pageFailed = false
-		pageLoading = true
-		web.load(URLRequest(url: URL(string: "https://www.icloud.com/settings/")!))
-	}
-	func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
-		guard !closed else { return }
-		pageFailed = false
-		pageLoading = true
-	}
-	func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-		guard !closed else { return }
-		pageLoading = false
-		pageFailed = false
-		if let url = webView.url, url.scheme == "https", url.host == "www.icloud.com",
-		   url.path == "/settings" || url.path.hasPrefix("/settings/") {
-			completedSettingsNavigation += 1
-		}
-	}
-	private func pageDidFail(_ error: Error) {
-		guard !closed else { return }
-		let value = error as NSError
-		if value.domain == NSURLErrorDomain && value.code == NSURLErrorCancelled { return }
-		pageLoading = false
-		pageFailed = true
-	}
-	func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-		pageDidFail(error)
-	}
-	func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-		pageDidFail(error)
-	}
-	func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-		guard !closed else { return }
-		pageLoading = false
-		pageFailed = true
-	}
-	func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
-		decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-		guard let url = navigationAction.request.url else { decisionHandler(.cancel); return }
-		if url.absoluteString == "about:blank" { decisionHandler(.allow); return }
-		guard let host = url.host?.lowercased(), url.scheme == "https", url.user == nil, url.password == nil,
-			  url.port == nil, navigationAction.targetFrame != nil,
-			  host == "icloud.com" || host.hasSuffix(".icloud.com") || host == "apple.com" || host.hasSuffix(".apple.com") else {
-			decisionHandler(.cancel); return
-		}
-		decisionHandler(.allow)
-	}
-	func close() { closed = true; web.stopLoading() }
-	func importPhoto(for id: UUID) async -> Bool {
-		guard !closed, !busy else { return false }
-		guard let token = ZagNativeAppleIDs.shared.connectedToken(id), !token.accountID.isEmpty else {
-			message = "Sign in to this Apple ID in Zag Store first."; return false
-		}
-		let expected = token.accountID
-		guard web.url?.scheme == "https", web.url?.host == "www.icloud.com" else {
-			message = "Finish signing in on Apple's iCloud page first."; return false
-		}
-		busy = true
-		message = "Retrieving your Apple Account photo…"
-		defer { busy = false }
-		do {
-			let result = try await web.callAsyncJavaScript(Self.request, arguments: ["expectedADSID": expected, "clientID": UUID().uuidString.lowercased()], in: nil, contentWorld: .defaultClient)
-			guard !closed, !Task.isCancelled else { return false }
-			guard let payload = result as? [String: Any], let status = payload["status"] as? String else {
-				message = "iCloud did not return a usable photo response."; return false
-			}
-			guard status == "ok" else {
-				switch status {
-				case "signin": message = "Finish the Apple sign-in and any verification, then try again."
-				case "wrongAccount", "identity": message = "The iCloud account could not be matched to this Apple ID. No photo was saved."
-				case "contactsUnavailable": message = "Apple did not make the Contacts service available to this session."
-				case "noPhoto": message = "Apple returned no usable picture for your own contact card."
-				case "photoHost": message = "Apple returned an unsupported photo location."
-				case "validateFailed": message = "The iCloud session could not be validated."
-				case "mecardDenied", "mecardFailed": message = "Apple did not allow the MeCard request in this session."
-				default: message = "Apple did not allow the photo download in this session."
-				}
-				return false
-			}
-			guard let base64 = payload["image"] as? String, base64.utf8.count <= 11_184_812,
-				  let bytes = Data(base64Encoded: base64), bytes.count <= 8*1024*1024,
-				  let jpeg = Self.prepare(bytes, crop: payload["crop"] as? [Double] ?? []) else {
-				message = "Apple's image could not be prepared."; return false
-			}
-			guard !closed, !Task.isCancelled,
-				  ZagNativeAppleIDs.shared.connectedToken(id)?.accountID == expected else {
-				message = "The selected Apple ID changed. No photo was saved."; return false
-			}
-			try ZagNativeAppleIDs.shared.setAvatar(jpeg, for: id)
-			UISelectionFeedbackGenerator().selectionChanged()
-			return true
-		} catch {
-			if !closed { message = "The Apple photo request could not be completed. Your signing session is unchanged." }
-			return false
-		}
-	}
-	private static func prepare(_ bytes: Data, crop: [Double]) -> Data? {
-		guard let source = CGImageSourceCreateWithData(bytes as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
-			  let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-			  let width = properties[kCGImagePropertyPixelWidth] as? NSNumber,
-			  let height = properties[kCGImagePropertyPixelHeight] as? NSNumber,
-			  width.intValue > 0, height.intValue > 0, width.intValue <= 4096, height.intValue <= 4096 else { return nil }
-		if crop.count == 4, crop.allSatisfy({ $0.isFinite && $0 >= 0 && $0 <= 4096 }), crop[2] > 0, crop[3] > 0,
-		   crop[0]+crop[2] <= width.doubleValue, crop[1]+crop[3] <= height.doubleValue,
-		   let image = CGImageSourceCreateImageAtIndex(source, 0, nil),
-		   let cropped = image.cropping(to: CGRect(x: crop[0], y: crop[1], width: crop[2], height: crop[3]).integral),
-		   let data = UIImage(cgImage: cropped).jpegData(compressionQuality: 0.9) {
-			return ZagAppleIDAvatarEncoding.jpeg(data)
-		}
-		return ZagAppleIDAvatarEncoding.jpeg(bytes)
-	}
-	private static let request = #"""
-const fail = code => ({status: code});
-if (location.origin !== 'https://www.icloud.com') return fail('signin');
-const controller = new AbortController();
-const timer = setTimeout(() => controller.abort(), 25000);
-const opts = {credentials:'include', redirect:'error', cache:'no-store', signal:controller.signal};
-const allowed = (raw, suffixes) => {
-  try { const u = new URL(raw); return u.protocol === 'https:' && !u.username && !u.password && !u.port && suffixes.some(s => u.hostname === s || u.hostname.endsWith('.'+s)) ? u : null; } catch (_) { return null; }
-};
-const params = new URLSearchParams({clientBuildNumber:'2642Build35',clientMasteringNumber:'2642Build35',clientId:clientID});
-async function bounded(response, limit) {
-  const size = Number(response.headers.get('content-length') || 0);
-  if (size > limit || !response.body) throw new Error('size');
-  const reader = response.body.getReader();
-  let length = 0, parts = [];
-  try { while (true) { const {done,value} = await reader.read(); if (done) break; length += value.length; if (length > limit) throw new Error('size'); parts.push(value); } }
-  finally { await reader.cancel().catch(()=>{}); }
-  const result = new Uint8Array(length); let pos=0; for (const part of parts) {result.set(part,pos);pos+=part.length;}
-  return result;
-}
-let stage='validate';
-try {
-  const validation = await fetch('https://setup.icloud.com/setup/ws/1/validate?' + params, {...opts, method:'POST', body:'null'});
-  if (!validation.ok) return fail('signin');
-  const account = JSON.parse(new TextDecoder().decode(await bounded(validation, 2*1024*1024)));
-  if (account.hsaChallengeRequired === true || !account.dsInfo) return fail('signin');
-  // Native GrandSlam developer authentication retains adsid. Compare with
-  // the authenticated web service's aDsID, not a user-supplied account name.
-  if (String(account.dsInfo.aDsID ?? '') !== expectedADSID) return fail('wrongAccount');
-  const dsid = String(account.dsInfo.dsid ?? '');
-  if (!/^\d+$/.test(dsid)) return fail('identity');
-  const service = allowed(account.webservices?.contacts?.url, ['icloud.com']);
-  if (!service || !/^(?:p\d+-)?contactsws\.icloud\.com$/.test(service.hostname)) return fail('contactsUnavailable');
-  params.set('dsid',dsid);
-  stage='mecard';
-  const endpoint = new URL('/co/mecard/',service); endpoint.search=params.toString();
-  const cardResponse = await fetch(endpoint.href,opts);
-  if (!cardResponse.ok) return fail('mecardDenied');
-  const card = JSON.parse(new TextDecoder().decode(await bounded(cardResponse, 1024*1024)));
-  if (!Array.isArray(card.contacts) || card.contacts.length !== 1) return fail('noPhoto');
-  const photo = card.contacts[0]?.photo;
-  const url = allowed(typeof photo === 'string' ? photo : photo?.url, ['icloud.com','icloud-content.com','apple.com','mzstatic.com']);
-  if (!url) return fail(photo ? 'photoHost' : 'noPhoto');
-  stage='photo';
-  // Never forward signing credentials or read browser cookies. WebKit applies
-  // its own origin/cookie rules to the explicitly authorised iCloud session.
-  const image = await fetch(url.href,opts);
-  if (!image.ok || !/^image\/(jpeg|png|heic|heif|webp|gif)(?:;|$)/i.test(image.headers.get('content-type') || '')) return fail('photoDenied');
-  const bytes = await bounded(image,8*1024*1024);
-  if (!bytes.length) return fail('noPhoto');
-  let binary=''; for (let i=0;i<bytes.length;i+=8192) binary += String.fromCharCode(...bytes.subarray(i,i+8192));
-  const crop = photo?.crop;
-  const rect = crop && ['x','y','width','height'].every(k=>Number.isFinite(crop[k])) ? [crop.x,crop.y,crop.width,crop.height] : [];
-  return {status:'ok',image:btoa(binary),crop:rect};
-} catch (_) { return fail(stage+'Failed'); } finally { clearTimeout(timer); }
-"""#
-}
-
-private struct ZagAppleCloudPhotoWebView: UIViewRepresentable {
-	let web: WKWebView
-	func makeUIView(context: Context) -> WKWebView { web }
-	func updateUIView(_ uiView: WKWebView, context: Context) {}
-}
-
-private struct ZagAppleCloudPhotoPresentation: Identifiable {
-	let id = UUID()
-	let account: ZagNativeAppleID
-}
-
-@MainActor
-private struct ZagAppleCloudPhotoSheet: View {
-	let account: ZagNativeAppleID
-	let changed: () -> Void
-	@Environment(\.dismiss) private var dismiss
-	@StateObject private var session: ZagAppleCloudPhotoSession
-	@State private var automaticAttempts = 0
-	init(account: ZagNativeAppleID, changed: @escaping () -> Void) {
-		self.account = account
-		self.changed = changed
-		_session = StateObject(wrappedValue: ZagAppleCloudPhotoSession(account: account))
-	}
-	var body: some View {
-		NavigationStack {
-			VStack(spacing: 0) {
-				Text("Import the photo for \(account.label) from iCloud. Your signing session is not changed.")
-					.font(.footnote).multilineTextAlignment(.center).padding(12)
-				ZagAppleCloudPhotoWebView(web: session.web)
-					.overlay(alignment: .top) {
-						if session.pageLoading {
-							ProgressView("Loading Apple…")
-								.padding(12).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
-								.padding(12).allowsHitTesting(false)
-						} else if session.pageFailed {
-							VStack(spacing: 12) {
-								Text("Apple’s page couldn’t load.")
-								Button("Retry") { session.retryPage() }.buttonStyle(.bordered)
-							}.padding(16).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12)).padding(12)
-						}
-					}
-				VStack(spacing: 8) {
-					Text(session.message).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
-					Button {
-						Task { if await session.importPhoto(for: account.id) { changed(); dismiss() } }
-					} label: {
-						HStack { if session.busy { ProgressView() }; Text(session.busy ? "Importing…" : "Import Apple Photo") }
-							.frame(maxWidth: .infinity)
-					}
-					.buttonStyle(.borderedProminent).tint(.blue).disabled(session.busy || session.pageLoading || session.pageFailed)
-				}.padding(16)
-			}
-			.navigationTitle("Apple Account Photo").navigationBarTitleDisplayMode(.inline)
-			.toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
-		}
-		.onAppear { session.start() }
-		.task(id: session.completedSettingsNavigation) {
-			guard session.completedSettingsNavigation > 0, automaticAttempts < 2 else { return }
-			try? await Task.sleep(nanoseconds: 600_000_000)
-			guard !Task.isCancelled, !session.busy, !session.pageLoading, !session.pageFailed,
-				  let url = session.web.url, url.scheme == "https", url.host == "www.icloud.com",
-				  url.path == "/settings" || url.path.hasPrefix("/settings/") else { return }
-			automaticAttempts += 1
-			if await session.importPhoto(for: account.id) { changed(); dismiss() }
-		}
-		.interactiveDismissDisabled(session.busy)
-		.onDisappear { session.close() }
-	}
-}
-
 private struct ZagAppleIDAccountLabel: View {
 	let account: ZagNativeAppleID
 	let isActive: Bool
 	var body: some View {
 		let connected = ZagNativeAppleIDs.shared.connectedToken(account.id) != nil
-		Label {
-			VStack(alignment: .leading, spacing: 3) {
-				Text(account.label)
-				HStack(spacing: 0) {
-					Text(connected ? (isActive ? "Active Apple ID" : "Signed in") : "Sign-in required")
-						.foregroundStyle(connected && isActive ? Color.green : Color.secondary)
-					if let team = account.teams.first?.name {
-						Text(" · " + team).foregroundStyle(.secondary)
-					}
-				}
-				.font(.caption)
-			}
-		} icon: {
+		HStack(alignment: .center, spacing: 12) {
 			ZagAppleIDAvatar(account: account, connected: connected, active: isActive)
+			VStack(alignment: .leading, spacing: 3) {
+				Text(account.label).font(.body.weight(.medium)).foregroundStyle(.primary)
+				ZagAppleIDStatus(account: account, connected: connected, active: isActive)
+					.font(.subheadline)
+			}
 		}
+		.accessibilityElement(children: .combine)
+	}
+}
+
+private struct ZagAppleIDStatus: View {
+	let account: ZagNativeAppleID
+	let connected: Bool
+	let active: Bool
+	var body: some View {
+		let status = Text(connected ? (active ? "Active" : "Signed in") : "Sign-in required")
+			.foregroundColor(connected ? (active ? .green : .secondary) : .orange)
+		status + Text(account.holderName.map { " · " + $0 } ?? "").foregroundColor(.secondary)
 	}
 }
 
 private struct ZagAppleIDAccountDetail: View {
-	@State private var applePhotoPresentation: ZagAppleCloudPhotoPresentation?
-	@State private var applePhotoChanged = false
 	let account: ZagNativeAppleID
 	@Environment(\.dismiss) private var dismiss
 	@State private var confirmingSignOut = false
@@ -861,6 +583,9 @@ private struct ZagAppleIDAccountDetail: View {
 						.onDisappear { reload() }
 				}
 			}
+			if let current = catalog.accounts.first(where: { $0.id == account.id }) {
+				ZagAppleIDAvatarEditor(account: current, changed: reload)
+			}
 			#if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
 			if let current = catalog.accounts.first(where: { $0.id == account.id }),
 			   ZagNativeAppleIDs.shared.connectedToken(account.id) != nil {
@@ -870,7 +595,10 @@ private struct ZagAppleIDAccountDetail: View {
 							ZagCertificateReplacementView(model: .inventory(team: team.identifier,
 								expectedScope: .init(accountID: account.id, teamID: team.identifier)))
 						} label: {
-							LabeledContent(team.name, value: team.identifier)
+							VStack(alignment: .leading, spacing: 3) {
+								Text(team.name).font(.body.weight(.medium))
+								Text(team.identifier).font(.caption.monospaced()).foregroundStyle(.secondary)
+							}
 						}
 					}
 				}
@@ -879,11 +607,6 @@ private struct ZagAppleIDAccountDetail: View {
 				}
 			}
 			#endif
-			if let current = catalog.accounts.first(where: { $0.id == account.id }) {
-				ZagAppleIDAvatarEditor(account: current, changed: reload, importApplePhoto: {
-					applePhotoPresentation = ZagAppleCloudPhotoPresentation(account: current)
-				})
-			}
 			Section {
 				Button("Sign Out", role: .destructive) { confirmingSignOut = true }
 			}
@@ -891,6 +614,7 @@ private struct ZagAppleIDAccountDetail: View {
 		}
 		.zagDeferredDestinations(for: Self.self)
 		.navigationTitle("Apple ID")
+		.navigationBarTitleDisplayMode(.inline)
 		.onAppear { reload() }
 		.alert("Sign Out?", isPresented: $confirmingSignOut) {
 			Button("Sign Out", role: .destructive) {
@@ -905,17 +629,7 @@ private struct ZagAppleIDAccountDetail: View {
 		} message: {
 			Text("Apps signed by this Apple ID stay installed. To renew them, sign back in with the same Apple ID.")
 		}
-		.sheet(item: $applePhotoPresentation, onDismiss: {
-			if applePhotoChanged {
-				applePhotoChanged = false
-				reload()
-			}
-		}) { request in
-			ZagAppleCloudPhotoSheet(account: request.account, changed: { applePhotoChanged = true })
-		}
-		.onReceive(NotificationCenter.default.publisher(for: ZagAutomaticContactPhoto.didSave)) { notice in
-			if notice.object as? UUID == account.id { reload() }
-		}
+		.onReceive(NotificationCenter.default.publisher(for: .zagSigningStateDidChange)) { _ in reload() }
 	}
 	private func reload() {
 		do { catalog = try ZagNativeAppleIDs.shared.catalog() }
@@ -938,7 +652,7 @@ private struct ZagAppleIDTeamCapacity: View {
 			if let snapshot {
 				LabeledContent("Registered App IDs", value: String(snapshot.activeAppIDCount))
 				if team.kind == .personalFree, let capacity = ZagTeamLimits.free.appIDs {
-					LabeledContent("App ID capacity", value: String(capacity))
+					LabeledContent("App IDs available", value: String(max(0, capacity - snapshot.activeAppIDCount)))
 					ProgressView(value: Double(min(snapshot.activeAppIDCount, capacity)), total: Double(capacity))
 						.accessibilityLabel("App ID capacity used")
 				} else {
@@ -978,15 +692,18 @@ private struct ZagAppleIDTeamCapacity: View {
 struct ZagAppleIDAuthenticationView: View {
 	@StateObject private var model: ZagNativeSignInModel
 	var onAuthenticated: (@MainActor (UUID) -> Void)?
+	private let account: ZagNativeAppleID?
 	private let requiresOriginalAccount: Bool
 	init(account: ZagNativeAppleID?, requiresOriginalAccount: Bool = false, onAuthenticated: (@MainActor (UUID) -> Void)? = nil) {
 		_model = StateObject(wrappedValue: ZagNativeSignInModel(account: account))
+		self.account = account
 		self.onAuthenticated = onAuthenticated
 		self.requiresOriginalAccount = requiresOriginalAccount
 	}
 
 	var body: some View {
-		ZagNativeAccountSignInContent(model: model, showsSignOut: false, requiresOriginalAccount: requiresOriginalAccount)
+		ZagNativeAccountSignInContent(model: model, showsSignOut: false, requiresOriginalAccount: requiresOriginalAccount,
+			identityPhoto: account?.id == model.accountID ? account?.avatarJPEG : nil)
 			.navigationTitle("Apple ID")
 			.task { await model.restore() }
 			.onChange(of: model.phase) { phase in

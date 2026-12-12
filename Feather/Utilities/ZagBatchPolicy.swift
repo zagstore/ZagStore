@@ -88,8 +88,9 @@ enum ZagRunningSigningMethod: String {
 
 	static func identify(imported: Bool, personal: Bool, paid: Bool, distribution: Bool = false) -> Self {
 		if imported { return .imported }
+		if distribution { return .certificate }
 		if personal != paid { return personal ? .personal : .paid }
-		return distribution && !personal && !paid ? .certificate : .unknown
+		return .unknown
 	}
 }
 

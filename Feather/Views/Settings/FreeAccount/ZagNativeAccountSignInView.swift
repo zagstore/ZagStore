@@ -354,6 +354,7 @@ struct ZagNativeAccountSignInContent: View {
 	@ObservedObject var model: ZagNativeSignInModel
 	var showsSignOut = true
 	var requiresOriginalAccount = false
+	var identityPhoto: Data?
 	@FocusState private var focus: Field?
 	private enum Field { case appleID, password }
 
@@ -389,7 +390,12 @@ struct ZagNativeAccountSignInContent: View {
 	private var statusSection: some View {
 		Section {
 			HStack(spacing: 12) {
-				Image(systemName: statusIcon).font(.title2).foregroundStyle(statusColor).frame(width: 30)
+				if let identityPhoto, let image = UIImage(data: identityPhoto) {
+					Image(uiImage: image).resizable().scaledToFill().frame(width: 38, height: 38)
+						.clipShape(Circle()).accessibilityHidden(true)
+				} else {
+					Image(systemName: statusIcon).font(.title2).foregroundStyle(statusColor).frame(width: 30)
+				}
 				VStack(alignment: .leading, spacing: 2) {
 					Text(statusTitle).font(.headline)
 					Text(statusDetail).font(.footnote).foregroundStyle(.secondary)
@@ -527,7 +533,7 @@ struct ZagNativeAccountSignInContent: View {
 		switch model.phase {
 		case .signedIn: return "Personal Team and certificate inventory are available."
 		case .failed:   return model.failure?.message ?? "Sign-in did not complete."
-		default:        return "Native on-device authentication — no external server is used."
+		default:        return "Sign in to your Apple Account on this device."
 		}
 	}
 }
