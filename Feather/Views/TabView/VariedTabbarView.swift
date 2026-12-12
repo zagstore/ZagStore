@@ -965,7 +965,6 @@ struct ZagLocalVPNToolbarStatus: View {
         .accessibilityLabel(provider)
         .accessibilityValue("\(presentation.title). \(accessibilityText)")
         .accessibilityHint("Shows VPN status and diagnostics")
-        .zagHidesProfileBadge(while: showDetails)
         .popover(isPresented: $showDetails, arrowEdge: .top) {
             ZagLocalVPNDetailsView()
                 .presentationCompactAdaptation(.popover)
@@ -1089,7 +1088,7 @@ private struct ZagLocalVPNDetailsView: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Button {
-                showDashboard = true
+                withAnimation(.easeInOut(duration: 0.24)) { showDashboard = true }
             } label: {
                 HStack(spacing: 2) {
                     Image(systemName: "globe").accessibilityHidden(true)

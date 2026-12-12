@@ -110,10 +110,15 @@ struct ZagAppleSigningSettingsView: View {
 		let layout = dynamicTypeSize >= .xxLarge
 			? AnyLayout(HStackLayout(spacing: 10)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
 		return layout {
-			Image(systemName: symbol).foregroundStyle(color).accessibilityHidden(true)
-			Text(value.formatted())
-				.font(.system(.title2, design: .rounded).weight(.bold)).monospacedDigit()
-				.modifier(ZagNumericTextTransition(value: value))
+			HStack(alignment: .center, spacing: 8) {
+				Image(systemName: symbol)
+					.font(.title2.weight(.semibold))
+					.foregroundStyle(color)
+					.accessibilityHidden(true)
+				Text(value.formatted())
+					.font(.system(.title2, design: .rounded).weight(.bold)).monospacedDigit()
+					.modifier(ZagNumericTextTransition(value: value))
+			}
 			Text(title).font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
 		}
 		.padding(12)
@@ -155,7 +160,7 @@ struct ZagAppleSigningSettingsView: View {
 					.frame(maxWidth: .infinity, minHeight: 44)
 			}
 			.buttonStyle(.borderedProminent)
-			.buttonBorderShape(.roundedRectangle(radius: 14))
+			.buttonBorderShape(.capsule)
 		}
 	}
 

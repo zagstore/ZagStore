@@ -1295,33 +1295,38 @@ extension SettingsView {
 	}
 
 	private func _feedback() -> some View {
-		Section("About") {
+		// Standard native Form rows, exactly like the Apple Accounts section.
+		// Do not suppress row separators or replace the system's Label style.
+		Section {
 			NavigationLink(value: ZagSettingsDestination.about) {
-				Label { Text("Zag Store") } icon: { FRAppIconView(size: 25) }
+				Label { Text("Zag Store") } icon: {
+					FRAppIconView(size: 25)
+						.frame(width: 28, alignment: .center)
+				}
 			}
-			.labelStyle(ZagAboutRowLabelStyle())
-			.listRowSeparator(.hidden, edges: .all)
-
 			Button { _showFeedback = true } label: {
-				Label("Feedback", systemImage: "text.bubble")
+				Label { Text("Feedback") } icon: {
+					Image(systemName: "text.bubble")
+						.imageScale(.medium)
+						.frame(width: 28, alignment: .center)
+				}
 			}
-			.labelStyle(ZagAboutRowLabelStyle())
-			.listRowSeparator(.hidden, edges: .all)
-
 			Button { _showsSetupGuide = true } label: {
 				Label {
 					VStack(alignment: .leading, spacing: 2) {
-						Text("Setup Guide").foregroundStyle(.primary)
+						Text("Setup Guide")
 						Text("Signing, Apple IDs and pairing, step by step")
 							.font(.caption).foregroundStyle(.secondary)
 					}
 				} icon: {
 					Image(systemName: "sparkles")
+						.imageScale(.medium)
+						.frame(width: 28, alignment: .center)
 				}
 			}
-			.labelStyle(ZagAboutRowLabelStyle())
-			.listRowSeparator(.hidden, edges: .all)
 			.accessibilityIdentifier("settings.setupGuide")
+		} header: {
+			Text("About")
 		}
 	}
 
@@ -3394,17 +3399,4 @@ private struct ZagPhoneSettingsIcon: View {
         }
         .accessibilityHidden(true)
     }
-}
-
-private struct ZagAboutRowLabelStyle: LabelStyle {
-	@ScaledMetric(relativeTo: .body) private var iconWidth: CGFloat = 26
-
-	func makeBody(configuration: Configuration) -> some View {
-		HStack(spacing: 12) {
-			configuration.icon.frame(width: iconWidth).foregroundStyle(.tint)
-			configuration.title.foregroundStyle(.primary)
-		}
-		.frame(maxWidth: .infinity, alignment: .leading)
-		.contentShape(Rectangle())
-	}
 }
