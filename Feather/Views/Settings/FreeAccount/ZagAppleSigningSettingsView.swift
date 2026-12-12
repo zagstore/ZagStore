@@ -457,7 +457,7 @@ private struct ZagAppleIDAvatarEditor: View {
 				}
 				guard !Task.isCancelled, photo == item else { return }
 				importPhoto(data)
-			} catch is CancellationError {} catch { error = "The photo could not be loaded." }
+			} catch is CancellationError {} catch { self.error = "The photo could not be loaded." }
 		}
 		.alert("Profile Photo", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
 			Button("OK", role: .cancel) {}
