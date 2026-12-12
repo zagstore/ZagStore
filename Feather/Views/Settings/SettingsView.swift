@@ -481,6 +481,14 @@ struct SettingsView: View {
 							Label(.localized("Delete"), systemImage: "trash")
 						}
 					}
+                    Button {
+                        _renameSettingsCertificate = cert
+                        _renameSettingsName = cert.nickname ?? ""
+                        _renameSettingsPresented = true
+                    } label: {
+                        Label("Rename Certificate", systemImage: "pencil")
+                    }
+                    .accessibilityIdentifier("settings.renameCertificate")
 				} else {
 					ZagSigningIdentityEmptyState()
 				}
@@ -627,7 +635,7 @@ struct SettingsView: View {
 								Label("Reorder", systemImage: "arrow.up.arrow.down")
 							}
 						} label: {
-							Image(systemName: "slider.horizontal.3")
+							ZagNavigationZSlidersGlyph()
 						}
 						.foregroundStyle(.primary)
 						.accessibilityLabel("Settings Options")
@@ -1286,26 +1294,16 @@ extension SettingsView {
 		}
 	}
 
-	@ViewBuilder
-	private func _feedback() -> some View {
-        Section {
-            // Independent Form rows keep navigation and buttons isolated.
-            _aboutRows
-        } header: {
-            Text("About")
-        }
-    }
-
     @ViewBuilder
-    private var _aboutRows: some View {
-			NavigationLink(value: ZagSettingsDestination.about) {
-				Label {
-					Text("Zag Store")
-				} icon: {
-					FRAppIconView(size: 25)
-				}
-			}
-
+    private func _feedback() -> some View {
+        Section {
+            NavigationLink(value: ZagSettingsDestination.about) {
+                Label {
+                    Text("Zag Store")
+                } icon: {
+                    FRAppIconView(size: 25)
+                }
+            }
             Button {
                 _showFeedback = true
             } label: {
@@ -1318,21 +1316,23 @@ extension SettingsView {
                         .frame(width: 25, height: 25)
                 }
             }
-
-			// Third, below Feedback.
-			Button { _showsSetupGuide = true } label: {
-				Label {
-					VStack(alignment: .leading, spacing: 2) {
-						Text("Setup Guide").foregroundStyle(.primary)
-						Text("Signing, Apple IDs and pairing, step by step")
-							.font(.caption).foregroundStyle(.secondary)
-					}
-				} icon: {
-					Image(systemName: "sparkles")
-				}
-			}
-			.accessibilityIdentifier("settings.setupGuide")
-
+            Button { _showsSetupGuide = true } label: {
+                Label {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Setup Guide").foregroundStyle(.primary)
+                        Text("Signing, Apple IDs and pairing, step by step")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                } icon: {
+                    Image(systemName: "sparkles")
+                }
+            }
+            .id("settings.about.setupGuide.reinserted.v2")
+            .listRowSeparator(.hidden, edges: .bottom)
+            .accessibilityIdentifier("settings.setupGuide")
+        } header: {
+            Text("About")
+        }
     }
     
 	@ViewBuilder

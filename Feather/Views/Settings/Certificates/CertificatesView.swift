@@ -547,6 +547,23 @@ extension CertificatesView {
             .accessibilityHint("Open certificate health and expiry reminders")
 
             Button {
+                _newNickname = cert.nickname ?? ""
+                _certToRename = cert
+                _isRenamingPresenting = true
+            } label: {
+                HStack {
+                    Image(systemName: "pencil")
+                        .frame(width: 24, alignment: .center)
+                    Text("Rename Certificate")
+                    Spacer()
+                }
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.primary)
+            }
+            .buttonStyle(.borderless)
+            .accessibilityIdentifier("certificates.renameActive")
+
+            Button {
                 _isSelectedInfoPresenting = cert
             } label: {
                 HStack {

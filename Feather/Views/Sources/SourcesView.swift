@@ -533,11 +533,10 @@ struct SourcesView: View {
 						ProgressView()
 							.controlSize(.regular)
 					} else {
-						Image(systemName: "line.3.horizontal.decrease")
-							.font(.system(size: 19, weight: .semibold))
+						ZagNavigationZSlidersGlyph()
 					}
 				}
-				.frame(width: 26, height: 22)
+				.frame(width: 26, height: 26)
 			}
 			.accessibilityLabel("Repository Options")
 		}

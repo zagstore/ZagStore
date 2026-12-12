@@ -866,7 +866,7 @@ private struct ZagGamesPage: View {
                 }
             }
         } label: {
-            Image(systemName: "slider.horizontal.3")
+            ZagNavigationZSlidersGlyph()
         }
         .foregroundStyle(.primary)
         .accessibilityLabel("Game Filters")

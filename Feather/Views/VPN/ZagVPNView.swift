@@ -138,7 +138,7 @@ struct ZagVPNView: View {
 			Button { sheet = .diagnostics } label: { Image(systemName: "stethoscope") }
 				.accessibilityLabel("Diagnostics")
 			if !vpn.usesExternalTunnel {
-				Button { sheet = .configuration } label: { ZagVPNZSlidersGlyph() }
+				Button { sheet = .configuration } label: { ZagNavigationZSlidersGlyph() }
 					.accessibilityLabel("Configuration")
 			}
 			Menu {
@@ -1009,20 +1009,27 @@ struct ZagVPNConfigurationView: View {
 }
 
 
-/// Experimental signature-Z sliders, used only by the VPN configuration button.
-private struct ZagVPNZSlidersGlyph: View {
+/// Shared signature-Z navigation sliders. The tracks are true light/dark ink.
+struct ZagNavigationZSlidersGlyph: View {
+    @Environment(\.colorScheme) private var colorScheme
+    var selected = false
+    @AppStorage("Feather.userTintColor") private var tintHex = "#0090FF"
+
+    private var ink: Color { colorScheme == .dark ? .white : .black }
+
     var body: some View {
         VStack(spacing: 2) {
             ForEach(0..<3) { row in
-                let x: CGFloat = [7, 15, 10][row]
-                ZStack(alignment: .leading) {
-                    Capsule().fill(.primary).frame(width: 24, height: 1.4)
+                let left: CGFloat = [2, 10, 5][row]
+                let gap: CGFloat = 11
+                HStack(spacing: 0) {
+                    Capsule().fill(ink).frame(width: left, height: 1.4)
                     Image(uiImage: ZagSourcesTabIcon.image)
                         .resizable().renderingMode(.template).scaledToFit()
+                        .foregroundStyle(selected ? ZagWideGamutTint.color(hex: tintHex) : ink)
                         .frame(width: 8, height: 6)
-                        .padding(1.5)
-                        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 2))
-                        .offset(x: x - 5)
+                        .frame(width: gap, height: 7)
+                    Capsule().fill(ink).frame(width: 24 - left - gap, height: 1.4)
                 }
                 .frame(width: 24, height: 7)
             }

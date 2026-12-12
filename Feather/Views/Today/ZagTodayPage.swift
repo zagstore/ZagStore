@@ -87,7 +87,7 @@ struct ZagTodayPage: View {
 	private var toolbar: some ToolbarContent {
 		ToolbarItemGroup(placement: .topBarLeading) {
 			Button { showFilters = true } label: {
-				Image(systemName: "slider.horizontal.3")
+				ZagNavigationZSlidersGlyph()
 			}
 			.foregroundStyle(.primary)
 			.accessibilityLabel("Today Filters")

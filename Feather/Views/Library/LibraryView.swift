@@ -1044,33 +1044,6 @@ struct LibraryView: View {
 				}
 
 				ToolbarItem(placement: .topBarLeading) {
-					Button {
-						withAnimation {
-							_editMode = _editMode.isEditing ? .inactive : .active
-						}
-					} label: {
-						if _editMode.isEditing {
-							Image(systemName: "checkmark")
-								.font(.system(size: 20, weight: .semibold))
-						} else {
-							ZagEditGlyph()
-						}
-					}
-					.foregroundStyle(.primary)
-					.accessibilityLabel(
-						_editMode.isEditing
-							? Text(.localized("Done"))
-							: Text(.localized("Edit"))
-					)
-				}
-
-
-
-
-
-
-
-				ToolbarItem(placement: .topBarLeading) {
                     Menu {
                         Button {
                             withAnimation { _editMode = .active }
@@ -1097,12 +1070,38 @@ struct LibraryView: View {
                             Label("RPPairing Diagnostics", systemImage: "stethoscope")
                         }
                     } label: {
-                        Image(systemName: "ellipsis")
-                            .font(.system(size: 20, weight: .semibold))
+                        ZagNavigationZSlidersGlyph()
                     }
                     .foregroundStyle(.primary)
                     .accessibilityLabel("App Management")
                 }
+
+
+
+
+
+
+
+				ToolbarItem(placement: .topBarLeading) {
+					Button {
+						withAnimation {
+							_editMode = _editMode.isEditing ? .inactive : .active
+						}
+					} label: {
+						if _editMode.isEditing {
+							Image(systemName: "checkmark")
+								.font(.system(size: 20, weight: .semibold))
+						} else {
+							ZagEditGlyph()
+						}
+					}
+					.foregroundStyle(.primary)
+					.accessibilityLabel(
+						_editMode.isEditing
+							? Text(.localized("Done"))
+							: Text(.localized("Edit"))
+					)
+				}
 
                 if _editMode.isEditing {
                     NBToolbarButton(
