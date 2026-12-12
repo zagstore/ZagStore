@@ -84,12 +84,13 @@ private struct FeatherOperationalRoot: View {
 					.environment(\.managedObjectContext, storage.context)
 					.modifier(ZagLegacyMobileDataBanner())
 					.zagPairingRepairPrompt()
-					.overlay(alignment: .top) {
+					.zagFloatingBanner { edge in
 						// Manual transfers float above the app rather than
 						// resizing the tab/navigation hierarchy.
-						DownloadHeaderView(downloadManager: downloadManager)
-							.padding(.top, 4)
-							.transition(.move(edge: .top).combined(with: .opacity))
+						DownloadHeaderView(downloadManager: downloadManager, edge: edge)
+							.padding(Edge.Set(edge), 4)
+							.zagFoldAvoiding()
+							.transition(.move(edge: edge).combined(with: .opacity))
 						}
                 }
 				ZagAnimatedLaunchOverlay()
@@ -207,6 +208,8 @@ private struct FeatherOperationalRoot: View {
 				
 				UIApplication.topViewController()?.view.window?.tintColor = UIColor(Color(hex: UserDefaults.standard.string(forKey: "Feather.userTintColor") ?? "#3F8EF7"))
 			}
+			.modifier(ZagDuoSceneOrientationReader())
+			.zagHingePostureReader()
 	}
 	
     /// Once per removal (or once for an installation updated without a
@@ -607,8 +610,18 @@ private enum ZagLaunchOrientation {
         return .all
     }
 
+    static func mask(for window: UIWindow?) -> UIInterfaceOrientationMask {
+        if UIDevice.current.userInterfaceIdiom == .pad { return mask }
+        guard let scene = window?.windowScene, ZagDuoSceneOrientation.isKnown(scene),
+              ZagLaunchGate.shared.isFinished else { return .portrait }
+        return [.portrait, .landscapeLeft, .landscapeRight]
+    }
+
     static func refresh() {
-        guard UIDevice.current.userInterfaceIdiom == .pad else { return }
+        guard UIDevice.current.userInterfaceIdiom == .pad else {
+            ZagDuoSceneOrientation.refresh()
+            return
+        }
         let allowed = mask
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
         requested = requested.filter { key, _ in scenes.contains { $0.session.persistentIdentifier == key } }
@@ -678,11 +691,92 @@ private struct ZagSceneOrientationProbe: UIViewRepresentable {
     }
 }
 
+// Foldable orientation is a scene property, not a global phone/iPad heuristic.
+// A real hinge reading is required; ordinary iPhones remain portrait-only.
+@MainActor
+private enum ZagDuoSceneOrientation {
+    private static var known: Set<String> = []
+    private static var applied: [String: UIInterfaceOrientationMask.RawValue] = [:]
+
+    static func isKnown(_ scene: UIWindowScene) -> Bool {
+        known.contains(scene.session.persistentIdentifier)
+    }
+
+    static func observe(_ scene: UIWindowScene) {
+        guard UIDevice.current.userInterfaceIdiom == .phone else { return }
+        known.insert(scene.session.persistentIdentifier)
+        refresh()
+    }
+
+    static func refresh() {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let live = Set(scenes.map { $0.session.persistentIdentifier })
+        known.formIntersection(live)
+        applied = applied.filter { live.contains($0.key) }
+        for scene in scenes where isKnown(scene) {
+            guard scene.activationState == .foregroundActive || scene.activationState == .foregroundInactive,
+                  let window = scene.windows.first else { continue }
+            let key = scene.session.persistentIdentifier
+            let allowed = ZagLaunchOrientation.mask(for: window)
+            guard applied[key] != allowed.rawValue else { continue }
+            applied[key] = allowed.rawValue
+            for window in scene.windows {
+                var controller = window.rootViewController
+                while let current = controller {
+                    current.setNeedsUpdateOfSupportedInterfaceOrientations()
+                    controller = current.presentedViewController
+                }
+            }
+            // Do not force a particular rotation. UIKit selects the geometry.
+        }
+    }
+}
+
+private struct ZagDuoSceneOrientationReader: ViewModifier {
+    @Environment(\.zagHingePosture) private var posture
+    func body(content: Content) -> some View {
+        content.background {
+            ZagDuoSceneProbe(hasHinge: posture.status != .unavailable)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+}
+
+@MainActor
+private struct ZagDuoSceneProbe: UIViewRepresentable {
+    let hasHinge: Bool
+    func makeUIView(context: Context) -> Probe {
+        let view = Probe()
+        view.hasHinge = hasHinge
+        view.isUserInteractionEnabled = false
+        return view
+    }
+    func updateUIView(_ view: Probe, context: Context) {
+        view.hasHinge = hasHinge
+        view.report()
+    }
+    final class Probe: UIView {
+        var hasHinge = false
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            report()
+        }
+        func report() {
+            guard hasHinge else { return }
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.hasHinge, let scene = self.window?.windowScene else { return }
+                ZagDuoSceneOrientation.observe(scene)
+            }
+        }
+    }
+}
+
 class AppDelegate: NSObject, UIApplicationDelegate {
     @MainActor
     func application(_ application: UIApplication,
                      supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
-        ZagLaunchOrientation.mask
+        ZagLaunchOrientation.mask(for: window)
     }
 
 	func application(

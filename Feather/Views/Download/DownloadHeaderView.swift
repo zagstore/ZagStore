@@ -11,6 +11,7 @@ import NimbleExtensions
 
 struct DownloadHeaderView: View {
 	@ObservedObject var downloadManager: DownloadManager
+	var edge: Edge = .top
 	
 	var body: some View {
 		ZStack {
@@ -40,7 +41,7 @@ struct DownloadHeaderView: View {
                     }
                     .padding(.horizontal, 14)
 				}
-				.transition(.move(edge: .top).combined(with: .opacity))
+				.transition(.move(edge: edge).combined(with: .opacity))
 			}
 		}
 		.animation(.spring(), value: downloadManager.manualDownloads.count)

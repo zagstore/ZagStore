@@ -110,6 +110,7 @@ struct ExtendedTabbarView: View {
 			}
 			
 		}
+		.zagVerticalToolbar()
 		.tabViewStyle(.tabBarOnly)
 		.modifier(ZagDockShrinkOnScroll())
 		.onAppear {
