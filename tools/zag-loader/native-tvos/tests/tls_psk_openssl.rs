@@ -5,7 +5,7 @@
 
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;
-use std::process::Output;
+use std::io::Read;
 
 fn openssl() -> Option<String> {
     let candidates = if let Ok(executable) = std::env::var("ZAG_TEST_OPENSSL_EXE") {
@@ -24,17 +24,14 @@ struct Server(Child);
 impl Server {
     fn diagnostics(&mut self) -> String {
         let _ = self.0.kill();
-        match self.0.wait_with_output() {
-            Ok(output) => format_output(output),
-            Err(error) => format!("could not collect OpenSSL server output: {error}"),
-        }
+        let status = self.0.wait();
+        let mut stdout = String::new();
+        let mut stderr = String::new();
+        if let Some(stream) = self.0.stdout.as_mut() { let _ = stream.read_to_string(&mut stdout); }
+        if let Some(stream) = self.0.stderr.as_mut() { let _ = stream.read_to_string(&mut stderr); }
+        format!("OpenSSL server exit={:?}; stdout={stdout}; stderr={stderr}",
+            status.ok().and_then(|status| status.code()))
     }
-}
-
-fn format_output(output: Output) -> String {
-    format!("OpenSSL server exit={:?}; stdout={}; stderr={}",
-        output.status.code(), String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr))
 }
 impl Drop for Server {
     fn drop(&mut self) {
