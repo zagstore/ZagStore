@@ -2343,8 +2343,9 @@ private struct ZagUpdateIconAppearanceModifier: ViewModifier {
 				.saturation(0)
 				.contrast(1.25)
 				.overlay(
-					(Color(hex: tintHex).opacity(Double(0.82)) as Color)
-						.blendMode(.color)
+					AnyView(Color(hex: tintHex))
+						.opacity(0.82)
+						.blendMode(SwiftUI.BlendMode.color)
 				)
 		} else {
 			content
