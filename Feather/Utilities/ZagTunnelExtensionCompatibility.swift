@@ -12,6 +12,45 @@ enum ZagTunnelExtensionCompatibility {
 	static let extensionPoint = "com.apple.networkextension.packet-tunnel"
 	static let entitlementKey = "com.apple.developer.networking.networkextension"
 
+	enum ProfileCapability: Equatable {
+		case absent
+		case unreadable
+		case granted
+		case denied
+	}
+
+	/// Distinguish an intentionally profile-free installation from
+	/// a present profile whose entitlements cannot be established.
+	static func profileCapability(at url: URL) -> ProfileCapability {
+		guard FileManager.default.fileExists(atPath: url.path) else {
+			return .absent
+		}
+
+		guard let data = try? Data(contentsOf: url),
+		      let entitlements = profileEntitlements(in: data) else {
+			return .unreadable
+		}
+
+		return grantsPacketTunnel(entitlements) ? .granted : .denied
+	}
+
+	static func profileEntitlements(in data: Data) -> [String: Any]? {
+		guard let start = data.range(of: Data("<?xml".utf8)),
+		      let end = data.range(
+		        of: Data("</plist>".utf8),
+		        in: start.lowerBound..<data.endIndex
+		      ),
+		      let plist = try? PropertyListSerialization.propertyList(
+		        from: data[start.lowerBound..<end.upperBound],
+		        format: nil
+		      ),
+		      let dictionary = plist as? [String: Any] else {
+			return nil
+		}
+
+		return dictionary["Entitlements"] as? [String: Any]
+	}
+
 	/// Whether provisioning entitlements grant Packet Tunnel.
 	static func grantsPacketTunnel(_ entitlements: [String: Any]?) -> Bool {
 		(entitlements?[entitlementKey] as? [String])?.contains("packet-tunnel-provider") == true

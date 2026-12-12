@@ -53,6 +53,8 @@ struct ZagVPNView: View {
 	@Environment(\.dismiss) private var dismiss
 	@Environment(\.dynamicTypeSize) private var typeSize
 	@Environment(\.horizontalSizeClass) private var sizeClass
+	@Environment(\.scenePhase) private var scenePhase
+	@State private var isVisible = false
 	@State private var sheet: Sheet?
 	@State private var copied = false
 
@@ -104,11 +106,18 @@ struct ZagVPNView: View {
 		.tint(.primary)
 		.refreshable { await refresh() }
 		.onAppear {
+			isVisible = true
 			vpn.start()
 			link.startIfNeeded()
-			if !vpn.usesExternalTunnel { vpn.startStatistics() }
+			updateStatisticsPolling()
 		}
-		.onDisappear { vpn.stopStatistics() }
+		.onChange(of: scenePhase) { _ in
+			updateStatisticsPolling()
+		}
+		.onDisappear {
+			isVisible = false
+			vpn.stopStatistics()
+		}
 		.sheet(item: $sheet) { sheet in
 			NavigationStack {
 				switch sheet {
@@ -118,6 +127,16 @@ struct ZagVPNView: View {
 				}
 			}
 			.tint(.primary)
+		}
+	}
+
+	private func updateStatisticsPolling() {
+		if isVisible,
+		   scenePhase == .active,
+		   !vpn.usesExternalTunnel {
+			vpn.startStatistics()
+		} else {
+			vpn.stopStatistics()
 		}
 	}
 
@@ -260,7 +279,7 @@ struct ZagVPNView: View {
 				.tint(Color(uiColor: .systemBlue))
 				.buttonBorderShape(.capsule)
 				.controlSize(.large)
-				.disabled(!vpn.canConnect || vpn.otherVPN == .different)
+				.disabled(!vpn.canConnect || vpn.otherVPN != .none)
 			}
 		} else {
 			// External tunnel mode: the one action that works here.

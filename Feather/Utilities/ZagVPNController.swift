@@ -144,13 +144,16 @@ final class ZagVPNController: ObservableObject {
 
 	nonisolated static func detectCapability() -> Capability {
 		guard providerID != nil else { return .notInBuild }
-		guard let entitlements = embeddedProfileEntitlements() else {
-			// No embedded profile (development tools, TrollStore): iOS itself
-			// decides when the configuration is saved.
+		let profile = Bundle.main.bundleURL
+			.appendingPathComponent("embedded.mobileprovision")
+
+		switch ZagTunnelExtensionCompatibility.profileCapability(at: profile) {
+		case .absent, .granted:
+			// Profile-free development installations remain supported.
 			return .available
+		case .denied, .unreadable:
+			return .notEntitled
 		}
-		let types = entitlements["com.apple.developer.networking.networkextension"] as? [String] ?? []
-		return types.contains("packet-tunnel-provider") ? .available : .notEntitled
 	}
 
 	/// The Entitlements dictionary of this app's own embedded profile. The
@@ -188,7 +191,7 @@ final class ZagVPNController: ObservableObject {
 			return ""
 		case .notEntitled:
 			let team = Self.embeddedProfileTeamName().map { " (\($0))" } ?? ""
-			return "This copy of Zag Store is signed with a provisioning profile\(team) that doesn't grant the Packet Tunnel capability. Free Apple ID profiles never include it, so Zag Store reaches this \(ZagDeviceWording.noun)'s services through a local tunnel app instead."
+			return "This copy of Zag Store is signed with a provisioning profile\(team) that doesn't provide a verifiable Packet Tunnel entitlement. Free Apple ID profiles never include it, so Zag Store reaches this \(ZagDeviceWording.noun)'s services through a local tunnel app instead."
 		case .notInBuild:
 			return "This copy of Zag Store doesn't include the Zag VPN extension, which needs a signing identity with the Packet Tunnel capability. Zag Store reaches this \(ZagDeviceWording.noun)'s services through a local tunnel app instead."
 		}
@@ -394,11 +397,22 @@ final class ZagVPNController: ObservableObject {
 
 	private func statusChanged() {
 		let previous = lastStatus
+		let previousOtherVPN = otherVPN
+
 		updateStatus()
 		lastStatus = status
-		guard previous != status else { return }
+
+		guard previous != status || previousOtherVPN != otherVPN else {
+			return
+		}
+
 		ZagLocalVPNMonitor.shared.refresh()
 		NotificationCenter.default.post(name: .zagDeviceLinkRecheckRequested, object: nil)
+
+		// External VPN changes refresh device readiness, but must not
+		// enter our own provider's reconnect or ownership logic.
+		guard previous != status else { return }
+
 		switch status {
 		case .connected:
 			if previous != .connected { record(.connected, anchor == .loopback ? "Loopback anchor" : "Ready") }
@@ -547,8 +561,8 @@ final class ZagVPNController: ObservableObject {
 			return await waitForStatus([.connected], timeout: 14)
 		}
 		refreshOtherVPN()
-		guard otherVPN != .different else {
-			lastError = "Another VPN is connected. Disconnect it first; Zag VPN won't replace it."
+		guard otherVPN == .none else {
+			lastError = "Another VPN is connected. Zag VPN won't replace it. You can continue using a compatible external tunnel."
 			return false
 		}
 		if origin == .user {
@@ -569,11 +583,21 @@ final class ZagVPNController: ObservableObject {
 			}
 			manager = selected
 			setPermission(.granted)
+			guard !Task.isCancelled else { return false }
+
 			if selected.connection.status != .disconnected && selected.connection.status != .invalid {
 				expectingDisconnect = true
 				selected.connection.stopVPNTunnel()
-				_ = await waitForStatus([.disconnected, .invalid], timeout: 6)
+
+				guard await waitForStatus(
+					[.disconnected, .invalid], timeout: 6
+				) else {
+					lastError = "The previous Zag VPN connection hasn't stopped. Try again once it disconnects."
+					return false
+				}
 			}
+
+			guard !Task.isCancelled else { return false }
 			// Snapshot before starting: a fast .connecting -> .disconnected
 			// notification can arrive between the 150 ms status samples.
 			let launchFailureBaseline: UInt64? = origin == .launch ? launchFailureGeneration : nil
@@ -657,6 +681,7 @@ final class ZagVPNController: ObservableObject {
 		let deadline = Date().addingTimeInterval(timeout)
 		var sawProgress = false
 		while Date() < deadline {
+			guard !Task.isCancelled else { return false }
 			guard let current = manager?.connection.status else { return false }
 			if targets.contains(current) { return true }
 			if let baseline = launchFailureBaseline, current == .disconnected,
@@ -668,8 +693,14 @@ final class ZagVPNController: ObservableObject {
 			if [.connecting, .reasserting].contains(current) { sawProgress = true }
 			// Started, then stopped by itself: a failure, not worth waiting out.
 			if sawProgress, current == .disconnected, !targets.contains(.disconnected) { return false }
-			try? await Task.sleep(nanoseconds: 150_000_000)
+			do {
+				try await Task.sleep(nanoseconds: 150_000_000)
+			} catch {
+				return false
+			}
 		}
+
+		guard !Task.isCancelled else { return false }
 		return manager.map { targets.contains($0.connection.status) } ?? false
 	}
 
@@ -850,7 +881,9 @@ final class ZagVPNController: ObservableObject {
 
 	/// Polls the provider's aggregate counters while a screen shows them.
 	func startStatistics() {
-		guard statisticsTask == nil else { return }
+		guard capability == .available,
+		      statisticsTask == nil else { return }
+
 		statisticsTask = Task { @MainActor [weak self] in
 			while !Task.isCancelled {
 				await self?.readStatistics()
@@ -866,9 +899,15 @@ final class ZagVPNController: ObservableObject {
 
 	private func readStatistics() async {
 		guard isConnected, let session = manager?.connection as? NETunnelProviderSession else {
-			if statistics != nil, !isActive { statistics = nil }
+			if !isActive {
+				if statistics != nil { statistics = nil }
+				if statisticsUnavailable { statisticsUnavailable = false }
+			}
 			return
 		}
+
+		let observedConnectionDate = connectedDate
+
 		let data: Data? = await withCheckedContinuation { continuation in
 			let once = ZagOnceGate()
 			do {
@@ -883,13 +922,21 @@ final class ZagVPNController: ObservableObject {
 				if once.take() { continuation.resume(returning: nil) }
 			}
 		}
+		// Ignore late replies after the screen has disappeared,
+		// the application has backgrounded or the tunnel has restarted.
+		guard !Task.isCancelled,
+		      isConnected,
+		      connectedDate == observedConnectionDate else {
+			return
+		}
+
 		let decoder = JSONDecoder()
 		decoder.dateDecodingStrategy = .secondsSince1970
 		if let data, let value = try? decoder.decode(ZagVPNProviderStatistics.self, from: data) {
 			if value != statistics { statistics = value }
-			statisticsUnavailable = false
+			if statisticsUnavailable { statisticsUnavailable = false }
 		} else {
-			statisticsUnavailable = true
+			if !statisticsUnavailable { statisticsUnavailable = true }
 		}
 	}
 
