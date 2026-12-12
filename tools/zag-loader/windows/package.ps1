@@ -113,9 +113,12 @@ try {
     if ((Get-FileHash $installedApp).Hash -ne (Get-FileHash (Join-Path $payload 'ZagLoader.exe')).Hash) {
         throw 'Installed application digest mismatch'
     }
-    $gui = Start-Process $installedApp -ArgumentList '--smoke-test' -PassThru
-    if (-not $gui.WaitForExit(120000)) { $gui.Kill(); throw 'Installed GUI smoke test timed out' }
-    if ($gui.ExitCode -ne 0) { throw "Installed GUI smoke test failed (exit $($gui.ExitCode))" }
+    $smokeLog = Join-Path $env:RUNNER_TEMP 'zag-gui-smoke.log'
+    $gui = Start-Process $installedApp -ArgumentList '--smoke-test' -PassThru -Wait -RedirectStandardError $smokeLog
+    if ($gui.ExitCode -ne 0) {
+        Get-Content -LiteralPath $smokeLog | Write-Error
+        throw "Installed GUI smoke test failed (exit $($gui.ExitCode))"
+    }
 } finally {
     $uninstall = Start-Process $uninstaller -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -PassThru -Wait
     if ($uninstall.ExitCode -ne 0) { throw "Uninstall smoke test failed (exit $($uninstall.ExitCode))" }

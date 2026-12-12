@@ -41,6 +41,8 @@ public partial class App : Application
         {
             if (!smoke)
                 MessageBox.Show(error.Message, "Zag Loader", MessageBoxButton.OK, MessageBoxImage.Error);
+            else
+                Console.Error.WriteLine(error);
             Shutdown(1);
         }
     }
