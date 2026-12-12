@@ -68,6 +68,12 @@ final class ZagSelfUpdateCoordinator: ObservableObject {
         service: "app.zagstore.ios.update-metadata-v2.production-nightly"
     )
 
+    // Separate rollback history: two different signed artifacts
+    // must never share the same channel's payload-digest record.
+    private let vpnV2RollbackStore = ZagUpdateRollbackStore(
+        service: "app.zagstore.ios.update-metadata-v2.production-vpn"
+    )
+
     private func rollbackStore(for channel: UpdateChannel) -> ZagUpdateRollbackStore {
         switch channel {
         case .stable: return stableV2RollbackStore
@@ -117,7 +123,7 @@ final class ZagSelfUpdateCoordinator: ObservableObject {
         guard let ipaURL = URL(string: payload.ipaURL) else {
             throw UpdateError.invalidRelease
         }
-        let release = Release(
+        var release = Release(
             version: payload.version,
             build: payload.build,
             bundleIdentifier: canonicalReleaseBundleID,
@@ -131,6 +137,39 @@ final class ZagSelfUpdateCoordinator: ObservableObject {
         let buildOrder = currentBuild.compare(release.build, options: .numeric)
         let newer = versionOrder == .orderedAscending ||
             (versionOrder == .orderedSame && buildOrder == .orderedAscending)
+        if newer && ZagVPNController.isAvailable {
+            guard generation == checkGeneration,
+                  channel == UpdateChannel.selected else {
+                throw CancellationError()
+            }
+
+            let companion: ZagUpdateMetadataV2.Payload
+            do {
+                companion = try await ZagUpdateV2Discovery
+                    .fetchVerifiedVPNCompanion(
+                        primary: payload,
+                        store: vpnV2RollbackStore
+                    )
+            } catch ZagUpdateV2Discovery.DiscoveryError.httpStatus(404) {
+                throw UpdateError.vpnEditionNotPublished
+            }
+
+            guard let vpnURL = URL(string: companion.ipaURL) else {
+                throw UpdateError.invalidRelease
+            }
+
+            release = Release(
+                version: companion.version,
+                build: companion.build,
+                bundleIdentifier: canonicalReleaseBundleID,
+                ipaURL: vpnURL,
+                sha256: companion.sha256,
+                minimumIOSVersion: companion.minimumIOSVersion,
+                releaseNotes: companion.releaseNotes,
+                authenticatedChannel: channel
+            )
+        }
+
         let result: Release? = newer ? release : nil
         guard generation == checkGeneration, channel == UpdateChannel.selected else {
             throw CancellationError()
@@ -180,6 +219,8 @@ final class ZagSelfUpdateCoordinator: ObservableObject {
         case incompatibleBundleIdentifier
         /// The update has no Zag VPN extension, but this installation runs Zag VPN.
         case wouldRemoveZagVPN
+        case vpnEditionNotPublished
+        case vpnSigningCapabilityMissing
         case insecureDownload
         case checksumMismatch
         case noUpdateAvailable
@@ -202,6 +243,10 @@ final class ZagSelfUpdateCoordinator: ObservableObject {
             case .invalidRelease: return "The release metadata is incomplete or invalid."
             case .channelNotPublished: return "No release manifest has been published for this channel yet."
             case .incompatibleBundleIdentifier: return "The update does not match this Zag Store installation."
+            case .vpnEditionNotPublished:
+                return "The Zag VPN edition of this update isn't available yet. Your current installation will be preserved."
+            case .vpnSigningCapabilityMissing:
+                return "The selected signing identity cannot preserve Zag VPN. Choose a compatible certificate."
             case .wouldRemoveZagVPN: return "This update doesn't include Zag VPN, which this installation uses. Install the Zag VPN edition of this release instead."
             case .insecureDownload: return "Zag Store updates require HTTPS downloads."
             case .checksumMismatch: return "The downloaded IPA failed its SHA-256 verification."
@@ -1048,12 +1093,18 @@ final class ZagSelfUpdateCoordinator: ObservableObject {
         // One that grants it never updates to a copy without Zag VPN.
         let grantsTunnel = ZagTunnelExtensionCompatibility.grantsPacketTunnel(
             Storage.shared.getProvisionFileDecoded(for: certificate)?.Entitlements?.mapValues(\.value))
-        if let staged = Storage.shared.getAppDirectory(for: imported) {
-            if !grantsTunnel {
-                try ZagTunnelExtensionCompatibility.removeUnsupported(from: staged)
-            } else if ZagVPNController.isAvailable, ZagTunnelExtensionCompatibility.zagTunnel(in: staged) == nil {
+        guard let staged = Storage.shared.getAppDirectory(for: imported) else {
+            throw UpdateError.invalidRelease
+        }
+        if ZagVPNController.isAvailable {
+            guard grantsTunnel else {
+                throw UpdateError.vpnSigningCapabilityMissing
+            }
+            guard ZagTunnelExtensionCompatibility.zagTunnel(in: staged) != nil else {
                 throw UpdateError.wouldRemoveZagVPN
             }
+        } else if !grantsTunnel {
+            try ZagTunnelExtensionCompatibility.removeUnsupported(from: staged)
         }
 
         let signedUUID: String = try await withCheckedThrowingContinuation { continuation in
@@ -1110,6 +1161,11 @@ final class ZagSelfUpdateCoordinator: ObservableObject {
               build == release.build else {
             throw UpdateError.signedIdentityMismatch
         }
+        if ZagVPNController.isAvailable {
+            guard ZagTunnelExtensionCompatibility.zagTunnel(in: appURL) != nil else {
+                throw UpdateError.wouldRemoveZagVPN
+            }
+        }
         // An iPhone-only build would run in compatibility mode on an iPad, and
         // an iPad-only build cannot install on an iPhone.
         guard ZagDeviceFamilyPolicy.allowsReplacement(
@@ -1144,6 +1200,14 @@ final class ZagSelfUpdateCoordinator: ObservableObject {
         }
         func strings(_ entitlements: [String: AnyCodable], _ key: String) -> [String]? {
             entitlements[key]?.value as? [String]
+        }
+
+        if ZagVPNController.isAvailable {
+            guard ZagTunnelExtensionCompatibility.grantsPacketTunnel(
+                nextEntitlements.mapValues(\\.value)
+            ) else {
+                throw UpdateError.vpnSigningCapabilityMissing
+            }
         }
 
         let appIDKey = "application-identifier"

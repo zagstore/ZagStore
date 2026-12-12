@@ -96,6 +96,29 @@ enum ZagUpdateMetadataV2 {
         }
 
 
+        /// A VPN edition must belong to the exact authenticated
+        /// release, not merely have a similar marketing version.
+        static func validateVPNCompanion(
+            _ companion: Payload, primary: Payload
+        ) throws {
+            guard primary.ipaURL.hasSuffix(".ipa"),
+                  companion.schema == primary.schema,
+                  companion.appId == primary.appId,
+                  companion.channel == primary.channel,
+                  companion.sequence == primary.sequence,
+                  companion.version == primary.version,
+                  companion.build == primary.build,
+                  companion.minimumIOSVersion == primary.minimumIOSVersion,
+                  companion.releaseNotes == primary.releaseNotes,
+                  companion.publishedAt == primary.publishedAt,
+                  companion.expiresAt == primary.expiresAt,
+                  companion.ipaURL ==
+                    String(primary.ipaURL.dropLast(4)) + "-vpn.ipa",
+                  companion.sha256 != primary.sha256 else {
+                throw ValidationError.invalidPayload
+            }
+        }
+
         private static func isNumericVersion(
             _ value: String
         ) -> Bool {
