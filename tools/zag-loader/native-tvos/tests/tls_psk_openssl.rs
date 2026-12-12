@@ -5,7 +5,7 @@
 
 use std::io::{BufRead, BufReader};
 use std::process::{Child, Command, Stdio};
-use std::sync::{Arc, Mutex, mpsc};
+use std::sync::{Arc, Mutex};
 use std::{io, pin::Pin, task::{Context, Poll}};
 use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
@@ -50,16 +50,18 @@ struct Server {
     child: Child,
     output: Arc<Mutex<String>>,
     error: Arc<Mutex<String>>,
+    trace: std::path::PathBuf,
 }
 impl Server {
     fn diagnostics(&mut self) -> String {
+        let trace = std::fs::read_to_string(&self.trace).unwrap_or_default();
         if let Ok(Some(status)) = self.child.try_wait() {
-            return format!("OpenSSL server exited with {status}; stdout={}; stderr={}",
+            return format!("OpenSSL server exited with {status}; stdout={}; stderr={}; TLS trace={trace}",
                 self.output.lock().unwrap(), self.error.lock().unwrap());
         }
         let _ = self.child.kill();
         let status = self.child.wait();
-        format!("OpenSSL server stdout={}; stderr={}; exit={:?}",
+        format!("OpenSSL server stdout={}; stderr={}; TLS trace={trace}; exit={:?}",
             self.output.lock().unwrap(), self.error.lock().unwrap(),
             status.ok().and_then(|status| status.code()))
     }
@@ -71,24 +73,23 @@ impl Drop for Server {
     }
 }
 
-fn start(openssl: &str, psk_hex: &str, cipher: &str) -> (Server, u16, mpsc::Receiver<()>) {
+fn start(openssl: &str, psk_hex: &str, cipher: &str) -> (Server, u16) {
     let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let trace = std::env::temp_dir().join(format!("zag-tls-{}-{port}.log", std::process::id()));
     let mut child = Command::new(openssl)
         .args(["s_server", "-tls1_2", "-nocert", "-psk", psk_hex, "-psk_identity", "", "-cipher", cipher])
-        .args(["-accept", &format!("127.0.0.1:{port}"), "-naccept", "1", "-msg", "-state"])
-        .stdin(Stdio::piped())
+        .args(["-accept", &format!("127.0.0.1:{port}"), "-naccept", "2", "-quiet", "-msgfile", trace.to_str().unwrap(), "-state"])
+        .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
     let output = Arc::new(Mutex::new(String::new()));
     let error = Arc::new(Mutex::new(String::new()));
-    let (ready_tx, ready_rx) = mpsc::channel();
     let stdout = child.stdout.take().unwrap();
     let stdout_capture = output.clone();
     std::thread::spawn(move || {
         for line in BufReader::new(stdout).lines().map_while(Result::ok) {
-            if line.contains("ACCEPT") { let _ = ready_tx.send(()); }
             stdout_capture.lock().unwrap().push_str(&line);
             stdout_capture.lock().unwrap().push('\n');
         }
@@ -101,7 +102,7 @@ fn start(openssl: &str, psk_hex: &str, cipher: &str) -> (Server, u16, mpsc::Rece
             stderr_capture.lock().unwrap().push('\n');
         }
     });
-    (Server { child, output, error }, port, ready_rx)
+    (Server { child, output, error, trace }, port)
 }
 
 async fn connect(port: u16, psk: &[u8]) -> Result<(), String> {
@@ -117,6 +118,20 @@ async fn connect(port: u16, psk: &[u8]) -> Result<(), String> {
         .map_err(|error| format!("TLS handshake to {address} failed: {error:?}"))
 }
 
+fn wait_for_listener(port: u16, server: &mut Server, cipher: &str) {
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    loop {
+        match std::net::TcpStream::connect(("127.0.0.1", port)) {
+            Ok(probe) => { drop(probe); return; }
+            Err(error) if std::time::Instant::now() < deadline => {
+                std::thread::sleep(Duration::from_millis(10));
+                let _ = error;
+            }
+            Err(error) => panic!("{cipher}: OpenSSL TCP listener did not become ready: {error}; {}", server.diagnostics()),
+        }
+    }
+}
+
 #[tokio::test]
 async fn handshake_interoperates_with_openssl_s_server() {
     let Some(openssl) = openssl() else {
@@ -125,18 +140,14 @@ async fn handshake_interoperates_with_openssl_s_server() {
     let psk = [0x5au8; 32];
     let hex: String = psk.iter().map(|b| format!("{b:02x}")).collect();
     for cipher in ["PSK-AES256-CBC-SHA384", "PSK-AES128-CBC-SHA"] {
-        let (mut server, port, ready) = start(&openssl, &hex, cipher);
-        ready.recv_timeout(Duration::from_secs(5)).unwrap_or_else(|error| {
-            panic!("{cipher}: OpenSSL did not report that its IPv4 listener was ready: {error}; {}", server.diagnostics())
-        });
+        let (mut server, port) = start(&openssl, &hex, cipher);
+        wait_for_listener(port, &mut server, cipher);
         if let Err(error) = connect(port, &psk).await {
             panic!("{cipher}: {error}; {}", server.diagnostics());
         }
 
-        let (mut server, port, ready) = start(&openssl, &hex, cipher);
-        ready.recv_timeout(Duration::from_secs(5)).unwrap_or_else(|error| {
-            panic!("{cipher}: OpenSSL did not report that its IPv4 listener was ready: {error}; {}", server.diagnostics())
-        });
+        let (mut server, port) = start(&openssl, &hex, cipher);
+        wait_for_listener(port, &mut server, cipher);
         assert!(connect(port, &[0xa5; 32]).await.is_err(), "{cipher}: wrong PSK must fail");
         let _ = server.diagnostics();
     }
