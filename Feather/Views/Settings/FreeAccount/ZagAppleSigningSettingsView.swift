@@ -413,10 +413,10 @@ private struct ZagAppleIDAvatarEditor: View {
 	@State private var photo: PhotosPickerItem?
 	@State private var loading = false
 	@State private var error: String?
-	@State private var applePhoto = false
+	let importApplePhoto: () -> Void
 	var body: some View {
 		Section {
-			Button { applePhoto = true } label: { Label("Import Apple Account Photo", systemImage: "icloud.and.arrow.down") }
+			Button { importApplePhoto() } label: { Label("Import Apple Account Photo", systemImage: "icloud.and.arrow.down") }
 			.disabled(loading || ZagNativeAppleIDs.shared.connectedToken(account.id) == nil)
 			Button {
 				contactPicker = true
@@ -435,9 +435,6 @@ private struct ZagAppleIDAvatarEditor: View {
 			Text("Profile Photo")
 		} footer: {
 			Text("Import your own iCloud contact picture directly from Apple, or choose a local photo. Only the thumbnail is saved. Signing credentials are unchanged.")
-		}
-		.sheet(isPresented: $applePhoto) {
-			ZagAppleCloudPhotoSheet(account: account, changed: changed)
 		}
 		.sheet(isPresented: $contactPicker) {
 			ZagAppleIDContactPhotoPicker(selected: { data in
@@ -483,6 +480,9 @@ private final class ZagAppleCloudPhotoSession: NSObject, ObservableObject, WKNav
 	@Published private(set) var busy = false
 	@Published private(set) var message = "Sign in on Apple's page, then tap Import Apple Photo."
 	private var closed = false
+	private var started = false
+	@Published private(set) var pageLoading = true
+	@Published private(set) var pageFailed = false
 	init(account: ZagNativeAppleID) {
 		let configuration = WKWebViewConfiguration()
 		configuration.websiteDataStore = .nonPersistent()
@@ -490,7 +490,45 @@ private final class ZagAppleCloudPhotoSession: NSObject, ObservableObject, WKNav
 		web = WKWebView(frame: .zero, configuration: configuration)
 		super.init()
 		web.navigationDelegate = self
+	}
+	func start() {
+		guard !started, !closed else { return }
+		started = true
+		retryPage()
+	}
+	func retryPage() {
+		guard !closed, !busy else { return }
+		pageFailed = false
+		pageLoading = true
 		web.load(URLRequest(url: URL(string: "https://www.icloud.com/settings/")!))
+	}
+	func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+		guard !closed else { return }
+		pageFailed = false
+		pageLoading = true
+	}
+	func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+		guard !closed else { return }
+		pageLoading = false
+		pageFailed = false
+	}
+	private func pageDidFail(_ error: Error) {
+		guard !closed else { return }
+		let value = error as NSError
+		if value.domain == NSURLErrorDomain && value.code == NSURLErrorCancelled { return }
+		pageLoading = false
+		pageFailed = true
+	}
+	func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+		pageDidFail(error)
+	}
+	func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+		pageDidFail(error)
+	}
+	func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+		guard !closed else { return }
+		pageLoading = false
+		pageFailed = true
 	}
 	func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
 		decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
@@ -631,6 +669,11 @@ private struct ZagAppleCloudPhotoWebView: UIViewRepresentable {
 	func updateUIView(_ uiView: WKWebView, context: Context) {}
 }
 
+private struct ZagAppleCloudPhotoPresentation: Identifiable {
+	let id = UUID()
+	let account: ZagNativeAppleID
+}
+
 @MainActor
 private struct ZagAppleCloudPhotoSheet: View {
 	let account: ZagNativeAppleID
@@ -648,6 +691,18 @@ private struct ZagAppleCloudPhotoSheet: View {
 				Text("Import the photo for \(account.label) from iCloud. Your signing session is not changed.")
 					.font(.footnote).multilineTextAlignment(.center).padding(12)
 				ZagAppleCloudPhotoWebView(web: session.web)
+					.overlay(alignment: .top) {
+						if session.pageLoading {
+							ProgressView("Loading Apple…")
+								.padding(12).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+								.padding(12).allowsHitTesting(false)
+						} else if session.pageFailed {
+							VStack(spacing: 12) {
+								Text("Apple’s page couldn’t load.")
+								Button("Retry") { session.retryPage() }.buttonStyle(.bordered)
+							}.padding(16).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12)).padding(12)
+						}
+					}
 				VStack(spacing: 8) {
 					Text(session.message).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
 					Button {
@@ -656,12 +711,14 @@ private struct ZagAppleCloudPhotoSheet: View {
 						HStack { if session.busy { ProgressView() }; Text(session.busy ? "Importing…" : "Import Apple Photo") }
 							.frame(maxWidth: .infinity)
 					}
-					.buttonStyle(.borderedProminent).disabled(session.busy)
+					.buttonStyle(.borderedProminent).tint(.blue).disabled(session.busy || session.pageLoading || session.pageFailed)
 				}.padding(16)
 			}
 			.navigationTitle("Apple Account Photo").navigationBarTitleDisplayMode(.inline)
 			.toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
 		}
+		.onAppear { session.start() }
+		.interactiveDismissDisabled(session.busy)
 		.onDisappear { session.close() }
 	}
 }
@@ -690,6 +747,8 @@ private struct ZagAppleIDAccountLabel: View {
 }
 
 private struct ZagAppleIDAccountDetail: View {
+	@State private var applePhotoPresentation: ZagAppleCloudPhotoPresentation?
+	@State private var applePhotoChanged = false
 	let account: ZagNativeAppleID
 	@Environment(\.dismiss) private var dismiss
 	@State private var confirmingSignOut = false
@@ -731,7 +790,9 @@ private struct ZagAppleIDAccountDetail: View {
 			}
 			#endif
 			if let current = catalog.accounts.first(where: { $0.id == account.id }) {
-				ZagAppleIDAvatarEditor(account: current, changed: reload)
+				ZagAppleIDAvatarEditor(account: current, changed: reload, importApplePhoto: {
+					applePhotoPresentation = ZagAppleCloudPhotoPresentation(account: current)
+				})
 			}
 			Section {
 				Button("Sign Out", role: .destructive) { confirmingSignOut = true }
@@ -753,6 +814,14 @@ private struct ZagAppleIDAccountDetail: View {
 			Button("Cancel", role: .cancel) {}
 		} message: {
 			Text("Apps signed by this Apple ID stay installed. To renew them, sign back in with the same Apple ID.")
+		}
+		.sheet(item: $applePhotoPresentation, onDismiss: {
+			if applePhotoChanged {
+				applePhotoChanged = false
+				reload()
+			}
+		}) { request in
+			ZagAppleCloudPhotoSheet(account: request.account, changed: { applePhotoChanged = true })
 		}
 	}
 	private func reload() {
