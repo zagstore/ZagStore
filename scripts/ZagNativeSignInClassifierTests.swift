@@ -57,6 +57,34 @@ func check(_ ok: Bool, _ what: String) {
 @main
 enum ZagNativeSignInClassifierTestMain {
 	static func main() {
+		// Stable presentation across the complete verification sequence.
+		typealias Phase = ZagNativeSignInPhase
+
+		check(!Phase.authenticating.verificationPresented(previouslyPresented: false),
+			  "initial authentication does not present verification")
+
+		var shown = false
+
+		for phase in [Phase.awaitingConsent,
+			.authenticating,
+			.selectingPhone,
+			.authenticating,
+			.awaitingCode,
+			.submitting,
+			.authenticating
+		] {
+			shown = phase.verificationPresented(previouslyPresented: shown)
+			check(shown, "verification stays presented during \\(phase)")
+		}
+
+		for phase in [Phase.signedOut, .signedIn, .failed] {
+			check(!phase.verificationPresented(previouslyPresented: true),
+				  "terminal phase \\(phase) closes verification")
+		}
+
+		check(Phase.awaitingCode.verificationPresented(previouslyPresented: false),
+			  "direct code challenge presents verification")
+
 		// Success
 		check(ZagNativeSignInClassifier.failure(outcome: .authenticated, developerOK: true) == nil,
 			  "authenticated + developer session OK is not a failure")

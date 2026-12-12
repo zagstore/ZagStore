@@ -31,13 +31,14 @@ final class ZagNativeSignInModel: ObservableObject {
 	/// surrounding text or spaces) all converge on the bare six digits.
 	@Published var code = "" {
 		didSet {
-			let sanitized = String(code.filter(\.isNumber).prefix(6))
+			let sanitized = String(code.filter { "0123456789".contains($0) }.prefix(6))
 			if sanitized != code { code = sanitized }
 		}
 	}
 	@Published private(set) var phase: ZagNativeSignInPhase = .signedOut
 	@Published private(set) var failure: ZagNativeSignInFailure?
 	@Published private(set) var isBusy = false
+	@Published private(set) var verificationPresented = false
 	@Published private(set) var phoneChoices: [ZagTwoFactorCoordinator.PhoneChoice] = []
 	@Published private(set) var teams: [ZagDeveloperTeam] = []
 	@Published private(set) var notice: String?
@@ -58,7 +59,10 @@ final class ZagNativeSignInModel: ObservableObject {
 	}
 
 	var canSubmitCredentials: Bool {
-		!isBusy && !appleID.isEmpty && password.count >= 4 && (phase == .signedOut || phase == .failed)
+		!isBusy &&
+		!appleID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+		password.count >= 4 &&
+		(phase == .signedOut || phase == .failed)
 	}
 	// Awaiting the code is NOT "busy" from the user's side: sign-in is blocked on
 	// the coordinator waiting for this input, so `isBusy` stays true throughout.
@@ -131,13 +135,16 @@ final class ZagNativeSignInModel: ObservableObject {
 			try? vault.deleteCredentials(temporaryScope)
 			self.attempt = nil
 			Self.authenticating = false
+			if attempt.cancelled || Task.isCancelled {
+				finish(failure: nil)
+			}
 		}
 		do { try vault.deleteCredentials(temporaryScope) }
 		catch {
 			finish(failure: .init(message: error.localizedDescription, recovery: .retry))
 			return
 		}
-		let email = appleID
+		let email = appleID.trimmingCharacters(in: .whitespacesAndNewlines)
 		let secret = password
 		let expectedAccount = accountID
 		password = ""
@@ -240,18 +247,52 @@ final class ZagNativeSignInModel: ObservableObject {
 		ZagLogger.shared.warning("Apple Sign-In", "Sign-in succeeded. \(trace)")
 		ZagAppleIDExpirationNotifications.shared.reconcile()
 		await refreshInventory()
+
+		guard (try? attempt.checkpoint()) != nil else {
+			finish(failure: nil)
+			return
+		}
+
 		finishSignedIn()
 	}
 
 	func submitCode() async {
 		guard canSubmitCode else { return }
 		let entered = code
+
+		// Lock the submission before signalling the background worker.
+		phase = .submitting
 		code = ""
 		coordinator.submitCode(entered)
 	}
 
-	func grantConsent(_ granted: Bool) { coordinator.resolveConsent(granted) }
-	func selectPhone(_ id: Int64?) { coordinator.resolvePhone(id) }
+	func grantConsent(_ granted: Bool) {
+		guard phase == .awaitingConsent else { return }
+
+		if !granted {
+			cancel()
+			return
+		}
+
+		phase = .authenticating
+		coordinator.resolveConsent(true)
+	}
+
+	func selectPhone(_ id: Int64?) {
+		guard phase == .selectingPhone else { return }
+
+		guard let id else {
+			cancel()
+			return
+		}
+
+		guard phoneChoices.contains(where: { $0.id == id }) else {
+			return
+		}
+
+		phase = .authenticating
+		coordinator.resolvePhone(id)
+	}
 
 	func requestCodeBySMS() {
 		// The engine follows the account's configured method automatically; an
@@ -260,11 +301,22 @@ final class ZagNativeSignInModel: ObservableObject {
 	}
 
 	func cancel() {
-		attempt?.cancel()
 		password = ""
 		code = ""
+		verificationPresented = false
+		stageObservation?.cancel()
 		coordinator.cancel()
-		finish(failure: nil)
+
+		if let attempt {
+			attempt.cancel()
+
+			// The synchronous native worker may still be unwinding.
+			// Do not allow a new sign-in to race its staging cleanup.
+			phase = .authenticating
+			notice = "Cancelling sign-in…"
+		} else {
+			finish(failure: nil)
+		}
 	}
 
 	func reauthenticate() {
@@ -299,9 +351,15 @@ final class ZagNativeSignInModel: ObservableObject {
 				// a late/buffered stage value must not resurrect "Signing in…"
 				// alongside the result. finish()/finishSignedIn() cancel this
 				// task; this guard closes the buffered-value race on top of that.
-				if Task.isCancelled || self.phase == .failed || self.phase == .signedIn { continue }
+				if Task.isCancelled ||
+				   coordinator.didCancel ||
+				   self.attempt?.cancelled == true ||
+				   self.phase == .failed ||
+				   self.phase == .signedIn {
+					continue
+				}
 				switch stage {
-				case .idle:            self.phase = .signedOut
+				case .idle:            continue
 				case .authenticating:  self.phase = .authenticating
 				case .awaitingConsent: self.phase = .awaitingConsent
 				case .selectingPhone:  self.phase = .selectingPhone
@@ -309,7 +367,17 @@ final class ZagNativeSignInModel: ObservableObject {
 				case .submitting:      self.phase = .submitting
 				case .finished, .cancelled: continue
 				}
-				if case .selectingPhone(let choices) = stage { self.phoneChoices = choices }
+				if case .selectingPhone(let choices) = stage {
+					self.phoneChoices = choices
+				}
+
+				let presented = self.phase.verificationPresented(
+					previouslyPresented: self.verificationPresented
+				)
+
+				if self.verificationPresented != presented {
+					self.verificationPresented = presented
+				}
 			}
 		}
 	}
@@ -332,16 +400,27 @@ final class ZagNativeSignInModel: ObservableObject {
 	}
 
 	private func finish(failure: ZagNativeSignInFailure?) {
-		isBusy = false
+		let cancelled = attempt?.cancelled == true || Task.isCancelled
+		let finalFailure = cancelled ? nil : failure
+
 		stageObservation?.cancel()
+		verificationPresented = false
+		phoneChoices = []
+		password = ""
+		code = ""
 		notice = nil
-		self.failure = failure
-		phase = failure == nil ? .signedOut : .failed
+		self.failure = finalFailure
+		phase = finalFailure == nil ? .signedOut : .failed
+		isBusy = false
 	}
 
 	private func finishSignedIn() {
 		isBusy = false
 		stageObservation?.cancel()
+		verificationPresented = false
+		phoneChoices = []
+		password = ""
+		code = ""
 		notice = nil
 		failure = nil
 		phase = .signedIn
@@ -372,19 +451,12 @@ struct ZagNativeAccountSignInContent: View {
 			disclaimerSection
 		}
 		.sheet(isPresented: Binding(
-			get: { model.phase == .awaitingCode || model.phase == .awaitingConsent || model.phase == .selectingPhone },
-			set: { shown in
-				// Only a user dismissal (swipe/Cancel while still awaiting input)
-				// cancels. When the flow itself advances past the sheet (phase
-				// moves to .submitting/.signedIn/.failed), SwiftUI also calls this
-				// with shown=false; cancelling then would discard the code just
-				// submitted and abort a sign-in that is completing normally.
-				if !shown,
-				   model.phase == .awaitingCode || model.phase == .awaitingConsent || model.phase == .selectingPhone {
-					Task { model.cancel() }
-				}
-			}
-		)) { interactiveSheet }
+			get: { model.verificationPresented },
+			set: { _ in }
+		)) {
+			interactiveSheet
+				.interactiveDismissDisabled()
+		}
 	}
 
 	private var statusSection: some View {
@@ -487,13 +559,32 @@ struct ZagNativeAccountSignInContent: View {
 						TextField("Verification code", text: $model.code)
 							.keyboardType(.numberPad).textContentType(.oneTimeCode)
 					} header: { Text("Two-Factor") }
+
+					Section {
+						Button("Cancel", role: .cancel) {
+							model.cancel()
+						}
+					}
+
+				case .authenticating, .submitting:
+					Section {
+						HStack(spacing: 12) {
+							ProgressView()
+
+							Text(model.phase == .submitting
+								? "Verifying with Apple…"
+								: "Waiting for Apple…")
+								.font(.subheadline)
+						}
+					}
+
 				default:
 					EmptyView()
 				}
 			}
 			.navigationTitle("Verification")
 			.navigationBarTitleDisplayMode(.inline)
-			// Swiping the sheet down cancels, so awaiting a code shows Verify alone.
+			// Cancellation is explicit; phase changes never dismiss the sheet.
 			.zagSetupToolbar(model.phase == .awaitingCode
 				? .verify(enabled: model.canSubmitCode) { Task { await model.submitCode() } }
 				: .cancel { model.cancel() })

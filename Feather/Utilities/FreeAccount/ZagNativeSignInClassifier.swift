@@ -16,6 +16,19 @@ enum ZagNativeSignInPhase: Equatable, Sendable {
 	case submitting
 	case signedIn
 	case failed
+
+	/// Once verification has started, keep its presentation stable
+	/// until authentication finishes or is explicitly cancelled.
+	func verificationPresented(previouslyPresented: Bool) -> Bool {
+		switch self {
+		case .awaitingConsent, .selectingPhone, .awaitingCode:
+			return true
+		case .authenticating, .submitting:
+			return previouslyPresented
+		case .signedOut, .signedIn, .failed:
+			return false
+		}
+	}
 }
 
 /// A meaningful, secret-free failure with a concrete recovery action. Produced
