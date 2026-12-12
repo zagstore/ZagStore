@@ -48,6 +48,25 @@ def run(beta=10, version="1.0.1", build="10", sha="b" * 64, name=None, **overrid
 
 
 class NumberingPolicy(unittest.TestCase):
+    def test_1_1_0_beta1_build11(self):
+        previous = {
+            "version": "1.0.1", "build": "10",
+            "sequence": 18, "sha256": "a" * 64
+        }
+        failures, _, _ = run(
+            beta=1, version="1.1.0", build="11",
+            payload=payload(1, "1.1.0", "11", "b" * 64, 19),
+            previous=previous
+        )
+        self.assertEqual(failures, [])
+
+    def test_1_1_0_beta1_wrong_build_rejected(self):
+        for build in ("1", "12", "27", "90011"):
+            failures, _, _ = run(
+                beta=1, version="1.1.0", build=build
+            )
+            self.assertTrue(failures, build)
+
     def test_beta10_with_marketing_bump_passes_and_reaches_beta9(self):
         failures, warnings, notes = run(previous=BETA9_PREVIOUS)
         self.assertEqual(failures, [])

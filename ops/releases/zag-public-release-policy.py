@@ -155,7 +155,11 @@ def evaluate(beta, info, ipa_sha, ipa_name, payload, previous=None, website=None
 
     version = str(info.get("CFBundleShortVersionString", ""))
     build = str(info.get("CFBundleVersion", ""))
-    expected_build = str(beta)
+    # Public builds continue sequentially across marketing versions.
+    # The prerelease number starts again for the new version.
+    approved_builds = {("1.1.0", 1): "11"}
+    expected_build = str(beta) if stable else approved_builds.get(
+        (version, beta), str(beta))
 
     # 1. The IPA itself.
     require(info.get("CFBundleIdentifier") == APP_ID, "IPA bundle identifier is not app.zagstore.ios")
