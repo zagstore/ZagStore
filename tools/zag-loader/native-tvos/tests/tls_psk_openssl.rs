@@ -6,7 +6,32 @@
 use std::io::{BufRead, BufReader};
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex, mpsc};
+use std::{io, pin::Pin, task::{Context, Poll}};
 use std::time::Duration;
+use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
+
+struct TracedStream {
+    inner: tokio::net::TcpStream,
+    traffic: Arc<Mutex<(usize, usize)>>,
+}
+impl AsyncRead for TracedStream {
+    fn poll_read(mut self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &mut ReadBuf<'_>) -> Poll<io::Result<()>> {
+        let before = buf.filled().len();
+        let result = Pin::new(&mut self.inner).poll_read(cx, buf);
+        if let Poll::Ready(Ok(())) = &result { self.traffic.lock().unwrap().1 += buf.filled().len() - before; }
+        result
+    }
+}
+impl AsyncWrite for TracedStream {
+    fn poll_write(mut self: Pin<&mut Self>, cx: &mut Context<'_>, data: &[u8]) -> Poll<io::Result<usize>> {
+        match Pin::new(&mut self.inner).poll_write(cx, data) {
+            Poll::Ready(Ok(n)) => { self.traffic.lock().unwrap().0 += n; Poll::Ready(Ok(n)) }
+            other => other,
+        }
+    }
+    fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> { Pin::new(&mut self.inner).poll_flush(cx) }
+    fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> { Pin::new(&mut self.inner).poll_shutdown(cx) }
+}
 
 fn openssl() -> Option<String> {
     let candidates = if let Ok(executable) = std::env::var("ZAG_TEST_OPENSSL_EXE") {
@@ -84,8 +109,10 @@ async fn connect(port: u16, psk: &[u8]) -> Result<(), String> {
     let stream = tokio::time::timeout(Duration::from_secs(3), tokio::net::TcpStream::connect(address))
         .await.map_err(|_| format!("TCP connect timed out to {address}"))?
         .map_err(|error| format!("TCP connect to {address} failed: {error}"))?;
+    let traffic = Arc::new(Mutex::new((0, 0)));
+    let stream = TracedStream { inner: stream, traffic: traffic.clone() };
     tokio::time::timeout(Duration::from_secs(5), idevice::remote_pairing::tls_psk::tls_psk_handshake(stream, psk))
-        .await.map_err(|_| format!("TLS handshake timed out after TCP connected to {address}"))?
+        .await.map_err(|_| format!("TLS handshake timed out after TCP connected to {address}; client bytes written/read={:?}", traffic.lock().unwrap()))?
         .map(|_| ())
         .map_err(|error| format!("TLS handshake to {address} failed: {error:?}"))
 }
