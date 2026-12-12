@@ -74,12 +74,12 @@ enum ZagNativeSignInClassifierTestMain {
 			.authenticating
 		] {
 			shown = phase.verificationPresented(previouslyPresented: shown)
-			check(shown, "verification stays presented during \\(phase)")
+			check(shown, "verification stays presented during \(phase)")
 		}
 
 		for phase in [Phase.signedOut, .signedIn, .failed] {
 			check(!phase.verificationPresented(previouslyPresented: true),
-				  "terminal phase \\(phase) closes verification")
+				  "terminal phase \(phase) closes verification")
 		}
 
 		check(Phase.awaitingCode.verificationPresented(previouslyPresented: false),

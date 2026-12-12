@@ -6,6 +6,8 @@ out="$(mktemp -d)"
 trap 'rm -rf "$out"' EXIT
 
 swiftc -O \
+	"$root/Feather/Utilities/ZagDeviceWording.swift" \
+	"$root/Feather/Utilities/ZagDeviceFamilyPolicy.swift" \
 	"$root/Feather/Utilities/FreeAccount/ZagNativeSigningReadiness.swift" \
 	"$root/scripts/ZagNativeSigningReadinessTests.swift" \
 	-o "$out/readiness-test"

@@ -332,7 +332,9 @@ final class ZagIdentityHandoff: ObservableObject {
                   context.bundle == bootstrap.bundle, context.team == bootstrap.team, context.signer == bootstrap.certificate
             else { return false }
             try await ZagNativeAccountInstall.verifyRunningInstallation()
-            guard generation == attempt, ZagNativeAppleIDs.shared.connectedToken(account) == token,
+            guard generation == attempt,
+                  !Task.isCancelled,
+                  ZagNativeAppleIDs.shared.connectedToken(account) == token,
                   ZagRPPairingCore.shared.pairedIdentity == context.device else { return false }
             let proof = try bootstrap.wrap(Data(SHA256.hash(data: bootstrap.certificate)), label: "existing")
             try proof.write(to: Self.file(Envelope.acknowledgementPath), options: [.atomic, .completeFileProtection])
@@ -540,12 +542,21 @@ struct ZagAutomaticIdentitySetupModifier: ViewModifier {
                 guard ready, scenePhase == .active,
                       Bundle.main.bundleIdentifier?.hasPrefix("app.zagstore.ios.") == true else { return }
                 while !Task.isCancelled {
-                    if let next = ZagIdentityHandoff.takeBootstrap() { bootstrap = next }
+                    // Never replace an interactive signing setup with
+                    // another desktop request while it is presented.
+                    if bootstrap == nil,
+                       let next = ZagIdentityHandoff.takeBootstrap() {
+                        bootstrap = next
+                    }
                     do { try await Task.sleep(nanoseconds: 1_000_000_000) } catch { return }
                 }
             }
             .sheet(isPresented: Binding(get: { bootstrap != nil }, set: { if !$0 { bootstrap = nil } })) {
-                if let bootstrap { ZagAutomaticIdentitySetupView(bootstrap: bootstrap).id(bootstrap.id) }
+                if let bootstrap {
+                    ZagAutomaticIdentitySetupView(bootstrap: bootstrap)
+                        .id(bootstrap.id)
+                        .interactiveDismissDisabled()
+                }
             }
     }
 }
@@ -631,6 +642,8 @@ private struct ZagAutomaticIdentitySetupView: View {
     }
 
     private func authorize() {
+        guard !authorised, !handoff.busy else { return }
+
         guard let selectedAccount, matchingAccount(selectedAccount) else {
             self.selectedAccount = nil
             notice = "Sign in with the original Apple ID before authorising setup."
@@ -768,7 +781,10 @@ private struct ZagAutomaticIdentitySetupView: View {
                 }
             }
             guard !Task.isCancelled else { return }
-            verifiedExisting = await handoff.verifyExisting(bootstrap)
+            let existing = await handoff.verifyExisting(bootstrap)
+            guard !Task.isCancelled else { return }
+
+            verifiedExisting = existing
             checkingExisting = false
             if imported && !verifiedExisting { authorize() }
         }
@@ -782,6 +798,8 @@ private struct ZagAutomaticIdentitySetupView: View {
                 }
                 do { try await Task.sleep(nanoseconds: 1_000_000_000) } catch { return }
             }
+            guard !Task.isCancelled else { return }
+
             handoff.cancel()
             notice = "Signing Setup expired. Reconnect the \(ZagDeviceWording.noun) and retry setup on the Mac."
         }
