@@ -66,7 +66,10 @@ final class ZagLocalVPNMonitor: ObservableObject {
 				var next = self.model
 				next.pairingEvent(readiness)
 				self.apply(next)
-				if case .verified(let date) = readiness { self.lastSuccess = date }
+				if case .verified(let date) = readiness,
+				   self.lastSuccess != date {
+					self.lastSuccess = date
+				}
 				self.scheduleTick()
 			}
 		})
@@ -166,7 +169,9 @@ final class ZagLocalVPNMonitor: ObservableObject {
 	}
 
 	private func pathChanged(_ networks: [String]) {
-		physicalNetworks = networks
+		if physicalNetworks != networks {
+			physicalNetworks = networks
+		}
 		ZagLegacyMobileDataRecovery.shared.refresh(networks: networks)
 		var next = model
 		next.networkChanged(to: networks.first)
@@ -252,6 +257,12 @@ final class ZagLocalVPNMonitor: ObservableObject {
 
 	private func scheduleTick() {
 		tickTask?.cancel()
+		tickTask = nil
+
+		// Readiness notifications can also arrive while backgrounded.
+		// Do not recreate a polling task until the app becomes active.
+		guard active else { return }
+
 		let interval = model.pollInterval
 		tickTask = Task { @MainActor [weak self] in
 			try? await Task.sleep(nanoseconds: UInt64(interval * 1_000_000_000))

@@ -382,7 +382,13 @@ final class ZagVPNController: ObservableObject {
 	private func updateStatus() {
 		let next = manager?.connection.status ?? .invalid
 		if status != next { status = next }
-		connectedDate = next == .connected ? manager?.connection.connectedDate : nil
+		let nextDate = next == .connected
+			? manager?.connection.connectedDate : nil
+
+		if connectedDate != nextDate {
+			connectedDate = nextDate
+		}
+
 		refreshOtherVPN()
 	}
 
@@ -406,7 +412,8 @@ final class ZagVPNController: ObservableObject {
 			return
 		}
 
-		ZagLocalVPNMonitor.shared.refresh()
+		// The monitor already observes this notification. Sending a
+		// second direct refresh would unnecessarily queue another probe.
 		NotificationCenter.default.post(name: .zagDeviceLinkRecheckRequested, object: nil)
 
 		// External VPN changes refresh device readiness, but must not

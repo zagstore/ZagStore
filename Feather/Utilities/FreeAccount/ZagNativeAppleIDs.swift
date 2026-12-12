@@ -230,6 +230,26 @@ struct ZagNativeAppleIDs {
 		return try? usableToken(id, now: now)
 	}
 
+	/// Read-only presentation snapshot. Reconcile the catalog once,
+	/// then check each account directly. No credentials are returned
+	/// or retained, and signing continues to validate its own token.
+	struct ReadinessSnapshot {
+		let catalog: ZagNativeAppleIDCatalog
+		let usableAccountIDs: Set<UUID>
+	}
+
+	func readinessSnapshot(now: Date = Date()) throws -> ReadinessSnapshot {
+		let catalog = try self.catalog()
+		let usable = catalog.accounts.filter {
+			(try? usableToken($0.id, now: now)) != nil
+		}
+
+		return ReadinessSnapshot(
+			catalog: catalog,
+			usableAccountIDs: Set(usable.map(\.id))
+		)
+	}
+
 	func completeAuthentication(temporaryScope: String, email: String, expected: UUID?, attempt: ZagNativeAuthenticationAttempt) throws -> UUID {
 		try attempt.checkpoint()
 		var catalog = try catalog()

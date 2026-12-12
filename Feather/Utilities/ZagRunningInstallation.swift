@@ -44,7 +44,8 @@ final class ZagRunningInstallation: ObservableObject {
 	private init() {
 		ZagNativeAppInventory.changes.sink { [weak self] id in
 			guard let self, id == self.nativeUUID else { return }
-			self.expiry = self.nativeReceipt?.installation.record.expiresAt ?? self.evidence?.expiration
+			let next = self.nativeReceipt?.installation.record.expiresAt ?? self.evidence?.expiration
+			if self.expiry != next { self.expiry = next }
 		}.store(in: &observations)
 	}
 
@@ -126,15 +127,27 @@ final class ZagRunningInstallation: ObservableObject {
 	private func applyEvidence() {
 		guard attempted else { return }
 		guard let evidence else {
-			method = .unknown
-			expiry = nil
-			nativeUUID = nil
-			importedCertificate = nil
-			recovery = verificationFailure?.diagnostic
+			if importedCertificate != nil {
+				objectWillChange.send()
+				importedCertificate = nil
+			}
+			if method != .unknown { method = .unknown }
+			if expiry != nil { expiry = nil }
+			if nativeUUID != nil { nativeUUID = nil }
+			let nextRecovery = verificationFailure?.diagnostic
+			if recovery != nextRecovery { recovery = nextRecovery }
 			return
 		}
 		let candidates = Storage.shared.getAllCertificates().filter { !$0.revoked }
-		importedCertificate = candidates.first { ZagCertificateArchive.storedCertificate(for: $0) == evidence.signer }
+		let nextCertificate = candidates.first {
+			ZagCertificateArchive.storedCertificate(for: $0) == evidence.signer
+		}
+
+		if importedCertificate?.objectID != nextCertificate?.objectID {
+			objectWillChange.send()
+		}
+
+		importedCertificate = nextCertificate
 		let kinds = (try? ZagNativeAppleIDs.shared.catalog().accounts) ?? []
 		let teamKinds = kinds.flatMap(\.teams).filter { $0.identifier == evidence.team }.map(\.kind)
 		let renewed = nativeReceipt.flatMap { entry -> ZagNativeAppInventory.Entry? in
@@ -145,23 +158,31 @@ final class ZagRunningInstallation: ObservableObject {
 			else { return nil }
 			return entry
 		}
-		method = ZagRunningSigningMethod.identify(imported: importedCertificate != nil && renewed == nil,
+		let nextMethod = ZagRunningSigningMethod.identify(imported: importedCertificate != nil && renewed == nil,
 			personal: renewed != nil || teamKinds.contains(.personalFree),
 			paid: teamKinds.contains(.individualPaid) || teamKinds.contains(.organization), distribution: evidence.distribution)
-		nativeUUID = renewed?.uuid
-		expiry = renewed?.installation.record.expiresAt ?? evidence.expiration
-		recovery = nil
-		if method == .imported || method == .certificate {
-			expiry = max(evidence.expiration, evidence.renewedCertificateExpiry ?? evidence.expiration)
+
+		let nextUUID = renewed?.uuid
+		var nextExpiry = renewed?.installation.record.expiresAt ?? evidence.expiration
+		var nextRecovery: String?
+
+		if nextMethod == .imported || nextMethod == .certificate {
+			nextExpiry = max(evidence.expiration, evidence.renewedCertificateExpiry ?? evidence.expiration)
 		}
+
 		if let owner = renewed?.installation.record.owner,
 		   !ZagNativeAccountInstall.hasConnectedAccount(owner.scope.accountID) {
-			recovery = "Sign in with the original Apple ID before refreshing Zag Store."
-		} else if method == .personal, nativeUUID == nil {
-			recovery = "Verify the original Apple ID and its signing certificate to enable profile renewal."
-		} else if method == .unknown {
-			recovery = "The profile is verified, but no local account or imported certificate identifies its signing method."
+			nextRecovery = "Sign in with the original Apple ID before refreshing Zag Store."
+		} else if nextMethod == .personal, nextUUID == nil {
+			nextRecovery = "Verify the original Apple ID and its signing certificate to enable profile renewal."
+		} else if nextMethod == .unknown {
+			nextRecovery = "The profile is verified, but no local account or imported certificate identifies its signing method."
 		}
+
+		if method != nextMethod { method = nextMethod }
+		if nativeUUID != nextUUID { nativeUUID = nextUUID }
+		if expiry != nextExpiry { expiry = nextExpiry }
+		if recovery != nextRecovery { recovery = nextRecovery }
 	}
 
 	private func loadEvidence(_ receipt: ZagNativeInstalledProfiles?) async {

@@ -324,8 +324,12 @@ struct ZagAppleSigningSettingsView: View {
 	#endif
 
 	private func reload() {
-		do { catalog = try ZagNativeAppleIDs.shared.catalog() }
-		catch { failure = error.localizedDescription }
+		do {
+			let next = try ZagNativeAppleIDs.shared.catalog()
+			if catalog != next { catalog = next }
+		} catch {
+			failure = error.localizedDescription
+		}
 	}
 }
 
@@ -653,8 +657,12 @@ private struct ZagAppleIDAccountDetail: View {
 		.onReceive(NotificationCenter.default.publisher(for: .zagSigningStateDidChange)) { _ in reload() }
 	}
 	private func reload() {
-		do { catalog = try ZagNativeAppleIDs.shared.catalog() }
-		catch { failure = error.localizedDescription }
+		do {
+			let next = try ZagNativeAppleIDs.shared.catalog()
+			if catalog != next { catalog = next }
+		} catch {
+			failure = error.localizedDescription
+		}
 	}
 }
 

@@ -159,11 +159,17 @@ final class ZagSigningReadinessMonitor: ObservableObject {
 		}
 
 		var appleIDs = ZagSigningReadiness.AppleIDs()
-		if ZagSigningMethodAvailability.freeAccountEnabled, let catalog = try? ZagNativeAppleIDs.shared.catalog() {
+		if ZagSigningMethodAvailability.freeAccountEnabled,
+		   let snapshot = try? ZagNativeAppleIDs.shared.readinessSnapshot(now: now) {
+
+			let catalog = snapshot.catalog
+
 			appleIDs.signedIn = catalog.accounts.count
-			let usable = catalog.accounts.filter { ZagNativeAppleIDs.shared.connectedToken($0.id, now: now) != nil }
-			appleIDs.usable = usable.count
-			if let active = catalog.activeID, let account = usable.first(where: { $0.id == active }) {
+			appleIDs.usable = snapshot.usableAccountIDs.count
+
+			if let active = catalog.activeID,
+			   snapshot.usableAccountIDs.contains(active),
+			   let account = catalog.accounts.first(where: { $0.id == active }) {
 				appleIDs.activeUsable = true
 				appleIDs.activeLabel = account.email
 			}
