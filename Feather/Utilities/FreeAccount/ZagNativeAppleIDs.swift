@@ -366,27 +366,59 @@ struct ZagNativeAppleIDs {
 	/// are emitted. Only explicitly named photo fields are considered. Presence
 	/// is not proof that a field is an Apple Account picture or can be downloaded.
 	func avatarSessionMetadataStatus(for id: UUID) -> String {
-		guard (try? catalog().accounts.contains { $0.id == id }) == true else { return "Apple ID unavailable" }
-		guard let bytes = try? vault.session(Self.scope(id)) else { return "No local GrandSlam session (for example, desktop token transfer)." }
-		guard let plist = try? PropertyListSerialization.propertyList(from: bytes, options: [], format: nil) else {
-			return "Stored session format could not be inspected."
+		// Zag native profile diagnostic v25: read-only, bounded, no field values leave this method.
+		guard (try? catalog().accounts.contains { $0.id == id }) == true else { return "Account unavailable." }
+		guard let bytes = try? vault.session(Self.scope(id)) else {
+			return "No local native account session. A desktop-transferred account may not have one."
 		}
-		let keys: Set<String> = ["photo", "photourl", "avatar", "avatarurl", "profilephoto", "profilephotourl", "profileimage", "profileimageurl", "accountphoto", "accountpicture", "pictureurl"]
-		var pending: [Any] = [plist]
+		guard bytes.count <= 2 * 1024 * 1024 else { return "Session exceeds diagnostic size limit." }
+		guard let root = (try? PropertyListSerialization.propertyList(from: bytes, options: [], format: nil)) as? [String: Any] else {
+			return "Native account metadata format unavailable."
+		}
+		return Self.profileMetadataSummary(root)
+	}
+
+	private static func profileMetadataSummary(_ root: [String: Any]) -> String {
+		// Never report arbitrary keys, URLs, identifiers, token fields, or values.
+		let allowed: Set<String> = ["photo", "photourl", "photodata", "photoimage", "avatar", "avatarurl", "avatardata", "avatarimage", "profilephoto", "profilephotourl", "profilephotodata", "profileimage", "profileimageurl", "profilepicture", "profilepictureurl", "profilepic", "profilepicurl", "accountphoto", "accountphotourl", "accountimage", "accountimageurl", "accountpicture", "accountpictureurl", "picture", "pictureurl", "picturedata", "thumbnail", "thumbnailurl", "thumbnailimage", "thumbnailimagedata", "imageurl", "userphoto", "userpicture", "useravatar", "userimage"]
+		let excluded: Set<String> = ["t", "token", "tokens", "password", "credentials", "sk", "c", "gsidmstoken", "pet", "authorization", "cookie", "cookies"]
+		var pending: [(Any, Int)] = [(root, 0)]
 		var examined = 0
-		while let node = pending.popLast(), examined < 4096 {
+		var truncated = false
+		var hits = Set<String>()
+		while let (node, depth) = pending.popLast() {
+			if examined >= 4096 { truncated = true; break }
 			examined += 1
 			if let dictionary = node as? [String: Any] {
-				for (key, value) in dictionary {
+				if dictionary.count > 512 { truncated = true }
+				for (key, value) in dictionary.prefix(512) {
 					let normalized = key.lowercased().filter { $0.isLetter || $0.isNumber }
-					if keys.contains(normalized) { return "Possible photo field present. Retrieval and identity still need verification." }
-					if value is [String: Any] || value is [Any] { pending.append(value) }
+					if excluded.contains(normalized) { continue }
+					if allowed.contains(normalized) {
+						let kind: String
+						if value is String { kind = "text" }
+						else if value is Data { kind = "data" }
+						else if value is [String: Any] { kind = "object" }
+						else if value is [Any] { kind = "array" }
+						else { kind = "other" }
+						hits.insert("\(normalized) (\(kind))")
+					}
+					if value is [String: Any] || value is [Any] {
+						if depth < 12 && pending.count < 4096 { pending.append((value, depth + 1)) }
+						else { truncated = true }
+					}
 				}
 			} else if let array = node as? [Any] {
-				pending.append(contentsOf: array.prefix(256))
+				if array.count > 256 { truncated = true }
+				for value in array.prefix(256) {
+					if depth < 12 && pending.count < 4096 { pending.append((value, depth + 1)) }
+					else { truncated = true }
+				}
 			}
 		}
-		return pending.isEmpty ? "No recognised photo field in the stored session." : "Session scan reached its safety limit."
+		let scope = truncated ? " (scan limited)" : " (scan complete)"
+		if hits.isEmpty { return "Native account metadata: no recognised photo fields" + scope + "." }
+		return "Native account metadata: possible photo fields" + scope + ": " + hits.sorted().joined(separator: ", ") + ". Availability and identity are not verified."
 	}
 
 	func signOut(_ id: UUID) throws {

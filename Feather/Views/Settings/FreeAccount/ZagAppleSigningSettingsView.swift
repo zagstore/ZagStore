@@ -413,6 +413,7 @@ private struct ZagAppleIDAvatarEditor: View {
 	@State private var photo: PhotosPickerItem?
 	@State private var loading = false
 	@State private var error: String?
+	@State private var nativeProfileDiagnostic: String?
 	let importApplePhoto: () -> Void
 	var body: some View {
 		Section {
@@ -431,6 +432,16 @@ private struct ZagAppleIDAvatarEditor: View {
 					.disabled(loading)
 			}
 			if loading { ProgressView("Preparing photo…") }
+			Button("Check Native Photo Metadata") {
+				nativeProfileDiagnostic = ZagNativeAppleIDs.shared.avatarSessionMetadataStatus(for: account.id)
+			}
+			.disabled(loading)
+			if let nativeProfileDiagnostic {
+				Text(nativeProfileDiagnostic)
+					.font(.footnote)
+					.foregroundStyle(.secondary)
+					.textSelection(.enabled)
+			}
 		} header: {
 			Text("Profile Photo")
 		} footer: {
