@@ -970,7 +970,7 @@ extension SettingsView {
             if _settingsSearchMatches("Apple IDs Apple Accounts Apple Account Signing") {
                 _appleSigningSection
             }
-            if _settingsSearchMatches("About About Us Zag Store Feedback Bug Report") {
+            if _settingsSearchMatches("About About Us Zag Store Feedback Bug Report Setup Guide Signing Apple IDs Pairing") {
                 _settingsSection(.aboutUs)
             }
             ForEach(_settingsSectionOrder.filter { section in
@@ -1296,28 +1296,32 @@ extension SettingsView {
 
 	private func _feedback() -> some View {
 		Section("About") {
-			Group {
-				NavigationLink(value: ZagSettingsDestination.about) {
-					Label { Text("Zag Store") } icon: { FRAppIconView(size: 25) }
-				}
-				Button { _showFeedback = true } label: {
-					Label("Feedback", systemImage: "text.bubble")
-				}
-				Button { _showsSetupGuide = true } label: {
-					Label {
-						VStack(alignment: .leading, spacing: 2) {
-							Text("Setup Guide").foregroundStyle(.primary)
-							Text("Signing, Apple IDs and pairing, step by step")
-								.font(.caption).foregroundStyle(.secondary)
-						}
-					} icon: {
-						Image(systemName: "sparkles")
-					}
-				}
-				.accessibilityIdentifier("settings.setupGuide")
+			NavigationLink(value: ZagSettingsDestination.about) {
+				Label { Text("Zag Store") } icon: { FRAppIconView(size: 25) }
 			}
 			.labelStyle(ZagAboutRowLabelStyle())
-			.listRowSeparator(.hidden)
+			.listRowSeparator(.hidden, edges: .all)
+
+			Button { _showFeedback = true } label: {
+				Label("Feedback", systemImage: "text.bubble")
+			}
+			.labelStyle(ZagAboutRowLabelStyle())
+			.listRowSeparator(.hidden, edges: .all)
+
+			Button { _showsSetupGuide = true } label: {
+				Label {
+					VStack(alignment: .leading, spacing: 2) {
+						Text("Setup Guide").foregroundStyle(.primary)
+						Text("Signing, Apple IDs and pairing, step by step")
+							.font(.caption).foregroundStyle(.secondary)
+					}
+				} icon: {
+					Image(systemName: "sparkles")
+				}
+			}
+			.labelStyle(ZagAboutRowLabelStyle())
+			.listRowSeparator(.hidden, edges: .all)
+			.accessibilityIdentifier("settings.setupGuide")
 		}
 	}
 

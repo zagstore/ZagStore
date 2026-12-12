@@ -939,7 +939,9 @@ struct ZagLocalVPNToolbarStatus: View {
     }
 
     var body: some View {
-        Button { showDetails = true } label: {
+        Button {
+            withAnimation(.easeInOut(duration: 0.24)) { showDetails = true }
+        } label: {
             HStack(spacing: 1) {
                 ZagVPNGlobe(visual: presentation.visual, tint: tint, size: 34, compact: true)
                 Text(external ? "VPN" : "ZAG")
@@ -1089,7 +1091,7 @@ private struct ZagLocalVPNDetailsView: View {
             Button {
                 showDashboard = true
             } label: {
-                HStack(spacing: 4) {
+                HStack(spacing: 2) {
                     Image(systemName: "globe").accessibilityHidden(true)
                     Text("Open")
                 }
@@ -1100,6 +1102,7 @@ private struct ZagLocalVPNDetailsView: View {
         }
         .padding(18)
         .frame(width: 300)
+        .zagHidesProfileBadge(while: showDashboard)
         .sheet(isPresented: $showDashboard) {
             NavigationStack { ZagVPNView() }
         }

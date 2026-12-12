@@ -359,10 +359,14 @@ private struct ZagContactPhotoMatching: ViewModifier {
 	@AppStorage(ZagAutomaticContactPhoto.preference) private var automatic = true
 
 	// A thumbnail write publishes a catalog change. Restart only for changes
-	// to identity, foreground access or the user's automatic matching preference.
-	private var lookupID: [String] {
+	// to identity, authentication, foreground access or the matching preference.
+	// Reauthentication of an existing account must also restart the lookup.
+	@MainActor private var lookupID: [String] {
 		[automatic.description, (scenePhase == .active).description] +
-			accounts.map { $0.id.uuidString + ":" + ($0.contactEmail ?? "") }
+			accounts.map { account in
+				let connected = ZagNativeAppleIDs.shared.connectedToken(account.id) != nil
+				return account.id.uuidString + ":" + (account.contactEmail ?? "") + ":" + connected.description
+			}
 	}
 
 	func body(content: Content) -> some View {
