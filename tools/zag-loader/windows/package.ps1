@@ -21,7 +21,7 @@ function Get-VerifiedFile([string] $Uri, [string] $File, [string] $Digest) {
 }
 
 $pythonZip = Join-Path $env:RUNNER_TEMP 'zag-python.zip'
-Get-VerifiedFile 'https://www.python.org/ftp/python/3.14.10/python-3.14.10-embeddable-amd64.zip' $pythonZip '90905e64a840557d8c1bc4f5b74db3d7ee85e3ffb217611cac1c7813acea4159'
+Get-VerifiedFile 'https://www.python.org/ftp/python/3.14.10/python-3.14.10-embed-amd64.zip' $pythonZip '90905e64a840557d8c1bc4f5b74db3d7ee85e3ffb217611cac1c7813acea4159'
 Expand-Archive $pythonZip -DestinationPath $python
 @('python314.zip', '.', '../tools/zag-loader') |
     Set-Content -LiteralPath (Join-Path $python 'python314._pth') -Encoding ascii
