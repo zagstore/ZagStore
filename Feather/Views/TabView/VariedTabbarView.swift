@@ -573,6 +573,8 @@ struct ZagGlobalProfileAvatar: View {
 }
 
 struct ZagAccountPopup: View {
+    @Environment(\.zagTranslationRevision)
+    private var zagRuntimeTranslationRevision
     let onClose: () -> Void
     @ObservedObject private var updateManager = UpdateManager.shared
     @ObservedObject private var storeUpdateAvailability = ZagSelfUpdateAvailability.shared
@@ -589,6 +591,7 @@ struct ZagAccountPopup: View {
     private var themeTint: Color { Color(hex: themeColorHex) }
 
     var body: some View {
+        let _ = zagRuntimeTranslationRevision
         NavigationStack(path: $accountPath) {
             Form {
                 Section {
@@ -597,10 +600,10 @@ struct ZagAccountPopup: View {
                             ZagGlobalProfileAvatar(revision: avatarRevision)
                                 .frame(width: 54, height: 54)
                             VStack(alignment: .leading, spacing: 3) {
-                                Text("Guest User")
+                                Text(verbatim: ZagAppLanguage.localized("Guest User"))
                                     .font(.system(size: 20, weight: .semibold))
                                     .foregroundStyle(.primary)
-                                Text("Account info and settings")
+                                Text(verbatim: ZagAppLanguage.localized("Account info and settings"))
                                     .font(.system(size: 15))
                                     .foregroundStyle(.secondary)
                             }
@@ -619,9 +622,9 @@ struct ZagAccountPopup: View {
                             .frame(width: 30, height: 30)
                             .background(Color(uiColor: .tertiarySystemFill), in: Circle())
                             .frame(width: 54)
-                        Text("Account Type")
+                        Text(verbatim: ZagAppLanguage.localized("Account Type"))
                         Spacer()
-                        Text("Guest")
+                        Text(verbatim: ZagAppLanguage.localized("Guest"))
                             .foregroundStyle(.secondary)
                     }
                     .accessibilityElement(children: .combine)
@@ -629,7 +632,7 @@ struct ZagAccountPopup: View {
                 Section {
                     NavigationLink(value: AccountDestination.updates) {
                         HStack {
-                            Text("App Updates")
+                            Text(verbatim: ZagAppLanguage.localized("App Updates"))
                             Spacer()
                             if updateManager.updateCount > 0 {
                                 Text(updateManager.updateCount.description)
@@ -644,22 +647,22 @@ struct ZagAccountPopup: View {
                     // The same Zag VPN page and controller as Settings, in
                     // either Zag VPN or external tunnel mode.
                     NavigationLink(value: AccountDestination.vpn) {
-                        Text("Zag VPN")
+                        Text(verbatim: ZagAppLanguage.localized("Zag VPN"))
                     }
                     NavigationLink(value: AccountDestination.installation) {
-                        Text("Installation")
+                        Text(verbatim: ZagAppLanguage.localized("Installation"))
                     }
                     NavigationLink(value: AccountDestination.certificates) {
-                        Text("Certificates")
+                        Text(verbatim: ZagAppLanguage.localized("Certificates"))
                     }
                     NavigationLink(value: AccountDestination.devices) {
-                        Text("Devices")
+                        Text(verbatim: ZagAppLanguage.localized("Devices"))
                     }
                     NavigationLink(value: AccountDestination.activity) {
-                        Text("Activity")
+                        Text(verbatim: ZagAppLanguage.localized("Activity"))
                     }
                     NavigationLink(value: AccountDestination.notifications) {
-                        Text("Notifications")
+                        Text(verbatim: ZagAppLanguage.localized("Notifications"))
                     }
                 }
                 Section {
@@ -668,7 +671,7 @@ struct ZagAccountPopup: View {
                             ZagSelfUpdateRotatingIcon(isAnimating: storeUpdateAvailability.availableRelease != nil)
                                 .frame(width: 28, height: 28)
                                 .foregroundStyle(themeTint)
-                            Text("Zag Store Update").foregroundStyle(themeTint)
+                            Text(verbatim: ZagAppLanguage.localized("Zag Store Update")).foregroundStyle(themeTint)
                             Spacer(minLength: 8)
                             if storeUpdateAvailability.availableRelease != nil {
                                 ZagSelfUpdateSpectrumDot(diameter: 10)
@@ -680,7 +683,7 @@ struct ZagAccountPopup: View {
                             Image(systemName: "gear")
                                 .frame(width: 28, height: 28)
                                 .foregroundStyle(themeTint)
-                            Text("Zag Store Settings").foregroundStyle(themeTint)
+                            Text(verbatim: ZagAppLanguage.localized("Zag Store Settings")).foregroundStyle(themeTint)
                         }
                     }
                 }
@@ -701,7 +704,7 @@ struct ZagAccountPopup: View {
                     Button(action: onClose) {
                         Image(systemName: "xmark")
                     }
-                    .accessibilityLabel("Close")
+                    .accessibilityLabel(ZagAppLanguage.localized("Close"))
                 }
             }
             .navigationDestination(
@@ -750,7 +753,7 @@ struct ZagAccountPopup: View {
                                 Image(systemName: "xmark")
                                     .font(.system(size: 16, weight: .semibold))
                             }
-                            .accessibilityLabel("Close")
+                            .accessibilityLabel(ZagAppLanguage.localized("Close"))
                         }
                     }
                 }

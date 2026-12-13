@@ -12,49 +12,67 @@ trap 'rm -rf "$WORK"' EXIT
 SSL="${ZAG_OPENSSL_PREFIX:-$(brew --prefix openssl@3 2>/dev/null || true)}"
 [ -x "$SSL/bin/openssl" ] || { echo "FAIL: Homebrew openssl@3 is required (set ZAG_OPENSSL_PREFIX)" >&2; exit 1; }
 
-# Keep the existing AppTesters signing handlers and reviewed Zsign dependency.
-BASE=$(git -C "$ROOT" merge-base HEAD "${ZAG_BASE_REF:-public/main}")
-# The signing handlers (the AppTesters path) never change here. The Zsign
-# pointer may move only along this exact chain from the reviewed,
-# device-tested commit of Zsign-Zag #1: the approved certificate status fix
-# (2026-12-01), then the Base64 and OCSP verification hardening, then the
-# Beta 8 PKCS#12 acceptance policy (candidate, pending review). Each link
-# has exactly this parent and changes exactly these files. RPPairing
-# retains the reviewed dependency pins.
-ZSIGN_REVIEWED=f34e51a06e803b4aeb2df2c5763c5f1ddfe46cb1
-ZSIGN_CHAIN=(
-	"3872344d872e81c43c7389e71356bccc9a8b422a|src/zsign.mm test/zag/ZagOCSPStatusTests.swift test/zag/ocsp-status-tests.sh"
-	"a614796910ce73be516b39b3d89dadfcec4678bd|src/common/base64.cpp test/zag/base64-check.cpp test/zag/base64-tests.sh"
-	"21694825d0df537c1af8963fee71cc74df175989|Package.swift src/zag_ocsp.cpp src/zag_ocsp.h src/zsign.mm test/zag/ZagOCSPStatusTests.swift test/zag/ocsp-status-tests.sh test/zag/ocsp-verify-check.cpp test/zag/run-tests.sh test/zag/zag_ocsp_testing.h"
-	"2174a554ea8f16f8d1cf1133887bd13d8558ca93|test/zag/ocsp-real-apple.sh"
-	"74225793b81d1d27cb01ec4890bd44ab45ebffe0|Package.swift Sources/zsign.swift src/openssl.cpp src/openssl_tools.hpp src/openssl_tools.mm src/zag_pkcs12.cpp src/zag_pkcs12.h test/zag/ZagStrictSigningTests.swift test/zag/pkcs12/expected.tsv test/zag/pkcs12/fixture-pbes2.c test/zag/pkcs12/fixture-shapes.c test/zag/pkcs12/generate-fixtures.sh test/zag/pkcs12/pkcs12-matrix.cpp test/zag/pkcs12/run-pkcs12-tests.sh test/zag/run-tests.sh tools/zag-pkcs12-tool.cpp"
-	"2b0c04fa277308fd0a95704fb3e007cce0c121a7|test/zag/ocsp-real-apple.sh test/zag/ocsp-status-tests.sh"
-)
+# Beta 1 candidate provenance.
+# The Beta 8 publication consolidated the previous development
+# history. Pin the inspected source checkpoint and exact native
+# commits rather than accepting arbitrary handler changes.
+
+HANDLERS_REVIEWED=9bb13f1cead6997f171ea0e162fa0eaac73b6e3c
+ZSIGN_REVIEWED=c2833e5c4499c8ef81754b8f865622004e923157
 RPPAIRING_REVIEWED=25cdc49a
-# The only accepted handler change is the archive check before extraction
-# (cc68e598): exactly one added line, nothing removed. CertificateFileHandler
-# stores imported certificates and signs nothing; Beta 8 changed it to store
-# exactly the validated bytes and to clean up a failed import, so it is
-# outside this check (scripts/test-zag-certificate-import.sh covers it).
-HANDLER_DIFF=$(git -C "$ROOT" diff -U0 "$BASE" -- Feather/Utilities/Handlers ':!Feather/Utilities/Handlers/CertificateFileHandler.swift' | grep -E '^[-+][^-+]' || true)
-[ -z "$HANDLER_DIFF" ] || [ "$HANDLER_DIFF" = $'+\t\t\t\t\ttry ZagIPAArchiveSafety.validate(self._ipa)' ] \
-	|| { echo "FAIL: the signing handlers differ from the base branch" >&2; exit 1; }
-ZSIGN_NOW=$(git -C "$ROOT" ls-tree HEAD Zsign | awk '{print $3}')
-if ! git -C "$ROOT" diff --quiet "$BASE" -- Zsign && [ "$ZSIGN_NOW" != "$ZSIGN_REVIEWED" ]; then
-	parent=$ZSIGN_REVIEWED accepted=
-	for link in "${ZSIGN_CHAIN[@]}"; do
-		commit=${link%%|*} files=${link#*|}
-		[ "$(git -C "$ROOT/Zsign" rev-parse "$commit^@" 2>/dev/null)" = "$parent" ] \
-			&& [ "$(git -C "$ROOT/Zsign" diff --name-only "$parent" "$commit" | tr '\n' ' ')" = "$files " ] \
-			|| { echo "FAIL: Zsign ${commit:0:7} is not exactly the reviewed change on ${parent:0:7}" >&2; exit 1; }
-		[ "$ZSIGN_NOW" = "$commit" ] && { accepted=1; break; }
-		parent=$commit
-	done
-	[ -n "$accepted" ] || { echo "FAIL: the Zsign pointer differs from the base branch and is not on the reviewed chain" >&2; exit 1; }
-fi
-git -C "$ROOT" diff --quiet "$RPPAIRING_REVIEWED" HEAD -- RPPairingCore/rust-core/Cargo.toml RPPairingCore/rust-core/Cargo.lock \
-	|| { echo "FAIL: the RPPairing dependency pins differ from the reviewed build" >&2; exit 1; }
-echo "PASS: AppTesters handlers, Zsign provenance and RPPairing dependency pins are preserved"
+
+fail_provenance() {
+    echo "FAIL: $*" >&2
+    exit 1
+}
+
+git -C "$ROOT" diff --quiet "$HANDLERS_REVIEWED" -- \
+    Feather/Utilities/Handlers \
+    || fail_provenance "Signing handlers differ from Beta 1 checkpoint"
+
+[ -z "$(git -C "$ROOT" ls-files --others --exclude-standard -- Feather/Utilities/Handlers)" ] \
+    || fail_provenance "Unexpected untracked signing handler"
+
+ZSIGN_NOW=$(git -C "$ROOT" rev-parse HEAD:Zsign)
+
+[ "$ZSIGN_NOW" = "$ZSIGN_REVIEWED" ] \
+    || fail_provenance "Unexpected Zsign repository pin"
+
+[ "$(git -C "$ROOT/Zsign" rev-parse HEAD)" = "$ZSIGN_REVIEWED" ] \
+    || fail_provenance "Zsign checkout does not match reviewed pin"
+
+git -C "$ROOT" diff --quiet HEAD -- Zsign \
+    || fail_provenance "Zsign submodule changed"
+
+git -C "$ROOT/Zsign" diff --quiet HEAD \
+    || fail_provenance "Modified native signing source"
+
+git -C "$ROOT/Zsign" diff --cached --quiet \
+    || fail_provenance "Staged native signing changes"
+
+ZSIGN_CHAIN=(
+    "c2833e5c4499c8ef81754b8f865622004e923157|e393e1b07450968402c40693dcf9ae29634a8ad6"
+    "e393e1b07450968402c40693dcf9ae29634a8ad6|b1fe76fd813b1f6293f83f772f0d4072a090800c"
+    "b1fe76fd813b1f6293f83f772f0d4072a090800c|ac93b7b3071e5c5979428192f5140fd8b30f41e3"
+    "ac93b7b3071e5c5979428192f5140fd8b30f41e3|ab5791658466abc5ebf43fa329dec308acecb922 f34e51a06e803b4aeb2df2c5763c5f1ddfe46cb1"
+)
+
+for link in "${ZSIGN_CHAIN[@]}"; do
+    commit=${link%%|*}
+    parents=${link#*|}
+
+    [ "$(git -C "$ROOT/Zsign" show -s --format=%P "$commit")" = "$parents" ] \
+        || fail_provenance "Unexpected native commit ancestry: $commit"
+done
+
+git -C "$ROOT" diff --quiet "$RPPAIRING_REVIEWED" -- \
+    RPPairingCore/rust-core/Cargo.toml \
+    RPPairingCore/rust-core/Cargo.lock \
+    || fail_provenance "RPPairing dependency pins changed"
+
+echo "PASS: Exact Beta 1 signing handlers preserved"
+echo "PASS: Zsign pin and native ancestry verified"
+echo "PASS: RPPairing dependency pins preserved"
 
 python3 - "$ROOT" <<'PY2'
 import re, sys

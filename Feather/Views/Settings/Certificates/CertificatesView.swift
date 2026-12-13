@@ -695,7 +695,7 @@ extension CertificatesView {
 			}
 		}
 		Divider()
-		Button(ZagAppLanguage.localized("Check Revokage"), systemImage: "person.text.rectangle") {
+		Button(ZagAppLanguage.localized("Check Revocation"), systemImage: "person.text.rectangle") {
 			Storage.shared.revokagedCertificate(for: cert)
 		}
 	}

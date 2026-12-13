@@ -101,6 +101,10 @@ struct ZagCertificateHealthView: View {
     private var remindersEnabled = false
 
     @State private var permissionMessage: String?
+    @State private var checkingRevocation = false
+    @State private var revocationMessage: String?
+    @Environment(\.zagTranslationRevision)
+    private var zagHealthTranslationRevision
 
     private struct HealthItem: Identifiable {
         let id: String
@@ -110,6 +114,7 @@ struct ZagCertificateHealthView: View {
     }
 
     var body: some View {
+        let _ = zagHealthTranslationRevision
         Form {
             Section {
                 Toggle("Expiry Notifications", isOn: $remindersEnabled)
@@ -147,11 +152,51 @@ struct ZagCertificateHealthView: View {
             }
         }
         .zagDeferredDestinations(for: Self.self)
-        .navigationTitle("Certificate Health")
+        .navigationTitle(
+            ZagAppLanguage.localized("Certificate Health")
+        )
+        .alert(
+            ZagAppLanguage.localized("Revocation Check"),
+            isPresented: Binding(
+                get: { revocationMessage != nil },
+                set: { if !$0 { revocationMessage = nil } }
+            )
+        ) {
+            Button(
+                ZagAppLanguage.localized("OK"),
+                role: .cancel
+            ) { revocationMessage = nil }
+        } message: {
+            Text(verbatim: revocationMessage ?? "")
+        }
         .navigationBarTitleDisplayMode(.inline)
         .task {
             if remindersEnabled {
                 await ZagCertificateExpiryNotifications.refresh()
+            }
+        }
+    }
+
+    private func _verifyRevocation(_ cert: CertificatePair) {
+        guard !checkingRevocation else { return }
+        checkingRevocation = true
+
+        Storage.shared.revokagedCertificate(for: cert) { result in
+            DispatchQueue.main.async {
+                checkingRevocation = false
+
+                let key: String
+
+                switch result {
+                case .noRevocationReported:
+                    key = "No revocation reported by the verified OCSP response."
+                case .revoked:
+                    key = "This certificate has been reported revoked."
+                case .unknown:
+                    key = "Revocation status unknown. Try again later."
+                }
+
+                revocationMessage = ZagAppLanguage.localized(key)
             }
         }
     }
@@ -165,7 +210,10 @@ struct ZagCertificateHealthView: View {
             ForEach(items) { item in
                 HStack(alignment: .top, spacing: 10) {
                     Image(systemName: item.needsAttention
-                          ? "exclamationmark.circle" : "checkmark.circle")
+                          ? "exclamationmark.circle"
+                          : item.id == "revocation"
+                              ? "questionmark.circle"
+                              : "checkmark.circle")
                         .foregroundStyle(item.needsAttention ? Color.orange : Color.secondary)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(item.title)
@@ -177,6 +225,21 @@ struct ZagCertificateHealthView: View {
                 }
                 .padding(.vertical, 2)
             }
+
+            Button {
+                _verifyRevocation(cert)
+            } label: {
+                Label(
+                    ZagAppLanguage.localized(
+                        checkingRevocation
+                            ? "Checking Revocation…"
+                            : "Check Revocation"
+                    ),
+                    systemImage: "checkmark.shield"
+                )
+            }
+            .buttonStyle(.borderless)
+            .disabled(checkingRevocation)
 
             ZagDeferredNavigationLink(scope: Self.self) {
                 CertificatesInfoView(cert: cert)
@@ -247,10 +310,10 @@ struct ZagCertificateHealthView: View {
         }
 
         result.append(HealthItem(
-            id: "revocation", title: "Revocation Record",
+            id: "revocation", title: ZagAppLanguage.localized("Revocation Record"),
             detail: cert.revoked
-                ? "Previously marked revoked"
-                : "Not confirmed by Apple",
+                ? ZagAppLanguage.localized("Previously marked revoked")
+                : ZagAppLanguage.localized("Revocation not verified"),
             needsAttention: cert.revoked
         ))
         return result

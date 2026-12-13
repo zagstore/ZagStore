@@ -69,14 +69,34 @@ extension Storage {
 		return results[index]
 	}
 	
-	func revokagedCertificate(for cert: CertificatePair) {
-		guard !cert.revoked,
-			  !cert.isDeleted,
-			  !cert.objectID.isTemporaryID,
-			  let provision = getFile(.provision, from: cert),
+	enum ZagCertificateRevocationResult {
+		case noRevocationReported
+		case revoked
+		case unknown
+	}
+
+	/// Reports the verified native OCSP result without treating
+	/// network failures as valid certificates.
+	func revokagedCertificate(
+		for cert: CertificatePair,
+		completion: ((ZagCertificateRevocationResult) -> Void)? = nil
+	) {
+		guard !cert.isDeleted,
+			  !cert.objectID.isTemporaryID else {
+			completion?(.unknown)
+			return
+		}
+
+		guard !cert.revoked else {
+			completion?(.revoked)
+			return
+		}
+
+		guard let provision = getFile(.provision, from: cert),
 			  let p12 = getFile(.certificate, from: cert),
 			  FileManager.default.isReadableFile(atPath: provision.path),
 			  FileManager.default.isReadableFile(atPath: p12.path) else {
+			completion?(.unknown)
 			return
 		}
 
@@ -88,8 +108,7 @@ extension Storage {
 			p12Path: p12.path,
 			p12Password: password
 		) { (status, _, _) in
-			// Only an explicit revoked result changes stored status.
-			guard status == 1 else { return }
+			if completion == nil && status != 1 { return }
 
 			self.context.perform {
 				guard let object = try? self.context.existingObject(
@@ -97,15 +116,28 @@ extension Storage {
 				),
 					  let current = object as? CertificatePair,
 					  !current.isDeleted,
-					  !current.revoked,
 					  self.getFile(.provision, from: current) == provision,
 					  self.getFile(.certificate, from: current) == p12,
 					  (current.password ?? "") == password else {
+					completion?(.unknown)
 					return
 				}
 
-				current.revoked = true
-				self.saveContext()
+				if current.revoked {
+					completion?(.revoked)
+					return
+				}
+
+				switch status {
+				case 0:
+					completion?(.noRevocationReported)
+				case 1:
+					current.revoked = true
+					self.saveContext()
+					completion?(.revoked)
+				default:
+					completion?(.unknown)
+				}
 			}
 		}
 	}

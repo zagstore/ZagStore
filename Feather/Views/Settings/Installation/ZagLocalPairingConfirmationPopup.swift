@@ -2,6 +2,8 @@ import SwiftUI
 
 /// The Apps Remove App sheet, shared without changing its default geometry.
 struct ZagRemovalConfirmationSheet: View {
+    @Environment(\.zagTranslationRevision)
+    private var zagRuntimeTranslationRevision
     let title: String
     let message: String
     let destructiveTitle: String
@@ -11,7 +13,10 @@ struct ZagRemovalConfirmationSheet: View {
     @ScaledMetric(relativeTo: .body) private var messageSize = 17.0
     @ScaledMetric(relativeTo: .title3) private var buttonSize = 20.0
 
-    var body: some View { content }
+    var body: some View {
+        let _ = zagRuntimeTranslationRevision
+        content
+    }
 
     private var content: some View {
 		VStack(spacing: 10) {

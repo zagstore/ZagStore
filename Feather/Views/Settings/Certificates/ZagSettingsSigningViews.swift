@@ -28,7 +28,7 @@ struct ZagSigningIdentityCard: View {
 
 		var text: String {
 			switch self {
-			case .valid: return "Valid"
+			case .valid: return ZagAppLanguage.localized("Not expired")
 			case .expiringSoon(let days): return days == 0 ? "Expires today" : days == 1 ? "Expires tomorrow" : "Expires in \(days) days"
 			case .expired: return "Expired"
 			case .revoked: return "Revoked"
@@ -38,7 +38,7 @@ struct ZagSigningIdentityCard: View {
 
 		var color: Color {
 			switch self {
-			case .valid: return .green
+			case .valid: return .secondary
 			case .expiringSoon: return .orange
 			case .expired, .revoked, .incomplete: return .red
 			}
@@ -46,7 +46,7 @@ struct ZagSigningIdentityCard: View {
 
 		var symbol: String {
 			switch self {
-			case .valid: return "checkmark.seal.fill"
+			case .valid: return "calendar"
 			case .expiringSoon: return "clock.badge.exclamationmark.fill"
 			default: return "exclamationmark.octagon.fill"
 			}

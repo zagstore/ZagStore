@@ -395,9 +395,22 @@ private struct ZagContactPhotoMatching: ViewModifier {
 
 	func body(content: Content) -> some View {
 		content.task(id: lookupID) {
-			guard automatic, scenePhase == .active, ZagAppleAuthMachine.isLinked,
-				  await ZagAutomaticContactPhoto.ensureAccess(), !Task.isCancelled else { return }
-			for account in accounts where account.avatarJPEG == nil && account.suppressAutomaticAvatar != true {
+			guard automatic, scenePhase == .active,
+				  ZagAppleAuthMachine.isLinked else { return }
+
+			let eligible = accounts.filter {
+				$0.avatarJPEG == nil &&
+				$0.suppressAutomaticAvatar != true &&
+				$0.contactEmail != nil &&
+				ZagNativeAppleIDs.shared.connectedToken($0.id) != nil
+			}
+
+			guard !eligible.isEmpty,
+				  await ZagAutomaticContactPhoto.ensureAccess(),
+				  !Task.isCancelled,
+				  automatic else { return }
+
+			for account in eligible {
 				guard !Task.isCancelled else { return }
 				guard let email = account.contactEmail, ZagNativeAppleIDs.shared.connectedToken(account.id) != nil,
 					  let bytes = await ZagAutomaticContactPhoto.lookup(email),

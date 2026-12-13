@@ -1330,7 +1330,8 @@
             "value" : "계정 정보 및 설정"
           }
         }
-      }
+      },
+      "extractionState" : "manual"
     },
     "Account Type" : {
       "localizations" : {
@@ -1346,7 +1347,8 @@
             "value" : "계정 유형"
           }
         }
-      }
+      },
+      "extractionState" : "manual"
     },
     "Activity" : {
       "localizations" : {
@@ -15211,7 +15213,8 @@
             "value" : "알림"
           }
         }
-      }
+      },
+      "extractionState" : "manual"
     },
     "Off" : {
       "localizations" : {
@@ -16545,7 +16548,8 @@
             "value" : "게스트 사용자"
           }
         }
-      }
+      },
+      "extractionState" : "manual"
     },
     "Photos Access" : {
       "localizations" : {
@@ -27014,7 +27018,8 @@
             "value" : "Zag Store 설정"
           }
         }
-      }
+      },
+      "extractionState" : "manual"
     },
     "Zag Store Update" : {
       "localizations" : {
@@ -27030,7 +27035,8 @@
             "value" : "Zag Store 업데이트"
           }
         }
-      }
+      },
+      "extractionState" : "manual"
     },
     "Zag Store Updated" : {
       "localizations" : {
@@ -31831,6 +31837,176 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "내보낸 JSON 파일에서 일반 문구를 수정하세요. 키, 서식 문자열 및 복수형 항목은 변경하지 마세요. 수정 사항은 이 기기에 저장됩니다. 일부 화면은 다시 열어야 할 수 있습니다."
+          }
+        }
+      }
+    },
+    "Not expired" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Срокът не е изтекъл"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "만료되지 않음"
+          }
+        }
+      }
+    },
+    "Check Revocation" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверка за отмяна"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "폐기 여부 확인"
+          }
+        }
+      }
+    },
+    "Checking Revocation…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверка за отмяна…"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "폐기 여부 확인 중…"
+          }
+        }
+      }
+    },
+    "Revocation Check" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверка на сертификата"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "인증서 폐기 확인"
+          }
+        }
+      }
+    },
+    "No revocation reported by the verified OCSP response." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Потвърденият OCSP отговор не отчита отмяна на сертификата."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "검증된 OCSP 응답에서 인증서 폐기가 보고되지 않았습니다."
+          }
+        }
+      }
+    },
+    "This certificate has been reported revoked." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Този сертификат е отчетен като отменен."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 인증서는 폐기된 것으로 보고되었습니다."
+          }
+        }
+      }
+    },
+    "Revocation status unknown. Try again later." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Статусът на отмяна е неизвестен. Опитайте отново по-късно."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "폐기 상태를 확인할 수 없습니다. 나중에 다시 시도하세요."
+          }
+        }
+      }
+    },
+    "Revocation not verified" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отмяната не е проверена"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "폐기 여부가 확인되지 않음"
+          }
+        }
+      }
+    },
+    "Previously marked revoked" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отбелязан като отменен"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이전에 폐기된 것으로 표시됨"
+          }
+        }
+      }
+    },
+    "Revocation Record" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Статус на отмяната"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "폐기 기록"
           }
         }
       }
