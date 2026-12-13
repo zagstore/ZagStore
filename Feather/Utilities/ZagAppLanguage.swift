@@ -31,7 +31,7 @@ enum ZagAppLanguage: String, CaseIterable, Identifiable {
 
     static var previewLanguages: [Self] {
         #if DEBUG && os(iOS)
-        return [.korean]
+        return [.bulgarian, .korean]
         #else
         return []
         #endif
@@ -261,13 +261,13 @@ struct ZagAppLanguageSettingsView: View {
                     } label: {
                         HStack {
                             if language == .system {
-                                Text("System Default")
+                                Text(verbatim: ZagAppLanguage.localized("System Default"))
                             } else {
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(verbatim: language.nativeName)
 
                                     if ZagAppLanguage.previewLanguages.contains(language) {
-                                        Text("Preview — incomplete translation")
+                                        Text(verbatim: ZagAppLanguage.localized("Preview — incomplete translation"))
                                             .font(.caption)
                                             .foregroundStyle(.secondary)
                                     }
@@ -292,12 +292,12 @@ struct ZagAppLanguageSettingsView: View {
                     )
                 }
             } footer: {
-                Text(
+                Text(verbatim: ZagAppLanguage.localized(
                     "Choose the language used in Zag Store independently of your device language."
-                )
+                ))
             }
         }
-        .navigationTitle("Language")
+        .navigationTitle(ZagAppLanguage.localized("Language"))
         .navigationBarTitleDisplayMode(.inline)
     }
 }
