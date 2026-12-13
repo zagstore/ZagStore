@@ -41591,7 +41591,14 @@
     },
     "Update All" : {
       "extractionState" : "manual",
-      "localizations" : {}
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обновяване на всички"
+          }
+        }
+      }
     },
     "Updated: Refreshing" : {
       "extractionState" : "manual",
