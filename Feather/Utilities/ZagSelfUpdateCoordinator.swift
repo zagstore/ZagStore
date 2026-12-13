@@ -6,6 +6,83 @@ import CoreData
 import IDeviceSwift
 import Network
 
+// MARK: - Self-update structural profile continuity
+// Read only fields relevant to self-replacement, not certificate presentation
+// metadata (e.g. DER-Encoded-Profile, AppIDName, TimeToLive). As before,
+// this preflight is structural, not a substitute for CMS/iOS installation trust.
+struct ZagSelfUpdateProfileContinuity {
+    let team: String
+    let expiration: Date
+    let grants: [String: Any]
+
+    enum Failure: LocalizedError {
+        case unreadable(String), team, expired, appID, groups, mode
+        var errorDescription: String? {
+            switch self {
+            case .unreadable(let role): return "Cannot read the \(role) provisioning profile's required identity fields."
+            case .team: return "The signed executable and provisioning teams do not match the installed team."
+            case .expired: return "The update provisioning profile has expired."
+            case .appID: return "The provisioning profile does not authorize the existing signed application identifier."
+            case .groups: return "The provisioning profiles do not authorize the signed keychain groups, or the update would lose existing keychain access."
+            case .mode: return "The update would change the signing development/distribution mode."
+            }
+        }
+    }
+
+    init(plist: [String: Any], role: String) throws {
+        guard let teams = plist["TeamIdentifier"] as? [String], teams.count == 1,
+              let team = teams.first, !team.isEmpty,
+              let expiration = plist["ExpirationDate"] as? Date,
+              let grants = plist["Entitlements"] as? [String: Any],
+              let appID = grants["application-identifier"] as? String, !appID.isEmpty else {
+            throw Failure.unreadable(role)
+        }
+        self.team = team; self.expiration = expiration; self.grants = grants
+    }
+
+    static func allows(_ pattern: String, _ claim: String) -> Bool {
+        if pattern == claim { return true }
+        guard pattern.hasSuffix(".*"), pattern.filter({ $0 == "*" }).count == 1,
+              !claim.contains("*") else { return false }
+        let prefix = String(pattern.dropLast())
+        return claim.hasPrefix(prefix) && claim.count > prefix.count
+    }
+
+    static func validate(installed: Self, replacement: Self,
+                         original: [String: Any], candidate: [String: Any],
+                         bundleID: String, now: Date = Date()) throws {
+        let teamKey = "com.apple.developer.team-identifier"
+        let appKey = "application-identifier"
+        guard installed.team == replacement.team,
+              original[teamKey] as? String == installed.team,
+              candidate[teamKey] as? String == installed.team,
+              installed.grants[teamKey] as? String == installed.team,
+              replacement.grants[teamKey] as? String == installed.team else { throw Failure.team }
+        guard replacement.expiration > now else { throw Failure.expired }
+        guard let id = original[appKey] as? String,
+              !id.contains("*"), id.hasSuffix("." + bundleID),
+              id.count > bundleID.count + 1,
+              candidate[appKey] as? String == id,
+              let oldPattern = installed.grants[appKey] as? String,
+              let newPattern = replacement.grants[appKey] as? String,
+              allows(oldPattern, id), allows(newPattern, id) else { throw Failure.appID }
+        guard let oldGroups = original["keychain-access-groups"] as? [String],
+              let newGroups = candidate["keychain-access-groups"] as? [String],
+              let oldGrant = installed.grants["keychain-access-groups"] as? [String],
+              let newGrant = replacement.grants["keychain-access-groups"] as? [String],
+              oldGroups.allSatisfy({ g in oldGrant.contains { allows($0, g) } }),
+              newGroups.allSatisfy({ g in newGrant.contains { allows($0, g) } }),
+              oldGroups.allSatisfy({ g in newGroups.contains(g) ||
+                  (g == installed.team + ".*" && newGroups.contains(installed.team + "." + bundleID)) })
+        else { throw Failure.groups }
+        // Preserve the existing signed mode and require both profiles to grant it.
+        guard let debug = original["get-task-allow"] as? Bool,
+              candidate["get-task-allow"] as? Bool == debug,
+              (installed.grants["get-task-allow"] as? Bool ?? false) == debug,
+              (replacement.grants["get-task-allow"] as? Bool ?? false) == debug else { throw Failure.mode }
+    }
+}
+
 /// Self-update preparation and launch reconciliation.
 /// Installation is intentionally not invoked until in-place RPPairing replacement
 /// has been validated on a test device.
@@ -1181,62 +1258,28 @@ final class ZagSelfUpdateCoordinator: ObservableObject {
 
     /// Fail closed if the replacement profile cannot authorize the same
     /// application identity and keychain access as the running installation.
+    private func readContinuityProfile(_ url: URL, role: String) throws -> ZagSelfUpdateProfileContinuity {
+        guard let data = try? Data(contentsOf: url),
+              let plist = ZagMobileProvision.extractUnverifiedPlist(from: data) else {
+            throw ZagSelfUpdateProfileContinuity.Failure.unreadable(role)
+        }
+        return try ZagSelfUpdateProfileContinuity(plist: plist, role: role)
+    }
+
     private func validateProvisioningTeam(at appURL: URL) throws {
-        let installedProfile = Bundle.main.bundleURL.appendingPathComponent("embedded.mobileprovision")
-        let replacementProfile = appURL.appendingPathComponent("embedded.mobileprovision")
-        guard let installed = CertificateReader(installedProfile).decoded,
-              let replacement = CertificateReader(replacementProfile).decoded,
-              let currentTeam = installed.TeamIdentifier.first,
-              let nextTeam = replacement.TeamIdentifier.first,
-              !currentTeam.isEmpty, currentTeam == nextTeam,
-              replacement.ExpirationDate > Date(),
-              let currentEntitlements = installed.Entitlements,
-              let nextEntitlements = replacement.Entitlements else {
-            throw UpdateError.incompatibleSigningTeam
+        let installed = try readContinuityProfile(Bundle.main.bundleURL.appendingPathComponent("embedded.mobileprovision"), role: "installed")
+        let replacement = try readContinuityProfile(appURL.appendingPathComponent("embedded.mobileprovision"), role: "replacement")
+        guard let currentExecutable = Bundle.main.executableURL,
+              let candidateExecutable = Bundle(url: appURL)?.executableURL else {
+            throw UpdateError.signedIdentityMismatch
         }
-
-        func string(_ entitlements: [String: AnyCodable], _ key: String) -> String? {
-            entitlements[key]?.value as? String
-        }
-        func strings(_ entitlements: [String: AnyCodable], _ key: String) -> [String]? {
-            entitlements[key]?.value as? [String]
-        }
-
+        let original = try ZagMachOSignatureInspector.entitlements(at: currentExecutable)
+        let candidate = try ZagMachOSignatureInspector.entitlements(at: candidateExecutable)
+        try ZagSelfUpdateProfileContinuity.validate(installed: installed, replacement: replacement,
+            original: original, candidate: candidate, bundleID: currentBundleID)
         if ZagVPNController.isAvailable {
-            guard ZagTunnelExtensionCompatibility.grantsPacketTunnel(
-                nextEntitlements.mapValues(\.value)
-            ) else {
+            guard ZagTunnelExtensionCompatibility.grantsPacketTunnel(replacement.grants) else {
                 throw UpdateError.vpnSigningCapabilityMissing
-            }
-        }
-
-        let appIDKey = "application-identifier"
-        let teamKey = "com.apple.developer.team-identifier"
-        let expectedAppID = currentTeam + "." + currentBundleID
-
-        // A wildcard provisioning App ID is not sufficient evidence for
-        // safe self-replacement; require an explicit match on both profiles.
-        guard string(currentEntitlements, appIDKey) == expectedAppID,
-              string(nextEntitlements, appIDKey) == expectedAppID,
-              string(currentEntitlements, teamKey) == currentTeam,
-              string(nextEntitlements, teamKey) == currentTeam else {
-            throw UpdateError.incompatibleSigningTeam
-        }
-
-        // Keychain access groups affect persistence across an update.
-        // Require the replacement profile to retain every existing group.
-        if let existingGroups = strings(currentEntitlements, "keychain-access-groups") {
-            guard let replacementGroups = strings(nextEntitlements, "keychain-access-groups"),
-                  Set(existingGroups).isSubset(of: Set(replacementGroups)) else {
-                throw UpdateError.incompatibleSigningTeam
-            }
-        }
-
-        // Do not allow a replacement to change the provisioning mode.
-        if let existingDebug = currentEntitlements["get-task-allow"]?.value as? Bool {
-            guard let replacementDebug = nextEntitlements["get-task-allow"]?.value as? Bool,
-                  replacementDebug == existingDebug else {
-                throw UpdateError.incompatibleSigningTeam
             }
         }
     }
@@ -1367,16 +1410,11 @@ final class ZagSelfUpdateCoordinator: ObservableObject {
         }
         let installedURL = Bundle.main.bundleURL.appendingPathComponent("embedded.mobileprovision")
         let candidateURL = appURL.appendingPathComponent("embedded.mobileprovision")
-        guard let installed = CertificateReader(installedURL).decoded,
-              let candidate = CertificateReader(candidateURL).decoded else {
-            throw UpdateError.incompatibleSigningTeam
-        }
+        let installed = try readContinuityProfile(installedURL, role: "installed")
+        let candidate = try readContinuityProfile(candidateURL, role: "replacement")
         let actual = try inspectKeychainAccessGroups(signed)
-        func profileGroups(_ certificate: Certificate) -> [String] {
-            certificate.Entitlements?["keychain-access-groups"]?.value as? [String] ?? []
-        }
-        let currentProfile = profileGroups(installed)
-        let nextProfile = profileGroups(candidate)
+        let currentProfile = installed.grants["keychain-access-groups"] as? [String] ?? []
+        let nextProfile = candidate.grants["keychain-access-groups"] as? [String] ?? []
         func allows(_ profile: [String], group: String) -> Bool {
             profile.contains { permitted in
                 permitted == group ||
@@ -1395,8 +1433,8 @@ final class ZagSelfUpdateCoordinator: ObservableObject {
             "Candidate profile groups": nextProfile.joined(separator: "\n"),
             "Installed entitlement/profile": currentAuthorized ? "Structurally compatible" : "Unverified or mismatch",
             "Candidate entitlement/profile": nextAuthorized ? "Structurally compatible" : "Unverified or mismatch",
-            "Candidate profile expires": candidate.ExpirationDate.formatted(date: .abbreviated, time: .omitted),
-            "Same provisioning team": installed.TeamIdentifier.first == candidate.TeamIdentifier.first ? "Yes" : "No"
+            "Candidate profile expires": candidate.expiration.formatted(date: .abbreviated, time: .omitted),
+            "Same provisioning team": installed.team == candidate.team ? "Yes" : "No"
         ]
     }
 

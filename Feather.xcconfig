@@ -14,7 +14,7 @@ FEATHER_PRODUCT_BUNDLE_IDENTIFIER=app.zagstore.ios
 // Info.plist as ZagReleaseChannel and shown in Settings and More Details.
 ZAG_RELEASE_CHANNEL=beta
 // "1" in "1.1.0 Beta 1"; empty for Stable (ZagPrereleaseNumber).
-ZAG_PRERELEASE_NUMBER=1
+ZAG_PRERELEASE_NUMBER=2
 FEATHER_DISAMBIGUATOR=${DEVELOPMENT_TEAM}
 
 AD_HOC_CODE_SIGNING_ALLOWED = YES
