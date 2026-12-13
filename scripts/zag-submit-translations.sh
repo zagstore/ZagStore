@@ -2,14 +2,25 @@
 # Sign on the Mac; upload only the signed public translation files. Run in Terminal.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-PY="$HOME/ZagStore-Keys/.signing-venv/bin/python"
+PY=""
+for candidate in \
+    "$HOME/ZagStore-Keys/.signing-venv/bin/python" \
+    "$HOME/Documents/Feather-Petar/.venv-release-signing/bin/python3" \
+    "$HOME/Documents/ZagStore-claude/.venv-release-signing/bin/python3"
+do
+    if [[ -x "$candidate" ]] && "$candidate" -c 'import cryptography' 2>/dev/null
+    then
+        PY="$candidate"
+        break
+    fi
+done
 KEY="$HOME/ZagStore-Keys/zag-v2-2026-b/zag-v2-2026-b.private.pem"
 HOST=zagstore
 REMOTE="$(ssh -o BatchMode=yes "$HOST" 'test "$(hostname -s)" = zagstore-prod-01 && test "$(id -un)" = zagorskey && mktemp -d "$HOME/zag-translations.XXXXXXXX"')"
 [[ "$REMOTE" =~ ^/home/zagorskey/zag-translations\.[A-Za-z0-9]+$ ]] || { echo 'Unexpected staging directory'; exit 1; }
 scp -q "$ROOT/scripts/zag-serve-translation-packs.py" "$HOST:$REMOTE/serve.py"
 if [[ "${1:-}" == --setup ]]; then
-    ssh -t "$HOST" "sudo /usr/bin/python3 -I -B '$REMOTE/serve.py' setup"
+    ssh -tt "$HOST" "sudo /usr/bin/python3 -I -B '$REMOTE/serve.py' setup"
     echo 'SUCCESS: Translation delivery configured. No IPA or WordPress change.'
     exit 0
 fi
@@ -26,7 +37,7 @@ fi
 [[ -x "$PY" && -f "$KEY" ]] || { echo 'Existing local release signing environment not found'; exit 1; }
 "$PY" "$ROOT/scripts/zag-publish-translation-packs.py" --translations "$WORK/edits" --private-key "$KEY" --output "$WORK/release"
 scp -q -r "$WORK/release" "$HOST:$REMOTE/release"
-ssh -t "$HOST" "sudo /usr/bin/python3 -I -B '$REMOTE/serve.py' publish '$REMOTE/release'"
+ssh -tt "$HOST" "sudo /usr/bin/python3 -I -B '$REMOTE/serve.py' publish '$REMOTE/release'"
 echo '=== VERIFY PUBLIC HTTPS DELIVERY ==='
 "$PY" - "$WORK/release" <<'PY'
 from pathlib import Path
@@ -40,7 +51,7 @@ for manifest in sorted(root.glob('*/*/manifest.json')):
     pack=manifest.parent/(metadata['sha256']+'.json')
     for p in (manifest,pack):
         url=base+p.relative_to(root).as_posix()
-        req=urllib.request.Request(url,headers={'Cache-Control':'no-cache','Accept':'application/json'})
+        req=urllib.request.Request(url,headers={'Cache-Control':'no-cache','Accept':'application/json','User-Agent':'ZagStore-TranslationPublisher/1.0'})
         with opener.open(req,timeout=30) as r:
             actual=r.read(4*1024*1024+1)
             assert r.status==200 and r.url==url and actual==p.read_bytes(),url
