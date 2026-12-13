@@ -4,6 +4,9 @@ import UIKit
 // MARK: - Standard Zag Store Badge
 
 struct ZagCountBadge: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@AppStorage("zagStore.designer.standardBadge.size")
 	private var badgeSize: Double = 22
 
@@ -30,6 +33,9 @@ struct ZagCountBadge: View {
 	}
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		Text(title)
 			.tracking(tracking)
 			.font(.system(size: badgeFontSize, weight: .medium, design: .rounded))
@@ -58,6 +64,9 @@ struct ZagCountBadge: View {
 // MARK: - Update Badge
 
 struct ZagUpdateBadge: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@AppStorage("zagStore.designer.updateBadge.size")
 	private var badgeSize: Double = 22
 
@@ -73,6 +82,9 @@ struct ZagUpdateBadge: View {
 	let count: Int
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		Text(count.description)
 			.font(.system(size: badgeFontSize, weight: .bold))
 			.foregroundStyle(Color(hex: badgeTextColorHex))
@@ -88,6 +100,9 @@ struct ZagUpdateBadge: View {
 // MARK: - Standard Section Header
 
 struct ZagSectionHeader: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@AppStorage("zagStore.designer.header.gap")
 	private var headerGap: Double = 8
 
@@ -98,6 +113,9 @@ struct ZagSectionHeader: View {
 	let count: Int
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		HStack(spacing: headerGap) {
 			if headerAlignment == 1 || headerAlignment == 2 {
 				Spacer(minLength: 0)
@@ -121,6 +139,9 @@ struct ZagSectionHeader: View {
 // MARK: - Standard Zag Store Action Pill
 
 struct ZagActionPill: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@AppStorage("Feather.userTintColor") private var actionTintHex: String = "#3F8EF7"
 	let title: String
 	var showsProgress: Bool = false
@@ -143,6 +164,9 @@ struct ZagActionPill: View {
 	}
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		Button(action: action) {
 			HStack(spacing: 6) {
 				if showsProgress {
@@ -167,18 +191,30 @@ struct ZagActionPill: View {
 
 
 struct ZagAppleIDMark: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	static var symbol: String { UIImage(systemName: "apple.logo") == nil ? "person.crop.circle" : "apple.logo" }
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		Image(systemName: Self.symbol).accessibilityHidden(true)
 	}
 }
 
 struct ZagSigningMethodLabel: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	let title: String
 	let appleID: Bool
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		HStack(spacing: 4) {
 			if appleID { ZagAppleIDMark() }
 			Text(title)

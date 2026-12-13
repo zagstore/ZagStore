@@ -10,6 +10,9 @@ import NimbleViews
 
 // MARK: - View
 struct SigningOptionsView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	@Binding var options: Options
@@ -17,6 +20,9 @@ struct SigningOptionsView: View {
 	
 	// MARK: Body
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		if (temporaryOptions == nil) {
 			NBSection(ZagAppLanguage.localized("Protection")) {

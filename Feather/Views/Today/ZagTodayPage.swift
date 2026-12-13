@@ -8,6 +8,9 @@ import AltSourceKit
 /// the identifier "discover" so saved docks keep working; zagstore://today
 /// is its link, and zagstore://discover still opens it.
 struct ZagTodayPage: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	let isSelected: Bool
 
 	@ObservedObject private var viewModel = SourcesViewModel.shared
@@ -43,6 +46,9 @@ struct ZagTodayPage: View {
 	}
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		NavigationStack(path: $path) {
 			ZagTodayLayout(content: content, namespace: zoom, heroes: heroes,
 						   appRow: { app, separator in AnyView(row(app, separator: separator)) },
@@ -339,10 +345,16 @@ struct ZagTodayPage: View {
 
 /// Apps matched to a collection by their names and descriptions.
 struct ZagTodayCollectionView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	let title: String
 	let apps: [ZagTodayApp]
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		List(apps) { app in
 			NavigationLink(value: ZagTodayRoute.app(app.id)) {
 				ZagAppRow(app: app, detail: nil)
@@ -357,10 +369,16 @@ struct ZagTodayCollectionView: View {
 
 /// iOS 16-compatible empty state.
 struct ContentUnavailableCompat: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	let title: String
 	let symbol: String
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		VStack(spacing: 12) {
 			Image(systemName: symbol).font(.system(size: 40, weight: .light)).foregroundStyle(.secondary)
 			Text(title).font(.headline)

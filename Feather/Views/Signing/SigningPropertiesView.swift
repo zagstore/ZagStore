@@ -10,6 +10,9 @@ import NimbleViews
 
 // MARK: - View
 struct SigningPropertiesView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.dismiss) var dismiss
 	
 	@State private var text: String = ""
@@ -24,6 +27,9 @@ struct SigningPropertiesView: View {
 	
 	// MARK: Body
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		NBList(title) {
 			TextField(initialValue, text: $text)
 				.textInputAutocapitalization(.none)

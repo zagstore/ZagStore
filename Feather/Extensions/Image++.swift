@@ -48,6 +48,9 @@ extension Image {
 /// bottom inset with a thin reflected lip. No blur, animation, or extra fetch.
 /// Circular repository badges retain their existing plain border treatment.
 private struct ZagNativeAppIconChrome: ViewModifier {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     let cornerRadius: CGFloat
     let iconSize: CGFloat
     let lineWidth: CGFloat
@@ -58,6 +61,9 @@ private struct ZagNativeAppIconChrome: ViewModifier {
     private var isDark: Bool { colorScheme == .dark }
 
     func body(content: Content) -> some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         let shape = RoundedRectangle(
             cornerRadius: cornerRadius,
             style: .continuous

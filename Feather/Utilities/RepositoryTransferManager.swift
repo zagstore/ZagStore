@@ -177,10 +177,8 @@ final class RepositoryTransferManager {
 			repositoryURLs.joined(separator: "\n")
 
 		UIAlertController.showAlertWithOk(
-			title: .localized("Success"),
-			message: .localized(
-				"Repositories copied to clipboard"
-			)
+			title: ZagAppLanguage.localized("Success"),
+			message: ZagAppLanguage.localized("Repositories copied to clipboard")
 		)
 	}
 
@@ -247,7 +245,7 @@ final class RepositoryTransferManager {
 				}
 
 				UIAlertController.showAlertWithOk(
-					title: .localized("Success"),
+					title: ZagAppLanguage.localized("Success"),
 					message:
 						"\(repositories.count) repositories imported"
 				)
@@ -323,7 +321,7 @@ final class RepositoryTransferManager {
 		_ message: String
 	) {
 		UIAlertController.showAlertWithOk(
-			title: .localized("Error"),
+			title: ZagAppLanguage.localized("Error"),
 			message: message
 		)
 	}

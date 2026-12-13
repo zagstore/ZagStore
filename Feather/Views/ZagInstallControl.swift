@@ -5,6 +5,9 @@ import SwiftUI
 /// place and only changes its `mode`; ZagInstallControlBody morphs between
 /// pill and circle around the slot's fixed centre.
 struct ZagInstallControl: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	let mode: ZagInstallControlMode
 	var tint: Color? = nil
 	var fill: Color? = nil
@@ -16,6 +19,9 @@ struct ZagInstallControl: View {
 	@Environment(\.colorScheme) private var colorScheme
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		ZagInstallControlBody(
 			mode: mode,
 			tint: tint ?? ZagWideGamutTint.color(hex: tintHex),
@@ -46,9 +52,15 @@ struct ZagInstallControl: View {
 }
 
 private struct CancelAccessibility: ViewModifier {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	let cancel: (() -> Void)?
 
 	func body(content: Content) -> some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		if let cancel {
 			content.accessibilityAction(named: Text(verbatim: ZagAppLanguage.localized("Cancel Installation")), cancel)
 		} else {

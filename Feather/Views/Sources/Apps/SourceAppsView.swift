@@ -15,9 +15,15 @@ import ObjectiveC.runtime
 // Keep this toolbar in a small modifier to avoid inflating the large
 // repository view's SwiftUI type-checking expression.
 private struct ZagRepositoryActionsToolbar<SortContent: View>: ViewModifier {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     let sortActions: () -> SortContent
 
     func body(content: Content) -> some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         content.toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 sortActions()
@@ -32,9 +38,15 @@ private struct ZagRepositoryActionsToolbar<SortContent: View>: ViewModifier {
 // Visual preview only. Replace the unconditional display with a trusted
 // verification-registry lookup when Zag Verified launches.
 private struct ZagRepositoryShield: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @Environment(\.zagTranslationRevision)
     private var zagRuntimeTranslationRevision
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         let _ = zagRuntimeTranslationRevision
         Image(systemName: "shield.fill")
             .font(.system(size: 24, weight: .regular))
@@ -54,7 +66,13 @@ private struct ZagRepositoryShield: View {
 }
 
 private struct ZagRepositoryIconPill: ViewModifier {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     func body(content: Content) -> some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         content
             .font(.system(size: 13, weight: .medium))
             .foregroundStyle(.tint)
@@ -136,6 +154,9 @@ private struct ZagRepositoryScrollObserver: UIViewRepresentable {
 }
 
 private struct ZagRepositoryFeaturedPill: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @Environment(\.zagTranslationRevision)
     private var zagRuntimeTranslationRevision
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -150,6 +171,9 @@ private struct ZagRepositoryFeaturedPill: View {
     ]
 
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         let _ = zagRuntimeTranslationRevision
         HStack(alignment: .center, spacing: 6) {
             Image(uiImage: ZagSourcesTabIcon.image)
@@ -571,10 +595,16 @@ struct ZagNativeSearchMicInstaller: UIViewRepresentable {
 // MARK: - Native Search Focus Compatibility
 
 struct ZagRepositorySearchFocusModifier: ViewModifier {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	let isFocused: FocusState<Bool>.Binding
 
 	@ViewBuilder
 	func body(content: Content) -> some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		if #available(iOS 18.0, *) {
 			content.searchFocused(isFocused)
 		} else {
@@ -602,6 +632,9 @@ extension SourceAppsView {
 
 // MARK: - View
 struct SourceAppsView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	@AppStorage("Feather.sortOptionRawValue") private var _sortOptionRawValue: String = SortOption.default.rawValue
@@ -955,6 +988,9 @@ struct SourceAppsView: View {
 
 	// MARK: Body
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		NBListAdaptable(transparentBackground: true) {
 			if let sources = _sources, !sources.isEmpty {

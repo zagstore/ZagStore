@@ -96,6 +96,9 @@ extension Notification.Name {
 }
 
 struct ZagWallpaperBackground: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@AppStorage(ZagWallpaperStore.enabledKey) private var enabled = false
 	@AppStorage(ZagWallpaperStore.blurKey) private var blurred = false
 	@AppStorage(ZagWallpaperStore.blurAmountKey) private var blurAmount: Double = 16
@@ -104,6 +107,9 @@ struct ZagWallpaperBackground: View {
 	@ObservedObject private var cache = ZagWallpaperCache.shared
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		GeometryReader { proxy in
 			if enabled, let image = cache.image {
 				Image(uiImage: image)
@@ -171,10 +177,16 @@ struct ZagWallpaperPicker: UIViewControllerRepresentable {
 
 
 private struct ZagWallpaperListBackgroundModifier: ViewModifier {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@AppStorage(ZagWallpaperStore.enabledKey) private var enabled = false
 
 	@ViewBuilder
 	func body(content: Content) -> some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		if enabled {
 			content
 				.scrollContentBackground(.hidden)

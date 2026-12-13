@@ -70,6 +70,9 @@ struct ZagGameGenre: Hashable, Identifiable {
 /// badges show it (shimmering, without a number). Genres without games stay,
 /// dimmed, so the row never shifts.
 struct ZagGameGenrePills: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	/// The page's side margin, so the first pill lines up with the content
 	/// while the row itself scrolls to the screen edges.
 	let margin: CGFloat
@@ -79,6 +82,9 @@ struct ZagGameGenrePills: View {
 	let open: (ZagGameGenre) -> Void
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		ScrollView(.horizontal, showsIndicators: false) {
 			HStack(spacing: 8) {
 				ForEach(ZagGameGenre.all) { genre in
@@ -137,11 +143,17 @@ enum ZagGameGenreClassification {
 }
 
 private struct ZagGameGenrePill: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	let genre: ZagGameGenre
 	/// Nil while the catalogue loads.
 	let count: Int?
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		HStack(spacing: 7) {
 			ZagGameGenreSymbol(genre: genre)
 				.font(.system(size: 16, weight: .semibold))
@@ -173,6 +185,9 @@ private struct ZagGameGenrePill: View {
 /// A count badge still waiting for its number: the badge's capsule, empty,
 /// with the loading shimmer.
 struct ZagLoadingCountBadge: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@AppStorage("zagStore.designer.standardBadge.size")
 	private var badgeSize: Double = 22
 	@AppStorage("Feather.userTintColor")
@@ -180,6 +195,9 @@ struct ZagLoadingCountBadge: View {
 	@Environment(\.colorScheme) private var colorScheme
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let tint = Color(hex: themeColorHex)
 		Capsule(style: .continuous)
 			.fill(tint.opacity(colorScheme == .dark ? 0.16 : 0.12))
@@ -196,9 +214,15 @@ struct ZagLoadingCountBadge: View {
 
 /// A genre's symbol in its colour, or its two colours.
 struct ZagGameGenreSymbol: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	let genre: ZagGameGenre
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		if let second = genre.secondColor {
 			Image(systemName: genre.symbol)
 				.symbolRenderingMode(.palette)
@@ -224,6 +248,9 @@ struct ZagGameList: Identifiable {
 
 /// A full page of games, in rows like the Apps page.
 struct ZagGameListPage: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	let list: ZagGameList
 	/// Genre names per game id, for the rows' subtitles.
 	let genreTags: [String: [String]]
@@ -231,6 +258,9 @@ struct ZagGameListPage: View {
 	@State private var selectedApp: SourceAppsView.SourceAppRoute?
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		ScrollView {
 			if list.games.isEmpty {
 				VStack(spacing: 12) {
@@ -281,6 +311,9 @@ struct ZagGameListPage: View {
 /// A game in the layout of an Apps page row: the icon with its repository's
 /// badge, name and one line of detail, and the Get / Open button.
 struct ZagGameRow: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	enum Subtitle {
 		/// Genre and version.
 		case genre
@@ -297,6 +330,9 @@ struct ZagGameRow: View {
 	let open: () -> Void
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		// Icon, 10 points, the text, then the 88-point button: in a 390-point
 		// column this leaves the text 230 points, as on the App Store.
 		HStack(spacing: 0) {
@@ -399,6 +435,9 @@ struct ZagGameRow: View {
 /// A section of games scrolling sideways in columns of three rows, like the
 /// App Store's game shelves, with a See All link.
 struct ZagGameShelf: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	let title: String
 	var genre: ZagGameGenre? = nil
 	let games: [SourceAppsView.SourceAppRoute]
@@ -416,6 +455,9 @@ struct ZagGameShelf: View {
 	@State private var width: CGFloat = 0
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let shown = Array(games.prefix(Self.limit))
 		let columns = stride(from: 0, to: shown.count, by: 3).map { Array(shown[$0..<min($0 + 3, shown.count)]) }
 		// As on the App Store: a column is as wide as a Featured card (the
@@ -477,11 +519,17 @@ struct ZagGameShelf: View {
 /// in `ZagGameRow`'s exact geometry, under one shared shimmer, so the real
 /// shelf replaces it without moving anything.
 struct ZagGameShelfSkeleton: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	let margin: CGFloat
 	var rows = 3
 	var showsTitle = true
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		VStack(alignment: .leading, spacing: 2) {
 			if showsTitle {
 				Capsule().fill(ZagSkeletonFill.element)

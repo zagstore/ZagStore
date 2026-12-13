@@ -10,6 +10,9 @@ import SwiftUI
 
 @available(iOS 18, *)
 struct ExtendedTabbarView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	@StateObject private var updateManager = UpdateManager.shared
@@ -52,6 +55,9 @@ struct ExtendedTabbarView: View {
 	}
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		TabView(selection: dockSelection) {
 			ForEach(TabEnum.defaultTabs, id: \.hashValue) { tab in
@@ -143,9 +149,15 @@ struct ExtendedTabbarView: View {
 /// tab bar minimisation, on scroll down.
 @available(iOS 18, *)
 private struct ZagDockShrinkOnScroll: ViewModifier {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@AppStorage(ZagDockConfiguration.shrinkOnScrollKey) private var enabled = false
 
 	func body(content: Content) -> some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		if #available(iOS 26.0, *) {
 			content.tabBarMinimizeBehavior(enabled ? .onScrollDown : .never)
 		} else {

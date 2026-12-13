@@ -10,12 +10,18 @@ import NimbleViews
 
 // MARK: - View
 struct SigningEntitlementsView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@State private var _isAddingPresenting = false
 	
 	@Binding var bindingValue: URL?
 	
 	// MARK: Body
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		NBList(ZagAppLanguage.localized("Entitlements")) {
 			if let ent = bindingValue {
 				Text(ent.lastPathComponent)

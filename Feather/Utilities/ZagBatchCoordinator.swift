@@ -718,7 +718,7 @@ final class ZagBatchCoordinator: ObservableObject {
 
 		var metadata: [String] = []
 		if let version = update.app.currentVersion {
-			var value = String(format: .localized("Version %@"), version)
+			var value = String(format: ZagAppLanguage.localized("Version %@"), version)
 			if let build = update.app.currentAppVersion?.build,
 			   !build.isEmpty, build != version {
 				value += " (\(build))"

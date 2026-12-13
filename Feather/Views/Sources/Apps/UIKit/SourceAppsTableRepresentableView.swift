@@ -199,6 +199,8 @@ private final class ZagGitHubHistoryResolver {
 
 // MARK: - Representable
 struct SourceAppsTableRepresentableView: UIViewRepresentable {
+    @AppStorage("ZagStore.appLanguage") private var languagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var wordingRevision = 0
 	var sources: [ASRepository]
 	var repositoryName: String
 	@Binding var searchText: String
@@ -255,6 +257,9 @@ struct SourceAppsTableRepresentableView: UIViewRepresentable {
 	func updateUIView(_ tableView: UITableView, context: Context) {
 		context.coordinator.uiTableView = tableView
 		
+        let stamp = "\(languagePreference)|\(wordingRevision)"
+        let languageChanged = context.coordinator.languageStamp != stamp
+        context.coordinator.languageStamp = stamp
 		let sourcesChanged = context.coordinator.sources != sources
 		let searchChanged = context.coordinator.searchText != searchText
 		let sortOptionChanged = context.coordinator.sortOption != sortOption
@@ -265,7 +270,7 @@ struct SourceAppsTableRepresentableView: UIViewRepresentable {
 		context.coordinator.sortOption = sortOption
 		context.coordinator.sortAscending = sortAscending
 		
-		if sourcesChanged || searchChanged || sortOptionChanged || sortDirectionChanged {
+		if sourcesChanged || searchChanged || sortOptionChanged || sortDirectionChanged || languageChanged {
 			context.coordinator.invalidateCache()
 		}
 	}
@@ -295,6 +300,7 @@ extension SourceAppsTableRepresentableView { class Coordinator: NSObject, UITabl
 	
 	private var _cachedSortedApps: [(source: ASRepository, app: ASRepository.App)] = []
 	weak var uiTableView: UITableView?
+    var languageStamp: String?
 	
 	private var _allAppsWithSource: [(source: ASRepository, app: ASRepository.App)] {
 		sources.flatMap { source in source.apps.map { (source: source, app: $0) } }
@@ -351,7 +357,8 @@ extension SourceAppsTableRepresentableView { class Coordinator: NSObject, UITabl
 			}
 			
 			let formatter = DateFormatter()
-			formatter.dateFormat = "MMMM d, yyyy"
+			formatter.locale = ZagAppLanguage.current.locale
+			formatter.setLocalizedDateFormatFromTemplate("yMMMMd")
 			
 			let grouped = Dictionary(grouping: sorted) {
 				$0.app.currentDate?.date.stripTime() ?? .distantPast

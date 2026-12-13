@@ -66,6 +66,9 @@ import SwiftUI
 /// single explicit authorization (or cancellation). Read-only steps are not
 /// shown here — only the mutations that need consent.
 struct ZagAccountMutationConsentView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	let plan: [ZagDeveloperServicesAction]
 	let onAuthorize: () -> Void
 	let onCancel: () -> Void
@@ -73,6 +76,9 @@ struct ZagAccountMutationConsentView: View {
 	private var mutations: [ZagDeveloperServicesAction] { plan.filter { $0.isMutating } }
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		VStack(alignment: .leading, spacing: 16) {
 			Text("Authorize account changes").font(.headline)
 			Text("Zag Store will make these changes to your free Apple Account. Nothing happens until you authorize.")

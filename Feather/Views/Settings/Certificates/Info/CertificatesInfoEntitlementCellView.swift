@@ -9,12 +9,18 @@ import SwiftUI
 
 // MARK: - View
 struct CertificatesInfoEntitlementCellView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	let key: String
 	let value: Any
 	@State private var _isExpanded = false
 	
 	// MARK: Body
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		if let dict = value as? [String: Any] {
 			_makeDisclosureGroup(items: dict.map { ($0.key, $0.value) }.sorted { $0.0 < $1.0 })
 		} else if let array = value as? [Any] {

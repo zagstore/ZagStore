@@ -10,6 +10,9 @@ import AltSourceKit
 
 // MARK: - VersionHistoryView
 struct VersionHistoryView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.dismiss) var dismiss
 	
 	let app: ASRepository.App
@@ -17,6 +20,9 @@ struct VersionHistoryView: View {
 	var source: ASRepository? = nil
     
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		ScrollView {
 			LazyVStack(spacing: 12) {
 				ForEach(versions) { version in

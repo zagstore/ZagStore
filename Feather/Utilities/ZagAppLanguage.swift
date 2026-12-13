@@ -274,6 +274,14 @@ enum ZagAppLanguage: String, CaseIterable, Identifiable {
             return audit(value, key: key)
         }
 
+        // JSON is authoritative for ordinary app strings. Missing wording
+        // falls back to bundled English, never another selected language.
+        if bundle.bundleURL == Bundle.main.bundleURL,
+           (table == nil || table == "Localizable"),
+           let value = ZagPersonalTranslations.shared.bundled(key, language: defaultLanguage.rawValue) {
+            return audit(value, key: key)
+        }
+
         var identifiers = selected.resourceIdentifiers
 
         identifiers += defaultLanguage.resourceIdentifiers
@@ -305,7 +313,7 @@ enum ZagAppLanguage: String, CaseIterable, Identifiable {
         }
         if bundle.bundleURL == Bundle.main.bundleURL,
            (table == nil || table == "Localizable"),
-           let value = ZagPersonalTranslations.shared.resolved(key, language: defaultLanguage.rawValue, schema: translationSchema) {
+           let value = ZagPersonalTranslations.shared.bundled(key, language: defaultLanguage.rawValue) {
             return audit(value, key: key)
         }
         return fallback ?? key
@@ -317,18 +325,27 @@ enum ZagAppLanguage: String, CaseIterable, Identifiable {
 import SwiftUI
 
 struct ZagAppLanguageSettingsView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @Environment(\.zagTranslationRevision) private var translationRevision
 
     @AppStorage(ZagAppLanguage.preferenceKey)
     private var selection = ZagAppLanguage.defaultLanguage.rawValue
 
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         let _ = translationRevision
         List {
             Section {
                 ForEach(ZagAppLanguage.available) { language in
                     Button {
+                        guard selection != language.rawValue else { return }
                         selection = language.rawValue
+                        // Existing environment observers must refresh too.
+                        zagLiveWordingRevision = zagLiveWordingRevision == Int.max ? 0 : zagLiveWordingRevision + 1
                     } label: {
                         HStack {
                             if language == .system {

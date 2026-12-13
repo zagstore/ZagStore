@@ -430,6 +430,9 @@ final class ZagNativeSignInModel: ObservableObject {
 // MARK: - The native sign-in screen
 
 struct ZagNativeAccountSignInContent: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	@ObservedObject var model: ZagNativeSignInModel
@@ -440,6 +443,9 @@ struct ZagNativeAccountSignInContent: View {
 	private enum Field { case appleID, password }
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		Form {
 			statusSection

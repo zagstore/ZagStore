@@ -7,11 +7,17 @@ import SwiftUI
 /// Settings → Apple Accounts → Stored Account Data, for Release builds: the
 /// production directory, created when the screen opens.
 struct ZagStoredAccountDataScreen: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	@StateObject private var model = ZagStoredAccountDataModel(source: ZagAppleAccountsFeature.makeDirectory())
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		ZagStoredAccountDataView(model: model) { EmptyView() }
 	}
@@ -22,10 +28,16 @@ struct ZagStoredAccountDataScreen: View {
 /// which can only be removed; removes only what the user confirms, after the
 /// directory checks each item again. Never runs by itself.
 struct ZagStoredAccountDataView<Extra: View>: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@ObservedObject var model: ZagStoredAccountDataModel
 	@ViewBuilder var extra: () -> Extra
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let data = model.data
 		let recoverable = data?.accounts.filter(\.isRecoverable) ?? []
 		let unowned = data?.accounts.filter { !$0.isRecoverable } ?? []
@@ -134,6 +146,9 @@ struct ZagStoredAccountDataView<Extra: View>: View {
 /// the request up after confirmation. Nothing is requested again, revoked or
 /// retried in the background.
 struct ZagCertificateRecoveryView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	@ObservedObject var model: ZagCertificateRecoveryModel
@@ -142,6 +157,9 @@ struct ZagCertificateRecoveryView: View {
 	@Environment(\.dismiss) private var dismiss
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		Form {
 			Section {

@@ -5,9 +5,15 @@ import SwiftUI
 /// this section only while `developerAccountEnabled` is set (never in a
 /// release build).
 struct ZagSigningMethodsSection: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@State private var status = ZagDeveloperAccountStatus.notConnected
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		Section {
 			NavigationLink(destination: ZagDeveloperAccountScreen()) {
 				VStack(alignment: .leading, spacing: 2) {
@@ -41,10 +47,16 @@ struct ZagSigningMethodsSection: View {
 
 /// The Developer Account screen with the real dependencies.
 private struct ZagDeveloperAccountScreen: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@StateObject private var model = ZagDeveloperAccountLive.onboardingModel()
 	@StateObject private var installer = ZagDeveloperAccountInstallModel(service: ZagDeveloperAccountLive.service())
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		ZagDeveloperAccountOnboardingView(
 			model: model, installer: installer,
 			apps: { ZagDeveloperAccountLive.libraryApps() },

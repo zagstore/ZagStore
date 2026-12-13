@@ -2,6 +2,9 @@ import SwiftUI
 
 /// The Apps Remove App sheet, shared without changing its default geometry.
 struct ZagRemovalConfirmationSheet: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @Environment(\.zagTranslationRevision)
     private var zagRuntimeTranslationRevision
     let title: String
@@ -14,6 +17,9 @@ struct ZagRemovalConfirmationSheet: View {
     @ScaledMetric(relativeTo: .title3) private var buttonSize = 20.0
 
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         let _ = zagRuntimeTranslationRevision
         content
     }
@@ -65,12 +71,18 @@ struct ZagRemovalConfirmationSheet: View {
 }
 
 struct ZagLocalPairingConfirmationPopup: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @Environment(\.zagTranslationRevision)
     private var zagRuntimeTranslationRevision
     let confirm: () -> Void
     let cancel: () -> Void
 
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         let _ = zagRuntimeTranslationRevision
         ZagRemovalConfirmationSheet(
             title: "Forget Local Pairing",
@@ -85,10 +97,16 @@ struct ZagLocalPairingConfirmationPopup: View {
 /// Applied at both sheet presentation sites, including sheets nested in Settings.
 /// Measure the ideal content rather than switching larger text sizes to a full-height detent.
 struct ZagRemovalSheetPresentation: ViewModifier {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     // The original Apps detent is used only until the first content measurement.
     @State private var contentHeight: CGFloat = 302
 
     func body(content: Content) -> some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         ScrollView {
             content
                 .fixedSize(horizontal: false, vertical: true)

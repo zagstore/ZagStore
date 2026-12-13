@@ -242,8 +242,8 @@ enum ZagCertificateSelection {
 			}
 
 			let alert = UIAlertController(
-				title: .localized("Choose Certificate"),
-				message: .localized("Select the certificate to use for this signing."),
+				title: ZagAppLanguage.localized("Choose Certificate"),
+				message: ZagAppLanguage.localized("Select the certificate to use for this signing."),
 				preferredStyle: .actionSheet
 			)
 
@@ -253,7 +253,7 @@ enum ZagCertificateSelection {
 					certificate.nickname ??
 					decoded?.Name ??
 					decoded?.AppIDName ??
-					.localized("Unknown")
+					ZagAppLanguage.localized("Unknown")
 
 				alert.addAction(
 					UIAlertAction(title: title, style: .default) { _ in
@@ -263,7 +263,7 @@ enum ZagCertificateSelection {
 			}
 
 			alert.addAction(
-				UIAlertAction(title: .localized("Cancel"), style: .cancel) { _ in
+				UIAlertAction(title: ZagAppLanguage.localized("Cancel"), style: .cancel) { _ in
 					continuation.resume(returning: nil)
 				}
 			)

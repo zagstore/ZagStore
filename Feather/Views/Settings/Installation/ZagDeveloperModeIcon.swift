@@ -2,7 +2,13 @@ import SwiftUI
 
 /// Rounded 1.8-point strokes at the same 25-point footprint as the pairing icon.
 struct ZagDeveloperModeIcon: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         ZagDeveloperModeHammer()
             .stroke(style: StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round))
             .accessibilityHidden(true)

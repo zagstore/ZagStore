@@ -4,6 +4,9 @@ import SwiftUI
 /// report (on by default; only copies with a report can send one). The two
 /// settings are independent.
 struct ZagFirstLaunchPrivacyView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	@AppStorage(ZagActivityReporter.optOutKey) private var _activityOptedOut = false
@@ -12,6 +15,9 @@ struct ZagFirstLaunchPrivacyView: View {
 	@State private var _status = ZagFirstLaunchReporter.status()
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		Form {
 			Section {

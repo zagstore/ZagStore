@@ -12,8 +12,14 @@ import CoreData
 
 // MARK: - View
 struct ResetView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	// MARK: Body
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		NBList(ZagAppLanguage.localized("Reset")) {
 			_cache()
 			_coredata()

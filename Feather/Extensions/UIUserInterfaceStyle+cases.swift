@@ -14,10 +14,10 @@ extension UIUserInterfaceStyle: @retroactive CaseIterable {
 	
 	var label: String {
 		switch self {
-		case .unspecified: .localized("Default")
-		case .dark: .localized("Dark")
-		case .light: .localized("Light")
-		@unknown default: .localized("Unknown")
+		case .unspecified: ZagAppLanguage.localized("Default")
+		case .dark: ZagAppLanguage.localized("Dark")
+		case .light: ZagAppLanguage.localized("Light")
+		@unknown default: ZagAppLanguage.localized("Unknown")
 		}
 	}
 }

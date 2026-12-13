@@ -4,6 +4,9 @@ import SwiftUI
 /// (`ZagUpdateStatusTiming`): fade out, swap while invisible, fade in. Rapid
 /// changes coalesce to the newest text; the line never resizes its container.
 struct ZagUpdateCrossfadeText: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     let text: String
     /// Bookkeeping only; the view renders `shown` and `visible`, changed in
     /// separate transactions exactly like the update status line.
@@ -18,6 +21,9 @@ struct ZagUpdateCrossfadeText: View {
     }
 
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         Text(shown)
             .lineLimit(1)
             .opacity(visible ? 1 : 0)

@@ -8,6 +8,9 @@
 import SwiftUI
 
 struct TabbarView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	@StateObject private var updateManager = UpdateManager.shared
@@ -49,6 +52,9 @@ struct TabbarView: View {
 	}
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		TabView(selection: dockSelection) {
 			ForEach(TabEnum.defaultTabs, id: \.hashValue) { tab in

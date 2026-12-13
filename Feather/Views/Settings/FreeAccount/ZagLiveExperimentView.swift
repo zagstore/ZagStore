@@ -318,6 +318,9 @@ final class ZagLiveExperimentModel: ObservableObject {
 }
 
 struct ZagLiveExperimentView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	@StateObject private var model = ZagLiveExperimentModel()
@@ -325,6 +328,9 @@ struct ZagLiveExperimentView: View {
 	@State private var sharing = false
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		Form {
 			Section {
@@ -428,12 +434,18 @@ extension ZagLiveExperimentModel {
 /// Sign-in through the experiment's own account directory. The password and
 /// code fields are the sign-in model's; nothing here stores them.
 private struct ZagLiveExperimentSignInSection: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	@ObservedObject var signIn: ZagFreeAccountSignInModel
 	let enabled: Bool
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		Section(ZagAppLanguage.localized("Sign in")) {
 			switch signIn.phase {

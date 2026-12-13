@@ -2,6 +2,9 @@ import SwiftUI
 
 /// Inline expansion inside the existing update card; the outer Form owns scrolling.
 struct ZagUpdateReleaseNotesView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @AppStorage("Feather.userTintColor") private var themeColorHex = "#0090FF"
     @StateObject private var content: ZagUpdateReleaseNotesContent
     private var blocks: [ZagUpdateReleaseNotes.Block] { content.blocks }
@@ -20,6 +23,9 @@ struct ZagUpdateReleaseNotesView: View {
     }
 
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         VStack(alignment: .leading, spacing: 4) {
             VStack(alignment: .leading, spacing: 12) {
                 // This first block keeps the same view identity and attributed text

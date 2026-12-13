@@ -13,6 +13,9 @@ import NukeUI
 
 // MARK: - View
 struct LibraryInfoView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	var app: AppInfoPresentable
@@ -43,6 +46,9 @@ struct LibraryInfoView: View {
 	
 	// MARK: Body
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		NBNavigationView(app.name ?? "", displayMode: .inline) {
 			List {

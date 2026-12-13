@@ -10,6 +10,9 @@ import UniformTypeIdentifiers
 import CryptoKit
 
 struct ZagProvisioningProfileInspectorView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @FetchRequest(
         entity: CertificatePair.entity(),
         sortDescriptors: [NSSortDescriptor(keyPath: \CertificatePair.date, ascending: false)]
@@ -23,6 +26,9 @@ struct ZagProvisioningProfileInspectorView: View {
     @State private var referenceIndex = 0
 
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         Form {
             Section {
                 Button {
@@ -146,6 +152,9 @@ struct ZagProvisioningProfileInspectorView: View {
 }
 
 struct ZagStoredProfileComparisonView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @FetchRequest(
         entity: CertificatePair.entity(),
         sortDescriptors: [NSSortDescriptor(keyPath: \CertificatePair.date, ascending: false)]
@@ -156,6 +165,9 @@ struct ZagStoredProfileComparisonView: View {
     @State private var secondIndex = 1
 
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         Form {
             if certificates.count < 2 {
                 Section {
@@ -254,6 +266,9 @@ private enum ZagProfileComparison {
 }
 
 struct ZagProfileComparisonView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     let first: Certificate
     let second: Certificate
     let firstLabel: String
@@ -267,6 +282,9 @@ struct ZagProfileComparisonView: View {
     }
 
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         let sharedKeys = firstKeys.intersection(secondKeys)
         let firstOnly = firstKeys.subtracting(secondKeys).sorted()
         let secondOnly = secondKeys.subtracting(firstKeys).sorted()

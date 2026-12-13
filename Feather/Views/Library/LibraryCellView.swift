@@ -15,6 +15,9 @@ import AltSourceKit
 // MARK: - View
 
 struct LibraryCellView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	private static let activityDateFormatter: DateFormatter = {
@@ -152,6 +155,9 @@ struct LibraryCellView: View {
 	// MARK: - Body
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		let isEditing = editMode?.wrappedValue == .active
 
@@ -1075,6 +1081,9 @@ enum ZagLibraryRepositoryOrigin {
 /// The circular repository logo on the bottom-right of a 62 pt app icon, in
 /// a `ZStack(alignment: .bottomLeading)`. Shared by Apps and Activity.
 struct ZagRepositoryIconBadge: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	let url: URL
@@ -1083,6 +1092,9 @@ struct ZagRepositoryIconBadge: View {
 	var iconSize: CGFloat = 62
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		let scale = iconSize / 62
 		LazyImage(url: url) { state in
@@ -1104,6 +1116,9 @@ struct ZagRepositoryIconBadge: View {
 /// The small repository badge on an Apps row. It observes repository state
 /// itself, so a repository refresh re-renders only this badge.
 private struct ZagLibraryRepositoryBadge: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	let bundleID: String?
@@ -1111,6 +1126,9 @@ private struct ZagLibraryRepositoryBadge: View {
 	@ObservedObject private var sourcesViewModel = SourcesViewModel.shared
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		let origin = ZagLibraryRepositoryOrigin.resolve(
 			bundleID: bundleID,
@@ -1141,12 +1159,18 @@ private struct ZagLibraryRepositoryBadge: View {
 
 /// The "Source:" item in an Apps row's context menu.
 private struct ZagLibraryRepositorySourceLabel: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	let bundleID: String?
 	@ObservedObject private var sourcesViewModel = SourcesViewModel.shared
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		if let repositoryName = ZagLibraryRepositoryOrigin.resolve(
 			bundleID: bundleID,
@@ -1165,11 +1189,17 @@ private struct ZagLibraryRepositorySourceLabel: View {
 
 
 private struct ZagRunningDetailsSheet: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	@ObservedObject var installation: ZagRunningInstallation
 	@Environment(\.dismiss) private var dismiss
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		NavigationStack {
 			List {
@@ -1209,6 +1239,9 @@ private struct ZagRunningDetailsSheet: View {
 
 
 private struct ZagRunningStoreSpectrumBorder: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @Environment(\.zagTranslationRevision)
     private var zagRuntimeTranslationRevision
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -1221,6 +1254,9 @@ private struct ZagRunningStoreSpectrumBorder: View {
         Color(red: 0.00, green: 0.86, blue: 1.00)
     ]
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         let _ = zagRuntimeTranslationRevision
         RoundedRectangle(cornerRadius: 62 * 0.2677, style: .continuous)
             .strokeBorder(AngularGradient(colors: spectrum, center: .center,

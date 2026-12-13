@@ -17,6 +17,9 @@ import UIKit
 // Geometry is unchanged: a fixed 88 × 34 slot, the shape centred in it.
 
 struct ZagInstallControlBody: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	let mode: ZagInstallControlMode
 	let tint: Color
 	let fill: Color
@@ -43,6 +46,9 @@ struct ZagInstallControlBody: View {
 	}
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let target = Self.targetHitWidth(mode)
 		// The Core Animation view only draws. Taps are claimed by a SwiftUI
 		// Button, so SwiftUI's own arbitration gives them to the control

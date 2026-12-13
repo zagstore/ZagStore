@@ -10,6 +10,9 @@ import SwiftUI
 import Foundation
 
 struct ZagSigningAuditView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     let app: AppInfoPresentable
     @ObservedObject var certificate: CertificatePair
     let options: Options
@@ -136,6 +139,9 @@ struct ZagSigningAuditView: View {
     }
 
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         let results = findings
         let issues = results.filter { if case .attention = $0.verdict { return true }; return false }.count
         let unknown = results.filter { if case .unknown = $0.verdict { return true }; return false }.count
@@ -308,6 +314,9 @@ struct ZagSigningAuditView: View {
 
 // MARK: - Inspect a previously signed app without modifying its contents
 private struct ZagSignedOutputAuditView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     let app: AppInfoPresentable
 
     @State private var inspecting = true
@@ -322,6 +331,9 @@ private struct ZagSignedOutputAuditView: View {
     }
 
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         Form {
             Section {
                 if inspecting {

@@ -10,6 +10,9 @@ import NimbleViews
 
 // MARK: - View
 struct SigningFrameworksView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	@State private var _frameworks: [String] = []
@@ -23,6 +26,9 @@ struct SigningFrameworksView: View {
 	
 	// MARK: Body
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		NBList(ZagAppLanguage.localized("Frameworks & PlugIns")) {
 			Group {

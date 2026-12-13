@@ -11,6 +11,9 @@ import UIKit
 
 // MARK: - View
 struct CertificatesCellView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @Environment(\.zagTranslationRevision)
     private var zagRuntimeTranslationRevision
 	@State var data: Certificate?
@@ -21,6 +24,9 @@ struct CertificatesCellView: View {
 
 	// MARK: Body
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         let _ = zagRuntimeTranslationRevision
         let profile = data ?? Storage.shared.getProvisionFileDecoded(for: cert)
         let title = cert.nickname ?? profile?.Name ?? "Unknown Certificate"
@@ -150,6 +156,9 @@ extension CertificatesCellView {
 
 /// A certificate library card for either a file-backed or Keychain identity.
 struct ZagCertificateCard: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	let title: String
@@ -165,6 +174,9 @@ struct ZagCertificateCard: View {
 	let copyName: () -> Void
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
         VStack(alignment: .leading, spacing: 5) {
             HStack(alignment: .center, spacing: 12) {

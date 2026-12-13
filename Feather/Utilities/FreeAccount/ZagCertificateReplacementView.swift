@@ -177,11 +177,17 @@ final class ZagCertificateReplacementModel: ObservableObject {
 }
 
 struct ZagCertificateReplacementView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@StateObject var model: ZagCertificateReplacementModel
 	var onRevoked: (() -> Void)? = nil
 	@Environment(\.dismiss) private var dismiss
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		List {
 
 			if let banner = model.banner {

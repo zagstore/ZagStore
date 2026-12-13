@@ -11,6 +11,9 @@ import NimbleViews
 
 // MARK: - View
 struct SourceNewsView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@State var isLoading = true
 	@State var hasLoadedInitialData = false
 	
@@ -22,6 +25,9 @@ struct SourceNewsView: View {
 	
 	// MARK: Body
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		VStack {
 			if
 				let news,

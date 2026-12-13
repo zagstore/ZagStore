@@ -14,10 +14,10 @@ extension ZipCompression {
 	
 	var label: String {
 		switch self {
-		case .NoCompression: .localized("None")
-		case .BestSpeed: .localized("Speed")
-		case .DefaultCompression: .localized("Default")
-		case .BestCompression: .localized("Best")
+		case .NoCompression: ZagAppLanguage.localized("None")
+		case .BestSpeed: ZagAppLanguage.localized("Speed")
+		case .DefaultCompression: ZagAppLanguage.localized("Default")
+		case .BestCompression: ZagAppLanguage.localized("Best")
 		}
 	}
 }

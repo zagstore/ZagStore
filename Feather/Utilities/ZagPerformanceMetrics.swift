@@ -300,10 +300,16 @@ final class ZagUpdateStageFrameSampler: NSObject, ObservableObject {
 }
 
 struct ZagGalleryScrollMetricsModifier: ViewModifier {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @StateObject private var sampler = ZagGalleryScrollFrameSampler()
 
     @ViewBuilder
     func body(content: Content) -> some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         if #available(iOS 18.0, *) {
             content
                 .onScrollPhaseChange { _, phase in

@@ -348,6 +348,9 @@ private enum ZagGamesIndexBuilder {
 /// has none or it fails to load, the app's icon from Apple's catalogue (the
 /// same lookup, and cache, as the card's artwork).
 private struct ZagCatalogueBackedIcon: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @Environment(\.zagTranslationRevision)
     private var zagRuntimeTranslationRevision
     let app: ASRepository.App
@@ -357,6 +360,9 @@ private struct ZagCatalogueBackedIcon: View {
     @State private var repositoryIconFailed = false
 
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         let _ = zagRuntimeTranslationRevision
         if let catalogueIcon {
             LazyImage(url: catalogueIcon) { state in
@@ -411,6 +417,9 @@ private enum ZagFeaturedShelf: Hashable {
 /// A Featured card whose artwork is still loading: the finished card's
 /// size and corners, with its bottom row (icon, title, subtitle, Get).
 private struct ZagFeaturedCardSkeleton: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @Environment(\.zagTranslationRevision)
     private var zagRuntimeTranslationRevision
     let width: CGFloat
@@ -422,6 +431,9 @@ private struct ZagFeaturedCardSkeleton: View {
     }
 
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         let _ = zagRuntimeTranslationRevision
         let metrics = ZagFeaturedCardMetrics.self
         ZStack(alignment: .bottomLeading) {
@@ -574,6 +586,9 @@ private struct ZagPreparedGames: Sendable {
 
 @MainActor
 private struct ZagGamesPage: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @Environment(\.zagTranslationRevision)
     private var zagRuntimeTranslationRevision
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -1310,6 +1325,9 @@ private struct ZagGamesPage: View {
     }
 
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         let _ = zagRuntimeTranslationRevision
         NBNavigationView(ZagAppLanguage.localized("Games")) {
             ScrollView {
@@ -1677,12 +1695,18 @@ private extension ZagFeaturedHero {
 }
 
 private struct ZagFeaturedGameArtwork: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @Environment(\.zagTranslationRevision)
     private var zagRuntimeTranslationRevision
     let hero: ZagFeaturedHero
     let width: CGFloat
 
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         let _ = zagRuntimeTranslationRevision
         ZStack {
             Color.black
@@ -1741,6 +1765,9 @@ private struct ZagFeaturedGameArtwork: View {
 
 // iOS 16-compatible replacement for ContentUnavailableView.
 private struct ZagEmptyDestination: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @Environment(\.zagTranslationRevision)
     private var zagRuntimeTranslationRevision
     let title: String
@@ -1748,6 +1775,9 @@ private struct ZagEmptyDestination: View {
     let message: String
 
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         let _ = zagRuntimeTranslationRevision
         VStack(spacing: 12) {
             Image(systemName: symbol)
@@ -1770,8 +1800,14 @@ private struct ZagEmptyDestination: View {
 /// The frosted fade under the header that Apps and Sources show while
 /// scrolling, rather than a solid band with a hard lower edge.
 struct ZagSoftTopEdge: ViewModifier {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @ViewBuilder
     func body(content: Content) -> some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         if #available(iOS 26.0, *) {
             content.scrollEdgeEffectStyle(.soft, for: .top)
         } else {
@@ -1781,8 +1817,14 @@ struct ZagSoftTopEdge: ViewModifier {
 }
 
 private struct ZagGamesScrollClipModifier: ViewModifier {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @ViewBuilder
     func body(content: Content) -> some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         if #available(iOS 17.0, *) {
             content.scrollClipDisabled()
         } else {
@@ -1794,6 +1836,9 @@ private struct ZagGamesScrollClipModifier: ViewModifier {
  
 // Native dock editor; its persisted order is shared by both tab-bar implementations.
 struct ZagDockCustomizationView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @Environment(\.zagTranslationRevision)
     private var zagRuntimeTranslationRevision
     @AppStorage(ZagDockConfiguration.storageKey) private var storedTabs = ""
@@ -1844,6 +1889,9 @@ struct ZagDockCustomizationView: View {
     }
 
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         let _ = zagRuntimeTranslationRevision
         List {
             Section {

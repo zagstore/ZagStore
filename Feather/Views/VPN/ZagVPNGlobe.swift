@@ -12,6 +12,9 @@ import SwiftUI
 /// With Reduce Motion each state is one still frame that keeps those cues
 /// (arc and packets drawn in place, broken ring, dashed outline).
 struct ZagVPNGlobe: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	let visual: ZagVPNPresentation.Visual
 	let tint: Color
 	var size: CGFloat = 220
@@ -27,6 +30,9 @@ struct ZagVPNGlobe: View {
 	}
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		TimelineView(.animation(minimumInterval: 1.0 / (compact ? 20.0 : 60.0),
 								paused: reduceMotion || scenePhase != .active || (compact && (!compactAnimationReady || visual == .disconnected)))) { context in
 			let still = reduceMotion || (compact && (!compactAnimationReady || visual == .disconnected))

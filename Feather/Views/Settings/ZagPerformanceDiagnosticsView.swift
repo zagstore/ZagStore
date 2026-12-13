@@ -9,12 +9,18 @@ import SwiftUI
 import UIKit
 
 struct ZagPerformanceDiagnosticsView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @Environment(\.zagTranslationRevision)
     private var zagRuntimeTranslationRevision
     @ObservedObject private var monitor = ZagPerformanceMonitor.shared
     @AppStorage(ZagPerformanceSettings.enabledKey) private var enabled = false
 
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         let _ = zagRuntimeTranslationRevision
         Form {
             Section {

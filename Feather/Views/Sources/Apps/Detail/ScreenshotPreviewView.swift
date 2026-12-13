@@ -10,6 +10,9 @@
 import SwiftUI
 
 struct ScreenshotPreviewView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @Environment(\.dismiss) private var dismiss
     @State private var currentIndex: Int
 
@@ -27,6 +30,9 @@ struct ScreenshotPreviewView: View {
     }
 
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         NavigationStack {
             ZagScreenshotPagerView(
                 selectedIndex: $currentIndex,

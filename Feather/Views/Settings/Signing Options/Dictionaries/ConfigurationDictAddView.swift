@@ -10,6 +10,9 @@ import NimbleViews
 
 // MARK: - View
 struct ConfigurationDictAddView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.dismiss) var dismiss
 	
 	@State private var _newKey = ""
@@ -24,6 +27,9 @@ struct ConfigurationDictAddView: View {
 	
 	// MARK: Body
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		NBList(ZagAppLanguage.localized("New")) {
 			Section {
 				TextField(ZagAppLanguage.localized("Value"), text: $_newKey)

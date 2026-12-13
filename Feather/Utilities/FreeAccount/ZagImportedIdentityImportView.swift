@@ -93,6 +93,9 @@ final class ZagImportedIdentityImportModel: ObservableObject {
 }
 
 struct ZagImportedIdentityImportView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@StateObject var model: ZagImportedIdentityImportModel
 	@State private var picking = false
 
@@ -102,6 +105,9 @@ struct ZagImportedIdentityImportView: View {
 	}()
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		Form {
 			Section {
 				Label("An imported identity uses a key copied from another device. It is not a device-generated, non-extractable key, and has a different security posture. Prefer the on-device key where possible.",

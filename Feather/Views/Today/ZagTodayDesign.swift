@@ -126,9 +126,15 @@ struct ZagTodayPressStyle: ButtonStyle {
 
 /// Glass on iOS 26, a thin material before it.
 struct ZagTodayGlass<S: InsettableShape>: ViewModifier {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	let shape: S
 
 	func body(content: Content) -> some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		if #available(iOS 26.0, *) {
 			content.glassEffect(.regular, in: shape)
 		} else {
@@ -144,10 +150,16 @@ extension View {
 
 /// Small eyebrow text above titles: category, repository or date.
 struct ZagTodayEyebrow: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	let text: String
 	var color: Color
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		Text(text.uppercased())
 			.font(ZagTodayType.eyebrow)
 			.tracking(1.3)
@@ -158,12 +170,18 @@ struct ZagTodayEyebrow: View {
 
 /// An understated indicator: the current page is a short capsule.
 struct ZagTodayPageIndicator: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	let count: Int
 	let current: Int
 	@Environment(\.zagTodayTint) private var tint
 	@Environment(\.accessibilityReduceMotion) private var reduceMotion
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		HStack(spacing: 6) {
 			ForEach(0..<count, id: \.self) { index in
 				Capsule()

@@ -9,6 +9,9 @@ import UIKit
 /// PasteButton (UIPasteControl) drew as an empty tinted rectangle here on
 /// device, so it is not used.
 struct ZagRepositoryKeyboardAccessory: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	let tint: Color
@@ -17,6 +20,9 @@ struct ZagRepositoryKeyboardAccessory: View {
 	@State private var canPaste = UIPasteboard.general.hasStrings
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		HStack(spacing: 6) {
 			key("https://")
@@ -80,7 +86,13 @@ struct ZagRepositoryKeyboardAccessory: View {
 
 /// Native glass on iOS 26, a material capsule before it.
 private struct ZagAccessoryBackground: ViewModifier {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	func body(content: Content) -> some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		if #available(iOS 26.0, *) {
 			content.glassEffect(.regular, in: Capsule())
 		} else {

@@ -6,6 +6,9 @@ import NukeUI
 /// optionally blurred) by Nuke off the main thread, cached in memory and on
 /// disk. Until it arrives, and if it never does, the placeholder shows.
 struct ZagTodayArtwork<Placeholder: View>: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	enum Source: Hashable {
 		case url(URL?)
 		case asset(String)
@@ -17,6 +20,9 @@ struct ZagTodayArtwork<Placeholder: View>: View {
 	@ViewBuilder var placeholder: () -> Placeholder
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		switch source {
 		case .asset(let name):
 			Image(name).resizable().aspectRatio(contentMode: .fill)

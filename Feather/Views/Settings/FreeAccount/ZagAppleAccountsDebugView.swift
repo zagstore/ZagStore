@@ -267,6 +267,9 @@ final class ZagAppleAccountsLab: ObservableObject {
 }
 
 struct ZagAppleAccountsDebugView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	@StateObject private var lab = ZagAppleAccountsLab()
@@ -274,6 +277,9 @@ struct ZagAppleAccountsDebugView: View {
 	var runsDemo = false
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		// Started once: the task runs again whenever a pushed page pops.
 		ZagAppleAccountsList(lab: lab)
@@ -288,6 +294,9 @@ struct ZagAppleAccountsDebugView: View {
 }
 
 private struct ZagAppleAccountsList: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	@ObservedObject var lab: ZagAppleAccountsLab
@@ -295,6 +304,9 @@ private struct ZagAppleAccountsList: View {
 	private var tint: Color { ZagWideGamutTint.color(hex: tintHex) }
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		Form {
 			Section {
@@ -389,12 +401,18 @@ private struct ZagAppleAccountsList: View {
 }
 
 private struct ZagAppleAccountsHeader: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	let count: Int
 	let tint: Color
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		HStack(alignment: .top, spacing: 14) {
 			Image(systemName: "person.2.crop.square.stack")
@@ -420,9 +438,15 @@ private struct ZagAppleAccountsHeader: View {
 }
 
 private struct ZagSimulatedBadge: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		Text(verbatim: ZagAppLanguage.localized("SIMULATED"))
 			.font(.caption2.weight(.bold))
@@ -464,6 +488,9 @@ private struct ZagAccountStatus {
 }
 
 private struct ZagAppleAccountRow: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	let row: ZagAppleAccountsLab.Row
@@ -471,6 +498,9 @@ private struct ZagAppleAccountRow: View {
 	let now: Date
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		let status = ZagAccountStatus(row.state, now: now)
 		HStack(spacing: 12) {
@@ -509,6 +539,9 @@ private struct ZagAppleAccountRow: View {
 }
 
 private struct ZagAppleAccountDetail: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	@ObservedObject var lab: ZagAppleAccountsLab
@@ -518,6 +551,9 @@ private struct ZagAppleAccountDetail: View {
 	@State private var simulatedAppleID = ""
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		if let row = lab.row(accountID) {
 			content(row)
@@ -678,11 +714,17 @@ private struct ZagAppleAccountDetail: View {
 /// The production Stored Account Data screen over the lab's directory, with
 /// a simulation button that leaves items as an earlier installation would.
 private struct ZagLabStoredAccountData: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	@ObservedObject var lab: ZagAppleAccountsLab
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		ZagStoredAccountDataView(model: lab.storedData) {
 			Button {
@@ -696,12 +738,18 @@ private struct ZagLabStoredAccountData: View {
 }
 
 private struct ZagOwnedAppRow: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	let app: ZagSignedAppRecord
 	let now: Date
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		let urgency = app.urgency(at: now)
 		HStack {
@@ -721,6 +769,9 @@ private struct ZagOwnedAppRow: View {
 /// Adding an account or signing in again, through the same sign-in model
 /// as the single-account screen; the code prompt is its sheet.
 private struct ZagAppleAccountSignInSheet: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	@ObservedObject var lab: ZagAppleAccountsLab
@@ -728,6 +779,9 @@ private struct ZagAppleAccountSignInSheet: View {
 	let tint: Color
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		NavigationStack {
 			Form {
@@ -795,9 +849,15 @@ private struct ZagAppleAccountSignInSheet: View {
 /// `-ZagAppleAccountsDebugDemo` opens the screen at launch and plays the
 /// scripted walkthrough used for screenshots and the simulator UI test.
 struct ZagAppleAccountsDebugLaunchHook: ViewModifier {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@State private var presented = ProcessInfo.processInfo.arguments.contains("-ZagAppleAccountsDebugDemo")
 
 	func body(content: Content) -> some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		content.fullScreenCover(isPresented: $presented) {
 			NavigationStack {
 				ZagAppleAccountsDebugView(runsDemo: true)

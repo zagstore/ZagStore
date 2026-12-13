@@ -217,6 +217,11 @@ final class ZagPersonalTranslations: @unchecked Sendable {
         return (try? baseline(language))?[key] as? String
     }
 
+    func bundled(_ key: String, language: String) -> String? {
+        lock.lock(); defer { lock.unlock() }
+        return (try? baseline(language))?[key] as? String
+    }
+
     func override(_ key: String, language: String) -> String? {
         lock.lock(); defer { lock.unlock() }
         return (try? load(language))?[key]

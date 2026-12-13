@@ -83,6 +83,9 @@ private struct ZagLibraryListSnapshot {
 }
 
 struct LibraryView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	private static var didPerformInitialDeviceInventory = false
@@ -886,6 +889,9 @@ struct LibraryView: View {
 	}
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		let snapshot = _listSnapshot
 
@@ -1282,8 +1288,14 @@ struct LibraryView: View {
 }
 
 private struct ZagLibrarySectionSpacingModifier: ViewModifier {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@ViewBuilder
 	func body(content: Content) -> some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		if #available(iOS 17.0, *) {
 			content.listSectionSpacing(12)
 		} else {
@@ -1293,12 +1305,18 @@ private struct ZagLibrarySectionSpacingModifier: ViewModifier {
 }
 
 private struct ZagLibraryLifecycleModifier: ViewModifier {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Binding var editMode: EditMode
 	let scenePhase: ScenePhase
 	let onRefreshInstalledApps: () -> Void
 	let onInitialAppear: () -> Void
 
 	func body(content: Content) -> some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		content
 			.environment(\.editMode, $editMode)
 			.onChange(of: scenePhase) { phase in
@@ -1312,6 +1330,9 @@ private struct ZagLibraryLifecycleModifier: ViewModifier {
 }
 
 private struct ZagLibraryTailEventsModifier: ViewModifier {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	let signedAppUUIDs: [String?]
 	let editMode: EditMode
 	let onSignedAppsChange: () -> Void
@@ -1319,6 +1340,9 @@ private struct ZagLibraryTailEventsModifier: ViewModifier {
 	let onEditModeChange: (EditMode) -> Void
 
 	func body(content: Content) -> some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		content
 			.onChange(of: signedAppUUIDs) { _ in
 				onSignedAppsChange()
@@ -1957,6 +1981,9 @@ extension LibraryView {
 
 
 private struct ZagUpdateTransferParticles: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
     let versionLabel: String
@@ -1969,6 +1996,9 @@ private struct ZagUpdateTransferParticles: View {
     }
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		GeometryReader { proxy in
 			TimelineView(.animation(minimumInterval: ZagUpdateDecorationPolicy.ambientInterval(1.0 / 30.0))) { context in
@@ -2088,6 +2118,9 @@ private struct ZagUpdateTransferParticles: View {
 
 
 private struct ZagUpdatesPillSurface: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	var baseColorHex: String = "#2C2C2E"
@@ -2100,6 +2133,9 @@ private struct ZagUpdatesPillSurface: View {
 	private var themeColorHex: String = "#3F8EF7"
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		TimelineView(.animation(minimumInterval: ZagUpdateDecorationPolicy.ambientInterval(1.0 / 30.0))) { context in
 			let time = context.date.timeIntervalSinceReferenceDate
@@ -2189,6 +2225,9 @@ private struct ZagUpdatesPillSurface: View {
 // native Sources dock tab (ZagSourcesTabIcon.image), never a redrawn Z.
 // Keep the original 46pt footprint and 6.3-second transfer/glint cycle.
 private struct ZagUpdatesCore: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @Environment(\.zagTranslationRevision)
     private var zagRuntimeTranslationRevision
     let baseColorHex: String
@@ -2203,6 +2242,9 @@ private struct ZagUpdatesCore: View {
     }
 
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         let _ = zagRuntimeTranslationRevision
         TimelineView(.animation(
             minimumInterval: ZagUpdateDecorationPolicy.ambientInterval(1.0 / 30.0),
@@ -2311,6 +2353,9 @@ private struct ZagUpdatesCore: View {
 }
 
 private struct ZagUpdatesEdgeGlint: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	let progress: Double
@@ -2321,6 +2366,9 @@ private struct ZagUpdatesEdgeGlint: View {
 	let lineWidth: CGFloat
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		let center = wrapped(progress + offset)
 		let half = length / 2.0
@@ -2364,9 +2412,15 @@ private struct ZagUpdatesEdgeGlint: View {
 
 
 private struct ZagFlashingUpdateDot: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		TimelineView(.animation(minimumInterval: ZagUpdateDecorationPolicy.ambientInterval(1.0 / 30.0))) { context in
 			let time = context.date.timeIntervalSinceReferenceDate
@@ -2390,11 +2444,17 @@ private struct ZagFlashingUpdateDot: View {
 
 
 private struct ZagUpdateIconAppearanceModifier: ViewModifier {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	let shouldTint: Bool
 	let tintHex: String
 
 	@ViewBuilder
 	func body(content: Content) -> some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		if shouldTint {
 			content
 				.saturation(0)
@@ -2411,6 +2471,9 @@ private struct ZagUpdateIconAppearanceModifier: ViewModifier {
 }
 
 private struct ZagUpdateRow: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	enum Mode {
@@ -2545,6 +2608,9 @@ private struct ZagUpdateRow: View {
 	}
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		VStack(alignment: .leading, spacing: 22) {
 			HStack(alignment: .center, spacing: 12) {
@@ -2747,6 +2813,9 @@ private struct ZagUpdateRow: View {
 
 
 struct ZagUpdatesPopup: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	let updates: [UpdateManager.AvailableUpdate]
@@ -2806,6 +2875,9 @@ struct ZagUpdatesPopup: View {
 	}
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		Group {
 			if embeddedInAccountNavigation {
@@ -3054,6 +3126,9 @@ private extension ZagUpdatesPopup {
 }
 
 private struct ZagCachedUpdateSection: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	let rows: [ZagUpdateRowSnapshot]
@@ -3062,6 +3137,9 @@ private struct ZagCachedUpdateSection: View {
 	let isRecent: Bool
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		VStack(spacing: 0) {
 			ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
@@ -3086,6 +3164,9 @@ private struct ZagCachedUpdateSection: View {
 }
 
 private struct ZagCachedUpdateRow: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	let row: ZagUpdateRowSnapshot
@@ -3121,6 +3202,9 @@ private struct ZagCachedUpdateRow: View {
 	}
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		VStack(alignment: .leading, spacing: 22) {
 			HStack(alignment: .center, spacing: 12) {
@@ -3221,6 +3305,9 @@ private struct ZagCachedUpdateRow: View {
 /// The Apps page's collapsible section header (Installed, Signed, Imported),
 /// also used by Activity's Today, Yesterday and Earlier.
 struct ZagLibraryHeader: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	@AppStorage("zagStore.designer.header.gap") private var headerGap: Double = 8
@@ -3232,6 +3319,9 @@ struct ZagLibraryHeader: View {
 	let onToggle: () -> Void
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		HStack(spacing: headerGap) {
 			Button(action: onToggle) {
@@ -3267,6 +3357,9 @@ struct ZagLibraryHeader: View {
 
 
 private struct FeatherCountBadge: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 
@@ -3281,6 +3374,9 @@ private struct FeatherCountBadge: View {
 
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 
 
@@ -3362,10 +3458,16 @@ private struct FeatherCountBadge: View {
 
 
 private struct ZagSearchDictationModifier: ViewModifier {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 
 	@ViewBuilder
 
 	func body(content: Content) -> some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 
 		if #available(iOS 17.0, *) {
 

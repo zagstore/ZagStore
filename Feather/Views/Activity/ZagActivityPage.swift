@@ -25,9 +25,15 @@ enum ZagActivityScope: String { case app, account }
 
 /// The standalone page: a navigation stack of its own around the screen.
 struct ZagActivityPage: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		NBNavigationView(ZagAppLanguage.localized("Activity")) {
 			ZagActivityScreen()
@@ -51,6 +57,9 @@ struct ZagActivityViewState: Equatable {
 /// popup it is pushed onto the popup's own stack: no second Avatar, no
 /// second navigation stack.
 struct ZagActivityScreen: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	@AppStorage("ZagStore.activity.scope") private var scopeRaw = ZagActivityScope.app.rawValue
@@ -78,6 +87,9 @@ struct ZagActivityScreen: View {
 	private var themeTint: Color { Color(hex: themeColorHex) }
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		ScrollView {
 			VStack(alignment: .leading, spacing: 20) {
@@ -203,10 +215,10 @@ struct ZagActivityScreen: View {
 			switch scope {
 			case .app:
 				Picker(ZagAppLanguage.localized("Show"), selection: $state.filter) {
-					ForEach(ZagAppActivityFilter.allCases, id: \.self) { Text($0.title).tag($0) }
+					ForEach(ZagAppActivityFilter.allCases, id: \.self) { Text(verbatim: ZagAppLanguage.localized($0.title)).tag($0) }
 				}
 				Picker(selection: $state.period) {
-					ForEach(ZagActivityPeriod.allCases, id: \.self) { Text($0.title).tag($0) }
+					ForEach(ZagActivityPeriod.allCases, id: \.self) { Text(verbatim: ZagAppLanguage.localized($0.title)).tag($0) }
 				} label: {
 					Label(ZagAppLanguage.localized("Period"), systemImage: "calendar")
 				}
@@ -221,7 +233,7 @@ struct ZagActivityScreen: View {
 			case .account:
 				Picker(ZagAppLanguage.localized("Show"), selection: $state.accountCategory) {
 					Text(verbatim: ZagAppLanguage.localized("All Account Activity")).tag(ZagAccountActivityCategory?.none)
-					ForEach(accountModel.categories, id: \.self) { Text($0.title).tag(Optional($0)) }
+					ForEach(accountModel.categories, id: \.self) { Text(verbatim: ZagAppLanguage.localized($0.title)).tag(Optional($0)) }
 				}
 			}
 			if active {
@@ -377,9 +389,15 @@ struct ZagActivityShareSheet: UIViewControllerRepresentable {
 }
 
 private struct ZagInlineTitleInPopup: ViewModifier {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	let inPopup: Bool
 
 	func body(content: Content) -> some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		if inPopup {
 			content.navigationBarTitleDisplayMode(.inline)
 		} else {

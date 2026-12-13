@@ -10,10 +10,16 @@ import Combine
 import NimbleExtensions
 
 struct DownloadHeaderView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@ObservedObject var downloadManager: DownloadManager
 	var edge: Edge = .top
 	
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		ZStack {
 			if !downloadManager.manualDownloads.isEmpty {
 				VStack {
@@ -49,6 +55,9 @@ struct DownloadHeaderView: View {
 }
 
 struct DownloadItemView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	let download: Download
 	@State private var progress: Double = 0
 	@State private var bytesDownloaded: Int64 = 0
@@ -56,6 +65,9 @@ struct DownloadItemView: View {
 	@State private var unpackageProgress: Double = 0
 	
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		VStack(alignment: .leading, spacing: 4) {
 			Text(download.fileName)
 				.font(.subheadline)
@@ -91,6 +103,9 @@ struct DownloadItemView: View {
 }
 
 private struct ZagImportGradientProgress: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     let progress: Double
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var shimmer = false
@@ -104,6 +119,9 @@ private struct ZagImportGradientProgress: View {
     ]
 
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         GeometryReader { geometry in
             let fraction = min(max(progress, 0), 1)
             let filledWidth = geometry.size.width * fraction

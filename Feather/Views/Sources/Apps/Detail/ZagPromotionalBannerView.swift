@@ -9,9 +9,15 @@
 import SwiftUI
 
 struct ZagPromotionalBannerView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     let image: UIImage
 
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         GeometryReader { geometry in
             let width = geometry.size.width
             let height = geometry.size.height

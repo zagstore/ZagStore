@@ -28,6 +28,9 @@ private struct ZagTranslationDocument: FileDocument {
 }
 
 struct ZagPersonalTranslationsSection: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     let language: ZagAppLanguage
     @AppStorage(ZagPersonalTranslations.revisionKey) private var revision = 0
     @State private var importing = false
@@ -44,6 +47,9 @@ struct ZagPersonalTranslationsSection: View {
         do { try operation() } catch { message = error.localizedDescription }
     }
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         Section {
             Button {
                 perform {

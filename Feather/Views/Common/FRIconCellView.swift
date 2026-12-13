@@ -11,6 +11,9 @@ import NimbleViews
 
 // MARK: - View
 struct FRIconCellView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	var title: String
 	var subtitle: String
 	var iconUrl: URL?
@@ -19,6 +22,9 @@ struct FRIconCellView: View {
 	
 	// MARK: Body
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		HStack(spacing: 18) {
 			if let iconURL = iconUrl {
 				LazyImage(url: iconURL) { state in

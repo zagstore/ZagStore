@@ -27,10 +27,16 @@ final class ZagCertificateHandoffCenter: ObservableObject {
 }
 
 struct ZagCertificateHandoffPresenter: ViewModifier {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@ObservedObject private var center = ZagCertificateHandoffCenter.shared
 	@Environment(\.scenePhase) private var scenePhase
 
 	func body(content: Content) -> some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		content
 			.sheet(isPresented: $center.isPresented) {
 				ZagCertificateHandoffView(flow: center.flow)
@@ -42,6 +48,9 @@ struct ZagCertificateHandoffPresenter: ViewModifier {
 }
 
 struct ZagCertificateHandoffView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@ObservedObject var flow: ZagCertificateHandoffFlow
 	@Environment(\.dismiss) private var dismiss
 	@Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -59,6 +68,9 @@ struct ZagCertificateHandoffView: View {
 	private var tint: Color { ZagWideGamutTint.color(hex: tintHex) }
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		NavigationStack {
 			ScrollView {
 				VStack(spacing: 22) {
@@ -269,12 +281,18 @@ struct ZagCertificateHandoffView: View {
 /// One digit of the verification code: monospaced, on a quiet material cell
 /// whose edge takes the theme tint when the code is copied.
 private struct ZagCodeCell: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	let digit: String
 	let highlighted: Bool
 	let tint: Color
 	@ScaledMetric(relativeTo: .title) private var height: CGFloat = 58
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		Text(digit)
 			.font(.system(.title, design: .rounded).weight(.semibold).monospacedDigit())
 			.lineLimit(1)

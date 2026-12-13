@@ -9,12 +9,18 @@
 import SwiftUI
 
 struct ZagSynthesizedAppHeroView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     let appName: String
     let iconURL: URL?
     let screenshots: [UIImage]
     let tint: Color
 
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         GeometryReader { geometry in
             ZStack {
                 _backdrop

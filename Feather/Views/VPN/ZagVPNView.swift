@@ -44,6 +44,9 @@ extension ZagVPNPresentation {
 /// monitor, counters from the tunnel itself. A connected tunnel alone is
 /// never shown as ready; device services have to answer.
 struct ZagVPNView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	@ObservedObject private var vpn = ZagVPNController.shared
@@ -77,6 +80,9 @@ struct ZagVPNView: View {
 	// MARK: Body
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		ScrollView {
 			VStack(alignment: .leading, spacing: 26) {
@@ -218,7 +224,7 @@ struct ZagVPNView: View {
 						.accessibilityLabel(ZagAppLanguage.template("Connected for {0}", arguments: [String(describing: Self.duration(since: since, now: Date()))]))
 					}
 				}
-				Text(presentation.detail)
+				Text(verbatim: ZagAppLanguage.localized(presentation.detail))
 					.font(.subheadline)
 					.foregroundStyle(.secondary)
 					.multilineTextAlignment(.center)
@@ -239,7 +245,7 @@ struct ZagVPNView: View {
 		case .limited: color = .orange; symbol = "exclamationmark.triangle.fill"
 		case .disconnected: color = .secondary; symbol = "circle.dashed"
 		}
-		return Label(presentation.title, systemImage: symbol)
+		return Label(ZagAppLanguage.localized(presentation.title), systemImage: symbol)
 			.font(.subheadline.weight(.semibold))
 			.foregroundStyle(color)
 			.padding(.horizontal, 10)
@@ -440,8 +446,8 @@ struct ZagVPNView: View {
 				.foregroundStyle(notice.color)
 				.frame(width: 28)
 			VStack(alignment: .leading, spacing: 3) {
-				Text(notice.title).font(.subheadline.weight(.semibold))
-				Text(notice.message)
+				Text(verbatim: ZagAppLanguage.localized(notice.title)).font(.subheadline.weight(.semibold))
+				Text(verbatim: ZagAppLanguage.localized(notice.message))
 					.font(.footnote)
 					.foregroundStyle(.secondary)
 					.fixedSize(horizontal: false, vertical: true)
@@ -701,6 +707,9 @@ struct ZagVPNView: View {
 // MARK: - History
 
 struct ZagVPNEventRow: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	let event: ZagVPNEvent
@@ -722,6 +731,9 @@ struct ZagVPNEventRow: View {
 	}
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		let style = style
 		HStack(alignment: .top, spacing: 12) {
@@ -750,6 +762,9 @@ struct ZagVPNEventRow: View {
 }
 
 struct ZagVPNHistoryView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	@ObservedObject private var vpn = ZagVPNController.shared
@@ -757,6 +772,9 @@ struct ZagVPNHistoryView: View {
 	@State private var confirmClear = false
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		List {
 			if vpn.history.isEmpty {
@@ -788,6 +806,9 @@ struct ZagVPNHistoryView: View {
 // MARK: - Diagnostics
 
 struct ZagVPNDiagnosticsView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	@ObservedObject private var vpn = ZagVPNController.shared
@@ -797,6 +818,9 @@ struct ZagVPNDiagnosticsView: View {
 	@State private var copied = false
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		List {
 			Section(ZagAppLanguage.localized("Zag VPN")) {
@@ -874,6 +898,9 @@ struct ZagVPNDiagnosticsView: View {
 /// can be saved, and a connected tunnel is reconnected with it (or after
 /// the running device operation).
 struct ZagVPNConfigurationView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	@ObservedObject private var vpn = ZagVPNController.shared
@@ -907,6 +934,9 @@ struct ZagVPNConfigurationView: View {
 	}
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		Form {
 			Section {
@@ -1043,6 +1073,9 @@ struct ZagVPNConfigurationView: View {
 
 /// Shared signature-Z navigation sliders. The tracks are true light/dark ink.
 struct ZagNavigationZSlidersGlyph: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @Environment(\.zagTranslationRevision)
     private var zagRuntimeTranslationRevision
     @Environment(\.colorScheme) private var colorScheme
@@ -1052,6 +1085,9 @@ struct ZagNavigationZSlidersGlyph: View {
     private var ink: Color { colorScheme == .dark ? .white : .black }
 
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         let _ = zagRuntimeTranslationRevision
         Canvas { context, size in
             let unit = min(size.width, size.height) / 100

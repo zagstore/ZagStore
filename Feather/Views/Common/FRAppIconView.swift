@@ -98,6 +98,9 @@ final class FRAppIconLoader: ObservableObject {
 }
 
 struct FRAppIconView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	private let app: AppInfoPresentable?
 	private let size: CGFloat
 
@@ -118,6 +121,9 @@ struct FRAppIconView: View {
 	}
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		Group {
 			if let image = loader.image {
 				Image(uiImage: image)
@@ -174,6 +180,9 @@ struct FRAppIconView: View {
 // Both the bundle identifier and display name must match, preventing
 // variants with shared identifiers from borrowing each other's icons.
 struct ZagRepositoryAppIconView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	let app: ASRepository.App
 	var size: CGFloat = 62
 
@@ -200,6 +209,9 @@ struct ZagRepositoryAppIconView: View {
 	}
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		Group {
 			if let signed = matchingSignedApp {
 				FRAppIconView(app: signed, size: size)

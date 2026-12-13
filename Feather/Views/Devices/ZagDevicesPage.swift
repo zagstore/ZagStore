@@ -15,6 +15,9 @@ import Nuke
 // - About This Device: hardware facts, each measured or from the model list.
 
 struct ZagDevicesPage: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	@StateObject private var storage = ZagStorageModel.shared
@@ -48,6 +51,9 @@ struct ZagDevicesPage: View {
 	)
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		ScrollView {
 			VStack(alignment: .leading, spacing: 26) {
@@ -565,12 +571,18 @@ final class ZagStorageModel: ObservableObject {
 // MARK: - Device bar
 
 private struct ZagDeviceStorageBar: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	let report: ZagStorageReport?
 	let measuring: Bool
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		VStack(alignment: .leading, spacing: 10) {
 			HStack(alignment: .firstTextBaseline) {
@@ -624,6 +636,9 @@ private struct ZagDeviceStorageBar: View {
 /// A rounded bar of proportional segments; a non-zero segment is always at
 /// least a sliver wide so small figures stay visible.
 struct ZagSegmentedBar: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	struct Segment: Equatable {
@@ -635,6 +650,9 @@ struct ZagSegmentedBar: View {
 	let segments: [Segment]
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		GeometryReader { geometry in
 			let total = max(1, segments.reduce(Int64(0)) { $0 + max(0, $1.bytes) })
@@ -659,6 +677,9 @@ struct ZagSegmentedBar: View {
 // MARK: - Zag Store storage
 
 struct ZagStorageDetailView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	@ObservedObject private var storage = ZagStorageModel.shared
@@ -681,6 +702,9 @@ struct ZagStorageDetailView: View {
 	}
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		List {
 			Section {

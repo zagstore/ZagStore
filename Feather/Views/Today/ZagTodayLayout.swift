@@ -6,6 +6,9 @@ import SwiftUI
 /// the page closes up rather than showing gaps. Cards navigate with
 /// ZagTodayRoute values; the hosting stack supplies the destinations.
 struct ZagTodayLayout: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	let content: ZagTodayContent
 	let namespace: Namespace.ID
 	/// Featured artwork already prepared for Spotlight apps, by app id.
@@ -23,6 +26,9 @@ struct ZagTodayLayout: View {
 	@Environment(\.openURL) private var openURL
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		GeometryReader { proxy in
 			let metrics = ZagTodayMetrics(width: proxy.size.width)
 			ScrollView {
@@ -373,6 +379,9 @@ struct ZagTodayLayout: View {
 /// A horizontal pager: cards snap into place on iOS 17 and later, with an
 /// optional indicator. It never moves on its own.
 struct ZagTodayPager<Item: Identifiable & Hashable, Card: View>: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	let items: [Item]
 	let metrics: ZagTodayMetrics
 	let cardWidth: CGFloat
@@ -381,6 +390,9 @@ struct ZagTodayPager<Item: Identifiable & Hashable, Card: View>: View {
 	@State private var position: Item.ID?
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		if #available(iOS 17.0, *) {
 			VStack(spacing: 14) {
 				ScrollView(.horizontal, showsIndicators: false) {

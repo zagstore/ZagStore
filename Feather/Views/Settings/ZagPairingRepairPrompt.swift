@@ -5,11 +5,17 @@ import SwiftUI
 /// unreachable device, and never removes credentials: Repair opens the
 /// existing pairing setup.
 private struct ZagPairingRepairPrompt: ViewModifier {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @ObservedObject private var pairing = ZagRPPairingLaunchService.shared
     @State private var showsWarning = false
     @State private var showsRepair = false
 
     func body(content: Content) -> some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         content
             .onReceive(pairing.$currentVerification.removeDuplicates()) { verification in
                 if verification == .invalid { showsWarning = true }

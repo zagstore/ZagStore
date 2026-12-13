@@ -9,11 +9,17 @@ import SwiftUI
 
 // MARK: - View
 struct FRExpirationPillView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	let title: String
 	let revoked: Bool
 	let expiration: Date.ExpirationInfo?
 	
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let textLabel = revoked
 			? ZagAppLanguage.localized("Revoked")
 			: expiration?.formatted ?? title

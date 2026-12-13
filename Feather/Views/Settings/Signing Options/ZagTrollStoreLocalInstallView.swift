@@ -7,6 +7,9 @@ import UniformTypeIdentifiers
 /// No native signing, profile renewal or installed-inventory mutation occurs.
 @MainActor
 struct ZagTrollStoreLocalInstallView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @Environment(\.zagTranslationRevision)
     private var zagRuntimeTranslationRevision
     @State private var picking = false
@@ -20,6 +23,9 @@ struct ZagTrollStoreLocalInstallView: View {
     }
 
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         let _ = zagRuntimeTranslationRevision
         Form {
             Section {

@@ -15,6 +15,9 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct ZagPKCS12DiagnosticsView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	private struct Outcome: Identifiable {
 		let id = UUID()
 		let fixture, token, expected, got: String
@@ -28,6 +31,9 @@ struct ZagPKCS12DiagnosticsView: View {
 	@State private var _summary = ""
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		List {
 			Section {
 				Button(ZagAppLanguage.localized("Choose Fixture Folder…")) { _picking = true }

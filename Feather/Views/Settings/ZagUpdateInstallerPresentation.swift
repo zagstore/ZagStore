@@ -44,6 +44,9 @@ import Combine
 /// Only this child subscribes to measured fractions. Its structural identity is
 /// unchanged when a percentage changes; the nested Canvas owns its own clock.
 struct ZagUpdateTransferActionControl: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     let state: ZagSelfUpdateActionState
     let usesInstallerProgress: Bool
     var disabled = false
@@ -59,6 +62,9 @@ struct ZagUpdateTransferActionControl: View {
         return state
     }
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         ZagSelfUpdateActionControl(state: presentedState, disabled: disabled, complete: complete, action: action)
     }
 }
@@ -66,9 +72,15 @@ struct ZagUpdateTransferActionControl: View {
 /// Live developer-only details can observe all diagnostic publications without
 /// invalidating the normal update screen or its native navigation hierarchy.
 struct ZagUpdateLiveInstallerDetails<Content: View>: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @ObservedObject private var core = ZagRPPairingCore.shared
     @ViewBuilder let content: () -> Content
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         let _ = core.gate4State
         content()
     }

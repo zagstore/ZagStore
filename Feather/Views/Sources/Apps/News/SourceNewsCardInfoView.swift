@@ -12,10 +12,16 @@ import NimbleViews
 
 // MARK: - View
 struct SourceNewsCardInfoView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	var new: ASRepository.News
 	
 	// MARK: Body
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		NavigationStack {
 			ScrollView {
 				VStack(alignment: .leading, spacing: 20) {

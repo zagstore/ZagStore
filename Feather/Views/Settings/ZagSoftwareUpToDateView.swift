@@ -10,6 +10,9 @@ enum ZagSelfUpdateDestination: Hashable {
 }
 
 struct ZagSoftwareUpToDateView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @Environment(\.zagTranslationRevision)
     private var zagRuntimeTranslationRevision
     let release: ZagInstalledRelease
@@ -23,6 +26,9 @@ struct ZagSoftwareUpToDateView: View {
     @ScaledMetric(relativeTo: .title3) private var releaseToDetails: CGFloat = 7
 
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         let _ = zagRuntimeTranslationRevision
         VStack(spacing: 0) {
             // The check is cut out, so it shows the background in light and
@@ -63,11 +69,17 @@ struct ZagSoftwareUpToDateView: View {
 /// More Details: the installed release, after iOS Settings' version page.
 /// Only verified details are shown; anything unknown is left out.
 struct ZagInstalledVersionView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @Environment(\.zagTranslationRevision)
     private var zagRuntimeTranslationRevision
     let release: ZagInstalledRelease
 
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         let _ = zagRuntimeTranslationRevision
         Form {
             Section {
@@ -113,9 +125,15 @@ struct ZagInstalledVersionView: View {
 /// on the pages pushed from it, beside their back button. Only inside the
 /// account sheet, which supplies the close action.
 private struct ZagAccountCloseButton: ViewModifier {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @Environment(\.zagAccountClose) private var closeAccount
 
     func body(content: Content) -> some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         content.toolbar {
             if let closeAccount {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -139,6 +157,9 @@ extension View {
 /// The installed release's What's New in full, with the parsing and link
 /// policy of the update card's release notes.
 private struct ZagInstalledReleaseNotes: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @Environment(\.zagTranslationRevision)
     private var zagRuntimeTranslationRevision
     let blocks: [ZagUpdateReleaseNotes.Block]
@@ -148,6 +169,9 @@ private struct ZagInstalledReleaseNotes: View {
     }
 
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         let _ = zagRuntimeTranslationRevision
         VStack(alignment: .leading, spacing: 20) {
             ForEach(Array(groups.enumerated()), id: \.offset) { _, group in
@@ -264,9 +288,15 @@ private struct ZagUpToDateGeometryKey: PreferenceKey {
 }
 
 private struct ZagUpToDateForm: ViewModifier {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @Binding var layout: ZagUpToDateLayout
 
     func body(content: Content) -> some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         content
             .background {
                 GeometryReader { geometry in
@@ -287,9 +317,15 @@ private struct ZagUpToDateForm: ViewModifier {
 /// iOS 18 reports the list's scroll position; earlier versions measure every
 /// pass.
 private struct ZagUpToDateScrollTracking: ViewModifier {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @Binding var layout: ZagUpToDateLayout
 
     func body(content: Content) -> some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         if #available(iOS 18.0, *) {
             content.onScrollGeometryChange(for: CGFloat.self) { geometry in
                 geometry.contentOffset.y + geometry.contentInsets.top

@@ -7,6 +7,9 @@ import SwiftUI
 
 /// A setup sheet's state glyph: an SF Symbol in a soft continuous squircle.
 struct ZagSetupGlyph: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	enum Tone { case accent, success, warning }
@@ -27,6 +30,9 @@ struct ZagSetupGlyph: View {
 	}
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		ZStack {
 			RoundedRectangle(cornerRadius: size * 0.3, style: .continuous)
@@ -48,6 +54,9 @@ struct ZagSetupGlyph: View {
 
 /// Glyph, title and a short explanation, centred.
 struct ZagSetupHeader: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	let symbol: String
@@ -56,15 +65,18 @@ struct ZagSetupHeader: View {
 	var message: String? = nil
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		VStack(spacing: 12) {
 			ZagSetupGlyph(symbol: symbol, tone: tone)
-			Text(title)
+			Text(verbatim: ZagAppLanguage.localized(title))
 				.font(.title2.weight(.bold))
 				.multilineTextAlignment(.center)
 				.accessibilityAddTraits(.isHeader)
 			if let message {
-				Text(message)
+				Text(verbatim: ZagAppLanguage.localized(message))
 					.font(.callout)
 					.foregroundStyle(.secondary)
 					.multilineTextAlignment(.center)
@@ -78,14 +90,20 @@ struct ZagSetupHeader: View {
 /// A setup step in progress: the native spinner and status line on a grouped
 /// card, centred at about half the row's width.
 struct ZagSetupProgressRow: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	let title: String
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		ZagSetupProgressLayout {
-			ProgressView(title)
+			ProgressView(ZagAppLanguage.localized(title))
 				.multilineTextAlignment(.center)
 				.frame(maxWidth: .infinity)
 				.padding(.vertical, 14)
@@ -131,12 +149,18 @@ enum ZagSetupToolbarAction {
 }
 
 private struct ZagSetupToolbarModifier: ViewModifier {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	let action: ZagSetupToolbarAction
 	@AppStorage("Feather.userTintColor") private var tintHex = "#0090FF"
 
 	private var tint: Color { ZagWideGamutTint.color(hex: tintHex) }
 
 	func body(content: Content) -> some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		content.toolbar {
 			ToolbarItem(placement: .topBarTrailing) {
 				switch action {
@@ -179,10 +203,16 @@ private struct ZagSetupToolbarModifier: ViewModifier {
 /// same notification and fade, keyed per presenter so overlapping sheets
 /// keep it hidden until the last one is dismissed.
 private struct ZagProfileBadgeSuppression: ViewModifier {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	let presented: Bool?
 	@State private var id = UUID().uuidString
 
 	func body(content: Content) -> some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		if let presented {
 			// On the presenter: follows the presentation state, so the badge
 			// fades out as the sheet opens and back in as it is dismissed.
@@ -236,10 +266,16 @@ extension View {
 }
 
 private struct ZagAdaptiveSheetModifier: ViewModifier {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	let contentHeight: CGFloat
 	@Environment(\.dynamicTypeSize) private var typeSize
 
 	func body(content: Content) -> some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		if typeSize.isAccessibilitySize || contentHeight <= 0 {
 			content.presentationDetents([.large])
 		} else {

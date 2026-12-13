@@ -10,11 +10,17 @@
 	import NimbleViews
 
 	struct SettingsDonationCellView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 		@Environment(\.zagTranslationRevision)
 		private var zagRuntimeTranslationRevision
 		var site: String
 	
 		var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 			let _ = zagRuntimeTranslationRevision
 			Section {
 				VStack(spacing: 14) {

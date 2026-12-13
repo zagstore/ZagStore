@@ -4,6 +4,9 @@ import UIKit
 /// A Games section title as on the App Store ("Must-Play Games >"): bold
 /// Title 2 with a chevron, the whole title opening the section's page.
 struct ZagGamesSectionTitle: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	let title: String
 	/// Shown in the count badge between the title and the chevron.
 	var count: Int? = nil
@@ -17,6 +20,9 @@ struct ZagGamesSectionTitle: View {
 	static let columnGap: CGFloat = ZagCarousel.gap
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		if let action {
 			Button(action: action) { label(chevron: true) }
 				.buttonStyle(.plain)
@@ -53,6 +59,9 @@ struct ZagGamesSectionTitle: View {
 /// optional subtitle under it as on the App Store. A chevron appears only
 /// when the section opens a page of its own.
 struct ZagSectionHeading: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	let title: String
 	var subtitle: String? = nil
 	var count: Int? = nil
@@ -65,6 +74,9 @@ struct ZagSectionHeading: View {
 	static let rowSpacing: CGFloat = 2
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		VStack(alignment: .leading, spacing: 1) {
 			ZagGamesSectionTitle(title: title, count: count, action: action, chevron: chevron)
 			if let subtitle {
@@ -112,10 +124,16 @@ extension View {
 }
 
 private struct ZagRaisedCard: ViewModifier {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	let cornerRadius: CGFloat
 	@Environment(\.colorScheme) private var colorScheme
 
 	func body(content: Content) -> some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
 		content
 			.environment(\.zagSurface, .card)

@@ -9,6 +9,9 @@ import SwiftUI
 import IDeviceSwift
 
 struct InstallProgressView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@State private var _isPulsing = false
 	
 	var app: AppInfoPresentable
@@ -22,6 +25,9 @@ struct InstallProgressView: View {
 	}
 	
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		VStack(spacing: 12) {
 			_appIcon()
 				.scaleEffect(_isPulsing ? 0.85 : 0.81)

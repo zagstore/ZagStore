@@ -506,9 +506,15 @@ final class ZagIdentityHandoff: ObservableObject {
 }
 
 struct ZagIdentityHandoffView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @StateObject private var handoff = ZagIdentityHandoff()
 
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         Form {
             Section {
                 Text("Activate the Apple ID that signed this copy and pair this \(ZagDeviceWording.noun). Connect it to the trusted Mac that holds the signing key.")
@@ -532,11 +538,17 @@ struct ZagIdentityHandoffView: View {
 }
 
 struct ZagAutomaticIdentitySetupModifier: ViewModifier {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     let ready: Bool
     @Environment(\.scenePhase) private var scenePhase
     @State private var bootstrap: ZagIdentityHandoffEnvelope.Bootstrap?
 
     func body(content: Content) -> some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         content
             .task(id: ready && scenePhase == .active) {
                 guard ready, scenePhase == .active,
@@ -562,6 +574,9 @@ struct ZagAutomaticIdentitySetupModifier: ViewModifier {
 }
 
 private struct ZagAutomaticIdentitySetupView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     typealias Envelope = ZagIdentityHandoffEnvelope
     let bootstrap: Envelope.Bootstrap
     @Environment(\.dismiss) private var dismiss
@@ -659,6 +674,9 @@ private struct ZagAutomaticIdentitySetupView: View {
     }
 
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         NavigationStack {
             Form {
                 Section {

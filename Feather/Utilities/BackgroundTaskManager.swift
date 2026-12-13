@@ -48,7 +48,7 @@ class BackgroundTaskManager: ObservableObject {
 		}
 
 		ledger.willSubmit(taskIdentifier, transfer: transfer)
-		let request = BGContinuedProcessingTaskRequest(identifier: taskIdentifier, title: download.fileName, subtitle: .localized("Downloading"))
+		let request = BGContinuedProcessingTaskRequest(identifier: taskIdentifier, title: download.fileName, subtitle: ZagAppLanguage.localized("Downloading"))
 		request.strategy = .queue
 		do {
 			try BGTaskScheduler.shared.submit(request)

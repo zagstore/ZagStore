@@ -5,6 +5,9 @@ import SwiftUI
 /// certificate or the Active Apple ID's development certificate, with its
 /// expiry as the Activity calendar tile and its health in words.
 struct ZagSigningIdentityCard: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	enum Kind { case imported, appleID }
@@ -61,6 +64,9 @@ struct ZagSigningIdentityCard: View {
 	let health: Health
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		HStack(spacing: 14) {
 			if let expiry {
@@ -110,11 +116,17 @@ struct ZagSigningIdentityCard: View {
 
 /// Shown when no signing identity is selected or signed in.
 struct ZagSigningIdentityEmptyState: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	@AppStorage("Feather.userTintColor") private var themeColorHex = "#0090FF"
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		HStack(spacing: 14) {
 			Image(systemName: "seal")
@@ -140,6 +152,9 @@ struct ZagSigningIdentityEmptyState: View {
 /// Signing Method as a row of tiles instead of a pop-up menu. Same values
 /// and the same saved preference (ZagSigningPreference).
 struct ZagSigningMethodSelector: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	@Binding var selection: ZagSigningPreference
@@ -159,6 +174,9 @@ struct ZagSigningMethodSelector: View {
 	}
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		VStack(alignment: .leading, spacing: 8) {
 			Text(verbatim: ZagAppLanguage.localized("Signing Method"))
@@ -178,7 +196,7 @@ struct ZagSigningMethodSelector: View {
 						VStack(spacing: 5) {
 							Image(systemName: selected ? symbol(method) + ".fill" : symbol(method))
 								.font(.system(size: 18, weight: .semibold))
-							Text(method.title)
+							Text(verbatim: ZagAppLanguage.localized(method.title))
 								.font(.footnote.weight(.semibold))
 								.lineLimit(1)
 								.minimumScaleFactor(0.8)
@@ -205,11 +223,17 @@ struct ZagSigningMethodSelector: View {
 
 
 private struct ZagSummaryCertificateCopyBadge: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @Environment(\.zagTranslationRevision)
     private var zagRuntimeTranslationRevision
     let name: String
     @State private var copied = false
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         let _ = zagRuntimeTranslationRevision
         Button {
             UIPasteboard.general.string = name

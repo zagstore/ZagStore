@@ -4,6 +4,9 @@ import ZsignSwift
 
 /// Read-only development diagnostics. Never initiates installation.
 struct ZagSelfUpdateSignatureDiagnosticsView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @FetchRequest(
         entity: Signed.entity(),
         sortDescriptors: [NSSortDescriptor(key: "date", ascending: false)]
@@ -33,6 +36,9 @@ struct ZagSelfUpdateSignatureDiagnosticsView: View {
     }
 
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         Form {
             Section {
                 Text(verbatim: ZagAppLanguage.localized("Read-only comparison of embedded XML code-signature entitlements. This does not verify cryptographic signatures or install an update."))

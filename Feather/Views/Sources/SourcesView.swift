@@ -14,6 +14,9 @@ import Speech
 import AVFoundation
 // MARK: - Animated Zag Store Z (same geometry as the dock icon)
 struct ZagSourcesAtomIcon: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @Environment(\.zagTranslationRevision)
     private var zagRuntimeTranslationRevision
     @AppStorage("Feather.userTintColor")
@@ -23,6 +26,9 @@ struct ZagSourcesAtomIcon: View {
     @State private var strokeProgress: CGFloat = 1
 
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         let _ = zagRuntimeTranslationRevision
         ZStack {
             RoundedRectangle(cornerRadius: 62 * 0.2677, style: .continuous)
@@ -66,6 +72,9 @@ struct ZagSourcesAtomIcon: View {
 
 // MARK: - View
 struct SourcesView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	@Environment(\.horizontalSizeClass)
@@ -242,6 +251,9 @@ struct SourcesView: View {
 
 	// MARK: - Body
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		NBNavigationView(ZagAppLanguage.localized("Sources")) {
 			NBListAdaptable(transparentBackground: true) {
@@ -941,6 +953,9 @@ struct SourcesView: View {
 // MARK: - Zag Store Liquid Glass Search
 
 struct ZagLiquidGlassSearchBar: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	@Binding var text: String
@@ -962,6 +977,9 @@ struct ZagLiquidGlassSearchBar: View {
 	private var speech = ZagSpeechRecognizer()
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		// Avoid reserving the close-button gap while search is inactive.
 		HStack(spacing: isActive ? 10 : 0) {
@@ -1088,10 +1106,16 @@ struct ZagLiquidGlassSearchBar: View {
 }
 
 private struct ZagSearchPinTrackingModifier: ViewModifier {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Binding var isPinned: Bool
 
 	@ViewBuilder
 	func body(content: Content) -> some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		if #available(iOS 18.0, *) {
 			content.onScrollGeometryChange(
 				for: Bool.self,
@@ -1347,8 +1371,14 @@ final class ZagSpeechRecognizer: ObservableObject {
 // MARK: - Repository Count Header
 private struct ZagRepositoriesHeader:
 	View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	let count: Int
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		ZagSectionHeader(
 			title: ZagAppLanguage.localized("Repositories"),
 			count: count
@@ -1359,6 +1389,9 @@ private struct ZagRepositoriesHeader:
 
 // MARK: - Repository Health
 private struct ZagRepositoryHealthView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @Environment(\.zagTranslationRevision)
     private var zagRuntimeTranslationRevision
     @AppStorage("Feather.userTintColor") private var themeColorHex = "#3F8EF7"
@@ -1368,6 +1401,9 @@ private struct ZagRepositoryHealthView: View {
     let isRefreshing: Bool
 
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         let _ = zagRuntimeTranslationRevision
         NavigationStack {
             List {

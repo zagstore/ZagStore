@@ -2,6 +2,9 @@ import SwiftUI
 
 /// Native, initially collapsed help; never infers status from pairing or VPN state.
 struct ZagDeveloperModeGuidanceView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @AppStorage("Feather.userTintColor") private var themeColorHex = "#0090FF"
     @State private var expanded = false
@@ -10,6 +13,9 @@ struct ZagDeveloperModeGuidanceView: View {
     @ScaledMetric(relativeTo: .footnote) private var numberSpacing = 4.0
 
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         DisclosureGroup(isExpanded: $expanded) {
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(Array(ZagDeveloperModeGuidance.steps.enumerated()), id: \.offset) { index, step in

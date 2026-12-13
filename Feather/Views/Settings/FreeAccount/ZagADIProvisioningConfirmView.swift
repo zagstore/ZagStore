@@ -50,11 +50,17 @@ final class ZagADIProvisioningConfirmModel: ObservableObject {
 }
 
 struct ZagADIProvisioningConfirmView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@StateObject private var model = ZagADIProvisioningConfirmModel()
 	@AppStorage("Feather.userTintColor") private var tintHex = "#0090FF"
 	private var tint: Color { Color(hex: tintHex) }
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		Form {
 			Section {
 				Label {

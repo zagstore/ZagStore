@@ -11,6 +11,9 @@ import ZsignSwift
 
 // MARK: - View
 struct SigningDylibView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@State private var _dylibs: [String] = []
 	@State private var _hiddenDylibCount: Int = 0
 	
@@ -18,6 +21,9 @@ struct SigningDylibView: View {
 	@Binding var options: Options?
 	
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		NBList(ZagAppLanguage.localized("Dylibs"), type: .list) {
 			Section {
 				ForEach(_dylibs, id: \.self) { dylib in

@@ -505,12 +505,18 @@ final class ZagPairingHandoffReceiver: ObservableObject {
 
 /// The pairing step of Signing Setup, shown when the Mac offers it.
 struct ZagPairingHandoffSection: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@ObservedObject var receiver: ZagPairingHandoffReceiver
 	@ObservedObject private var pairing = ZagRPPairingCore.shared
 	@State private var confirmingReplacement = false
 	@State private var confirmingNewRequest = false
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		Section {
 			Group {
 			switch receiver.phase {

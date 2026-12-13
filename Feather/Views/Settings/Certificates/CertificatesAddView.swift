@@ -11,6 +11,9 @@ import UniformTypeIdentifiers
 
 // MARK: - View
 struct CertificatesAddView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @Environment(\.zagTranslationRevision)
     private var zagRuntimeTranslationRevision
     private let onImported: () -> Void
@@ -48,6 +51,9 @@ struct CertificatesAddView: View {
 	
     // MARK: Body
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         let _ = zagRuntimeTranslationRevision
         NBNavigationView(ZagAppLanguage.localized("New Certificate"), displayMode: .inline) {
             Form {

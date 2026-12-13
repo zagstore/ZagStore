@@ -24,9 +24,15 @@ struct ZagTodayStrokeMotif: Shape {
 
 /// A tinted field for stories without artwork.
 struct ZagTodayTypographicField: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	let colors: [Color]
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		ZStack {
 			LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
 			GeometryReader { proxy in
@@ -41,9 +47,15 @@ struct ZagTodayTypographicField: View {
 
 /// The bottom scrim that keeps white type legible over any artwork.
 struct ZagTodayScrim: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	var strength: Double = 1
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		LinearGradient(stops: [
 			.init(color: .black.opacity(0), location: 0.30),
 			.init(color: .black.opacity(0.22 * strength), location: 0.55),
@@ -53,10 +65,16 @@ struct ZagTodayScrim: View {
 }
 
 struct ZagTodayAppIcon: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	let url: URL?
 	let size: CGFloat
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		ZagTodayArtwork(source: .url(url), size: CGSize(width: size, height: size)) {
 			Image("App_Unknown").resizable().aspectRatio(contentMode: .fill)
 		}
@@ -70,12 +88,18 @@ struct ZagTodayAppIcon: View {
 
 /// The magazine cover at the top of Today.
 struct ZagLeadStoryCard: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	let article: ZagNews.Article
 	let size: CGSize
 	let regular: Bool
 	@Environment(\.zagTodayTint) private var tint
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let colors = ZagTodayPalette(tint: tint).colors(for: article.category)
 		ZStack(alignment: .bottomLeading) {
 			if article.effectiveStyle == .type {
@@ -120,11 +144,17 @@ struct ZagLeadStoryCard: View {
 
 /// A story in the Latest pager; its composition follows the article's style.
 struct ZagNewsCard: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	let article: ZagNews.Article
 	let size: CGSize
 	@Environment(\.zagTodayTint) private var tint
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let colors = ZagTodayPalette(tint: tint).colors(for: article.category)
 		Group {
 			switch article.effectiveStyle {
@@ -220,10 +250,16 @@ struct ZagNewsCard: View {
 
 /// A compact story row for All News.
 struct ZagNewsRow: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	let article: ZagNews.Article
 	@Environment(\.zagTodayTint) private var tint
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let colors = ZagTodayPalette(tint: tint).colors(for: article.category)
 		HStack(alignment: .top, spacing: 16) {
 			VStack(alignment: .leading, spacing: 5) {
@@ -267,6 +303,9 @@ struct ZagNewsRow: View {
 /// own icon, softened, is the backdrop and the icon stands in the middle.
 /// The bottom row matches a Games Featured card: icon, name, source, Get.
 struct ZagAppSpotlightCard: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	let app: ZagTodayApp
 	let size: CGSize
 	var hero: ZagTodayHero?
@@ -277,6 +316,9 @@ struct ZagAppSpotlightCard: View {
 	private var radius: CGFloat { large ? ZagTodayMetrics.leadRadius : ZagTodayMetrics.cardRadius }
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		ZStack(alignment: .bottomLeading) {
 			if let hero {
 				ZagTodayHeroArtwork(hero: hero, size: size) { backdrop }
@@ -332,9 +374,15 @@ struct ZagAppSpotlightCard: View {
 
 /// A Games Featured card's bottom row: icon, name and source, Get.
 struct ZagTodayCardFooter: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	let app: ZagTodayApp
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		HStack(alignment: .center, spacing: 9) {
 			ZagTodayAppIcon(url: app.iconURL, size: 36)
 			VStack(alignment: .leading, spacing: 4) {
@@ -356,9 +404,15 @@ struct ZagTodayCardFooter: View {
 /// The Get pill of a Games Featured card, over artwork: it opens the app's
 /// details, where installation starts, exactly as on Games.
 struct ZagTodayGetPill: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	var title = "Get"
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		Text(title)
 			.font(.subheadline.weight(.bold))
 			.foregroundStyle(.white)
@@ -373,11 +427,17 @@ struct ZagTodayGetPill: View {
 /// The Apps and Games list pill (ZagActionPill's geometry and colours) as a
 /// label inside a card that is itself the button.
 struct ZagTodayActionPillLabel: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	let title: String
 	@Environment(\.colorScheme) private var colorScheme
 	@Environment(\.zagTodayTint) private var tint
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		Text(title)
 			.font(.system(size: 17, weight: .bold))
 			.lineLimit(1)
@@ -394,11 +454,17 @@ struct ZagTodayActionPillLabel: View {
 /// Featured artwork at a card's size: one landscape image fills it;
 /// portraits sit side by side; landscape strips are stacked.
 struct ZagTodayHeroArtwork<Fallback: View>: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	let hero: ZagTodayHero
 	let size: CGSize
 	@ViewBuilder var fallback: () -> Fallback
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		ZStack {
 			Color.black
 			switch hero {
@@ -432,6 +498,9 @@ struct ZagTodayHeroArtwork<Fallback: View>: View {
 /// One card in the ad row: a placement from WordPress, or a house card that
 /// invites advertisers. Always labelled "Ad".
 struct ZagTodayAdCard: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	enum Kind: Hashable {
 		case placement(ZagNews.Promotion)
 		case house(title: String, subtitle: String, symbol: String, link: URL?)
@@ -462,6 +531,9 @@ struct ZagTodayAdCard: View {
 	}
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let shape = RoundedRectangle(cornerRadius: ZagTodayMetrics.cardRadius, style: .continuous)
 		VStack(alignment: .leading, spacing: 0) {
 			HStack(alignment: .center, spacing: 14) {
@@ -536,7 +608,13 @@ struct ZagTodayAdCard: View {
 
 /// The small "Ad" label, as on the App Store.
 struct ZagTodayAdBadge: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		Text(verbatim: ZagAppLanguage.localized("Ad"))
 			.font(.system(size: 11, weight: .bold))
 			.foregroundStyle(.secondary)
@@ -549,10 +627,16 @@ struct ZagTodayAdBadge: View {
 
 /// One app row in the Latest Updates columns.
 struct ZagAppRow: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	let app: ZagTodayApp
 	var detail: String?
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		HStack(spacing: 14) {
 			ZagTodayAppIcon(url: app.iconURL, size: 56)
 			VStack(alignment: .leading, spacing: 2) {
@@ -579,12 +663,18 @@ struct ZagAppRow: View {
 }
 
 struct ZagCollectionTile: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	let collection: ZagTodayCollection
 	let colors: [Color]
 	let size: CGSize
 	var large = false
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		ZStack(alignment: .bottomLeading) {
 			LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
 			HStack(spacing: large ? -14 : -10) {
@@ -620,12 +710,18 @@ struct ZagCollectionTile: View {
 
 /// A quiet placeholder while the first stories or apps are prepared.
 struct ZagTodaySkeleton: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	let size: CGSize
 	var radius: CGFloat = ZagTodayMetrics.leadRadius
 	@Environment(\.accessibilityReduceMotion) private var reduceMotion
 	@State private var visible = false
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
 		TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion || !visible)) { context in
 			let phase = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.6) / 1.6
@@ -647,11 +743,17 @@ struct ZagTodaySkeleton: View {
 
 /// Today with nothing to show yet: an invitation, on the Z artwork.
 struct ZagTodayWelcomeCover: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	let size: CGSize
 	let addRepository: () -> Void
 	@Environment(\.zagTodayTint) private var tint
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		ZStack(alignment: .bottomLeading) {
 			ZagTodayArtwork(source: .asset("ZagSplashFull"), size: size) { Color.black }
 			ZagTodayScrim()

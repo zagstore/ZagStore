@@ -12,6 +12,9 @@ import UIKit
 // MARK: - View
 
 struct AppearanceView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	@AppStorage(ZagWallpaperStore.enabledKey)
@@ -43,8 +46,7 @@ struct AppearanceView: View {
 	@AppStorage("Feather.storeCellAppearance")
 	private var _storeCellAppearance: Int = 0
 
-	private let _storeCellAppearanceMethods:
-		[(name: String, desc: String)] = [
+	private var _storeCellAppearanceMethods: [(name: String, desc: String)] { [
 			(
 				ZagAppLanguage.localized("Standard"),
 				ZagAppLanguage.localized("Default style for the app, only includes subtitle.")
@@ -53,7 +55,7 @@ struct AppearanceView: View {
 				ZagAppLanguage.localized("Big Description"),
 				ZagAppLanguage.localized("Adds the localized description of the app.")
 			)
-		]
+		] }
 
 	@AppStorage("Feather.userTintColor")
 	private var _selectedColorHex: String = "#4395F8"
@@ -88,6 +90,9 @@ struct AppearanceView: View {
 	// MARK: Body
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		NBList(ZagAppLanguage.localized("Appearance"), transparentBackground: true) {
 			Section {
@@ -97,7 +102,7 @@ struct AppearanceView: View {
 						get: { String(_userIntefacerStyle) },
 						set: { _userIntefacerStyle = Int($0) ?? _userIntefacerStyle }
 					),
-					titles: _appearanceChoices.map { .localized($0.label) },
+					titles: _appearanceChoices.map(\.label),
 					values: _appearanceChoices.map { String($0.value) }
 				)
 				.accessibilityLabel(ZagAppLanguage.localized("Appearance"))

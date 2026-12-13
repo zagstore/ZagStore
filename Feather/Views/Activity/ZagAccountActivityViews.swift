@@ -5,6 +5,9 @@ import SwiftUI
 // device is shown; there is no Zag Account sign-in yet, so nothing remote.
 
 struct ZagAccountActivityContent: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	@ObservedObject var model: ZagAccountActivityModel
@@ -18,6 +21,9 @@ struct ZagAccountActivityContent: View {
 	private var tint: Color { Color(hex: themeColorHex) }
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		let visible = model.visible(category: state.accountCategory, query: query)
 		let days = Self.days(visible)

@@ -49,12 +49,18 @@ final class ZagFreeAccountDebugLab: ObservableObject {
 }
 
 struct ZagFreeAccountDebugSignInView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	@StateObject private var lab = ZagFreeAccountDebugLab()
 	var runsDemo = false
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		ZagFreeAccountDebugSignInContent(lab: lab, model: lab.model)
 			.task {
@@ -65,6 +71,9 @@ struct ZagFreeAccountDebugSignInView: View {
 }
 
 private struct ZagFreeAccountDebugSignInContent: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	@ObservedObject var lab: ZagFreeAccountDebugLab
@@ -77,6 +86,9 @@ private struct ZagFreeAccountDebugSignInContent: View {
 	private var tint: Color { ZagWideGamutTint.color(hex: tintHex) }
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		Form {
 			Section {
@@ -267,6 +279,9 @@ private struct ZagFreeAccountDebugSignInContent: View {
 // MARK: - Components
 
 private struct ZagFreeAccountStatusCard: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	@ObservedObject var model: ZagFreeAccountSignInModel
@@ -316,6 +331,9 @@ private struct ZagFreeAccountStatusCard: View {
 	}
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		HStack(alignment: .top, spacing: 14) {
 			Image(systemName: symbol)
@@ -350,6 +368,9 @@ private struct ZagFreeAccountStatusCard: View {
 }
 
 struct ZagFreeAccountPrimaryButton: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	let title: String
@@ -357,6 +378,9 @@ struct ZagFreeAccountPrimaryButton: View {
 	let action: () -> Void
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		if #available(iOS 26, *) {
 			Button(action: action) {
@@ -375,6 +399,9 @@ struct ZagFreeAccountPrimaryButton: View {
 }
 
 struct ZagFreeAccountCodeSheet: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	@ObservedObject var model: ZagFreeAccountSignInModel
@@ -382,6 +409,9 @@ struct ZagFreeAccountCodeSheet: View {
 	@FocusState private var focused: Bool
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		NavigationStack {
 			VStack(spacing: 20) {
@@ -459,10 +489,16 @@ extension View {
 /// `-ZagFreeAccountDebugDemo` also plays the scripted walkthrough used for
 /// screenshots and the simulator UI test.
 struct ZagFreeAccountDebugLaunchHook: ViewModifier {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@State private var presented = ProcessInfo.processInfo.arguments.contains("-ZagFreeAccountDebugSignIn")
 		|| ProcessInfo.processInfo.arguments.contains("-ZagFreeAccountDebugDemo")
 
 	func body(content: Content) -> some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		content.fullScreenCover(isPresented: $presented) {
 			NavigationStack {
 				ZagFreeAccountDebugSignInView(runsDemo: ProcessInfo.processInfo.arguments.contains("-ZagFreeAccountDebugDemo"))

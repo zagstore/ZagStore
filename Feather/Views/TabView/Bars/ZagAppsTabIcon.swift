@@ -16,6 +16,9 @@ import UIKit
 /// Rendering as one high-resolution *original* image is intentional. The native
 /// iOS tab bar otherwise template-tints the red dot alongside the outline.
 struct ZagAppsTabIcon: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     let hasUpdates: Bool
     let hasStoreUpdate: Bool
     let isSelected: Bool
@@ -33,6 +36,9 @@ struct ZagAppsTabIcon: View {
     // Native tab bars snapshot the Label image and discard SwiftUI overlays.
     // Draw both the outline and update badge into the same UIImage.
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         TimelineView(.animation(
             minimumInterval: 1.0 / 10.0,
             paused: !hasStoreUpdate || reduceMotion || !Self.animatesSpectrum
@@ -204,10 +210,16 @@ enum ZagSelfUpdateSpectrum {
 /// A single lightweight animated gradient for all self-update notifications.
 /// Only the 8pt badge animates; the Apps glyph itself stays rasterized once.
 struct ZagSelfUpdateSpectrumDot: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     var diameter: CGFloat = 10
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         TimelineView(.animation(minimumInterval: ZagUpdateDecorationPolicy.ambientInterval(1.0 / 15.0), paused: reduceMotion)) { timeline in
             Circle()
                 .fill(

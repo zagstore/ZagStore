@@ -7,6 +7,9 @@ import PhotosUI
 import ImageIO
 
 struct ZagAppleSigningSettingsView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	@AppStorage("Feather.userTintColor") private var themeColorHex = "#0090FF"
@@ -29,6 +32,9 @@ struct ZagAppleSigningSettingsView: View {
 	// session's local validity, the pairing record and the cached capacity.
 	// Opening the page makes no Apple request.
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		ScrollView {
 			VStack(alignment: .leading, spacing: ZagListLayout.sectionSpacing) {
@@ -131,7 +137,7 @@ struct ZagAppleSigningSettingsView: View {
 					.minimumScaleFactor(0.6)
 					.modifier(ZagNumericTextTransition(value: value))
 			}
-			Text(title).font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+			Text(verbatim: ZagAppLanguage.localized(title)).font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
 				.lineLimit(1).minimumScaleFactor(0.75)
 		}
 		.padding(.horizontal, 12)
@@ -140,7 +146,7 @@ struct ZagAppleSigningSettingsView: View {
 		.background(.thinMaterial, in: RoundedRectangle(cornerRadius: 16))
 		.background(color.opacity(0.09), in: RoundedRectangle(cornerRadius: 16))
 		.accessibilityElement(children: .ignore)
-		.accessibilityLabel(title)
+		.accessibilityLabel(ZagAppLanguage.localized(title))
 		.accessibilityValue(String(value))
 	}
 
@@ -378,6 +384,9 @@ private enum ZagAutomaticContactPhoto {
 }
 
 private struct ZagContactPhotoMatching: ViewModifier {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	let accounts: [ZagNativeAppleID]
 	@Environment(\.scenePhase) private var scenePhase
 	@AppStorage(ZagAutomaticContactPhoto.preference) private var automatic = true
@@ -394,6 +403,9 @@ private struct ZagContactPhotoMatching: ViewModifier {
 	}
 
 	func body(content: Content) -> some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		content.task(id: lookupID) {
 			guard automatic, scenePhase == .active,
 				  ZagAppleAuthMachine.isLinked else { return }
@@ -423,6 +435,9 @@ private struct ZagContactPhotoMatching: ViewModifier {
 }
 
 private struct ZagAppleIDAvatar: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	let account: ZagNativeAppleID?
@@ -433,6 +448,9 @@ private struct ZagAppleIDAvatar: View {
 	@Environment(\.accessibilityReduceMotion) private var reduceMotion
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		let size: CGFloat = hero ? 76 : 38
 		ZStack {
@@ -507,6 +525,9 @@ private struct ZagAppleIDContactPhotoPicker: UIViewControllerRepresentable {
 }
 
 private struct ZagAppleIDAvatarEditor: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	let account: ZagNativeAppleID
@@ -517,6 +538,9 @@ private struct ZagAppleIDAvatarEditor: View {
 	@State private var error: String?
 	@AppStorage(ZagAutomaticContactPhoto.preference) private var automatic = true
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		Section {
 			Button {
@@ -580,11 +604,17 @@ private struct ZagAppleIDAvatarEditor: View {
 }
 
 private struct ZagAppleIDAccountLabel: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	let account: ZagNativeAppleID
 	let isActive: Bool
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		let connected = ZagNativeAppleIDs.shared.connectedToken(account.id) != nil
 		HStack(alignment: .center, spacing: 12) {
@@ -600,12 +630,18 @@ private struct ZagAppleIDAccountLabel: View {
 }
 
 private struct ZagAppleIDStatus: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	let account: ZagNativeAppleID
 	let connected: Bool
 	let active: Bool
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		let status = Text(verbatim: connected ? (active ? ZagAppLanguage.localized("Active") : ZagAppLanguage.localized("Signed in")) : ZagAppLanguage.localized("Sign-in required"))
 			.foregroundColor(connected ? (active ? .green : .secondary) : .orange)
@@ -614,6 +650,9 @@ private struct ZagAppleIDStatus: View {
 }
 
 private struct ZagAppleIDAccountDetail: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	let account: ZagNativeAppleID
@@ -623,6 +662,9 @@ private struct ZagAppleIDAccountDetail: View {
 	@State private var catalog = ZagNativeAppleIDCatalog()
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		List {
 			Section {
@@ -699,6 +741,9 @@ private struct ZagAppleIDAccountDetail: View {
 
 #if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
 private struct ZagAppleIDTeamCapacity: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	let account: UUID
@@ -710,6 +755,9 @@ private struct ZagAppleIDTeamCapacity: View {
 	private var scope: ZagSigningScope { .init(accountID: account, teamID: team.identifier) }
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		Section {
 			if let snapshot {
@@ -753,6 +801,9 @@ private struct ZagAppleIDTeamCapacity: View {
 #endif
 
 struct ZagAppleIDAuthenticationView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	@StateObject private var model: ZagNativeSignInModel
@@ -767,6 +818,9 @@ struct ZagAppleIDAuthenticationView: View {
 	}
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		ZagNativeAccountSignInContent(model: model, showsSignOut: false, requiresOriginalAccount: requiresOriginalAccount,
 			identityPhoto: account?.id == model.accountID ? account?.avatarJPEG : nil)
@@ -860,6 +914,9 @@ enum ZagAppleIDSigningSelection {
 }
 
 private struct ZagAppleIDSelectionView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	let accounts: [ZagNativeAppleID]
@@ -871,6 +928,9 @@ private struct ZagAppleIDSelectionView: View {
 	@AppStorage("Feather.userTintColor") private var themeColorHex = "#0090FF"
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		NavigationStack {
 			Group {

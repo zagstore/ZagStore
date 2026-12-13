@@ -8,6 +8,9 @@
 import SwiftUI
 
 struct AppVersionInfo: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	let version: String
 	let date: Date?
 	let description: String
@@ -23,6 +26,9 @@ struct AppVersionInfo: View {
 	}
     
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		VStack(alignment: .leading, spacing: 2) {
 			HStack {
 				Text(verbatim: ZagAppLanguage.template("Version {0}", arguments: [String(describing: version)]))

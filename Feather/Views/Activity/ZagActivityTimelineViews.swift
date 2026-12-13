@@ -83,6 +83,9 @@ extension ZagActivityPulse.Kind {
 /// One outcome's count for a period: the outcome's node, raised on a pane of
 /// its own colour, over the number. Tapping it shows those entries.
 struct ZagActivityStatTile: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	let filter: ZagAppActivityFilter
@@ -106,6 +109,9 @@ struct ZagActivityStatTile: View {
 	private var tint: Color { outcome.tint }
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		Button {
 			UISelectionFeedbackGenerator().selectionChanged()
@@ -115,7 +121,7 @@ struct ZagActivityStatTile: View {
 				if wide {
 					HStack(spacing: 12) {
 						glyph
-						Text(filter.title).font(.headline)
+						Text(verbatim: ZagAppLanguage.localized(filter.title)).font(.headline)
 						Spacer(minLength: 8)
 						number
 					}
@@ -128,7 +134,7 @@ struct ZagActivityStatTile: View {
 						}
 						VStack(alignment: .leading, spacing: 0) {
 							number
-							Text(filter.title)
+							Text(verbatim: ZagAppLanguage.localized(filter.title))
 								.font(.footnote.weight(.semibold))
 								.foregroundStyle(tint)
 								.lineLimit(1)
@@ -278,6 +284,9 @@ final class ZagActivityCollapse: ObservableObject {
 /// on expanding and released once a section has closed, so closed sections
 /// cost nothing however long the history.
 struct ZagCollapsibleReveal<Content: View>: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	let isExpanded: Bool
 	@ViewBuilder let content: () -> Content
 	@Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -296,6 +305,9 @@ struct ZagCollapsibleReveal<Content: View>: View {
 	}
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		ZStack(alignment: .top) {
 			if isMounted {
 				content()
@@ -427,6 +439,9 @@ struct ZagTimelinePresentation: Equatable {
 // MARK: - App Activity content
 
 struct ZagAppActivityContent: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	@ObservedObject var model: ZagAppActivityModel
@@ -452,6 +467,9 @@ struct ZagAppActivityContent: View {
 	}
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		VStack(alignment: .leading, spacing: 22) {
 			if query.isEmpty && !(model.loaded && model.items.isEmpty) {
@@ -665,6 +683,9 @@ struct ZagAppActivityContent: View {
 /// which the strip frames, so the figures and the days they came from sit
 /// together; tapping a day shows only that day.
 private struct ZagActivityPulseCard: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	let pulse: ZagActivityPulse
@@ -684,6 +705,9 @@ private struct ZagActivityPulseCard: View {
 	private var tint: Color { Color(hex: themeColorHex) }
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		VStack(alignment: .leading, spacing: 14) {
 			// At accessibility sizes the status goes under the label, whole.
@@ -876,6 +900,9 @@ private struct ZagActivityPulseCard: View {
 /// The filters in effect, each removable, so a narrowed timeline is never
 /// mistaken for the whole history.
 private struct ZagActivityFocusBar: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	@Binding var state: ZagActivityViewState
@@ -883,6 +910,9 @@ private struct ZagActivityFocusBar: View {
 	@AppStorage("Feather.userTintColor") private var themeColorHex = "#0090FF"
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		ScrollView(.horizontal, showsIndicators: false) {
 			HStack(spacing: 8) {
@@ -940,12 +970,18 @@ private struct ZagActivityFocusBar: View {
 /// Installed apps whose signature expires soon, each with how much of its
 /// validity remains. Opens Apps, where they are refreshed or re-signed.
 private struct ZagActivityAttentionStrip: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	let items: [ZagActivityAttention]
 	let open: () -> Void
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		VStack(alignment: .leading, spacing: 10) {
 			ZagSectionHeading(title: ZagAppLanguage.localized("Needs Attention"), count: items.count)
@@ -1041,6 +1077,9 @@ private struct ZagActivityAttentionStrip: View {
 /// A row on the spine: the time, the node, then the content. The spine is
 /// drawn around the node, never through it.
 struct ZagActivitySpineRow<Gutter: View, Content: View>: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	let time: String?
 	let node: ZagActivityNode
 	let isFirst: Bool
@@ -1067,6 +1106,9 @@ struct ZagActivitySpineRow<Gutter: View, Content: View>: View {
 	}
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		HStack(alignment: .top, spacing: 0) {
 			if !typeSize.isAccessibilitySize {
 				ZStack(alignment: .topTrailing) {
@@ -1110,6 +1152,9 @@ extension ZagActivitySpineRow where Gutter == EmptyView {
 }
 
 struct ZagActivityNode: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	let symbol: String?
@@ -1118,6 +1163,9 @@ struct ZagActivityNode: View {
 	var diameter: CGFloat = 24
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		ZStack {
 			Circle().fill(tint.opacity(symbol == nil ? 0 : 0.16))
@@ -1136,6 +1184,9 @@ struct ZagActivityNode: View {
 /// An operation on the spine: artwork (with the repository logo, as on
 /// Apps), the app, and what happened in a few words.
 private struct ZagActivityEntry: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	static let iconSize: CGFloat = 44
@@ -1150,6 +1201,9 @@ private struct ZagActivityEntry: View {
 	private var tint: Color { item.isFailure && item.resolved ? .gray : item.outcome.tint }
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		let time = ZagActivityTimestamp.row(item.date, day: .today, now: now, calendar: .autoupdatingCurrent, locale: .autoupdatingCurrent)
 		ZagActivitySpineRow(
@@ -1198,7 +1252,7 @@ private struct ZagActivityEntry: View {
 
 	/// "Updated · To 1.2.3": the outcome in its colour, then the detail.
 	private var outcomeLine: Text {
-		let verb = Text(item.outcome.title).foregroundColor(tint).fontWeight(.semibold)
+		let verb = Text(verbatim: ZagAppLanguage.localized(item.outcome.title)).foregroundColor(tint).fontWeight(.semibold)
 		guard let detail = ZagActivityRowText.compact(item) else { return verb }
 		return verb + Text(" · " + detail).foregroundColor(item.isProblem ? .red : .secondary)
 	}
@@ -1217,6 +1271,9 @@ private struct ZagCompactLabelStyle: LabelStyle {
 /// The start of a day: its calendar tile in the time column, where the
 /// times of its entries follow, and the weekday beside it.
 struct ZagActivityDayMarker: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	let date: Date
@@ -1228,6 +1285,9 @@ struct ZagActivityDayMarker: View {
 	@Environment(\.dynamicTypeSize) private var typeSize
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		ZagActivitySpineRow(time: nil, node: ZagActivityNode(symbol: nil, tint: .secondary, diameter: 10),
 							isFirst: isFirst, isLast: isLast, nodeCenter: 33,
@@ -1280,6 +1340,9 @@ struct ZagActivityDayMarker: View {
 /// isn't this year. The strip is the theme colour, edged with the News
 /// gradient's cyan and violet.
 struct ZagCalendarTile: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	let date: Date
@@ -1295,6 +1358,9 @@ struct ZagCalendarTile: View {
 	}
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		let shape = RoundedRectangle(cornerRadius: 15 * scale, style: .continuous)
 		VStack(spacing: 0) {
@@ -1345,12 +1411,18 @@ struct ZagCalendarTile: View {
 /// One app's artwork with its repository logo, or a batch's first apps
 /// fanned out.
 struct ZagActivityArtworkStack: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	let item: ZagAppActivityItem
 	let size: CGFloat
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		if item.members.count > 1 {
 			let small = (size * 0.68).rounded()
@@ -1382,11 +1454,17 @@ struct ZagActivityArtworkStack: View {
 /// Why older rows say less: what earlier versions recorded, and how to read
 /// a Signed row from that time.
 private struct ZagActivityEarlierRecordsNote: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	let since: Date?
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		HStack(alignment: .top, spacing: 12) {
 			Image(systemName: "clock.arrow.circlepath")
@@ -1413,12 +1491,18 @@ private struct ZagActivityEarlierRecordsNote: View {
 
 /// The first visit: what will appear here, and where to start.
 private struct ZagActivityWelcome: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	let open: (ZagStoreRoute) -> Void
 	@AppStorage("Feather.userTintColor") private var themeColorHex = "#0090FF"
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		let tint = Color(hex: themeColorHex)
 		VStack(spacing: 16) {
@@ -1486,6 +1570,9 @@ private struct ZagActivityWelcome: View {
 /// operation's symbol on a neutral tile. The size never changes, so rows do
 /// not reflow while artwork loads.
 struct ZagActivityArtworkView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	let artwork: ZagActivityArtwork
@@ -1493,6 +1580,9 @@ struct ZagActivityArtworkView: View {
 	var size: CGFloat = 44
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		ZStack {
 			switch artwork {
@@ -1529,6 +1619,9 @@ struct ZagActivityArtworkView: View {
 /// Decodes local icon files off the main thread once and keeps them in a
 /// small memory cache, so scrolling history never re-reads the disk.
 private struct ZagLocalArtwork<Placeholder: View>: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	let url: URL
 	let size: CGFloat
 	@ViewBuilder let placeholder: () -> Placeholder
@@ -1539,6 +1632,9 @@ private struct ZagLocalArtwork<Placeholder: View>: View {
 	}
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		Group {
 			if let image = image ?? Self.cache.object(forKey: url as NSURL) {
 				Image(uiImage: image).appIconStyle(size: size)
@@ -1574,8 +1670,14 @@ private enum ZagLocalArtworkCache {
 /// The grouped surface Activity and Devices share: one continuous rounded
 /// container per section, full width.
 struct ZagActivityGroup<Content: View>: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@ViewBuilder let content: () -> Content
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		VStack(spacing: 0) { content() }
 			.frame(maxWidth: .infinity, alignment: .leading)
 			.background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
@@ -1584,10 +1686,16 @@ struct ZagActivityGroup<Content: View>: View {
 }
 
 struct ZagActivityDivider: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	var leading: CGFloat = 70
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		Rectangle()
 			.fill(Color(uiColor: .separator))
@@ -1605,14 +1713,20 @@ struct ZagActivityRowButtonStyle: ButtonStyle {
 
 /// The outcome as a small tinted capsule, in the detail header.
 struct ZagActivityOutcomeBadge: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	let outcome: ZagActivityOutcome
 	var muted = false
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
-		Text(outcome.title)
+		Text(verbatim: ZagAppLanguage.localized(outcome.title))
 			.font(.caption2.weight(.semibold))
 			.lineLimit(1)
 			.padding(.horizontal, 7)
@@ -1627,6 +1741,9 @@ struct ZagActivityOutcomeBadge: View {
 
 /// What can be done about an entry: in its context menu and its details.
 struct ZagActivityActionButtons: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	let item: ZagAppActivityItem
@@ -1635,6 +1752,9 @@ struct ZagActivityActionButtons: View {
 	@Environment(\.zagAccountClose) private var closeAccount
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		if let updateID = item.updateID, item.isProblem,
 		   let update = updates.updates.first(where: { $0.id == updateID }),
@@ -1685,12 +1805,18 @@ struct ZagActivityItemRoute: Hashable {
 /// Resolves a pushed entry against the current history, so details stay
 /// right while history changes underneath.
 struct ZagActivityDetailRoute: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	let route: ZagActivityItemRoute
 	@ObservedObject var model: ZagAppActivityModel
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		if let item = model.items.first(where: { $0.id == route.id }) {
 			ZagActivityDetailView(item: item, onDevice: item.bundleIdentifier.map(model.installedNow.contains) == true,
@@ -1704,6 +1830,9 @@ struct ZagActivityDetailRoute: View {
 }
 
 private struct ZagActivityDetailView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	let item: ZagAppActivityItem
@@ -1711,6 +1840,9 @@ private struct ZagActivityDetailView: View {
 	let onDeviceIsLive: Bool
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		List {
 			Section {
@@ -1803,7 +1935,7 @@ private struct ZagActivityDetailView: View {
 								.foregroundStyle(milestone.failed ? Color.red : Color.accentColor)
 								.accessibilityHidden(true)
 							VStack(alignment: .leading, spacing: 2) {
-								Text(milestone.title)
+								Text(verbatim: ZagAppLanguage.localized(milestone.title))
 								if let detail = milestone.detail {
 									Text(detail).font(.footnote).foregroundStyle(.secondary).textSelection(.enabled)
 								}

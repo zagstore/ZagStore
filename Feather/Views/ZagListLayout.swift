@@ -20,9 +20,15 @@ enum ZagListLayout {
 }
 
 private struct ZagCompactRowSeparator: ViewModifier {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	let visible: Bool
 
 	func body(content: Content) -> some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		content
 			.listRowSeparator(.hidden)
 			.overlay(alignment: .bottom) {

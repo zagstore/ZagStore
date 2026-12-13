@@ -7,9 +7,15 @@ enum ZagInstallationStatusStyle {
 }
 
 struct ZagInstallationStatusIndicator: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     let systemName: String
 
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         Image(systemName: systemName)
             .font(ZagInstallationStatusStyle.font)
             .frame(width: ZagInstallationStatusStyle.indicatorColumn, alignment: .center)
@@ -19,6 +25,9 @@ struct ZagInstallationStatusIndicator: View {
 /// A status row on the Installation screens: tinted leading icon and title,
 /// trailing status text and indicator.
 struct ZagInstallationStatusRow: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     let title: String
     var systemImage = "circle"
     var usesPairingIcon = false
@@ -28,6 +37,9 @@ struct ZagInstallationStatusRow: View {
     let color: Color
 
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         HStack {
             Label {
                 Text(title).foregroundStyle(.primary)

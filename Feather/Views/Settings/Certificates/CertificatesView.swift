@@ -10,6 +10,9 @@ import NimbleViews
 
 // MARK: - View
 struct CertificatesView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @Environment(\.zagTranslationRevision)
     private var zagRuntimeTranslationRevision
     @Environment(\.dismiss) private var dismiss
@@ -235,6 +238,9 @@ struct CertificatesView: View {
     }
 
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         let _ = zagRuntimeTranslationRevision
         _certificateList
         .listStyle(.plain)
@@ -363,7 +369,7 @@ struct CertificatesView: View {
 		} message: { cert in
 			Text(
 				String(
-					format: .localized("Delete %@ from Zag Store? This removes the certificate and its signing files."),
+					format: ZagAppLanguage.localized("Delete %@ from Zag Store? This removes the certificate and its signing files."),
 					cert.nickname ?? Storage.shared.getProvisionFileDecoded(for: cert)?.Name ?? ZagAppLanguage.localized("this certificate")
 				)
 			)
@@ -704,8 +710,14 @@ extension CertificatesView {
 // Keep the custom plain-list cards and typography while reducing only the
 // scroll-content top inset. Do not use Form here: it changes row presentation.
 private struct ZagCertificatesTopInset: ViewModifier {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @ViewBuilder
     func body(content: Content) -> some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         if #available(iOS 17.0, *) {
             content.contentMargins(.top, 0, for: .scrollContent)
         } else {
@@ -717,6 +729,9 @@ private struct ZagCertificatesTopInset: ViewModifier {
 
 
 struct ZagCertificatesNativeBottomSearch: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @Environment(\.zagTranslationRevision)
     private var zagRuntimeTranslationRevision
     @Binding var text: String
@@ -728,6 +743,9 @@ struct ZagCertificatesNativeBottomSearch: View {
     @FocusState private var focused: Bool
 
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         let _ = zagRuntimeTranslationRevision
         if #available(iOS 17.0, *) {
             ZagCertificatesUIKitBottomSearch(
@@ -886,7 +904,13 @@ private struct ZagCertificatesUIKitBottomSearch: UIViewRepresentable {
 }
 
 private struct ZagCertificateSectionTitleRow: ViewModifier {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     func body(content: Content) -> some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         content
             .font(.system(.headline))
             .foregroundStyle(.secondary)
@@ -912,6 +936,9 @@ extension View {
 }
 
 private struct ZagBottomSearchPlacement: ViewModifier {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     static let height: CGFloat = 48
     /// Between the bar and its close button, as on the Apps page.
     static let closeGap: CGFloat = 12
@@ -940,6 +967,9 @@ private struct ZagBottomSearchPlacement: ViewModifier {
 
     @ViewBuilder
     func body(content: Content) -> some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         if #available(iOS 17.0, *) {
             modernBody(content: content)
         } else {

@@ -11,6 +11,9 @@ import UIKit
 // space SwiftUI gives it: the page's usable content width. No fixed
 // offsets, replacement segmented controls or masks.
 struct ZagScopeBar: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @Binding var selection: String
     var titles: [String]
     var values: [String]? = nil
@@ -21,18 +24,21 @@ struct ZagScopeBar: View {
     }
 
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         if #available(iOS 17.0, *) {
             ZagModernScopeBar(
                 selection: $selection,
-                titles: titles,
-                values: values,
+                titles: titles.map { ZagAppLanguage.localized($0) },
+                values: values ?? titles,
                 pinnedToRow: pinnedToRow
             )
         } else {
             Picker(ZagAppLanguage.localized("Selection"), selection: $selection) {
                 ForEach(titles.indices, id: \.self) { index in
                     if (values ?? titles).indices.contains(index) {
-                        Text(titles[index])
+                        Text(verbatim: ZagAppLanguage.localized(titles[index]))
                             .tag((values ?? titles)[index])
                     }
                 }
@@ -279,11 +285,17 @@ extension Binding where Value == String {
 }
 
 private struct ZagTabSlideIn: ViewModifier {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	let state: ZagTabSlideState
 	@Environment(\.accessibilityReduceMotion) private var reduceMotion
 	@State private var progress: CGFloat = 0
 
 	func body(content: Content) -> some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		content
 			// One geometry for the whole content, so images that finish
 			// loading mid-slide (app icons) move with it.
@@ -305,8 +317,14 @@ enum ZagTabSlideMotion {
 
 /// Moves a subtree as one piece when its geometry animates (iOS 17 and later).
 struct ZagGeometryGroup: ViewModifier {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@ViewBuilder
 	func body(content: Content) -> some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		if #available(iOS 17.0, *) {
 			content.geometryGroup()
 		} else {

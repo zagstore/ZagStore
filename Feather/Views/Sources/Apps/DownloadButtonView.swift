@@ -13,6 +13,9 @@ import CoreData
 import IDeviceSwift
 
 struct DownloadButtonView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	let app: ASRepository.App
@@ -206,6 +209,9 @@ struct DownloadButtonView: View {
 	}
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		ZStack {
 			// One control in one place: Get / Install / Update contracts into

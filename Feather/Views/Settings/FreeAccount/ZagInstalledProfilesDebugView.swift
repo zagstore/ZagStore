@@ -163,9 +163,15 @@ final class ZagInstalledProfilesProbe: ObservableObject {
 }
 
 struct ZagInstalledProfilesDebugView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@StateObject private var probe = ZagInstalledProfilesProbe()
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		List {
 			Section {
 				VStack(alignment: .leading, spacing: 10) {

@@ -13,6 +13,9 @@ import NukeUI
 // MARK: - View
 
 struct SourcesAddView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	@Environment(\.dismiss) private var dismiss
@@ -88,6 +91,9 @@ struct SourcesAddView: View {
 	// MARK: Body
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		NavigationStack {
 			Form {

@@ -9,6 +9,9 @@
 import SwiftUI
 
 struct ExpandableText: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	let text: String
 	let lineLimit: Int
 
@@ -16,6 +19,9 @@ struct ExpandableText: View {
 	@State private var truncated: Bool = false
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		VStack(alignment: .leading, spacing: 4) {
 			Text(text)
 				.lineLimit(expanded ? nil : lineLimit)

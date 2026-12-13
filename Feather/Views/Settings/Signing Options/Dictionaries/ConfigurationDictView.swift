@@ -10,6 +10,9 @@ import NimbleViews
 
 // MARK: - View
 struct ConfigurationDictView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	@State private var _isAddingPresenting = false
@@ -19,6 +22,9 @@ struct ConfigurationDictView: View {
 	
 	// MARK: Body
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		NBList(title, type: .list) {
 			ForEach(dataDict.sorted(by: { $0.key < $1.key }), id: \.key) { key, value in

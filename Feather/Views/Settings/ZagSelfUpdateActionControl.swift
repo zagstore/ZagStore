@@ -4,6 +4,9 @@ import SwiftUI
 /// into the original spectrum track and expands for every terminal outcome.
 /// The status line below changes only after the capsule's geometry arrives.
 struct ZagSelfUpdateActionControl: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     let state: ZagSelfUpdateActionState
     var disabled = false
     let action: () -> Void
@@ -59,6 +62,9 @@ struct ZagSelfUpdateActionControl: View {
     }
 
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         let _ = translationRevision
         VStack(spacing: 8) {
             Button {
@@ -214,9 +220,15 @@ private struct ZagStatusTarget: Equatable {
 /// The status line: approved footnote typography, and a percentage that rolls
 /// with the same native digit transition as the Sources app count.
 private struct ZagUpdateStatusText: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     let line: ZagUpdateStatusLine
 
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         // One concatenated Text, so wrapping matches a plain line; only the
         // changed digits roll because the message characters never change.
         (Text(verbatim: ZagAppLanguage.localized(line.message)) + Text(line.percent.map { " \($0)%" } ?? "").monospacedDigit())
@@ -234,6 +246,9 @@ private struct ZagUpdateStatusText: View {
 /// finally to the exact target. Unanimated changes are not observed here, so
 /// callers report those themselves. Callers must be idempotent.
 struct ZagAnimationArrival: ViewModifier, Animatable {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     var animatableData: Double {
         didSet {
             guard animatableData == target else { return }
@@ -250,5 +265,8 @@ struct ZagAnimationArrival: ViewModifier, Animatable {
         self.onArrival = onArrival
     }
 
-    func body(content: Content) -> some View { content }
+    func body(content: Content) -> some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+         content }
 }

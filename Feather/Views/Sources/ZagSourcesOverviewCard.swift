@@ -8,6 +8,9 @@ import NukeUI
 // line says only what the page knows: refreshing, couldn't load, or loaded.
 
 struct ZagSourcesOverviewCard: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	let overview: ZagSourcesOverview
@@ -28,6 +31,9 @@ struct ZagSourcesOverviewCard: View {
 	private var isLoading: Bool { overview.loadedCount == 0 && !overview.entries.isEmpty }
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		Group {
 			if isRegular {
@@ -351,6 +357,9 @@ struct ZagSourcesOverviewCard: View {
 /// A status symbol; the refresh arrows turn while repositories refresh,
 /// unless Reduce Motion is on.
 private struct ZagSourcesStatusSymbol: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	let symbol: String
@@ -359,6 +368,9 @@ private struct ZagSourcesStatusSymbol: View {
 	@State private var angle = 0.0
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		Image(systemName: symbol)
 			.font(.footnote.weight(.semibold))
@@ -372,12 +384,18 @@ private struct ZagSourcesStatusSymbol: View {
 
 /// A repository icon as the Sources rows load it (the same cached image).
 private struct ZagSourcesOverviewIcon: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	let url: URL?
 	let size: CGFloat
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		let shape = RoundedRectangle(cornerRadius: size * 0.2677, style: .continuous)
 		Group {

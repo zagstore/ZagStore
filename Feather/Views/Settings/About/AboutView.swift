@@ -3,6 +3,9 @@ import NimbleViews
 
 // MARK: - Zag Store About
 struct AboutView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @Environment(\.zagTranslationRevision)
     private var zagRuntimeTranslationRevision
     @State private var gradientRotation: Double = 0
@@ -19,6 +22,9 @@ struct AboutView: View {
     }
 
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         let _ = zagRuntimeTranslationRevision
         NBList(ZagAppLanguage.localized("About")) {
             Section {

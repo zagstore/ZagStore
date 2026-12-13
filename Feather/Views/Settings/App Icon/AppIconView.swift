@@ -10,6 +10,9 @@ import NimbleViews
 import UIKit
 
 struct AppIconView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @Environment(\.zagTranslationRevision)
     private var zagRuntimeTranslationRevision
     @Binding var currentIcon: String?
@@ -196,12 +199,15 @@ struct AppIconView: View {
     }
 
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         let _ = zagRuntimeTranslationRevision
         Form {
             Section {
                 // Measure the real scope instead of shifting a 76-point
                 // search bar outside a 21-point Form row.
-                ZagScopeBar(selection: $previewAppearance, titles: ["Light", "Dark"])
+                ZagScopeBar(selection: $previewAppearance, titles: [ZagAppLanguage.localized("Light"), ZagAppLanguage.localized("Dark")], values: ["Light", "Dark"])
                     .frame(maxWidth: .infinity)
                     .frame(height: UISegmentedControl(items: ["Light", "Dark"]).intrinsicContentSize.height)
                     .accessibilityLabel(ZagAppLanguage.localized("App Icon Preview Appearance"))
@@ -250,8 +256,14 @@ struct AppIconView: View {
 // The project supports older iOS deployment targets. Apply the native
 // inter-section spacing API only where it exists; do not change either header.
 private struct ZagAppIconCompactSections: ViewModifier {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @ViewBuilder
     func body(content: Content) -> some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         if #available(iOS 26.0, *) {
             content.listSectionSpacing(.custom(0))
         } else if #available(iOS 17.0, *) {
@@ -266,10 +278,16 @@ private struct ZagAppIconCompactSections: ViewModifier {
 // SwiftUI applies listSectionMargins to Section itself. Applying it to the
 // enclosing Form did not reduce the section margins on iOS 26.
 private struct ZagAppIconSectionMargins: ViewModifier {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     var edges: Edge.Set = .vertical
 
     @ViewBuilder
     func body(content: Content) -> some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         if #available(iOS 26.0, *) {
             content.listSectionMargins(edges, 0)
         } else {

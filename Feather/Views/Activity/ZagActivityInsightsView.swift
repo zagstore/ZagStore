@@ -7,6 +7,9 @@ import NukeUI
 // outcome, failure or category opens the timeline filtered to it.
 
 struct ZagActivityInsightsView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	@ObservedObject var appModel: ZagAppActivityModel
@@ -47,6 +50,9 @@ struct ZagActivityInsightsView: View {
 	}
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		NavigationStack {
 			ScrollView {
@@ -182,7 +188,7 @@ struct ZagActivityInsightsView: View {
 		Button { show(filter) } label: {
 			HStack(spacing: 6) {
 				Circle().fill(tint).frame(width: 7, height: 7)
-				Text(filter.title)
+				Text(verbatim: ZagAppLanguage.localized(filter.title))
 					.font(.footnote.weight(.medium))
 					.foregroundStyle(.primary)
 					.lineLimit(1)
@@ -216,7 +222,7 @@ struct ZagActivityInsightsView: View {
 				ForEach([ZagActivityPulse.Kind.updated, .installed, .signed, .refreshed], id: \.self) { kind in
 					HStack(spacing: 4) {
 						Circle().fill(kind.tint).frame(width: 7, height: 7)
-						Text(ZagAppActivityFilter(kind: kind).title)
+						Text(verbatim: ZagAppLanguage.localized(ZagAppActivityFilter(kind: kind).title))
 					}
 				}
 			}
@@ -392,7 +398,7 @@ struct ZagActivityInsightsView: View {
 						} label: {
 							VStack(alignment: .leading, spacing: 5) {
 								HStack {
-									Text(category.title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+									Text(verbatim: ZagAppLanguage.localized(category.title)).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
 									Spacer()
 									Text(count.formatted())
 										.font(.subheadline.weight(.semibold).monospacedDigit())
@@ -432,6 +438,9 @@ extension ZagAppActivityFilter {
 
 /// One Insights section: a title, a frosted pane, and an optional note.
 private struct ZagInsightsPanel<Content: View, Footer: View>: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	let title: String
 	@ViewBuilder let content: () -> Content
 	@ViewBuilder let footer: () -> Footer
@@ -444,6 +453,9 @@ private struct ZagInsightsPanel<Content: View, Footer: View>: View {
 	}
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		VStack(alignment: .leading, spacing: 8) {
 			Text(title)
 				.font(.title3.weight(.bold))
@@ -472,6 +484,9 @@ extension ZagInsightsPanel where Footer == EmptyView {
 
 /// A part of a whole, as a filled bar.
 private struct ZagInsightsShareBar: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	let part: Int
@@ -480,6 +495,9 @@ private struct ZagInsightsShareBar: View {
 	var height: CGFloat = 8
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		GeometryReader { proxy in
 			Capsule().fill(Color.primary.opacity(0.07))
@@ -495,11 +513,17 @@ private struct ZagInsightsShareBar: View {
 
 /// A repository's icon, as Sources shows it (the same cached image).
 private struct ZagInsightsRepositoryIcon: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	let url: URL?
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		Group {
 			if let url {
@@ -529,6 +553,9 @@ private struct ZagInsightsRepositoryIcon: View {
 /// Stacked bars in the outcome colours, drawn like the page's 7-day strip:
 /// no chart framework, so nothing more is loaded at launch.
 private struct ZagInsightsTrendChart: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	let trend: ZagActivityTrend
@@ -539,6 +566,9 @@ private struct ZagInsightsTrendChart: View {
 	private static let kinds: [ZagActivityPulse.Kind] = [.failed, .other, .refreshed, .signed, .installed, .updated]
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		let busiest = max(trend.busiest, 1)
 		VStack(alignment: .leading, spacing: 6) {

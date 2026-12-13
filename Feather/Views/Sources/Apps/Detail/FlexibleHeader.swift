@@ -16,9 +16,15 @@ import SwiftUI
 /// A view modifier that stretches content when the containing geometry offset changes.
 @available(iOS 18.0, *)
 private struct FlexibleHeaderContentModifier: ViewModifier {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(FlexibleHeaderGeometry.self) private var geometry
 
 	func body(content: Content) -> some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let height = (geometry.windowHeight / 3.2) - geometry.offset
 		content
 			.frame(height: height)
@@ -30,9 +36,15 @@ private struct FlexibleHeaderContentModifier: ViewModifier {
 /// A view modifier that tracks scroll geometry and window size to update header behavior.
 @available(iOS 18.0, *)
 private struct FlexibleHeaderScrollViewModifier: ViewModifier {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@State private var geometry = FlexibleHeaderGeometry()
 
 	func body(content: Content) -> some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		content
 			.onScrollGeometryChange(for: CGFloat.self) { geometry in
 				min(geometry.contentOffset.y + geometry.contentInsets.top, 0)

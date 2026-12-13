@@ -93,18 +93,18 @@ enum ZagActivityOutcome: String, CaseIterable, Sendable {
 	/// The badge text.
 	var title: String {
 		switch self {
-		case .imported: return String(localized: "Imported")
-		case .signed: return String(localized: "Signed")
-		case .installed: return String(localized: "Installed")
-		case .updated: return String(localized: "Updated")
-		case .refreshed: return String(localized: "Refreshed")
-		case .failed: return String(localized: "Failed")
-		case .sourceAdded: return String(localized: "Source Added")
-		case .sourceRemoved: return String(localized: "Source Removed")
-		case .certificateAdded: return String(localized: "Certificate Added")
-		case .devicePaired: return String(localized: "Paired")
-		case .pairingReplaced: return String(localized: "Pairing Replaced")
-		case .storageCleaned: return String(localized: "Cleaned Up")
+		case .imported: return zagActivityPresentationWording("Imported")
+		case .signed: return zagActivityPresentationWording("Signed")
+		case .installed: return zagActivityPresentationWording("Installed")
+		case .updated: return zagActivityPresentationWording("Updated")
+		case .refreshed: return zagActivityPresentationWording("Refreshed")
+		case .failed: return zagActivityPresentationWording("Failed")
+		case .sourceAdded: return zagActivityPresentationWording("Source Added")
+		case .sourceRemoved: return zagActivityPresentationWording("Source Removed")
+		case .certificateAdded: return zagActivityPresentationWording("Certificate Added")
+		case .devicePaired: return zagActivityPresentationWording("Paired")
+		case .pairingReplaced: return zagActivityPresentationWording("Pairing Replaced")
+		case .storageCleaned: return zagActivityPresentationWording("Cleaned Up")
 		}
 	}
 
@@ -201,14 +201,14 @@ enum ZagAppActivityFilter: String, CaseIterable, Sendable {
 
 	var title: String {
 		switch self {
-		case .all: return String(localized: "All Activity")
-		case .updated: return String(localized: "Updated")
-		case .installed: return String(localized: "Installed")
-		case .signed: return String(localized: "Signed")
-		case .imported: return String(localized: "Imported")
-		case .refreshed: return String(localized: "Refreshed")
-		case .problems: return String(localized: "Problems")
-		case .setup: return String(localized: "Sources, Pairing & Storage")
+		case .all: return zagActivityPresentationWording("All Activity")
+		case .updated: return zagActivityPresentationWording("Updated")
+		case .installed: return zagActivityPresentationWording("Installed")
+		case .signed: return zagActivityPresentationWording("Signed")
+		case .imported: return zagActivityPresentationWording("Imported")
+		case .refreshed: return zagActivityPresentationWording("Refreshed")
+		case .problems: return zagActivityPresentationWording("Problems")
+		case .setup: return zagActivityPresentationWording("Sources, Pairing & Storage")
 		}
 	}
 
@@ -233,9 +233,9 @@ struct ZagAppActivitySection: Identifiable, Equatable, Sendable {
 	var id: String { day.rawValue }
 	var title: String {
 		switch day {
-		case .today: return String(localized: "Today")
-		case .yesterday: return String(localized: "Yesterday")
-		case .earlier: return String(localized: "Earlier")
+		case .today: return zagActivityPresentationWording("Today")
+		case .yesterday: return zagActivityPresentationWording("Yesterday")
+		case .earlier: return zagActivityPresentationWording("Earlier")
 		}
 	}
 }
@@ -366,8 +366,8 @@ enum ZagAppActivityTimeline {
 		let account = events.reversed().compactMap(\.account).first
 		let attribution: String?
 		switch method {
-		case .appleAccount: attribution = account.map { String(localized: "Apple Account \($0)") } ?? String(localized: "Apple Account")
-		case .certificate: attribution = String(localized: "Certificate")
+		case .appleAccount: attribution = account.map { String(localized: "Apple Account \($0)") } ?? zagActivityPresentationWording("Apple Account")
+		case .certificate: attribution = zagActivityPresentationWording("Certificate")
 		case nil: attribution = nil
 		}
 		let failure = outcome == .failed ? deciding : nil
@@ -375,14 +375,14 @@ enum ZagAppActivityTimeline {
 			id: "op-" + events[0].id,
 			outcome: outcome,
 			date: operation.last,
-			appName: name ?? bundle ?? String(localized: "App"),
+			appName: name ?? bundle ?? zagActivityPresentationWording("App"),
 			bundleIdentifier: bundle,
 			version: deciding.version ?? (outcome == .failed ? nil : events.reversed().compactMap(\.version).first),
 			previousVersion: deciding.previousVersion,
 			source: source,
 			artwork: artwork,
 			attribution: attribution,
-			failureMessage: failure.map { $0.detail ?? String(localized: "The operation didn't finish.") },
+			failureMessage: failure.map { $0.detail ?? zagActivityPresentationWording("The operation didn't finish.") },
 			failurePhase: failure?.phase,
 			updateID: events.compactMap(\.updateID).first,
 			milestones: milestones(events),
@@ -397,7 +397,7 @@ enum ZagAppActivityTimeline {
 			let title: String
 			switch outcome {
 			case .failed:
-				title = event.phase.map { String(localized: "\($0) failed") } ?? String(localized: "Failed")
+				title = event.phase.map { String(localized: "\($0) failed") } ?? zagActivityPresentationWording("Failed")
 			case .updated:
 				title = event.version.map { String(localized: "Updated to \($0)") } ?? outcome.title
 			case .installed, .signed, .imported:
@@ -479,7 +479,7 @@ enum ZagAppActivityTimeline {
 				id: "legacy-" + record.id.uuidString, outcome: outcome, date: record.timestamp,
 				appName: name, bundleIdentifier: bundle,
 				artwork: .resolve(stored: icon, iconsDirectory: iconsDirectory, fileExists: fileExists),
-				failureMessage: outcome == .failed ? (record.detail ?? String(localized: "The update didn't finish.")) : nil,
+				failureMessage: outcome == .failed ? (record.detail ?? zagActivityPresentationWording("The update didn't finish.")) : nil,
 				updateID: record.updateID,
 				milestones: all.map {
 					.init(title: legacyMilestoneTitle($0.status), date: $0.timestamp,
@@ -487,16 +487,16 @@ enum ZagAppActivityTimeline {
 				},
 				isLegacy: true)
 			if let sourceIcon = all.compactMap(\.sourceIconURL).last {
-				item.source = ZagAppOperationSource(name: String(localized: "Repository"), identity: nil, iconURL: sourceIcon)
+				item.source = ZagAppOperationSource(name: zagActivityPresentationWording("Repository"), identity: nil, iconURL: sourceIcon)
 			}
 			result.append(item)
 		}
 		for record in signings where !consumed.contains(record.id) {
 			result.append(ZagAppActivityItem(
 				id: "legacy-" + record.id.uuidString, outcome: .signed, date: record.timestamp,
-				appName: record.appName ?? record.detail ?? String(localized: "App"), bundleIdentifier: record.detail,
+				appName: record.appName ?? record.detail ?? zagActivityPresentationWording("App"), bundleIdentifier: record.detail,
 				artwork: .resolve(stored: record.iconURL, iconsDirectory: iconsDirectory, fileExists: fileExists),
-				attribution: String(localized: "Certificate"),
+				attribution: zagActivityPresentationWording("Certificate"),
 				milestones: [.init(title: legacyMilestoneTitle("Signed"), date: record.timestamp, detail: nil, failed: false)],
 				isLegacy: true))
 		}
@@ -508,7 +508,7 @@ enum ZagAppActivityTimeline {
 		var result: [ZagAppActivityItem] = []
 		for record in native {
 			let artwork: ZagActivityArtwork = record.iconFile.map { .localFile(URL(fileURLWithPath: $0)) } ?? .none
-			let attribution = record.account.map { String(localized: "Apple Account \($0)") } ?? String(localized: "Apple Account")
+			let attribution = record.account.map { String(localized: "Apple Account \($0)") } ?? zagActivityPresentationWording("Apple Account")
 			func early(_ date: Date) -> Bool { cutover.map { date < $0 } ?? true }
 			if early(record.signedAt) {
 				// Installed only when the device confirmed it.
@@ -533,8 +533,8 @@ enum ZagAppActivityTimeline {
 					id: "native-failure-\(record.signedUUID)-\(failure.date.timeIntervalSince1970)", outcome: .failed,
 					date: failure.date, appName: record.appName, bundleIdentifier: record.bundleIdentifier,
 					artwork: artwork, attribution: attribution, failureMessage: failure.reason,
-					failurePhase: String(localized: "Refresh"), failureNeedsUser: failure.needsUser,
-					milestones: [.init(title: String(localized: "Refresh failed"), date: failure.date, detail: failure.reason, failed: true)],
+					failurePhase: zagActivityPresentationWording("Refresh"), failureNeedsUser: failure.needsUser,
+					milestones: [.init(title: zagActivityPresentationWording("Refresh failed"), date: failure.date, detail: failure.reason, failed: true)],
 					isLegacy: true))
 			}
 		}
@@ -634,10 +634,10 @@ enum ZagAppActivityTimeline {
 
 	static func legacyMilestoneTitle(_ status: String) -> String {
 		switch status {
-		case "Installed": return String(localized: "Installed")
-		case "Ready to Install": return String(localized: "Prepared for installation")
-		case "Failed": return String(localized: "Failed")
-		case "Signed": return String(localized: "Signed")
+		case "Installed": return zagActivityPresentationWording("Installed")
+		case "Ready to Install": return zagActivityPresentationWording("Prepared for installation")
+		case "Failed": return zagActivityPresentationWording("Failed")
+		case "Signed": return zagActivityPresentationWording("Signed")
 		default: return status
 		}
 	}
@@ -816,9 +816,9 @@ enum ZagActivityPeriod: String, CaseIterable, Sendable {
 
 	var title: String {
 		switch self {
-		case .all: return String(localized: "All Time")
-		case .week: return String(localized: "Last 7 Days")
-		case .month: return String(localized: "Last 30 Days")
+		case .all: return zagActivityPresentationWording("All Time")
+		case .week: return zagActivityPresentationWording("Last 7 Days")
+		case .month: return zagActivityPresentationWording("Last 30 Days")
 		}
 	}
 
@@ -1178,4 +1178,13 @@ enum ZagActivityRowText {
 		case .storageCleaned: return "internaldrive"
 		}
 	}
+}
+
+// This helper is used only for computed presentation wording, never event IDs.
+private func zagActivityPresentationWording(_ key: String) -> String {
+    #if os(iOS)
+    return ZagAppLanguage.localized(key)
+    #else
+    return key
+    #endif
 }

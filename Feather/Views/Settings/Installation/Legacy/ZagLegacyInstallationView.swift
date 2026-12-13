@@ -11,6 +11,9 @@ import UniformTypeIdentifiers
 /// heartbeat's `start` never waits. Presentations are attached once, to the
 /// list itself, never to a group of sections.
 struct ZagLegacyInstallationView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	@AppStorage("Feather.userTintColor") private var themeColorHex = "#0090FF"
@@ -33,6 +36,9 @@ struct ZagLegacyInstallationView: View {
 	static let pairingGuideURL = URL(string: "https://github.com/claration/Impactor#pairing-file")
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		NBList(ZagAppLanguage.localized("Installation")) {
 			statusSection

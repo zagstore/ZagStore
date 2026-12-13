@@ -13,6 +13,9 @@ import Security
 
 // MARK: - View
 struct CertificatesInfoView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @Environment(\.zagTranslationRevision)
     private var zagRuntimeTranslationRevision
 	@Environment(\.dismiss) var dismiss
@@ -28,6 +31,9 @@ struct CertificatesInfoView: View {
 	
     // MARK: - Certificate details hub
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         let _ = zagRuntimeTranslationRevision
         Form {
             if let data {
@@ -327,7 +333,7 @@ extension CertificatesInfoView {
                     Image(systemName: result.isMatch ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")
                         .foregroundStyle(result.isMatch ? Color.green : Color.orange)
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(result.title)
+                        Text(verbatim: ZagAppLanguage.localized(result.title))
                             .font(.subheadline.weight(.semibold))
                         Text(result.explanation)
                             .font(.caption)
@@ -424,7 +430,7 @@ extension CertificatesInfoView {
                     Image(systemName: check.matches ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
                         .foregroundStyle(check.matches ? Color.green : Color.orange)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(check.title)
+                        Text(verbatim: ZagAppLanguage.localized(check.title))
                             .font(.subheadline.weight(.semibold))
                         Text(check.explanation)
                             .font(.caption)
@@ -639,7 +645,7 @@ extension CertificatesInfoView {
                           ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                         .foregroundStyle(result.issues.isEmpty && result.error == nil ? Color.green : Color.orange)
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(result.title)
+                        Text(verbatim: ZagAppLanguage.localized(result.title))
                             .font(.subheadline.weight(.semibold))
                         Text(result.summary)
                             .font(.caption)

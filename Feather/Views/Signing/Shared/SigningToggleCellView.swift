@@ -9,11 +9,17 @@
 import SwiftUI
 
 struct SigningToggleCellView<T>: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	let title: String
 	@Binding var options: T?
 	let arrayKeyPath: WritableKeyPath<T, [String]>
 	
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		Toggle(title, isOn: Binding(
 			get: {
 				guard let options = options else { return false }

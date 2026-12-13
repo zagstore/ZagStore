@@ -9,6 +9,9 @@ import SwiftUI
 
 // MARK: - View
 struct AppearanceTintColorView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@AppStorage("Feather.userTintColor") private var _selectedColorHex: String = "#0090FF"
 	private let _tintOptions: [(name: String, hex: String)] = [
 		("Native", 		"#0090FF"),
@@ -25,6 +28,9 @@ struct AppearanceTintColorView: View {
 	]
 	// MARK: Body
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		ScrollView(.horizontal, showsIndicators: false) {
 			LazyHGrid(rows: [GridItem(.fixed(100))], spacing: 12) {
 				ForEach(_tintOptions, id: \.hex) { option in

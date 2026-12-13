@@ -6,9 +6,15 @@ import SwiftUI
 
 /// The read-only inventory and the owner's approval of each change.
 struct ZagExistingAccountSection: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@ObservedObject var model: ZagLiveExperimentModel
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		Section {
 			Button(ZagAppLanguage.localized("Read Account Inventory (read-only)")) { Task { await model.readInventory() } }
 				.disabled(!model.canRun || model.signIn?.phase != .signedIn)

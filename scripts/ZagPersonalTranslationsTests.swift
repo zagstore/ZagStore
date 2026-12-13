@@ -8,7 +8,7 @@ import Foundation
         let data = Data(#"{"Settings":"Настройки","Apps":"Приложения","%lld Apps":{"variations":{"plural":{"one":"%lld приложение","other":"%lld приложения"}}},"URL":"https://example.org","Missing":null}"#.utf8)
         try data.write(to: base)
         let english = root.appendingPathComponent("en-GB.json")
-        try Data(#"{"Missing":"Missing","%lld Apps":{"variations":{"plural":{"other":"%lld Apps"}}}}"#.utf8).write(to: english)
+        try Data(#"{"Settings":"Settings","Missing":"Missing","%lld Apps":{"variations":{"plural":{"other":"%lld Apps"}}}}"#.utf8).write(to: english)
         let store = ZagPersonalTranslations(directory: root.appendingPathComponent("overrides"), defaultsURL: { $0 == "en-GB" ? english : base })
         func require(_ condition: Bool, _ name: String) { precondition(condition, name); print("PASS: \(name)") }
         let empty = try store.export(language: "bg")
@@ -56,6 +56,11 @@ import Foundation
         require(ZagTranslationPlural.category(22, language: "ru") == "few" && ZagTranslationPlural.category(11, language: "ru") == "many", "Russian integer plurals")
         require(ZagTranslationPlural.category(2, language: "ar") == "two", "Arabic integer plurals")
         require(ZagTranslationPlural.category(Int.min, language: "pl") == "many", "Extreme negative integer safe")
+        for _ in 0..<20 {
+            require(final.resolved("Settings", language: "bg", schema: schema) == "Нови настройки", "Bulgarian remains Bulgarian")
+            require(final.resolved("Settings", language: "en-GB", schema: schema) == "Settings", "English remains English after Bulgarian lookup")
+        }
+        require(final.bundled("Settings", language: "en-GB") == "Settings", "Fallback reads bundled English, not personal or official wording")
         print("SUCCESS: Personal translation store tests passed")
     }
 }

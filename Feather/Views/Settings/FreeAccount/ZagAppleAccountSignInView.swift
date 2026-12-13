@@ -75,11 +75,17 @@ final class ZagAppleAccountSignInController: ObservableObject {
 }
 
 struct ZagAppleAccountSignInView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	@StateObject private var controller = ZagAppleAccountSignInController()
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		Group {
 			if let native = controller.nativeModel {
@@ -105,6 +111,9 @@ struct ZagAppleAccountSignInView: View {
 }
 
 private struct ZagAppleAccountSignInContent: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	@ObservedObject var model: ZagFreeAccountSignInModel
@@ -125,6 +134,9 @@ private struct ZagAppleAccountSignInContent: View {
 	}
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		Form {
 			statusSection

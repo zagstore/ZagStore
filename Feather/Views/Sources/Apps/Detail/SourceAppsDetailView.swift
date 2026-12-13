@@ -14,6 +14,9 @@ import NukeUI
 
 // MARK: - SourceAppsDetailView
 struct SourceAppsDetailView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.scenePhase) private var scenePhase
 	@ObservedObject var downloadManager = DownloadManager.shared
 	@ObservedObject private var pairingCore = ZagRPPairingCore.shared
@@ -49,6 +52,9 @@ struct SourceAppsDetailView: View {
 	var prefetchedFeaturedSource: ZagFeaturedArtworkSource? = nil
 	
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		_detailPresented
 	}
 
@@ -613,9 +619,15 @@ enum ZagAppDetailHeaderHero: @unchecked Sendable {
 }
 
 struct ZagAppDetailHeaderImage: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	let hero: ZagAppDetailHeaderHero
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		GeometryReader { geometry in
 			let width = geometry.size.width
 			let height = geometry.size.height

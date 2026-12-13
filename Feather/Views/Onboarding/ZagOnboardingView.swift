@@ -6,6 +6,9 @@ import CoreData
 /// are skipped or shown as done; every step except Welcome can be left for
 /// later in Settings.
 struct ZagOnboardingView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	/// This launch's live check found the saved pairing no longer accepted.
 	var pairingRejected = false
 	/// Set when opened as the Setup Guide (from Settings, or for pairing after
@@ -34,6 +37,9 @@ struct ZagOnboardingView: View {
 	private var tint: Color { ZagWideGamutTint.color(hex: tintHex) }
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		NavigationStack {
 			GeometryReader { proxy in
 				let compact = proxy.size.width <= 375 || proxy.size.height < 600
@@ -135,7 +141,7 @@ struct ZagOnboardingView: View {
 		VStack(spacing: 6) {
 			primaryButton
 			if let secondary = secondaryAction {
-				Button(secondary.title, action: secondary.perform)
+				Button(ZagAppLanguage.localized(secondary.title), action: secondary.perform)
 					.font(.body.weight(.medium))
 					.frame(maxWidth: .infinity, minHeight: 44)
 			}
@@ -155,7 +161,7 @@ struct ZagOnboardingView: View {
 
 	@ViewBuilder private var primaryButton: some View {
 		let (title, enabled) = primaryAction
-		let label = Text(title).font(.headline).frame(maxWidth: .infinity, minHeight: 34)
+		let label = Text(verbatim: ZagAppLanguage.localized(title)).font(.headline).frame(maxWidth: .infinity, minHeight: 34)
 		if #available(iOS 26.0, *) {
 			Button(action: primary) { label }
 				.buttonStyle(.glassProminent)
@@ -247,7 +253,7 @@ struct ZagOnboardingView: View {
 						"Altstore compatible sources.")
 				feature("signature", "Signed your way",
 						"Own certificate or free Apple IDs.")
-				feature("iphone.gen3.radiowaves.left.and.right", "Installed on this \(ZagDeviceWording.noun)",
+				feature("iphone.gen3.radiowaves.left.and.right", ZagAppLanguage.template("Installed on this {0}", arguments: [ZagAppLanguage.argument(ZagDeviceWording.noun)]),
 						"No computer needed.")
 			}
 			.padding(compact ? 14 : 22)
@@ -276,7 +282,7 @@ struct ZagOnboardingView: View {
 						   status: model.certificateReady ? "Imported" : nil)
 				methodCard(.appleID, symbol: "person.crop.circle.fill", title: "Apple IDs",
 						   detail: "Sign with free Apple IDs. Apps renew every 7 days, up to 3 at a time.",
-						   status: model.appleIDName.map { "Signed in as \($0)" })
+						   status: model.appleIDName.map { ZagAppLanguage.template("Signed in as {0}", arguments: [ZagAppLanguage.argument($0)]) })
 			}
 		}
 	}
@@ -287,8 +293,8 @@ struct ZagOnboardingView: View {
 				ZagSetupHeader(symbol: model.appleIDReady ? "checkmark.seal.fill" : "person.crop.circle.badge.plus",
 							   tone: model.appleIDReady ? .success : .accent,
 							   title: model.appleIDReady ? "Apple ID Ready" : "Sign In with Apple ID",
-							   message: model.appleIDName.map { "Signed in as \($0). Zag Store signs and renews your apps with it." }
-								?? "Your password and codes stay on this \(ZagDeviceWording.noun). Zag Store uses your Personal Team to sign apps.")
+							   message: model.appleIDName.map { ZagAppLanguage.template("Signed in as {0}. Zag Store signs and renews your apps with it.", arguments: [ZagAppLanguage.argument($0)]) }
+								?? ZagAppLanguage.template("Your password and codes stay on this {0}. Zag Store uses your Personal Team to sign apps.", arguments: [ZagAppLanguage.argument(ZagDeviceWording.noun)]))
 				if !model.appleIDReady {
 					note("macbook.and.iphone", "Installed Zag Store with Zag Loader? Your Apple ID transfers from your Mac automatically when you open Zag Store.")
 				}
@@ -323,7 +329,7 @@ struct ZagOnboardingView: View {
 						   message: ZagVPNController.shared.externalTunnelReason)
 			VStack(alignment: .leading, spacing: 14) {
 				feature("point.3.connected.trianglepath.dotted", "Your local tunnel app", "Connect it whenever Zag Store installs, updates or renews apps. Zag Store never changes or disconnects it.")
-				feature("checkmark.shield", "Checked, not assumed", "Zag Store shows the tunnel as ready only after this \(ZagDeviceWording.noun)'s services answer through it.")
+				feature("checkmark.shield", "Checked, not assumed", ZagAppLanguage.template("Zag Store shows the tunnel as ready only after this {0}'s services answer through it.", arguments: [ZagAppLanguage.argument(ZagDeviceWording.noun)]))
 				feature("globe", "Same Zag VPN page", "Its status, device services and history stay in Zag VPN in Settings.")
 			}
 			.padding(20)
@@ -343,10 +349,10 @@ struct ZagOnboardingView: View {
 						   title: model.vpnReady ? "Zag VPN Ready" : "Allow Zag VPN",
 						   message: model.vpnReady
 							? "Zag VPN connects by itself when Zag Store installs, updates or removes apps."
-							: "Zag Store reaches this \(ZagDeviceWording.noun)'s installation services through Zag VPN, a local tunnel built into the app.")
+							: ZagAppLanguage.template("Zag Store reaches this {0}'s installation services through Zag VPN, a local tunnel built into the app.", arguments: [ZagAppLanguage.argument(ZagDeviceWording.noun)]))
 			VStack(alignment: .leading, spacing: 14) {
 				feature("lock.shield", "Not a privacy VPN", "It doesn't hide your location or route your browsing. Websites and other apps keep using your normal connection.")
-				feature("iphone.gen3.radiowaves.left.and.right", "Stays on this \(ZagDeviceWording.noun)", "Traffic only goes between Zag Store and this \(ZagDeviceWording.noun)'s own services.")
+				feature("iphone.gen3.radiowaves.left.and.right", ZagAppLanguage.template("Stays on this {0}", arguments: [ZagAppLanguage.argument(ZagDeviceWording.noun)]), ZagAppLanguage.template("Traffic only goes between Zag Store and this {0}'s own services.", arguments: [ZagAppLanguage.argument(ZagDeviceWording.noun)]))
 				feature("bolt.horizontal.circle", "Connects when needed", "On while apps install or renew, then back off. You can change this in Zag VPN.")
 			}
 			.padding(20)
@@ -363,25 +369,25 @@ struct ZagOnboardingView: View {
 		VStack(spacing: 22) {
 			ZagSetupHeader(symbol: model.pairingReady ? "checkmark.seal.fill" : "iphone.gen3.radiowaves.left.and.right",
 						   tone: model.pairingReady ? .success : .accent,
-						   title: model.pairingReady ? "Pairing Ready" : "Pair This \(ZagDeviceWording.noun)",
+						   title: model.pairingReady ? "Pairing Ready" : ZagAppLanguage.template("Pair This {0}", arguments: [ZagAppLanguage.argument(ZagDeviceWording.noun)]),
 						   message: model.pairingReady
-							? "Zag Store can install and renew apps on this \(ZagDeviceWording.noun)."
+							? ZagAppLanguage.template("Zag Store can install and renew apps on this {0}.", arguments: [ZagAppLanguage.argument(ZagDeviceWording.noun)])
 							: "Pairing lets Zag Store install and renew apps directly. You can browse and sign without it.")
 			if !model.pairingReady {
 				VStack(alignment: .leading, spacing: 16) {
 					if model.isLegacyDevice {
-						step(1, "Create a pairing file for this \(ZagDeviceWording.noun == "iPhone" ? "phone" : ZagDeviceWording.noun) on a computer with Zag Loader")
-						step(2, "Save the file to Files on this \(ZagDeviceWording.noun), then import it in Pairing setup.")
+						step(1, ZagAppLanguage.template("Create a pairing file for this {0} on a computer with Zag Loader", arguments: [ZagAppLanguage.argument(ZagDeviceWording.noun == "iPhone" ? "phone" : ZagDeviceWording.noun)]))
+						step(2, ZagAppLanguage.template("Save the file to Files on this {0}, then import it in Pairing setup.", arguments: [ZagAppLanguage.argument(ZagDeviceWording.noun)]))
 						step(3, model.vpnAvailable
-							 ? "Connect Zag VPN so Zag Store can reach this \(ZagDeviceWording.noun)'s services."
-							 : "Connect your local tunnel app so Zag Store can reach this \(ZagDeviceWording.noun)'s services.")
+							 ? ZagAppLanguage.template("Connect Zag VPN so Zag Store can reach this {0}'s services.", arguments: [ZagAppLanguage.argument(ZagDeviceWording.noun)])
+							 : ZagAppLanguage.template("Connect your local tunnel app so Zag Store can reach this {0}'s services.", arguments: [ZagAppLanguage.argument(ZagDeviceWording.noun)]))
 					} else if model.vpnAvailable {
 						step(1, "Tap Set Up Pairing. Zag VPN connects for it.")
-						step(2, "This \(ZagDeviceWording.noun) pairs with itself; no computer is needed.")
+						step(2, ZagAppLanguage.template("This {0} pairs with itself; no computer is needed.", arguments: [ZagAppLanguage.argument(ZagDeviceWording.noun)]))
 						step(3, "Afterwards Zag VPN connects by itself whenever apps install or renew.")
 					} else {
 						step(1, "Connect your local tunnel app, then tap Set Up Pairing.")
-						step(2, "This \(ZagDeviceWording.noun) pairs with itself; no computer is needed.")
+						step(2, ZagAppLanguage.template("This {0} pairs with itself; no computer is needed.", arguments: [ZagAppLanguage.argument(ZagDeviceWording.noun)]))
 						step(3, "Keep the tunnel connected whenever apps install or renew.")
 					}
 					if model.method == .appleID {
@@ -402,13 +408,13 @@ struct ZagOnboardingView: View {
 				summaryRow("signature", "Signing", value: signingSummary.0, ready: signingSummary.1)
 				Divider().padding(.leading, 52)
 				if model.vpnAvailable {
-					summaryRow("globe", "Zag VPN", value: model.vpnReady ? "Allowed" : "Set up later", ready: model.vpnReady)
+					summaryRow("globe", "Zag VPN", value: ZagAppLanguage.localized(model.vpnReady ? "Allowed" : "Set up later"), ready: model.vpnReady)
 				} else {
-					summaryRow("globe", "External Tunnel", value: model.externalTunnelOn ? "Connected" : "Connect when needed", ready: model.externalTunnelOn)
+					summaryRow("globe", "External Tunnel", value: ZagAppLanguage.localized(model.externalTunnelOn ? "Connected" : "Connect when needed"), ready: model.externalTunnelOn)
 				}
 				Divider().padding(.leading, 52)
 				summaryRow("iphone.gen3.radiowaves.left.and.right", "Pairing",
-						   value: model.pairingReady ? "Ready" : "Set up later", ready: model.pairingReady)
+						   value: ZagAppLanguage.localized(model.pairingReady ? "Ready" : "Set up later"), ready: model.pairingReady)
 			}
 			.background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
 		}
@@ -416,9 +422,9 @@ struct ZagOnboardingView: View {
 
 	private var signingSummary: (String, Bool) {
 		switch model.method {
-		case .certificate where model.certificateReady: ("Certificate", true)
-		case .appleID where model.appleIDReady: (model.appleIDName ?? "Apple ID", true)
-		default: ("Set up later", false)
+		case .certificate where model.certificateReady: (ZagAppLanguage.localized("Certificate"), true)
+		case .appleID where model.appleIDReady: (model.appleIDName ?? ZagAppLanguage.localized("Apple ID"), true)
+		default: (ZagAppLanguage.localized("Set up later"), false)
 		}
 	}
 
@@ -433,8 +439,8 @@ struct ZagOnboardingView: View {
 				.frame(width: 32)
 				.accessibilityHidden(true)
 			VStack(alignment: .leading, spacing: 3) {
-				Text(title).font(.headline)
-				Text(detail).font(.subheadline).foregroundStyle(.secondary)
+				Text(verbatim: ZagAppLanguage.localized(title)).font(.headline)
+				Text(verbatim: ZagAppLanguage.localized(detail)).font(.subheadline).foregroundStyle(.secondary)
 					.fixedSize(horizontal: false, vertical: true)
 			}
 		}
@@ -455,12 +461,12 @@ struct ZagOnboardingView: View {
 					.foregroundStyle(tint)
 					.frame(width: 34, height: 34)
 				VStack(alignment: .leading, spacing: 4) {
-					Text(title).font(.headline).foregroundStyle(.primary)
-					Text(detail).font(.subheadline).foregroundStyle(.secondary)
+					Text(verbatim: ZagAppLanguage.localized(title)).font(.headline).foregroundStyle(.primary)
+					Text(verbatim: ZagAppLanguage.localized(detail)).font(.subheadline).foregroundStyle(.secondary)
 						.multilineTextAlignment(.leading)
 						.fixedSize(horizontal: false, vertical: true)
 					if let status {
-						Label(status, systemImage: "checkmark.circle.fill")
+						Label(ZagAppLanguage.localized(status), systemImage: "checkmark.circle.fill")
 							.font(.footnote.weight(.semibold))
 							.foregroundStyle(.green)
 							.lineLimit(1)
@@ -491,7 +497,7 @@ struct ZagOnboardingView: View {
 				.foregroundStyle(.secondary)
 				.frame(width: 24)
 				.accessibilityHidden(true)
-			Text(text)
+			Text(verbatim: ZagAppLanguage.localized(text))
 				.font(.footnote)
 				.foregroundStyle(.secondary)
 				.fixedSize(horizontal: false, vertical: true)
@@ -507,7 +513,7 @@ struct ZagOnboardingView: View {
 				.frame(width: 26, height: 26)
 				.background(tint.opacity(0.14), in: Circle())
 				.accessibilityHidden(true)
-			Text(text)
+			Text(verbatim: ZagAppLanguage.localized(text))
 				.font(.subheadline)
 				.fixedSize(horizontal: false, vertical: true)
 		}
@@ -522,9 +528,9 @@ struct ZagOnboardingView: View {
 				.foregroundStyle(tint)
 				.frame(width: 24)
 				.accessibilityHidden(true)
-			Text(title).font(.body.weight(.semibold))
+			Text(verbatim: ZagAppLanguage.localized(title)).font(.body.weight(.semibold))
 			Spacer(minLength: 8)
-			Text(value)
+			Text(verbatim: value)
 				.font(.subheadline)
 				.foregroundStyle(ready ? Color.primary : Color.secondary)
 				.multilineTextAlignment(.trailing)
@@ -541,6 +547,9 @@ struct ZagOnboardingView: View {
 /// The original Zag Store artwork, sized to the screen so small iPhones keep
 /// room for the text, with a gentle entrance.
 private struct ZagOnboardingArtwork: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	var compact = false
 	@Environment(\.colorScheme) private var colorScheme
 	@Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -548,6 +557,9 @@ private struct ZagOnboardingArtwork: View {
 	@State private var shown = false
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let size: CGFloat = verticalSizeClass == .compact || compact ? 76 : min(124, max(88, UIScreen.main.bounds.height * 0.14))
 		Image(colorScheme == .dark ? "ZagOriginalDark" : "ZagOriginalLight")
 			.resizable()
@@ -571,11 +583,17 @@ private struct ZagOnboardingArtwork: View {
 
 /// The step indicator: one capsule per step, the current one wider.
 private struct ZagOnboardingProgressDots: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	let steps: [ZagOnboardingModel.Step]
 	let current: ZagOnboardingModel.Step
 	let tint: Color
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		HStack(spacing: 6) {
 			ForEach(steps, id: \.self) { step in
 				Capsule()

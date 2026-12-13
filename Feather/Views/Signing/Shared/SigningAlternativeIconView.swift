@@ -10,6 +10,9 @@ import NimbleViews
 
 // MARK: - View
 struct SigningAlternativeIconView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	@Environment(\.dismiss) var dismiss
@@ -22,6 +25,9 @@ struct SigningAlternativeIconView: View {
 	
 	// MARK: Body
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		NBNavigationView(ZagAppLanguage.localized("Alternative Icons"), displayMode: .inline) {
 			List {

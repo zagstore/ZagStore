@@ -13,6 +13,9 @@ import NukeUI
 import UIKit
 
 struct SourceAppsCellView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@AppStorage("Feather.storeCellAppearance")
 	private var _storeCellAppearance: Int = 0
 
@@ -65,6 +68,9 @@ struct SourceAppsCellView: View {
 	}
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		VStack(alignment: .leading, spacing: 10) {
 			HStack(spacing: 10) {
 				appInformation

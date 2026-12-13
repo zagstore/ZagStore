@@ -62,9 +62,15 @@ enum ZagFoldableDisplay {
 
 /// Reads the hinge for this scene and publishes it to the scene's views.
 private struct ZagHingePostureReader: ViewModifier {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@State private var posture = ZagHingePosture()
 
 	func body(content: Content) -> some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		observing(content)
 			.environment(\.zagHingePosture, posture)
 	}
@@ -125,10 +131,16 @@ private struct ZagLeadingPaneLayout: Layout {
 }
 
 private struct ZagFoldAvoidingModifier: ViewModifier {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagHingePosture) private var posture
 	@Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
 	func body(content: Content) -> some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		// Unaffected displays keep their layout untouched.
 		if posture.isBent && horizontalSizeClass == .regular {
 			GeometryReader { proxy in
@@ -152,6 +164,9 @@ private struct ZagFoldAvoidingModifier: ViewModifier {
 /// Floats a banner against the top of the scene, or against the bottom on a
 /// folded display whose status bar and tab bar sit on a side edge.
 private struct ZagFloatingBannerModifier<Banner: View>: ViewModifier {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@ViewBuilder var banner: (Edge) -> Banner
 	@Environment(\.zagHingePosture) private var posture
 	@Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -174,6 +189,9 @@ private struct ZagFloatingBannerModifier<Banner: View>: ViewModifier {
 	}
 
 	func body(content: Content) -> some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		content
 			.background {
 				if isMeasured {

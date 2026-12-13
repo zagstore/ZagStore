@@ -92,6 +92,9 @@ enum ZagCertificateExpiryNotifications {
 }
 
 struct ZagCertificateHealthView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @FetchRequest(
         entity: CertificatePair.entity(),
         sortDescriptors: [NSSortDescriptor(keyPath: \CertificatePair.date, ascending: false)]
@@ -114,6 +117,9 @@ struct ZagCertificateHealthView: View {
     }
 
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         let _ = zagHealthTranslationRevision
         Form {
             Section {
@@ -216,9 +222,9 @@ struct ZagCertificateHealthView: View {
                               : "checkmark.circle")
                         .foregroundStyle(item.needsAttention ? Color.orange : Color.secondary)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(item.title)
+                        Text(verbatim: ZagAppLanguage.localized(item.title))
                             .font(.subheadline)
-                        Text(item.detail)
+                        Text(verbatim: ZagAppLanguage.localized(item.detail))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -282,7 +288,7 @@ struct ZagCertificateHealthView: View {
             result.append(HealthItem(
                 id: "dates", title: "Profile Validity",
                 detail: current
-                    ? "Expires \(profile.ExpirationDate.formatted(date: .abbreviated, time: .omitted))"
+                    ? ZagAppLanguage.template("Expires {0}", arguments: [profile.ExpirationDate.formatted(.dateTime.year().month(.abbreviated).day().locale(ZagAppLanguage.current.locale))])
                     : "Not current — check profile dates",
                 needsAttention: !current
             ))
@@ -292,7 +298,7 @@ struct ZagCertificateHealthView: View {
             ).day ?? 0
             result.append(HealthItem(
                 id: "expiry", title: "Upcoming Expiry",
-                detail: days < 0 ? "Expired" : "\(max(days, 0)) days remaining",
+                detail: days < 0 ? "Expired" : ZagAppLanguage.template("{0} days remaining", arguments: [ZagAppLanguage.argument(max(days, 0))]),
                 needsAttention: days <= 30
             ))
 
@@ -304,7 +310,7 @@ struct ZagCertificateHealthView: View {
                 id: "duplicates", title: "Duplicate Profile UUID",
                 detail: duplicateCount == 0
                     ? "No duplicate profile found"
-                    : "\(duplicateCount) other imported identity/identities use this UUID",
+                    : ZagAppLanguage.template("{0} other imported identity/identities use this UUID", arguments: [ZagAppLanguage.argument(duplicateCount)]),
                 needsAttention: duplicateCount > 0
             ))
         }

@@ -4,10 +4,16 @@ import SwiftUI
 /// Mobile Data may still be off. Zag Store can't switch it on, so it says
 /// how, and clears the record when Mobile Data is seen or the user confirms.
 struct ZagLegacyMobileDataBanner: ViewModifier {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@ObservedObject private var recovery = ZagLegacyMobileDataRecovery.shared
 	@ObservedObject private var monitor = ZagLocalVPNMonitor.shared
 
 	func body(content: Content) -> some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		content
 			.overlay(alignment: .top) {
 				if recovery.pending {

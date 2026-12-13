@@ -64,6 +64,9 @@ struct ZagSourceRowMetadata: Sendable {
 // MARK: - View
 
 struct SourcesCellView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
 	var source: AltSource
@@ -137,6 +140,9 @@ struct SourcesCellView: View {
 	// MARK: Body
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let isRegular = horizontalSizeClass != .compact
 
 		HStack(spacing: 10) {

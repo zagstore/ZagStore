@@ -11,6 +11,9 @@ import NimbleViews
 
 // MARK: - View
 struct SigningView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	@Environment(\.dismiss) var dismiss
@@ -87,14 +90,17 @@ struct SigningView: View {
 		
 	// MARK: Body
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		NBNavigationView(ZagAppLanguage.localized("Customise App"), displayMode: .inline) {
 			Form {
 				#if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
 				if _renewing == nil {
 					Picker(ZagAppLanguage.localized("Signing Method"), selection: $_signingMethod) {
-						Text(ZagSigningMethod.importedCertificate.title).tag(ZagSigningMethod.importedCertificate)
-						Text(ZagSigningMethod.freeAppleAccount.title).tag(ZagSigningMethod.freeAppleAccount)
+						Text(verbatim: ZagAppLanguage.localized(ZagSigningMethod.importedCertificate.title)).tag(ZagSigningMethod.importedCertificate)
+						Text(verbatim: ZagAppLanguage.localized(ZagSigningMethod.freeAppleAccount.title)).tag(ZagSigningMethod.freeAppleAccount)
 						if !app.isSigned && ZagTrollStorePreference.enabled {
 							Text(verbatim: ZagAppLanguage.localized("TrollStore")).tag(ZagSigningMethod.trollStore)
 						}
@@ -142,7 +148,7 @@ struct SigningView: View {
 						VStack(spacing: 12) {
 							InstallProgressView(app: app, progress: progress.fraction, completed: progress == .verified)
 								.foregroundStyle(.tint)
-							Text(progress.title)
+							Text(verbatim: ZagAppLanguage.localized(progress.title))
 								.font(.footnote.weight(.medium))
 								.contentTransition(.numericText())
 						}
@@ -152,7 +158,7 @@ struct SigningView: View {
 					}
 					if let issue = _certificateIssue, ZagNativeAccountInstall.hasConnectedAccount(issue.scope.accountID) {
 						Section(ZagAppLanguage.localized("Development Certificate")) {
-							Text(issue.failure.message).font(.footnote)
+							Text(verbatim: ZagAppLanguage.localized(issue.failure.message)).font(.footnote)
 							Button(ZagAppLanguage.localized("Copy Diagnostics")) { UIPasteboard.general.string = ZagSigningDiagnostics.latest }
 							if let recovery = issue.recovery {
 								NavigationLink(ZagAppLanguage.localized("Recover Certificate Request")) {
@@ -342,28 +348,28 @@ extension SigningView {
             /* Previously a DisclosureGroup; use a navigation row so the
                chevron matches Properties and other navigation links. */
             /*
-			DisclosureGroup(.localized("Modify")) {
-				NavigationLink(.localized("Existing Dylibs")) {
+			DisclosureGroup(ZagAppLanguage.localized("Modify")) {
+				NavigationLink(ZagAppLanguage.localized("Existing Dylibs")) {
 					SigningDylibView(
 						app: app,
 						options: $_temporaryOptions.optional()
 					)
 				}
 				
-				NavigationLink(.localized("Frameworks & PlugIns")) {
+				NavigationLink(ZagAppLanguage.localized("Frameworks & PlugIns")) {
 					SigningFrameworksView(
 						app: app,
 						options: $_temporaryOptions.optional()
 					)
 				}
 				#if NIGHTLY || DEBUG
-					NavigationLink(.localized("Entitlements") + " (BETA)") {
+					NavigationLink(ZagAppLanguage.localized("Entitlements") + " (BETA)") {
 						SigningEntitlementsView(
 							bindingValue: $_temporaryOptions.appEntitlementsFile
 						)
 					}
 				#endif
-				NavigationLink(.localized("Tweaks")) {
+				NavigationLink(ZagAppLanguage.localized("Tweaks")) {
 					SigningTweaksView(
 						options: $_temporaryOptions
 					)
@@ -397,12 +403,18 @@ extension SigningView {
 
 // MARK: - Signing modifications
 private struct SigningModifyView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @Environment(\.zagTranslationRevision)
     private var zagRuntimeTranslationRevision
     let app: AppInfoPresentable
     @Binding var options: Options
 
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         let _ = zagRuntimeTranslationRevision
         Form {
             Section {
@@ -468,6 +480,9 @@ extension SigningView {
 
 // MARK: - Signing preflight (local, non-blocking advisory)
 struct ZagSigningPreflightView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @Environment(\.zagTranslationRevision)
     private var zagRuntimeTranslationRevision
     @Environment(\.dismiss) private var dismiss
@@ -480,6 +495,9 @@ struct ZagSigningPreflightView: View {
     @State private var originalEntitlementRequest = UUID()
 
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         let _ = zagRuntimeTranslationRevision
         Form {
             _preflightSummary()

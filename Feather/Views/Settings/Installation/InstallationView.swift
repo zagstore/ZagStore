@@ -11,12 +11,18 @@ import UniformTypeIdentifiers
 
 // MARK: - View
 struct InstallationView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @Environment(\.zagTranslationRevision)
     private var zagRuntimeTranslationRevision
     @AppStorage("Feather.userTintColor") private var themeColorHex = "#0090FF"
 
     // The same transport the device gateway uses for every operation.
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         let _ = zagRuntimeTranslationRevision
         if ZagDeviceTransport.current.isLegacy {
             ZagLegacyInstallationView()
@@ -35,6 +41,9 @@ struct InstallationView: View {
 
 
 private struct RPPairingView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	@StateObject private var pairingCore = ZagRPPairingCore.shared
@@ -53,6 +62,9 @@ private struct RPPairingView: View {
 	@State private var pairingDocumentController: UIDocumentInteractionController?
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		Section {
 			directStatusRow(
@@ -472,6 +484,9 @@ private struct RPPairingView: View {
 
 
 struct RPPairingDiagnosticsView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	@StateObject private var pairingCore = ZagRPPairingCore.shared
@@ -496,6 +511,9 @@ struct RPPairingDiagnosticsView: View {
 	@State private var traceSummary: [String] = []
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		NBList(ZagAppLanguage.localized("RPPairing Diagnostics")) {
 			Section {

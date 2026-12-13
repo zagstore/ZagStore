@@ -78,6 +78,9 @@ struct FeatherApp: App {
 // The operational hierarchy (including its StateObjects and handoff
 // modifiers) is never constructed while the persistent library is unavailable.
 private struct FeatherOperationalRoot: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @StateObject private var launch = ZagPairingLaunchCoordinator()
 	@Environment(\.scenePhase) private var scenePhase
 	
@@ -95,6 +98,9 @@ private struct FeatherOperationalRoot: View {
 	}
 	
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 			ZStack {
 				ZagWallpaperBackground()
 
@@ -224,7 +230,7 @@ private struct FeatherOperationalRoot: View {
 				DispatchQueue.main.async {
 					UIAlertController.showAlertWithOk(
 						title: "InvalidHostID",
-						message: .localized("Your pairing file is invalid and is incompatible with your device, please import a valid pairing file.")
+						message: ZagAppLanguage.localized("Your pairing file is invalid and is incompatible with your device, please import a valid pairing file.")
 					)
 				}
 			}
@@ -413,6 +419,9 @@ enum ZagSplashPreferences {
 /// Reduced Motion and missing bundled video fall back to the existing
 /// colour-preserving still/native Core Animation path.
 private struct ZagAnimatedLaunchOverlay: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StateObject private var updateCoordinator = ZagSelfUpdateCoordinator.shared
     @AppStorage(ZagSplashPreferences.enabledKey) private var enabled = true
@@ -439,6 +448,9 @@ private struct ZagAnimatedLaunchOverlay: View {
     }
 
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         Group {
             // The launch gate is one-shot for the process lifetime. Changing
             // Settings must never recreate the video or restart its audio.
@@ -761,8 +773,14 @@ private enum ZagDuoSceneOrientation {
 }
 
 private struct ZagDuoSceneOrientationReader: ViewModifier {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @Environment(\.zagHingePosture) private var posture
     func body(content: Content) -> some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         content.background {
             ZagDuoSceneProbe(hasHinge: posture.status != .unavailable)
                 .allowsHitTesting(false)

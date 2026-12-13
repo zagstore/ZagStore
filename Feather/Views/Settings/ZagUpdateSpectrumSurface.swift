@@ -4,6 +4,9 @@ import SwiftUI
 /// rendered in one small Canvas. Only this subtree ticks; network publications
 /// and the surrounding card do not drive decorative motion.
 struct ZagUpdateSpectrumSurface: View, Animatable {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     var morph: Double
     var progress: Double
     let theme: Color
@@ -49,6 +52,9 @@ struct ZagUpdateSpectrumSurface: View, Animatable {
     }
 
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         // No fixed 60 Hz cap on iOS 17 and later: the system chooses display
         // cadence, including ProMotion. iOS 16 hardware is capped at 30 Hz.
         // Power-saving, inactive and Reduce Motion states pause it.

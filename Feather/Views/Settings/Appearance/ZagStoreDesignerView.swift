@@ -2,6 +2,9 @@ import SwiftUI
 import NimbleViews
 
 struct ZagStoreDesignerView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	// MARK: - Standard Badge
@@ -83,6 +86,9 @@ struct ZagStoreDesignerView: View {
 	private var updatePulseSpeed: Double = 0.8
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		NBList(ZagAppLanguage.localized("Zag Store Designer")) {
 			previewSection

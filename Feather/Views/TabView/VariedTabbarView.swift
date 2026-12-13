@@ -68,10 +68,16 @@ enum ZagWideGamutTint {
 /// re-evaluated the tab hierarchy for every Gate4 publication; this empty
 /// view takes those invalidations instead.
 private struct ZagInstalledAppsStateObserver: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@ObservedObject private var pairingCore = ZagRPPairingCore.shared
 	let onChange: (ZagRPPairingCore.InstalledAppsState) -> Void
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		Color.clear
 			.frame(width: 0, height: 0)
 			.accessibilityHidden(true)
@@ -80,6 +86,9 @@ private struct ZagInstalledAppsStateObserver: View {
 }
 
 struct VariedTabbarView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @Environment(\.horizontalSizeClass) private var windowSizeClass
 	@AppStorage("Feather.userTintColor") private var themeColorHex: String = "#0090FF"
 	@AppStorage(ZagWallpaperStore.enabledKey) private var wallpaperEnabled = false
@@ -106,6 +115,9 @@ struct VariedTabbarView: View {
 	init() {}
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		Group {
 			if #available(iOS 18, *) {
 				ExtendedTabbarView()
@@ -465,8 +477,14 @@ private final class ZagProfileBadgeAnchorView: UIView {
 }
 
 private struct ZagCircularToolbarBorder: ViewModifier {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@ViewBuilder
 	func body(content: Content) -> some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		if #available(iOS 17.0, *) {
 			content.buttonBorderShape(.circle)
 		} else {
@@ -476,11 +494,17 @@ private struct ZagCircularToolbarBorder: ViewModifier {
 }
 
 struct ZagProfileToolbarButton: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@ObservedObject private var badge = ZagProfileBadgeCoordinator.shared
 	@StateObject private var updateManager = UpdateManager.shared
 	@State private var isAccountPresenting = false
 	@State private var avatarRevision = UUID()
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		Button {
 			withAnimation(.easeInOut(duration: 0.24)) { isAccountPresenting = true }
 		} label: {
@@ -530,6 +554,9 @@ struct ZagProfileToolbarButton: View {
 }
 
 struct ZagGlobalProfileAvatar: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     let revision: UUID
     var animatedBorder: Bool = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -544,6 +571,9 @@ struct ZagGlobalProfileAvatar: View {
     ]
 
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         Group {
             if let image = ZagProfileAvatarStore.customImage() {
                 Image(uiImage: image).resizable().scaledToFill()
@@ -573,6 +603,9 @@ struct ZagGlobalProfileAvatar: View {
 }
 
 struct ZagAccountPopup: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @Environment(\.zagTranslationRevision)
     private var zagRuntimeTranslationRevision
     let onClose: () -> Void
@@ -591,6 +624,9 @@ struct ZagAccountPopup: View {
     private var themeTint: Color { Color(hex: themeColorHex) }
 
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         let _ = zagRuntimeTranslationRevision
         NavigationStack(path: $accountPath) {
             Form {
@@ -770,7 +806,13 @@ struct ZagAccountPopup: View {
 }
 
 private struct ZagAccountToolbarHeading: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         HStack(spacing: 9) {
             Image("ZagAccountIconDark")
                 .resizable()
@@ -787,9 +829,15 @@ private struct ZagAccountToolbarHeading: View {
 }
 
 private struct ZagAccountNotificationsView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @AppStorage(UpdateManager.updateNotificationsEnabledKey) private var updateNotificationsEnabled = false
 
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         Form {
             Section {
                 Toggle(ZagAppLanguage.localized("Update Notifications"), isOn: $updateNotificationsEnabled)
@@ -812,6 +860,9 @@ private struct ZagAccountNotificationsView: View {
 }
 
 private struct ZagAccountAvatarEditor: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @State private var selection: PhotosPickerItem?
     @State private var revision = UUID()
     @AppStorage("Feather.userTintColor") private var themeColorHex: String = "#0090FF"
@@ -819,6 +870,9 @@ private struct ZagAccountAvatarEditor: View {
     private var themeTint: Color { Color(hex: themeColorHex) }
 
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         Form {
             Section {
                 HStack {
@@ -886,6 +940,9 @@ private struct ZagAccountAvatarEditor: View {
 
 
 struct ZagLocalVPNToolbarStatus: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @StateObject private var monitor = ZagLocalVPNMonitor.shared
     @ObservedObject private var vpn = ZagVPNController.shared
     @ObservedObject private var operations = ZagDeviceOperationCoordinator.shared
@@ -942,6 +999,9 @@ struct ZagLocalVPNToolbarStatus: View {
     }
 
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         Button {
             withAnimation(.easeInOut(duration: 0.24)) { showDetails = true }
         } label: {
@@ -977,6 +1037,9 @@ struct ZagLocalVPNToolbarStatus: View {
 }
 
 private struct ZagLocalVPNDetailsView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @ObservedObject private var monitor = ZagLocalVPNMonitor.shared
     @ObservedObject private var vpn = ZagVPNController.shared
     @State private var showDashboard = false
@@ -1039,6 +1102,9 @@ private struct ZagLocalVPNDetailsView: View {
     }
 
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         VStack(alignment: .leading, spacing: 14) {
             HStack {
                 Label(ZagAppLanguage.localized("Zag VPN"), systemImage: "network")
@@ -1112,10 +1178,16 @@ private struct ZagLocalVPNDetailsView: View {
 }
 
 private struct ZagSelfUpdateRotatingIcon: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     let isAnimating: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         TimelineView(.animation(minimumInterval: 1.0 / 120.0, paused: !isAnimating || reduceMotion)) { context in
             let angle = isAnimating && !reduceMotion
                 ? context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 3.0) * 120.0

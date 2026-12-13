@@ -6,6 +6,9 @@ import WebKit
 /// nesting), then the article's button and sharing. The renderer is created
 /// only when an article opens.
 struct ZagNewsReader: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	let article: ZagNews.Article
 	/// Loads the body; injected so previews can supply fixtures.
 	var load: (ZagNews.Article) async throws -> ZagNews.Document
@@ -20,6 +23,9 @@ struct ZagNewsReader: View {
 	@State private var attempt = 0
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		GeometryReader { proxy in
 			let regular = proxy.size.width >= 700
 			let coverHeight = article.cover == nil ? 0 : min(regular ? 520 : proxy.size.width * 1.08, 560, proxy.size.height * 0.56)
@@ -430,6 +436,9 @@ final class ZagHandoffScrollView: UIScrollView {
 /// comes into view, at most `maxHeight` tall with its own scrolling, and no
 /// taller than its content.
 struct ZagNewsHTMLBlock: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	let article: ZagNews.Article
 	let width: CGFloat
 	var maxHeight: CGFloat = 420
@@ -457,6 +466,9 @@ struct ZagNewsHTMLBlock: View {
 	@State private var onScreen = true
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let shape = RoundedRectangle(cornerRadius: ZagTodayMetrics.cardRadius, style: .continuous)
 		// A block that cannot load (offline, removed) leaves no space behind.
 		if !failed {
@@ -515,10 +527,16 @@ struct ZagNewsHTMLBlock: View {
 
 /// Every story, newest first (pinned stories lead).
 struct ZagAllNewsView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	let articles: [ZagNews.Article]
 	let namespace: Namespace.ID
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		List {
 			ForEach(articles) { article in
 				NavigationLink(value: ZagTodayRoute.article(article)) {

@@ -199,9 +199,9 @@ struct Options: Codable, Equatable {
 
 		var localizedDescription: String {
 			switch self {
-			case .default: .localized("Auto")
-			case .light: .localized("Light")
-			case .dark: .localized("Dark")
+			case .default: ZagAppLanguage.localized("Auto")
+			case .light: ZagAppLanguage.localized("Light")
+			case .dark: ZagAppLanguage.localized("Dark")
 			}
 		}
 	}
@@ -216,7 +216,7 @@ struct Options: Codable, Equatable {
 
 		var localizedDescription: String {
 			switch self {
-			case .default: .localized("Default")
+			case .default: ZagAppLanguage.localized("Default")
 			case .v16: "16.0"
 			case .v15: "15.0"
 			case .v14: "14.0"
@@ -233,9 +233,9 @@ struct Options: Codable, Equatable {
 
 		var localizedDescription: String {
 			switch self {
-			case .default: .localized("Default")
-			case .onlyModify: .localized("Modify")
-//			case .adhoc: .localized("Ad-hoc")
+			case .default: ZagAppLanguage.localized("Default")
+			case .onlyModify: ZagAppLanguage.localized("Modify")
+//			case .adhoc: ZagAppLanguage.localized("Ad-hoc")
 			}
 		}
 	}

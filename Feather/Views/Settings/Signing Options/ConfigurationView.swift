@@ -10,6 +10,9 @@ import NimbleViews
 
 // MARK: - View
 struct ConfigurationView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	@StateObject private var _optionsManager = OptionsManager.shared
@@ -25,6 +28,9 @@ struct ConfigurationView: View {
 	
 	// MARK: Body
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		List {
 			if ZagSigningMethodAvailability.freeAccountEnabled {

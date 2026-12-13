@@ -45485,6 +45485,1557 @@
           }
         }
       }
+    },
+    "Independent development" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Независима разработка"
+          }
+        }
+      }
+    },
+    "Support ongoing improvements and new features." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подкрепете постоянните подобрения и новите функции."
+          }
+        }
+      }
+    },
+    "Infrastructure and testing" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Инфраструктура и тестване"
+          }
+        }
+      }
+    },
+    "Help cover servers, signing research and device testing." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Помогнете за покриване на разходите за сървъри, проучвания на подписването и тестване на устройства."
+          }
+        }
+      }
+    },
+    "Entirely voluntary" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Напълно доброволно"
+          }
+        }
+      }
+    },
+    "Every contribution helps, but no features are locked behind payment." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Всяко дарение помага, но нито една функция не изисква плащане."
+          }
+        }
+      }
+    },
+    "Direct" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Директно"
+          }
+        }
+      }
+    },
+    "Community" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Общност"
+          }
+        }
+      }
+    },
+    "Archives" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Архиви"
+          }
+        }
+      }
+    },
+    "Certificate Health" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Състояние на сертификата"
+          }
+        }
+      }
+    },
+    "Configure the apps way of installing, its zip compression levels, custom modifications to apps, and Photos library access." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Настройте начина на инсталиране, нивата на ZIP компресия, промените в приложенията и достъпа до снимките."
+          }
+        }
+      }
+    },
+    "Delete %@ from Zag Store? This removes the certificate and its signing files." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Да се изтрие ли %@ от Zag Store? Това премахва сертификата и файловете му за подписване."
+          }
+        }
+      }
+    },
+    "Documents" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Документи"
+          }
+        }
+      }
+    },
+    "Get Started" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Начало"
+          }
+        }
+      }
+    },
+    "Sign In with Apple ID" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вход с Apple ID"
+          }
+        }
+      }
+    },
+    "Waiting for iOS…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изчакване на iOS…"
+          }
+        }
+      }
+    },
+    "Allow Zag VPN" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Разрешаване на Zag VPN"
+          }
+        }
+      }
+    },
+    "Set Up Pairing" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Настройване на сдвояването"
+          }
+        }
+      }
+    },
+    "Open Zag Store" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отваряне на Zag Store"
+          }
+        }
+      }
+    },
+    "Set Up Later" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Настройване по-късно"
+          }
+        }
+      }
+    },
+    "Your repositories" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вашите хранилища"
+          }
+        }
+      }
+    },
+    "Altstore compatible sources." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Източници, съвместими с AltStore."
+          }
+        }
+      }
+    },
+    "Signed your way" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подписване по ваш избор"
+          }
+        }
+      }
+    },
+    "Own certificate or free Apple IDs." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Собствен сертификат или безплатни Apple ID акаунти."
+          }
+        }
+      }
+    },
+    "Installed on this {0}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Инсталиране на този {0}"
+          }
+        }
+      }
+    },
+    "No computer needed." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не е необходим компютър."
+          }
+        }
+      }
+    },
+    "Choose How to Sign" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изберете начин на подписване"
+          }
+        }
+      }
+    },
+    "Use a .p12 and .mobileprovision. Apps last as long as the certificate." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Използвайте .p12 и .mobileprovision. Приложенията са валидни до изтичането на сертификата."
+          }
+        }
+      }
+    },
+    "Sign with free Apple IDs. Apps renew every 7 days, up to 3 at a time." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подписвайте с безплатни Apple ID акаунти. До 3 приложения едновременно, с подновяване на всеки 7 дни."
+          }
+        }
+      }
+    },
+    "Signed in as {0}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Влезли сте като {0}"
+          }
+        }
+      }
+    },
+    "Apple ID Ready" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple ID е готов"
+          }
+        }
+      }
+    },
+    "Signed in as {0}. Zag Store signs and renews your apps with it." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Влезли сте като {0}. Zag Store подписва и подновява приложенията ви с този акаунт."
+          }
+        }
+      }
+    },
+    "Your password and codes stay on this {0}. Zag Store uses your Personal Team to sign apps." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Паролата и кодовете остават на този {0}. Zag Store използва личния ви екип за подписване на приложения."
+          }
+        }
+      }
+    },
+    "Installed Zag Store with Zag Loader? Your Apple ID transfers from your Mac automatically when you open Zag Store." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Инсталирали сте Zag Store със Zag Loader? Вашият Apple ID се прехвърля автоматично от Mac при отваряне на Zag Store."
+          }
+        }
+      }
+    },
+    "Certificate Ready" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сертификатът е готов"
+          }
+        }
+      }
+    },
+    "Import Your Certificate" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Импортиране на сертификат"
+          }
+        }
+      }
+    },
+    "Your certificate is saved and ready for signing." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сертификатът е запазен и готов за подписване."
+          }
+        }
+      }
+    },
+    "Choose your .p12 certificate, its password and the matching provisioning profile." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изберете .p12 сертификата, паролата му и съответния профил за осигуряване."
+          }
+        }
+      }
+    },
+    "Setting up from zagstore.app? Turn on automatic signing setup there, and your certificate arrives here securely." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Настройвате от zagstore.app? Включете автоматичната настройка на подписването там и сертификатът ще пристигне тук по защитен начин."
+          }
+        }
+      }
+    },
+    "External Tunnel Found" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открит е външен тунел"
+          }
+        }
+      }
+    },
+    "Use an External Tunnel" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Използване на външен тунел"
+          }
+        }
+      }
+    },
+    "Your local tunnel app" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вашето приложение за локален тунел"
+          }
+        }
+      }
+    },
+    "Connect it whenever Zag Store installs, updates or renews apps. Zag Store never changes or disconnects it." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Свързвайте го при инсталиране, обновяване или подновяване на приложения. Zag Store не го променя и не го прекъсва."
+          }
+        }
+      }
+    },
+    "Checked, not assumed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверено, а не предполагаемо"
+          }
+        }
+      }
+    },
+    "Zag Store shows the tunnel as ready only after this {0}'s services answer through it." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zag Store показва тунела като готов само след отговор от услугите на този {0} през него."
+          }
+        }
+      }
+    },
+    "Same Zag VPN page" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Същата страница Zag VPN"
+          }
+        }
+      }
+    },
+    "Its status, device services and history stay in Zag VPN in Settings." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Състоянието, услугите на устройството и историята остават в Zag VPN в Настройки."
+          }
+        }
+      }
+    },
+    "Zag VPN Ready" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zag VPN е готов"
+          }
+        }
+      }
+    },
+    "Zag VPN connects by itself when Zag Store installs, updates or removes apps." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zag VPN се свързва автоматично при инсталиране, обновяване или премахване на приложения."
+          }
+        }
+      }
+    },
+    "Zag Store reaches this {0}'s installation services through Zag VPN, a local tunnel built into the app." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zag Store достига услугите за инсталиране на този {0} чрез Zag VPN — вграден локален тунел."
+          }
+        }
+      }
+    },
+    "Not a privacy VPN" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не е VPN за поверителност"
+          }
+        }
+      }
+    },
+    "It doesn't hide your location or route your browsing. Websites and other apps keep using your normal connection." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не скрива местоположението ви и не пренасочва уеб трафика. Сайтовете и другите приложения продължават да използват обичайната връзка."
+          }
+        }
+      }
+    },
+    "Stays on this {0}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Остава на този {0}"
+          }
+        }
+      }
+    },
+    "Traffic only goes between Zag Store and this {0}'s own services." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Трафикът преминава само между Zag Store и услугите на този {0}."
+          }
+        }
+      }
+    },
+    "Connects when needed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Свързва се при нужда"
+          }
+        }
+      }
+    },
+    "On while apps install or renew, then back off. You can change this in Zag VPN." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Активен при инсталиране или подновяване, след което се изключва. Можете да промените това в Zag VPN."
+          }
+        }
+      }
+    },
+    "iOS didn't allow the configuration. Tap Try Again and choose Allow, or set it up later in Zag VPN." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iOS не разреши конфигурацията. Докоснете „Опитай отново“ и изберете „Разреши“ или я настройте по-късно в Zag VPN."
+          }
+        }
+      }
+    },
+    "iOS asks once to add a VPN configuration. Choose Allow." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iOS ще поиска еднократно разрешение за добавяне на VPN конфигурация. Изберете „Разреши“."
+          }
+        }
+      }
+    },
+    "Pairing Ready" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сдвояването е готово"
+          }
+        }
+      }
+    },
+    "Zag Store can install and renew apps on this {0}." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zag Store може да инсталира и подновява приложения на този {0}."
+          }
+        }
+      }
+    },
+    "Pairing lets Zag Store install and renew apps directly. You can browse and sign without it." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сдвояването позволява директно инсталиране и подновяване на приложения. Можете да разглеждате и подписвате и без него."
+          }
+        }
+      }
+    },
+    "Create a pairing file for this {0} on a computer with Zag Loader" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Създайте файл за сдвояване за този {0} на компютър със Zag Loader"
+          }
+        }
+      }
+    },
+    "Save the file to Files on this {0}, then import it in Pairing setup." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запазете файла във „Файлове“ на този {0}, след което го импортирайте в настройките за сдвояване."
+          }
+        }
+      }
+    },
+    "Connect Zag VPN so Zag Store can reach this {0}'s services." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Свържете Zag VPN, за да има Zag Store достъп до услугите на този {0}."
+          }
+        }
+      }
+    },
+    "Connect your local tunnel app so Zag Store can reach this {0}'s services." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Свържете приложението за локален тунел, за да има Zag Store достъп до услугите на този {0}."
+          }
+        }
+      }
+    },
+    "Tap Set Up Pairing. Zag VPN connects for it." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Докоснете „Настройване на сдвояването“. Zag VPN ще се свърже за тази операция."
+          }
+        }
+      }
+    },
+    "This {0} pairs with itself; no computer is needed." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Този {0} се сдвоява със себе си; не е необходим компютър."
+          }
+        }
+      }
+    },
+    "Afterwards Zag VPN connects by itself whenever apps install or renew." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "След това Zag VPN се свързва автоматично при инсталиране или подновяване."
+          }
+        }
+      }
+    },
+    "Connect your local tunnel app, then tap Set Up Pairing." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Свържете приложението за локален тунел, след което докоснете „Настройване на сдвояването“."
+          }
+        }
+      }
+    },
+    "Keep the tunnel connected whenever apps install or renew." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оставете тунела свързан при инсталиране или подновяване на приложения."
+          }
+        }
+      }
+    },
+    "Settings › Privacy & Security › Developer Mode." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Настройки › Поверителност и сигурност › Режим за разработчици."
+          }
+        }
+      }
+    },
+    "You're All Set" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Всичко е готово"
+          }
+        }
+      }
+    },
+    "Zag Store is ready!" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zag Store е готов!"
+          }
+        }
+      }
+    },
+    "Allowed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Разрешено"
+          }
+        }
+      }
+    },
+    "Set up later" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Настройване по-късно"
+          }
+        }
+      }
+    },
+    "Connect when needed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Свързване при нужда"
+          }
+        }
+      }
+    },
+    "phone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "телефон"
+          }
+        }
+      }
+    },
+    "Signed In" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Влезли"
+          }
+        }
+      }
+    },
+    "Teams" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Екипи"
+          }
+        }
+      }
+    },
+    "Device services answered through Zag VPN." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Услугите на устройството отговориха през Zag VPN."
+          }
+        }
+      }
+    },
+    "Limited" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ограничена връзка"
+          }
+        }
+      }
+    },
+    "iOS refuses device services through the tunnel while Mobile Data is the active connection. Connect to Wi-Fi to install." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iOS отказва достъп до услугите на устройството през тунела, когато се използват мобилни данни. Свържете се с Wi-Fi за инсталиране."
+          }
+        }
+      }
+    },
+    "The tunnel is up, but this device refused the device-service connection." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Тунелът е активен, но устройството отказа връзката с услугите си."
+          }
+        }
+      }
+    },
+    "The tunnel is up, but device services didn't answer." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Тунелът е активен, но услугите на устройството не отговориха."
+          }
+        }
+      }
+    },
+    "The tunnel is up. Checking device services…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Тунелът е активен. Проверка на услугите на устройството…"
+          }
+        }
+      }
+    },
+    "Starting the local tunnel…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Стартиране на локалния тунел…"
+          }
+        }
+      }
+    },
+    "Stopping the local tunnel…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Спиране на локалния тунел…"
+          }
+        }
+      }
+    },
+    "Compatible Tunnel" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Съвместим тунел"
+          }
+        }
+      }
+    },
+    "Another app's local tunnel is connected. Zag Store uses it as it is." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Свързан е локален тунел от друго приложение. Zag Store го използва без промени."
+          }
+        }
+      }
+    },
+    "Another VPN Is On" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Друг VPN е активен"
+          }
+        }
+      }
+    },
+    "Zag VPN won't replace another VPN. Disconnect it to use Zag VPN." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zag VPN няма да замени друг VPN. Прекъснете го, за да използвате Zag VPN."
+          }
+        }
+      }
+    },
+    "Allow the VPN configuration when iOS asks, to let Zag VPN reach this device." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Разрешете VPN конфигурацията, когато iOS поиска, за да може Zag VPN да достигне устройството."
+          }
+        }
+      }
+    },
+    "Connects by itself when Zag Store installs, updates or removes apps." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Свързва се автоматично при инсталиране, обновяване или премахване на приложения."
+          }
+        }
+      }
+    },
+    "Connect to install, update or remove apps." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Свържете се, за да инсталирате, обновявате или премахвате приложения."
+          }
+        }
+      }
+    },
+    "External Tunnel Off" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Външният тунел е изключен"
+          }
+        }
+      }
+    },
+    "Turn on your local tunnel app to install, update or remove apps." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Включете приложението за локален тунел, за да инсталирате, обновявате или премахвате приложения."
+          }
+        }
+      }
+    },
+    "Device services answered through your external tunnel." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Услугите на устройството отговориха през външния тунел."
+          }
+        }
+      }
+    },
+    "Your external tunnel is on, but device services didn't answer." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Външният тунел е активен, но услугите на устройството не отговориха."
+          }
+        }
+      }
+    },
+    "A VPN is on, but device services didn't answer through it. Use a local device tunnel." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "VPN е активен, но услугите на устройството не отговориха през него. Използвайте локален тунел."
+          }
+        }
+      }
+    },
+    "Your external tunnel is on. Checking device services…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Външният тунел е активен. Проверка на услугите на устройството…"
+          }
+        }
+      }
+    },
+    "VPN configuration not allowed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "VPN конфигурацията не е разрешена"
+          }
+        }
+      }
+    },
+    "Tap Allow & Connect and choose Allow when iOS asks. Zag VPN only adds a local route to this device." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Докоснете „Разреши и свържи“ и изберете „Разреши“, когато iOS поиска. Zag VPN добавя само локален маршрут до устройството."
+          }
+        }
+      }
+    },
+    "Another VPN is connected" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Друг VPN е свързан"
+          }
+        }
+      }
+    },
+    "iOS runs one VPN at a time. Zag VPN won't replace it; disconnect it in Settings › VPN first." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iOS поддържа един активен VPN. Zag VPN няма да го замени; първо го прекъснете в Настройки › VPN."
+          }
+        }
+      }
+    },
+    "P12 File" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "P12 файл"
+          }
+        }
+      }
+    },
+    "File found (identity not reverified)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Файлът е намерен (идентичността не е проверена повторно)"
+          }
+        }
+      }
+    },
+    "Missing or unreadable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Липсва или не може да бъде прочетен"
+          }
+        }
+      }
+    },
+    "Readable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Може да бъде прочетен"
+          }
+        }
+      }
+    },
+    "Expires {0}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изтича на {0}"
+          }
+        }
+      }
+    },
+    "Not current — check profile dates" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Невалиден към момента — проверете датите на профила"
+          }
+        }
+      }
+    },
+    "Upcoming Expiry" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Предстоящо изтичане"
+          }
+        }
+      }
+    },
+    "{0} days remaining" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Остават {0} дни"
+          }
+        }
+      }
+    },
+    "Duplicate Profile UUID" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Дублиран UUID на профила"
+          }
+        }
+      }
+    },
+    "No duplicate profile found" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не е открит дублиран профил"
+          }
+        }
+      }
+    },
+    "{0} other imported identity/identities use this UUID" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Други импортирани идентичности с този UUID: {0}"
+          }
+        }
+      }
+    },
+    "App Activity" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Активност на приложенията"
+          }
+        }
+      }
+    },
+    "Account Activity" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Активност на акаунта"
+          }
+        }
+      }
+    },
+    "Emulators" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Емулатори"
+          }
+        }
+      }
+    },
+    "Auto" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Автоматично"
+          }
+        }
+      }
+    },
+    "1 Day Ago" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Преди 1 ден"
+          }
+        }
+      }
+    },
+    "2 Days Ago" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Преди 2 дни"
+          }
+        }
+      }
+    },
+    "3 Days Ago" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Преди 3 дни"
+          }
+        }
+      }
+    },
+    "Signing readiness" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Готовност за подписване"
+          }
+        }
+      }
+    },
+    "Signing certificate" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сертификат за подписване"
+          }
+        }
+      }
+    },
+    "Device provisioning (ADI)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Осигуряване на устройството (ADI)"
+          }
+        }
+      }
+    },
+    "On-device sign-in support" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Поддръжка на вход на устройството"
+          }
+        }
+      }
+    },
+    "Connect Apple Account" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Свързване на Apple акаунт"
+          }
+        }
+      }
+    },
+    "Set up this device" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Настройване на устройството"
+          }
+        }
+      }
+    },
+    "Provision a certificate" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Осигуряване на сертификат"
+          }
+        }
+      }
+    },
+    "Signing not enabled in this build" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подписването не е включено в тази компилация"
+          }
+        }
+      }
+    },
+    "Ready to sign" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Готово за подписване"
+          }
+        }
+      }
+    },
+    "Native Apple Account sign-in is not enabled in this build; it requires the supervised live-test build. Use an imported certificate for now." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Входът с Apple акаунт не е включен в тази компилация; необходима е тестова компилация. Засега използвайте импортиран сертификат."
+          }
+        }
+      }
+    },
+    "Sign in with your free Apple Account to begin." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Влезте с безплатния си Apple акаунт, за да започнете."
+          }
+        }
+      }
+    },
+    "Register this device with Apple once. You confirm before anything is sent." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Регистрирайте устройството в Apple еднократно. Потвърждавате, преди да бъде изпратено каквото и да е."
+          }
+        }
+      }
+    },
+    "This build does not enable native signing execution." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Тази компилация не позволява изпълнение на вграденото подписване."
+          }
+        }
+      }
+    },
+    "A certificate and provisioning are in place; apps can be signed on-device." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сертификатът и осигуряването са готови; приложенията могат да се подписват на устройството."
+          }
+        }
+      }
+    },
+    "Success" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Успешно"
+          }
+        }
+      }
+    },
+    "Repositories copied to clipboard" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Хранилищата са копирани в клипборда"
+          }
+        }
+      }
+    },
+    "Choose Certificate" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Избор на сертификат"
+          }
+        }
+      }
+    },
+    "Select the certificate to use for this signing." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изберете сертификата за това подписване."
+          }
+        }
+      }
+    },
+    "Ad-hoc" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ad-hoc"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

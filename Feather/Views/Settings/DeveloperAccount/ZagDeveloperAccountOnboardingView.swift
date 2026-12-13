@@ -9,6 +9,9 @@ import UniformTypeIdentifiers
 /// release build leaves it off), and its model refuses to do anything when the
 /// gate is closed, so the feature stays inaccessible until it is turned on.
 struct ZagDeveloperAccountOnboardingView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	@ObservedObject var model: ZagDeveloperAccountOnboardingModel
@@ -24,6 +27,9 @@ struct ZagDeveloperAccountOnboardingView: View {
 	}
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		Form {
 			Section {
@@ -145,6 +151,9 @@ struct ZagDeveloperAccountOnboardingView: View {
 
 /// Pick a Library app and install it with the connected account.
 private struct ZagDeveloperAccountInstallSection: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	@ObservedObject var installer: ZagDeveloperAccountInstallModel
@@ -155,6 +164,9 @@ private struct ZagDeveloperAccountInstallSection: View {
 	@State private var selection: String?
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		Section {
 			Picker(ZagAppLanguage.localized("App"), selection: $selection) {

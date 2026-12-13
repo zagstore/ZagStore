@@ -5,6 +5,9 @@ import IDeviceSwift
 /// Developer diagnostics for the iOS 16 lockdown transport. Reads published
 /// state only; the health check and report run off the main thread.
 struct ZagLegacyInstallationDiagnosticsView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	@AppStorage("Feather.userTintColor") private var themeColorHex = "#0090FF"
@@ -14,6 +17,9 @@ struct ZagLegacyInstallationDiagnosticsView: View {
 	@State private var buildingReport = false
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		NBList(ZagAppLanguage.localized("Lockdown Diagnostics")) {
 			Section {
@@ -139,9 +145,15 @@ struct ZagLegacyInstallationDiagnosticsView: View {
 /// Device diagnostics for the selected transport. Entry points outside the
 /// Installation screen use this, so iOS 16 never opens RemotePairing tools.
 struct ZagDeviceDiagnosticsView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let _ = zagRuntimeTranslationRevision
 		if ZagDeviceTransport.current.isLegacy {
 			ZagLegacyInstallationDiagnosticsView()

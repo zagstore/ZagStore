@@ -23,13 +23,13 @@ extension InstallerStatusViewModel {
 	
 	var statusLabel: String {
 		switch status {
-		case .none: .localized("Packaging")
-		case .ready: .localized("Ready")
-		case .sendingManifest: .localized("Sending Manifest")
-		case .sendingPayload: .localized("Sending Payload")
-		case .installing: .localized("Installing")
-		case .completed: .localized("Completed")
-		case .broken: .localized("Error")
+		case .none: ZagAppLanguage.localized("Packaging")
+		case .ready: ZagAppLanguage.localized("Ready")
+		case .sendingManifest: ZagAppLanguage.localized("Sending Manifest")
+		case .sendingPayload: ZagAppLanguage.localized("Sending Payload")
+		case .installing: ZagAppLanguage.localized("Installing")
+		case .completed: ZagAppLanguage.localized("Completed")
+		case .broken: ZagAppLanguage.localized("Error")
 		}
 	}
 }

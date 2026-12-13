@@ -8,6 +8,9 @@ import UniformTypeIdentifiers
 /// Dedicated upgrade-only self-update screen. Preparation and handoff retain
 /// certificate, signed-identity and recovery checks. Never route through Library.
 struct ZagSelfUpdateStatusView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @AppStorage("Feather.userTintColor") private var themeColorHex = "#0090FF"
     @ObservedObject private var coordinator = ZagSelfUpdateCoordinator.shared
     private let gate4 = ZagRPPairingCore.shared
@@ -753,6 +756,9 @@ struct ZagSelfUpdateStatusView: View {
     }
 
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         let _ = installerPresentation.stage
         Form {
             Section {
@@ -1110,10 +1116,16 @@ struct ZagSelfUpdateStatusView: View {
 
 // Diagnostics reuse the same spectrum renderer as the primary morphing control.
 private struct ZagSelfUpdateRainbowProgress: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     let progress: Double
     var isIndeterminate = false
 
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         ZagUpdateSpectrumSurface(morph: 1, progress: isIndeterminate ? 1 : progress,
                                  theme: .accentColor, moving: true)
     }
@@ -1122,6 +1134,9 @@ private struct ZagSelfUpdateRainbowProgress: View {
 
 // Automatic installation is still disabled; channel selection controls manual checks.
 private struct ZagStoreUpdateAutomaticPreferencesView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @AppStorage("ZagStore.updatePreferences.automaticChecks.v1")
     private var enabled = true
     @AppStorage("ZagStore.updatePreferences.wifiDownload.v1")
@@ -1129,6 +1144,9 @@ private struct ZagStoreUpdateAutomaticPreferencesView: View {
     @ObservedObject private var coordinator = ZagSelfUpdateCoordinator.shared
 
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         Form {
             Section {
                 Toggle(ZagAppLanguage.localized("Automatically Check for Updates"), isOn: $enabled)
@@ -1158,10 +1176,16 @@ private struct ZagStoreUpdateAutomaticPreferencesView: View {
 }
 
 private struct ZagStoreUpdateBetaPreferencesView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @AppStorage(ZagSelfUpdateCoordinator.UpdateChannel.preferenceKey)
     private var channel = ZagSelfUpdateCoordinator.UpdateChannel.defaultPreference
 
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         Form {
             Section {
                 ForEach(["off", "beta", "nightly"], id: \.self) { option in
@@ -1196,8 +1220,14 @@ private struct ZagStoreUpdateBetaPreferencesView: View {
 
 
 private struct ZagSelfUpdateSectionSpacing: ViewModifier {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @ViewBuilder
     func body(content: Content) -> some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         if #available(iOS 17.0, *) {
             content.listSectionSpacing(.custom(16))
         } else {
@@ -1228,11 +1258,17 @@ extension ZagSelfUpdateDestination {
 }
 
 private struct ZagSelfUpdateNavigationRegistration: ViewModifier {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @Environment(\.zagInsideAccountPopup)
     private var insideAccountPopup
 
     @ViewBuilder
     func body(content: Content) -> some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         if insideAccountPopup {
             content
         } else {

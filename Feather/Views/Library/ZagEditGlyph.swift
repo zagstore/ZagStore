@@ -4,9 +4,15 @@ import SwiftUI
 /// corner, drawn like the custom dock icons (one even stroke, round caps and
 /// joins) and tinted by the surrounding foreground style.
 struct ZagEditGlyph: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	var size: CGFloat = 24
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		ZagEditGlyphShape()
 			.stroke(style: StrokeStyle(lineWidth: size * 0.074, lineCap: .round, lineJoin: .round))
 			.frame(width: size, height: size)

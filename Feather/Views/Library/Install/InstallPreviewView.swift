@@ -12,6 +12,9 @@ import OSLog
 
 // MARK: - View
 struct InstallPreviewView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.dismiss) var dismiss
 
 	@AppStorage("Feather.useShareSheetForArchiving") private var _useShareSheet: Bool = false
@@ -37,6 +40,9 @@ struct InstallPreviewView: View {
 	
 	// MARK: Body
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let cornerRadius = {
 			if #available(iOS 26.0, *) {
 				28.0

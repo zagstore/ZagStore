@@ -41,9 +41,15 @@ extension EnvironmentValues {
 // Shared avatar for pushed Settings destinations. Keep it on the destination
 // (not the parent) so the native back button and existing actions remain intact.
 private struct ZagSettingsDestinationAvatar: ViewModifier {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @Environment(\.zagInsideAccountPopup) private var insideAccountPopup
     @Environment(\.zagAccountClose) private var closeAccount
     func body(content: Content) -> some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         content.toolbar {
             if !insideAccountPopup {
                 ToolbarItem(placement: .principal) {
@@ -83,6 +89,9 @@ struct ZagDeferredDestination<Scope>: Hashable {
 
 @MainActor
 struct ZagDeferredNavigationLink<Scope, Destination: View, Label: View>: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @State private var routeID = UUID()
     private let destination: @MainActor () -> Destination
     private let label: @MainActor () -> Label
@@ -105,6 +114,9 @@ struct ZagDeferredNavigationLink<Scope, Destination: View, Label: View>: View {
         self.label = { Text(title) }
     }
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         NavigationLink(value: ZagDeferredDestination<Scope>(
             id: routeID, build: { AnyView(destination()) }
         )) { label() }
@@ -256,10 +268,16 @@ enum ZagSettingsDestination: Hashable {
 }
 
 private struct ZagSettingsAppIconDestination: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @State private var currentIcon: String? =
         UIApplication.shared.alternateIconName
 
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         AppIconView(currentIcon: $currentIcon)
     }
 }
@@ -316,6 +334,9 @@ struct ZagThemeTintToggleStyle: ToggleStyle {
 
 // MARK: - View
 struct SettingsView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @Environment(\.zagTranslationRevision) private var translationRevision
 	@Environment(\.dismiss) private var dismiss
 	@Environment(\.zagAccountClose) private var closeAccount
@@ -703,6 +724,9 @@ struct SettingsView: View {
 
 	// MARK: Body
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         let _ = translationRevision
 		Group {
 			if embeddedInAccountNavigation {
@@ -811,9 +835,15 @@ private struct ZagGitHubMark: Shape {
 }
 
 private struct ZagGitHubToolbarGlyph: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         ZagGitHubMark()
             .fill(colorScheme == .dark ? Color.white : Color.black)
             .frame(width: 23, height: 23)
@@ -1558,6 +1588,9 @@ extension SettingsView {
 
 
 private struct ZagLoggingSettingsView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@AppStorage(ZagLogger.verboseKey) private var verboseLogging = false
 	@ObservedObject private var pairingCore = ZagRPPairingCore.shared
 	@State private var logSnapshot = ZagLogger.Snapshot(
@@ -1576,6 +1609,9 @@ private struct ZagLoggingSettingsView: View {
 	@State private var showCurrentProblems = false
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		Form {
 			Section {
 				LabeledContent(ZagAppLanguage.localized("Status"), value: verboseLogging ? "Verbose" : "Standard")
@@ -2129,11 +2165,17 @@ private struct ZagLoggingSettingsView: View {
 }
 
 private struct ZagDiagnosticReportPreview: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@Environment(\.dismiss) private var dismiss
 	let report: String
 	@State private var shareURL: URL?
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		NavigationView {
 			ScrollView {
 				Text(report)
@@ -2190,6 +2232,9 @@ private struct ZagDiagnosticReportPreview: View {
 }
 
 private struct ZagLogViewerView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	enum LaunchMode {
 		case all
 		case currentProblems
@@ -2368,6 +2413,9 @@ private struct ZagLogViewerView: View {
 	}
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		VStack(spacing: 0) {
 			ScrollView(.horizontal, showsIndicators: false) {
 				HStack(spacing: 8) {
@@ -2614,9 +2662,15 @@ private struct ZagLogViewerView: View {
 }
 
 private struct ZagExperimentalSigningView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@StateObject private var optionsManager = OptionsManager.shared
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		Form {
 			// Developer Account signing: listed only when its gate is open
 			// (closed in every release build).
@@ -2651,10 +2705,16 @@ private struct ZagExperimentalSigningView: View {
 
 
 private struct ZagSettingsBackupView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@State private var backupURL: URL?
 	@State private var message: String?
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		Form {
 			Section {
 				Button(ZagAppLanguage.localized("Export All Settings"), systemImage: "square.and.arrow.up") {
@@ -2695,10 +2755,16 @@ private struct ZagSettingsBackupView: View {
 }
 
 private struct ZagSettingsRestoreView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@State private var isImporterPresented = false
 	@State private var message: String?
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		Form {
 			Section {
 				Button(ZagAppLanguage.localized("Import All Settings"), systemImage: "square.and.arrow.down") {
@@ -2753,6 +2819,9 @@ private struct ZagSettingsShareSheet: UIViewControllerRepresentable {
 
 
 private struct ZagUpdateDiagnosticsView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@ObservedObject private var updateManager = UpdateManager.shared
 	@State private var copied = false
 
@@ -2763,6 +2832,9 @@ private struct ZagUpdateDiagnosticsView: View {
 	}
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		Form {
 
 			Section {
@@ -2798,10 +2870,16 @@ private struct ZagUpdateDiagnosticsView: View {
 }
 
 private struct ZagUpdateDiagnosticsReportView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@ObservedObject private var updateManager = UpdateManager.shared
 	@State private var copied = false
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		ScrollView(.vertical, showsIndicators: true) {
 			Text(updateManager.diagnosticsReport)
 				.font(.system(.caption, design: .monospaced))
@@ -2831,6 +2909,9 @@ private struct ZagUpdateDiagnosticsReportView: View {
 
 
 struct ZagRepositoryPerformanceView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     var showsLargeTitle = true
     @FetchRequest(
         entity: AltSource.entity(),
@@ -2887,6 +2968,9 @@ struct ZagRepositoryPerformanceView: View {
 	}
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		Form {
 			if metrics.isEmpty {
 				Section {
@@ -2955,7 +3039,13 @@ struct ZagRepositoryPerformanceView: View {
 
 
 private struct ZagInstallationDiagnosticsView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		NBList(ZagAppLanguage.localized("Installation Diagnostics")) {
 			Section {
 				ZagDeferredNavigationLink(scope: Self.self, destination: ZagDeviceDiagnosticsView().zagSettingsDestinationAvatar()) {
@@ -2981,6 +3071,9 @@ private struct ZagInstallationDiagnosticsView: View {
 /// given more room, a theme-tinted Liquid Glass heart and a quiet wash of the
 /// theme colour. Everything is static: one bounce on first appearance only.
 private struct ZagSupportSettingsRow: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	let accent: Color
 	@Environment(\.accessibilityReduceMotion) private var reduceMotion
 	@Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -2988,6 +3081,9 @@ private struct ZagSupportSettingsRow: View {
 	@State private var hasAppeared = false
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		// At accessibility text sizes the icon sits above the text, so the
 		// text keeps the full width of the card.
 		let stacked = dynamicTypeSize.isAccessibilitySize
@@ -3064,10 +3160,16 @@ private struct ZagSupportSettingsRow: View {
 /// a restrained wash of the theme colour from the top leading corner and a
 /// faint highlight. The Form clips it to the section's native corner radius.
 private struct ZagSupportCardBackground: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	let accent: Color
 	@Environment(\.colorScheme) private var colorScheme
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		let dark = colorScheme == .dark
 		ZStack {
 			Color(uiColor: .secondarySystemGroupedBackground)
@@ -3092,6 +3194,9 @@ private struct ZagSupportCardBackground: View {
 }
 
 private struct ZagSupportContributionsView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     private enum SupportGroup: String, CaseIterable, Identifiable {
         case direct = "Direct"
         case community = "Community"
@@ -3109,6 +3214,9 @@ private struct ZagSupportContributionsView: View {
     private let buyMeACoffeeURL = URL(string: "https://buymeacoffee.com/zagstore")!
 
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         Form {
             Section {
                 VStack(spacing: 12) {
@@ -3140,7 +3248,8 @@ private struct ZagSupportContributionsView: View {
                         get: { group.rawValue },
                         set: { group = SupportGroup(rawValue: $0) ?? group }
                     ).zagTabSlide($groupSlide, order: SupportGroup.allCases.map(\.rawValue)),
-                    titles: SupportGroup.allCases.map(\.rawValue)
+                    titles: SupportGroup.allCases.map { ZagAppLanguage.localized($0.rawValue) },
+                    values: SupportGroup.allCases.map(\.rawValue)
                 )
                 .accessibilityLabel(ZagAppLanguage.localized("Contribution methods"))
                 .zagScopeBarFormRow()
@@ -3282,8 +3391,8 @@ private struct ZagSupportContributionsView: View {
     private func supportReason(_ title: String, detail: String, symbol: String) -> some View {
         Label {
             VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.headline)
-                Text(detail).font(.subheadline).foregroundStyle(.secondary)
+                Text(verbatim: ZagAppLanguage.localized(title)).font(.headline)
+                Text(verbatim: ZagAppLanguage.localized(detail)).font(.subheadline).foregroundStyle(.secondary)
             }
         } icon: {
             Image(systemName: symbol)
@@ -3312,6 +3421,9 @@ private struct ZagSupportContributionsView: View {
 // Original brand silhouettes from Simple Icons, displayed unmodified in a
 // shared neutral rounded container. Brand marks remain owned by their holders.
 private struct ZagContributionProviderIcon: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     enum Provider {
         case paypal, stripe, patreon, kofi, buyMeACoffee, githubSponsors
     }
@@ -3359,6 +3471,9 @@ private struct ZagContributionProviderIcon: View {
     }
 
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         artwork
             .frame(width: 48, height: 48)
             .frame(width: 62, height: 62)
@@ -3377,10 +3492,16 @@ private struct ZagContributionProviderIcon: View {
 
 // MARK: - Dedicated startup preferences
 private struct ZagSplashScreenSettingsView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @AppStorage("ZagStore.animatedSplashEnabled") private var animatedSplashEnabled = true
     @AppStorage("ZagStore.splashSoundEnabled") private var splashSoundEnabled = true
 
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         Form {
             Section {
                 Toggle(ZagAppLanguage.localized("Animated Splash Screen"), isOn: $animatedSplashEnabled)
@@ -3396,12 +3517,18 @@ private struct ZagSplashScreenSettingsView: View {
 }
 
 private struct ZagPagesSettingsView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @AppStorage(ZagPageStartupPolicy.rememberLastPageKey) private var rememberLastPage = true
     @AppStorage(ZagPageStartupPolicy.defaultStartPageKey) private var defaultStartPage = TabEnum.sources.rawValue
     @AppStorage(ZagDockConfiguration.storageKey) private var dockTabs = ""
     @AppStorage(ZagPageSlide.enabledKey) private var slidingPages = true
 
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         Form {
             Section {
                 Toggle(ZagAppLanguage.localized("Sliding Pages"), isOn: $slidingPages)
@@ -3437,10 +3564,16 @@ private struct ZagPagesSettingsView: View {
 /// A shared modern iPhone silhouette with a Dynamic Island and either the
 /// bottom dock or the same Z mark used by the Sources dock tab.
 private struct ZagPhoneSettingsIcon: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     enum Content { case dock, splash }
     let content: Content
 
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         GeometryReader { geometry in
             let w = geometry.size.width
             let h = geometry.size.height

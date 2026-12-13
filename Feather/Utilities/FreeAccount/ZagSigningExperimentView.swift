@@ -54,11 +54,17 @@ final class ZagSigningExperimentModel: ObservableObject {
 }
 
 struct ZagSigningExperimentView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
 	@StateObject var model = ZagSigningExperimentModel()
 	@State private var pickingP12 = false
 	@State private var pickingProfile = false
 
 	var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
 		Form {
 			Section {
 				Label("Supervised first real signing experiment. Signs a minimal dev.zagstore.ptteamprobe app with an imported identity. It does NOT install or launch anything.", systemImage: "flask")

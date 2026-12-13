@@ -99,6 +99,9 @@ final class ZagOfficialTranslations: ObservableObject {
 }
 
 struct ZagOfficialTranslationsSection: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     let language: ZagAppLanguage
     @ObservedObject private var updates = ZagOfficialTranslations.shared
     @AppStorage(ZagOfficialTranslations.automaticKey) private var automatic = true
@@ -106,6 +109,9 @@ struct ZagOfficialTranslationsSection: View {
     private var code: String { language.rawValue }
     private func text(_ key: String) -> String { ZagAppLanguage.localized(key, language: language) }
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         let _ = revision
         let status = updates.statuses[code] ?? .idle
         let official = ZagPersonalTranslations.shared.officialInfo(language: code)
@@ -134,8 +140,14 @@ struct ZagOfficialTranslationsSection: View {
 
 #if DEBUG || ZAG_LOCALISATION_AUDIT
 struct ZagTranslationAuditToggle: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+
     @AppStorage(ZagAppLanguage.auditKey) private var enabled = false
     var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+
         Section("Localisation Audit") {
             Toggle("Mark localised text", isOn: $enabled)
                 .onChange(of: enabled) { _ in ZagOfficialTranslations.invalidateViews() }
