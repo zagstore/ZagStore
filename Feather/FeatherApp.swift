@@ -27,7 +27,6 @@ struct FeatherApp: App {
 	@AppStorage(ZagPersonalTranslations.revisionKey)
 	private var translationRevision = 0
     @Environment(\.scenePhase) private var translationScenePhase
-    @AppStorage(ZagOfficialTranslations.automaticKey) private var automaticTranslations = true
 
 	private var appLanguage: ZagAppLanguage {
 		ZagAppLanguage.effective(
@@ -62,9 +61,10 @@ struct FeatherApp: App {
 					.onAppear { ZagStartupDiagnostics.mark("ui.storage-recovery") }
 				}
 			}
-            .task(id: "\(appLanguage.rawValue)|\(translationScenePhase == .active)|\(automaticTranslations)") {
-                guard automaticTranslations, translationScenePhase == .active else { return }
-                await ZagOfficialTranslations.shared.check(language: appLanguage.rawValue, force: false)
+            .task(id: "\(appLanguage.rawValue)|\(translationScenePhase == .active)") {
+                guard translationScenePhase == .active else { return }
+                // Process-local discovery cache is empty on every cold start.
+                ZagOfficialTranslations.shared.scheduleChecks(preferred: appLanguage.rawValue)
             }
 			.environment(\.locale, appLanguage.locale)
 			.environment(\.zagTranslationRevision, translationRevision)

@@ -5,7 +5,7 @@ Sign with the existing, independently provisioned production Ed25519 key on
 its authorised signing host. Never copy a private key into this repository.
 The public key below matches ZagUpdateTrustStore.swift in the source snapshot.
 """
-import argparse, base64, datetime, hashlib, json, os, re, tempfile
+import argparse, base64, datetime, hashlib, json, os, re, tempfile, getpass
 from pathlib import Path
 
 DOMAIN=b'ZagStore.translation-manifest.v1\n'
@@ -60,14 +60,19 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--defaults',type=Path,default=ROOT/'Feather/Resources/TranslationDefaults')
     p.add_argument('--translations',type=Path,required=True,help='Directory of language JSON edits; absent languages are skipped')
-    p.add_argument('--revision',type=int,required=True,help='Monotonically increasing positive revision; never reuse for changed content')
+    p.add_argument('--revision',type=int,default=None,help='Monotonically increasing positive revision (default: UTC Unix milliseconds)')
     p.add_argument('--private-key',type=Path,required=True,help='Local Ed25519 PEM or 32-byte raw seed on the authorised signing host')
     p.add_argument('--output',type=Path,required=True,help='New empty output path; never overwrite earlier releases')
     a=p.parse_args()
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
     from cryptography.hazmat.primitives.serialization import load_pem_private_key,Encoding,PublicFormat
+    if a.revision is None: a.revision=int(datetime.datetime.now(datetime.timezone.utc).timestamp()*1000)
     if not 0<a.revision<2**63 or a.output.exists():raise SystemExit('Revision must be positive, and output must not exist')
-    data=a.private_key.read_bytes();key=Ed25519PrivateKey.from_private_bytes(data) if len(data)==32 else load_pem_private_key(data,password=None)
+    data=a.private_key.read_bytes()
+    if len(data)==32: key=Ed25519PrivateKey.from_private_bytes(data)
+    else:
+        try: key=load_pem_private_key(data,password=None)
+        except TypeError: key=load_pem_private_key(data,password=getpass.getpass('Translation signing key passphrase: ').encode())
     if not isinstance(key,Ed25519PrivateKey) or key.public_key().public_bytes(Encoding.Raw,PublicFormat.Raw)!=PUBLIC_KEY:raise SystemExit('Key does not match the provisioned production trust anchor')
     english_data,english=read(a.defaults/'ZagTranslationDefaults-en-GB.json');schema=sha(english_data)
     now=datetime.datetime.now(datetime.timezone.utc);files={}

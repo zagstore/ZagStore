@@ -357,6 +357,8 @@ struct SettingsView: View {
     private var appLanguagePreference =
         ZagAppLanguage.defaultLanguage.rawValue
 
+    @ObservedObject private var translationUpdates = ZagOfficialTranslations.shared
+
     private var selectedAppLanguage: ZagAppLanguage {
         let language = ZagAppLanguage(
             rawValue: appLanguagePreference
@@ -620,6 +622,7 @@ struct SettingsView: View {
 				_handleZagStoreRoute(route)
 			}
 			.onAppear {
+                translationUpdates.scheduleChecks(preferred: selectedAppLanguage.rawValue)
 				_reloadSettingsCertificates()
 				_loadSettingsSectionOrder()
                 _probeSettingsDictation()
@@ -1067,10 +1070,17 @@ extension SettingsView {
                 NavigationLink(value: ZagSettingsDestination.language) {
                     HStack {
                         Label(ZagAppLanguage.localized("Language"), systemImage: "globe")
-                        Spacer()
-                        ZagAppLanguageFlag(language: selectedAppLanguage)
-                        Text(verbatim: selectedAppLanguage.nativeName)
-                            .foregroundStyle(.secondary)
+                        Spacer(minLength: 8)
+                        HStack(spacing: 10) {
+                            ZagAppLanguageFlag(language: selectedAppLanguage)
+                            if translationUpdates.hasAnyAvailable {
+                                ZagSelfUpdateSpectrumDot(diameter: 10)
+                                    .accessibilityHidden(true)
+                            }
+                        }
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(selectedAppLanguage.nativeName)
+                        .accessibilityValue(translationUpdates.hasAnyAvailable ? ZagAppLanguage.localized("Translation updates available") : "")
                     }
                 }
                 NavigationLink(value: ZagSettingsDestination.appearance) {

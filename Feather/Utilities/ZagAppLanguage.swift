@@ -223,25 +223,9 @@ import SwiftUI
 // Port of Zag Loader's DesktopLanguageFlag (26 × 17 points).
 struct ZagAppLanguageFlag: View {
     let language: ZagAppLanguage
-    private var extraFlag: String? {
-        switch language {
-        case .polish: return "🇵🇱"
-        case .russian: return "🇷🇺"
-        case .czech: return "🇨🇿"
-        case .simplifiedChinese: return "🇨🇳"
-        case .korean: return "🇰🇷"
-        case .vietnamese: return "🇻🇳"
-        case .indonesian: return "🇮🇩"
-        case .arabic: return "🇸🇦"
-        case .turkish: return "🇹🇷"
-        default: return nil
-        }
-    }
     var body: some View {
         Group {
-            if let extraFlag {
-                Text(verbatim: extraFlag).font(.system(size: 18))
-            } else if language == .system {
+            if language == .system {
                 Image(systemName: "globe.europe.africa.fill")
                     .font(.system(size: 17, weight: .medium)).foregroundStyle(.blue)
             } else {
@@ -266,6 +250,44 @@ struct ZagAppLanguageFlag: View {
                             let f = CGFloat(i)/count
                             if vertical { rect(f, 0, 1/count, 1, rgb) }
                             else { rect(0, f, 1, 1/count, rgb) }
+                        }
+                    }
+                    func polygon(_ points: [CGPoint], _ rgb: UInt32) {
+                        guard let first = points.first else { return }
+                        var path = Path()
+                        path.move(to: CGPoint(x: first.x*w, y: first.y*h))
+                        for p in points.dropFirst() { path.addLine(to: CGPoint(x: p.x*w, y: p.y*h)) }
+                        path.closeSubpath()
+                        context.fill(path, with: .color(color(rgb)))
+                    }
+                    func disk(_ x: CGFloat, _ y: CGFloat, _ r: CGFloat, _ rgb: UInt32) {
+                        context.fill(Path(ellipseIn: CGRect(x: x*w-r*h, y: y*h-r*h, width: 2*r*h, height: 2*r*h)), with: .color(color(rgb)))
+                    }
+                    func star(_ x: CGFloat, _ y: CGFloat, _ r: CGFloat, _ rgb: UInt32, angle: Double = -.pi/2) {
+                        var path = Path()
+                        for i in 0..<10 {
+                            let a = angle + Double(i)*Double.pi/5
+                            let radius = r*h*(i.isMultiple(of: 2) ? 1 : 0.382)
+                            let p = CGPoint(x: x*w+CGFloat(cos(a))*radius, y: y*h+CGFloat(sin(a))*radius)
+                            if i == 0 { path.move(to: p) } else { path.addLine(to: p) }
+                        }
+                        path.closeSubpath()
+                        context.fill(path, with: .color(color(rgb)))
+                    }
+                    func trigram(_ x: CGFloat, _ y: CGFloat, angle: Double, broken: [Bool]) {
+                        var c = context
+                        c.translateBy(x: x*w, y: y*h)
+                        c.rotate(by: .radians(angle))
+                        for (i, split) in broken.enumerated() {
+                            let yy = (CGFloat(i)-1)*h*0.065
+                            let half = h*0.125
+                            let thickness = h*0.045
+                            if split {
+                                c.fill(Path(CGRect(x: -half, y: yy-thickness/2, width: half-h*0.018, height: thickness)), with: .color(.black))
+                                c.fill(Path(CGRect(x: h*0.018, y: yy-thickness/2, width: half-h*0.018, height: thickness)), with: .color(.black))
+                            } else {
+                                c.fill(Path(CGRect(x: -half, y: yy-thickness/2, width: 2*half, height: thickness)), with: .color(.black))
+                            }
                         }
                     }
                     switch language {
@@ -312,7 +334,53 @@ struct ZagAppLanguageFlag: View {
                         rect(0.265, 0.42, 0.10, 0.08, 0xffffff)
                         rect(0.265, 0.51, 0.10, 0.08, 0xf1bf00)
                         rect(0.24, 0.35, 0.15, 0.035, 0xaa151b)
-                    default: break
+                    case .polish: stripes([0xffffff, 0xdc143c], vertical: false)
+                    case .russian: stripes([0xffffff, 0x0039a6, 0xd52b1e], vertical: false)
+                    case .indonesian: stripes([0xce1126, 0xffffff], vertical: false)
+                    case .czech:
+                        stripes([0xffffff, 0xd7141a], vertical: false)
+                        polygon([CGPoint(x: 0, y: 0), CGPoint(x: 0.5, y: 0.5), CGPoint(x: 0, y: 1)], 0x11457e)
+                    case .vietnamese:
+                        rect(0, 0, 1, 1, 0xda251d)
+                        star(0.5, 0.5, 0.30, 0xffff00)
+                    case .simplifiedChinese:
+                        rect(0, 0, 1, 1, 0xde2910)
+                        star(0.17, 0.25, 0.15, 0xffde00)
+                        for p in [CGPoint(x: 0.34, y: 0.10), CGPoint(x: 0.40, y: 0.20), CGPoint(x: 0.40, y: 0.35), CGPoint(x: 0.34, y: 0.45)] {
+                            star(p.x, p.y, 0.05, 0xffde00, angle: atan2(Double((0.25-p.y)*h), Double((0.17-p.x)*w)))
+                        }
+                    case .turkish:
+                        rect(0, 0, 1, 1, 0xe30a17)
+                        disk(0.39, 0.5, 0.25, 0xffffff)
+                        disk(0.44, 0.5, 0.20, 0xe30a17)
+                        star(0.59, 0.5, 0.125, 0xffffff, angle: .pi)
+                    case .korean:
+                        rect(0, 0, 1, 1, 0xffffff)
+                        var c = context
+                        c.translateBy(x: w/2, y: h/2)
+                        c.rotate(by: .degrees(33.7))
+                        let r = h*0.25
+                        var top = Path()
+                        top.addArc(center: .zero, radius: r, startAngle: .degrees(180), endAngle: .degrees(360), clockwise: false)
+                        top.closeSubpath()
+                        var bottom = Path()
+                        bottom.addArc(center: .zero, radius: r, startAngle: .degrees(0), endAngle: .degrees(180), clockwise: false)
+                        bottom.closeSubpath()
+                        c.fill(top, with: .color(color(0xcd2e3a)))
+                        c.fill(bottom, with: .color(color(0x0047a0)))
+                        c.fill(Path(ellipseIn: CGRect(x: -r, y: -r/2, width: r, height: r)), with: .color(color(0xcd2e3a)))
+                        c.fill(Path(ellipseIn: CGRect(x: 0, y: -r/2, width: r, height: r)), with: .color(color(0x0047a0)))
+                        trigram(0.22, 0.23, angle: -.pi/3, broken: [false,false,false])
+                        trigram(0.78, 0.23, angle: .pi/3, broken: [true,false,true])
+                        trigram(0.22, 0.77, angle: .pi/3, broken: [false,true,false])
+                        trigram(0.78, 0.77, angle: -.pi/3, broken: [true,true,true])
+                    case .arabic:
+                        rect(0, 0, 1, 1, 0x006c35)
+                        // The compact Saudi flag retains the actual inscription and sword.
+                        context.draw(Text(verbatim: "لا إله إلا الله محمد رسول الله").font(.system(size: h*0.15, weight: .semibold)).foregroundColor(.white), at: CGPoint(x: w*0.5, y: h*0.43))
+                        rect(0.21, 0.67, 0.58, 0.036, 0xffffff)
+                        rect(0.75, 0.64, 0.025, 0.09, 0xffffff)
+                    case .system: break
                     }
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 3.5, style: .continuous))
@@ -337,6 +405,7 @@ struct ZagAppLanguageSettingsView: View {
 
     @AppStorage(ZagAppLanguage.preferenceKey)
     private var selection = ZagAppLanguage.initialize().rawValue
+    @ObservedObject private var translationUpdates = ZagOfficialTranslations.shared
 
     private var orderedLanguages: [ZagAppLanguage] {
         let chosen = ZagAppLanguage(rawValue: selection) ?? .defaultLanguage
@@ -370,6 +439,9 @@ struct ZagAppLanguageSettingsView: View {
 
                             Spacer()
 
+                            if translationUpdates.hasAvailable(language.rawValue) {
+                                ZagSelfUpdateSpectrumDot(diameter: 10).accessibilityHidden(true)
+                            }
                             if selection == language.rawValue {
                                 Image(systemName: "checkmark")
                                     .foregroundStyle(Color.accentColor)

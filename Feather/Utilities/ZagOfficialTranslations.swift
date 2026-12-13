@@ -1,5 +1,19 @@
-#if os(iOS)
 import Foundation
+
+// Process-local cache: every cold start begins empty, independent of wall-clock adjustments.
+struct ZagTranslationCheckCache {
+    private var lastAttempt: [String: TimeInterval] = [:]
+    static let interval: TimeInterval = 300
+    mutating func begin(_ language: String, force: Bool, uptime: TimeInterval) -> Bool {
+        if !force, let last = lastAttempt[language], uptime >= last,
+           uptime - last < Self.interval { return false }
+        lastAttempt[language] = uptime
+        return true
+    }
+    mutating func cancel(_ language: String) { lastAttempt.removeValue(forKey: language) }
+}
+
+#if os(iOS)
 import CryptoKit
 import SwiftUI
 
@@ -13,12 +27,28 @@ private final class ZagTranslationNoRedirect: NSObject, URLSessionTaskDelegate, 
 @MainActor
 final class ZagOfficialTranslations: ObservableObject {
     static let shared = ZagOfficialTranslations()
-    nonisolated static let automaticKey = "ZagStore.automaticTranslationUpdates"
     private static let endpoint = URL(string: "https://zagstore.app/translations/v1/")!
-    enum Status { case idle, checking, current, updated, unavailable }
+    enum Status { case idle, checking, available, downloading, current, updated, unavailable }
     @Published private(set) var statuses: [String: Status] = [:]
     private var inFlight = Set<String>()
-    private var lastAttempt: [String: Date] = [:]
+    private var cache = ZagTranslationCheckCache()
+    private struct Candidate {
+        let manifest: ZagTranslationManifest
+        let envelope: Data
+    }
+    @Published private var candidates: [String: Candidate] = [:]
+    private var cachedEnvelopes: [String: Data] = [:]
+    func hasAvailable(_ language: String) -> Bool {
+        guard let candidate = candidates[language] else { return false }
+        return candidate.manifest.expiresAt > Date()
+    }
+    var hasAnyAvailable: Bool { candidates.keys.contains { hasAvailable($0) } }
+    func scheduleChecks(preferred: String, force: Bool = false) {
+        let order = [preferred] + ZagAppLanguage.available.map(\.rawValue).filter { $0 != preferred }
+        for language in order {
+            Task { await check(language: language, force: force) }
+        }
+    }
     private var validators: [String: (etag: String?, modified: String?)] = [:]
     private let session: URLSession = {
         let config = URLSessionConfiguration.ephemeral
@@ -33,6 +63,7 @@ final class ZagOfficialTranslations: ObservableObject {
     private func fetch(_ url: URL, limit: Int, validator: (etag: String?, modified: String?)? = nil) async throws -> (Data, HTTPURLResponse) {
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
         request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
         if let tag = validator?.etag { request.setValue(tag, forHTTPHeaderField: "If-None-Match") }
         if let date = validator?.modified { request.setValue(date, forHTTPHeaderField: "If-Modified-Since") }
         let (bytes, response) = try await session.bytes(for: request)
@@ -48,46 +79,81 @@ final class ZagOfficialTranslations: ObservableObject {
         }
         return (data, http)
     }
+    private func baseURL(_ language: String, schema: String) -> URL {
+        Self.endpoint.appendingPathComponent(schema, isDirectory: true).appendingPathComponent(language, isDirectory: true)
+    }
     func check(language: String, force: Bool) async {
         guard ZagPersonalTranslations.supported.contains(language), !inFlight.contains(language),
               let schema = ZagAppLanguage.translationSchema else { return }
-        if !force, let last = lastAttempt[language], Date().timeIntervalSince(last) < 3600 { return }
+        guard cache.begin(language, force: force, uptime: ProcessInfo.processInfo.systemUptime) else { return }
         inFlight.insert(language)
-        lastAttempt[language] = Date()
         statuses[language] = .checking
         defer { inFlight.remove(language) }
         do {
-            let base = Self.endpoint.appendingPathComponent(schema, isDirectory: true).appendingPathComponent(language, isDirectory: true)
+            let base = baseURL(language, schema: schema)
             let old = ZagPersonalTranslations.shared.officialInfo(language: language)
-            let conditional = !force && old?.schema == schema ? validators[language] : nil
-            let (data, response) = try await fetch(base.appendingPathComponent("manifest.json"), limit: 65536, validator: conditional)
+            let url = base.appendingPathComponent("manifest.json")
+            let conditional = !force && cachedEnvelopes[language] != nil ? validators[language] : nil
+            var (data, response) = try await fetch(url, limit: 65536, validator: conditional)
             if response.statusCode == 304 {
-                guard let conditional, conditional.etag != nil || conditional.modified != nil, old?.schema == schema else { throw URLError(.badServerResponse) }
-                statuses[language] = .current
-                return
+                if let cached = cachedEnvelopes[language],
+                   (try? ZagTranslationManifest.verify(cached, language: language, schema: schema)) != nil {
+                    data = cached
+                } else {
+                    (data, response) = try await fetch(url, limit: 65536)
+                    guard response.statusCode == 200 else { throw URLError(.badServerResponse) }
+                }
             }
             let manifest = try ZagTranslationManifest.verify(data, language: language, schema: schema)
             if let old {
                 guard manifest.revision >= old.revision else { throw URLError(.cannotDecodeContentData) }
                 if manifest.revision == old.revision {
                     guard old.schema == schema, old.digest == manifest.sha256 else { throw URLError(.cannotDecodeContentData) }
-                    validators[language] = (response.value(forHTTPHeaderField: "ETag"), response.value(forHTTPHeaderField: "Last-Modified"))
-                    statuses[language] = .current
-                    return
                 }
             }
-            let (pack, packResponse) = try await fetch(base.appendingPathComponent(manifest.sha256 + ".json"), limit: manifest.byteCount)
-            guard packResponse.statusCode == 200, pack.count == manifest.byteCount,
+            if let known = candidates[language]?.manifest {
+                guard manifest.revision >= known.revision,
+                      manifest.revision != known.revision || manifest.sha256 == known.sha256 else { throw URLError(.cannotDecodeContentData) }
+            }
+            cachedEnvelopes[language] = data
+            if response.statusCode == 200 {
+                validators[language] = (response.value(forHTTPHeaderField: "ETag"), response.value(forHTTPHeaderField: "Last-Modified"))
+            }
+            if old?.revision == manifest.revision, old?.schema == schema, old?.digest == manifest.sha256 {
+                candidates.removeValue(forKey: language)
+                statuses[language] = .current
+            } else {
+                candidates[language] = Candidate(manifest: manifest, envelope: data)
+                statuses[language] = .available
+            }
+        } catch {
+            if Task.isCancelled { cache.cancel(language); statuses[language] = .idle }
+            else { statuses[language] = .unavailable }
+        }
+    }
+    func installAvailable(language: String) async {
+        guard !inFlight.contains(language), let candidate = candidates[language],
+              let schema = ZagAppLanguage.translationSchema else { return }
+        inFlight.insert(language)
+        statuses[language] = .downloading
+        defer { inFlight.remove(language) }
+        do {
+            let manifest = try ZagTranslationManifest.verify(candidate.envelope, language: language, schema: schema)
+            let base = baseURL(language, schema: schema)
+            let (pack, response) = try await fetch(base.appendingPathComponent(manifest.sha256 + ".json"), limit: manifest.byteCount)
+            guard response.statusCode == 200, pack.count == manifest.byteCount,
                   SHA256.hash(data: pack).map({ String(format: "%02x", $0) }).joined() == manifest.sha256 else { throw URLError(.cannotDecodeContentData) }
             try Task.checkCancellation()
             let changed = try ZagPersonalTranslations.shared.installOfficial(pack, language: language, revision: manifest.revision,
-                                                                             schema: schema, digest: manifest.sha256, updatedAt: manifest.updatedAt)
-            validators[language] = (response.value(forHTTPHeaderField: "ETag"), response.value(forHTTPHeaderField: "Last-Modified"))
+                schema: schema, digest: manifest.sha256, updatedAt: manifest.updatedAt)
+            candidates.removeValue(forKey: language)
             if changed { Self.invalidateViews() }
             statuses[language] = changed ? .updated : .current
-        } catch {
-            if Task.isCancelled { lastAttempt.removeValue(forKey: language); statuses[language] = .idle }
-            else { statuses[language] = .unavailable }
+        } catch { statuses[language] = .unavailable }
+    }
+    func installAllAvailable() async {
+        for language in candidates.keys.sorted() where hasAvailable(language) {
+            await installAvailable(language: language)
         }
     }
     static func invalidateViews() {
@@ -104,7 +170,6 @@ struct ZagOfficialTranslationsSection: View {
 
     let language: ZagAppLanguage
     @ObservedObject private var updates = ZagOfficialTranslations.shared
-    @AppStorage(ZagOfficialTranslations.automaticKey) private var automatic = true
     @Environment(\.zagTranslationRevision) private var revision
     private var code: String { language.rawValue }
     private func text(_ key: String) -> String { ZagAppLanguage.localized(key, language: language) }
@@ -116,7 +181,6 @@ struct ZagOfficialTranslationsSection: View {
         let status = updates.statuses[code] ?? .idle
         let official = ZagPersonalTranslations.shared.officialInfo(language: code)
         Section {
-            Toggle(text("Automatic Translation Updates"), isOn: $automatic)
             if let official, official.schema == ZagAppLanguage.translationSchema {
                 LabeledContent(text("Translation Version"), value: official.revision.formatted(.number.locale(language.locale)))
                 LabeledContent(text("Last Updated"), value: official.updatedAt.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: language.locale)))
@@ -125,14 +189,26 @@ struct ZagOfficialTranslationsSection: View {
             }
             switch status {
             case .checking: ProgressView(text("Checking Translation Updates…"))
+            case .available: Label(text("Translation updates available"), systemImage: "arrow.down.circle")
+            case .downloading: ProgressView(text("Downloading Translation Updates…"))
             case .current: Label(text("Translations are up to date"), systemImage: "checkmark.circle")
             case .updated: Label(text("Official translations updated"), systemImage: "checkmark.circle")
             case .unavailable: Text(verbatim: text("Translation update unavailable. Your current translations are unchanged.")).foregroundStyle(.secondary)
             case .idle: EmptyView()
             }
+            if updates.hasAvailable(code) {
+                Button(text("Update Translation")) {
+                    Task { await updates.installAvailable(language: code) }
+                }.disabled(status == .checking || status == .downloading)
+            }
+            if updates.hasAnyAvailable {
+                Button(text("Update All Translations")) {
+                    Task { await updates.installAllAvailable() }
+                }.disabled(status == .downloading)
+            }
             Button(text("Check for Translation Updates")) {
-                Task { await updates.check(language: code, force: true) }
-            }.disabled(status == .checking)
+                updates.scheduleChecks(preferred: code, force: true)
+            }.disabled(status == .checking || status == .downloading)
         } header: { Text(verbatim: text("Translation Updates")) }
         footer: { Text(verbatim: text("Official updates are verified before use. Your personal corrections are kept.")) }
     }
