@@ -93,7 +93,7 @@ final class SigningHandler: NSObject {
 		try await _removePresetFiles(for: movedAppPath)
 		try await _removeWatchIfNeeded(for: movedAppPath)
 		
-		if _options.experiment_supportLiquidGlass {
+		if _options.liquidGlassMode == .enabled {
 			try await _locateMachosAndChangeToSDK26(for: movedAppPath)
 		}
 		
@@ -239,6 +239,21 @@ extension SigningHandler {
 		if options.gameMode { infoDictionary.setObject(true, forKey: "GCSupportsGameMode" as NSCopying)}
 		if options.ipadFullscreen { infoDictionary.setObject(true, forKey: "UIRequiresFullScreen" as NSCopying) }
 		if options.removeURLScheme { infoDictionary.removeObject(forKey: "CFBundleURLTypes") }
+
+		switch options.liquidGlassMode {
+		case .original:
+			break
+		case .enabled:
+			infoDictionary.setObject(
+				false,
+				forKey: "UIDesignRequiresCompatibility" as NSCopying
+			)
+		case .disabled:
+			infoDictionary.setObject(
+				true,
+				forKey: "UIDesignRequiresCompatibility" as NSCopying
+			)
+		}
 		
 		if options.appAppearance != .default {
 			infoDictionary.setObject(options.appAppearance.rawValue, forKey: "UIUserInterfaceStyle" as NSCopying)

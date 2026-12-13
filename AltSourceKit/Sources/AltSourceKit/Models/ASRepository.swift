@@ -520,7 +520,7 @@ extension ASRepository {
 					(try? container.decodeIfPresent(UInt.self, forKey: .size))
 						?? (try? container.decodeIfPresent(String.self, forKey: .size))
 						.flatMap { UInt($0) }
-				self.minOSVersion = try container.decodeIfPresent(
+				self.minOSVersion = try? container.decodeIfPresent(
 					OSVersion.self,
 					forKey: .minOSVersion
 				)
@@ -811,10 +811,30 @@ public struct OSVersion: Decodable, Hashable, CustomStringConvertible, Sendable 
 		let container = try decoder.singleValueContainer()
 		let versionString = try container.decode(String.self)
 
-		let components = versionString.split(separator: ".").compactMap { UInt($0) }
+		let parts = versionString.split(
+			separator: ".",
+			omittingEmptySubsequences: false
+		)
 
-		self.majorVersion = components[safe: 0] ?? 0
-		self.minorVersion = components[safe: 1] ?? 0
-		self.patchVersion = components[safe: 2] ?? 0
+		let components = parts.compactMap { UInt($0) }
+
+		guard (1...3).contains(parts.count),
+			  components.count == parts.count,
+			  parts.allSatisfy({
+				  !$0.isEmpty && $0.utf8.allSatisfy {
+					  (48...57).contains($0)
+				  }
+			  }),
+			  let major = components.first,
+			  major > 0 else {
+			throw DecodingError.dataCorruptedError(
+				in: container,
+				debugDescription: "Invalid minimum OS version"
+			)
+		}
+
+		self.majorVersion = major
+		self.minorVersion = components.count > 1 ? components[1] : 0
+		self.patchVersion = components.count > 2 ? components[2] : 0
 	}
 }

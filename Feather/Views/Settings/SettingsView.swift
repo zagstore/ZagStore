@@ -2595,11 +2595,18 @@ private struct ZagExperimentalSigningView: View {
 				Toggle(isOn: $optionsManager.options.experiment_replaceSubstrateWithEllekit) {
 					Label("Replace Substrate with ElleKit", systemImage: "pencil")
 				}
-				Toggle(isOn: $optionsManager.options.experiment_supportLiquidGlass) {
-					Label("Enable Liquid Glass", systemImage: "26.circle")
+				Picker(selection: $optionsManager.options.liquidGlassMode) {
+					Text("Preserve Original")
+						.tag(Options.LiquidGlassMode.original)
+					Text("Enable Liquid Glass")
+						.tag(Options.LiquidGlassMode.enabled)
+					Text("Disable Liquid Glass")
+						.tag(Options.LiquidGlassMode.disabled)
+				} label: {
+					Label("Liquid Glass", systemImage: "square.on.square")
 				}
 			} footer: {
-				Text("These experimental transformations modify apps while signing. Replace Substrate with ElleKit attempts to redirect injected tweaks that depend on CydiaSubstrate to ElleKit. Enable Liquid Glass attempts to make compatible apps use the newer Liquid Glass appearance. Compatibility varies by app and injected tweak.")
+				Text("These experimental transformations modify apps while signing. Replace Substrate with ElleKit attempts to redirect injected tweaks that depend on CydiaSubstrate to ElleKit. Liquid Glass can preserve the original appearance, attempt to enable the newer design, or request the compatibility appearance. Compatibility varies by app, SDK and iOS version.")
 			}
 		}
 		.navigationTitle("Signing")

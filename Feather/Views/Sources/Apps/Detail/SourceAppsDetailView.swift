@@ -358,6 +358,43 @@ struct SourceAppsDetailView: View {
 					_infoRow(title: .localized("Version"), value: version)
 				}
 
+				if let minimum = app.currentAppVersion?.minOSVersion {
+					let current = ProcessInfo.processInfo.operatingSystemVersion
+
+					let required = [
+						minimum.majorVersion,
+						minimum.minorVersion,
+						minimum.patchVersion
+					]
+
+					let installed = [
+						UInt(current.majorVersion),
+						UInt(current.minorVersion),
+						UInt(current.patchVersion)
+					]
+
+					let compatible = !installed.lexicographicallyPrecedes(required)
+
+					let version = minimum.patchVersion == 0
+						? "\(minimum.majorVersion).\(minimum.minorVersion)"
+						: minimum.description
+
+					_infoRow(
+						title: .localized("Minimum iOS"),
+						value: version
+					)
+
+					if !compatible {
+						Label(
+							"Requires a newer OS version",
+							systemImage: "exclamationmark.triangle.fill"
+						)
+						.font(.footnote)
+						.foregroundStyle(.orange)
+						.frame(maxWidth: .infinity, alignment: .leading)
+					}
+				}
+
 				if
 					let bundleID = app.id,
 					let installed = pairingCore.installedAppInfo(bundleID: bundleID)

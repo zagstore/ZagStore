@@ -119,6 +119,26 @@ struct Options: Codable, Equatable {
 	
 	/// Modifies app to support liquid glass
 	var experiment_supportLiquidGlass: Bool
+	var experiment_disableLiquidGlass: Bool? = nil
+
+	enum LiquidGlassMode: String, CaseIterable, Hashable {
+		case original
+		case enabled
+		case disabled
+	}
+
+	var liquidGlassMode: LiquidGlassMode {
+		get {
+			if experiment_disableLiquidGlass == true {
+				return .disabled
+			}
+			return experiment_supportLiquidGlass ? .enabled : .original
+		}
+		set {
+			experiment_supportLiquidGlass = newValue == .enabled
+			experiment_disableLiquidGlass = newValue == .disabled ? true : nil
+		}
+	}
 	/// Modifies application to use ElleKit instead of CydiaSubstrate
 	var experiment_replaceSubstrateWithEllekit: Bool
 	
@@ -283,7 +303,7 @@ extension Options {
 		compare(\.injectIntoExtensions, "Inject into Extensions")
 		compare(\.injectPath, "Tweak Load Path")
 		compare(\.injectFolder, "Tweak Folder")
-		compare(\.experiment_supportLiquidGlass, "Liquid Glass")
+		compare(\.liquidGlassMode, "Liquid Glass")
 		compare(\.experiment_replaceSubstrateWithEllekit, "ElleKit Replacement")
 		if let identifier, identifiers[identifier] != baseline.identifiers[identifier] { changes.append("Bundle Identifier Rule") }
 		if let name, displayNames[name] != baseline.displayNames[name] { changes.append("Display Name Rule") }

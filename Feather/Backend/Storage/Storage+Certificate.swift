@@ -70,22 +70,46 @@ extension Storage {
 	}
 	
 	func revokagedCertificate(for cert: CertificatePair) {
-		guard !cert.revoked else { return }
-		
+		guard !cert.revoked,
+			  !cert.isDeleted,
+			  !cert.objectID.isTemporaryID,
+			  let provision = getFile(.provision, from: cert),
+			  let p12 = getFile(.certificate, from: cert),
+			  FileManager.default.isReadableFile(atPath: provision.path),
+			  FileManager.default.isReadableFile(atPath: p12.path) else {
+			return
+		}
+
+		let password = cert.password ?? ""
+		let objectID = cert.objectID
+
 		Zsign.checkRevokage(
-			provisionPath: Storage.shared.getFile(.provision, from: cert)?.path ?? "",
-			p12Path: Storage.shared.getFile(.certificate, from: cert)?.path ?? "",
-			p12Password: cert.password ?? ""
+			provisionPath: provision.path,
+			p12Path: p12.path,
+			p12Password: password
 		) { (status, _, _) in
-			if status == 1 {
-				DispatchQueue.main.async {
-					cert.revoked = true
-					self.saveContext()
+			// Only an explicit revoked result changes stored status.
+			guard status == 1 else { return }
+
+			self.context.perform {
+				guard let object = try? self.context.existingObject(
+					with: objectID
+				),
+					  let current = object as? CertificatePair,
+					  !current.isDeleted,
+					  !current.revoked,
+					  self.getFile(.provision, from: current) == provision,
+					  self.getFile(.certificate, from: current) == p12,
+					  (current.password ?? "") == password else {
+					return
 				}
+
+				current.revoked = true
+				self.saveContext()
 			}
 		}
 	}
-	
+
 	enum FileRequest: String {
 		case certificate = "p12"
 		case provision = "mobileprovision"
