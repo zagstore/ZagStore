@@ -1,4 +1,5 @@
 import Foundation
+import CoreFoundation
 
 /// Compares requested entitlements with what a provisioning profile allows.
 /// Used by certificate diagnostics, the signing audit and free-account signing.
@@ -88,9 +89,12 @@ enum ZagEntitlementCompatibility {
 /// capabilities or App Groups. Each component must fit its profile.
 enum ZagCertificateEntitlementPolicy {
 
-    enum Failure: Error {
-        case invalidIdentity
-        case incompatibleProfile
+    enum Failure: String, LocalizedError {
+        case invalidIdentity = "Invalid component identity"
+        case missingApplicationIdentifier = "Profile has no valid application identifier"
+        case incompatibleProfile = "Profile application identifier does not cover component"
+        case teamMismatch = "Profile team entitlement does not match its team"
+        var errorDescription: String? { rawValue }
     }
 
     struct Result {
@@ -123,7 +127,7 @@ enum ZagCertificateEntitlementPolicy {
         guard let profileID = profile[appIDKey] as? String,
               let separator = profileID.firstIndex(of: ".")
         else {
-            throw Failure.incompatibleProfile
+            throw Failure.missingApplicationIdentifier
         }
 
         // Legacy App ID prefixes can differ from the team ID.
@@ -141,7 +145,7 @@ enum ZagCertificateEntitlementPolicy {
             guard let profileTeam = profileTeam as? String,
                   profileTeam == team
             else {
-                throw Failure.incompatibleProfile
+                throw Failure.teamMismatch
             }
         }
 
@@ -272,5 +276,34 @@ enum ZagCertificateEntitlementPolicy {
             entitlements: granted,
             rejected: rejected
         )
+    }
+}
+
+
+/// A replacement profile can only preserve an existing imported signing owner.
+/// Exact certificate bytes, App ID prefix, team and device coverage must match.
+enum ZagUpdateProfileRecoveryPolicy {
+    static func prefix(_ profile: [String: Any]) -> String? {
+        guard let id = profile["application-identifier"] as? String,
+              let dot = id.firstIndex(of: "."), dot != id.startIndex else { return nil }
+        let value = String(id[..<dot])
+        return value.contains("*") ? nil : value
+    }
+    static func authorises(_ target: String, profile: [String: Any], team: String) -> Bool {
+        (try? ZagCertificateEntitlementPolicy.resolve(requested: [:], profile: profile,
+            team: team, bundleIdentifier: target)) != nil
+    }
+    static func canReplace(target: String, originalProfile: [String: Any], originalTeam: String,
+                           originalLeaf: Data, candidateProfile: [String: Any], candidateTeam: String,
+                           candidateLeaf: Data, candidateCertificates: [Data],
+                           candidateDevices: [String], allDevices: Bool, device: String,
+                           expires: Date, now: Date) -> Bool {
+        guard !originalLeaf.isEmpty, originalLeaf == candidateLeaf,
+              candidateCertificates.contains(candidateLeaf), !originalTeam.isEmpty,
+              originalTeam == candidateTeam, let oldPrefix = prefix(originalProfile),
+              oldPrefix == prefix(candidateProfile), expires > now, !device.isEmpty,
+              allDevices || candidateDevices.contains(where: { $0.caseInsensitiveCompare(device) == .orderedSame })
+        else { return false }
+        return authorises(target, profile: candidateProfile, team: candidateTeam)
     }
 }

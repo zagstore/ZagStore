@@ -203,11 +203,14 @@ final class ZsignHandler {
 					team: team,
 					bundleIdentifier: identifier
 				)
-			} catch {
-				throw failure(
-					"The selected provisioning profile does not authorise \(identifier)."
-				)
-			}
+			} catch let error as ZagCertificateEntitlementPolicy.Failure {
+                // Diagnostics must distinguish the main bundle from an extension
+                // even when bundle identifiers are redacted by the reporting UI.
+                let kind = path == "/" ? "main app" : (url.pathExtension == "appex" ? "app extension" : "nested app")
+                throw failure("Selected provisioning profile cannot authorise the \(kind): \(error.rawValue). No signing performed.")
+            } catch {
+                throw failure("Cannot resolve component provisioning entitlements.")
+            }
 
 			result[path] = try PropertyListSerialization.data(
 				fromPropertyList: resolved.entitlements,
