@@ -1049,8 +1049,8 @@ extension ZagNativeAccountInstall {
 		let phase = failurePhase(error, fallback: fallback)
 		let limit = ZagFreeAppLimitReached.classify(error)
 		let report = [ZagSigningDiagnostics.latest, ZagSigningDiagnostics.failureDetails(phase, error)].filter { !$0.isEmpty }.joined(separator: "\n")
-		var actions = [UIAlertAction(title: "OK", style: .cancel),
-			UIAlertAction(title: "Copy Diagnostics", style: .default) { _ in UIPasteboard.general.string = report }]
+		var actions = [UIAlertAction(title: ZagAppLanguage.localized("OK"), style: .cancel),
+			UIAlertAction(title: ZagAppLanguage.localized("Copy Diagnostics"), style: .default) { _ in UIPasteboard.general.string = report }]
 		if let limit {
 			let installed = ZagRPPairingCore.shared.installedApps
 			for id in limit.bundleIDs {
@@ -1058,17 +1058,17 @@ extension ZagNativeAccountInstall {
 				actions.append(UIAlertAction(title: "Open \(app.name)", style: .default) { _ in UIApplication.openApp(with: id) })
 			}
 		} else if phase == .signing, let customise {
-			actions.append(UIAlertAction(title: "Customise App", style: .default) { _ in customise() })
+			actions.append(UIAlertAction(title: ZagAppLanguage.localized("Customise App"), style: .default) { _ in customise() })
 		}
 		if limit == nil {
 			let reason = automaticFailureReason(error)
 			if let retry, phase == .authentication || reason == .signedOut {
-				actions.append(UIAlertAction(title: "Sign In Again", style: .default) { _ in retry() })
+				actions.append(UIAlertAction(title: ZagAppLanguage.localized("Sign In Again"), style: .default) { _ in retry() })
 			} else if let retry, reason == .network || reason == .deviceUnreachable {
-				actions.append(UIAlertAction(title: "Retry", style: .default) { _ in retry() })
+				actions.append(UIAlertAction(title: ZagAppLanguage.localized("Retry"), style: .default) { _ in retry() })
 			}
 			if reason == .deviceUnreachable || (error as? Failure) == .pairing {
-				actions.append(UIAlertAction(title: "Repair Connection", style: .default) { _ in
+				actions.append(UIAlertAction(title: ZagAppLanguage.localized("Repair Connection"), style: .default) { _ in
 					_ = ZagStoreRouter.open(ZagStoreRoute.installation.url)
 				})
 			}

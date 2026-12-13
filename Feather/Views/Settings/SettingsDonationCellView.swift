@@ -18,7 +18,7 @@
 					_title()
 					_benefit(
 						.localized("Remove this Alert"),
-						.localized("Remove annoying alerts like these after getting beta access!"),
+						.localized("Thank you for supporting Zag Store!"),
 						systemName: "heart.text.square.fill"
 					)
 					_benefit(

@@ -18,7 +18,7 @@ struct SigningDylibView: View {
 	@Binding var options: Options?
 	
 	var body: some View {
-		NBList(.localized("Dylibs"), type: .list) {
+		NBList(ZagAppLanguage.localized("Dylibs"), type: .list) {
 			Section {
 				ForEach(_dylibs, id: \.self) { dylib in
 					SigningToggleCellView(
@@ -30,7 +30,7 @@ struct SigningDylibView: View {
 			}
 			.disabled(options == nil)
 			
-			NBSection(.localized("Hidden")) {
+			NBSection(ZagAppLanguage.localized("Hidden")) {
 				Text(verbatim: .localized("%lld required system dylibs not shown.", arguments: _hiddenDylibCount))
 					.font(.footnote)
 					.foregroundColor(.disabled())

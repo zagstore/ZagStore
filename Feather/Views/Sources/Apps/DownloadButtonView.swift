@@ -254,12 +254,12 @@ struct DownloadButtonView: View {
 			get: { transactionError != nil },
 			set: { if !$0 { transactionError = nil } }
 		)) {
-			Button(.localized("OK"), role: .cancel) {}
+			Button(ZagAppLanguage.localized("OK"), role: .cancel) {}
 		} message: {
 			Text(transactionError ?? "")
 		}
 		.alert("AltStore PAL App", isPresented: $isPALInfoPresented) {
-			Button(.localized("OK"), role: .cancel) {}
+			Button(ZagAppLanguage.localized("OK"), role: .cancel) {}
 		} message: {
 			Text("This app uses Apple's alternative marketplace distribution system and can't be installed directly by Zag Store. You can install it through its supported PAL marketplace, if available in your region.")
 		}

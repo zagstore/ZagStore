@@ -16,7 +16,7 @@ struct SigningTweaksView: View {
 	
 	// MARK: Body
 	var body: some View {
-		NBList(.localized("Tweaks")) {
+		NBList(ZagAppLanguage.localized("Tweaks")) {
 			NBSection(.localized("Injection")) {
 				SigningOptionsView.picker(
 					.localized("Injection Path"),
@@ -36,7 +36,7 @@ struct SigningTweaksView: View {
 				}
 			}
 			
-			NBSection(.localized("Tweaks")) {
+			NBSection(ZagAppLanguage.localized("Tweaks")) {
 				if !options.injectionFiles.isEmpty {
 					ForEach(options.injectionFiles, id: \.absoluteString) { tweak in
 						_file(tweak: tweak)

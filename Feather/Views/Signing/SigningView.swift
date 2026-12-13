@@ -269,9 +269,9 @@ extension SigningView {
 	private func _customizationOptions(for app: AppInfoPresentable) -> some View {
 		Section {
 			Menu {
-				Button(.localized("Select Alternative Icon"), systemImage: "app.dashed") { _isAltPickerPresenting = true }
-				Button(.localized("Choose from Files"), systemImage: "folder") { _isFilePickerPresenting = true }
-				Button(.localized("Choose from Photos"), systemImage: "photo") { _isImagePickerPresenting = true }
+				Button(ZagAppLanguage.localized("Select Alternative Icon"), systemImage: "app.dashed") { _isAltPickerPresenting = true }
+				Button(ZagAppLanguage.localized("Choose from Files"), systemImage: "folder") { _isFilePickerPresenting = true }
+				Button(ZagAppLanguage.localized("Choose from Photos"), systemImage: "photo") { _isImagePickerPresenting = true }
 			} label: {
 				if let icon = appIcon {
 					Image(uiImage: icon)

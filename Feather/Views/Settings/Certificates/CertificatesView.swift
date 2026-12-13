@@ -260,7 +260,7 @@ struct CertificatesView: View {
 						Button {
 							_isAddingPresenting = true
 						} label: {
-							NBButton(.localized("Import"), style: .text)
+							NBButton(ZagAppLanguage.localized("Import"), style: .text)
 						}
 					}
 				}
@@ -326,9 +326,9 @@ struct CertificatesView: View {
             }
         }
 		.alert(.localized("Change Name"), isPresented: $_isRenamingPresenting, presenting: _certToRename) { cert in
-			TextField(.localized("Name"), text: $_newNickname)
-			Button(.localized("Cancel"), role: .cancel) { }
-			Button(.localized("OK")) {
+			TextField(ZagAppLanguage.localized("Name"), text: $_newNickname)
+			Button(ZagAppLanguage.localized("Cancel"), role: .cancel) { }
+			Button(ZagAppLanguage.localized("OK")) {
 				cert.nickname = _newNickname.isEmpty ? nil : _newNickname
 				Storage.shared.saveContext()
 			}
@@ -341,7 +341,7 @@ struct CertificatesView: View {
 			),
 			presenting: _pendingCertificateDelete
 		) { cert in
-			Button(.localized("Delete"), role: .destructive) {
+			Button(ZagAppLanguage.localized("Delete"), role: .destructive) {
                 let deletedIndex = _certificates.firstIndex(where: { $0.objectID == cert.objectID })
                 let selectedIndex = _selectedCertBinding.wrappedValue
                 Storage.shared.deleteCertificate(for: cert)
@@ -354,7 +354,7 @@ struct CertificatesView: View {
                 }
                 _pendingCertificateDelete = nil
 			}
-			Button(.localized("Cancel"), role: .cancel) {
+			Button(ZagAppLanguage.localized("Cancel"), role: .cancel) {
 				_pendingCertificateDelete = nil
 			}
 		} message: { cert in
@@ -667,14 +667,14 @@ extension CertificatesView {
 	
 	@ViewBuilder
 	private func _actions(for cert: CertificatePair) -> some View {
-		Button(.localized("Delete"), systemImage: "trash", role: .destructive) {
+		Button(ZagAppLanguage.localized("Delete"), systemImage: "trash", role: .destructive) {
 			_pendingCertificateDelete = cert
 		}
 	}
 	
 	@ViewBuilder
 	private func _contextActions(for cert: CertificatePair) -> some View {
-		Button(.localized("Get Info"), systemImage: "info.circle") {
+		Button(ZagAppLanguage.localized("Get Info"), systemImage: "info.circle") {
 			_isSelectedInfoPresenting = cert
 		}
         Button("Export Signing Files", systemImage: "square.and.arrow.up") {
@@ -692,7 +692,7 @@ extension CertificatesView {
 			}
 		}
 		Divider()
-		Button(.localized("Check Revokage"), systemImage: "person.text.rectangle") {
+		Button(ZagAppLanguage.localized("Check Revokage"), systemImage: "person.text.rectangle") {
 			Storage.shared.revokagedCertificate(for: cert)
 		}
 	}

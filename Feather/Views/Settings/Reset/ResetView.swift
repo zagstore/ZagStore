@@ -14,7 +14,7 @@ import CoreData
 struct ResetView: View {
 	// MARK: Body
 	var body: some View {
-		NBList(.localized("Reset")) {
+		NBList(ZagAppLanguage.localized("Reset")) {
 			_cache()
 			_coredata()
 			_all()
@@ -64,13 +64,13 @@ extension ResetView {
 	@ViewBuilder
 	private func _cache() -> some View {
 		Section {
-			Button(.localized("Reset Work Cache"), systemImage: "xmark.rectangle.portrait") {
+			Button(ZagAppLanguage.localized("Reset Work Cache"), systemImage: "xmark.rectangle.portrait") {
 				Self.resetAlert(title: .localized("Reset Work Cache")) {
 					Self.clearWorkCache()
 				}
 			}
 			
-			Button(.localized("Reset Network Cache"), systemImage: "xmark.rectangle.portrait") {
+			Button(ZagAppLanguage.localized("Reset Network Cache"), systemImage: "xmark.rectangle.portrait") {
 				Self.resetAlert(
 					title: .localized("Reset Network Cache"),
 					message: _cacheSize()
@@ -84,7 +84,7 @@ extension ResetView {
 	@ViewBuilder
 	private func _coredata() -> some View {
 		Section {
-			Button(.localized("Reset Sources"), systemImage: "xmark.circle") {
+			Button(ZagAppLanguage.localized("Reset Sources"), systemImage: "xmark.circle") {
 				Self.resetAlert(
 					title: .localized("Reset Signed Apps"),
 					message: Storage.shared.countContent(for: AltSource.self)
@@ -93,7 +93,7 @@ extension ResetView {
 				}
 			}
 			
-			Button(.localized("Reset Signed Apps"), systemImage: "xmark.circle") {
+			Button(ZagAppLanguage.localized("Reset Signed Apps"), systemImage: "xmark.circle") {
 				Self.resetAlert(
 					title: .localized("Reset Signed Apps"),
 					message: Storage.shared.countContent(for: Signed.self)
@@ -102,7 +102,7 @@ extension ResetView {
 				}
 			}
 			
-			Button(.localized("Reset Imported Apps"), systemImage: "xmark.circle") {
+			Button(ZagAppLanguage.localized("Reset Imported Apps"), systemImage: "xmark.circle") {
 				Self.resetAlert(
 					title: .localized("Reset Imported Apps"),
 					message: Storage.shared.countContent(for: Imported.self)
@@ -111,7 +111,7 @@ extension ResetView {
 				}
 			}
 			
-			Button(.localized("Reset Certificates"), systemImage: "xmark.circle") {
+			Button(ZagAppLanguage.localized("Reset Certificates"), systemImage: "xmark.circle") {
 				Self.resetAlert(
 					title: .localized("Reset Certificates"),
 					message: Storage.shared.countContent(for: CertificatePair.self)
@@ -125,13 +125,13 @@ extension ResetView {
 	@ViewBuilder
 	private func _all() -> some View {
 		Section {
-			Button(.localized("Reset Settings"), systemImage: "xmark.octagon") {
+			Button(ZagAppLanguage.localized("Reset Settings"), systemImage: "xmark.octagon") {
 				Self.resetAlert(title: .localized("Reset Settings")) {
 					Self.resetUserDefaults()
 				}
 			}
 			
-			Button(.localized("Reset All"), systemImage: "xmark.octagon") {
+			Button(ZagAppLanguage.localized("Reset All"), systemImage: "xmark.octagon") {
 				Self.resetAlert(title: .localized("Reset All")) {
 					Self.resetAll()
 				}

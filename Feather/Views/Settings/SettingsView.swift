@@ -316,6 +316,7 @@ struct ZagThemeTintToggleStyle: ToggleStyle {
 
 // MARK: - View
 struct SettingsView: View {
+    @Environment(\.zagTranslationRevision) private var translationRevision
 	@Environment(\.dismiss) private var dismiss
 	@Environment(\.zagAccountClose) private var closeAccount
 	/// The running OS build (e.g. "24B156"), from the kernel; nil if unavailable.
@@ -702,6 +703,7 @@ struct SettingsView: View {
 
 	// MARK: Body
 	var body: some View {
+        let _ = translationRevision
 		Group {
 			if embeddedInAccountNavigation {
 				settingsContent
@@ -1466,7 +1468,7 @@ extension SettingsView {
 			alert.setValue(title, forKey: "attributedTitle")
 		}
 
-		let proceed = UIAlertAction(title: "Proceed", style: .default) { _ in
+		let proceed = UIAlertAction(title: ZagAppLanguage.localized("Proceed"), style: .default) { _ in
 			UIImpactFeedbackGenerator(style: .light).impactOccurred()
 			withAnimation(.snappy) {
 				_advancedSettingsUnlocked = true
@@ -1474,7 +1476,7 @@ extension SettingsView {
 		}
 		proceed.setValue(warningAmber, forKey: "titleTextColor")
 		alert.addAction(proceed)
-		alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+		alert.addAction(UIAlertAction(title: ZagAppLanguage.localized("Cancel"), style: .cancel))
 		guard
 			let scene = UIApplication.shared.connectedScenes
 				.compactMap({ $0 as? UIWindowScene })
@@ -1747,13 +1749,13 @@ private struct ZagLoggingSettingsView: View {
 			alert.setValue(title, forKey: "attributedTitle")
 		}
 
-		let clear = UIAlertAction(title: "Clear Logs", style: .destructive) { _ in
+		let clear = UIAlertAction(title: ZagAppLanguage.localized("Clear Logs"), style: .destructive) { _ in
 			ZagLogger.shared.clear()
 			UINotificationFeedbackGenerator().notificationOccurred(.warning)
 		}
 		clear.setValue(destructiveRed, forKey: "titleTextColor")
 		alert.addAction(clear)
-		alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+		alert.addAction(UIAlertAction(title: ZagAppLanguage.localized("Cancel"), style: .cancel))
 
 		guard
 			let scene = UIApplication.shared.connectedScenes

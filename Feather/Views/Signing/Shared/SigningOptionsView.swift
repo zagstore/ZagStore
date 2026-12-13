@@ -16,7 +16,7 @@ struct SigningOptionsView: View {
 	// MARK: Body
 	var body: some View {
 		if (temporaryOptions == nil) {
-			NBSection(.localized("Protection")) {
+			NBSection(ZagAppLanguage.localized("Protection")) {
 				_toggle(
 					.localized("PPQ Protection"),
 					systemImage: "shield",
@@ -24,11 +24,11 @@ struct SigningOptionsView: View {
 					temporaryValue: temporaryOptions?.ppqProtection
 				)
 			} footer: {
-				Text("Enabling any protection will append a random string to the bundleidentifiers of the apps you sign, this is to ensure your Apple ID does not get flagged by Apple. However, when using a signing service you can ignore this.")
+				Text("This option appends a random suffix to the bundle identifiers of signed apps. Changing an identifier may affect updates, app data and supported capabilities.")
 			}
 		}
 		
-		NBSection(.localized("General")) {
+		NBSection(ZagAppLanguage.localized("General")) {
 			Self.picker(
 				.localized("Appearance"),
 				systemImage: "paintpalette",
@@ -54,7 +54,7 @@ struct SigningOptionsView: View {
 		}
 		
 		if (temporaryOptions == nil) {
-			NBSection(.localized("Tweaks")) {
+			NBSection(ZagAppLanguage.localized("Tweaks")) {
 				Self.picker(
 					.localized("Injection Path"),
 					systemImage: "doc.badge.gearshape",
@@ -78,7 +78,7 @@ struct SigningOptionsView: View {
 			}
 		}
 		
-		NBSection(.localized("App Features")) {
+		NBSection(ZagAppLanguage.localized("App Features")) {
 			_toggle(
 				.localized("File Sharing"),
 				systemImage: "folder.badge.person.crop",
@@ -115,7 +115,7 @@ struct SigningOptionsView: View {
 			)
 		}
 		
-		NBSection(.localized("Removal")) {
+		NBSection(ZagAppLanguage.localized("Removal")) {
 			_toggle(
 				.localized("Remove URL Scheme"),
 				systemImage: "ellipsis.curlybraces",
@@ -130,7 +130,7 @@ struct SigningOptionsView: View {
 				temporaryValue: temporaryOptions?.removeProvisioning
 			)
 		} footer: {
-			Text("Removing the provisioning file will exclude the mobileprovision file from being embedded inside of the application when signing, to help prevent any detection.")
+			Text("This option removes the embedded provisioning profile during signing. Apps that require this profile may fail to install or launch.")
 		}
 		
 		Section {
@@ -144,7 +144,7 @@ struct SigningOptionsView: View {
 			Text("By default, localized titles for the app won't be changed, however this option overrides it.")
 		}
 		
-		NBSection(.localized("Post Signing")) {
+		NBSection(ZagAppLanguage.localized("Post Signing")) {
 			_toggle(
 				.localized("Install After Signing"),
 				systemImage: "arrow.down.circle",

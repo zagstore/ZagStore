@@ -63,9 +63,9 @@ final class ZagBatchCoordinator: ObservableObject {
 		let unlocked = UserDefaults.standard.bool(forKey: "ZagStore.advancedSettingsUnlocked")
 		let presentation = origin.presentation(unlocked: unlocked, needsAttention: report.needsAttention)
 		if presentation != .none {
-			var actions = [UIAlertAction(title: "OK", style: .cancel)]
+			var actions = [UIAlertAction(title: ZagAppLanguage.localized("OK"), style: .cancel)]
 			if presentation == .details, !report.diagnostics.isEmpty {
-				actions.append(UIAlertAction(title: "Copy Diagnostics", style: .default) { _ in
+				actions.append(UIAlertAction(title: ZagAppLanguage.localized("Copy Diagnostics"), style: .default) { _ in
 					UIPasteboard.general.string = report.diagnostics
 				})
 			}

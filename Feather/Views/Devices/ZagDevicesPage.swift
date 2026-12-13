@@ -264,7 +264,7 @@ struct ZagDevicesPage: View {
 		case .notInBuild, .notEntitled:
 			return vpn.otherVPN == .compatibleTunnel ? "Compatible tunnel" : "Unavailable"
 		case .available:
-			if vpn.isActive { return vpn.statusTitle }
+			if vpn.isActive { return ZagAppLanguage.localized(vpn.statusTitle) }
 			if vpn.otherVPN == .compatibleTunnel { return "Compatible tunnel" }
 			if vpn.permission == .denied { return "Not allowed" }
 			return vpn.connectsAutomatically ? "Connects when needed" : "Off"

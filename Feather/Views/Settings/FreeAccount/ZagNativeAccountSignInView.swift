@@ -610,14 +610,14 @@ struct ZagNativeAccountSignInContent: View {
 	}
 	private var statusTitle: String {
 		switch model.phase {
-		case .signedOut:       return "Not signed in"
-		case .authenticating:  return "Signing in…"
-		case .awaitingConsent: return "Confirm delivery"
-		case .selectingPhone:  return "Choose a number"
-		case .awaitingCode:    return "Enter your code"
-		case .submitting:      return "Verifying…"
-		case .signedIn:        return "Signed in"
-		case .failed:          return "Sign-in failed"
+		case .signedOut:       return ZagAppLanguage.localized("Not signed in")
+		case .authenticating:  return ZagAppLanguage.localized("Signing in…")
+		case .awaitingConsent: return ZagAppLanguage.localized("Confirm delivery")
+		case .selectingPhone:  return ZagAppLanguage.localized("Choose a number")
+		case .awaitingCode:    return ZagAppLanguage.localized("Enter your code")
+		case .submitting:      return ZagAppLanguage.localized("Verifying…")
+		case .signedIn:        return ZagAppLanguage.localized("Signed in")
+		case .failed:          return ZagAppLanguage.localized("Sign-in failed")
 		}
 	}
 	private var statusDetail: String {

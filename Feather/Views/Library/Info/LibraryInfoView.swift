@@ -77,7 +77,7 @@ struct LibraryInfoView: View {
 					_executableSection(for: app)
 
 					Section {
-						Button(.localized("Open in Files"), systemImage: "folder") {
+						Button(ZagAppLanguage.localized("Open in Files"), systemImage: "folder") {
 							UIApplication.open(Storage.shared.getUuidDirectory(for: app)!.toSharedDocumentsURL()!)
 						}
 					}
@@ -117,7 +117,7 @@ struct LibraryInfoView: View {
 extension LibraryInfoView {
 	@ViewBuilder
 	private func _infoSection(for app: AppInfoPresentable) -> some View {
-		NBSection(.localized("Info")) {
+		NBSection(ZagAppLanguage.localized("Info")) {
 			if let name = app.name {
 				_infoCell(.localized("Name"), desc: name)
 			}
@@ -163,7 +163,7 @@ extension LibraryInfoView {
 	@ViewBuilder
 	private var _repositorySection: some View {
 		if let origin = _repositoryOrigin {
-			NBSection(.localized("Source")) {
+			NBSection(ZagAppLanguage.localized("Source")) {
 				Button {
 					selectedRepositorySource = origin.0
 				} label: {
@@ -208,7 +208,7 @@ extension LibraryInfoView {
 		}
 		#endif
 		if let cert = Storage.shared.getCertificate(from: app) {
-			NBSection(.localized("Certificate")) {
+			NBSection(ZagAppLanguage.localized("Certificate")) {
 				CertificatesCellView(
 					cert: cert
 				)
@@ -218,7 +218,7 @@ extension LibraryInfoView {
 	
 	@ViewBuilder
 	private func _bundleSection(for app: AppInfoPresentable) -> some View {
-		NBSection(.localized("Bundle")) {
+		NBSection(ZagAppLanguage.localized("Bundle")) {
 			ZagDeferredNavigationLink(.localized("Alternative Icons"), scope: Self.self) {
 				SigningAlternativeIconView(app: app, appIcon: .constant(nil), isModifing: .constant(false))
 			}
@@ -230,7 +230,7 @@ extension LibraryInfoView {
 	
 	@ViewBuilder
 	private func _executableSection(for app: AppInfoPresentable) -> some View {
-		NBSection(.localized("Executable")) {
+		NBSection(ZagAppLanguage.localized("Executable")) {
 			ZagDeferredNavigationLink(.localized("Dylibs"), scope: Self.self) {
 				SigningDylibView(app: app, options: .constant(nil))
 			}

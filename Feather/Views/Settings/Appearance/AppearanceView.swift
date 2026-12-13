@@ -90,7 +90,7 @@ struct AppearanceView: View {
 	// MARK: Body
 
 	var body: some View {
-		NBList(.localized("Appearance"), transparentBackground: true) {
+		NBList(ZagAppLanguage.localized("Appearance"), transparentBackground: true) {
 			Section {
 				// Settings → App Icon's full-width native scope bar.
 				ZagScopeBar(
@@ -198,15 +198,13 @@ struct AppearanceView: View {
 
 			if #available(iOS 18.0, *) {
 				Section {
-					Toggle(
-						.localized("Dynamic Icons"),
+					Toggle(ZagAppLanguage.localized("Dynamic Icons"),
 						isOn:
 							$_shouldChangeIconsBasedOffStyle
 					)
 
 					if #available(iOS 18.2, *) {
-						Toggle(
-							.localized("Tinted Icons"),
+						Toggle(ZagAppLanguage.localized("Tinted Icons"),
 							isOn: $_shouldTintIcons
 						)
 					}
@@ -216,8 +214,7 @@ struct AppearanceView: View {
 			}
 
 			Section {
-				Picker(
-					.localized("Store Cell Appearance"),
+				Picker(ZagAppLanguage.localized("Store Cell Appearance"),
 					selection: $_storeCellAppearance
 				) {
 					ForEach(

@@ -286,7 +286,7 @@ struct SourceAppsDetailView: View {
 			Divider()
                 
 			if !_galleryScreenshotURLs.isEmpty {
-				NBSection(.localized("Screenshots")) {
+				NBSection(ZagAppLanguage.localized("Screenshots")) {
 					_screenshots(screenshotURLs: _galleryScreenshotURLs)
 				}
                     
@@ -297,7 +297,7 @@ struct SourceAppsDetailView: View {
 				let currentVer = app.currentVersion,
 				let whatsNewDesc = app.currentAppVersion?.localizedDescription
 			{
-				NBSection(.localized("What's New")) {
+				NBSection(ZagAppLanguage.localized("What's New")) {
 					AppVersionInfo(
 						version: currentVer,
 						date: app.currentDate?.date,
@@ -318,7 +318,7 @@ struct SourceAppsDetailView: View {
 			}
 			
 			if let appDesc = app.localizedDescription {
-				NBSection(.localized("Description")) {
+				NBSection(ZagAppLanguage.localized("Description")) {
 					VStack(alignment: .leading, spacing: 2) {
 						ExpandableText(text: appDesc, lineLimit: 3)
 					}
@@ -336,7 +336,7 @@ struct SourceAppsDetailView: View {
 
 	@ViewBuilder
 	private var _informationSection: some View {
-		NBSection(.localized("Information")) {
+		NBSection(ZagAppLanguage.localized("Information")) {
 			VStack(spacing: 12) {
 				if let sourceName = source.name {
 					_infoRow(title: .localized("Source"), value: sourceName)
@@ -453,7 +453,7 @@ struct SourceAppsDetailView: View {
 	private var _permissionsSection: some View {
 
 		if let appPermissions = app.appPermissions {
-			NBSection(.localized("Permissions")) {
+			NBSection(ZagAppLanguage.localized("Permissions")) {
 				Group {
 					if let entitlements = appPermissions.entitlements {
 						NBTitleWithSubtitleView(

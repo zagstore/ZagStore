@@ -116,14 +116,14 @@ struct ZagSourcesOverviewCard: View {
 
     private var additionsSummary: String {
         guard let count = catalogueAdditions?.displayCount else {
-            return String(localized: "Tracking additions")
+            return ZagAppLanguage.formatted("Tracking additions")
         }
 
         if catalogueAdditions?.isPreviousPositiveResult == true {
-            return String(localized: "\(count) added on last change")
+            return ZagAppLanguage.formatted("\(count) added on last change")
         }
 
-        return String(localized: "\(count) added on last refresh")
+        return ZagAppLanguage.formatted("\(count) added on last refresh")
     }
 
 	private var chevron: some View {
@@ -144,8 +144,8 @@ struct ZagSourcesOverviewCard: View {
 				.lineLimit(1)
 				.minimumScaleFactor(0.5)
 				.modifier(ZagNumericTextTransition(value: totalApps))
-			Text(isLoading ? String(localized: "apps loading")
-				 : totalApps == 1 ? String(localized: "app ready to explore") : String(localized: "apps ready to explore"))
+			Text(isLoading ? ZagAppLanguage.formatted("apps loading")
+				 : totalApps == 1 ? ZagAppLanguage.formatted("app ready to explore") : ZagAppLanguage.formatted("apps ready to explore"))
 				.font(.subheadline.weight(.medium))
 				.foregroundStyle(.secondary)
 		}
@@ -212,8 +212,8 @@ struct ZagSourcesOverviewCard: View {
 			}
 			if legend.others > 0 {
 				Text(legend.others == 1
-					 ? String(localized: "+1 more · \(legend.otherApps) apps")
-					 : String(localized: "+\(legend.others) more · \(legend.otherApps) apps"))
+					 ? ZagAppLanguage.formatted("+1 more · \(legend.otherApps) apps")
+					 : ZagAppLanguage.formatted("+\(legend.others) more · \(legend.otherApps) apps"))
 					.font(.caption.weight(.medium))
 					.foregroundStyle(.secondary)
 					.padding(.horizontal, 9)
@@ -228,26 +228,26 @@ struct ZagSourcesOverviewCard: View {
 		switch overview.status {
 		case .refreshing(let remaining, let total):
 			statusLine(symbol: "arrow.triangle.2.circlepath", tint: theme, spins: true,
-					   text: String(localized: "Refreshing \(remaining) of \(total)"))
+					   text: ZagAppLanguage.formatted("Refreshing \(remaining) of \(total)"))
 		case .loading:
 			statusLine(symbol: "hourglass", tint: .secondary,
-					   text: String(localized: "Loading your repositories"))
+					   text: ZagAppLanguage.formatted("Loading your repositories"))
 		case .incomplete(let missing, let retained):
 			if missing > 0 {
 				statusLine(symbol: "exclamationmark.triangle.fill", tint: .orange,
 						   text: missing == 1
-						   ? String(localized: "1 repository couldn't be loaded")
-						   : String(localized: "\(missing) repositories couldn't be loaded"))
+						   ? ZagAppLanguage.formatted("1 repository couldn't be loaded")
+						   : ZagAppLanguage.formatted("\(missing) repositories couldn't be loaded"))
 			} else {
 				statusLine(symbol: "clock.arrow.circlepath", tint: .orange,
 						   text: retained == 1
-						   ? String(localized: "1 repository is showing its last saved copy")
-						   : String(localized: "\(retained) repositories are showing their last saved copy"))
+						   ? ZagAppLanguage.formatted("1 repository is showing its last saved copy")
+						   : ZagAppLanguage.formatted("\(retained) repositories are showing their last saved copy"))
 			}
 		case .ready(_, let newest):
 			statusLine(symbol: "checkmark.seal.fill", tint: .green,
-					   text: newest.map { String(localized: "All loaded · newest release \($0.formatted(.relative(presentation: .named)))") }
-					   ?? String(localized: "All loaded"))
+					   text: newest.map { ZagAppLanguage.formatted("All loaded · newest release \($0.formatted(.relative(presentation: .named)))") }
+					   ?? ZagAppLanguage.formatted("All loaded"))
 		}
 	}
 
@@ -324,21 +324,21 @@ struct ZagSourcesOverviewCard: View {
 	}
 
 	private var accessibilityText: String {
-		var parts = [String(localized: "Your Sources"),
-					 totalApps == 1 ? String(localized: "1 app") : String(localized: "\(totalApps) apps"),
-					 overview.entries.count == 1 ? String(localized: "1 repository")
-					 : String(localized: "\(overview.entries.count) repositories")]
+		var parts = [ZagAppLanguage.formatted("Your Sources"),
+					 totalApps == 1 ? ZagAppLanguage.formatted("1 app") : ZagAppLanguage.formatted("\(totalApps) apps"),
+					 overview.entries.count == 1 ? ZagAppLanguage.formatted("1 repository")
+					 : ZagAppLanguage.formatted("\(overview.entries.count) repositories")]
 		parts.append(additionsSummary)
 		let named = overview.legend(limit: 3).named
 		if !named.isEmpty {
 			parts.append(ListFormatter.localizedString(byJoining: named.map { "\($0.name) \($0.appCount ?? 0)" }))
 		}
 		switch overview.status {
-		case .refreshing(let remaining, let total): parts.append(String(localized: "Refreshing \(remaining) of \(total)"))
-		case .loading: parts.append(String(localized: "Loading your repositories"))
+		case .refreshing(let remaining, let total): parts.append(ZagAppLanguage.formatted("Refreshing \(remaining) of \(total)"))
+		case .loading: parts.append(ZagAppLanguage.formatted("Loading your repositories"))
 		case .incomplete(let missing, _) where missing > 0:
-			parts.append(missing == 1 ? String(localized: "1 repository couldn't be loaded")
-						 : String(localized: "\(missing) repositories couldn't be loaded"))
+			parts.append(missing == 1 ? ZagAppLanguage.formatted("1 repository couldn't be loaded")
+						 : ZagAppLanguage.formatted("\(missing) repositories couldn't be loaded"))
 		default: break
 		}
 		return parts.joined(separator: ", ")

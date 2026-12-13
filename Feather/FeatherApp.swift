@@ -24,6 +24,9 @@ struct FeatherApp: App {
 	private var appLanguagePreference =
 		ZagAppLanguage.defaultLanguage.rawValue
 
+	@AppStorage(ZagPersonalTranslations.revisionKey)
+	private var translationRevision = 0
+
 	private var appLanguage: ZagAppLanguage {
 		ZagAppLanguage.effective(
 			ZagAppLanguage(rawValue: appLanguagePreference)
@@ -57,6 +60,7 @@ struct FeatherApp: App {
 				}
 			}
 			.environment(\.locale, appLanguage.locale)
+			.environment(\.zagTranslationRevision, translationRevision)
 			.environment(
 				\.layoutDirection,
 				appLanguage.isRightToLeft ? .rightToLeft : .leftToRight
@@ -286,7 +290,7 @@ private struct FeatherOperationalRoot: View {
     private func confirmLink(_ title: String, message: String, action: @escaping () -> Void) {
         guard let presenter = UIApplication.topViewController(), !(presenter is UIAlertController) else { return }
         UIAlertController.showAlertWithCancel(presenter, title: title, message: message, actions: [
-            UIAlertAction(title: "Continue", style: .default) { _ in action() }
+            UIAlertAction(title: ZagAppLanguage.localized("Continue"), style: .default) { _ in action() }
         ])
     }
 

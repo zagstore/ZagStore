@@ -1259,7 +1259,7 @@ struct SourceAppsView: View {
 extension SourceAppsView {
 	@ViewBuilder
 	private func _sortActions() -> some View {
-		Section(.localized("Filter by")) {
+		Section(ZagAppLanguage.localized("Filter by")) {
 			ForEach(SortOption.allCases, id: \.displayName) { opt in
 				_sortButton(for: opt)
 			}

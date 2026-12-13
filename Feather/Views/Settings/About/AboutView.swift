@@ -17,7 +17,7 @@ struct AboutView: View {
     }
 
     var body: some View {
-        NBList(.localized("About")) {
+        NBList(ZagAppLanguage.localized("About")) {
             Section {
                 VStack(spacing: 12) {
                     FRAppIconView(size: 72)

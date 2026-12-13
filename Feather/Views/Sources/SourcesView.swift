@@ -237,7 +237,7 @@ struct SourcesView: View {
 
 	// MARK: - Body
 	var body: some View {
-		NBNavigationView(.localized("Sources")) {
+		NBNavigationView(ZagAppLanguage.localized("Sources")) {
 			NBListAdaptable(transparentBackground: true) {
 				Group {
 				if _isSearchingApps {
@@ -907,10 +907,7 @@ struct SourcesView: View {
 							.font(.title3.weight(.semibold))
 					}
 				} description: {
-					Text(
-						.localized(
-							"Get started by adding your first repository."
-						)
+					Text(ZagAppLanguage.localized("Get started by adding your first repository.")
 					)
 				} actions: {
 					Button {

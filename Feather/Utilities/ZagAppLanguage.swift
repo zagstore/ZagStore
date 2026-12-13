@@ -197,6 +197,45 @@ enum ZagAppLanguage: String, CaseIterable, Identifiable {
         }
     }
 
+    /// Preserve Foundation's typed interpolation and plural rules.
+    /// The explicitly selected resource bundle takes precedence over
+    /// the operating system's preferred application language.
+    static func formatted(
+        _ value: String.LocalizationValue,
+        language: Self = current,
+        bundle: Bundle = .main
+    ) -> String {
+        let selected = language == .system
+            ? resolve(.system)
+            : language
+
+        let identifiers = selected.resourceIdentifiers
+            + defaultLanguage.resourceIdentifiers
+
+        if let root = bundle.resourceURL {
+            for identifier in identifiers {
+                let url = root.appendingPathComponent(
+                    identifier + ".lproj",
+                    isDirectory: true
+                )
+
+                if let resources = Bundle(url: url) {
+                    return String(
+                        localized: value,
+                        bundle: resources,
+                        locale: selected.locale
+                    )
+                }
+            }
+        }
+
+        return String(
+            localized: value,
+            bundle: bundle,
+            locale: selected.locale
+        )
+    }
+
     static func localized(
         _ key: String,
         fallback: String? = nil,
@@ -208,6 +247,12 @@ enum ZagAppLanguage: String, CaseIterable, Identifiable {
         let selected = language == .system
             ? resolve(.system)
             : language
+
+        if bundle.bundleURL == Bundle.main.bundleURL,
+           (table == nil || table == "Localizable"),
+           let personal = ZagPersonalTranslations.shared.override(key, language: selected.rawValue) {
+            return personal
+        }
 
         var identifiers = selected.resourceIdentifiers
 
@@ -248,11 +293,13 @@ enum ZagAppLanguage: String, CaseIterable, Identifiable {
 import SwiftUI
 
 struct ZagAppLanguageSettingsView: View {
+    @Environment(\.zagTranslationRevision) private var translationRevision
 
     @AppStorage(ZagAppLanguage.preferenceKey)
     private var selection = ZagAppLanguage.defaultLanguage.rawValue
 
     var body: some View {
+        let _ = translationRevision
         List {
             Section {
                 ForEach(ZagAppLanguage.available) { language in
@@ -296,6 +343,7 @@ struct ZagAppLanguageSettingsView: View {
                     "Choose the language used in Zag Store independently of your device language."
                 ))
             }
+            ZagPersonalTranslationsSection(language: ZagAppLanguage.current)
         }
         .navigationTitle(ZagAppLanguage.localized("Language"))
         .navigationBarTitleDisplayMode(.inline)

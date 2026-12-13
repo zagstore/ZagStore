@@ -46,7 +46,7 @@ struct CertificatesAddView: View {
 	
     // MARK: Body
     var body: some View {
-        NBNavigationView(.localized("New Certificate"), displayMode: .inline) {
+        NBNavigationView(ZagAppLanguage.localized("New Certificate"), displayMode: .inline) {
             Form {
                 Section {
                     _importButton("Import Certificate File", replacementTitle: "Change Certificate File", file: _p12URL) {
@@ -70,7 +70,7 @@ struct CertificatesAddView: View {
                 }
 
                 Section {
-                    SecureField(.localized("Enter Password"), text: $_p12Password)
+                    SecureField(ZagAppLanguage.localized("Enter Password"), text: $_p12Password)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .disabled(_isSaving)
@@ -81,7 +81,7 @@ struct CertificatesAddView: View {
                 }
 
                 Section {
-                    TextField(.localized("Nickname (Optional)"), text: $_certificateName)
+                    TextField(ZagAppLanguage.localized("Nickname (Optional)"), text: $_certificateName)
                         .disabled(_isSaving)
                 } header: {
                     Text("Identity")

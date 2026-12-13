@@ -270,10 +270,10 @@ struct LibraryCellView: View {
 			Text("The new Apple ID signs a separate copy with different identifiers. The original stays installed. App data, App Groups and Keychain access may not carry over. iOS may require a free installation slot.")
 		}
 		.alert(.localized("Delete Stored Copy?"), isPresented: $isDeleteConfirmationPresented) {
-			Button(.localized("Delete"), role: .destructive) {
+			Button(ZagAppLanguage.localized("Delete"), role: .destructive) {
 				onDeleteApp?(app)
 			}
-			Button(.localized("Cancel"), role: .cancel) {}
+			Button(ZagAppLanguage.localized("Cancel"), role: .cancel) {}
 		} message: {
 			Text(
 				String(
@@ -368,8 +368,7 @@ extension LibraryCellView {
 	private func _actions(
 		for app: AppInfoPresentable
 	) -> some View {
-		Button(
-			.localized("Delete"),
+		Button(ZagAppLanguage.localized("Delete"),
 			systemImage: "trash",
 			role: .destructive
 		) {
@@ -392,8 +391,7 @@ extension LibraryCellView {
 	private func _contextActions(
 		for app: AppInfoPresentable
 	) -> some View {
-		Button(
-			.localized("Get Info"),
+		Button(ZagAppLanguage.localized("Get Info"),
 			systemImage: "info.circle"
 		) {
 			if runningInstallation != nil { showingRunningDetails = true }
@@ -420,15 +418,13 @@ extension LibraryCellView {
 			Button("Sign Separate Copy", systemImage: "person.crop.circle.badge.plus") { confirmSeparateSigning = true }
 		} else if app.isSigned {
 			if isManagedInstalled, let id = app.identifier, _signedAction(update: nil) == .open {
-				Button(
-					.localized("Open"),
+				Button(ZagAppLanguage.localized("Open"),
 					systemImage: "app.badge.checkmark"
 				) {
 					UIApplication.openApp(with: id)
 				}
 			} else if _signedAction(update: nil) == .install {
-				Button(
-					.localized("Install"),
+				Button(ZagAppLanguage.localized("Install"),
 					systemImage: "square.and.arrow.down"
 				) {
 					_installImmediately(app)
@@ -444,15 +440,13 @@ extension LibraryCellView {
 				}
 			}
 
-			Button(
-				.localized("Re-sign"),
+			Button(ZagAppLanguage.localized("Re-sign"),
 				systemImage: "signature"
 			) {
 				_signImmediately(app)
 			}
 
-			Button(
-				.localized("Export"),
+			Button(ZagAppLanguage.localized("Export"),
 				systemImage: "square.and.arrow.up"
 			) {
 				selectedInstallAppPresenting = AnyApp(
@@ -461,8 +455,7 @@ extension LibraryCellView {
 				)
 			}
 		} else {
-			Button(
-				.localized("Install"),
+			Button(ZagAppLanguage.localized("Install"),
 				systemImage: "square.and.arrow.down"
 			) {
 				selectedInstallAppPresenting = AnyApp(base: app)

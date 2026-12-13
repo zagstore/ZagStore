@@ -88,8 +88,8 @@ struct ZagAccountActivityContent: View {
 					.foregroundStyle(.secondary)
 				if let latest = model.events.map(\.occurredAt).max() {
 					Text(model.events.count == 1
-						 ? String(localized: "1 event · latest \(latest.formatted(.relative(presentation: .named)))")
-						 : String(localized: "\(model.events.count) events · latest \(latest.formatted(.relative(presentation: .named)))"))
+						 ? ZagAppLanguage.formatted("1 event · latest \(latest.formatted(.relative(presentation: .named)))")
+						 : ZagAppLanguage.formatted("\(model.events.count) events · latest \(latest.formatted(.relative(presentation: .named)))"))
 						.font(.footnote)
 						.foregroundStyle(.secondary)
 				}
@@ -114,7 +114,7 @@ struct ZagAccountActivityContent: View {
 				Text(event.title)
 					.font(.body.weight(.semibold))
 				(Text(event.category.title).foregroundColor(failed ? .red : tint).fontWeight(.medium)
-				 + Text(failed ? " · " + String(localized: "Failed") : ""))
+				 + Text(failed ? " · " + ZagAppLanguage.formatted("Failed") : ""))
 					.font(.subheadline)
 					.foregroundStyle(.secondary)
 			}
@@ -122,7 +122,7 @@ struct ZagAccountActivityContent: View {
 			.padding(.trailing, 14)
 		}
 		.accessibilityElement(children: .ignore)
-		.accessibilityLabel(Text([event.title, event.category.title, failed ? String(localized: "Failed") : nil,
+		.accessibilityLabel(Text([event.title, event.category.title, failed ? ZagAppLanguage.formatted("Failed") : nil,
 								  event.occurredAt.formatted(date: .complete, time: .shortened)]
 			.compactMap { $0 }.joined(separator: ", ")))
 	}
@@ -136,8 +136,8 @@ struct ZagAccountActivityContent: View {
 			Text(query.isEmpty && state.accountCategory == nil ? "No Account Activity Yet" : "No Results")
 				.font(.headline)
 			Text(query.isEmpty && state.accountCategory == nil
-				 ? String(localized: "Profile photo changes and settings backups made on this \(ZagDeviceWording.noun) appear here.")
-				 : String(localized: "No account activity matches."))
+				 ? ZagAppLanguage.formatted("Profile photo changes and settings backups made on this \(ZagDeviceWording.noun) appear here.")
+				 : ZagAppLanguage.formatted("No account activity matches."))
 				.font(.subheadline)
 				.foregroundStyle(.secondary)
 				.multilineTextAlignment(.center)

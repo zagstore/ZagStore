@@ -927,14 +927,14 @@ struct ZagLocalVPNToolbarStatus: View {
 
     private var accessibilityText: String {
         switch badge {
-        case .checking: return String(localized: "Checking device services")
-        case .unknown: return String(localized: "Connection status unknown")
-        case .standby: return String(localized: "Connects automatically when needed")
-        case .attention: return String(localized: "Connected, device services unavailable")
-        case .cellularBlocked: return String(localized: "Device services refused over Mobile Data")
-        case .failed: return String(localized: "Not connected or device connection failed")
-        case .reachable: return String(localized: "Device services reachable")
-        case .working: return String(localized: "Device operation in progress")
+        case .checking: return ZagAppLanguage.formatted("Checking device services")
+        case .unknown: return ZagAppLanguage.formatted("Connection status unknown")
+        case .standby: return ZagAppLanguage.formatted("Connects automatically when needed")
+        case .attention: return ZagAppLanguage.formatted("Connected, device services unavailable")
+        case .cellularBlocked: return ZagAppLanguage.formatted("Device services refused over Mobile Data")
+        case .failed: return ZagAppLanguage.formatted("Not connected or device connection failed")
+        case .reachable: return ZagAppLanguage.formatted("Device services reachable")
+        case .working: return ZagAppLanguage.formatted("Device operation in progress")
         }
     }
 
@@ -1051,7 +1051,7 @@ private struct ZagLocalVPNDetailsView: View {
             }
             Divider()
             LabeledContent("Zag VPN") {
-                Text(vpn.statusTitle).foregroundStyle(vpn.isConnected ? .green : .secondary)
+                Text(verbatim: ZagAppLanguage.localized(vpn.statusTitle)).foregroundStyle(vpn.isConnected ? .green : .secondary)
             }
             LabeledContent("Tunnel") {
                 Text(tunnelText.0).foregroundStyle(tunnelText.1)

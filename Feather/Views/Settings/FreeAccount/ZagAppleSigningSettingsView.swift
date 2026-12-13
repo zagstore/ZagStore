@@ -777,7 +777,7 @@ enum ZagAppleIDSigningSelection {
 					continuation.resume(returning: team)
 				})
 			}
-			alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in continuation.resume(throwing: ZagInstallCancelled()) })
+			alert.addAction(UIAlertAction(title: ZagAppLanguage.localized("Cancel"), style: .cancel) { _ in continuation.resume(throwing: ZagInstallCancelled()) })
 			alert.popoverPresentationController?.sourceView = presenter.view
 			alert.popoverPresentationController?.sourceRect = CGRect(x: presenter.view.bounds.midX, y: presenter.view.bounds.midY, width: 1, height: 1)
 			presenter.present(alert, animated: true)

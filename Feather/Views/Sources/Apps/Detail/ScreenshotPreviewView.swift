@@ -39,7 +39,7 @@ struct ScreenshotPreviewView: View {
                     if #available(iOS 26.0, *) {
                         Button(role: .close) { dismiss() }
                     } else {
-                        Button(.localized("Close"), role: .cancel) { dismiss() }
+                        Button(ZagAppLanguage.localized("Close"), role: .cancel) { dismiss() }
                     }
                 }
                 ToolbarItem(placement: .topBarLeading) {

@@ -18,7 +18,7 @@ struct InstallationView: View {
         if ZagDeviceTransport.current.isLegacy {
             ZagLegacyInstallationView()
         } else {
-            NBList(.localized("Installation")) {
+            NBList(ZagAppLanguage.localized("Installation")) {
                 RPPairingView()
             }
             .zagDeferredDestinations(for: RPPairingView.self)
@@ -339,7 +339,7 @@ private struct RPPairingView: View {
 
 	private var zagVPNStatusText: String {
 		if tunnelVerified { return "Connected" }
-		if vpn.isActive { return vpn.statusTitle }
+		if vpn.isActive { return ZagAppLanguage.localized(vpn.statusTitle) }
 		if vpn.usesExternalTunnel { return vpn.otherVPN == .none ? "Off" : "Not Answering" }
 		return vpn.connectsAutomatically ? "Automatic" : "Off"
 	}

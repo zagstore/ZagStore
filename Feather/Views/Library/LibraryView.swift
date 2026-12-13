@@ -661,14 +661,14 @@ struct LibraryView: View {
 
 	@ViewBuilder
 	private var _downloadAlertActions: some View {
-		TextField(.localized("URL"), text: $_alertDownloadString)
+		TextField(ZagAppLanguage.localized("URL"), text: $_alertDownloadString)
 			.textInputAutocapitalization(.never)
 
-		Button(.localized("Cancel"), role: .cancel) {
+		Button(ZagAppLanguage.localized("Cancel"), role: .cancel) {
 			_alertDownloadString = ""
 		}
 
-		Button(.localized("OK")) {
+		Button(ZagAppLanguage.localized("OK")) {
 			_startAlertDownload()
 		}
 	}
@@ -886,7 +886,7 @@ struct LibraryView: View {
 	var body: some View {
 		let snapshot = _listSnapshot
 
-		NBNavigationView(.localized("Apps")) {
+		NBNavigationView(ZagAppLanguage.localized("Apps")) {
 
 
 
@@ -1137,7 +1137,7 @@ struct LibraryView: View {
 					.foregroundStyle(.primary)
 					.accessibilityLabel(
 						_editMode.isEditing
-							? Text(.localized("Done"))
+							? Text(ZagAppLanguage.localized("Done"))
 							: Text(.localized("Edit"))
 					)
 				}
@@ -1713,7 +1713,7 @@ extension LibraryView {
 
 
 
-		Button(.localized("Import from Files"), systemImage: "folder") {
+		Button(ZagAppLanguage.localized("Import from Files"), systemImage: "folder") {
 
 
 
@@ -1725,7 +1725,7 @@ extension LibraryView {
 
 
 
-		Button(.localized("Import from URL"), systemImage: "globe") {
+		Button(ZagAppLanguage.localized("Import from URL"), systemImage: "globe") {
 
 
 

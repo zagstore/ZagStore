@@ -20,7 +20,7 @@ struct SigningAlternativeIconView: View {
 	
 	// MARK: Body
 	var body: some View {
-		NBNavigationView(.localized("Alternative Icons"), displayMode: .inline) {
+		NBNavigationView(ZagAppLanguage.localized("Alternative Icons"), displayMode: .inline) {
 			List {
 				if !_alternateIcons.isEmpty {
 					ForEach(_alternateIcons, id: \.name) { icon in

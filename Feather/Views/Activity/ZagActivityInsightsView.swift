@@ -170,8 +170,8 @@ struct ZagActivityInsightsView: View {
 			}
 		} footer: {
 			Text(period == .all
-				 ? String(localized: "Each figure counts apps: refreshing three apps at once counts three.")
-				 : String(localized: "Each figure counts apps: refreshing three apps at once counts three. Arrows compare with the \(period == .week ? 7 : 30) days before."))
+				 ? ZagAppLanguage.formatted("Each figure counts apps: refreshing three apps at once counts three.")
+				 : ZagAppLanguage.formatted("Each figure counts apps: refreshing three apps at once counts three. Arrows compare with the \(period == .week ? 7 : 30) days before."))
 		}
 	}
 
@@ -222,8 +222,8 @@ struct ZagActivityInsightsView: View {
 			.accessibilityHidden(true)
 		} footer: {
 			Text(trend.unit == .day
-				 ? String(localized: "Each bar is a day.")
-				 : trend.isTruncated ? String(localized: "Each bar is a month; the last 12 are shown.") : String(localized: "Each bar is a month."))
+				 ? ZagAppLanguage.formatted("Each bar is a day.")
+				 : trend.isTruncated ? ZagAppLanguage.formatted("Each bar is a month; the last 12 are shown.") : ZagAppLanguage.formatted("Each bar is a month."))
 		}
 	}
 
@@ -231,7 +231,7 @@ struct ZagActivityInsightsView: View {
 		guard let busiest = trend.buckets.max(by: { $0.total < $1.total }), busiest.total > 0 else { return "" }
 		let date = busiest.start.formatted(trend.unit == .day ? .dateTime.weekday(.wide).day().month(.wide)
 										   : .dateTime.month(.wide).year())
-		return String(localized: "\(trend.total) entries. Busiest: \(date), with \(busiest.total).")
+		return ZagAppLanguage.formatted("\(trend.total) entries. Busiest: \(date), with \(busiest.total).")
 	}
 
 	/// The share of finished operations that succeeded, as a ring.
@@ -255,12 +255,12 @@ struct ZagActivityInsightsView: View {
 				.accessibilityHidden(true)
 				VStack(alignment: .leading, spacing: 4) {
 					Text(insights.operations == 1
-						 ? String(localized: "1 operation")
-						 : String(localized: "\(insights.operations) operations"))
+						 ? ZagAppLanguage.formatted("1 operation")
+						 : ZagAppLanguage.formatted("\(insights.operations) operations"))
 						.font(.headline)
 					Text(insights.failures == 0
-						 ? String(localized: "All succeeded")
-						 : insights.failures == 1 ? String(localized: "1 failed") : String(localized: "\(insights.failures) failed"))
+						 ? ZagAppLanguage.formatted("All succeeded")
+						 : insights.failures == 1 ? ZagAppLanguage.formatted("1 failed") : ZagAppLanguage.formatted("\(insights.failures) failed"))
 						.font(.subheadline)
 						.foregroundStyle(.secondary)
 					if insights.failures > 0 {
@@ -313,7 +313,7 @@ struct ZagActivityInsightsView: View {
 					Text(present.formatted())
 						.font(.system(.title2, design: .rounded, weight: .bold))
 						.monospacedDigit()
-					Text(String(localized: "of \(signed) signed apps are on this \(ZagDeviceWording.noun) now"))
+					Text(ZagAppLanguage.formatted("of \(signed) signed apps are on this \(ZagDeviceWording.noun) now"))
 						.font(.subheadline)
 						.foregroundStyle(.secondary)
 						.fixedSize(horizontal: false, vertical: true)
@@ -323,8 +323,8 @@ struct ZagActivityInsightsView: View {
 			.accessibilityElement(children: .combine)
 		} footer: {
 			Text(appModel.installedNowIsLive
-				 ? String(localized: "From this \(ZagDeviceWording.noun)'s app list. A signed app that is installed now may have been installed by Zag Store or another way.")
-				 : String(localized: "From the app list Zag Store last confirmed. Check Installed Apps in More to read it again."))
+				 ? ZagAppLanguage.formatted("From this \(ZagDeviceWording.noun)'s app list. A signed app that is installed now may have been installed by Zag Store or another way.")
+				 : ZagAppLanguage.formatted("From the app list Zag Store last confirmed. Check Installed Apps in More to read it again."))
 		}
 	}
 
@@ -337,7 +337,7 @@ struct ZagActivityInsightsView: View {
 					Text(complete.formatted())
 						.font(.system(.title2, design: .rounded, weight: .bold))
 						.monospacedDigit()
-					Text(String(localized: "of \(figures.total) entries have full records"))
+					Text(ZagAppLanguage.formatted("of \(figures.total) entries have full records"))
 						.font(.subheadline)
 						.foregroundStyle(.secondary)
 						.fixedSize(horizontal: false, vertical: true)
@@ -351,8 +351,8 @@ struct ZagActivityInsightsView: View {
 			.accessibilityElement(children: .combine)
 		} footer: {
 			Text(appModel.recordingSince.map {
-				String(localized: "Before \($0.formatted(date: .long, time: .omitted)), Zag Store recorded only updates and certificate signing. Apps installed then appear as Signed, and their installation can't be confirmed after the fact.")
-			} ?? String(localized: "Earlier versions of Zag Store recorded only updates and certificate signing. Apps installed then appear as Signed, and their installation can't be confirmed after the fact."))
+				ZagAppLanguage.formatted("Before \($0.formatted(date: .long, time: .omitted)), Zag Store recorded only updates and certificate signing. Apps installed then appear as Signed, and their installation can't be confirmed after the fact.")
+			} ?? ZagAppLanguage.formatted("Earlier versions of Zag Store recorded only updates and certificate signing. Apps installed then appear as Signed, and their installation can't be confirmed after the fact."))
 		}
 	}
 
@@ -363,8 +363,8 @@ struct ZagActivityInsightsView: View {
 		let events = accountModel.events
 		ZagInsightsPanel(title: "Profile") {
 			VStack(spacing: 10) {
-				LabeledContent("Profile", value: String(localized: "Guest"))
-				LabeledContent("Stored", value: String(localized: "On this \(ZagDeviceWording.noun) only"))
+				LabeledContent("Profile", value: ZagAppLanguage.formatted("Guest"))
+				LabeledContent("Stored", value: ZagAppLanguage.formatted("On this \(ZagDeviceWording.noun) only"))
 				LabeledContent("Events", value: events.count.formatted())
 				if let first = events.map(\.occurredAt).min() {
 					LabeledContent("First Recorded", value: first.formatted(date: .abbreviated, time: .omitted))

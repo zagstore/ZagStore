@@ -267,8 +267,7 @@ extension SourcesCellView {
 	private func _actions(
 		for source: AltSource
 	) -> some View {
-		Button(
-			.localized("Delete"),
+		Button(ZagAppLanguage.localized("Delete"),
 			systemImage: "trash",
 			role: .destructive
 		) {
@@ -286,8 +285,7 @@ extension SourcesCellView {
 	private func _contextActions(
 		for source: AltSource
 	) -> some View {
-		Button(
-			.localized("Copy"),
+		Button(ZagAppLanguage.localized("Copy"),
 			systemImage: "doc.on.clipboard"
 		) {
 			UIPasteboard.general.string =

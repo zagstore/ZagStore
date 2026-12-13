@@ -24,10 +24,10 @@ struct ConfigurationDictAddView: View {
 	
 	// MARK: Body
 	var body: some View {
-		NBList(.localized("New")) {
+		NBList(ZagAppLanguage.localized("New")) {
 			Section {
-				TextField(.localized("Value"), text: $_newKey)
-				TextField(.localized("Replacement"), text: $_newValue)
+				TextField(ZagAppLanguage.localized("Value"), text: $_newKey)
+				TextField(ZagAppLanguage.localized("Replacement"), text: $_newValue)
 			}
 			.autocapitalization(.none)
 		}

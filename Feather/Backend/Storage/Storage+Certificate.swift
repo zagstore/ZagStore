@@ -176,13 +176,13 @@ enum ZagCertificateSelection {
 		return await withCheckedContinuation { continuation in
 			let alert = UIAlertController(title: "Signing Method", message: nil, preferredStyle: .actionSheet)
 			if ZagSigningMethodAvailability.freeAccountEnabled {
-				alert.addAction(UIAlertAction(title: "Apple ID", style: .default) { _ in continuation.resume(returning: .freeAppleAccount) })
+				alert.addAction(UIAlertAction(title: ZagAppLanguage.localized("Apple ID"), style: .default) { _ in continuation.resume(returning: .freeAppleAccount) })
 			}
 			alert.addAction(UIAlertAction(title: ZagSigningMethod.importedCertificate.title, style: .default) { _ in continuation.resume(returning: .importedCertificate) })
 			if ZagTrollStorePreference.enabled {
 				alert.addAction(UIAlertAction(title: "TrollStore", style: .default) { _ in continuation.resume(returning: .trollStore) })
 			}
-			alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in continuation.resume(returning: nil) })
+			alert.addAction(UIAlertAction(title: ZagAppLanguage.localized("Cancel"), style: .cancel) { _ in continuation.resume(returning: nil) })
 			alert.popoverPresentationController?.sourceView = presenter.view
 			alert.popoverPresentationController?.sourceRect = CGRect(x: presenter.view.bounds.midX, y: presenter.view.bounds.midY, width: 1, height: 1)
 			presenter.present(alert, animated: true)

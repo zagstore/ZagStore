@@ -31,7 +31,7 @@ struct ZagLegacyInstallationView: View {
 	static let pairingGuideURL = URL(string: "https://github.com/claration/Impactor#pairing-file")
 
 	var body: some View {
-		NBList(.localized("Installation")) {
+		NBList(ZagAppLanguage.localized("Installation")) {
 			statusSection
 			pairingSection
 			networkSection

@@ -130,7 +130,7 @@ struct Tests {
 }
 SWIFT
 
-xcrun swiftc -parse-as-library \
+xcrun swiftc -parse-as-library "$(cd "$(dirname "$0")/.." && pwd)/Feather/Utilities/ZagPersonalTranslations.swift" \
     "$ROOT/Feather/Utilities/ZagAppLanguage.swift" \
     "$WORK/Tests.swift" \
     -o "$WORK/tests"

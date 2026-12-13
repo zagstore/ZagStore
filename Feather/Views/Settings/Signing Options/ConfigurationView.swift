@@ -115,10 +115,10 @@ extension ConfigurationView {
 	@ViewBuilder
 	private func _randomMenuItem() -> some View {
 		Section(_optionsManager.options.ppqString) {
-			Button(.localized("Change")) {
+			Button(ZagAppLanguage.localized("Change")) {
 				isRandomAlertPresenting = true
 			}
-			Button(.localized("Copy")) {
+			Button(ZagAppLanguage.localized("Copy")) {
 				UIPasteboard.general.string = _optionsManager.options.ppqString
 			}
 		}
@@ -126,13 +126,13 @@ extension ConfigurationView {
 	
 	@ViewBuilder
 	private func _randomMenuAlert() -> some View {
-		TextField(.localized("String"), text: $randomString)
-		Button(.localized("Save")) {
+		TextField(ZagAppLanguage.localized("String"), text: $randomString)
+		Button(ZagAppLanguage.localized("Save")) {
 			if !randomString.isEmpty {
 				_optionsManager.options.ppqString = randomString
 			}
 		}
 		
-		Button(.localized("Cancel"), role: .cancel) {}
+		Button(ZagAppLanguage.localized("Cancel"), role: .cancel) {}
 	}
 }

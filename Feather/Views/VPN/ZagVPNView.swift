@@ -69,7 +69,7 @@ struct ZagVPNView: View {
 
 	private var presentation: ZagVPNPresentation { .dashboard(vpn: vpn, link: link) }
 	private var providerTitle: String {
-		ZagVPNPresentation.displaysExternalVPN(vpn) ? String(localized: "External VPN") : String(localized: "Zag VPN")
+		ZagVPNPresentation.displaysExternalVPN(vpn) ? ZagAppLanguage.formatted("External VPN") : ZagAppLanguage.formatted("Zag VPN")
 	}
 
 	// MARK: Body
@@ -338,7 +338,7 @@ struct ZagVPNView: View {
 			}
 		}
 		if vpn.otherVPN == .compatibleTunnel && !vpn.isActive { return "Other app" }
-		return vpn.statusTitle
+		return ZagAppLanguage.localized(vpn.statusTitle)
 	}
 
 	private var servicesValue: (String, Color) {
@@ -792,7 +792,7 @@ struct ZagVPNDiagnosticsView: View {
 			Section("Zag VPN") {
 				LabeledContent("Capability", value: capabilityText)
 				LabeledContent("Permission", value: vpn.permission.rawValue.capitalized)
-				LabeledContent("Status", value: vpn.statusTitle)
+				LabeledContent("Status", value: ZagAppLanguage.localized(vpn.statusTitle))
 				LabeledContent("Anchor", value: vpn.anchor == .loopback ? "Loopback" : "Device address")
 				LabeledContent("Other VPN", value: otherText)
 				LabeledContent("Automation owns connection", value: vpn.ownership.automationOwnsConnection ? "Yes" : "No")

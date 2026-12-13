@@ -291,12 +291,12 @@ private struct ZagAppleAccountSignInContent: View {
 	}
 	private var statusTitle: String {
 		switch model.phase {
-		case .signedOut:    return "Not signed in"
-		case .working:      return "Signing in…"
-		case .awaitingCode: return "Enter your code"
-		case .signedIn:     return "Signed in"
-		case .expired:      return "Session expired"
-		case .failed:       return "Sign-in failed"
+		case .signedOut:    return ZagAppLanguage.localized("Not signed in")
+		case .working:      return ZagAppLanguage.localized("Signing in…")
+		case .awaitingCode: return ZagAppLanguage.localized("Enter your code")
+		case .signedIn:     return ZagAppLanguage.localized("Signed in")
+		case .expired:      return ZagAppLanguage.localized("Session expired")
+		case .failed:       return ZagAppLanguage.localized("Sign-in failed")
 		}
 	}
 	private var statusDetail: String {
