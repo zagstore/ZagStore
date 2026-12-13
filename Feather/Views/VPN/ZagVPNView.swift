@@ -1037,22 +1037,78 @@ struct ZagNavigationZSlidersGlyph: View {
     private var ink: Color { colorScheme == .dark ? .white : .black }
 
     var body: some View {
-        VStack(spacing: 2) {
-            ForEach(0..<3) { row in
-                let left: CGFloat = [2, 10, 5][row]
-                let gap: CGFloat = 11
-                HStack(spacing: 0) {
-                    Capsule().fill(ink).frame(width: left, height: 1.4)
-                    Image(uiImage: ZagSourcesTabIcon.image)
-                        .resizable().renderingMode(.template).scaledToFit()
-                        .foregroundStyle(selected ? ZagWideGamutTint.color(hex: tintHex) : ink)
-                        .frame(width: 7.5, height: 5.5)
-                        .frame(width: gap, height: 7.5)
-                        .background(Color(uiColor: colorScheme == .dark ? .systemGray3 : .systemGray4),
-                                    in: RoundedRectangle(cornerRadius: 2.5))
-                    Capsule().fill(ink).frame(width: 24 - left - gap, height: 1.4)
+        Canvas { context, size in
+            let unit = min(size.width, size.height) / 100
+            let offsetX = (size.width - 100 * unit) / 2
+            let offsetY = (size.height - 100 * unit) / 2
+
+            func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+                CGPoint(
+                    x: offsetX + x * unit,
+                    y: offsetY + y * unit
+                )
+            }
+
+            let rows: [(y: CGFloat, x: CGFloat)] = [
+                (24, 55),
+                (50, 34),
+                (76, 13)
+            ]
+
+            context.drawLayer { layer in
+                for row in rows {
+                    var rail = Path()
+
+                    rail.move(to: point(13, row.y))
+                    rail.addLine(to: point(87, row.y))
+
+                    layer.stroke(
+                        rail,
+                        with: .foreground,
+                        style: StrokeStyle(
+                            lineWidth: 4 * unit,
+                            lineCap: .round
+                        )
+                    )
                 }
-                .frame(width: 24, height: 7)
+
+                for row in rows {
+                    let origin = point(row.x, row.y - 10)
+
+                    let knob = Path(
+                        roundedRect: CGRect(
+                            x: origin.x,
+                            y: origin.y,
+                            width: 32 * unit,
+                            height: 20 * unit
+                        ),
+                        cornerRadius: 6 * unit
+                    )
+
+                    layer.fill(knob, with: .foreground)
+                }
+
+                // The Z marks are actual transparent cutouts.
+                layer.blendMode = .destinationOut
+
+                for row in rows {
+                    var mark = Path()
+
+                    mark.move(to: point(row.x + 7, row.y - 5))
+                    mark.addLine(to: point(row.x + 25, row.y - 5))
+                    mark.addLine(to: point(row.x + 7, row.y + 5))
+                    mark.addLine(to: point(row.x + 25, row.y + 5))
+
+                    layer.stroke(
+                        mark,
+                        with: .color(.black),
+                        style: StrokeStyle(
+                            lineWidth: 3.2 * unit,
+                            lineCap: .round,
+                            lineJoin: .round
+                        )
+                    )
+                }
             }
         }
         .frame(width: 26, height: 26)

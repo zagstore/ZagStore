@@ -141,7 +141,7 @@ enum ZagUpdateV2Discovery {
     ) async throws -> ZagUpdateMetadataV2.Payload {
         guard ["stable", "beta", "nightly"].contains(primary.channel),
               let url = URL(string:
-                "https://raw.githubusercontent.com/zagorskey/zag-store-releases/main/releases/v2/\\(primary.channel)-vpn.json"
+                "https://raw.githubusercontent.com/zagorskey/zag-store-releases/main/releases/v2/\(primary.channel)-vpn.json"
               ) else {
             throw DiscoveryError.invalidChannel
         }

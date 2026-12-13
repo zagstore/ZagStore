@@ -1000,7 +1000,12 @@ struct SourceAppsView: View {
 							.listRowBackground(Color.clear)
 					}
 					ForEach(Array(repositoryEntries.enumerated()), id: \.element.id) { index, entry in
-						SourceAppsCellView(source: entry.source, app: entry.app, showsRepositoryDetails: object.count == 1)
+						SourceAppsCellView(
+                            source: entry.source,
+                            app: entry.app,
+                            showsRepositoryDetails: object.count == 1,
+                            showsSourceBadge: object.count != 1
+                        )
 							.overlay(alignment: .bottom) {
 								if index < repositoryEntries.count - 1 {
 									Rectangle()

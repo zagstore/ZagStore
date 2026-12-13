@@ -22,6 +22,7 @@ struct SourceAppsCellView: View {
 	var source: ASRepository
 	var app: ASRepository.App
 	var showsRepositoryDetails = false
+	var showsSourceBadge = true
 
 	private var uploadDate: String? {
 		guard let date = app.currentAppVersion?.date?.date ?? app.currentDate?.date else { return nil }
@@ -136,7 +137,7 @@ struct SourceAppsCellView: View {
 		ZStack(alignment: .bottomLeading) {
 			ZagRepositoryAppIconView(app: app, size: 62)
 
-			if let sourceIconURL =
+			if showsSourceBadge, let sourceIconURL =
 				source.currentIconURL
 			{
 				LazyImage(

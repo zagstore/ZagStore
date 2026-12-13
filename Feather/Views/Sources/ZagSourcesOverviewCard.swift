@@ -13,8 +13,7 @@ struct ZagSourcesOverviewCard: View {
 	let tints: [String: Color]
 	/// The atom icon animates while repositories refresh, as before.
 	let isRefreshing: Bool
-    var catalogueNewCount: Int? = nil
-    var catalogueNewCountDay: Date? = nil
+    var catalogueAdditions: ZagCatalogueRefreshAdditions? = nil
 	@AppStorage("Feather.userTintColor") private var themeColorHex = "#3F8EF7"
 	@Environment(\.horizontalSizeClass) private var horizontalSizeClass
 	@Environment(\.dynamicTypeSize) private var typeSize
@@ -105,18 +104,27 @@ struct ZagSourcesOverviewCard: View {
 				.font(.system(.title3, design: .rounded, weight: .bold))
 				.foregroundStyle(.primary)
 				.fixedSize(horizontal: false, vertical: true)
-            TimelineView(.periodic(from: .now, by: 60)) { context in
-                let count = catalogueNewCountDay.map { Calendar.current.isDate($0, inSameDayAs: context.date) } == true
-                    ? (catalogueNewCount ?? 0) : 0
-                Text(catalogueNewCount == nil ? String(localized: "Tracking new apps")
-                     : count == 1 ? String(localized: "1 new app today")
-                     : String(localized: "\(count) new apps today"))
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .modifier(ZagNumericTextTransition(value: count))
-            }
+            Text(additionsSummary)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .modifier(ZagNumericTextTransition(
+                    value: catalogueAdditions?.displayCount ?? 0
+                ))
 		}
 	}
+
+    private var additionsSummary: String {
+        guard let count = catalogueAdditions?.displayCount else {
+            return String(localized: "Tracking additions")
+        }
+
+        if catalogueAdditions?.isPreviousPositiveResult == true {
+            return String(localized: "\(count) added on last change")
+        }
+
+        return String(localized: "\(count) added on last refresh")
+    }
 
 	private var chevron: some View {
 		Image(systemName: "chevron.right")
@@ -320,6 +328,7 @@ struct ZagSourcesOverviewCard: View {
 					 totalApps == 1 ? String(localized: "1 app") : String(localized: "\(totalApps) apps"),
 					 overview.entries.count == 1 ? String(localized: "1 repository")
 					 : String(localized: "\(overview.entries.count) repositories")]
+		parts.append(additionsSummary)
 		let named = overview.legend(limit: 3).named
 		if !named.isEmpty {
 			parts.append(ListFormatter.localizedString(byJoining: named.map { "\($0.name) \($0.appCount ?? 0)" }))

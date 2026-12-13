@@ -729,8 +729,7 @@ struct SourcesView: View {
 					let overview = _sourcesOverview
 					ZagSourcesOverviewCard(overview: overview.overview, tints: overview.tints,
 										   isRefreshing: viewModel.isRefreshing,
-                                           catalogueNewCount: viewModel.catalogueNewCount,
-                                           catalogueNewCountDay: viewModel.catalogueNewCountDay)
+                                           catalogueAdditions: viewModel.catalogueAdditions)
 				}
 				.buttonStyle(ZagSourcesCardButtonStyle())
 				.listRowSeparator(.hidden)

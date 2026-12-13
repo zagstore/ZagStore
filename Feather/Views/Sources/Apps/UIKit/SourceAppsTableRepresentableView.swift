@@ -423,7 +423,11 @@ extension SourceAppsTableRepresentableView { class Coordinator: NSObject, UITabl
 
 		cell.backgroundColor = .clear
 		cell.contentConfiguration = UIHostingConfiguration {
-			SourceAppsCellView(source: entry.source, app: entry.app)
+			SourceAppsCellView(
+                source: entry.source,
+                app: entry.app,
+                showsSourceBadge: sources.count != 1
+            )
 				.frame(height: ZagListLayout.compactRowHeight)
 				.overlay(alignment: .bottom) {
 					if indexPath.row < tableView.numberOfRows(inSection: indexPath.section) - 1 {

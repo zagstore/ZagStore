@@ -180,6 +180,7 @@ struct LibraryView: View {
 
 
 	@State private var _searchText = ""
+    @State private var checkingLibraryUpdates = false
 
 	@State private var _dictationAvailable = false
 	@FocusState private var _searchFieldFocused: Bool
@@ -211,9 +212,20 @@ struct LibraryView: View {
 
 
 	private func filteredAndSortedApps<T>(from apps: FetchedResults<T>) -> [T] where T: NSManagedObject {
+        let query = _searchText.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+
         let filtered = apps.filter {
-            _searchText.isEmpty ||
-            (($0.value(forKey: "name") as? String)?.localizedCaseInsensitiveContains(_searchText) ?? false)
+            guard !query.isEmpty else { return true }
+            guard let app = $0 as? AppInfoPresentable else {
+                return false
+            }
+
+            return [app.name, app.identifier].compactMap { $0 }
+                .contains {
+                    $0.localizedCaseInsensitiveContains(query)
+                }
         }
         switch _sortOrder {
         case 1, 2:
@@ -1050,6 +1062,33 @@ struct LibraryView: View {
                         } label: {
                             Label("Select Apps", systemImage: "checkmark.circle")
                         }
+
+                        Button {
+                            guard !checkingLibraryUpdates,
+                                  !sourcesViewModel.isRefreshing else {
+                                return
+                            }
+
+                            checkingLibraryUpdates = true
+
+                            Task { @MainActor in
+                                defer { checkingLibraryUpdates = false }
+
+                                await sourcesViewModel.fetchSources(
+                                    Storage.shared.getSources(),
+                                    refresh: true
+                                )
+                            }
+                        } label: {
+                            Label(
+                                checkingLibraryUpdates
+                                    ? "Checking for Updates…"
+                                    : "Check for Updates",
+                                systemImage: "arrow.triangle.2.circlepath"
+                            )
+                        }
+                        .disabled(checkingLibraryUpdates)
+
                         Divider()
                         Picker("Sort Apps", selection: $_sortOrder) {
                             Text("Recently Added").tag(0)

@@ -1204,7 +1204,7 @@ final class ZagSelfUpdateCoordinator: ObservableObject {
 
         if ZagVPNController.isAvailable {
             guard ZagTunnelExtensionCompatibility.grantsPacketTunnel(
-                nextEntitlements.mapValues(\\.value)
+                nextEntitlements.mapValues(\.value)
             ) else {
                 throw UpdateError.vpnSigningCapabilityMissing
             }
