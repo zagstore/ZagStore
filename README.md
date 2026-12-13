@@ -64,14 +64,14 @@ Free Apple ID signing remains subject to Apple's Personal Team limits, verificat
 
 <br>
 
-## Zag Store 1.1.0 Beta 1 — Build 12
+## Zag Store 1.1.0 Beta 1 (Build 12)
 
 Released 13 December 2026. The corrected beta supersedes Build 11 and is now available from the website, official source and authenticated Beta update channel.
 
 | Release | Build | Downloads |
 | --- | --- | --- |
-| **Beta 1 — Zag Store** | 12 | [Unsigned IPA](https://github.com/zagstore/zag-store-releases/releases/download/v1.1.0-beta.1-build.12/ZagStore-1.1.0-beta.1-build.12.ipa) · [SHA-256](https://github.com/zagstore/zag-store-releases/releases/download/v1.1.0-beta.1-build.12/ZagStore-1.1.0-beta.1-build.12.ipa.sha256) |
-| **Beta 1 — Zag Store + VPN** | 12 | [Unsigned IPA](https://github.com/zagstore/zag-store-releases/releases/download/v1.1.0-beta.1-build.12/ZagStore-1.1.0-beta.1-build.12-vpn.ipa) · [SHA-256](https://github.com/zagstore/zag-store-releases/releases/download/v1.1.0-beta.1-build.12/ZagStore-1.1.0-beta.1-build.12-vpn.ipa.sha256) |
+| **Beta 1: Zag Store** | 12 | [Unsigned IPA](https://github.com/zagstore/zag-store-releases/releases/download/v1.1.0-beta.1-build.12/ZagStore-1.1.0-beta.1-build.12.ipa) · [SHA-256](https://github.com/zagstore/zag-store-releases/releases/download/v1.1.0-beta.1-build.12/ZagStore-1.1.0-beta.1-build.12.ipa.sha256) |
+| **Beta 1: Zag Store + VPN** | 12 | [Unsigned IPA](https://github.com/zagstore/zag-store-releases/releases/download/v1.1.0-beta.1-build.12/ZagStore-1.1.0-beta.1-build.12-vpn.ipa) · [SHA-256](https://github.com/zagstore/zag-store-releases/releases/download/v1.1.0-beta.1-build.12/ZagStore-1.1.0-beta.1-build.12-vpn.ipa.sha256) |
 | **Stable 1.0.1** | 10 | [Stable downloads](https://github.com/zagstore/zag-store-releases/releases/tag/v1.0.1) |
 
 - **Native foldable support.** Built with Xcode 27.2 and the iOS 27.2 SDK; native foldable code compilation is verified. Physical iPhone Duo layout verification remains pending.
@@ -105,7 +105,7 @@ Released 13 December 2026. The corrected beta supersedes Build 11 and is now ava
 <a href="https://zagloader.zagstore.app/">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/loader-download-dark.svg">
-  <img src="docs/assets/readme/loader-download-light.svg" width="100%" alt="Download Zag Loader — the native desktop companion for Zag Store.">
+  <img src="docs/assets/readme/loader-download-light.svg" width="100%" alt="Download Zag Loader, the native desktop companion for Zag Store.">
 </picture>
 </a>
 
@@ -114,13 +114,13 @@ Released 13 December 2026. The corrected beta supersedes Build 11 and is now ava
 <a href="https://zagstore.app/wp-json/zag-analytics/v1/loader/download">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/download-intel-dark.svg">
-  <img src="docs/assets/readme/download-intel-light.svg" width="49%" alt="Intel (x86_64) — Download DMG">
+  <img src="docs/assets/readme/download-intel-light.svg" width="49%" alt="Download DMG for Intel (x86_64)">
 </picture>
 </a>
 <a href="https://zagstore.app/wp-json/zag-analytics/v1/loader/download-arm64">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/download-arm64-dark.svg">
-  <img src="docs/assets/readme/download-arm64-light.svg" width="49%" alt="Apple Silicon (ARM64) — Download DMG">
+  <img src="docs/assets/readme/download-arm64-light.svg" width="49%" alt="Download DMG for Apple Silicon (ARM64)">
 </picture>
 </a>
 
@@ -428,7 +428,7 @@ The comparison below was checked against Feather's source at **v2.9.0**, the for
 | | Feather | Zag Store |
 | --- | --- | --- |
 | **Getting the app** | Download the `.ipa` or add its AltSource, then sideload it your own way | The same, **plus** signing and installing straight from Safari at zagstore.app |
-| **On-device installation** | *Server* (local HTTPS with `itms-services`) or *IDevice* (pairing file from a computer + LocalDevVPN) | **On-device pairing with a code** on iOS 17 and later; pairing file on iOS 16.4–16.7. Feather's Server mode is not included |
+| **On-device installation** | *Server* (local HTTPS with `itms-services`) or *IDevice* (pairing file from a computer + LocalDevVPN) | **On-device pairing with a code** on iOS 17 and later; pairing file on iOS 16.4 to 16.7. Feather's Server mode is not included |
 | **Installing on mobile data** | No mobile-data handling for pairing-based installs in the source | **Mobile Data Fix:** a verified Shortcut turns Mobile Data off for the install, with approval |
 | **Navigation** | Four tabs | **Customisable five-slot dock** from seven destinations |
 | **Discovery** | Sources and Library | **Discover, Games, Activity**, interest collections, promotional artwork, screenshot galleries |
