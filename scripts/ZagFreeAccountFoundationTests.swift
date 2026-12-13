@@ -202,6 +202,88 @@ import Foundation
 		)
 		check(wrong.rejected == [.init(key: "com.apple.security.application-groups", reason: .valueNotAllowed)]
 			  && wrong.entitlements["com.apple.security.application-groups"] == nil, "an app group not on the profile is refused")
+		// Partial group authorisation regression.
+		do {
+		    let appGroupsKey = ZagFreeAccountEntitlements.appGroupsKey
+		    let keychainKey = ZagFreeAccountEntitlements.keychainGroupsKey
+		    let first = "group.com.example.allowed"
+		    let second = "group.com.example.denied"
+
+		    guard let mapped = ZagBundleIdentifierMapping.mappedAppGroup(
+		        first, team: team
+		    ) else {
+		        fatalError("Could not map test App Group")
+		    }
+
+		    var restrictedProfile = profile
+		    restrictedProfile[appGroupsKey] = [mapped]
+		    restrictedProfile[keychainKey] = ["\(team).com.example.allowed"]
+
+		    let partial = ZagFreeAccountEntitlements.resolve(
+		        requested: [
+		            appGroupsKey: [first, second, first],
+		            keychainKey: [
+		                "com.example.allowed",
+		                "com.example.denied",
+		                "com.example.allowed"
+		            ]
+		        ],
+		        profile: restrictedProfile,
+		        team: team,
+		        bundleIdentifier: bundle
+		    )
+
+		    precondition(
+		        partial.entitlements[appGroupsKey] as? [String] == [mapped],
+		        "Authorised App Groups must survive partial rejection"
+		    )
+
+		    precondition(
+		        partial.entitlements[keychainKey] as? [String]
+		            == ["\(team).com.example.allowed"],
+		        "Keychain groups must be filtered and deduplicated"
+		    )
+
+		    precondition(
+		        partial.rejected.contains {
+		            $0.key == appGroupsKey && $0.reason == .valueNotAllowed
+		        },
+		        "Rejected App Groups must be reported"
+		    )
+
+		    precondition(
+		        partial.rejected.contains {
+		            $0.key == keychainKey && $0.reason == .valueNotAllowed
+		        },
+		        "Rejected keychain groups must be reported"
+		    )
+
+		    let malformed = ZagFreeAccountEntitlements.resolve(
+		        requested: [
+		            appGroupsKey: true,
+		            keychainKey: "invalid"
+		        ],
+		        profile: restrictedProfile,
+		        team: team,
+		        bundleIdentifier: bundle
+		    )
+
+		    for key in [appGroupsKey, keychainKey] {
+		        precondition(malformed.entitlements[key] == nil)
+		        precondition(
+		            malformed.rejected.contains {
+		                $0.key == key && $0.reason == .valueNotAllowed
+		            }
+		        )
+		    }
+
+		    print("PASS: Partial App Group authorisation")
+		    print("PASS: Partial keychain group authorisation")
+		    print("PASS: Duplicate group removal")
+		    print("PASS: Rejected groups reported")
+		    print("PASS: Malformed group values rejected")
+		}
+
 		let bare = ZagFreeAccountEntitlements.resolve(requested: [:], profile: profile, team: team, bundleIdentifier: bundle)
 		check(bare.entitlements["keychain-access-groups"] as? [String] == ["\(team).\(bundle)"] && bare.rejected.isEmpty,
 			  "an app without keychain groups gets its own default group")

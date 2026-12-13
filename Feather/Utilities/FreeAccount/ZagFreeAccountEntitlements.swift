@@ -66,22 +66,63 @@ enum ZagFreeAccountEntitlements {
 			switch key {
 			case applicationIdentifierKey, teamIdentifierKey, getTaskAllowKey:
 				continue
-			case keychainGroupsKey:
-				// "OLDTEAM.com.example.shared" → "TEAM.com.example.shared". Groups
-				// the profile does not cover are dropped one by one.
-				let groups = (value as? [String] ?? []).map { retargetKeychainGroup($0, team: team) }
-				let allowed = profile[key]
-				let kept = groups.filter { group in allowed.map { ZagEntitlementCompatibility.matches([group], $0) } ?? false }
-				if kept.count < groups.count {
-					rejected.append(Rejection(key: key, reason: allowed == nil ? .notInProfile : .valueNotAllowed))
+			case keychainGroupsKey, appGroupsKey:
+				// Resolve each requested group independently. Never grant
+				// a group that the corresponding profile does not permit.
+				guard let groups = value as? [String] else {
+					rejected.append(Rejection(
+						key: key, reason: .valueNotAllowed
+					))
+					continue
 				}
-				if !kept.isEmpty { granted[key] = kept }
-			case appGroupsKey:
-				// App groups are registered per team, so each is mapped like a bundle ID.
-				let groups = (value as? [String] ?? []).compactMap {
-					ZagBundleIdentifierMapping.mappedAppGroup($0, team: team)
+
+				guard let allowed = profile[key] else {
+					rejected.append(Rejection(
+						key: key, reason: .notInProfile
+					))
+					continue
 				}
-				grant(key, groups)
+
+				var kept: [String] = []
+				var seen = Set<String>()
+				var rejectedGroup = false
+
+				for group in groups {
+					guard !group.isEmpty else {
+						rejectedGroup = true
+						continue
+					}
+
+					let mapped: String?
+					if key == keychainGroupsKey {
+						mapped = retargetKeychainGroup(group, team: team)
+					} else {
+						mapped = ZagBundleIdentifierMapping.mappedAppGroup(
+							group, team: team
+						)
+					}
+
+					guard let mapped,
+						  ZagEntitlementCompatibility.matches([mapped], allowed)
+					else {
+						rejectedGroup = true
+						continue
+					}
+
+					if seen.insert(mapped).inserted {
+						kept.append(mapped)
+					}
+				}
+
+				if rejectedGroup {
+					rejected.append(Rejection(
+						key: key, reason: .valueNotAllowed
+					))
+				}
+
+				if !kept.isEmpty {
+					granted[key] = kept
+				}
 			default:
 				grant(key, value)
 			}
