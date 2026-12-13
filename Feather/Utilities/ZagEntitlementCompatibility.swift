@@ -81,3 +81,196 @@ enum ZagEntitlementCompatibility {
         return false
     }
 }
+
+
+/// Entitlement resolution for an imported signing identity.
+/// Unlike free-account provisioning, this policy cannot register
+/// capabilities or App Groups. Each component must fit its profile.
+enum ZagCertificateEntitlementPolicy {
+
+    enum Failure: Error {
+        case invalidIdentity
+        case incompatibleProfile
+    }
+
+    struct Result {
+        let entitlements: [String: Any]
+        let rejected: [String]
+    }
+
+    static func resolve(
+        requested: [String: Any],
+        profile: [String: Any],
+        team: String,
+        bundleIdentifier: String
+    ) throws -> Result {
+
+        let appIDKey = "application-identifier"
+        let teamKey = "com.apple.developer.team-identifier"
+        let keychainKey = "keychain-access-groups"
+        let groupsKey = "com.apple.security.application-groups"
+        let taskKey = "get-task-allow"
+        let domainsKey = "com.apple.developer.associated-domains"
+
+        guard !team.isEmpty,
+              !bundleIdentifier.isEmpty,
+              !bundleIdentifier.contains("*"),
+              !bundleIdentifier.contains("/")
+        else {
+            throw Failure.invalidIdentity
+        }
+
+        guard let profileID = profile[appIDKey] as? String,
+              let separator = profileID.firstIndex(of: ".")
+        else {
+            throw Failure.incompatibleProfile
+        }
+
+        // Legacy App ID prefixes can differ from the team ID.
+        let prefix = String(profileID[..<separator])
+        let appID = prefix + "." + bundleIdentifier
+
+        guard !prefix.isEmpty,
+              !prefix.contains("*"),
+              ZagEntitlementCompatibility.matches(appID, profileID)
+        else {
+            throw Failure.incompatibleProfile
+        }
+
+        if let profileTeam = profile[teamKey] {
+            guard let profileTeam = profileTeam as? String,
+                  profileTeam == team
+            else {
+                throw Failure.incompatibleProfile
+            }
+        }
+
+        var granted: [String: Any] = [appIDKey: appID]
+        var rejected: [String] = []
+
+        if profile[teamKey] != nil {
+            granted[teamKey] = team
+        }
+
+        if let task = profile[taskKey] as? Bool {
+            granted[taskKey] = task
+        }
+
+        let originalAppID = requested[appIDKey] as? String
+        let originalPrefix = originalAppID?
+            .split(separator: ".", maxSplits: 1)
+            .first.map(String.init)
+
+        func allowed(_ key: String, _ value: Any) -> Bool {
+            guard let permission = profile[key] else {
+                return false
+            }
+            return ZagEntitlementCompatibility.matches(value, permission)
+        }
+
+        for key in requested.keys.sorted() {
+            guard let value = requested[key] else { continue }
+
+            switch key {
+
+            case appIDKey, teamKey, taskKey:
+                continue
+
+            case keychainKey, groupsKey, domainsKey:
+                guard let values = value as? [String],
+                      profile[key] != nil
+                else {
+                    rejected.append(key)
+                    continue
+                }
+
+                var kept: [String] = []
+                var seen = Set<String>()
+                var omitted = false
+
+                for original in values {
+                    var candidate = original
+
+                    if key == keychainKey {
+                        if original == originalAppID {
+                            candidate = appID
+                        } else if let old = originalPrefix,
+                                  original.hasPrefix(old + "."),
+                                  old != prefix {
+                            candidate = prefix +
+                                String(original.dropFirst(old.count))
+                        }
+
+                        guard !candidate.contains("*"),
+                              candidate == "com.apple.token" ||
+                              candidate.hasPrefix(prefix + ".") ||
+                              candidate.hasPrefix(team + ".")
+                        else {
+                            omitted = true
+                            continue
+                        }
+                    }
+
+                    if key == groupsKey {
+                        guard candidate.hasPrefix("group."),
+                              !candidate.contains("*")
+                        else {
+                            omitted = true
+                            continue
+                        }
+                    }
+
+                    guard !candidate.isEmpty,
+                          allowed(key, [candidate])
+                    else {
+                        omitted = true
+                        continue
+                    }
+
+                    if seen.insert(candidate).inserted {
+                        kept.append(candidate)
+                    }
+                }
+
+                if omitted {
+                    rejected.append(key)
+                }
+
+                if !kept.isEmpty {
+                    granted[key] = kept
+                }
+
+            case "aps-environment":
+                // A requested push capability uses the environment
+                // authorised by the new provisioning profile.
+                let environments = ["development", "production"]
+
+                if let original = value as? String,
+                   environments.contains(original),
+                   let environment = profile[key] as? String,
+                   environments.contains(environment) {
+                    granted[key] = environment
+                } else {
+                    rejected.append(key)
+                }
+
+            default:
+                if allowed(key, value) {
+                    granted[key] = value
+                } else {
+                    rejected.append(key)
+                }
+            }
+        }
+
+        if requested[keychainKey] == nil,
+           allowed(keychainKey, [appID]) {
+            granted[keychainKey] = [appID]
+        }
+
+        return Result(
+            entitlements: granted,
+            rejected: rejected
+        )
+    }
+}
