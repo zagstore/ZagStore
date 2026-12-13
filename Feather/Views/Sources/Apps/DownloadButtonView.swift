@@ -13,6 +13,8 @@ import CoreData
 import IDeviceSwift
 
 struct DownloadButtonView: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	let app: ASRepository.App
 	var source: ASRepository? = nil
 	var title: String = .localized("Get")
@@ -204,6 +206,7 @@ struct DownloadButtonView: View {
 	}
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		ZStack {
 			// One control in one place: Get / Install / Update contracts into
 			// the progress circle and expands into Open, Resume or back.
@@ -261,7 +264,7 @@ struct DownloadButtonView: View {
 		.alert("AltStore PAL App", isPresented: $isPALInfoPresented) {
 			Button(ZagAppLanguage.localized("OK"), role: .cancel) {}
 		} message: {
-			Text("This app uses Apple's alternative marketplace distribution system and can't be installed directly by Zag Store. You can install it through its supported PAL marketplace, if available in your region.")
+			Text(verbatim: ZagAppLanguage.localized("This app uses Apple's alternative marketplace distribution system and can't be installed directly by Zag Store. You can install it through its supported PAL marketplace, if available in your region."))
 		}
 		.onReceive(downloadManager.$downloads.map { downloads in
 			downloads.first { $0.id == app.currentUniqueId }.map(ObjectIdentifier.init)

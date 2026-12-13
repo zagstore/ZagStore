@@ -10,6 +10,8 @@ enum ZagSelfUpdateDestination: Hashable {
 }
 
 struct ZagSoftwareUpToDateView: View {
+    @Environment(\.zagTranslationRevision)
+    private var zagRuntimeTranslationRevision
     let release: ZagInstalledRelease
     let showDetails: () -> Void
     // Settings' theme colour (SettingsView's tint). The account sheet tints its
@@ -21,6 +23,7 @@ struct ZagSoftwareUpToDateView: View {
     @ScaledMetric(relativeTo: .title3) private var releaseToDetails: CGFloat = 7
 
     var body: some View {
+        let _ = zagRuntimeTranslationRevision
         VStack(spacing: 0) {
             // The check is cut out, so it shows the background in light and
             // dark. On an iOS 27 iPhone the symbol draws at 1.3 times its point
@@ -60,9 +63,12 @@ struct ZagSoftwareUpToDateView: View {
 /// More Details: the installed release, after iOS Settings' version page.
 /// Only verified details are shown; anything unknown is left out.
 struct ZagInstalledVersionView: View {
+    @Environment(\.zagTranslationRevision)
+    private var zagRuntimeTranslationRevision
     let release: ZagInstalledRelease
 
     var body: some View {
+        let _ = zagRuntimeTranslationRevision
         Form {
             Section {
                 VStack(alignment: .leading, spacing: 0) {
@@ -117,7 +123,7 @@ private struct ZagAccountCloseButton: ViewModifier {
                         Image(systemName: "xmark")
                             .font(.system(size: 16, weight: .semibold))
                     }
-                    .accessibilityLabel("Close")
+                    .accessibilityLabel(ZagAppLanguage.localized("Close"))
                 }
             }
         }
@@ -133,6 +139,8 @@ extension View {
 /// The installed release's What's New in full, with the parsing and link
 /// policy of the update card's release notes.
 private struct ZagInstalledReleaseNotes: View {
+    @Environment(\.zagTranslationRevision)
+    private var zagRuntimeTranslationRevision
     let blocks: [ZagUpdateReleaseNotes.Block]
 
     init(markdown: String) {
@@ -140,6 +148,7 @@ private struct ZagInstalledReleaseNotes: View {
     }
 
     var body: some View {
+        let _ = zagRuntimeTranslationRevision
         VStack(alignment: .leading, spacing: 20) {
             ForEach(Array(groups.enumerated()), id: \.offset) { _, group in
                 VStack(alignment: .leading, spacing: 10) {

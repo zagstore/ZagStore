@@ -10,11 +10,14 @@ import NimbleViews
 
 // MARK: - View
 struct SigningOptionsView: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	@Binding var options: Options
 	var temporaryOptions: Options?
 	
 	// MARK: Body
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		if (temporaryOptions == nil) {
 			NBSection(ZagAppLanguage.localized("Protection")) {
 				_toggle(
@@ -24,7 +27,7 @@ struct SigningOptionsView: View {
 					temporaryValue: temporaryOptions?.ppqProtection
 				)
 			} footer: {
-				Text("This option appends a random suffix to the bundle identifiers of signed apps. Changing an identifier may affect updates, app data and supported capabilities.")
+				Text(verbatim: ZagAppLanguage.localized("This option appends a random suffix to the bundle identifiers of signed apps. Changing an identifier may affect updates, app data and supported capabilities."))
 			}
 		}
 		
@@ -130,7 +133,7 @@ struct SigningOptionsView: View {
 				temporaryValue: temporaryOptions?.removeProvisioning
 			)
 		} footer: {
-			Text("This option removes the embedded provisioning profile during signing. Apps that require this profile may fail to install or launch.")
+			Text(verbatim: ZagAppLanguage.localized("This option removes the embedded provisioning profile during signing. Apps that require this profile may fail to install or launch."))
 		}
 		
 		Section {
@@ -141,7 +144,7 @@ struct SigningOptionsView: View {
 				temporaryValue: temporaryOptions?.changeLanguageFilesForCustomDisplayName
 			)
 		} footer: {
-			Text("By default, localized titles for the app won't be changed, however this option overrides it.")
+			Text(verbatim: ZagAppLanguage.localized("By default, localized titles for the app won't be changed, however this option overrides it."))
 		}
 		
 		NBSection(ZagAppLanguage.localized("Post Signing")) {

@@ -49,10 +49,13 @@ final class ZagFreeAccountDebugLab: ObservableObject {
 }
 
 struct ZagFreeAccountDebugSignInView: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	@StateObject private var lab = ZagFreeAccountDebugLab()
 	var runsDemo = false
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		ZagFreeAccountDebugSignInContent(lab: lab, model: lab.model)
 			.task {
 				await lab.model.restore()
@@ -62,6 +65,8 @@ struct ZagFreeAccountDebugSignInView: View {
 }
 
 private struct ZagFreeAccountDebugSignInContent: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	@ObservedObject var lab: ZagFreeAccountDebugLab
 	@ObservedObject var model: ZagFreeAccountSignInModel
 	@AppStorage("Feather.userTintColor") private var tintHex = "#0090FF"
@@ -72,6 +77,7 @@ private struct ZagFreeAccountDebugSignInContent: View {
 	private var tint: Color { ZagWideGamutTint.color(hex: tintHex) }
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		Form {
 			Section {
 				ZagFreeAccountStatusCard(model: model, tint: tint)
@@ -97,7 +103,7 @@ private struct ZagFreeAccountDebugSignInContent: View {
 			simulationSection
 			diagnosticsSection
 		}
-		.navigationTitle("Apple Account")
+		.navigationTitle(ZagAppLanguage.localized("Apple Account"))
 		.navigationBarTitleDisplayMode(.inline)
 		.zagWallpaperSurface()
 		.sheet(isPresented: Binding(
@@ -115,7 +121,7 @@ private struct ZagFreeAccountDebugSignInContent: View {
 	@ViewBuilder
 	private var credentialsSection: some View {
 		Section {
-			TextField("Apple Account", text: $model.appleID, prompt: Text("name\(ZagFreeAccountSimulation.accountDomain)"))
+			TextField(ZagAppLanguage.localized("Apple Account"), text: $model.appleID, prompt: Text("name\(ZagFreeAccountSimulation.accountDomain)"))
 				.textContentType(nil)
 				.keyboardType(.emailAddress)
 				.textInputAutocapitalization(.never)
@@ -125,7 +131,7 @@ private struct ZagFreeAccountDebugSignInContent: View {
 				.onSubmit { focusedField = .password }
 				.disabled(model.isBusy)
 				.accessibilityIdentifier("freeAccount.appleID")
-			SecureField("Password", text: $model.password)
+			SecureField(ZagAppLanguage.localized("Password"), text: $model.password)
 				.textContentType(nil)
 				.privacySensitive()
 				.focused($focusedField, equals: .password)
@@ -143,7 +149,7 @@ private struct ZagFreeAccountDebugSignInContent: View {
 					ProgressView()
 					Text("Signing In…").foregroundStyle(.secondary)
 					Spacer()
-					Button("Cancel", role: .cancel) { Task { await model.cancel() } }
+					Button(ZagAppLanguage.localized("Cancel"), role: .cancel) { Task { await model.cancel() } }
 						.accessibilityIdentifier("freeAccount.cancel")
 				}
 			} else {
@@ -251,7 +257,7 @@ private struct ZagFreeAccountDebugSignInContent: View {
 				}
 			}
 		} header: {
-			Text("Diagnostics")
+			Text(verbatim: ZagAppLanguage.localized("Diagnostics"))
 		} footer: {
 			Text("Redacted. Passwords, codes and session tokens are never recorded.")
 		}
@@ -261,6 +267,8 @@ private struct ZagFreeAccountDebugSignInContent: View {
 // MARK: - Components
 
 private struct ZagFreeAccountStatusCard: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	@ObservedObject var model: ZagFreeAccountSignInModel
 	let tint: Color
 
@@ -308,6 +316,7 @@ private struct ZagFreeAccountStatusCard: View {
 	}
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		HStack(alignment: .top, spacing: 14) {
 			Image(systemName: symbol)
 				.font(.system(size: 34, weight: .regular))
@@ -341,11 +350,14 @@ private struct ZagFreeAccountStatusCard: View {
 }
 
 struct ZagFreeAccountPrimaryButton: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	let title: String
 	let enabled: Bool
 	let action: () -> Void
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		if #available(iOS 26, *) {
 			Button(action: action) {
 				Text(title).font(.headline).frame(maxWidth: .infinity, minHeight: 44)
@@ -363,11 +375,14 @@ struct ZagFreeAccountPrimaryButton: View {
 }
 
 struct ZagFreeAccountCodeSheet: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	@ObservedObject var model: ZagFreeAccountSignInModel
 	let tint: Color
 	@FocusState private var focused: Bool
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		NavigationStack {
 			VStack(spacing: 20) {
 				if let prompt = model.prompt {
@@ -416,7 +431,7 @@ struct ZagFreeAccountCodeSheet: View {
 			.navigationBarTitleDisplayMode(.inline)
 			.toolbar {
 				ToolbarItem(placement: .cancellationAction) {
-					Button("Cancel") { Task { await model.cancel() } }
+					Button(ZagAppLanguage.localized("Cancel")) { Task { await model.cancel() } }
 						.accessibilityIdentifier("freeAccount.codeCancel")
 				}
 			}
@@ -454,7 +469,7 @@ struct ZagFreeAccountDebugLaunchHook: ViewModifier {
 					.toolbar {
 						ToolbarItem(placement: .topBarTrailing) {
 							Button { presented = false } label: { Image(systemName: "xmark") }
-								.accessibilityLabel("Close")
+								.accessibilityLabel(ZagAppLanguage.localized("Close"))
 						}
 					}
 			}

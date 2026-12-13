@@ -13,6 +13,8 @@ import NukeUI
 // MARK: - View
 
 struct SourcesAddView: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	@Environment(\.dismiss) private var dismiss
 	@AppStorage("Feather.userTintColor") private var userTintColor: String = "#3F8EF7"
 	@StateObject private var featured = ZagFeaturedSourcesStore.shared
@@ -86,13 +88,14 @@ struct SourcesAddView: View {
 	// MARK: Body
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		NavigationStack {
 			Form {
 				Section {
 					urlField
 					recognitionContent
 				} header: {
-					Text("Source URL")
+					Text(verbatim: ZagAppLanguage.localized("Source URL"))
 				} footer: {
 					VStack(alignment: .leading, spacing: 8) {
 						Text("AltStore compatible repositories are supported.")
@@ -111,7 +114,7 @@ struct SourcesAddView: View {
 				Section {
 					featuredContent
 				} header: {
-					Text("Featured")
+					Text(verbatim: ZagAppLanguage.localized("Featured"))
 				} footer: {
 					if featured.phase == .offline || featured.phase == .failed, featured.items.contains(where: { $0.name != nil }) {
 						Text(featured.phase == .offline
@@ -123,14 +126,14 @@ struct SourcesAddView: View {
 			.animation(reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.38, dampingFraction: 0.86), value: recognizer.phase.key)
 			.animation(.easeOut(duration: 0.2), value: statusMessage?.text)
 			.animation(.easeOut(duration: 0.25), value: addedURLs)
-			.navigationTitle("Add Source")
+			.navigationTitle(ZagAppLanguage.localized("Add Source"))
 			.navigationBarTitleDisplayMode(.inline)
 			.toolbar {
 				ToolbarItem(placement: .topBarTrailing) {
 					Button { dismiss() } label: {
 						Image(systemName: "xmark")
 					}
-					.accessibilityLabel("Close")
+					.accessibilityLabel(ZagAppLanguage.localized("Close"))
 				}
 			}
 			// Floats above the keyboard, centred, with a small gap; the system
@@ -168,7 +171,7 @@ struct SourcesAddView: View {
 				.onSubmit {
 					if case .recognized(let preview) = recognizer.phase { addRecognized(preview) }
 				}
-				.accessibilityLabel("Source URL")
+				.accessibilityLabel(ZagAppLanguage.localized("Source URL"))
 			if !sourceURL.isEmpty {
 				Button {
 					sourceURL = ""

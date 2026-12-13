@@ -10,6 +10,8 @@ import SwiftUI
 
 @available(iOS 18, *)
 struct ExtendedTabbarView: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	@StateObject private var updateManager = UpdateManager.shared
 	@ObservedObject private var storeUpdateAvailability = ZagSelfUpdateAvailability.shared
 	@AppStorage("Feather.userTintColor") private var themeTintHex = "#0090FF"
@@ -50,6 +52,7 @@ struct ExtendedTabbarView: View {
 	}
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		TabView(selection: dockSelection) {
 			ForEach(TabEnum.defaultTabs, id: \.hashValue) { tab in
 				if tab == .sources {

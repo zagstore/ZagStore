@@ -11,6 +11,8 @@ import UniformTypeIdentifiers
 
 // MARK: - View
 struct CertificatesAddView: View {
+    @Environment(\.zagTranslationRevision)
+    private var zagRuntimeTranslationRevision
     private let onImported: () -> Void
 
     init(onImported: @escaping () -> Void = {}) {
@@ -46,6 +48,7 @@ struct CertificatesAddView: View {
 	
     // MARK: Body
     var body: some View {
+        let _ = zagRuntimeTranslationRevision
         NBNavigationView(ZagAppLanguage.localized("New Certificate"), displayMode: .inline) {
             Form {
                 Section {
@@ -64,7 +67,7 @@ struct CertificatesAddView: View {
                             .font(.subheadline)
                     }
                 } header: {
-                    Text("Files")
+                    Text(verbatim: ZagAppLanguage.localized("Files"))
                 } footer: {
                     Text("Both files must belong to the same signing identity.")
                 }
@@ -75,7 +78,7 @@ struct CertificatesAddView: View {
                         .autocorrectionDisabled()
                         .disabled(_isSaving)
                 } header: {
-                    Text("Password")
+                    Text(verbatim: ZagAppLanguage.localized("Password"))
                 } footer: {
                     Text("Enter the P12 password. Leave blank only if the archive has no password.")
                 }
@@ -143,7 +146,7 @@ struct CertificatesAddView: View {
                 get: { _importError != nil },
                 set: { if !$0 { _importError = nil } }
             )) {
-                Button("OK", role: .cancel) { _importError = nil }
+                Button(ZagAppLanguage.localized("OK"), role: .cancel) { _importError = nil }
             } message: {
                 Text(_importError ?? "")
             }

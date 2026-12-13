@@ -10,6 +10,8 @@ import NimbleViews
 
 // MARK: - View
 struct ConfigurationView: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	@StateObject private var _optionsManager = OptionsManager.shared
 	@State var isRandomAlertPresenting = false
 	@State var randomString = ""
@@ -23,6 +25,7 @@ struct ConfigurationView: View {
 	
 	// MARK: Body
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		List {
 			if ZagSigningMethodAvailability.freeAccountEnabled {
 				Section {
@@ -59,14 +62,14 @@ struct ConfigurationView: View {
 					dataDict: $_optionsManager.options.displayNames
 				)
 				) {
-					Label("Display Names", systemImage: "character.cursor.ibeam")
+					Label(ZagAppLanguage.localized("Display Names"), systemImage: "character.cursor.ibeam")
 				}
 				ZagDeferredNavigationLink(scope: Self.self, destination: ConfigurationDictView(
 					title: .localized("Identifiers"),
 					dataDict: $_optionsManager.options.identifiers
 				)
 				) {
-					Label("Identifiers", systemImage: "person.text.rectangle")
+					Label(ZagAppLanguage.localized("Identifiers"), systemImage: "person.text.rectangle")
 				}
 				Menu {
 					_randomMenuItem()
@@ -75,9 +78,9 @@ struct ConfigurationView: View {
 						.foregroundStyle(.primary)
 				}
 			} header: {
-				Text("Certificate")
+				Text(verbatim: ZagAppLanguage.localized("Certificate"))
 			} footer: {
-				Text("This allows you to set rules for automatically replacing the Bundle ID/Display Name when signing an app.")
+				Text(verbatim: ZagAppLanguage.localized("This allows you to set rules for automatically replacing the Bundle ID/Display Name when signing an app."))
 			}
 			#if os(iOS) && !targetEnvironment(macCatalyst)
 			Section {
@@ -100,7 +103,7 @@ struct ConfigurationView: View {
 		}
 		.tint(Color(hex: themeColorHex))
 		.zagDeferredDestinations(for: Self.self)
-		.navigationTitle("Signing Options")
+		.navigationTitle(ZagAppLanguage.localized("Signing Options"))
 		.alert(_optionsManager.options.ppqString, isPresented: $isRandomAlertPresenting) {
 			_randomMenuAlert()
 		}

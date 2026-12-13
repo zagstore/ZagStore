@@ -10,6 +10,8 @@ import NimbleViews
 
 // MARK: - View
 struct ConfigurationDictView: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	@State private var _isAddingPresenting = false
 	
 	var title: String
@@ -17,6 +19,7 @@ struct ConfigurationDictView: View {
 	
 	// MARK: Body
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		NBList(title, type: .list) {
 			ForEach(dataDict.sorted(by: { $0.key < $1.key }), id: \.key) { key, value in
 				Section(key) {
@@ -48,7 +51,7 @@ extension ConfigurationDictView {
 		Button(role: .destructive) {
 			dataDict.removeValue(forKey: key)
 		} label: {
-			Label("Delete", systemImage: "trash")
+			Label(ZagAppLanguage.localized("Delete"), systemImage: "trash")
 		}
 	}
 }

@@ -10,6 +10,8 @@ import NimbleViews
 import UIKit
 
 struct AppIconView: View {
+    @Environment(\.zagTranslationRevision)
+    private var zagRuntimeTranslationRevision
     @Binding var currentIcon: String?
     @State private var previewAppearance = "Light"
     @State private var gradientRotation = false
@@ -194,6 +196,7 @@ struct AppIconView: View {
     }
 
     var body: some View {
+        let _ = zagRuntimeTranslationRevision
         Form {
             Section {
                 // Measure the real scope instead of shifting a 76-point
@@ -230,7 +233,7 @@ struct AppIconView: View {
         // directly to the Form which owns these native Sections.
         .environment(\.defaultMinListHeaderHeight, 0)
         .environment(\.defaultMinListRowHeight, 0)
-        .navigationTitle("App Icon")
+        .navigationTitle(ZagAppLanguage.localized("App Icon"))
         .navigationBarTitleDisplayMode(.automatic)
         .onAppear {
             currentIcon = UIApplication.shared.alternateIconName

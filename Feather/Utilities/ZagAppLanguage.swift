@@ -30,7 +30,7 @@ enum ZagAppLanguage: String, CaseIterable, Identifiable {
     ]
 
     static var previewLanguages: [Self] {
-        #if DEBUG && os(iOS)
+        #if os(iOS)
         return [.bulgarian, .korean]
         #else
         return []

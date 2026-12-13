@@ -14,6 +14,8 @@ import Speech
 import AVFoundation
 // MARK: - Animated Zag Store Z (same geometry as the dock icon)
 struct ZagSourcesAtomIcon: View {
+    @Environment(\.zagTranslationRevision)
+    private var zagRuntimeTranslationRevision
     @AppStorage("Feather.userTintColor")
     private var themeColorHex: String = "#3F8EF7"
 
@@ -21,6 +23,7 @@ struct ZagSourcesAtomIcon: View {
     @State private var strokeProgress: CGFloat = 1
 
     var body: some View {
+        let _ = zagRuntimeTranslationRevision
         ZStack {
             RoundedRectangle(cornerRadius: 62 * 0.2677, style: .continuous)
                 .fill(ZagWideGamutTint.color(hex: themeColorHex))
@@ -63,6 +66,8 @@ struct ZagSourcesAtomIcon: View {
 
 // MARK: - View
 struct SourcesView: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	@Environment(\.horizontalSizeClass)
 	private var horizontalSizeClass
 	#if !NIGHTLY && !DEBUG
@@ -237,6 +242,7 @@ struct SourcesView: View {
 
 	// MARK: - Body
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		NBNavigationView(ZagAppLanguage.localized("Sources")) {
 			NBListAdaptable(transparentBackground: true) {
 				Group {
@@ -289,7 +295,7 @@ struct SourcesView: View {
 						Image(systemName: "checkmark.shield")
 								.font(.system(size: 19, weight: .regular))
 						}
-						.accessibilityLabel("Repository Health")
+						.accessibilityLabel(ZagAppLanguage.localized("Repository Health"))
 						.foregroundStyle(.primary)
 				}
 				ToolbarItemGroup(
@@ -489,42 +495,42 @@ struct SourcesView: View {
 					.font(.system(size: 19, weight: .semibold))
 					.frame(width: 26, height: 22)
 			}
-			.accessibilityLabel("Done Reordering")
+			.accessibilityLabel(ZagAppLanguage.localized("Done Reordering"))
 		} else {
 			Menu {
 				Menu {
 					repositorySortOptions
 				} label: {
-					Label("Sort By", systemImage: "arrow.up.arrow.down")
+					Label(ZagAppLanguage.localized("Sort By"), systemImage: "arrow.up.arrow.down")
 				}
 				Menu {
 					Button {
 						_isImportingRepositoryFile = true
 					} label: {
-						Label("Import File", systemImage: "doc.badge.plus")
+						Label(ZagAppLanguage.localized("Import File"), systemImage: "doc.badge.plus")
 					}
 					Button {
 						importRepositoriesFromClipboard()
 					} label: {
-						Label("From Clipboard", systemImage: "doc.on.clipboard")
+						Label(ZagAppLanguage.localized("From Clipboard"), systemImage: "doc.on.clipboard")
 					}
 				} label: {
-					Label("Import", systemImage: "square.and.arrow.down")
+					Label(ZagAppLanguage.localized("Import"), systemImage: "square.and.arrow.down")
 				}
 				.disabled(_isImportingRepositories)
 				Menu {
 					Button {
 						exportRepositoriesToFile()
 					} label: {
-						Label("Export File", systemImage: "doc.badge.arrow.up")
+						Label(ZagAppLanguage.localized("Export File"), systemImage: "doc.badge.arrow.up")
 					}
 					Button {
 						RepositoryTransferManager.shared.copyRepositoriesToClipboard()
 					} label: {
-						Label("To Clipboard", systemImage: "doc.on.doc")
+						Label(ZagAppLanguage.localized("To Clipboard"), systemImage: "doc.on.doc")
 					}
 				} label: {
-					Label("Export", systemImage: "square.and.arrow.up")
+					Label(ZagAppLanguage.localized("Export"), systemImage: "square.and.arrow.up")
 				}
 			} label: {
 				ZStack {
@@ -538,7 +544,7 @@ struct SourcesView: View {
 				}
 				.frame(width: 26, height: 26)
 			}
-			.accessibilityLabel("Repository Options")
+			.accessibilityLabel(ZagAppLanguage.localized("Repository Options"))
 		}
 	}
 
@@ -546,49 +552,49 @@ struct SourcesView: View {
 	private var repositorySortOptions: some View {
 		Button { _selectSort(.defaultOrder) } label: {
 			Label {
-				Text("Default")
+				Text(verbatim: ZagAppLanguage.localized("Default"))
 			} icon: {
 				Image(systemName: _sortMode == .defaultOrder ? "checkmark" : "ellipsis")
 			}
 		}
 		Button { _selectSort(.nameAscending) } label: {
 			Label {
-				Text("Name (A–Z)")
+				Text(verbatim: ZagAppLanguage.localized("Name (A–Z)"))
 			} icon: {
 				Image(systemName: _sortMode == .nameAscending ? "checkmark" : "chevron.down")
 			}
 		}
 		Button { _selectSort(.nameDescending) } label: {
 			Label {
-				Text("Name (Z–A)")
+				Text(verbatim: ZagAppLanguage.localized("Name (Z–A)"))
 			} icon: {
 				Image(systemName: _sortMode == .nameDescending ? "checkmark" : "chevron.up")
 			}
 		}
 		Button { _selectSort(.lastUpdated) } label: {
 			Label {
-				Text("Last Updated")
+				Text(verbatim: ZagAppLanguage.localized("Last Updated"))
 			} icon: {
 				Image(systemName: _sortMode == .lastUpdated ? "checkmark" : "clock")
 			}
 		}
 		Button { _selectSort(.dateAdded) } label: {
 			Label {
-				Text("Date Added")
+				Text(verbatim: ZagAppLanguage.localized("Date Added"))
 			} icon: {
 				Image(systemName: _sortMode == .dateAdded ? "checkmark" : "calendar.badge.plus")
 			}
 		}
 		Button { _selectSort(.custom) } label: {
 			Label {
-				Text("Custom")
+				Text(verbatim: ZagAppLanguage.localized("Custom"))
 			} icon: {
 				Image(systemName: _sortMode == .custom ? "checkmark" : "list.bullet")
 			}
 		}
 		Divider()
 		Button { _beginRearranging() } label: {
-			Label("Reorder", systemImage: "arrow.up.arrow.down")
+			Label(ZagAppLanguage.localized("Reorder"), systemImage: "arrow.up.arrow.down")
 		}
 	}
 
@@ -812,7 +818,7 @@ struct SourcesView: View {
 		if !_matchingApps.isEmpty {
 			Section {
 				HStack {
-					Text("Apps")
+					Text(verbatim: ZagAppLanguage.localized("Apps"))
 					Spacer()
 					ZagCountBadge(count: _matchingApps.count)
 				}
@@ -903,7 +909,7 @@ struct SourcesView: View {
 					VStack(spacing: 8) {
 						Image(systemName: "atom")
 							.font(.system(size: 40, weight: .regular))
-						Text("No Repositories")
+						Text(verbatim: ZagAppLanguage.localized("No Repositories"))
 							.font(.title3.weight(.semibold))
 					}
 				} description: {
@@ -937,6 +943,8 @@ struct SourcesView: View {
 // MARK: - Zag Store Liquid Glass Search
 
 struct ZagLiquidGlassSearchBar: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	@Binding var text: String
 	@Binding var isActive: Bool
 	var isPinned: Bool = false
@@ -956,6 +964,7 @@ struct ZagLiquidGlassSearchBar: View {
 	private var speech = ZagSpeechRecognizer()
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		// Avoid reserving the close-button gap while search is inactive.
 		HStack(spacing: isActive ? 10 : 0) {
 			HStack(spacing: 10) {
@@ -1020,7 +1029,7 @@ struct ZagLiquidGlassSearchBar: View {
 							.foregroundStyle(.secondary)
 					}
 					.buttonStyle(.plain)
-					.accessibilityLabel("Clear Search")
+					.accessibilityLabel(ZagAppLanguage.localized("Clear Search"))
 				}
 			}
 			.padding(.horizontal, 16)
@@ -1037,7 +1046,7 @@ struct ZagLiquidGlassSearchBar: View {
 					.zagSearchGlass()
 			}
 			.buttonStyle(.plain)
-			.accessibilityLabel("Close Search")
+			.accessibilityLabel(ZagAppLanguage.localized("Close Search"))
 			.frame(width: isActive ? 50 : 0, alignment: .trailing)
 			.opacity(isActive ? 1 : 0)
 			.scaleEffect(isActive ? 1 : 0.86, anchor: .trailing)
@@ -1354,6 +1363,8 @@ private struct ZagRepositoriesHeader:
 
 // MARK: - Repository Health
 private struct ZagRepositoryHealthView: View {
+    @Environment(\.zagTranslationRevision)
+    private var zagRuntimeTranslationRevision
     @AppStorage("Feather.userTintColor") private var themeColorHex = "#3F8EF7"
     @Environment(\.dismiss) private var dismiss
     let sources: [AltSource]
@@ -1361,49 +1372,50 @@ private struct ZagRepositoryHealthView: View {
     let isRefreshing: Bool
 
     var body: some View {
+        let _ = zagRuntimeTranslationRevision
         NavigationStack {
             List {
-                Section("Overview") {
+                Section(ZagAppLanguage.localized("Overview")) {
                     LabeledContent {
                         countBadge(sources.count)
                     } label: {
-                        Label("Configured repositories", systemImage: "square.stack.3d.up")
+                        Label(ZagAppLanguage.localized("Configured repositories"), systemImage: "square.stack.3d.up")
                     }
                     LabeledContent {
                         countBadge(loadedIDs.count)
                     } label: {
-                        Label("Loaded repositories", systemImage: "checkmark.circle")
+                        Label(ZagAppLanguage.localized("Loaded repositories"), systemImage: "checkmark.circle")
                     }
                     LabeledContent {
                         countBadge(sources.count - loadedIDs.count)
                     } label: {
-                        Label("Not loaded", systemImage: "questionmark.circle")
+                        Label(ZagAppLanguage.localized("Not loaded"), systemImage: "questionmark.circle")
                     }
                     if isRefreshing {
-                        Label("Refreshing repositories…", systemImage: "arrow.clockwise")
+                        Label(ZagAppLanguage.localized("Refreshing repositories…"), systemImage: "arrow.clockwise")
                     }
                 }
-                Section("Repositories") {
+                Section(ZagAppLanguage.localized("Repositories")) {
                     ForEach(sources, id: \.objectID) { source in
                         repositoryRow(source)
                     }
                 }
-                Section("Performance") {
+                Section(ZagAppLanguage.localized("Performance")) {
                     NavigationLink {
                         ZagRepositoryPerformanceView(showsLargeTitle: false)
                     } label: {
-                        Label("Repository Performance", systemImage: "speedometer")
+                        Label(ZagAppLanguage.localized("Repository Performance"), systemImage: "speedometer")
                     }
                 }
             }
-            .navigationTitle("Repository Health")
+            .navigationTitle(ZagAppLanguage.localized("Repository Health"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { dismiss() } label: {
                         Image(systemName: "xmark")
                     }
-                    .accessibilityLabel("Close")
+                    .accessibilityLabel(ZagAppLanguage.localized("Close"))
                 }
             }
         }

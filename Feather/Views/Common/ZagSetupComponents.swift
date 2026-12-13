@@ -7,6 +7,8 @@ import SwiftUI
 
 /// A setup sheet's state glyph: an SF Symbol in a soft continuous squircle.
 struct ZagSetupGlyph: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	enum Tone { case accent, success, warning }
 
 	let symbol: String
@@ -25,6 +27,7 @@ struct ZagSetupGlyph: View {
 	}
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		ZStack {
 			RoundedRectangle(cornerRadius: size * 0.3, style: .continuous)
 				.fill(color.opacity(0.13))
@@ -45,12 +48,15 @@ struct ZagSetupGlyph: View {
 
 /// Glyph, title and a short explanation, centred.
 struct ZagSetupHeader: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	let symbol: String
 	var tone: ZagSetupGlyph.Tone = .accent
 	let title: String
 	var message: String? = nil
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		VStack(spacing: 12) {
 			ZagSetupGlyph(symbol: symbol, tone: tone)
 			Text(title)
@@ -72,9 +78,12 @@ struct ZagSetupHeader: View {
 /// A setup step in progress: the native spinner and status line on a grouped
 /// card, centred at about half the row's width.
 struct ZagSetupProgressRow: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	let title: String
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		ZagSetupProgressLayout {
 			ProgressView(title)
 				.multilineTextAlignment(.center)
@@ -137,7 +146,7 @@ private struct ZagSetupToolbarModifier: ViewModifier {
 						.foregroundStyle(enabled ? tint : Color.secondary)
 						.disabled(!enabled)
 				case .cancel(let enabled, let perform):
-					Button("Cancel", action: perform)
+					Button(ZagAppLanguage.localized("Cancel"), action: perform)
 						.foregroundStyle(enabled ? tint : Color.secondary)
 						.disabled(!enabled)
 				case .close(let perform):
@@ -161,7 +170,7 @@ private struct ZagSetupToolbarModifier: ViewModifier {
 					.frame(width: 30, height: 30)
 					.background(Color(uiColor: .tertiarySystemFill), in: Circle())
 			}
-			.accessibilityLabel("Close")
+			.accessibilityLabel(ZagAppLanguage.localized("Close"))
 		}
 	}
 }

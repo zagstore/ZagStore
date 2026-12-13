@@ -9,6 +9,8 @@ import SwiftUI
 import UIKit
 
 struct ZagCertificateExportView: View {
+    @Environment(\.zagTranslationRevision)
+    private var zagRuntimeTranslationRevision
     @Environment(\.dismiss) private var dismiss
     @ObservedObject var cert: CertificatePair
 
@@ -23,6 +25,7 @@ struct ZagCertificateExportView: View {
     }
 
     var body: some View {
+        let _ = zagRuntimeTranslationRevision
         Form {
             Section {
                 if let profile = Storage.shared.getProvisionFileDecoded(for: cert) {
@@ -61,7 +64,7 @@ struct ZagCertificateExportView: View {
             Button(includePrivateKey ? "Share P12 and Profile" : "Share Profile") {
                 _presentShare()
             }
-            Button("Cancel", role: .cancel) {}
+            Button(ZagAppLanguage.localized("Cancel"), role: .cancel) {}
         } message: {
             Text(includePrivateKey
                  ? "Anyone who obtains the P12 and its password may be able to sign apps as this identity. The password will not be included."
@@ -75,7 +78,7 @@ struct ZagCertificateExportView: View {
             get: { errorMessage != nil },
             set: { if !$0 { errorMessage = nil } }
         )) {
-            Button("OK", role: .cancel) { errorMessage = nil }
+            Button(ZagAppLanguage.localized("OK"), role: .cancel) { errorMessage = nil }
         } message: {
             Text(errorMessage ?? "")
         }

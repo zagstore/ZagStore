@@ -32,7 +32,10 @@ private struct ZagRepositoryActionsToolbar<SortContent: View>: ViewModifier {
 // Visual preview only. Replace the unconditional display with a trusted
 // verification-registry lookup when Zag Verified launches.
 private struct ZagRepositoryShield: View {
+    @Environment(\.zagTranslationRevision)
+    private var zagRuntimeTranslationRevision
     var body: some View {
+        let _ = zagRuntimeTranslationRevision
         Image(systemName: "shield.fill")
             .font(.system(size: 24, weight: .regular))
             .foregroundStyle(Color(uiColor: UIColor(displayP3Red: 0, green: 1, blue: 0, alpha: 1)))
@@ -46,7 +49,7 @@ private struct ZagRepositoryShield: View {
                     .offset(y: -1)
             }
             .frame(width: 25, height: 27)
-            .accessibilityLabel("Zag shield preview")
+            .accessibilityLabel(ZagAppLanguage.localized("Zag shield preview"))
     }
 }
 
@@ -133,6 +136,8 @@ private struct ZagRepositoryScrollObserver: UIViewRepresentable {
 }
 
 private struct ZagRepositoryFeaturedPill: View {
+    @Environment(\.zagTranslationRevision)
+    private var zagRuntimeTranslationRevision
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var rotating = false
 
@@ -145,6 +150,7 @@ private struct ZagRepositoryFeaturedPill: View {
     ]
 
     var body: some View {
+        let _ = zagRuntimeTranslationRevision
         HStack(alignment: .center, spacing: 6) {
             Image(uiImage: ZagSourcesTabIcon.image)
                 .resizable()
@@ -153,7 +159,7 @@ private struct ZagRepositoryFeaturedPill: View {
                 .frame(width: 12, height: 12)
                 .frame(width: 12, height: 14, alignment: .center)
                 .accessibilityHidden(true)
-            Text("Featured")
+            Text(verbatim: ZagAppLanguage.localized("Featured"))
         }
         .font(.system(size: 12, weight: .semibold))
         .foregroundStyle(.primary)
@@ -172,7 +178,7 @@ private struct ZagRepositoryFeaturedPill: View {
                 rotating = true
             }
         }
-        .accessibilityLabel("Zag Featured repository")
+        .accessibilityLabel(ZagAppLanguage.localized("Zag Featured repository"))
     }
 }
 
@@ -596,6 +602,8 @@ extension SourceAppsView {
 
 // MARK: - View
 struct SourceAppsView: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	@AppStorage("Feather.sortOptionRawValue") private var _sortOptionRawValue: String = SortOption.default.rawValue
 	@AppStorage("Feather.sortAscending") private var _sortAscending: Bool = true
 	
@@ -677,7 +685,7 @@ struct SourceAppsView: View {
 				}
 				.buttonStyle(.plain)
 				.modifier(ZagRepositoryIconPill())
-				.accessibilityLabel("Visit Website")
+				.accessibilityLabel(ZagAppLanguage.localized("Visit Website"))
 			}
 			Button {
 				UIPasteboard.general.string = _repositoryURLs.map(\.absoluteString).joined(separator: "\n")
@@ -687,7 +695,7 @@ struct SourceAppsView: View {
 			}
 			.buttonStyle(.plain)
 			.modifier(ZagRepositoryIconPill())
-			.accessibilityLabel("Copy Repository URL")
+			.accessibilityLabel(ZagAppLanguage.localized("Copy Repository URL"))
 			.disabled(_repositoryURLs.isEmpty)
 			ShareLink(item: _repositoryURLs.map(\.absoluteString).joined(separator: "\n")) {
 				Image(systemName: "square.and.arrow.up")
@@ -695,7 +703,7 @@ struct SourceAppsView: View {
 			}
 			.buttonStyle(.plain)
 			.modifier(ZagRepositoryIconPill())
-			.accessibilityLabel("Share Repository")
+			.accessibilityLabel(ZagAppLanguage.localized("Share Repository"))
 			.disabled(_repositoryURLs.isEmpty)
 		}
 	}
@@ -817,7 +825,7 @@ struct SourceAppsView: View {
 						.foregroundStyle(.secondary)
 						.frame(width: 20)
 					VStack(alignment: .leading, spacing: 4) {
-						Text("SOURCE URL")
+						Text(verbatim: ZagAppLanguage.localized("SOURCE URL"))
 							.font(.system(size: 10, weight: .semibold))
 							.tracking(0.7)
 							.foregroundStyle(.tertiary)
@@ -883,7 +891,7 @@ struct SourceAppsView: View {
 					.font(.system(size: 19, weight: .regular))
 					.foregroundStyle(.tint)
 					.frame(width: 24)
-				Text("View Detailed Info")
+				Text(verbatim: ZagAppLanguage.localized("View Detailed Info"))
 					.foregroundStyle(.primary)
 				Spacer(minLength: 8)
 				Image(systemName: "chevron.right")
@@ -941,12 +949,13 @@ struct SourceAppsView: View {
 			.padding(.bottom, 32)
 		}
 		.zagWallpaperSurface()
-		.navigationTitle("Repository Details")
+		.navigationTitle(ZagAppLanguage.localized("Repository Details"))
 		.navigationBarTitleDisplayMode(.large)
 	}
 
 	// MARK: Body
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		NBListAdaptable(transparentBackground: true) {
 			if let sources = _sources, !sources.isEmpty {
 				if _searchText.isEmpty {

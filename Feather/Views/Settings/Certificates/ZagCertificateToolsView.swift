@@ -8,7 +8,10 @@
 import SwiftUI
 
 struct ZagCertificateToolsView: View {
+    @Environment(\.zagTranslationRevision)
+    private var zagRuntimeTranslationRevision
     var body: some View {
+        let _ = zagRuntimeTranslationRevision
         Form {
             Section {
                 ZagDeferredNavigationLink(scope: Self.self) {
@@ -17,7 +20,7 @@ struct ZagCertificateToolsView: View {
                     Label("Certificate Health & Reminders", systemImage: "heart.text.square")
                 }
             } header: {
-                Text("Health")
+                Text(verbatim: ZagAppLanguage.localized("Health"))
             } footer: {
                 Text("Review local signing-file status and manage optional expiry notifications.")
             }

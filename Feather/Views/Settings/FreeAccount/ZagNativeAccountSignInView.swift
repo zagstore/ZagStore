@@ -430,6 +430,8 @@ final class ZagNativeSignInModel: ObservableObject {
 // MARK: - The native sign-in screen
 
 struct ZagNativeAccountSignInContent: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	@ObservedObject var model: ZagNativeSignInModel
 	var showsSignOut = true
 	var requiresOriginalAccount = false
@@ -438,6 +440,7 @@ struct ZagNativeAccountSignInContent: View {
 	private enum Field { case appleID, password }
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		Form {
 			statusSection
 			switch model.phase {
@@ -479,13 +482,13 @@ struct ZagNativeAccountSignInContent: View {
 
 	private var credentialsSection: some View {
 		Section(requiresOriginalAccount ? "Sign in with the Apple ID that signed this app" : "Sign in with your Apple ID") {
-			TextField("Apple Account", text: $model.appleID)
+			TextField(ZagAppLanguage.localized("Apple Account"), text: $model.appleID)
 				.keyboardType(.emailAddress).textContentType(.username)
 				.textInputAutocapitalization(.never).autocorrectionDisabled()
 				.focused($focus, equals: .appleID).submitLabel(.next)
 				.disabled(model.emailLocked || model.isBusy)
 				.onSubmit { focus = .password }
-			SecureField("Password", text: $model.password)
+			SecureField(ZagAppLanguage.localized("Password"), text: $model.password)
 				.textContentType(.password)
 				.disabled(model.isBusy)
 				.focused($focus, equals: .password).submitLabel(.go)
@@ -561,7 +564,7 @@ struct ZagNativeAccountSignInContent: View {
 					} header: { Text("Two-Factor") }
 
 					Section {
-						Button("Cancel", role: .cancel) {
+						Button(ZagAppLanguage.localized("Cancel"), role: .cancel) {
 							model.cancel()
 						}
 					}

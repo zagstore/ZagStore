@@ -2,6 +2,8 @@ import SwiftUI
 import NimbleViews
 
 struct ZagStoreDesignerView: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	// MARK: - Standard Badge
 
 	@AppStorage("zagStore.designer.standardBadge.size")
@@ -81,6 +83,7 @@ struct ZagStoreDesignerView: View {
 	private var updatePulseSpeed: Double = 0.8
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		NBList("Zag Store Designer") {
 			previewSection
 			standardBadgeSection
@@ -96,9 +99,9 @@ struct ZagStoreDesignerView: View {
 	// MARK: - Preview
 
 	private var previewSection: some View {
-		Section("Live Preview") {
+		Section(ZagAppLanguage.localized("Live Preview")) {
 			VStack(alignment: .leading, spacing: 16) {
-				Text("Library Headers")
+				Text(verbatim: ZagAppLanguage.localized("Library Headers"))
 					.font(.caption)
 					.foregroundStyle(.secondary)
 
@@ -114,7 +117,7 @@ struct ZagStoreDesignerView: View {
 
 				Divider()
 
-				Text("Updates Header")
+				Text(verbatim: ZagAppLanguage.localized("Updates Header"))
 					.font(.caption)
 					.foregroundStyle(.secondary)
 
@@ -130,7 +133,7 @@ struct ZagStoreDesignerView: View {
 							height: updateDotSize
 						)
 
-					Text("Updates Available")
+					Text(verbatim: ZagAppLanguage.localized("Updates Available"))
 
 					ZagUpdateBadge(count: 2)
 
@@ -157,17 +160,17 @@ struct ZagStoreDesignerView: View {
 					}
 
 					VStack(alignment: .leading) {
-						Text("Example App")
+						Text(verbatim: ZagAppLanguage.localized("Example App"))
 							.font(.headline)
 
-						Text("2.0.0 → 2.0.1")
+						Text(verbatim: ZagAppLanguage.localized("2.0.0 → 2.0.1"))
 							.font(.caption)
 							.foregroundStyle(.secondary)
 					}
 
 					Spacer()
 
-					Text("Update")
+					Text(verbatim: ZagAppLanguage.localized("Update"))
 						.foregroundStyle(Color.accentColor)
 				}
 				.padding(.horizontal, rowHorizontalPadding)
@@ -179,9 +182,9 @@ struct ZagStoreDesignerView: View {
 	// MARK: - Standard Badges
 
 	private var standardBadgeSection: some View {
-		Section("Standard Badges") {
+		Section(ZagAppLanguage.localized("Standard Badges")) {
 			HStack {
-				Text("Preview")
+				Text(verbatim: ZagAppLanguage.localized("Preview"))
 				.foregroundStyle(.secondary)
 
 				Spacer()
@@ -220,9 +223,9 @@ struct ZagStoreDesignerView: View {
 	// MARK: - Update Badge
 
 	private var updateBadgeSection: some View {
-		Section("Update Badge") {
+		Section(ZagAppLanguage.localized("Update Badge")) {
 			HStack {
-				Text("Preview")
+				Text(verbatim: ZagAppLanguage.localized("Preview"))
 					.foregroundStyle(.secondary)
 
 				Spacer()
@@ -261,11 +264,11 @@ struct ZagStoreDesignerView: View {
 	// MARK: - Headers
 
 	private var headerSection: some View {
-		Section("Headers") {
-			Picker("Alignment", selection: $headerAlignment) {
-				Text("Left").tag(0)
-				Text("Centre").tag(1)
-				Text("Right").tag(2)
+		Section(ZagAppLanguage.localized("Headers")) {
+			Picker(ZagAppLanguage.localized("Alignment"), selection: $headerAlignment) {
+				Text(verbatim: ZagAppLanguage.localized("Left")).tag(0)
+				Text(verbatim: ZagAppLanguage.localized("Centre")).tag(1)
+				Text(verbatim: ZagAppLanguage.localized("Right")).tag(2)
 			}
 			.pickerStyle(.segmented)
 
@@ -281,7 +284,7 @@ struct ZagStoreDesignerView: View {
 	// MARK: - Rows
 
 	private var rowSection: some View {
-		Section("Rows") {
+		Section(ZagAppLanguage.localized("Rows")) {
 			designerSlider(
 				"Content Spacing",
 				value: $rowSpacing,
@@ -315,7 +318,7 @@ struct ZagStoreDesignerView: View {
 	// MARK: - Separators
 
 	private var separatorSection: some View {
-		Section("Separators") {
+		Section(ZagAppLanguage.localized("Separators")) {
 			Toggle(
 				"Show Separators",
 				isOn: $separatorsEnabled
@@ -350,7 +353,7 @@ struct ZagStoreDesignerView: View {
 	// MARK: - Update Indicator
 
 	private var updateIndicatorSection: some View {
-		Section("Update Indicator") {
+		Section(ZagAppLanguage.localized("Update Indicator")) {
 			Toggle(
 				"Pulse",
 				isOn: $updatePulseEnabled

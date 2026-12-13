@@ -4,12 +4,15 @@ import SwiftUI
 /// report (on by default; only copies with a report can send one). The two
 /// settings are independent.
 struct ZagFirstLaunchPrivacyView: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	@AppStorage(ZagActivityReporter.optOutKey) private var _activityOptedOut = false
 	@AppStorage(ZagFirstLaunchReporter.optOutKey) private var _optedOut = false
 	@AppStorage(ZagFirstLaunchReporter.jailbreakOptInKey) private var _sharesJailbreak = false
 	@State private var _status = ZagFirstLaunchReporter.status()
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		Form {
 			Section {
 				Toggle(isOn: Binding(
@@ -94,7 +97,7 @@ struct ZagFirstLaunchPrivacyView: View {
 				Text(ZagFirstLaunchDisclosure.limits)
 			}
 		}
-		.navigationTitle("Privacy")
+		.navigationTitle(ZagAppLanguage.localized("Privacy"))
 		.navigationBarTitleDisplayMode(.inline)
 		.onAppear { _status = ZagFirstLaunchReporter.status() }
 	}

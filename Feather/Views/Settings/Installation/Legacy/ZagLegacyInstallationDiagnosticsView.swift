@@ -5,6 +5,8 @@ import IDeviceSwift
 /// Developer diagnostics for the iOS 16 lockdown transport. Reads published
 /// state only; the health check and report run off the main thread.
 struct ZagLegacyInstallationDiagnosticsView: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	@AppStorage("Feather.userTintColor") private var themeColorHex = "#0090FF"
 	@ObservedObject private var core = ZagRPPairingCore.shared
 	@StateObject private var heartbeat = ZagLegacyHeartbeatObserver()
@@ -12,6 +14,7 @@ struct ZagLegacyInstallationDiagnosticsView: View {
 	@State private var buildingReport = false
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		NBList("Lockdown Diagnostics") {
 			Section {
 				row("Transport", ZagDeviceTransport.current.displayName)
@@ -42,11 +45,11 @@ struct ZagLegacyInstallationDiagnosticsView: View {
 				Button {
 					HeartbeatManager.shared.start(true)
 				} label: {
-					Label("Restart Heartbeat", systemImage: "arrow.counterclockwise")
+					Label(ZagAppLanguage.localized("Restart Heartbeat"), systemImage: "arrow.counterclockwise")
 				}
 				.disabled(!core.pairingFileExists)
 			} header: {
-				Text("Heartbeat")
+				Text(verbatim: ZagAppLanguage.localized("Heartbeat"))
 			}
 
 			Section {
@@ -72,7 +75,7 @@ struct ZagLegacyInstallationDiagnosticsView: View {
 					Text(failure).font(.footnote).foregroundStyle(.red).textSelection(.enabled)
 				}
 			} header: {
-				Text("Health Check")
+				Text(verbatim: ZagAppLanguage.localized("Health Check"))
 			}
 
 			Section {
@@ -136,7 +139,10 @@ struct ZagLegacyInstallationDiagnosticsView: View {
 /// Device diagnostics for the selected transport. Entry points outside the
 /// Installation screen use this, so iOS 16 never opens RemotePairing tools.
 struct ZagDeviceDiagnosticsView: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		if ZagDeviceTransport.current.isLegacy {
 			ZagLegacyInstallationDiagnosticsView()
 		} else {

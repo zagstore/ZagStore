@@ -9,6 +9,8 @@ import UniformTypeIdentifiers
 /// release build leaves it off), and its model refuses to do anything when the
 /// gate is closed, so the feature stays inaccessible until it is turned on.
 struct ZagDeveloperAccountOnboardingView: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	@ObservedObject var model: ZagDeveloperAccountOnboardingModel
 	/// Installing with the connected account. Absent, the screen only connects.
 	var installer: ZagDeveloperAccountInstallModel?
@@ -22,11 +24,12 @@ struct ZagDeveloperAccountOnboardingView: View {
 	}
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		Form {
 			Section {
 				statusRow
 			} header: {
-				Text("Connection")
+				Text(verbatim: ZagAppLanguage.localized("Connection"))
 			} footer: {
 				Text("Your key is a team key with the Admin role. It stays on this device and is never uploaded to Zag Store.")
 			}
@@ -80,7 +83,7 @@ struct ZagDeveloperAccountOnboardingView: View {
 						Task { await model.connect() }
 					} label: {
 						HStack {
-							Text("Connect")
+							Text(verbatim: ZagAppLanguage.localized("Connect"))
 							if model.isBusy { Spacer(); ProgressView() }
 						}
 					}
@@ -119,7 +122,7 @@ struct ZagDeveloperAccountOnboardingView: View {
 			Label("Not connected", systemImage: "circle.dashed")
 				.foregroundStyle(.secondary)
 		case .validating:
-			Label("Connecting…", systemImage: "arrow.triangle.2.circlepath")
+			Label(ZagAppLanguage.localized("Connecting…"), systemImage: "arrow.triangle.2.circlepath")
 		case .credentialsValidated(let keyID, _):
 			VStack(alignment: .leading, spacing: 2) {
 				Label(ZagDeveloperAccountStatus.credentialsValidatedText, systemImage: "checkmark.circle")
@@ -142,6 +145,8 @@ struct ZagDeveloperAccountOnboardingView: View {
 
 /// Pick a Library app and install it with the connected account.
 private struct ZagDeveloperAccountInstallSection: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	@ObservedObject var installer: ZagDeveloperAccountInstallModel
 	let apps: () -> [ZagDeveloperAccountApp]
 	let device: () -> ZagTargetDevice?
@@ -150,8 +155,9 @@ private struct ZagDeveloperAccountInstallSection: View {
 	@State private var selection: String?
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		Section {
-			Picker("App", selection: $selection) {
+			Picker(ZagAppLanguage.localized("App"), selection: $selection) {
 				Text("Choose…").tag(String?.none)
 				ForEach(choices, id: \.url.path) { app in
 					Text(app.name).tag(Optional(app.url.path))
@@ -163,7 +169,7 @@ private struct ZagDeveloperAccountInstallSection: View {
 					ProgressView()
 					Text("Provisioning, signing and installing…").foregroundStyle(.secondary)
 					Spacer()
-					Button("Cancel", role: .cancel) { installer.cancel() }
+					Button(ZagAppLanguage.localized("Cancel"), role: .cancel) { installer.cancel() }
 				}
 			} else {
 				Button("Install with Developer Account") {
@@ -177,7 +183,7 @@ private struct ZagDeveloperAccountInstallSection: View {
 					.foregroundStyle(succeeded ? .green : .orange)
 			}
 		} header: {
-			Text("Install")
+			Text(verbatim: ZagAppLanguage.localized("Install"))
 		} footer: {
 			Text("Registers this \(ZagDeviceWording.noun), creates or reuses a development certificate, bundle ID and profile in your team, then signs on this device and installs over the existing pairing.")
 		}

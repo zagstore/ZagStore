@@ -75,9 +75,12 @@ final class ZagAppleAccountSignInController: ObservableObject {
 }
 
 struct ZagAppleAccountSignInView: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	@StateObject private var controller = ZagAppleAccountSignInController()
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		Group {
 			if let native = controller.nativeModel {
 				ZagNativeAccountSignInContent(model: native)
@@ -95,13 +98,15 @@ struct ZagAppleAccountSignInView: View {
 				}
 			}
 		}
-		.navigationTitle("Apple Account")
+		.navigationTitle(ZagAppLanguage.localized("Apple Account"))
 		.navigationBarTitleDisplayMode(.inline)
 		.task { await controller.prepare() }
 	}
 }
 
 private struct ZagAppleAccountSignInContent: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	@ObservedObject var model: ZagFreeAccountSignInModel
 	@AppStorage("Feather.userTintColor") private var tintHex = "#0090FF"
 	@FocusState private var focus: Field?
@@ -120,6 +125,7 @@ private struct ZagAppleAccountSignInContent: View {
 	}
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		Form {
 			statusSection
 			if !liveAuthAvailable { unavailableBanner }
@@ -157,12 +163,12 @@ private struct ZagAppleAccountSignInContent: View {
 
 	private var credentialsSection: some View {
 		Section("Sign in") {
-			TextField("Apple Account", text: $model.appleID)
+			TextField(ZagAppLanguage.localized("Apple Account"), text: $model.appleID)
 				.keyboardType(.emailAddress).textContentType(.username)
 				.textInputAutocapitalization(.never).autocorrectionDisabled()
 				.focused($focus, equals: .appleID).submitLabel(.next)
 				.onSubmit { focus = .password }
-			SecureField("Password", text: $model.password)
+			SecureField(ZagAppLanguage.localized("Password"), text: $model.password)
 				.textContentType(.password)
 				.focused($focus, equals: .password).submitLabel(.go)
 				.onSubmit { if model.canSubmitCredentials && liveAuthAvailable { Task { await model.signIn() } } }
@@ -261,7 +267,7 @@ private struct ZagAppleAccountSignInContent: View {
 			.navigationBarTitleDisplayMode(.inline)
 			.toolbar {
 				ToolbarItem(placement: .cancellationAction) {
-					Button("Cancel") { Task { await model.cancel() } }
+					Button(ZagAppLanguage.localized("Cancel")) { Task { await model.cancel() } }
 				}
 				ToolbarItem(placement: .confirmationAction) {
 					Button("Verify") { Task { await model.submitCode() } }.disabled(!model.canSubmitCode)

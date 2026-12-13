@@ -8,6 +8,8 @@ import NukeUI
 // line says only what the page knows: refreshing, couldn't load, or loaded.
 
 struct ZagSourcesOverviewCard: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	let overview: ZagSourcesOverview
 	/// Each repository's own colour, from its feed, when it has one.
 	let tints: [String: Color]
@@ -26,6 +28,7 @@ struct ZagSourcesOverviewCard: View {
 	private var isLoading: Bool { overview.loadedCount == 0 && !overview.entries.isEmpty }
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		Group {
 			if isRegular {
 				HStack(alignment: .top, spacing: 28) {
@@ -100,7 +103,7 @@ struct ZagSourcesOverviewCard: View {
 
 	private var titles: some View {
 		VStack(alignment: .leading, spacing: 1) {
-			Text("Your Sources")
+			Text(verbatim: ZagAppLanguage.localized("Your Sources"))
 				.font(.system(.title3, design: .rounded, weight: .bold))
 				.foregroundStyle(.primary)
 				.fixedSize(horizontal: false, vertical: true)
@@ -144,8 +147,8 @@ struct ZagSourcesOverviewCard: View {
 				.lineLimit(1)
 				.minimumScaleFactor(0.5)
 				.modifier(ZagNumericTextTransition(value: totalApps))
-			Text(isLoading ? ZagAppLanguage.formatted("apps loading")
-				 : totalApps == 1 ? ZagAppLanguage.formatted("app ready to explore") : ZagAppLanguage.formatted("apps ready to explore"))
+			Text(isLoading ? ZagAppLanguage.localized("apps loading")
+				 : totalApps == 1 ? ZagAppLanguage.localized("app ready to explore") : ZagAppLanguage.localized("apps ready to explore"))
 				.font(.subheadline.weight(.medium))
 				.foregroundStyle(.secondary)
 		}
@@ -231,23 +234,23 @@ struct ZagSourcesOverviewCard: View {
 					   text: ZagAppLanguage.formatted("Refreshing \(remaining) of \(total)"))
 		case .loading:
 			statusLine(symbol: "hourglass", tint: .secondary,
-					   text: ZagAppLanguage.formatted("Loading your repositories"))
+					   text: ZagAppLanguage.localized("Loading your repositories"))
 		case .incomplete(let missing, let retained):
 			if missing > 0 {
 				statusLine(symbol: "exclamationmark.triangle.fill", tint: .orange,
 						   text: missing == 1
-						   ? ZagAppLanguage.formatted("1 repository couldn't be loaded")
+						   ? ZagAppLanguage.localized("1 repository couldn't be loaded")
 						   : ZagAppLanguage.formatted("\(missing) repositories couldn't be loaded"))
 			} else {
 				statusLine(symbol: "clock.arrow.circlepath", tint: .orange,
 						   text: retained == 1
-						   ? ZagAppLanguage.formatted("1 repository is showing its last saved copy")
+						   ? ZagAppLanguage.localized("1 repository is showing its last saved copy")
 						   : ZagAppLanguage.formatted("\(retained) repositories are showing their last saved copy"))
 			}
 		case .ready(_, let newest):
 			statusLine(symbol: "checkmark.seal.fill", tint: .green,
 					   text: newest.map { ZagAppLanguage.formatted("All loaded · newest release \($0.formatted(.relative(presentation: .named)))") }
-					   ?? ZagAppLanguage.formatted("All loaded"))
+					   ?? ZagAppLanguage.localized("All loaded"))
 		}
 	}
 
@@ -324,9 +327,9 @@ struct ZagSourcesOverviewCard: View {
 	}
 
 	private var accessibilityText: String {
-		var parts = [ZagAppLanguage.formatted("Your Sources"),
-					 totalApps == 1 ? ZagAppLanguage.formatted("1 app") : ZagAppLanguage.formatted("\(totalApps) apps"),
-					 overview.entries.count == 1 ? ZagAppLanguage.formatted("1 repository")
+		var parts = [ZagAppLanguage.localized("Your Sources"),
+					 totalApps == 1 ? ZagAppLanguage.localized("1 app") : ZagAppLanguage.formatted("\(totalApps) apps"),
+					 overview.entries.count == 1 ? ZagAppLanguage.localized("1 repository")
 					 : ZagAppLanguage.formatted("\(overview.entries.count) repositories")]
 		parts.append(additionsSummary)
 		let named = overview.legend(limit: 3).named
@@ -335,9 +338,9 @@ struct ZagSourcesOverviewCard: View {
 		}
 		switch overview.status {
 		case .refreshing(let remaining, let total): parts.append(ZagAppLanguage.formatted("Refreshing \(remaining) of \(total)"))
-		case .loading: parts.append(ZagAppLanguage.formatted("Loading your repositories"))
+		case .loading: parts.append(ZagAppLanguage.localized("Loading your repositories"))
 		case .incomplete(let missing, _) where missing > 0:
-			parts.append(missing == 1 ? ZagAppLanguage.formatted("1 repository couldn't be loaded")
+			parts.append(missing == 1 ? ZagAppLanguage.localized("1 repository couldn't be loaded")
 						 : ZagAppLanguage.formatted("\(missing) repositories couldn't be loaded"))
 		default: break
 		}
@@ -348,12 +351,15 @@ struct ZagSourcesOverviewCard: View {
 /// A status symbol; the refresh arrows turn while repositories refresh,
 /// unless Reduce Motion is on.
 private struct ZagSourcesStatusSymbol: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	let symbol: String
 	let spins: Bool
 	@Environment(\.accessibilityReduceMotion) private var reduceMotion
 	@State private var angle = 0.0
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		Image(systemName: symbol)
 			.font(.footnote.weight(.semibold))
 			.rotationEffect(.degrees(angle))
@@ -366,10 +372,13 @@ private struct ZagSourcesStatusSymbol: View {
 
 /// A repository icon as the Sources rows load it (the same cached image).
 private struct ZagSourcesOverviewIcon: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	let url: URL?
 	let size: CGFloat
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		let shape = RoundedRectangle(cornerRadius: size * 0.2677, style: .continuous)
 		Group {
 			if let url {

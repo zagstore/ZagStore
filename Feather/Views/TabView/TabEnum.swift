@@ -348,6 +348,8 @@ private enum ZagGamesIndexBuilder {
 /// has none or it fails to load, the app's icon from Apple's catalogue (the
 /// same lookup, and cache, as the card's artwork).
 private struct ZagCatalogueBackedIcon: View {
+    @Environment(\.zagTranslationRevision)
+    private var zagRuntimeTranslationRevision
     let app: ASRepository.App
     let size: CGFloat
 
@@ -355,6 +357,7 @@ private struct ZagCatalogueBackedIcon: View {
     @State private var repositoryIconFailed = false
 
     var body: some View {
+        let _ = zagRuntimeTranslationRevision
         if let catalogueIcon {
             LazyImage(url: catalogueIcon) { state in
                 if let image = state.image {
@@ -408,6 +411,8 @@ private enum ZagFeaturedShelf: Hashable {
 /// A Featured card whose artwork is still loading: the finished card's
 /// size and corners, with its bottom row (icon, title, subtitle, Get).
 private struct ZagFeaturedCardSkeleton: View {
+    @Environment(\.zagTranslationRevision)
+    private var zagRuntimeTranslationRevision
     let width: CGFloat
 
     private var iconRadius: CGFloat {
@@ -417,6 +422,7 @@ private struct ZagFeaturedCardSkeleton: View {
     }
 
     var body: some View {
+        let _ = zagRuntimeTranslationRevision
         let metrics = ZagFeaturedCardMetrics.self
         ZStack(alignment: .bottomLeading) {
             ZagSkeletonFill.base
@@ -568,6 +574,8 @@ private struct ZagPreparedGames: Sendable {
 
 @MainActor
 private struct ZagGamesPage: View {
+    @Environment(\.zagTranslationRevision)
+    private var zagRuntimeTranslationRevision
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let isSelected: Bool
     @Environment(\.scenePhase) private var scenePhase
@@ -852,7 +860,7 @@ private struct ZagGamesPage: View {
     /// The toggles button: a menu of the Game Filters.
     private var gameFiltersMenu: some View {
         Menu {
-            Picker("Repository", selection: $selectedGameRepository) {
+            Picker(ZagAppLanguage.localized("Repository"), selection: $selectedGameRepository) {
                 Text("All Sources").tag("All")
                 ForEach(gameRepositories, id: \.self) { name in Text(name).tag(name) }
             }
@@ -864,7 +872,7 @@ private struct ZagGamesPage: View {
             .pickerStyle(.menu)
             if selectedGameRepository != "All" || selectedGameGenre != "All" {
                 Divider()
-                Button("Reset Filters", systemImage: "arrow.counterclockwise") {
+                Button(ZagAppLanguage.localized("Reset Filters"), systemImage: "arrow.counterclockwise") {
                     selectedGameRepository = "All"
                     selectedGameGenre = "All"
                 }
@@ -982,7 +990,7 @@ private struct ZagGamesPage: View {
                             .lineLimit(1)
                     }
                     Spacer(minLength: 4)
-                    Text("Get")
+                    Text(verbatim: ZagAppLanguage.localized("Get"))
                         .font(.subheadline.weight(.bold))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 19)
@@ -1302,6 +1310,7 @@ private struct ZagGamesPage: View {
     }
 
     var body: some View {
+        let _ = zagRuntimeTranslationRevision
         NBNavigationView("Games") {
             ScrollView {
                 // Genre links in place of a search bar, edge to edge.
@@ -1547,7 +1556,7 @@ private struct ZagGamesPage: View {
                     .navigationTitle("Game Library")
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) {
-                            Button("Done") { showGameLibrary = false }
+                            Button(ZagAppLanguage.localized("Done")) { showGameLibrary = false }
                         }
                     }
                 }
@@ -1582,7 +1591,7 @@ private struct ZagGamesPage: View {
                     .navigationTitle("Collections")
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) {
-                            Button("Done") { showCollections = false }
+                            Button(ZagAppLanguage.localized("Done")) { showCollections = false }
                         }
                     }
                 }
@@ -1590,15 +1599,15 @@ private struct ZagGamesPage: View {
             .sheet(isPresented: $showGameFilters) {
                 NavigationStack {
                     Form {
-                        Picker("Repository", selection: $selectedGameRepository) {
-                            Text("All Repositories").tag("All")
+                        Picker(ZagAppLanguage.localized("Repository"), selection: $selectedGameRepository) {
+                            Text(verbatim: ZagAppLanguage.localized("All Repositories")).tag("All")
                             ForEach(gameRepositories, id: \.self) { name in Text(name).tag(name) }
                         }
                         Picker("Genre", selection: $selectedGameGenre) {
                             Text("All Genres").tag("All")
                             ForEach(gameGenres, id: \.self) { genre in Text(genre).tag(genre) }
                         }
-                        Button("Reset Filters") {
+                        Button(ZagAppLanguage.localized("Reset Filters")) {
                             selectedGameRepository = "All"
                             selectedGameGenre = "All"
                         }
@@ -1606,7 +1615,7 @@ private struct ZagGamesPage: View {
                     .navigationTitle("Game Filters")
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) {
-                            Button("Done") { showGameFilters = false }
+                            Button(ZagAppLanguage.localized("Done")) { showGameFilters = false }
                         }
                     }
                 }
@@ -1668,10 +1677,13 @@ private extension ZagFeaturedHero {
 }
 
 private struct ZagFeaturedGameArtwork: View {
+    @Environment(\.zagTranslationRevision)
+    private var zagRuntimeTranslationRevision
     let hero: ZagFeaturedHero
     let width: CGFloat
 
     var body: some View {
+        let _ = zagRuntimeTranslationRevision
         ZStack {
             Color.black
             switch hero {
@@ -1729,11 +1741,14 @@ private struct ZagFeaturedGameArtwork: View {
 
 // iOS 16-compatible replacement for ContentUnavailableView.
 private struct ZagEmptyDestination: View {
+    @Environment(\.zagTranslationRevision)
+    private var zagRuntimeTranslationRevision
     let title: String
     let symbol: String
     let message: String
 
     var body: some View {
+        let _ = zagRuntimeTranslationRevision
         VStack(spacing: 12) {
             Image(systemName: symbol)
                 .font(.system(size: 44, weight: .light))
@@ -1779,6 +1794,8 @@ private struct ZagGamesScrollClipModifier: ViewModifier {
  
 // Native dock editor; its persisted order is shared by both tab-bar implementations.
 struct ZagDockCustomizationView: View {
+    @Environment(\.zagTranslationRevision)
+    private var zagRuntimeTranslationRevision
     @AppStorage(ZagDockConfiguration.storageKey) private var storedTabs = ""
     @AppStorage(ZagDockConfiguration.shrinkOnScrollKey) private var shrinkOnScroll = false
     @State private var showLimitAlert = false
@@ -1827,6 +1844,7 @@ struct ZagDockCustomizationView: View {
     }
 
     var body: some View {
+        let _ = zagRuntimeTranslationRevision
         List {
             Section {
                 Toggle("Shrink on Scroll", isOn: $shrinkOnScroll)
@@ -1901,14 +1919,14 @@ struct ZagDockCustomizationView: View {
             }
         }
         .environment(\.editMode, .constant(.active))
-        .navigationTitle("Bottom Dock")
+        .navigationTitle(ZagAppLanguage.localized("Bottom Dock"))
         .alert("Dock Limit Reached", isPresented: $showLimitAlert) {
-            Button("OK", role: .cancel) {}
+            Button(ZagAppLanguage.localized("OK"), role: .cancel) {}
         } message: {
             Text("You can display up to five tabs. Disable another tab before enabling this one.")
         }
         .alert("Keep One Tab", isPresented: $showLastTabAlert) {
-            Button("OK", role: .cancel) {}
+            Button(ZagAppLanguage.localized("OK"), role: .cancel) {}
         } message: {
             Text("At least one destination must remain in the dock.")
         }

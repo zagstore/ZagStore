@@ -9,10 +9,13 @@ import SwiftUI
 import UIKit
 
 struct ZagPerformanceDiagnosticsView: View {
+    @Environment(\.zagTranslationRevision)
+    private var zagRuntimeTranslationRevision
     @ObservedObject private var monitor = ZagPerformanceMonitor.shared
     @AppStorage(ZagPerformanceSettings.enabledKey) private var enabled = false
 
     var body: some View {
+        let _ = zagRuntimeTranslationRevision
         Form {
             Section {
                 Toggle("Measure Performance", isOn: $enabled)
@@ -83,21 +86,21 @@ struct ZagPerformanceDiagnosticsView: View {
                 Button {
                     UIPasteboard.general.string = monitor.report()
                 } label: {
-                    Label("Copy Performance Report", systemImage: "doc.on.doc")
+                    Label(ZagAppLanguage.localized("Copy Performance Report"), systemImage: "doc.on.doc")
                 }
                 .disabled(monitor.samples.isEmpty)
 
                 Button(role: .destructive) {
                     monitor.clear()
                 } label: {
-                    Label("Clear Measurements", systemImage: "trash")
+                    Label(ZagAppLanguage.localized("Clear Measurements"), systemImage: "trash")
                 }
                 .disabled(monitor.samples.isEmpty)
             } footer: {
                 Text("Copying the report places text on your clipboard; Zag Store does not send it anywhere. Older samples are automatically discarded after 120 measurements.")
             }
         }
-        .navigationTitle("Performance")
+        .navigationTitle(ZagAppLanguage.localized("Performance"))
         .navigationBarTitleDisplayMode(.inline)
     }
 

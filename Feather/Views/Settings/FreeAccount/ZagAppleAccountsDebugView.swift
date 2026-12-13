@@ -267,11 +267,14 @@ final class ZagAppleAccountsLab: ObservableObject {
 }
 
 struct ZagAppleAccountsDebugView: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	@StateObject private var lab = ZagAppleAccountsLab()
 	@State private var started = false
 	var runsDemo = false
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		// Started once: the task runs again whenever a pushed page pops.
 		ZagAppleAccountsList(lab: lab)
 			.task {
@@ -285,11 +288,14 @@ struct ZagAppleAccountsDebugView: View {
 }
 
 private struct ZagAppleAccountsList: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	@ObservedObject var lab: ZagAppleAccountsLab
 	@AppStorage("Feather.userTintColor") private var tintHex = "#0090FF"
 	private var tint: Color { ZagWideGamutTint.color(hex: tintHex) }
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		Form {
 			Section {
 				ZagAppleAccountsHeader(count: lab.rows.count, tint: tint)
@@ -343,7 +349,7 @@ private struct ZagAppleAccountsList: View {
 						.accessibilityIdentifier("accounts.signingCheck")
 				}
 			} header: {
-				Text("Signing")
+				Text(verbatim: ZagAppLanguage.localized("Signing"))
 			}
 
 			if let notice = lab.notice {
@@ -383,10 +389,13 @@ private struct ZagAppleAccountsList: View {
 }
 
 private struct ZagAppleAccountsHeader: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	let count: Int
 	let tint: Color
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		HStack(alignment: .top, spacing: 14) {
 			Image(systemName: "person.2.crop.square.stack")
 				.font(.system(size: 30))
@@ -411,7 +420,10 @@ private struct ZagAppleAccountsHeader: View {
 }
 
 private struct ZagSimulatedBadge: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		Text("SIMULATED")
 			.font(.caption2.weight(.bold))
 			.padding(.horizontal, 6)
@@ -452,11 +464,14 @@ private struct ZagAccountStatus {
 }
 
 private struct ZagAppleAccountRow: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	let row: ZagAppleAccountsLab.Row
 	let defaultScope: ZagSigningScope?
 	let now: Date
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		let status = ZagAccountStatus(row.state, now: now)
 		HStack(spacing: 12) {
 			Image(systemName: "person.crop.circle.fill")
@@ -494,6 +509,8 @@ private struct ZagAppleAccountRow: View {
 }
 
 private struct ZagAppleAccountDetail: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	@ObservedObject var lab: ZagAppleAccountsLab
 	let accountID: UUID
 	let tint: Color
@@ -501,6 +518,7 @@ private struct ZagAppleAccountDetail: View {
 	@State private var simulatedAppleID = ""
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		if let row = lab.row(accountID) {
 			content(row)
 		} else {
@@ -591,7 +609,7 @@ private struct ZagAppleAccountDetail: View {
 			} else {
 				Button("Remove Account", role: .destructive) { Task { await lab.confirmRemoval(.keepUntilExpiry) } }
 			}
-			Button("Cancel", role: .cancel) { lab.removal = nil }
+			Button(ZagAppLanguage.localized("Cancel"), role: .cancel) { lab.removal = nil }
 		} message: {
 			let count = lab.removal?.dependentApps.count ?? 0
 			Text(count == 0
@@ -660,9 +678,12 @@ private struct ZagAppleAccountDetail: View {
 /// The production Stored Account Data screen over the lab's directory, with
 /// a simulation button that leaves items as an earlier installation would.
 private struct ZagLabStoredAccountData: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	@ObservedObject var lab: ZagAppleAccountsLab
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		ZagStoredAccountDataView(model: lab.storedData) {
 			Button {
 				lab.simulateEarlierInstallation()
@@ -675,10 +696,13 @@ private struct ZagLabStoredAccountData: View {
 }
 
 private struct ZagOwnedAppRow: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	let app: ZagSignedAppRecord
 	let now: Date
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		let urgency = app.urgency(at: now)
 		HStack {
 			VStack(alignment: .leading, spacing: 2) {
@@ -697,22 +721,25 @@ private struct ZagOwnedAppRow: View {
 /// Adding an account or signing in again, through the same sign-in model
 /// as the single-account screen; the code prompt is its sheet.
 private struct ZagAppleAccountSignInSheet: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	@ObservedObject var lab: ZagAppleAccountsLab
 	@ObservedObject var model: ZagFreeAccountSignInModel
 	let tint: Color
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		NavigationStack {
 			Form {
 				Section {
-					TextField("Apple Account", text: $model.appleID, prompt: Text("name\(ZagFreeAccountSimulation.accountDomain)"))
+					TextField(ZagAppLanguage.localized("Apple Account"), text: $model.appleID, prompt: Text("name\(ZagFreeAccountSimulation.accountDomain)"))
 						.textContentType(nil)
 						.keyboardType(.emailAddress)
 						.textInputAutocapitalization(.never)
 						.autocorrectionDisabled()
 						.disabled(model.isBusy)
 						.accessibilityIdentifier("accounts.signIn.appleID")
-					SecureField("Password", text: $model.password)
+					SecureField(ZagAppLanguage.localized("Password"), text: $model.password)
 						.textContentType(nil)
 						.privacySensitive()
 						.disabled(model.isBusy)
@@ -749,7 +776,7 @@ private struct ZagAppleAccountSignInSheet: View {
 			.navigationBarTitleDisplayMode(.inline)
 			.toolbar {
 				ToolbarItem(placement: .cancellationAction) {
-					Button("Cancel") { Task { await lab.cancelSignIn() } }
+					Button(ZagAppLanguage.localized("Cancel")) { Task { await lab.cancelSignIn() } }
 				}
 			}
 			.sheet(isPresented: Binding(

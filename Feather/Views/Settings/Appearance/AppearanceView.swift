@@ -12,6 +12,8 @@ import UIKit
 // MARK: - View
 
 struct AppearanceView: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	@AppStorage(ZagWallpaperStore.enabledKey)
 	private var _wallpaperEnabled = false
 
@@ -90,6 +92,7 @@ struct AppearanceView: View {
 	// MARK: Body
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		NBList(ZagAppLanguage.localized("Appearance"), transparentBackground: true) {
 			Section {
 				// Settings → App Icon's full-width native scope bar.
@@ -101,7 +104,7 @@ struct AppearanceView: View {
 					titles: _appearanceChoices.map { .localized($0.label) },
 					values: _appearanceChoices.map { String($0.value) }
 				)
-				.accessibilityLabel(.localized("Appearance"))
+				.accessibilityLabel(ZagAppLanguage.localized("Appearance"))
 				.zagScopeBarFormRow()
 			} header: {
 				Text("Mode")
@@ -113,7 +116,7 @@ struct AppearanceView: View {
 					.listRowInsets(EdgeInsets())
 					.listRowBackground(EmptyView())
 			} header: {
-				Text("Theme")
+				Text(verbatim: ZagAppLanguage.localized("Theme"))
 			}
 
 			Section {
@@ -138,7 +141,7 @@ struct AppearanceView: View {
 
 				if _wallpaperEnabled {
 					Toggle(isOn: $_wallpaperBlurred) {
-						Label("Blur", systemImage: "drop.fill")
+						Label(ZagAppLanguage.localized("Blur"), systemImage: "drop.fill")
 							.foregroundStyle(Color(hex: _selectedColorHex))
 					}
 
@@ -158,13 +161,13 @@ struct AppearanceView: View {
 									.foregroundStyle(.secondary)
 							}
 							.accessibilityElement(children: .combine)
-							.accessibilityLabel("Wallpaper Blur")
+							.accessibilityLabel(ZagAppLanguage.localized("Wallpaper Blur"))
 							.accessibilityValue("\(Int(_wallpaperBlurAmount))")
 						}
 					}
 
 					Toggle(isOn: $_wallpaperBrightnessEnabled) {
-						Label("Brightness", systemImage: "sun.max.fill")
+						Label(ZagAppLanguage.localized("Brightness"), systemImage: "sun.max.fill")
 							.foregroundStyle(Color(hex: _selectedColorHex))
 					}
 
@@ -183,7 +186,7 @@ struct AppearanceView: View {
 								.foregroundStyle(.secondary)
 						}
 						.accessibilityElement(children: .combine)
-						.accessibilityLabel("Wallpaper Brightness")
+						.accessibilityLabel(ZagAppLanguage.localized("Wallpaper Brightness"))
 						.accessibilityValue("\(Int(_wallpaperBrightnessAmount * 100)) percent")
 					}
 
@@ -234,7 +237,7 @@ struct AppearanceView: View {
 				.labelsHidden()
 				.pickerStyle(.inline)
 			} header: {
-				Text("Sources")
+				Text(verbatim: ZagAppLanguage.localized("Sources"))
 			}
 		}
 		// Lets the Mode tab bar row be exactly the bar's height, as on

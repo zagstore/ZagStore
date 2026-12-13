@@ -7,6 +7,8 @@ import PhotosUI
 import ImageIO
 
 struct ZagAppleSigningSettingsView: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	@AppStorage("Feather.userTintColor") private var themeColorHex = "#0090FF"
 	@Environment(\.dynamicTypeSize) private var dynamicTypeSize
 	@ObservedObject private var pairing = ZagRPPairingCore.shared
@@ -27,6 +29,7 @@ struct ZagAppleSigningSettingsView: View {
 	// session's local validity, the pairing record and the cached capacity.
 	// Opening the page makes no Apple request.
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		ScrollView {
 			VStack(alignment: .leading, spacing: ZagListLayout.sectionSpacing) {
 				if ZagAppleAuthMachine.isLinked {
@@ -51,7 +54,7 @@ struct ZagAppleSigningSettingsView: View {
 		.zagDockClearance()
 		.zagWallpaperSurface()
 		.zagDeferredDestinations(for: Self.self)
-		.navigationTitle("Apple IDs")
+		.navigationTitle(ZagAppLanguage.localized("Apple IDs"))
 		.navigationBarTitleDisplayMode(.inline)
 		.tint(tint)
 		.onAppear { reload() }
@@ -73,7 +76,7 @@ struct ZagAppleSigningSettingsView: View {
 		#endif
 		.onReceive(NotificationCenter.default.publisher(for: .zagSigningStateDidChange)) { _ in reload() }
 		.alert("Apple ID", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
-			Button("OK", role: .cancel) {}
+			Button(ZagAppLanguage.localized("OK"), role: .cancel) {}
 		} message: { Text(failure ?? "") }
 	}
 
@@ -264,7 +267,7 @@ struct ZagAppleSigningSettingsView: View {
 							Text(expiry.formatted(date: .long, time: .omitted)).font(.subheadline)
 							Text(info.formatted).font(.footnote).foregroundStyle(info.color)
 						} else {
-							Text("Unknown").font(.footnote).foregroundStyle(.secondary)
+							Text(verbatim: ZagAppLanguage.localized("Unknown")).font(.footnote).foregroundStyle(.secondary)
 						}
 					}
 					Spacer()
@@ -407,6 +410,8 @@ private struct ZagContactPhotoMatching: ViewModifier {
 }
 
 private struct ZagAppleIDAvatar: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	let account: ZagNativeAppleID?
 	let connected: Bool
 	let active: Bool
@@ -415,6 +420,7 @@ private struct ZagAppleIDAvatar: View {
 	@Environment(\.accessibilityReduceMotion) private var reduceMotion
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		let size: CGFloat = hero ? 76 : 38
 		ZStack {
 			if let data = account?.avatarJPEG, let image = UIImage(data: data) {
@@ -488,6 +494,8 @@ private struct ZagAppleIDContactPhotoPicker: UIViewControllerRepresentable {
 }
 
 private struct ZagAppleIDAvatarEditor: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	let account: ZagNativeAppleID
 	let changed: () -> Void
 	@State private var contactPicker = false
@@ -496,6 +504,7 @@ private struct ZagAppleIDAvatarEditor: View {
 	@State private var error: String?
 	@AppStorage(ZagAutomaticContactPhoto.preference) private var automatic = true
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		Section {
 			Button {
 				contactPicker = true
@@ -541,7 +550,7 @@ private struct ZagAppleIDAvatarEditor: View {
 			} catch is CancellationError {} catch { self.error = "The photo could not be loaded." }
 		}
 		.alert("Profile Photo", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
-			Button("OK", role: .cancel) {}
+			Button(ZagAppLanguage.localized("OK"), role: .cancel) {}
 		} message: { Text(error ?? "") }
 	}
 	private func importPhoto(_ data: Data) {
@@ -558,9 +567,12 @@ private struct ZagAppleIDAvatarEditor: View {
 }
 
 private struct ZagAppleIDAccountLabel: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	let account: ZagNativeAppleID
 	let isActive: Bool
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		let connected = ZagNativeAppleIDs.shared.connectedToken(account.id) != nil
 		HStack(alignment: .center, spacing: 12) {
 			ZagAppleIDAvatar(account: account, connected: connected, active: isActive)
@@ -575,10 +587,13 @@ private struct ZagAppleIDAccountLabel: View {
 }
 
 private struct ZagAppleIDStatus: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	let account: ZagNativeAppleID
 	let connected: Bool
 	let active: Bool
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		let status = Text(connected ? (active ? "Active" : "Signed in") : "Sign-in required")
 			.foregroundColor(connected ? (active ? .green : .secondary) : .orange)
 		status + Text(account.holderName.map { " · " + $0 } ?? "").foregroundColor(.secondary)
@@ -586,6 +601,8 @@ private struct ZagAppleIDStatus: View {
 }
 
 private struct ZagAppleIDAccountDetail: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	let account: ZagNativeAppleID
 	@Environment(\.dismiss) private var dismiss
 	@State private var confirmingSignOut = false
@@ -593,6 +610,7 @@ private struct ZagAppleIDAccountDetail: View {
 	@State private var catalog = ZagNativeAppleIDCatalog()
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		List {
 			Section {
 				ZagAppleIDAccountLabel(account: catalog.accounts.first(where: { $0.id == account.id }) ?? account,
@@ -638,7 +656,7 @@ private struct ZagAppleIDAccountDetail: View {
 			if let failure { Text(failure).font(.footnote).foregroundStyle(.secondary) }
 		}
 		.zagDeferredDestinations(for: Self.self)
-		.navigationTitle("Apple ID")
+		.navigationTitle(ZagAppLanguage.localized("Apple ID"))
 		.navigationBarTitleDisplayMode(.inline)
 		.onAppear { reload() }
 		.alert("Sign Out?", isPresented: $confirmingSignOut) {
@@ -650,7 +668,7 @@ private struct ZagAppleIDAccountDetail: View {
 				}
 				catch { failure = error.localizedDescription }
 			}
-			Button("Cancel", role: .cancel) {}
+			Button(ZagAppLanguage.localized("Cancel"), role: .cancel) {}
 		} message: {
 			Text("Apps signed by this Apple ID stay installed. To renew them, sign back in with the same Apple ID.")
 		}
@@ -668,6 +686,8 @@ private struct ZagAppleIDAccountDetail: View {
 
 #if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
 private struct ZagAppleIDTeamCapacity: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	let account: UUID
 	let team: ZagDeveloperTeam
 	@State private var snapshot: ZagAppleIDCapacity.TeamSnapshot?
@@ -677,6 +697,7 @@ private struct ZagAppleIDTeamCapacity: View {
 	private var scope: ZagSigningScope { .init(accountID: account, teamID: team.identifier) }
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		Section {
 			if let snapshot {
 				LabeledContent("Registered App IDs", value: String(snapshot.activeAppIDCount))
@@ -719,6 +740,8 @@ private struct ZagAppleIDTeamCapacity: View {
 #endif
 
 struct ZagAppleIDAuthenticationView: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	@StateObject private var model: ZagNativeSignInModel
 	var onAuthenticated: (@MainActor (UUID) -> Void)?
 	private let account: ZagNativeAppleID?
@@ -731,9 +754,10 @@ struct ZagAppleIDAuthenticationView: View {
 	}
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		ZagNativeAccountSignInContent(model: model, showsSignOut: false, requiresOriginalAccount: requiresOriginalAccount,
 			identityPhoto: account?.id == model.accountID ? account?.avatarJPEG : nil)
-			.navigationTitle("Apple ID")
+			.navigationTitle(ZagAppLanguage.localized("Apple ID"))
 			.task { await model.restore() }
 			.onChange(of: model.phase) { phase in
 				if phase == .signedIn, let id = model.accountID { onAuthenticated?(id) }
@@ -823,6 +847,8 @@ enum ZagAppleIDSigningSelection {
 }
 
 private struct ZagAppleIDSelectionView: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	let accounts: [ZagNativeAppleID]
 	let activeID: UUID?
 	let required: ZagNativeAppleID?
@@ -832,6 +858,7 @@ private struct ZagAppleIDSelectionView: View {
 	@AppStorage("Feather.userTintColor") private var themeColorHex = "#0090FF"
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		NavigationStack {
 			Group {
 				if let required {

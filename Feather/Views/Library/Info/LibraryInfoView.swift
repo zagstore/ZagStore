@@ -13,6 +13,8 @@ import NukeUI
 
 // MARK: - View
 struct LibraryInfoView: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	var app: AppInfoPresentable
 	@ObservedObject private var runningInstallation = ZagRunningInstallation.shared
 	@ObservedObject private var sourcesViewModel = SourcesViewModel.shared
@@ -41,6 +43,7 @@ struct LibraryInfoView: View {
 	
 	// MARK: Body
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		NBNavigationView(app.name ?? "", displayMode: .inline) {
 			List {
 				Section {} header: {
@@ -59,7 +62,7 @@ struct LibraryInfoView: View {
 				}
 
 				if let running = app as? ZagRunningApp {
-					Section("Installation") {
+					Section(ZagAppLanguage.localized("Installation")) {
 						LabeledContent("Version", value: running.version ?? "Unknown")
 						LabeledContent("Build", value: running.build ?? "Unknown")
 						LabeledContent("Bundle Identifier", value: running.identifier ?? "Unknown")

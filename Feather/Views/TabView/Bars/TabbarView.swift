@@ -8,6 +8,8 @@
 import SwiftUI
 
 struct TabbarView: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	@StateObject private var updateManager = UpdateManager.shared
 	@ObservedObject private var storeUpdateAvailability = ZagSelfUpdateAvailability.shared
 	@AppStorage("Feather.userTintColor") private var themeTintHex = "#0090FF"
@@ -47,6 +49,7 @@ struct TabbarView: View {
 	}
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		TabView(selection: dockSelection) {
 			ForEach(TabEnum.defaultTabs, id: \.hashValue) { tab in
 				TabEnum.view(for: tab, isSelected: selectedTabValue == tab)

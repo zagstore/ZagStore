@@ -11,6 +11,8 @@ import NimbleViews
 
 // MARK: - View
 struct SigningView: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	@Environment(\.dismiss) var dismiss
 	@StateObject private var _optionsManager = OptionsManager.shared
 	
@@ -85,11 +87,12 @@ struct SigningView: View {
 		
 	// MARK: Body
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		NBNavigationView("Customise App", displayMode: .inline) {
 			Form {
 				#if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
 				if _renewing == nil {
-					Picker("Signing Method", selection: $_signingMethod) {
+					Picker(ZagAppLanguage.localized("Signing Method"), selection: $_signingMethod) {
 						Text(ZagSigningMethod.importedCertificate.title).tag(ZagSigningMethod.importedCertificate)
 						Text(ZagSigningMethod.freeAppleAccount.title).tag(ZagSigningMethod.freeAppleAccount)
 						if !app.isSigned && ZagTrollStorePreference.enabled {
@@ -127,7 +130,7 @@ struct SigningView: View {
 							}
 						}
 					} else {
-						Toggle("Install After Signing", isOn: $_appleIDOptions.installAfterSigning)
+						Toggle(ZagAppLanguage.localized("Install After Signing"), isOn: $_appleIDOptions.installAfterSigning)
 						Toggle("Delete Imported App After Signing", isOn: $_appleIDOptions.deleteImportAfterSigning)
 						if !_certificateChanges.isEmpty {
 							Text(ZagNativeAccountInstall.Failure.unsupportedOptions(_certificateChanges).localizedDescription)
@@ -150,7 +153,7 @@ struct SigningView: View {
 					if let issue = _certificateIssue, ZagNativeAccountInstall.hasConnectedAccount(issue.scope.accountID) {
 						Section("Development Certificate") {
 							Text(issue.failure.message).font(.footnote)
-							Button("Copy Diagnostics") { UIPasteboard.general.string = ZagSigningDiagnostics.latest }
+							Button(ZagAppLanguage.localized("Copy Diagnostics")) { UIPasteboard.general.string = ZagSigningDiagnostics.latest }
 							if let recovery = issue.recovery {
 								NavigationLink("Recover Certificate Request") {
 									ZagCertificateRecoveryView(model: recovery, teamName: issue.teamName, onResolved: { _startAccountInstall(resuming: issue.scope) })
@@ -200,7 +203,7 @@ struct SigningView: View {
 			.toolbar {
 				NBToolbarButton(role: .dismiss)
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                    Button("Reset") {
+                    Button(ZagAppLanguage.localized("Reset")) {
                         #if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
                         if _signingMethod == .freeAppleAccount {
                             _appleIDOptions = OptionsManager.shared.appleIDSigningDefaults
@@ -250,9 +253,9 @@ struct SigningView: View {
 			set: { if !$0 { _accountInstallMessage = nil } }
 		)) {
 			if !_accountDiagnostics.isEmpty {
-				Button("Copy Diagnostics") { UIPasteboard.general.string = _accountDiagnostics }
+				Button(ZagAppLanguage.localized("Copy Diagnostics")) { UIPasteboard.general.string = _accountDiagnostics }
 			}
-			Button("OK", role: .cancel) { _accountInstallMessage = nil }
+			Button(ZagAppLanguage.localized("OK"), role: .cancel) { _accountInstallMessage = nil }
 		} message: {
 			Text(_accountInstallMessage ?? "")
 		}
@@ -319,12 +322,12 @@ extension SigningView {
 					)
 				}
 			} else {
-				Text("No Certificate")
+				Text(verbatim: ZagAppLanguage.localized("No Certificate"))
 					.font(.footnote)
 					.foregroundColor(.disabled())
 			}
 		} header: {
-            Text("Signing")
+            Text(verbatim: ZagAppLanguage.localized("Signing"))
         }
 	}
 	
@@ -334,7 +337,7 @@ extension SigningView {
             NavigationLink {
                 SigningModifyView(app: app, options: $_temporaryOptions)
             } label: {
-                Text("Modify")
+                Text(verbatim: ZagAppLanguage.localized("Modify"))
             }
             /* Previously a DisclosureGroup; use a navigation row so the
                chevron matches Properties and other navigation links. */
@@ -368,15 +371,15 @@ extension SigningView {
 			}
 			
             */
-			NavigationLink(.localized("Properties")) {
+			NavigationLink(ZagAppLanguage.localized("Properties")) {
 				Form { SigningOptionsView(
 					options: $_temporaryOptions,
 					temporaryOptions: _optionsManager.options
 				)}
-				.navigationTitle("Properties")
+				.navigationTitle(ZagAppLanguage.localized("Properties"))
 			}
 		} header: {
-            Text("Advanced")
+            Text(verbatim: ZagAppLanguage.localized("Advanced"))
         }
 	}
 	
@@ -394,16 +397,19 @@ extension SigningView {
 
 // MARK: - Signing modifications
 private struct SigningModifyView: View {
+    @Environment(\.zagTranslationRevision)
+    private var zagRuntimeTranslationRevision
     let app: AppInfoPresentable
     @Binding var options: Options
 
     var body: some View {
+        let _ = zagRuntimeTranslationRevision
         Form {
             Section {
-                NavigationLink(.localized("Existing Dylibs")) {
+                NavigationLink(ZagAppLanguage.localized("Existing Dylibs")) {
                     SigningDylibView(app: app, options: $options.optional())
                 }
-                NavigationLink(.localized("Frameworks & PlugIns")) {
+                NavigationLink(ZagAppLanguage.localized("Frameworks & PlugIns")) {
                     SigningFrameworksView(app: app, options: $options.optional())
                 }
                 #if NIGHTLY || DEBUG
@@ -411,12 +417,12 @@ private struct SigningModifyView: View {
                     SigningEntitlementsView(bindingValue: $options.appEntitlementsFile)
                 }
                 #endif
-                NavigationLink(.localized("Tweaks")) {
+                NavigationLink(ZagAppLanguage.localized("Tweaks")) {
                     SigningTweaksView(options: $options)
                 }
             }
         }
-        .navigationTitle("Modify")
+        .navigationTitle(ZagAppLanguage.localized("Modify"))
         .navigationBarTitleDisplayMode(.inline)
     }
 }
@@ -452,7 +458,7 @@ extension SigningView {
                         .foregroundStyle(.secondary)
                 }
             } header: {
-                Text("Diagnostics")
+                Text(verbatim: ZagAppLanguage.localized("Diagnostics"))
             } footer: {
                 Text("Read-only preflight and on-demand signing audit. The signing engine is unchanged.")
             }
@@ -462,6 +468,8 @@ extension SigningView {
 
 // MARK: - Signing preflight (local, non-blocking advisory)
 struct ZagSigningPreflightView: View {
+    @Environment(\.zagTranslationRevision)
+    private var zagRuntimeTranslationRevision
     @Environment(\.dismiss) private var dismiss
     let app: AppInfoPresentable
     let certificate: CertificatePair
@@ -472,6 +480,7 @@ struct ZagSigningPreflightView: View {
     @State private var originalEntitlementRequest = UUID()
 
     var body: some View {
+        let _ = zagRuntimeTranslationRevision
         Form {
             _preflightSummary()
             _certificateSection()
@@ -517,7 +526,7 @@ struct ZagSigningPreflightView: View {
                     .foregroundStyle(Color.orange)
             }
         } header: {
-            Text("Certificate")
+            Text(verbatim: ZagAppLanguage.localized("Certificate"))
         }
     }
 
@@ -567,7 +576,7 @@ struct ZagSigningPreflightView: View {
                 }
                 _originalEntitlementInspection(profile: profile)
             } header: {
-                Text("Entitlements")
+                Text(verbatim: ZagAppLanguage.localized("Entitlements"))
             } footer: {
                 Text("Original-app capabilities may be replaced when signing. Differences here are advisory, not confirmed failures.")
             }

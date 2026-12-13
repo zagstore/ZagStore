@@ -41,7 +41,7 @@ struct ZagRemovalConfirmationSheet: View {
 			.buttonStyle(.plain)
 
 			Button(action: cancel) {
-				Text("Cancel")
+				Text(verbatim: ZagAppLanguage.localized("Cancel"))
 					.font(.system(size: buttonSize, weight: .semibold))
 					.foregroundStyle(.primary)
 					.frame(maxWidth: .infinity)
@@ -60,10 +60,13 @@ struct ZagRemovalConfirmationSheet: View {
 }
 
 struct ZagLocalPairingConfirmationPopup: View {
+    @Environment(\.zagTranslationRevision)
+    private var zagRuntimeTranslationRevision
     let confirm: () -> Void
     let cancel: () -> Void
 
     var body: some View {
+        let _ = zagRuntimeTranslationRevision
         ZagRemovalConfirmationSheet(
             title: "Forget Local Pairing",
             message: "Removes local pairing credentials. To fully unpair, also remove Zag Store in iOS Settings.",

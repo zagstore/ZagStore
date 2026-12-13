@@ -25,7 +25,10 @@ enum ZagActivityScope: String { case app, account }
 
 /// The standalone page: a navigation stack of its own around the screen.
 struct ZagActivityPage: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		NBNavigationView("Activity") {
 			ZagActivityScreen()
 		}
@@ -48,6 +51,8 @@ struct ZagActivityViewState: Equatable {
 /// popup it is pushed onto the popup's own stack: no second Avatar, no
 /// second navigation stack.
 struct ZagActivityScreen: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	@AppStorage("ZagStore.activity.scope") private var scopeRaw = ZagActivityScope.app.rawValue
 	/// Which day sections are collapsed: one owner for the headers and
 	/// Expand All / Collapse All, so every change animates.
@@ -73,6 +78,7 @@ struct ZagActivityScreen: View {
 	private var themeTint: Color { Color(hex: themeColorHex) }
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		ScrollView {
 			VStack(alignment: .leading, spacing: 20) {
 				ZagScopeBar(
@@ -82,7 +88,7 @@ struct ZagActivityScreen: View {
 				)
 				.frame(maxWidth: .infinity)
 				.frame(height: ZagScopeBar.controlHeight)
-				.accessibilityLabel("Activity Type")
+				.accessibilityLabel(ZagAppLanguage.localized("Activity Type"))
 
 				Group {
 					switch scope {
@@ -102,7 +108,7 @@ struct ZagActivityScreen: View {
 		}
 		.zagDockClearance()
 		.zagWallpaperSurface()
-		.navigationTitle("Activity")
+		.navigationTitle(ZagAppLanguage.localized("Activity"))
 		// Inline like the popup's other destinations; the main page keeps its own.
 		.modifier(ZagInlineTitleInPopup(inPopup: insideAccountPopup))
 		.navigationDestination(for: ZagActivityItemRoute.self) { route in
@@ -147,7 +153,7 @@ struct ZagActivityScreen: View {
 			ZagActivityShareSheet(items: [file.url])
 		}
 		.alert("Couldn't Export Activity", isPresented: $exportFailed) {
-			Button("OK", role: .cancel) {}
+			Button(ZagAppLanguage.localized("OK"), role: .cancel) {}
 		}
 	}
 
@@ -187,7 +193,7 @@ struct ZagActivityScreen: View {
 				.font(.system(size: 18, weight: .regular))
 		}
 		.foregroundStyle(.primary)
-		.accessibilityLabel("Insights")
+		.accessibilityLabel(ZagAppLanguage.localized("Insights"))
 		.accessibilityHint(scope == .app ? "Shows what your app activity adds up to" : "Shows a summary of account activity")
 	}
 
@@ -196,13 +202,13 @@ struct ZagActivityScreen: View {
 		return Menu {
 			switch scope {
 			case .app:
-				Picker("Show", selection: $state.filter) {
+				Picker(ZagAppLanguage.localized("Show"), selection: $state.filter) {
 					ForEach(ZagAppActivityFilter.allCases, id: \.self) { Text($0.title).tag($0) }
 				}
 				Picker(selection: $state.period) {
 					ForEach(ZagActivityPeriod.allCases, id: \.self) { Text($0.title).tag($0) }
 				} label: {
-					Label("Period", systemImage: "calendar")
+					Label(ZagAppLanguage.localized("Period"), systemImage: "calendar")
 				}
 				.pickerStyle(.menu)
 				if let day = state.day {
@@ -213,8 +219,8 @@ struct ZagActivityScreen: View {
 					}
 				}
 			case .account:
-				Picker("Show", selection: $state.accountCategory) {
-					Text("All Account Activity").tag(ZagAccountActivityCategory?.none)
+				Picker(ZagAppLanguage.localized("Show"), selection: $state.accountCategory) {
+					Text(verbatim: ZagAppLanguage.localized("All Account Activity")).tag(ZagAccountActivityCategory?.none)
 					ForEach(accountModel.categories, id: \.self) { Text($0.title).tag(Optional($0)) }
 				}
 			}
@@ -223,14 +229,14 @@ struct ZagActivityScreen: View {
 				Button(role: .destructive) {
 					withAnimation(.easeInOut(duration: 0.25)) { state = ZagActivityViewState() }
 				} label: {
-					Label("Reset Filters", systemImage: "xmark.circle")
+					Label(ZagAppLanguage.localized("Reset Filters"), systemImage: "xmark.circle")
 				}
 			}
 		} label: {
 			ZagNavigationZSlidersGlyph(selected: active)
 		}
 		.foregroundStyle(active ? themeTint : Color.primary)
-		.accessibilityLabel("Filter Activity")
+		.accessibilityLabel(ZagAppLanguage.localized("Filter Activity"))
 		.accessibilityValue(active ? Text("Filtered") : Text("All Activity"))
 	}
 
@@ -240,26 +246,26 @@ struct ZagActivityScreen: View {
 				Button {
 					showInsights = true
 				} label: {
-					Label("Insights", systemImage: "chart.bar.xaxis")
+					Label(ZagAppLanguage.localized("Insights"), systemImage: "chart.bar.xaxis")
 				}
 			}
 			Button {
 				exportHistory()
 			} label: {
-				Label("Export History…", systemImage: "square.and.arrow.up")
+				Label(ZagAppLanguage.localized("Export History…"), systemImage: "square.and.arrow.up")
 			}
 			if scope == .app {
 				Section {
 					Button {
 						setAllCollapsed(false)
 					} label: {
-						Label("Expand All Days", systemImage: "rectangle.expand.vertical")
+						Label(ZagAppLanguage.localized("Expand All Days"), systemImage: "rectangle.expand.vertical")
 					}
 					.disabled(collapse.collapsed.isEmpty)
 					Button {
 						setAllCollapsed(true)
 					} label: {
-						Label("Collapse All Days", systemImage: "rectangle.compress.vertical")
+						Label(ZagAppLanguage.localized("Collapse All Days"), systemImage: "rectangle.compress.vertical")
 					}
 					.disabled(collapse.collapsed.count == ZagAppActivitySection.Day.allCases.count)
 				}
@@ -267,7 +273,7 @@ struct ZagActivityScreen: View {
 					Button {
 						checkInstalledApps()
 					} label: {
-						Label("Check Installed Apps", systemImage: "arrow.triangle.2.circlepath")
+						Label(ZagAppLanguage.localized("Check Installed Apps"), systemImage: "arrow.triangle.2.circlepath")
 					}
 					.disabled(!pairingCore.pairingFileExists || pairingCore.installedAppsState == .refreshing)
 				} footer: {
@@ -279,7 +285,7 @@ struct ZagActivityScreen: View {
 				.font(.system(size: 20, weight: .semibold))
 		}
 		.foregroundStyle(.primary)
-		.accessibilityLabel("More Activity Actions")
+		.accessibilityLabel(ZagAppLanguage.localized("More Activity Actions"))
 	}
 
 	private func setAllCollapsed(_ collapsed: Bool) {

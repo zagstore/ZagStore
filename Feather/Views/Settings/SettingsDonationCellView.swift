@@ -10,9 +10,12 @@
 	import NimbleViews
 
 	struct SettingsDonationCellView: View {
+		@Environment(\.zagTranslationRevision)
+		private var zagRuntimeTranslationRevision
 		var site: String
 	
 		var body: some View {
+			let _ = zagRuntimeTranslationRevision
 			Section {
 				VStack(spacing: 14) {
 					_title()
@@ -51,7 +54,7 @@
 					.font(.system(size: 38, weight: .bold))
 					.foregroundStyle(.pink)
 			
-				Text("Donations")
+				Text(verbatim: ZagAppLanguage.localized("Donations"))
 					.font(.title)
 					.bold()
 			}

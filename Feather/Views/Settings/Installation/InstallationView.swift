@@ -11,10 +11,13 @@ import UniformTypeIdentifiers
 
 // MARK: - View
 struct InstallationView: View {
+    @Environment(\.zagTranslationRevision)
+    private var zagRuntimeTranslationRevision
     @AppStorage("Feather.userTintColor") private var themeColorHex = "#0090FF"
 
     // The same transport the device gateway uses for every operation.
     var body: some View {
+        let _ = zagRuntimeTranslationRevision
         if ZagDeviceTransport.current.isLegacy {
             ZagLegacyInstallationView()
         } else {
@@ -32,6 +35,8 @@ struct InstallationView: View {
 
 
 private struct RPPairingView: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	@StateObject private var pairingCore = ZagRPPairingCore.shared
 	@ObservedObject private var vpn = ZagVPNController.shared
     @ObservedObject private var pairingVerification = ZagRPPairingLaunchService.shared
@@ -48,6 +53,7 @@ private struct RPPairingView: View {
 	@State private var pairingDocumentController: UIDocumentInteractionController?
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		Section {
 			directStatusRow(
 				"Pairing",
@@ -81,7 +87,7 @@ private struct RPPairingView: View {
 
             ZagDeveloperModeGuidanceView()
 		} header: {
-			Text("Status")
+			Text(verbatim: ZagAppLanguage.localized("Status"))
 		} footer: {
 			Text(vpn.usesExternalTunnel
 				 ? "Direct installation needs pairing and your external tunnel. This copy's signature can't run Zag VPN; see Zag VPN for why."
@@ -134,7 +140,7 @@ private struct RPPairingView: View {
                     activateModernCandidate = true
                     showModernCandidateImporter = true
                 } label: {
-                    Label("Import Pairing File", systemImage: "doc.badge.plus")
+                    Label(ZagAppLanguage.localized("Import Pairing File"), systemImage: "doc.badge.plus")
                 }
                 .disabled(pairingCore.modernCandidateRunning || pairingCore.isTransportBusy || pairingCore.isRunning || pairingCore.isGate2Running)
             }
@@ -156,7 +162,7 @@ private struct RPPairingView: View {
             }
 
 			HStack {
-				Label("Pairing File", systemImage: "doc.badge.gearshape")
+				Label(ZagAppLanguage.localized("Pairing File"), systemImage: "doc.badge.gearshape")
 				Spacer()
 				Text(pairingCore.pairingFileExists ? "Saved" : "Not Saved")
                     .font(ZagInstallationStatusStyle.font)
@@ -169,7 +175,7 @@ private struct RPPairingView: View {
 			if pairingCore.pairingFileExists {
 				if let pairingExportURL {
 					ShareLink(item: pairingExportURL) {
-						Label("Export Pairing File", systemImage: "square.and.arrow.up")
+						Label(ZagAppLanguage.localized("Export Pairing File"), systemImage: "square.and.arrow.up")
 					}
 				} else {
 					Button {
@@ -179,14 +185,14 @@ private struct RPPairingView: View {
 							pairingExportError = error.localizedDescription
 						}
 					} label: {
-						Label("Export Pairing File", systemImage: "square.and.arrow.up")
+						Label(ZagAppLanguage.localized("Export Pairing File"), systemImage: "square.and.arrow.up")
 					}
 				}
 			}
 
 			if case .pin(let pin) = pairingCore.state {
 				VStack(spacing: 5) {
-					Text("PAIRING CODE")
+					Text(verbatim: ZagAppLanguage.localized("PAIRING CODE"))
 						.font(.caption.weight(.semibold))
 						.foregroundStyle(.secondary)
 					Text(pin)
@@ -216,7 +222,7 @@ private struct RPPairingView: View {
 			}
 
 		} header: {
-			Text("Control")
+			Text(verbatim: ZagAppLanguage.localized("Control"))
 		} footer: {
             Text(pairingFooter)
                 .fixedSize(horizontal: false, vertical: true)
@@ -227,12 +233,12 @@ private struct RPPairingView: View {
 				RPPairingDiagnosticsView()
                     .zagSettingsDestinationAvatar()
 			} label: {
-				Label("RPPairing Diagnostics", systemImage: "stethoscope")
+				Label(ZagAppLanguage.localized("RPPairing Diagnostics"), systemImage: "stethoscope")
 			}
 		} header: {
-			Text("Diagnostics")
+			Text(verbatim: ZagAppLanguage.localized("Diagnostics"))
 		} footer: {
-			Text("Run the complete RPPairing health check, inspect every device-service stage, and access the controlled installation test.")
+			Text(verbatim: ZagAppLanguage.localized("Run the complete RPPairing health check, inspect every device-service stage, and access the controlled installation test."))
 		}
 
 
@@ -240,7 +246,7 @@ private struct RPPairingView: View {
 			get: { pairingExportError != nil },
 			set: { if !$0 { pairingExportError = nil } }
 		)) {
-			Button("OK", role: .cancel) { pairingExportError = nil }
+			Button(ZagAppLanguage.localized("OK"), role: .cancel) { pairingExportError = nil }
 		} message: {
 			Text(pairingExportError ?? "")
 		}
@@ -249,7 +255,7 @@ private struct RPPairingView: View {
             get: { localRemovalMessage != nil },
             set: { if !$0 { localRemovalMessage = nil } }
         )) {
-            Button("OK", role: .cancel) { localRemovalMessage = nil }
+            Button(ZagAppLanguage.localized("OK"), role: .cancel) { localRemovalMessage = nil }
         } message: {
             Text((localRemovalMessage ?? "") + "\n\n" + ZagLocalPairingRemoval.systemRemovalInstructions)
         }
@@ -258,7 +264,7 @@ private struct RPPairingView: View {
 			get: { unpairError != nil },
 			set: { if !$0 { unpairError = nil } }
 		)) {
-			Button("OK", role: .cancel) { unpairError = nil }
+			Button(ZagAppLanguage.localized("OK"), role: .cancel) { unpairError = nil }
 		} message: {
 			Text(unpairError ?? "")
 		}
@@ -470,6 +476,8 @@ private struct RPPairingView: View {
 
 
 struct RPPairingDiagnosticsView: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	@StateObject private var pairingCore = ZagRPPairingCore.shared
 	@FetchRequest(
 		entity: Signed.entity(),
@@ -492,6 +500,7 @@ struct RPPairingDiagnosticsView: View {
 	@State private var traceSummary: [String] = []
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		NBList("RPPairing Diagnostics") {
 			Section {
 				LabeledContent("Port Selection", value: manualControlPort ? "Manual" : "Automatic")
@@ -623,7 +632,7 @@ struct RPPairingDiagnosticsView: View {
 				}
 				.disabled(pairingCore.isGate2Running || reportState == .preparing)
 			} header: {
-				Text("Health Checks")
+				Text(verbatim: ZagAppLanguage.localized("Health Checks"))
 			} footer: {
 				Text("Zag VPN connects for the check. This verifies pairing, Pair-Verify, TLS-PSK, RSD, Installation Proxy, app lookup, and AFC/PublicStaging write-read-cleanup. The copied report includes the network type, timings and the first failing step, without device names, identifiers or keys.")
 			}
@@ -700,7 +709,7 @@ struct RPPairingDiagnosticsView: View {
 
 				if let debugKeys = pairingCore.installedAppsDebugKeys, !debugKeys.isEmpty {
 					VStack(alignment: .leading, spacing: 4) {
-						Text("Returned Metadata Keys")
+						Text(verbatim: ZagAppLanguage.localized("Returned Metadata Keys"))
 							.font(.caption.weight(.semibold))
 							.foregroundStyle(.secondary)
 						Text(debugKeys)
@@ -709,7 +718,7 @@ struct RPPairingDiagnosticsView: View {
 					}
 				}
 			} header: {
-				Text("Installed App Inventory")
+				Text(verbatim: ZagAppLanguage.localized("Installed App Inventory"))
 			} footer: {
 				Text("Reads the actual user-app inventory from installation_proxy and shows the bundle identifier, installed version and build reported by this \(ZagDeviceWording.noun).")
 			}
@@ -776,14 +785,14 @@ struct RPPairingDiagnosticsView: View {
 							.textSelection(.enabled)
 					}
 				} else if pairingCore.houseArrestBundleID != nil && !pairingCore.houseArrestRunning {
-					Text("Documents is accessible and currently empty.")
+					Text(verbatim: ZagAppLanguage.localized("Documents is accessible and currently empty."))
 						.font(.footnote)
 						.foregroundStyle(.secondary)
 				}
 			} header: {
-				Text("House Arrest Test")
+				Text(verbatim: ZagAppLanguage.localized("House Arrest Test"))
 			} footer: {
-				Text("Read-only diagnostic. Vends SideStore's shared Documents domain through House Arrest and lists its contents without modifying files.")
+				Text(verbatim: ZagAppLanguage.localized("Read-only diagnostic. Vends SideStore's shared Documents domain through House Arrest and lists its contents without modifying files."))
 			}
 
 			Section {
@@ -797,7 +806,7 @@ struct RPPairingDiagnosticsView: View {
 				Button {
 					showGate4SignedPicker = true
 				} label: {
-					Label("Run Installation Test…", systemImage: "shippingbox")
+					Label(ZagAppLanguage.localized("Run Installation Test…"), systemImage: "shippingbox")
 				}
 				.disabled(
 					pairingCore.isGate4Running ||
@@ -805,16 +814,16 @@ struct RPPairingDiagnosticsView: View {
 					signedApps.isEmpty
 				)
 			} header: {
-				Text("Installation Test")
+				Text(verbatim: ZagAppLanguage.localized("Installation Test"))
 			} footer: {
-				Text("Select an app already signed by Zag Store. Diagnostics creates a temporary IPA and runs it through the complete RPPairing direct-install path.")
+				Text(verbatim: ZagAppLanguage.localized("Select an app already signed by Zag Store. Diagnostics creates a temporary IPA and runs it through the complete RPPairing direct-install path."))
 			}
 		}
 		.alert("Health Check", isPresented: Binding(
 			get: { healthMessage != nil },
 			set: { if !$0 { healthMessage = nil } }
 		)) {
-			Button("OK", role: .cancel) { healthMessage = nil }
+			Button(ZagAppLanguage.localized("OK"), role: .cancel) { healthMessage = nil }
 		} message: {
 			Text(healthMessage ?? "")
 		}
@@ -836,11 +845,11 @@ struct RPPairingDiagnosticsView: View {
 						.padding(.vertical, 2)
 					}
 				}
-				.navigationTitle("Installed Apps")
+				.navigationTitle(ZagAppLanguage.localized("Installed Apps"))
 				.navigationBarTitleDisplayMode(.inline)
 				.toolbar {
 					ToolbarItem(placement: .confirmationAction) {
-						Button("Done") { showInstalledAppsInventory = false }
+						Button(ZagAppLanguage.localized("Done")) { showInstalledAppsInventory = false }
 					}
 				}
 			}
@@ -849,7 +858,7 @@ struct RPPairingDiagnosticsView: View {
 			get: { inventoryError != nil },
 			set: { if !$0 { inventoryError = nil } }
 		)) {
-			Button("OK", role: .cancel) { inventoryError = nil }
+			Button(ZagAppLanguage.localized("OK"), role: .cancel) { inventoryError = nil }
 		} message: {
 			Text(inventoryError ?? "")
 		}
@@ -881,11 +890,11 @@ struct RPPairingDiagnosticsView: View {
 						.disabled(app.identifier == "com.cwd43.gu29")
 					}
 				}
-				.navigationTitle("Choose Signed App")
+				.navigationTitle(ZagAppLanguage.localized("Choose Signed App"))
 				.navigationBarTitleDisplayMode(.inline)
 				.toolbar {
 					ToolbarItem(placement: .cancellationAction) {
-						Button("Cancel") {
+						Button(ZagAppLanguage.localized("Cancel")) {
 							showGate4SignedPicker = false
 						}
 					}

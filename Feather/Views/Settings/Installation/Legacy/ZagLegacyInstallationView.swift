@@ -11,6 +11,8 @@ import UniformTypeIdentifiers
 /// heartbeat's `start` never waits. Presentations are attached once, to the
 /// list itself, never to a group of sections.
 struct ZagLegacyInstallationView: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	@AppStorage("Feather.userTintColor") private var themeColorHex = "#0090FF"
 	@ObservedObject private var core = ZagRPPairingCore.shared
 	@ObservedObject private var vpn = ZagLocalVPNMonitor.shared
@@ -31,6 +33,7 @@ struct ZagLegacyInstallationView: View {
 	static let pairingGuideURL = URL(string: "https://github.com/claration/Impactor#pairing-file")
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		NBList(ZagAppLanguage.localized("Installation")) {
 			statusSection
 			pairingSection
@@ -87,7 +90,7 @@ struct ZagLegacyInstallationView: View {
 			ZagInstallationStatusRow(title: "Self-Renewal", systemImage: "arrow.triangle.2.circlepath",
 			                         value: selfRenewal.text, indicator: selfRenewal.icon, color: selfRenewal.color)
 		} header: {
-			Text("Status")
+			Text(verbatim: ZagAppLanguage.localized("Status"))
 		} footer: {
 			Text(ZagLegacyInstallationText.troubleshooting(
 				hasPairing: core.hasSavedPairing,
@@ -139,7 +142,7 @@ struct ZagLegacyInstallationView: View {
 				.disabled(core.isTransportBusy || core.isGate4Running)
 			}
 		} header: {
-			Text("Pairing File")
+			Text(verbatim: ZagAppLanguage.localized("Pairing File"))
 		} footer: {
 			Text("iOS 16 installs through a lockdown pairing file created on a computer that has paired with this device. Replacing it keeps the current file until the new one is validated.")
 				.fixedSize(horizontal: false, vertical: true)
@@ -167,7 +170,7 @@ struct ZagLegacyInstallationView: View {
 					.labelStyle(ZagInstallationRowLabelStyle(tinted: false))
 			}
 		} header: {
-			Text("Connection")
+			Text(verbatim: ZagAppLanguage.localized("Connection"))
 		} footer: {
 			Text(zagVPN.usesExternalTunnel
 				 ? "Device services are reached at \(ZagDeviceLink.peerAddress) through your external tunnel. Keep it connected while you rely on installation."
@@ -180,11 +183,11 @@ struct ZagLegacyInstallationView: View {
 			Button {
 				open(Self.pairingGuideURL)
 			} label: {
-				Label("Pairing File Guide", systemImage: "questionmark.circle")
+				Label(ZagAppLanguage.localized("Pairing File Guide"), systemImage: "questionmark.circle")
 					.labelStyle(ZagInstallationRowLabelStyle(tinted: false))
 			}
 		} header: {
-			Text("Help")
+			Text(verbatim: ZagAppLanguage.localized("Help"))
 		}
 	}
 
@@ -198,7 +201,7 @@ struct ZagLegacyInstallationView: View {
 					.labelStyle(ZagInstallationRowLabelStyle(tinted: false))
 			}
 		} header: {
-			Text("Diagnostics")
+			Text(verbatim: ZagAppLanguage.localized("Diagnostics"))
 		} footer: {
 			Text("Run the lockdown health check and inspect each stage, the heartbeat and the pairing record.")
 		}

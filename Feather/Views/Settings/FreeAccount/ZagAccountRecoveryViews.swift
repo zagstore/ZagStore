@@ -7,9 +7,12 @@ import SwiftUI
 /// Settings → Apple Accounts → Stored Account Data, for Release builds: the
 /// production directory, created when the screen opens.
 struct ZagStoredAccountDataScreen: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	@StateObject private var model = ZagStoredAccountDataModel(source: ZagAppleAccountsFeature.makeDirectory())
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		ZagStoredAccountDataView(model: model) { EmptyView() }
 	}
 }
@@ -102,7 +105,7 @@ struct ZagStoredAccountDataView<Extra: View>: View {
 			titleVisibility: .visible
 		) {
 			Button("Remove", role: .destructive) { Task { await model.confirmRemoval() } }
-			Button("Cancel", role: .cancel) { model.cancelRemoval() }
+			Button(ZagAppLanguage.localized("Cancel"), role: .cancel) { model.cancelRemoval() }
 		} message: {
 			Text(model.pendingRemoval?.accounts.contains(where: \.isRecoverable) == true
 				 ? "A recoverable account's signing keys are deleted and cannot be recovered by signing in. Its certificates are not revoked."
@@ -131,12 +134,15 @@ struct ZagStoredAccountDataView<Extra: View>: View {
 /// the request up after confirmation. Nothing is requested again, revoked or
 /// retried in the background.
 struct ZagCertificateRecoveryView: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	@ObservedObject var model: ZagCertificateRecoveryModel
 	var teamName: String
 	var onResolved: (() -> Void)? = nil
 	@Environment(\.dismiss) private var dismiss
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		Form {
 			Section {
 				HStack(alignment: .top, spacing: 12) {
@@ -166,7 +172,7 @@ struct ZagCertificateRecoveryView: View {
 						ProgressView()
 						Text("Checking Apple's certificate list…").foregroundStyle(.secondary)
 						Spacer()
-						Button("Cancel") { model.cancelCheck() }
+						Button(ZagAppLanguage.localized("Cancel")) { model.cancelCheck() }
 							.accessibilityIdentifier("certificateRecovery.cancelCheck")
 					}
 				} else {
@@ -218,7 +224,7 @@ struct ZagCertificateRecoveryView: View {
 			titleVisibility: .visible
 		) {
 			Button("Abandon Request", role: .destructive) { model.startAbandon() }
-			Button("Cancel", role: .cancel) { model.cancelAbandon() }
+			Button(ZagAppLanguage.localized("Cancel"), role: .cancel) { model.cancelAbandon() }
 		} message: {
 			Text("Apple may already have issued a certificate for this request. If it did, that certificate keeps using one of the team's certificate slots until it expires or you revoke it. Zag Store will not revoke it. The next signing requests a new certificate.")
 		}

@@ -10,12 +10,15 @@ import NimbleViews
 
 // MARK: - View
 struct SigningTweaksView: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	@State private var _isAddingPresenting = false
 	
 	@Binding var options: Options
 	
 	// MARK: Body
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		NBList(ZagAppLanguage.localized("Tweaks")) {
 			NBSection(.localized("Injection")) {
 				SigningOptionsView.picker(
@@ -32,7 +35,7 @@ struct SigningTweaksView: View {
 				)
 				
 				Toggle(isOn: $options.injectIntoExtensions) {
-					Label("Inject into Extensions", systemImage: "syringe")
+					Label(ZagAppLanguage.localized("Inject into Extensions"), systemImage: "syringe")
 				}
 			}
 			
@@ -101,7 +104,7 @@ extension SigningTweaksView {
 				}
 			}
 		} label: {
-			Label("Delete", systemImage: "trash")
+			Label(ZagAppLanguage.localized("Delete"), systemImage: "trash")
 		}
 	}
 }

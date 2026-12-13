@@ -9,12 +9,15 @@ import UIKit
 /// PasteButton (UIPasteControl) drew as an empty tinted rectangle here on
 /// device, so it is not used.
 struct ZagRepositoryKeyboardAccessory: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	let tint: Color
 	let done: () -> Void
 
 	@State private var canPaste = UIPasteboard.general.hasStrings
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		HStack(spacing: 6) {
 			key("https://")
 			key(".com")
@@ -29,7 +32,7 @@ struct ZagRepositoryKeyboardAccessory: View {
 			.disabled(!canPaste)
 			.accessibilityLabel("Paste")
 			Button(action: done) {
-				Text("Done")
+				Text(verbatim: ZagAppLanguage.localized("Done"))
 					.font(.system(size: 16, weight: .semibold))
 					.foregroundStyle(tint)
 					.padding(.horizontal, 10)

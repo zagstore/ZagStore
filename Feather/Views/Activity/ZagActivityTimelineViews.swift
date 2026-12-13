@@ -83,6 +83,8 @@ extension ZagActivityPulse.Kind {
 /// One outcome's count for a period: the outcome's node, raised on a pane of
 /// its own colour, over the number. Tapping it shows those entries.
 struct ZagActivityStatTile: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	let filter: ZagAppActivityFilter
 	let count: Int
 	/// The same number for the period before, when known.
@@ -104,6 +106,7 @@ struct ZagActivityStatTile: View {
 	private var tint: Color { outcome.tint }
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		Button {
 			UISelectionFeedbackGenerator().selectionChanged()
 			action()
@@ -210,7 +213,7 @@ struct ZagActivityStatTile: View {
 			let difference = count - previous
 			if difference > 0 { parts.append(ZagAppLanguage.formatted("\(difference) more than the 7 days before")) }
 			else if difference < 0 { parts.append(ZagAppLanguage.formatted("\(-difference) fewer than the 7 days before")) }
-			else { parts.append(ZagAppLanguage.formatted("the same as the 7 days before")) }
+			else { parts.append(ZagAppLanguage.localized("the same as the 7 days before")) }
 		}
 		return parts.joined(separator: ", ")
 	}
@@ -424,6 +427,8 @@ struct ZagTimelinePresentation: Equatable {
 // MARK: - App Activity content
 
 struct ZagAppActivityContent: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	@ObservedObject var model: ZagAppActivityModel
 	@ObservedObject var collapse: ZagActivityCollapse
 	@Binding var state: ZagActivityViewState
@@ -447,6 +452,7 @@ struct ZagAppActivityContent: View {
 	}
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		VStack(alignment: .leading, spacing: 22) {
 			if query.isEmpty && !(model.loaded && model.items.isEmpty) {
 				ZagActivityPulseCard(
@@ -591,11 +597,11 @@ struct ZagAppActivityContent: View {
 
 	private func stageText(_ stage: ZagUpdateTransactionManager.Stage) -> String {
 		switch stage {
-		case .downloading: return ZagAppLanguage.formatted("Downloading update…")
-		case .importing: return ZagAppLanguage.formatted("Importing…")
-		case .signing: return ZagAppLanguage.formatted("Signing…")
-		case .readyToInstall: return ZagAppLanguage.formatted("Ready to install")
-		case .installing: return ZagAppLanguage.formatted("Installing…")
+		case .downloading: return ZagAppLanguage.localized("Downloading update…")
+		case .importing: return ZagAppLanguage.localized("Importing…")
+		case .signing: return ZagAppLanguage.localized("Signing…")
+		case .readyToInstall: return ZagAppLanguage.localized("Ready to install")
+		case .installing: return ZagAppLanguage.localized("Installing…")
 		case .failed(let message): return message
 		}
 	}
@@ -626,13 +632,13 @@ struct ZagAppActivityContent: View {
 				Text(query.isEmpty ? "Nothing to Show" : "No Results")
 					.font(.headline)
 				Text(query.isEmpty
-					 ? ZagAppLanguage.formatted("No activity matches these filters.")
+					 ? ZagAppLanguage.localized("No activity matches these filters.")
 					 : ZagAppLanguage.formatted("No activity matches \"\(query)\"."))
 					.font(.subheadline)
 					.foregroundStyle(.secondary)
 					.multilineTextAlignment(.center)
 				if state.isFiltered {
-					Button("Reset Filters") {
+					Button(ZagAppLanguage.localized("Reset Filters")) {
 						withAnimation(.easeInOut(duration: 0.25)) { state = ZagActivityViewState() }
 					}
 					.font(.subheadline.weight(.semibold))
@@ -659,6 +665,8 @@ struct ZagAppActivityContent: View {
 /// which the strip frames, so the figures and the days they came from sit
 /// together; tapping a day shows only that day.
 private struct ZagActivityPulseCard: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	let pulse: ZagActivityPulse
 	let expiring: Int
 	@Binding var selectedDay: Date?
@@ -676,13 +684,14 @@ private struct ZagActivityPulseCard: View {
 	private var tint: Color { Color(hex: themeColorHex) }
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		VStack(alignment: .leading, spacing: 14) {
 			// At accessibility sizes the status goes under the label, whole.
 			let header = typeSize.isAccessibilitySize
 				? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
 				: AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
 			header {
-				Text("Last 7 Days")
+				Text(verbatim: ZagAppLanguage.localized("Last 7 Days"))
 					.font(.footnote.weight(.semibold))
 					.foregroundStyle(.secondary)
 					.textCase(.uppercase)
@@ -738,7 +747,7 @@ private struct ZagActivityPulseCard: View {
 
 	/// What the tiles don't say: refreshes, then when the history last moved.
 	private var subline: String? {
-		guard let latest = pulse.latest else { return ZagAppLanguage.formatted("Nothing has been recorded yet.") }
+		guard let latest = pulse.latest else { return ZagAppLanguage.localized("Nothing has been recorded yet.") }
 		let relative = latest.formatted(.relative(presentation: .named))
 		let refreshed = pulse.weekCount(.refreshed)
 		if pulse.weekTotal == 0 { return ZagAppLanguage.formatted("A quiet week · last activity \(relative)") }
@@ -752,7 +761,7 @@ private struct ZagActivityPulseCard: View {
 	private var status: some View {
 		if pulse.problems > 0 {
 			Button(action: showProblems) {
-				Label(pulse.problems == 1 ? ZagAppLanguage.formatted("1 Problem") : ZagAppLanguage.formatted("\(pulse.problems) Problems"),
+				Label(pulse.problems == 1 ? ZagAppLanguage.localized("1 Problem") : ZagAppLanguage.formatted("\(pulse.problems) Problems"),
 					  systemImage: "exclamationmark.triangle.fill")
 					.font(.footnote.weight(.semibold))
 					.foregroundStyle(.red)
@@ -768,7 +777,7 @@ private struct ZagActivityPulseCard: View {
 				.font(.footnote.weight(.semibold))
 				.foregroundStyle(.orange)
 		} else if pulse.weekTotal > 0 {
-			Label(pulse.weekCount(.failed) > 0 ? ZagAppLanguage.formatted("All Resolved") : ZagAppLanguage.formatted("All Succeeded"),
+			Label(pulse.weekCount(.failed) > 0 ? ZagAppLanguage.localized("All Resolved") : ZagAppLanguage.localized("All Succeeded"),
 				  systemImage: "checkmark.circle.fill")
 				.font(.footnote.weight(.semibold))
 				.foregroundStyle(.green)
@@ -794,7 +803,7 @@ private struct ZagActivityPulseCard: View {
 			.background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
 		}
 		.accessibilityElement(children: .contain)
-		.accessibilityLabel("Daily Activity")
+		.accessibilityLabel(ZagAppLanguage.localized("Daily Activity"))
 	}
 
 	private func column(_ day: ZagActivityPulse.Day, busiest: Int) -> some View {
@@ -867,11 +876,14 @@ private struct ZagActivityPulseCard: View {
 /// The filters in effect, each removable, so a narrowed timeline is never
 /// mistaken for the whole history.
 private struct ZagActivityFocusBar: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	@Binding var state: ZagActivityViewState
 	let count: Int
 	@AppStorage("Feather.userTintColor") private var themeColorHex = "#0090FF"
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		ScrollView(.horizontal, showsIndicators: false) {
 			HStack(spacing: 8) {
 				if state.filter != .all {
@@ -882,7 +894,7 @@ private struct ZagActivityFocusBar: View {
 				} else if state.period != .all {
 					chip(state.period.title, color: Color(hex: themeColorHex)) { state.period = .all }
 				}
-				Text(count == 1 ? ZagAppLanguage.formatted("1 entry") : ZagAppLanguage.formatted("\(count) entries"))
+				Text(count == 1 ? ZagAppLanguage.localized("1 entry") : ZagAppLanguage.formatted("\(count) entries"))
 					.font(.footnote)
 					.foregroundStyle(.secondary)
 					.padding(.leading, 2)
@@ -928,10 +940,13 @@ private struct ZagActivityFocusBar: View {
 /// Installed apps whose signature expires soon, each with how much of its
 /// validity remains. Opens Apps, where they are refreshed or re-signed.
 private struct ZagActivityAttentionStrip: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	let items: [ZagActivityAttention]
 	let open: () -> Void
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		VStack(alignment: .leading, spacing: 10) {
 			ZagSectionHeading(title: "Needs Attention", count: items.count)
 			ScrollView(.horizontal, showsIndicators: false) {
@@ -997,9 +1012,9 @@ private struct ZagActivityAttentionStrip: View {
 	}
 
 	private func expiryText(_ item: ZagActivityAttention) -> String {
-		if item.input.revoked { return ZagAppLanguage.formatted("Revoked") }
-		guard let expiry = item.input.expiresAt else { return ZagAppLanguage.formatted("Expiry unknown") }
-		if item.expired { return ZagAppLanguage.formatted("Expired") }
+		if item.input.revoked { return ZagAppLanguage.localized("Revoked") }
+		guard let expiry = item.input.expiresAt else { return ZagAppLanguage.localized("Expiry unknown") }
+		if item.expired { return ZagAppLanguage.localized("Expired") }
 		return expiry.formatted(.relative(presentation: .numeric, unitsStyle: .abbreviated))
 	}
 
@@ -1095,12 +1110,15 @@ extension ZagActivitySpineRow where Gutter == EmptyView {
 }
 
 struct ZagActivityNode: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	let symbol: String?
 	let tint: Color
 	var dashed = false
 	var diameter: CGFloat = 24
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		ZStack {
 			Circle().fill(tint.opacity(symbol == nil ? 0 : 0.16))
 			Circle().strokeBorder(tint.opacity(0.6), style: StrokeStyle(lineWidth: symbol == nil ? 1.5 : 1, dash: dashed ? [2.5, 2] : []))
@@ -1118,6 +1136,8 @@ struct ZagActivityNode: View {
 /// An operation on the spine: artwork (with the repository logo, as on
 /// Apps), the app, and what happened in a few words.
 private struct ZagActivityEntry: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	static let iconSize: CGFloat = 44
 
 	let item: ZagAppActivityItem
@@ -1130,6 +1150,7 @@ private struct ZagActivityEntry: View {
 	private var tint: Color { item.isFailure && item.resolved ? .gray : item.outcome.tint }
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		let time = ZagActivityTimestamp.row(item.date, day: .today, now: now, calendar: .autoupdatingCurrent, locale: .autoupdatingCurrent)
 		ZagActivitySpineRow(
 			time: time,
@@ -1151,7 +1172,7 @@ private struct ZagActivityEntry: View {
 						Text(time).font(.caption).foregroundStyle(.secondary)
 					}
 					if onDevice {
-						Label("On This Device", systemImage: "iphone")
+						Label(ZagAppLanguage.localized("On This Device"), systemImage: "iphone")
 							.font(.caption)
 							.foregroundStyle(.secondary)
 							.labelStyle(ZagCompactLabelStyle())
@@ -1169,7 +1190,7 @@ private struct ZagActivityEntry: View {
 		.accessibilityElement(children: .ignore)
 		.accessibilityLabel(Text([item.outcome.title, item.appName, ZagActivityRowText.detail(item),
 								  item.source.map { ZagAppLanguage.formatted("From \($0.name)") },
-								  onDevice ? ZagAppLanguage.formatted("On this device now") : nil,
+								  onDevice ? ZagAppLanguage.localized("On this device now") : nil,
 								  ZagActivityTimestamp.full(item.date, calendar: .autoupdatingCurrent, locale: .autoupdatingCurrent)]
 			.compactMap { $0 }.joined(separator: ", ")))
 		.accessibilityHint("Shows details")
@@ -1196,6 +1217,8 @@ private struct ZagCompactLabelStyle: LabelStyle {
 /// The start of a day: its calendar tile in the time column, where the
 /// times of its entries follow, and the weekday beside it.
 struct ZagActivityDayMarker: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	let date: Date
 	/// Entries that day; nil to leave the count out.
 	var count: Int? = nil
@@ -1205,6 +1228,7 @@ struct ZagActivityDayMarker: View {
 	@Environment(\.dynamicTypeSize) private var typeSize
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		ZagActivitySpineRow(time: nil, node: ZagActivityNode(symbol: nil, tint: .secondary, diameter: 10),
 							isFirst: isFirst, isLast: isLast, nodeCenter: 33,
 							gutter: { ZagCalendarTile(date: date, now: now) }) {
@@ -1234,9 +1258,9 @@ struct ZagActivityDayMarker: View {
 		let calendar = Calendar.autoupdatingCurrent
 		var parts: [String] = []
 		if calendar.isDateInToday(date) {
-			parts.append(ZagAppLanguage.formatted("Today"))
+			parts.append(ZagAppLanguage.localized("Today"))
 		} else if calendar.isDateInYesterday(date) {
-			parts.append(ZagAppLanguage.formatted("Yesterday"))
+			parts.append(ZagAppLanguage.localized("Yesterday"))
 		} else {
 			let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: date),
 											   to: calendar.startOfDay(for: now)).day ?? 0
@@ -1247,7 +1271,7 @@ struct ZagActivityDayMarker: View {
 	}
 
 	private func entries(_ count: Int) -> String {
-		count == 1 ? ZagAppLanguage.formatted("1 entry") : ZagAppLanguage.formatted("\(count) entries")
+		count == 1 ? ZagAppLanguage.localized("1 entry") : ZagAppLanguage.formatted("\(count) entries")
 	}
 }
 
@@ -1256,6 +1280,8 @@ struct ZagActivityDayMarker: View {
 /// isn't this year. The strip is the theme colour, edged with the News
 /// gradient's cyan and violet.
 struct ZagCalendarTile: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	let date: Date
 	let now: Date
 	var width: CGFloat = 40
@@ -1269,6 +1295,7 @@ struct ZagCalendarTile: View {
 	}
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		let shape = RoundedRectangle(cornerRadius: 15 * scale, style: .continuous)
 		VStack(spacing: 0) {
 			Text(date.formatted(.dateTime.month(.abbreviated)).uppercased())
@@ -1318,10 +1345,13 @@ struct ZagCalendarTile: View {
 /// One app's artwork with its repository logo, or a batch's first apps
 /// fanned out.
 struct ZagActivityArtworkStack: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	let item: ZagAppActivityItem
 	let size: CGFloat
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		if item.members.count > 1 {
 			let small = (size * 0.68).rounded()
 			let step = (size - small) / 2
@@ -1352,20 +1382,23 @@ struct ZagActivityArtworkStack: View {
 /// Why older rows say less: what earlier versions recorded, and how to read
 /// a Signed row from that time.
 private struct ZagActivityEarlierRecordsNote: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	let since: Date?
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		HStack(alignment: .top, spacing: 12) {
 			Image(systemName: "clock.arrow.circlepath")
 				.font(.title3)
 				.foregroundStyle(.secondary)
 				.accessibilityHidden(true)
 			VStack(alignment: .leading, spacing: 4) {
-				Text("About Earlier Records")
+				Text(verbatim: ZagAppLanguage.localized("About Earlier Records"))
 					.font(.subheadline.weight(.semibold))
 				Text(since.map { ZagAppLanguage.formatted("Before \($0.formatted(date: .long, time: .omitted)), Zag Store recorded only updates and certificate signing, so apps installed then appear as Signed.") }
-					 ?? ZagAppLanguage.formatted("Earlier versions of Zag Store recorded only updates and certificate signing, so apps installed then appear as Signed."))
-				Text("On This Device marks a signed app that is installed now. Rows with a dashed outline come from these records.")
+					 ?? ZagAppLanguage.localized("Earlier versions of Zag Store recorded only updates and certificate signing, so apps installed then appear as Signed."))
+				Text(verbatim: ZagAppLanguage.localized("On This Device marks a signed app that is installed now. Rows with a dashed outline come from these records."))
 			}
 			.font(.footnote)
 			.foregroundStyle(.secondary)
@@ -1380,10 +1413,13 @@ private struct ZagActivityEarlierRecordsNote: View {
 
 /// The first visit: what will appear here, and where to start.
 private struct ZagActivityWelcome: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	let open: (ZagStoreRoute) -> Void
 	@AppStorage("Feather.userTintColor") private var themeColorHex = "#0090FF"
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		let tint = Color(hex: themeColorHex)
 		VStack(spacing: 16) {
 			ZStack {
@@ -1394,9 +1430,9 @@ private struct ZagActivityWelcome: View {
 			}
 			.accessibilityHidden(true)
 			VStack(spacing: 6) {
-				Text("Nothing Here Yet")
+				Text(verbatim: ZagAppLanguage.localized("Nothing Here Yet"))
 					.font(.title3.weight(.semibold))
-				Text("Every app you get, sign, install, update or refresh is recorded here, with what changed and when.")
+				Text(verbatim: ZagAppLanguage.localized("Every app you get, sign, install, update or refresh is recorded here, with what changed and when."))
 					.font(.subheadline)
 					.foregroundStyle(.secondary)
 					.multilineTextAlignment(.center)
@@ -1450,11 +1486,14 @@ private struct ZagActivityWelcome: View {
 /// operation's symbol on a neutral tile. The size never changes, so rows do
 /// not reflow while artwork loads.
 struct ZagActivityArtworkView: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	let artwork: ZagActivityArtwork
 	let symbol: String
 	var size: CGFloat = 44
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		ZStack {
 			switch artwork {
 			case .localFile(let url):
@@ -1545,8 +1584,11 @@ struct ZagActivityGroup<Content: View>: View {
 }
 
 struct ZagActivityDivider: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	var leading: CGFloat = 70
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		Rectangle()
 			.fill(Color(uiColor: .separator))
 			.frame(height: ZagListLayout.separatorHeight)
@@ -1563,10 +1605,13 @@ struct ZagActivityRowButtonStyle: ButtonStyle {
 
 /// The outcome as a small tinted capsule, in the detail header.
 struct ZagActivityOutcomeBadge: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	let outcome: ZagActivityOutcome
 	var muted = false
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		Text(outcome.title)
 			.font(.caption2.weight(.semibold))
 			.lineLimit(1)
@@ -1582,12 +1627,15 @@ struct ZagActivityOutcomeBadge: View {
 
 /// What can be done about an entry: in its context menu and its details.
 struct ZagActivityActionButtons: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	let item: ZagAppActivityItem
 	@ObservedObject private var transactions = ZagUpdateTransactionManager.shared
 	@ObservedObject private var updates = UpdateManager.shared
 	@Environment(\.zagAccountClose) private var closeAccount
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		if let updateID = item.updateID, item.isProblem,
 		   let update = updates.updates.first(where: { $0.id == updateID }),
 		   transactions.isRetryable(update) || transactions.stage(for: update) == nil {
@@ -1637,15 +1685,18 @@ struct ZagActivityItemRoute: Hashable {
 /// Resolves a pushed entry against the current history, so details stay
 /// right while history changes underneath.
 struct ZagActivityDetailRoute: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	let route: ZagActivityItemRoute
 	@ObservedObject var model: ZagAppActivityModel
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		if let item = model.items.first(where: { $0.id == route.id }) {
 			ZagActivityDetailView(item: item, onDevice: item.bundleIdentifier.map(model.installedNow.contains) == true,
 								  onDeviceIsLive: model.installedNowIsLive)
 		} else {
-			Text("This activity is no longer in the history.")
+			Text(verbatim: ZagAppLanguage.localized("This activity is no longer in the history."))
 				.foregroundStyle(.secondary)
 				.frame(maxWidth: .infinity, maxHeight: .infinity)
 		}
@@ -1653,11 +1704,14 @@ struct ZagActivityDetailRoute: View {
 }
 
 private struct ZagActivityDetailView: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	let item: ZagAppActivityItem
 	let onDevice: Bool
 	let onDeviceIsLive: Bool
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		List {
 			Section {
 				HStack(spacing: 14) {
@@ -1674,20 +1728,20 @@ private struct ZagActivityDetailView: View {
 				.accessibilityElement(children: .combine)
 			}
 			if let message = item.failureMessage {
-				Section("What Happened") {
+				Section(ZagAppLanguage.localized("What Happened")) {
 					Text(message).textSelection(.enabled)
 					if item.resolved {
-						Text("A later attempt succeeded.")
+						Text(verbatim: ZagAppLanguage.localized("A later attempt succeeded."))
 							.font(.footnote)
 							.foregroundStyle(.secondary)
 					} else if item.failureNeedsUser {
-						Text("Zag Store will not retry this automatically until it is resolved.")
+						Text(verbatim: ZagAppLanguage.localized("Zag Store will not retry this automatically until it is resolved."))
 							.font(.footnote)
 							.foregroundStyle(.secondary)
 					}
 				}
 			}
-			Section("Details") {
+			Section(ZagAppLanguage.localized("Details")) {
 				// "Thu, 10 Dec 2026 at 12:36 am"; VoiceOver reads the whole date.
 				LabeledContent("Date", value: ZagActivityTimestamp.detail(item.date, calendar: .autoupdatingCurrent,
 																		   locale: .autoupdatingCurrent))
@@ -1715,8 +1769,8 @@ private struct ZagActivityDetailView: View {
 				}
 				if item.outcome.isAppOutcome, item.members.isEmpty, item.bundleIdentifier != nil, !item.isZagStore {
 					LabeledContent("On This Device Now", value: onDevice
-								   ? (onDeviceIsLive ? ZagAppLanguage.formatted("Yes") : ZagAppLanguage.formatted("Yes, when last checked"))
-								   : ZagAppLanguage.formatted("Not that Zag Store knows"))
+								   ? (onDeviceIsLive ? ZagAppLanguage.localized("Yes") : ZagAppLanguage.localized("Yes, when last checked"))
+								   : ZagAppLanguage.localized("Not that Zag Store knows"))
 				}
 			}
 			if item.isLegacy {
@@ -1742,7 +1796,7 @@ private struct ZagActivityDetailView: View {
 					}
 				}
 			} else if item.milestones.count > 1 {
-				Section("Steps") {
+				Section(ZagAppLanguage.localized("Steps")) {
 					ForEach(Array(item.milestones.enumerated()), id: \.offset) { _, milestone in
 						HStack(spacing: 10) {
 							Image(systemName: milestone.failed ? "xmark.circle.fill" : "checkmark.circle.fill")

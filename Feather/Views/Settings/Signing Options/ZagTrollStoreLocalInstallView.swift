@@ -7,6 +7,8 @@ import UniformTypeIdentifiers
 /// No native signing, profile renewal or installed-inventory mutation occurs.
 @MainActor
 struct ZagTrollStoreLocalInstallView: View {
+    @Environment(\.zagTranslationRevision)
+    private var zagRuntimeTranslationRevision
     @State private var picking = false
     @State private var preparing = false
     @State private var staged: ZagTrollStoreArchive?
@@ -18,6 +20,7 @@ struct ZagTrollStoreLocalInstallView: View {
     }
 
     var body: some View {
+        let _ = zagRuntimeTranslationRevision
         Form {
             Section {
                 Label("TrollStore and TrollStore Lite", systemImage: "app.badge.checkmark")
@@ -63,7 +66,7 @@ struct ZagTrollStoreLocalInstallView: View {
             }
         }
         .alert("TrollStore", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
-            Button("OK", role: .cancel) { message = nil }
+            Button(ZagAppLanguage.localized("OK"), role: .cancel) { message = nil }
         } message: {
             Text(message ?? "")
         }

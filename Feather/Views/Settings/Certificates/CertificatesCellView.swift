@@ -11,6 +11,8 @@ import UIKit
 
 // MARK: - View
 struct CertificatesCellView: View {
+    @Environment(\.zagTranslationRevision)
+    private var zagRuntimeTranslationRevision
 	@State var data: Certificate?
 	@State private var isCopyFeedbackActive = false
 	@State private var copyFeedbackResetTask: Task<Void, Never>?
@@ -19,6 +21,7 @@ struct CertificatesCellView: View {
 
 	// MARK: Body
     var body: some View {
+        let _ = zagRuntimeTranslationRevision
         let profile = data ?? Storage.shared.getProvisionFileDecoded(for: cert)
         let title = cert.nickname ?? profile?.Name ?? "Unknown Certificate"
         let profileExpiry = profile?.ExpirationDate ?? cert.expiration
@@ -147,6 +150,8 @@ extension CertificatesCellView {
 
 /// A certificate library card for either a file-backed or Keychain identity.
 struct ZagCertificateCard: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	let title: String
 	let team: String
 	let expiry: Date?
@@ -160,6 +165,7 @@ struct ZagCertificateCard: View {
 	let copyName: () -> Void
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
         VStack(alignment: .leading, spacing: 5) {
             HStack(alignment: .center, spacing: 12) {
                 Image(systemName: needsAttention ? "exclamationmark.shield.fill" : "checkmark.shield.fill")
@@ -194,7 +200,7 @@ struct ZagCertificateCard: View {
                                 .background(Color.primary.opacity(0.05), in: Circle())
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel("Copy Certificate Name")
+                        .accessibilityLabel(ZagAppLanguage.localized("Copy Certificate Name"))
                         .accessibilityHint("Copies the original provisioning profile name")
                     }
 

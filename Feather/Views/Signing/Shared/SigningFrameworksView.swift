@@ -10,6 +10,8 @@ import NimbleViews
 
 // MARK: - View
 struct SigningFrameworksView: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	@State private var _frameworks: [String] = []
 	@State private var _plugins: [String] = []
 	
@@ -21,6 +23,7 @@ struct SigningFrameworksView: View {
 	
 	// MARK: Body
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		NBList(ZagAppLanguage.localized("Frameworks & PlugIns")) {
 			Group {
 				if !_frameworks.isEmpty {
@@ -51,7 +54,7 @@ struct SigningFrameworksView: View {
 					_frameworks.isEmpty,
 					_plugins.isEmpty
 				{
-					Text("No Frameworks or PlugIns Found.")
+					Text(verbatim: ZagAppLanguage.localized("No Frameworks or PlugIns Found."))
 						.font(.footnote)
 						.foregroundColor(.disabled())
 				}

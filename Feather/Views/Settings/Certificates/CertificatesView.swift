@@ -10,6 +10,8 @@ import NimbleViews
 
 // MARK: - View
 struct CertificatesView: View {
+    @Environment(\.zagTranslationRevision)
+    private var zagRuntimeTranslationRevision
     @Environment(\.dismiss) private var dismiss
     @Environment(\.zagAccountClose) private var closeAccount
     @Environment(\.zagInsideAccountPopup) private var insideAccountPopup
@@ -233,6 +235,7 @@ struct CertificatesView: View {
     }
 
     var body: some View {
+        let _ = zagRuntimeTranslationRevision
         _certificateList
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
@@ -248,14 +251,14 @@ struct CertificatesView: View {
             .zagBottomSearchPlacement()
         }
 		.zagDeferredDestinations(for: Self.self)
-		.navigationTitle("Certificates")
+		.navigationTitle(ZagAppLanguage.localized("Certificates"))
 		.overlay {
 			if _certificates.isEmpty && !_hasNativeCertificates {
 				if #available(iOS 17, *) {
 					ContentUnavailableView {
-						Label("No Certificates", systemImage: "questionmark.folder.fill")
+						Label(ZagAppLanguage.localized("No Certificates"), systemImage: "questionmark.folder.fill")
 					} description: {
-						Text("Get started signing by importing your first certificate.")
+						Text(verbatim: ZagAppLanguage.localized("Get started signing by importing your first certificate."))
 					} actions: {
 						Button {
 							_isAddingPresenting = true
@@ -293,7 +296,7 @@ struct CertificatesView: View {
                         Image(systemName: "xmark")
                     }
                     .tint(.primary)
-                    .accessibilityLabel("Close")
+                    .accessibilityLabel(ZagAppLanguage.localized("Close"))
                 }
             }
 		}
@@ -652,7 +655,7 @@ extension CertificatesView {
                 _certToRename = cert
                 _isRenamingPresenting = true
             } label: {
-                Label("Rename", systemImage: "pencil")
+                Label(ZagAppLanguage.localized("Rename"), systemImage: "pencil")
             }
             .tint(_themeTint)
         }
@@ -660,7 +663,7 @@ extension CertificatesView {
 			Button(role: .destructive) {
 				_pendingCertificateDelete = cert
 			} label: {
-				Label("Delete", systemImage: "trash")
+				Label(ZagAppLanguage.localized("Delete"), systemImage: "trash")
 			}
 		}
 	}
@@ -714,6 +717,8 @@ private struct ZagCertificatesTopInset: ViewModifier {
 
 
 struct ZagCertificatesNativeBottomSearch: View {
+    @Environment(\.zagTranslationRevision)
+    private var zagRuntimeTranslationRevision
     @Binding var text: String
     var prompt: String = "Search Certificates"
     let dictationAvailable: Bool
@@ -723,6 +728,7 @@ struct ZagCertificatesNativeBottomSearch: View {
     @FocusState private var focused: Bool
 
     var body: some View {
+        let _ = zagRuntimeTranslationRevision
         if #available(iOS 17.0, *) {
             ZagCertificatesUIKitBottomSearch(
                 text: $text,
@@ -750,7 +756,7 @@ struct ZagCertificatesNativeBottomSearch: View {
                             .foregroundStyle(.secondary)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Clear Search")
+                    .accessibilityLabel(ZagAppLanguage.localized("Clear Search"))
                 }
             }
             .padding(.horizontal, 14)
@@ -953,7 +959,7 @@ private struct ZagBottomSearchPlacement: ViewModifier {
                             .background(.regularMaterial, in: Circle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Close Search")
+                    .accessibilityLabel(ZagAppLanguage.localized("Close Search"))
                 }
             }
             .padding(.horizontal, 16)
@@ -979,7 +985,7 @@ private struct ZagBottomSearchPlacement: ViewModifier {
                 }
                 .buttonStyle(.plain)
                 .zagCircleSearchGlass()
-                .accessibilityLabel("Close Search")
+                .accessibilityLabel(ZagAppLanguage.localized("Close Search"))
                 .transition(.scale(scale: 0.6).combined(with: .opacity))
             }
         }

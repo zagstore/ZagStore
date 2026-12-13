@@ -318,11 +318,14 @@ final class ZagLiveExperimentModel: ObservableObject {
 }
 
 struct ZagLiveExperimentView: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	@StateObject private var model = ZagLiveExperimentModel()
 	@State private var choosingApp = false
 	@State private var sharing = false
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		Form {
 			Section {
 				VStack(alignment: .leading, spacing: 4) {
@@ -425,22 +428,25 @@ extension ZagLiveExperimentModel {
 /// Sign-in through the experiment's own account directory. The password and
 /// code fields are the sign-in model's; nothing here stores them.
 private struct ZagLiveExperimentSignInSection: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	@ObservedObject var signIn: ZagFreeAccountSignInModel
 	let enabled: Bool
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		Section("Sign in") {
 			switch signIn.phase {
 			case .signedIn:
-				Label("Signed in", systemImage: "checkmark.circle")
+				Label(ZagAppLanguage.localized("Signed in"), systemImage: "checkmark.circle")
 			case .awaitingCode:
 				SecureField("Verification code", text: $signIn.code)
 					.textContentType(.oneTimeCode).keyboardType(.numberPad)
 				Button("Submit Code") { Task { await signIn.submitCode() } }
 			default:
-				TextField("Apple Account", text: $signIn.appleID)
+				TextField(ZagAppLanguage.localized("Apple Account"), text: $signIn.appleID)
 					.textContentType(.username).textInputAutocapitalization(.never).autocorrectionDisabled()
-				SecureField("Password", text: $signIn.password)
+				SecureField(ZagAppLanguage.localized("Password"), text: $signIn.password)
 					.textContentType(.password)
 				Button("Sign In") { Task { await signIn.signIn() } }
 					.disabled(!enabled || signIn.isBusy)

@@ -15,6 +15,8 @@ import Nuke
 // - About This Device: hardware facts, each measured or from the model list.
 
 struct ZagDevicesPage: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	@StateObject private var storage = ZagStorageModel.shared
 	@ObservedObject private var pairingCore = ZagRPPairingCore.shared
 	@ObservedObject private var verification = ZagRPPairingLaunchService.shared
@@ -46,6 +48,7 @@ struct ZagDevicesPage: View {
 	)
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		ScrollView {
 			VStack(alignment: .leading, spacing: 26) {
 				overview
@@ -72,7 +75,7 @@ struct ZagDevicesPage: View {
 		.onDisappear { ZagBatterySnapshot.stopMonitoring() }
 		.onReceive(NotificationCenter.default.publisher(for: UIDevice.batteryLevelDidChangeNotification)) { _ in battery = ZagBatterySnapshot.read() }
 		.onReceive(NotificationCenter.default.publisher(for: UIDevice.batteryStateDidChangeNotification)) { _ in battery = ZagBatterySnapshot.read() }
-		.navigationTitle("Devices")
+		.navigationTitle(ZagAppLanguage.localized("Devices"))
 		.navigationBarTitleDisplayMode(.inline)
 		.toolbar {
 			ToolbarItem(placement: .principal) { ZagLocalVPNToolbarStatus() }
@@ -206,7 +209,7 @@ struct ZagDevicesPage: View {
 					NavigationLink {
 						InstallationView()
 					} label: {
-						Text("Manage Pairing")
+						Text(verbatim: ZagAppLanguage.localized("Manage Pairing"))
 							.font(.body.weight(.semibold))
 							.frame(maxWidth: .infinity)
 					}
@@ -373,7 +376,7 @@ struct ZagDevicesPage: View {
 					ZagStorageDetailView()
 				} label: {
 					HStack {
-						Text("Zag Store Storage")
+						Text(verbatim: ZagAppLanguage.localized("Zag Store Storage"))
 							.foregroundStyle(.primary)
 						Spacer()
 						if let report = storage.report {
@@ -562,10 +565,13 @@ final class ZagStorageModel: ObservableObject {
 // MARK: - Device bar
 
 private struct ZagDeviceStorageBar: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	let report: ZagStorageReport?
 	let measuring: Bool
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		VStack(alignment: .leading, spacing: 10) {
 			HStack(alignment: .firstTextBaseline) {
 				if let volume = report?.volume {
@@ -618,6 +624,8 @@ private struct ZagDeviceStorageBar: View {
 /// A rounded bar of proportional segments; a non-zero segment is always at
 /// least a sliver wide so small figures stay visible.
 struct ZagSegmentedBar: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	struct Segment: Equatable {
 		let id: String
 		let title: String?
@@ -627,6 +635,7 @@ struct ZagSegmentedBar: View {
 	let segments: [Segment]
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		GeometryReader { geometry in
 			let total = max(1, segments.reduce(Int64(0)) { $0 + max(0, $1.bytes) })
 			let spacing: CGFloat = 1.5
@@ -650,6 +659,8 @@ struct ZagSegmentedBar: View {
 // MARK: - Zag Store storage
 
 struct ZagStorageDetailView: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	@ObservedObject private var storage = ZagStorageModel.shared
 	@State private var pending: ZagStorageCleanupAction?
 	@State private var working = false
@@ -670,6 +681,7 @@ struct ZagStorageDetailView: View {
 	}
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		List {
 			Section {
 				VStack(alignment: .leading, spacing: 10) {
@@ -694,7 +706,7 @@ struct ZagStorageDetailView: View {
 				.padding(.vertical, 4)
 			}
 
-			Section("Categories") {
+			Section(ZagAppLanguage.localized("Categories")) {
 				ForEach(measured, id: \.0) { category, amount in
 					HStack(alignment: .firstTextBaseline, spacing: 10) {
 						Circle().fill(Self.palette[category] ?? .gray).frame(width: 9, height: 9)
@@ -737,7 +749,7 @@ struct ZagStorageDetailView: View {
 					.disabled(size == 0 || working || (action.needsIdle && storage.operationsActive))
 				}
 			} header: {
-				Text("Manage Storage")
+				Text(verbatim: ZagAppLanguage.localized("Manage Storage"))
 			} footer: {
 				Text(storage.operationsActive
 					 ? "Some items are unavailable while Zag Store is signing, installing or downloading."
@@ -747,7 +759,7 @@ struct ZagStorageDetailView: View {
 				Section { Text(message).font(.footnote).foregroundStyle(.secondary) }
 			}
 		}
-		.navigationTitle("Zag Store Storage")
+		.navigationTitle(ZagAppLanguage.localized("Zag Store Storage"))
 		.navigationBarTitleDisplayMode(.inline)
 		.toolbar {
 			ToolbarItem(placement: .topBarTrailing) {
@@ -755,7 +767,7 @@ struct ZagStorageDetailView: View {
 					storage.refresh(force: true)
 				} label: { Image(systemName: "arrow.clockwise") }
 				.disabled(storage.isMeasuring)
-				.accessibilityLabel("Measure Again")
+				.accessibilityLabel(ZagAppLanguage.localized("Measure Again"))
 			}
 		}
 		.onAppear { storage.refresh(force: false) }
@@ -763,7 +775,7 @@ struct ZagStorageDetailView: View {
 			if let action = pending {
 				Button(action.confirmationButton, role: action.isValuable ? .destructive : nil) { run(action) }
 			}
-			Button("Cancel", role: .cancel) { pending = nil }
+			Button(ZagAppLanguage.localized("Cancel"), role: .cancel) { pending = nil }
 		} message: {
 			if let action = pending {
 				Text(action.confirmationMessage(bytes: action.estimatedBytes(storage.report)))

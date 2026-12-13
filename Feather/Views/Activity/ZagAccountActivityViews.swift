@@ -5,6 +5,8 @@ import SwiftUI
 // device is shown; there is no Zag Account sign-in yet, so nothing remote.
 
 struct ZagAccountActivityContent: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	@ObservedObject var model: ZagAccountActivityModel
 	@Binding var state: ZagActivityViewState
 	let query: String
@@ -16,6 +18,7 @@ struct ZagAccountActivityContent: View {
 	private var tint: Color { Color(hex: themeColorHex) }
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		let visible = model.visible(category: state.accountCategory, query: query)
 		let days = Self.days(visible)
 		VStack(alignment: .leading, spacing: 22) {
@@ -70,11 +73,11 @@ struct ZagAccountActivityContent: View {
 				.accessibilityHidden(true)
 			VStack(alignment: .leading, spacing: 4) {
 				HStack(alignment: .firstTextBaseline, spacing: 8) {
-					Text("Guest")
+					Text(verbatim: ZagAppLanguage.localized("Guest"))
 						.font(.system(.title2, design: .rounded, weight: .semibold))
 					Spacer(minLength: 8)
 					if !insideAccountPopup {
-						Button("Profile") { showProfile = true }
+						Button(ZagAppLanguage.localized("Profile")) { showProfile = true }
 							.font(.subheadline.weight(.semibold))
 							.buttonStyle(.bordered)
 							.buttonBorderShape(.capsule)
@@ -114,7 +117,7 @@ struct ZagAccountActivityContent: View {
 				Text(event.title)
 					.font(.body.weight(.semibold))
 				(Text(event.category.title).foregroundColor(failed ? .red : tint).fontWeight(.medium)
-				 + Text(failed ? " · " + ZagAppLanguage.formatted("Failed") : ""))
+				 + Text(failed ? " · " + ZagAppLanguage.localized("Failed") : ""))
 					.font(.subheadline)
 					.foregroundStyle(.secondary)
 			}
@@ -122,7 +125,7 @@ struct ZagAccountActivityContent: View {
 			.padding(.trailing, 14)
 		}
 		.accessibilityElement(children: .ignore)
-		.accessibilityLabel(Text([event.title, event.category.title, failed ? ZagAppLanguage.formatted("Failed") : nil,
+		.accessibilityLabel(Text([event.title, event.category.title, failed ? ZagAppLanguage.localized("Failed") : nil,
 								  event.occurredAt.formatted(date: .complete, time: .shortened)]
 			.compactMap { $0 }.joined(separator: ", ")))
 	}
@@ -137,7 +140,7 @@ struct ZagAccountActivityContent: View {
 				.font(.headline)
 			Text(query.isEmpty && state.accountCategory == nil
 				 ? ZagAppLanguage.formatted("Profile photo changes and settings backups made on this \(ZagDeviceWording.noun) appear here.")
-				 : ZagAppLanguage.formatted("No account activity matches."))
+				 : ZagAppLanguage.localized("No account activity matches."))
 				.font(.subheadline)
 				.foregroundStyle(.secondary)
 				.multilineTextAlignment(.center)

@@ -13,6 +13,8 @@ import Security
 
 // MARK: - View
 struct CertificatesInfoView: View {
+    @Environment(\.zagTranslationRevision)
+    private var zagRuntimeTranslationRevision
 	@Environment(\.dismiss) var dismiss
 	@State var data: Certificate?
     @State private var _identityCheck: ZagP12IdentityCheck.Result?
@@ -26,6 +28,7 @@ struct CertificatesInfoView: View {
 	
     // MARK: - Certificate details hub
     var body: some View {
+        let _ = zagRuntimeTranslationRevision
         Form {
             if let data {
                 Section {
@@ -110,7 +113,7 @@ struct CertificatesInfoView: View {
                             _requestedEntitlementsSection(data: data)
                             _entitlementsSection(data: data)
                         }
-                        .navigationTitle("Entitlements")
+                        .navigationTitle(ZagAppLanguage.localized("Entitlements"))
                         .navigationBarTitleDisplayMode(.inline)
                     } label: {
                         _destinationLabel(
@@ -149,10 +152,10 @@ struct CertificatesInfoView: View {
                         UIApplication.open(sharedURL)
                     }
                 } label: {
-                    Label("Open in Files", systemImage: "folder")
+                    Label(ZagAppLanguage.localized("Open in Files"), systemImage: "folder")
                 }
             } header: {
-                Text("Files")
+                Text(verbatim: ZagAppLanguage.localized("Files"))
             }
         }
         .zagDeferredDestinations(for: Self.self)

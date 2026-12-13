@@ -5,6 +5,8 @@ import SwiftUI
 /// certificate or the Active Apple ID's development certificate, with its
 /// expiry as the Activity calendar tile and its health in words.
 struct ZagSigningIdentityCard: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	enum Kind { case imported, appleID }
 
 	enum Health: Equatable {
@@ -59,6 +61,7 @@ struct ZagSigningIdentityCard: View {
 	let health: Health
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		HStack(spacing: 14) {
 			if let expiry {
 				ZagCalendarTile(date: expiry, now: Date(), width: 46)
@@ -107,9 +110,12 @@ struct ZagSigningIdentityCard: View {
 
 /// Shown when no signing identity is selected or signed in.
 struct ZagSigningIdentityEmptyState: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	@AppStorage("Feather.userTintColor") private var themeColorHex = "#0090FF"
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		HStack(spacing: 14) {
 			Image(systemName: "seal")
 				.font(.system(size: 22, weight: .regular))
@@ -134,6 +140,8 @@ struct ZagSigningIdentityEmptyState: View {
 /// Signing Method as a row of tiles instead of a pop-up menu. Same values
 /// and the same saved preference (ZagSigningPreference).
 struct ZagSigningMethodSelector: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	@Binding var selection: ZagSigningPreference
 	let options: [ZagSigningPreference]
 	@AppStorage("Feather.userTintColor") private var themeColorHex = "#0090FF"
@@ -151,8 +159,9 @@ struct ZagSigningMethodSelector: View {
 	}
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		VStack(alignment: .leading, spacing: 8) {
-			Text("Signing Method")
+			Text(verbatim: ZagAppLanguage.localized("Signing Method"))
 				.font(.footnote.weight(.semibold))
 				.foregroundStyle(.secondary)
 			let layout = typeSize.isAccessibilitySize
@@ -196,9 +205,12 @@ struct ZagSigningMethodSelector: View {
 
 
 private struct ZagSummaryCertificateCopyBadge: View {
+    @Environment(\.zagTranslationRevision)
+    private var zagRuntimeTranslationRevision
     let name: String
     @State private var copied = false
     var body: some View {
+        let _ = zagRuntimeTranslationRevision
         Button {
             UIPasteboard.general.string = name
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
@@ -212,7 +224,7 @@ private struct ZagSummaryCertificateCopyBadge: View {
                 .background(Color.primary.opacity(0.05), in: Circle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Copy Certificate Name")
+        .accessibilityLabel(ZagAppLanguage.localized("Copy Certificate Name"))
         .task(id: copied) {
             guard copied else { return }
             try? await Task.sleep(nanoseconds: 1_500_000_000)

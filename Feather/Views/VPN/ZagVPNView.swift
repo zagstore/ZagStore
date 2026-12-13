@@ -44,6 +44,8 @@ extension ZagVPNPresentation {
 /// monitor, counters from the tunnel itself. A connected tunnel alone is
 /// never shown as ready; device services have to answer.
 struct ZagVPNView: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	@ObservedObject private var vpn = ZagVPNController.shared
 	@ObservedObject private var link = ZagLocalVPNMonitor.shared
 	@ObservedObject private var operations = ZagDeviceOperationCoordinator.shared
@@ -69,12 +71,13 @@ struct ZagVPNView: View {
 
 	private var presentation: ZagVPNPresentation { .dashboard(vpn: vpn, link: link) }
 	private var providerTitle: String {
-		ZagVPNPresentation.displaysExternalVPN(vpn) ? ZagAppLanguage.formatted("External VPN") : ZagAppLanguage.formatted("Zag VPN")
+		ZagVPNPresentation.displaysExternalVPN(vpn) ? ZagAppLanguage.localized("External VPN") : ZagAppLanguage.localized("Zag VPN")
 	}
 
 	// MARK: Body
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		ScrollView {
 			VStack(alignment: .leading, spacing: 26) {
 				hero
@@ -155,7 +158,7 @@ struct ZagVPNView: View {
 			Button { sheet = .history } label: { Image(systemName: "clock.arrow.circlepath") }
 				.accessibilityLabel("Connection History")
 			Button { sheet = .diagnostics } label: { Image(systemName: "stethoscope") }
-				.accessibilityLabel("Diagnostics")
+				.accessibilityLabel(ZagAppLanguage.localized("Diagnostics"))
 			if !vpn.usesExternalTunnel {
 				Button { sheet = .configuration } label: { ZagNavigationZSlidersGlyph() }
 					.accessibilityLabel("Configuration")
@@ -178,7 +181,7 @@ struct ZagVPNView: View {
 					}
 				}
 			} label: { Image(systemName: "ellipsis.circle") }
-				.accessibilityLabel("More")
+				.accessibilityLabel(ZagAppLanguage.localized("More"))
 		}
 		ToolbarItem(placement: .topBarTrailing) {
 			Button {
@@ -189,7 +192,7 @@ struct ZagVPNView: View {
 					.font(.system(size: 16, weight: .semibold))
 			}
 			.tint(.primary)
-			.accessibilityLabel("Close")
+			.accessibilityLabel(ZagAppLanguage.localized("Close"))
 		}
 	}
 
@@ -700,6 +703,8 @@ struct ZagVPNView: View {
 // MARK: - History
 
 struct ZagVPNEventRow: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	let event: ZagVPNEvent
 
 	private var style: (String, Color, String) {
@@ -719,6 +724,7 @@ struct ZagVPNEventRow: View {
 	}
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		let style = style
 		HStack(alignment: .top, spacing: 12) {
 			ZagCalendarTile(date: event.date, now: Date(), width: 36)
@@ -746,11 +752,14 @@ struct ZagVPNEventRow: View {
 }
 
 struct ZagVPNHistoryView: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	@ObservedObject private var vpn = ZagVPNController.shared
 	@Environment(\.dismiss) private var dismiss
 	@State private var confirmClear = false
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		List {
 			if vpn.history.isEmpty {
 				Text("No connection history yet.").foregroundStyle(.secondary)
@@ -769,7 +778,7 @@ struct ZagVPNHistoryView: View {
 			}
 			ToolbarItem(placement: .topBarTrailing) {
 				Button { dismiss() } label: { Image(systemName: "xmark") }
-					.accessibilityLabel("Close")
+					.accessibilityLabel(ZagAppLanguage.localized("Close"))
 			}
 		}
 		.confirmationDialog("Clear connection history?", isPresented: $confirmClear, titleVisibility: .visible) {
@@ -781,6 +790,8 @@ struct ZagVPNHistoryView: View {
 // MARK: - Diagnostics
 
 struct ZagVPNDiagnosticsView: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	@ObservedObject private var vpn = ZagVPNController.shared
 	@ObservedObject private var link = ZagLocalVPNMonitor.shared
 	@ObservedObject private var operations = ZagDeviceOperationCoordinator.shared
@@ -788,8 +799,9 @@ struct ZagVPNDiagnosticsView: View {
 	@State private var copied = false
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		List {
-			Section("Zag VPN") {
+			Section(ZagAppLanguage.localized("Zag VPN")) {
 				LabeledContent("Capability", value: capabilityText)
 				LabeledContent("Permission", value: vpn.permission.rawValue.capitalized)
 				LabeledContent("Status", value: ZagAppLanguage.localized(vpn.statusTitle))
@@ -830,12 +842,12 @@ struct ZagVPNDiagnosticsView: View {
 				Text("Aggregate values only: no addresses of other networks, no identifiers and no packet contents.")
 			}
 		}
-		.navigationTitle("Diagnostics")
+		.navigationTitle(ZagAppLanguage.localized("Diagnostics"))
 		.navigationBarTitleDisplayMode(.inline)
 		.toolbar {
 			ToolbarItem(placement: .topBarTrailing) {
 				Button { dismiss() } label: { Image(systemName: "xmark") }
-					.accessibilityLabel("Close")
+					.accessibilityLabel(ZagAppLanguage.localized("Close"))
 			}
 		}
 	}
@@ -864,6 +876,8 @@ struct ZagVPNDiagnosticsView: View {
 /// can be saved, and a connected tunnel is reconnected with it (or after
 /// the running device operation).
 struct ZagVPNConfigurationView: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	@ObservedObject private var vpn = ZagVPNController.shared
 	@Environment(\.dismiss) private var dismiss
 	@State private var interfaceText = ""
@@ -895,6 +909,7 @@ struct ZagVPNConfigurationView: View {
 	}
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		Form {
 			Section {
 				addressField("Tunnel Address", text: $interfaceText, field: .interface)
@@ -960,7 +975,7 @@ struct ZagVPNConfigurationView: View {
 		.toolbar {
 			ToolbarItem(placement: .topBarTrailing) {
 				Button { dismiss() } label: { Image(systemName: "xmark") }
-					.accessibilityLabel("Close")
+					.accessibilityLabel(ZagAppLanguage.localized("Close"))
 			}
 		}
 		.onAppear {
@@ -1030,6 +1045,8 @@ struct ZagVPNConfigurationView: View {
 
 /// Shared signature-Z navigation sliders. The tracks are true light/dark ink.
 struct ZagNavigationZSlidersGlyph: View {
+    @Environment(\.zagTranslationRevision)
+    private var zagRuntimeTranslationRevision
     @Environment(\.colorScheme) private var colorScheme
     var selected = false
     @AppStorage("Feather.userTintColor") private var tintHex = "#0090FF"
@@ -1037,6 +1054,7 @@ struct ZagNavigationZSlidersGlyph: View {
     private var ink: Color { colorScheme == .dark ? .white : .black }
 
     var body: some View {
+        let _ = zagRuntimeTranslationRevision
         Canvas { context, size in
             let unit = min(size.width, size.height) / 100
             let offsetX = (size.width - 100 * unit) / 2

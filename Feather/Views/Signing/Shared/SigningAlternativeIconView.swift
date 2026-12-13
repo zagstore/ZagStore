@@ -10,6 +10,8 @@ import NimbleViews
 
 // MARK: - View
 struct SigningAlternativeIconView: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	@Environment(\.dismiss) var dismiss
 	
 	@State private var _alternateIcons: [(name: String, path: String)] = []
@@ -20,6 +22,7 @@ struct SigningAlternativeIconView: View {
 	
 	// MARK: Body
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		NBNavigationView(ZagAppLanguage.localized("Alternative Icons"), displayMode: .inline) {
 			List {
 				if !_alternateIcons.isEmpty {
@@ -33,7 +36,7 @@ struct SigningAlternativeIconView: View {
 						.disabled(!isModifing)
 					}
 				} else {
-					Text("No Icons Found.")
+					Text(verbatim: ZagAppLanguage.localized("No Icons Found."))
 						.font(.footnote)
 						.foregroundColor(.disabled())
 				}

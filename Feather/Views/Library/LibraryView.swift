@@ -83,6 +83,8 @@ private struct ZagLibraryListSnapshot {
 }
 
 struct LibraryView: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	private static var didPerformInitialDeviceInventory = false
 	private static var didMeasureFirstListPreparation = false
 	@ObservedObject private var runningInstallation = ZagRunningInstallation.shared
@@ -486,7 +488,7 @@ struct LibraryView: View {
                 HStack(spacing: 4) {
                     HStack(spacing: 7) {
                         VStack(alignment: .center, spacing: 0) {
-                            Text("Update")
+                            Text(verbatim: ZagAppLanguage.localized("Update"))
                                 .font(.system(size: 20, weight: .semibold))
                                 .foregroundStyle(Color(uiColor: UIColor { traits in
                                     traits.userInterfaceStyle == .dark
@@ -884,6 +886,7 @@ struct LibraryView: View {
 	}
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		let snapshot = _listSnapshot
 
 		NBNavigationView(ZagAppLanguage.localized("Apps")) {
@@ -996,7 +999,7 @@ struct LibraryView: View {
 
 
 
-							Label("No Apps", systemImage: "questionmark.app.fill")
+							Label(ZagAppLanguage.localized("No Apps"), systemImage: "questionmark.app.fill")
 
 
 
@@ -1004,7 +1007,7 @@ struct LibraryView: View {
 
 
 
-							Text("Get started by importing your first IPA file.")
+							Text(verbatim: ZagAppLanguage.localized("Get started by importing your first IPA file."))
 
 
 
@@ -1060,7 +1063,7 @@ struct LibraryView: View {
                         Button {
                             withAnimation { _editMode = .active }
                         } label: {
-                            Label("Select Apps", systemImage: "checkmark.circle")
+                            Label(ZagAppLanguage.localized("Select Apps"), systemImage: "checkmark.circle")
                         }
 
                         Button {
@@ -1090,29 +1093,29 @@ struct LibraryView: View {
                         .disabled(checkingLibraryUpdates)
 
                         Divider()
-                        Picker("Sort Apps", selection: $_sortOrder) {
-                            Text("Recently Added").tag(0)
-                            Text("Name A–Z").tag(1)
-                            Text("Name Z–A").tag(2)
+                        Picker(ZagAppLanguage.localized("Sort Apps"), selection: $_sortOrder) {
+                            Text(verbatim: ZagAppLanguage.localized("Recently Added")).tag(0)
+                            Text(verbatim: ZagAppLanguage.localized("Name A–Z")).tag(1)
+                            Text(verbatim: ZagAppLanguage.localized("Name Z–A")).tag(2)
                         }
                         #if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
-                        Picker("Signing Method", selection: $_signingFilter) {
-                            Text("All").tag(0)
-                            Text("Apple Account").tag(1)
-                            Text("Certificates").tag(2)
+                        Picker(ZagAppLanguage.localized("Signing Method"), selection: $_signingFilter) {
+                            Text(verbatim: ZagAppLanguage.localized("All")).tag(0)
+                            Text(verbatim: ZagAppLanguage.localized("Apple Account")).tag(1)
+                            Text(verbatim: ZagAppLanguage.localized("Certificates")).tag(2)
                         }
                         #endif
                         Divider()
                         Button {
                             _showAppDiagnostics = true
                         } label: {
-                            Label("RPPairing Diagnostics", systemImage: "stethoscope")
+                            Label(ZagAppLanguage.localized("RPPairing Diagnostics"), systemImage: "stethoscope")
                         }
                     } label: {
                         ZagNavigationZSlidersGlyph()
                     }
                     .foregroundStyle(.primary)
-                    .accessibilityLabel("App Management")
+                    .accessibilityLabel(ZagAppLanguage.localized("App Management"))
                 }
 
 
@@ -1954,6 +1957,8 @@ extension LibraryView {
 
 
 private struct ZagUpdateTransferParticles: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
     let versionLabel: String
 
 	@AppStorage("Feather.userTintColor")
@@ -1964,6 +1969,7 @@ private struct ZagUpdateTransferParticles: View {
     }
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		GeometryReader { proxy in
 			TimelineView(.animation(minimumInterval: ZagUpdateDecorationPolicy.ambientInterval(1.0 / 30.0))) { context in
 				let cycle = context.date.timeIntervalSinceReferenceDate
@@ -2082,6 +2088,8 @@ private struct ZagUpdateTransferParticles: View {
 
 
 private struct ZagUpdatesPillSurface: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	var baseColorHex: String = "#2C2C2E"
     var showsBaseFill = true
     // Default keeps the original glint; the receiving Core uses
@@ -2092,6 +2100,7 @@ private struct ZagUpdatesPillSurface: View {
 	private var themeColorHex: String = "#3F8EF7"
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		TimelineView(.animation(minimumInterval: ZagUpdateDecorationPolicy.ambientInterval(1.0 / 30.0))) { context in
 			let time = context.date.timeIntervalSinceReferenceDate
 			let cycle = time.truncatingRemainder(dividingBy: 6.3)
@@ -2180,6 +2189,8 @@ private struct ZagUpdatesPillSurface: View {
 // native Sources dock tab (ZagSourcesTabIcon.image), never a redrawn Z.
 // Keep the original 46pt footprint and 6.3-second transfer/glint cycle.
 private struct ZagUpdatesCore: View {
+    @Environment(\.zagTranslationRevision)
+    private var zagRuntimeTranslationRevision
     let baseColorHex: String
 
     @AppStorage("Feather.userTintColor")
@@ -2192,6 +2203,7 @@ private struct ZagUpdatesCore: View {
     }
 
     var body: some View {
+        let _ = zagRuntimeTranslationRevision
         TimelineView(.animation(
             minimumInterval: ZagUpdateDecorationPolicy.ambientInterval(1.0 / 30.0),
             paused: reduceMotion
@@ -2299,6 +2311,8 @@ private struct ZagUpdatesCore: View {
 }
 
 private struct ZagUpdatesEdgeGlint: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	let progress: Double
 	let offset: Double
 	let length: Double
@@ -2307,6 +2321,7 @@ private struct ZagUpdatesEdgeGlint: View {
 	let lineWidth: CGFloat
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		let center = wrapped(progress + offset)
 		let half = length / 2.0
 		let start = center - half
@@ -2349,7 +2364,10 @@ private struct ZagUpdatesEdgeGlint: View {
 
 
 private struct ZagFlashingUpdateDot: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		TimelineView(.animation(minimumInterval: ZagUpdateDecorationPolicy.ambientInterval(1.0 / 30.0))) { context in
 			let time = context.date.timeIntervalSinceReferenceDate
 			let ambient = (sin(time * .pi * 1.05) + 1.0) / 2.0
@@ -2393,6 +2411,8 @@ private struct ZagUpdateIconAppearanceModifier: ViewModifier {
 }
 
 private struct ZagUpdateRow: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	enum Mode {
 		case available
 		case recentlyUpdated
@@ -2525,6 +2545,7 @@ private struct ZagUpdateRow: View {
 	}
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		VStack(alignment: .leading, spacing: 22) {
 			HStack(alignment: .center, spacing: 12) {
 				appIcon
@@ -2726,6 +2747,8 @@ private struct ZagUpdateRow: View {
 
 
 struct ZagUpdatesPopup: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	let updates: [UpdateManager.AvailableUpdate]
 	var embeddedInAccountNavigation = false
 
@@ -2783,6 +2806,7 @@ struct ZagUpdatesPopup: View {
 	}
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		Group {
 			if embeddedInAccountNavigation {
 				updatesContent
@@ -2910,7 +2934,7 @@ struct ZagUpdatesPopup: View {
 				_cacheAvailableRows()
 			}
 			.animation(.easeInOut(duration: 0.35), value: displayedAvailableCount)
-			.navigationTitle("App Updates")
+			.navigationTitle(ZagAppLanguage.localized("App Updates"))
 			.navigationBarTitleDisplayMode(.inline)
 			.navigationDestination(
 				isPresented: Binding(
@@ -2937,7 +2961,7 @@ struct ZagUpdatesPopup: View {
 					} label: {
 						Image(systemName: "xmark")
 					}
-					.accessibilityLabel("Close")
+					.accessibilityLabel(ZagAppLanguage.localized("Close"))
 					}
 				}
 			}
@@ -3030,12 +3054,15 @@ private extension ZagUpdatesPopup {
 }
 
 private struct ZagCachedUpdateSection: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	let rows: [ZagUpdateRowSnapshot]
 	let sectionBackground: Color
 	let separatorColor: Color
 	let isRecent: Bool
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		VStack(spacing: 0) {
 			ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
 				ZagCachedUpdateRow(row: row, isRecent: isRecent)
@@ -3059,6 +3086,8 @@ private struct ZagCachedUpdateSection: View {
 }
 
 private struct ZagCachedUpdateRow: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	let row: ZagUpdateRowSnapshot
 	let isRecent: Bool
 	@Environment(\.colorScheme) private var colorScheme
@@ -3092,6 +3121,7 @@ private struct ZagCachedUpdateRow: View {
 	}
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		VStack(alignment: .leading, spacing: 22) {
 			HStack(alignment: .center, spacing: 12) {
 				ZStack(alignment: .bottomLeading) {
@@ -3191,6 +3221,8 @@ private struct ZagCachedUpdateRow: View {
 /// The Apps page's collapsible section header (Installed, Signed, Imported),
 /// also used by Activity's Today, Yesterday and Earlier.
 struct ZagLibraryHeader: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	@AppStorage("zagStore.designer.header.gap") private var headerGap: Double = 8
 	let title: String
 	let count: Int
@@ -3200,6 +3232,7 @@ struct ZagLibraryHeader: View {
 	let onToggle: () -> Void
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		HStack(spacing: headerGap) {
 			Button(action: onToggle) {
 				ZagSectionHeader(title: title, count: count)
@@ -3234,6 +3267,8 @@ struct ZagLibraryHeader: View {
 
 
 private struct FeatherCountBadge: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 
 
 
@@ -3246,6 +3281,7 @@ private struct FeatherCountBadge: View {
 
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 
 
 

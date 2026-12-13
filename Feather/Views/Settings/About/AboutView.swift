@@ -3,6 +3,8 @@ import NimbleViews
 
 // MARK: - Zag Store About
 struct AboutView: View {
+    @Environment(\.zagTranslationRevision)
+    private var zagRuntimeTranslationRevision
     @State private var gradientRotation: Double = 0
     // Only show a recorded successful update, never filesystem creation dates
     // (which may incorrectly resolve to the Unix epoch).
@@ -17,12 +19,13 @@ struct AboutView: View {
     }
 
     var body: some View {
+        let _ = zagRuntimeTranslationRevision
         NBList(ZagAppLanguage.localized("About")) {
             Section {
                 VStack(spacing: 12) {
                     FRAppIconView(size: 72)
 
-                    Text("Zag Store")
+                    Text(verbatim: ZagAppLanguage.localized("Zag Store"))
                         .font(.largeTitle.bold())
                         .foregroundStyle(.primary)
 
@@ -82,7 +85,7 @@ struct AboutView: View {
                     gradientRotation = 360
                 }
             } header: {
-                Text("Credits")
+                Text(verbatim: ZagAppLanguage.localized("Credits"))
             }
 
             Section {

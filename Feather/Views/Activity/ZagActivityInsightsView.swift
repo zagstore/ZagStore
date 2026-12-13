@@ -7,6 +7,8 @@ import NukeUI
 // outcome, failure or category opens the timeline filtered to it.
 
 struct ZagActivityInsightsView: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	@ObservedObject var appModel: ZagAppActivityModel
 	@ObservedObject var accountModel: ZagAccountActivityModel
 	/// Opens the page on this scope with these filters, then closes.
@@ -45,6 +47,7 @@ struct ZagActivityInsightsView: View {
 	}
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		NavigationStack {
 			ScrollView {
 				VStack(alignment: .leading, spacing: 22) {
@@ -55,7 +58,7 @@ struct ZagActivityInsightsView: View {
 					)
 					.frame(maxWidth: .infinity)
 					.frame(height: ZagScopeBar.controlHeight)
-					.accessibilityLabel("Activity Type")
+					.accessibilityLabel(ZagAppLanguage.localized("Activity Type"))
 
 					switch scope {
 					case .app: appInsights
@@ -69,7 +72,7 @@ struct ZagActivityInsightsView: View {
 				.frame(maxWidth: .infinity)
 			}
 			.background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
-			.navigationTitle("Insights")
+			.navigationTitle(ZagAppLanguage.localized("Insights"))
 			.navigationBarTitleDisplayMode(.inline)
 			.toolbar {
 				// The popups' close button (the Avatar popup, Repository Health).
@@ -78,7 +81,7 @@ struct ZagActivityInsightsView: View {
 						Image(systemName: "xmark")
 					}
 					.tint(.primary)
-					.accessibilityLabel("Close")
+					.accessibilityLabel(ZagAppLanguage.localized("Close"))
 				}
 			}
 			.task(id: Key(period: period, revision: appModel.revision, installed: appModel.installedNow)) {
@@ -153,7 +156,7 @@ struct ZagActivityInsightsView: View {
 				)
 				.frame(maxWidth: .infinity)
 				.frame(height: ZagScopeBar.controlHeight)
-				.accessibilityLabel("Period")
+				.accessibilityLabel(ZagAppLanguage.localized("Period"))
 
 				layout {
 					ZagActivityStatTile(filter: .updated, count: summary.updated, previous: previous?.updated, wide: wide) { show(.updated) }
@@ -170,7 +173,7 @@ struct ZagActivityInsightsView: View {
 			}
 		} footer: {
 			Text(period == .all
-				 ? ZagAppLanguage.formatted("Each figure counts apps: refreshing three apps at once counts three.")
+				 ? ZagAppLanguage.localized("Each figure counts apps: refreshing three apps at once counts three.")
 				 : ZagAppLanguage.formatted("Each figure counts apps: refreshing three apps at once counts three. Arrows compare with the \(period == .week ? 7 : 30) days before."))
 		}
 	}
@@ -222,8 +225,8 @@ struct ZagActivityInsightsView: View {
 			.accessibilityHidden(true)
 		} footer: {
 			Text(trend.unit == .day
-				 ? ZagAppLanguage.formatted("Each bar is a day.")
-				 : trend.isTruncated ? ZagAppLanguage.formatted("Each bar is a month; the last 12 are shown.") : ZagAppLanguage.formatted("Each bar is a month."))
+				 ? ZagAppLanguage.localized("Each bar is a day.")
+				 : trend.isTruncated ? ZagAppLanguage.localized("Each bar is a month; the last 12 are shown.") : ZagAppLanguage.localized("Each bar is a month."))
 		}
 	}
 
@@ -255,16 +258,16 @@ struct ZagActivityInsightsView: View {
 				.accessibilityHidden(true)
 				VStack(alignment: .leading, spacing: 4) {
 					Text(insights.operations == 1
-						 ? ZagAppLanguage.formatted("1 operation")
+						 ? ZagAppLanguage.localized("1 operation")
 						 : ZagAppLanguage.formatted("\(insights.operations) operations"))
 						.font(.headline)
 					Text(insights.failures == 0
-						 ? ZagAppLanguage.formatted("All succeeded")
-						 : insights.failures == 1 ? ZagAppLanguage.formatted("1 failed") : ZagAppLanguage.formatted("\(insights.failures) failed"))
+						 ? ZagAppLanguage.localized("All succeeded")
+						 : insights.failures == 1 ? ZagAppLanguage.localized("1 failed") : ZagAppLanguage.formatted("\(insights.failures) failed"))
 						.font(.subheadline)
 						.foregroundStyle(.secondary)
 					if insights.failures > 0 {
-						Button("Show Problems") { show(.problems) }
+						Button(ZagAppLanguage.localized("Show Problems")) { show(.problems) }
 							.font(.subheadline.weight(.semibold))
 							.accessibilityHint("Shows these entries")
 					}
@@ -274,7 +277,7 @@ struct ZagActivityInsightsView: View {
 			.accessibilityElement(children: .contain)
 			.accessibilityLabel(Text("\(percent) of \(insights.operations) operations succeeded"))
 		} footer: {
-			Text("Signing, installing, updating and refreshing; imports aren't counted.")
+			Text(verbatim: ZagAppLanguage.localized("Signing, installing, updating and refreshing; imports aren't counted."))
 		}
 	}
 
@@ -324,7 +327,7 @@ struct ZagActivityInsightsView: View {
 		} footer: {
 			Text(appModel.installedNowIsLive
 				 ? ZagAppLanguage.formatted("From this \(ZagDeviceWording.noun)'s app list. A signed app that is installed now may have been installed by Zag Store or another way.")
-				 : ZagAppLanguage.formatted("From the app list Zag Store last confirmed. Check Installed Apps in More to read it again."))
+				 : ZagAppLanguage.localized("From the app list Zag Store last confirmed. Check Installed Apps in More to read it again."))
 		}
 	}
 
@@ -352,7 +355,7 @@ struct ZagActivityInsightsView: View {
 		} footer: {
 			Text(appModel.recordingSince.map {
 				ZagAppLanguage.formatted("Before \($0.formatted(date: .long, time: .omitted)), Zag Store recorded only updates and certificate signing. Apps installed then appear as Signed, and their installation can't be confirmed after the fact.")
-			} ?? ZagAppLanguage.formatted("Earlier versions of Zag Store recorded only updates and certificate signing. Apps installed then appear as Signed, and their installation can't be confirmed after the fact."))
+			} ?? ZagAppLanguage.localized("Earlier versions of Zag Store recorded only updates and certificate signing. Apps installed then appear as Signed, and their installation can't be confirmed after the fact."))
 		}
 	}
 
@@ -363,7 +366,7 @@ struct ZagActivityInsightsView: View {
 		let events = accountModel.events
 		ZagInsightsPanel(title: "Profile") {
 			VStack(spacing: 10) {
-				LabeledContent("Profile", value: ZagAppLanguage.formatted("Guest"))
+				LabeledContent("Profile", value: ZagAppLanguage.localized("Guest"))
 				LabeledContent("Stored", value: ZagAppLanguage.formatted("On this \(ZagDeviceWording.noun) only"))
 				LabeledContent("Events", value: events.count.formatted())
 				if let first = events.map(\.occurredAt).min() {
@@ -469,12 +472,15 @@ extension ZagInsightsPanel where Footer == EmptyView {
 
 /// A part of a whole, as a filled bar.
 private struct ZagInsightsShareBar: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	let part: Int
 	let whole: Int
 	let tint: Color
 	var height: CGFloat = 8
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		GeometryReader { proxy in
 			Capsule().fill(Color.primary.opacity(0.07))
 				.overlay(alignment: .leading) {
@@ -489,9 +495,12 @@ private struct ZagInsightsShareBar: View {
 
 /// A repository's icon, as Sources shows it (the same cached image).
 private struct ZagInsightsRepositoryIcon: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	let url: URL?
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		Group {
 			if let url {
 				LazyImage(url: url) { state in
@@ -520,6 +529,8 @@ private struct ZagInsightsRepositoryIcon: View {
 /// Stacked bars in the outcome colours, drawn like the page's 7-day strip:
 /// no chart framework, so nothing more is loaded at launch.
 private struct ZagInsightsTrendChart: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	let trend: ZagActivityTrend
 	@Environment(\.accessibilityReduceMotion) private var reduceMotion
 	@State private var revealed = false
@@ -528,6 +539,7 @@ private struct ZagInsightsTrendChart: View {
 	private static let kinds: [ZagActivityPulse.Kind] = [.failed, .other, .refreshed, .signed, .installed, .updated]
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		let busiest = max(trend.busiest, 1)
 		VStack(alignment: .leading, spacing: 6) {
 			HStack(alignment: .bottom, spacing: trend.buckets.count > 14 ? 2 : 5) {

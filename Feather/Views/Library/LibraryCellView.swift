@@ -15,6 +15,8 @@ import AltSourceKit
 // MARK: - View
 
 struct LibraryCellView: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	private static let activityDateFormatter: DateFormatter = {
 		let formatter = DateFormatter()
 		formatter.dateFormat = "d MMM yyyy"
@@ -150,6 +152,7 @@ struct LibraryCellView: View {
 	// MARK: - Body
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		let isEditing = editMode?.wrappedValue == .active
 
 		HStack(spacing: 18) {
@@ -249,7 +252,7 @@ struct LibraryCellView: View {
 
 				if runningInstallation != nil {
 					if ZagBatchCoordinator.shared.canRefreshRunning() {
-						Button("Refresh", systemImage: "arrow.clockwise") {
+						Button(ZagAppLanguage.localized("Refresh"), systemImage: "arrow.clockwise") {
 							Task { await ZagBatchCoordinator.shared.refreshRunning() }
 						}
 					}
@@ -265,7 +268,7 @@ struct LibraryCellView: View {
 		}
 		.alert("Sign With a Different Apple ID?", isPresented: $confirmSeparateSigning) {
 			Button("Choose Apple ID") { _signSeparateCopy() }
-			Button("Cancel", role: .cancel) {}
+			Button(ZagAppLanguage.localized("Cancel"), role: .cancel) {}
 		} message: {
 			Text("The new Apple ID signs a separate copy with different identifiers. The original stays installed. App data, App Groups and Keychain access may not carry over. iOS may require a free installation slot.")
 		}
@@ -346,7 +349,7 @@ extension LibraryCellView {
 		Button {
 			isDeleteConfirmationPresented = true
 		} label: {
-			Label("Delete", systemImage: "trash")
+			Label(ZagAppLanguage.localized("Delete"), systemImage: "trash")
 		}
 		.tint(.red)
 
@@ -405,12 +408,12 @@ extension LibraryCellView {
 	) -> some View {
 		if _isNativeAccountApp {
 			if isManagedInstalled, let id = app.identifier, _signedAction(update: nil) == .open {
-				Button("Open", systemImage: "app.badge.checkmark") { UIApplication.openApp(with: id) }
+				Button(ZagAppLanguage.localized("Open"), systemImage: "app.badge.checkmark") { UIApplication.openApp(with: id) }
 			}
 			if isManagedInstalled {
-				Button("Refresh", systemImage: "arrow.clockwise") { _startNative() }
+				Button(ZagAppLanguage.localized("Refresh"), systemImage: "arrow.clockwise") { _startNative() }
 			} else if _hasPendingNativeInstall, _signedAction(update: nil) == .install {
-				Button("Install", systemImage: "square.and.arrow.down") { _startNative(installSaved: true) }
+				Button(ZagAppLanguage.localized("Install"), systemImage: "square.and.arrow.down") { _startNative(installSaved: true) }
 			}
 			if _hasPendingNativeInstall {
 				Button("Export IPA", systemImage: "square.and.arrow.up") { _exportNativeIPA() }
@@ -512,7 +515,7 @@ extension LibraryCellView {
 				if let caption = status == nil ? _signedCaption(update: update) : _jobCaption {
 					_progressCaption(caption)
 				} else if certRevoked {
-					Text("Revoked")
+					Text(verbatim: ZagAppLanguage.localized("Revoked"))
 						.font(
 							.system(
 								size: 10,
@@ -1072,12 +1075,15 @@ enum ZagLibraryRepositoryOrigin {
 /// The circular repository logo on the bottom-right of a 62 pt app icon, in
 /// a `ZStack(alignment: .bottomLeading)`. Shared by Apps and Activity.
 struct ZagRepositoryIconBadge: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	let url: URL
 	/// The icon the badge sits on. At the Apps page's 62 pt the badge is
 	/// 20 pt at (46, 4); other sizes keep those proportions.
 	var iconSize: CGFloat = 62
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		let scale = iconSize / 62
 		LazyImage(url: url) { state in
 			if let image = state.image {
@@ -1098,11 +1104,14 @@ struct ZagRepositoryIconBadge: View {
 /// The small repository badge on an Apps row. It observes repository state
 /// itself, so a repository refresh re-renders only this badge.
 private struct ZagLibraryRepositoryBadge: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	let bundleID: String?
 	let onTap: ((AltSource) -> Void)?
 	@ObservedObject private var sourcesViewModel = SourcesViewModel.shared
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		let origin = ZagLibraryRepositoryOrigin.resolve(
 			bundleID: bundleID,
 			in: sourcesViewModel.sources
@@ -1123,7 +1132,7 @@ private struct ZagLibraryRepositoryBadge: View {
 				Text("\(origin?.1.name ?? "Repository") repository")
 			)
 			.accessibilityHint(
-				Text("Opens this app's source repository")
+				Text(verbatim: ZagAppLanguage.localized("Opens this app's source repository"))
 			)
 			.accessibilityAddTraits(.isButton)
 		}
@@ -1132,10 +1141,13 @@ private struct ZagLibraryRepositoryBadge: View {
 
 /// The "Source:" item in an Apps row's context menu.
 private struct ZagLibraryRepositorySourceLabel: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	let bundleID: String?
 	@ObservedObject private var sourcesViewModel = SourcesViewModel.shared
 
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		if let repositoryName = ZagLibraryRepositoryOrigin.resolve(
 			bundleID: bundleID,
 			in: sourcesViewModel.sources
@@ -1153,16 +1165,19 @@ private struct ZagLibraryRepositorySourceLabel: View {
 
 
 private struct ZagRunningDetailsSheet: View {
+	@Environment(\.zagTranslationRevision)
+	private var zagRuntimeTranslationRevision
 	@ObservedObject var installation: ZagRunningInstallation
 	@Environment(\.dismiss) private var dismiss
 	var body: some View {
+		let _ = zagRuntimeTranslationRevision
 		NavigationStack {
 			List {
 				Section {
 					HStack(spacing: 12) {
 						FRAppIconView(app: nil, size: 62)
 						VStack(alignment: .leading) {
-							Text("Zag Store").font(.headline)
+							Text(verbatim: ZagAppLanguage.localized("Zag Store")).font(.headline)
 							Text("\(installation.runningApp.version ?? "Unknown") (\(installation.runningApp.build ?? "Unknown"))").foregroundStyle(.secondary)
 						}
 					}
@@ -1185,7 +1200,7 @@ private struct ZagRunningDetailsSheet: View {
 					Section { Button("Refresh") { Task { await ZagBatchCoordinator.shared.refreshRunning() } } }
 				}
 			}
-			.navigationTitle("Zag Store")
+			.navigationTitle(ZagAppLanguage.localized("Zag Store"))
 			.navigationBarTitleDisplayMode(.inline)
 			.toolbar { ToolbarItem(placement: .confirmationAction) { Button { dismiss() } label: { Image(systemName: "xmark") }.accessibilityLabel("Close") } }
 		}
@@ -1194,6 +1209,8 @@ private struct ZagRunningDetailsSheet: View {
 
 
 private struct ZagRunningStoreSpectrumBorder: View {
+    @Environment(\.zagTranslationRevision)
+    private var zagRuntimeTranslationRevision
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var rotating = false
     private let spectrum: [Color] = [
@@ -1204,6 +1221,7 @@ private struct ZagRunningStoreSpectrumBorder: View {
         Color(red: 0.00, green: 0.86, blue: 1.00)
     ]
     var body: some View {
+        let _ = zagRuntimeTranslationRevision
         RoundedRectangle(cornerRadius: 62 * 0.2677, style: .continuous)
             .strokeBorder(AngularGradient(colors: spectrum, center: .center,
                                            angle: .degrees(rotating ? 360 : 0)), lineWidth: 0.75)
