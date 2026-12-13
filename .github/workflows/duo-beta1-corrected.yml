@@ -1,12 +1,12 @@
-name: Duo Beta 2 private candidate
+name: Duo Beta 1 private candidate
 on:
   push:
-    branches: [ci/duo-beta2-build12]
+    branches: [ci/duo-beta1-build12]
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: duo-beta2-${{ github.ref }}
+  group: duo-beta1-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   candidate:
@@ -84,14 +84,14 @@ jobs:
           p=pathlib.Path(sys.argv[1]); d=plistlib.loads((p/'Info.plist').read_bytes())
           for k,v in {'CFBundleIdentifier':'app.zagstore.ios','CFBundleShortVersionString':'1.1.0','CFBundleVersion':'12','MinimumOSVersion':'16.4','ZagReleaseChannel':'beta'}.items():
               assert str(d.get(k))==v,(k,d.get(k))
-          assert str(d.get('ZagPrereleaseNumber'))=='2',d.get('ZagPrereleaseNumber')
+          assert str(d.get('ZagPrereleaseNumber'))=='1',d.get('ZagPrereleaseNumber')
           assert not list(p.rglob('ZagTunnel.appex')), 'Unexpected tunnel extension'
           assert not list(p.rglob('embedded.mobileprovision')), 'Unexpected embedded profile'
           assert not any(f.is_file() and (f.suffix.lower() in {'.p12','.p8','.key'} or 'privatekey' in f.name.lower()) for f in p.rglob('*')), 'Unexpected key material'
           PY
           if grep -rqaF -- 'ZAG-FIRST-LAUNCH-TEST-BUILD-NOT-FOR-RELEASE' "$APP"; then exit 1; fi
           bash scripts/zag-check-bundle-contents.sh "$APP"
-          IPA="$OUT/ZagStore-1.1.0-Beta2-build12-Duo-unsigned.ipa"
+          IPA="$OUT/ZagStore-1.1.0-Beta1-build12-Duo-unsigned.ipa"
           (cd "$STAGE" && zip -qry -X "$IPA" Payload)
           unzip -tq "$IPA"
           bash scripts/zag-check-bundle-contents.sh "$IPA"
@@ -101,7 +101,7 @@ jobs:
       - name: Upload private test candidate
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: ZagStore-Duo-Beta2-build12-unsigned
+          name: ZagStore-Duo-Beta1-build12-unsigned
           path: ${{ runner.temp }}/duo-candidate
           if-no-files-found: error
           retention-days: 7
@@ -111,8 +111,8 @@ jobs:
           set -euo pipefail
           VPN_OUT="$RUNNER_TEMP/vpn-candidate"
           mkdir -p "$VPN_OUT"
-          PRIMARY="$OUT/ZagStore-1.1.0-Beta2-build12-Duo-unsigned.ipa"
-          VPN="$VPN_OUT/ZagStore-1.1.0-Beta2-build12-Duo-unsigned-vpn.ipa"
+          PRIMARY="$OUT/ZagStore-1.1.0-Beta1-build12-Duo-unsigned.ipa"
+          VPN="$VPN_OUT/ZagStore-1.1.0-Beta1-build12-Duo-unsigned-vpn.ipa"
 
           bash scripts/zag-build-vpn-companion.sh "$PRIMARY" "$VPN"
 
@@ -125,7 +125,7 @@ jobs:
       - name: Upload private VPN candidate
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: ZagStore-Duo-Beta2-build12-unsigned-vpn
+          name: ZagStore-Duo-Beta1-build12-unsigned-vpn
           path: ${{ runner.temp }}/vpn-candidate
           if-no-files-found: error
           retention-days: 7
