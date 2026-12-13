@@ -33,7 +33,7 @@ struct ConfigurationDictAddView: View {
 		}
 		.toolbar {
 			NBToolbarButton(
-				.localized("Save"),
+				ZagAppLanguage.localized("Save"),
 				style: .text,
 				placement: .confirmationAction,
 				isDisabled: saveButtonDisabled

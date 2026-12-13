@@ -2398,7 +2398,7 @@ private struct ZagLogViewerView: View {
 			Divider()
 
 			HStack {
-				Text(verbatim: ZagAppLanguage.formatted("\(filteredEntries.count) of \(allEntries.count) entries"))
+				Text(verbatim: ZagAppLanguage.dynamic("{0} of {1} entries", arguments: [ZagAppLanguage.argument(filteredEntries.count), ZagAppLanguage.argument(allEntries.count)], fallback: ZagAppLanguage.formatted("\(filteredEntries.count) of \(allEntries.count) entries")))
 					.font(.caption)
 					.foregroundStyle(.secondary)
 				if selectedFilter == .currentProblems || selectedFilter == .errors {
@@ -2770,7 +2770,7 @@ private struct ZagUpdateDiagnosticsView: View {
 					HStack {
 						Label(ZagAppLanguage.localized("View Full Report"), systemImage: "doc.text.magnifyingglass")
 						Spacer()
-						Text(verbatim: ZagAppLanguage.formatted("\(diagnosticLineCount) lines"))
+						Text(verbatim: ZagAppLanguage.counted("{0} lines", count: diagnosticLineCount, fallback: ZagAppLanguage.formatted("\(diagnosticLineCount) lines")))
 							.font(.caption)
 							.foregroundStyle(.secondary)
 					}
@@ -3412,7 +3412,7 @@ private struct ZagPagesSettingsView: View {
                 Toggle(ZagAppLanguage.localized("Remember Last Page"), isOn: $rememberLastPage)
                 Picker(ZagAppLanguage.localized("Default Start Page"), selection: $defaultStartPage) {
                     ForEach(TabEnum.defaultTabs, id: \.rawValue) { tab in
-                        Text(LocalizedStringKey(tab.titleKey)).tag(tab.rawValue)
+                        Text(verbatim: ZagAppLanguage.localized(tab.titleKey)).tag(tab.rawValue)
                     }
                 }
                 .disabled(rememberLastPage)

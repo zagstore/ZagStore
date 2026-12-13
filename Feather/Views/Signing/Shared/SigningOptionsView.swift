@@ -21,7 +21,7 @@ struct SigningOptionsView: View {
 		if (temporaryOptions == nil) {
 			NBSection(ZagAppLanguage.localized("Protection")) {
 				_toggle(
-					.localized("PPQ Protection"),
+					ZagAppLanguage.localized("PPQ Protection"),
 					systemImage: "shield",
 					isOn: $options.ppqProtection,
 					temporaryValue: temporaryOptions?.ppqProtection
@@ -33,14 +33,14 @@ struct SigningOptionsView: View {
 		
 		NBSection(ZagAppLanguage.localized("General")) {
 			Self.picker(
-				.localized("Appearance"),
+				ZagAppLanguage.localized("Appearance"),
 				systemImage: "paintpalette",
 				selection: $options.appAppearance,
 				values: Options.AppAppearance.allCases
 			)
 			
 			Self.picker(
-				.localized("Minimum Requirement"),
+				ZagAppLanguage.localized("Minimum Requirement"),
 				systemImage: "ruler",
 				selection: $options.minimumAppRequirement,
 				values: Options.MinimumAppRequirement.allCases
@@ -49,7 +49,7 @@ struct SigningOptionsView: View {
 		
 		Section {
 			Self.picker(
-				.localized("Signing Type"),
+				ZagAppLanguage.localized("Signing Type"),
 				systemImage: "signature",
 				selection: $options.signingOption,
 				values: Options.SigningOption.allCases
@@ -59,21 +59,21 @@ struct SigningOptionsView: View {
 		if (temporaryOptions == nil) {
 			NBSection(ZagAppLanguage.localized("Tweaks")) {
 				Self.picker(
-					.localized("Injection Path"),
+					ZagAppLanguage.localized("Injection Path"),
 					systemImage: "doc.badge.gearshape",
 					selection: $options.injectPath,
 					values: Options.InjectPath.allCases
 				)
 				
 				Self.picker(
-					.localized("Injection Folder"),
+					ZagAppLanguage.localized("Injection Folder"),
 					systemImage: "folder.badge.gearshape",
 					selection: $options.injectFolder,
 					values: Options.InjectFolder.allCases
 				)
 				
 				_toggle(
-					.localized("Inject into Extensions"),
+					ZagAppLanguage.localized("Inject into Extensions"),
 					systemImage: "syringe",
 					isOn: $options.injectIntoExtensions,
 					temporaryValue: temporaryOptions?.injectIntoExtensions
@@ -83,35 +83,35 @@ struct SigningOptionsView: View {
 		
 		NBSection(ZagAppLanguage.localized("App Features")) {
 			_toggle(
-				.localized("File Sharing"),
+				ZagAppLanguage.localized("File Sharing"),
 				systemImage: "folder.badge.person.crop",
 				isOn: $options.fileSharing,
 				temporaryValue: temporaryOptions?.fileSharing
 			)
 			
 			_toggle(
-				.localized("iTunes File Sharing"),
+				ZagAppLanguage.localized("iTunes File Sharing"),
 				systemImage: "music.note.list",
 				isOn: $options.itunesFileSharing,
 				temporaryValue: temporaryOptions?.itunesFileSharing
 			)
 			
 			_toggle(
-				.localized("Pro Motion"),
+				ZagAppLanguage.localized("Pro Motion"),
 				systemImage: "speedometer",
 				isOn: $options.proMotion,
 				temporaryValue: temporaryOptions?.proMotion
 			)
 			
 			_toggle(
-				.localized("Game Mode"),
+				ZagAppLanguage.localized("Game Mode"),
 				systemImage: "gamecontroller",
 				isOn: $options.gameMode,
 				temporaryValue: temporaryOptions?.gameMode
 			)
 			
 			_toggle(
-				.localized("iPad Fullscreen"),
+				ZagAppLanguage.localized("iPad Fullscreen"),
 				systemImage: "ipad.landscape",
 				isOn: $options.ipadFullscreen,
 				temporaryValue: temporaryOptions?.ipadFullscreen
@@ -120,14 +120,14 @@ struct SigningOptionsView: View {
 		
 		NBSection(ZagAppLanguage.localized("Removal")) {
 			_toggle(
-				.localized("Remove URL Scheme"),
+				ZagAppLanguage.localized("Remove URL Scheme"),
 				systemImage: "ellipsis.curlybraces",
 				isOn: $options.removeURLScheme,
 				temporaryValue: temporaryOptions?.removeURLScheme
 			)
 			
 			_toggle(
-				.localized("Remove Provisioning"),
+				ZagAppLanguage.localized("Remove Provisioning"),
 				systemImage: "doc.badge.gearshape",
 				isOn: $options.removeProvisioning,
 				temporaryValue: temporaryOptions?.removeProvisioning
@@ -138,7 +138,7 @@ struct SigningOptionsView: View {
 		
 		Section {
 			_toggle(
-				.localized("Force Localize"),
+				ZagAppLanguage.localized("Force Localize"),
 				systemImage: "character.bubble",
 				isOn: $options.changeLanguageFilesForCustomDisplayName,
 				temporaryValue: temporaryOptions?.changeLanguageFilesForCustomDisplayName
@@ -149,13 +149,13 @@ struct SigningOptionsView: View {
 		
 		NBSection(ZagAppLanguage.localized("Post Signing")) {
 			_toggle(
-				.localized("Install After Signing"),
+				ZagAppLanguage.localized("Install After Signing"),
 				systemImage: "arrow.down.circle",
 				isOn: $options.post_installAppAfterSigned,
 				temporaryValue: temporaryOptions?.post_installAppAfterSigned
 			)
 			_toggle(
-				.localized("Delete Imported App After Signing"),
+				ZagAppLanguage.localized("Delete Imported App After Signing"),
 				systemImage: "trash",
 				isOn: $options.post_deleteAppAfterSigned,
 				temporaryValue: temporaryOptions?.post_deleteAppAfterSigned

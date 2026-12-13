@@ -17,7 +17,7 @@ struct DownloadButtonView: View {
 	private var zagRuntimeTranslationRevision
 	let app: ASRepository.App
 	var source: ASRepository? = nil
-	var title: String = .localized("Get")
+	var title: String = ZagAppLanguage.localized("Get")
 
 	private let downloadManager = DownloadManager.shared
 	private let pairingCore = ZagRPPairingCore.shared
@@ -381,13 +381,13 @@ struct DownloadButtonView: View {
 
 	private var _stageCaption: String {
 		if let job = jobs.job(_jobKey) {
-			if job.cancelRequested { return .localized("Preparing") }
-			if job.stage == .paused { return .localized("Paused") }
+			if job.cancelRequested { return ZagAppLanguage.localized("Preparing") }
+			if job.stage == .paused { return ZagAppLanguage.localized("Paused") }
 		}
 		switch zagPhase {
-		case .downloading: return .localized("Downloading")
-		case .signing: return .localized("Preparing")
-		case .installing: return .localized("Installing")
+		case .downloading: return ZagAppLanguage.localized("Downloading")
+		case .signing: return ZagAppLanguage.localized("Preparing")
+		case .installing: return ZagAppLanguage.localized("Installing")
 		default: return ""
 		}
 	}
@@ -818,12 +818,12 @@ struct DownloadButtonView: View {
 	/// previous branches.
 	private func _control(nativeEntry: NativeRowEntry?) -> (mode: ZagInstallControlMode, action: () -> Void) {
 		if let currentDownload = downloadManager.getDownload(by: app.currentUniqueId), currentDownload.canRetry, zagPhase == .idle, !_isPALApp, !_isCurrentVariantInstalled {
-			return (_pill(.localized("Retry"), enabled: !actionClaimed, label: "Retry downloading \(app.currentName)"),
+			return (_pill(ZagAppLanguage.localized("Retry"), enabled: !actionClaimed, label: "Retry downloading \(app.currentName)"),
 					{ _performAction { _startGetAndInstall() } })
 		}
 		if let currentDownload = downloadManager.getDownload(by: app.currentUniqueId) {
 			if jobs.job(_jobKey)?.stage == .paused {
-				return (_pill(.localized("Resume"), image: "icloud.and.arrow.down", compactLabel: true, label: "Resume downloading \(app.currentName)"),
+				return (_pill(ZagAppLanguage.localized("Resume"), image: "icloud.and.arrow.down", compactLabel: true, label: "Resume downloading \(app.currentName)"),
 						{ _resume(currentDownload) })
 			}
 			return (.progress(downloadProgress, _downloadGlyph(currentDownload)),
@@ -843,14 +843,14 @@ struct DownloadButtonView: View {
 			break
 		}
 		if let retrySignedUUID, presentedSignedCopy?.uuid == retrySignedUUID {
-			let title = _pendingNativeRetry ? "Install" : .localized("Retry")
+			let title = _pendingNativeRetry ? "Install" : ZagAppLanguage.localized("Retry")
 			return (_pill(title, enabled: !actionClaimed, label: "Retry installing \(app.currentName)"),
 					{ _performAction { _retryInstallation() } })
 		}
 		if let imported = legacyRow?.importedRetry,
 		   let bundle = imported.bundle, bundle == app.id,
 		   let version = imported.version, version == app.currentVersion {
-			return (_pill(.localized("Retry"), enabled: !actionClaimed, label: "Retry signing \(app.currentName)"),
+			return (_pill(ZagAppLanguage.localized("Retry"), enabled: !actionClaimed, label: "Retry signing \(app.currentName)"),
 					{ _performAction { _retrySigning() } })
 		}
 		if _isPALApp {
@@ -878,7 +878,7 @@ struct DownloadButtonView: View {
 		if legacyRow == nil, app.id != nil { return (.spinner(.none), {}) }
 		if let bundleID = installedBundleID, pairingCore.isInstalled(bundleID: bundleID),
 		   legacyRow?.installedExpiration.map({ $0 > Date() }) != false {
-			return (_pill(.localized("Open"), label: "Open \(app.currentName)"),
+			return (_pill(ZagAppLanguage.localized("Open"), label: "Open \(app.currentName)"),
 					{ _openLegacyApp(bundleID) })
 		}
 		if let bundleID = app.id, pairingCore.isInstalled(bundleID: bundleID), _matchesTrackedVariant(bundleID: bundleID) {
@@ -890,25 +890,25 @@ struct DownloadButtonView: View {
 			}
 			switch relationship {
 			case .newer:
-				return (_pill(.localized("Update"), enabled: !actionClaimed, label: "Update \(app.currentName)"),
+				return (_pill(ZagAppLanguage.localized("Update"), enabled: !actionClaimed, label: "Update \(app.currentName)"),
 						{ _performAction { _startGetAndInstall() } })
 			case .same:
-				return (_pill(.localized("Open"), label: "Open \(app.currentName)"),
+				return (_pill(ZagAppLanguage.localized("Open"), label: "Open \(app.currentName)"),
 						{ _openLegacyApp(bundleID) })
 			case .older:
-				return (_pill(.localized("Revert"), enabled: !actionClaimed, label: "Revert \(app.currentName)"),
+				return (_pill(ZagAppLanguage.localized("Revert"), enabled: !actionClaimed, label: "Revert \(app.currentName)"),
 						{ _performAction { _startGetAndInstall() } })
 			case .unknown:
-				return (_pill(.localized("Open"), label: "Open \(app.currentName)"),
+				return (_pill(ZagAppLanguage.localized("Open"), label: "Open \(app.currentName)"),
 						{ _openLegacyApp(bundleID) })
 			}
 		}
 		if let bundleID = app.id, _hasInstalledTrackedAlternative(bundleID: bundleID) {
-			return (_pill(.localized("Switch"), enabled: !actionClaimed, label: "Switch to \(app.currentName)"),
+			return (_pill(ZagAppLanguage.localized("Switch"), enabled: !actionClaimed, label: "Switch to \(app.currentName)"),
 					{ _performAction { _startGetAndInstall() } })
 		}
 		if presentedSignedCopy != nil {
-			return (_pill(.localized("Install"), enabled: !actionClaimed, label: "Install \(app.currentName)"),
+			return (_pill(ZagAppLanguage.localized("Install"), enabled: !actionClaimed, label: "Install \(app.currentName)"),
 					{ _performAction { _installExistingSignedCopy() } })
 		}
 		if wasDownloadedBefore {
@@ -991,7 +991,7 @@ struct DownloadButtonView: View {
 						}
 						ZagLogger.shared.info("Repository Install", "Download/import completed: \(app.currentName) | importedUUID=\(uuid ?? "unknown")")
 						guard let uuid, let imported = _importedApp(uuid: uuid) else {
-							_failTransaction(.localized("The downloaded app was imported, but Zag Store could not locate it for signing."))
+							_failTransaction(ZagAppLanguage.localized("The downloaded app was imported, but Zag Store could not locate it for signing."))
 							return
 						}
 						_rememberSuccessfulDownload()
@@ -1143,7 +1143,7 @@ struct DownloadButtonView: View {
 
 	private func _signedCopyReady(_ uuid: String?, imported: Imported) {
 		guard let uuid, let signed = _signedApp(uuid: uuid) else {
-			_failTransaction(.localized("Signing completed, but Zag Store could not locate the signed app."))
+			_failTransaction(ZagAppLanguage.localized("Signing completed, but Zag Store could not locate the signed app."))
 			return
 		}
 		if jobs.isCancelRequested(_jobKey) {

@@ -26,6 +26,8 @@ struct FeatherApp: App {
 
 	@AppStorage(ZagPersonalTranslations.revisionKey)
 	private var translationRevision = 0
+    @Environment(\.scenePhase) private var translationScenePhase
+    @AppStorage(ZagOfficialTranslations.automaticKey) private var automaticTranslations = true
 
 	private var appLanguage: ZagAppLanguage {
 		ZagAppLanguage.effective(
@@ -49,8 +51,8 @@ struct FeatherApp: App {
 					VStack(spacing: 18) {
 						Image(systemName: "externaldrive.badge.exclamationmark")
 							.font(.system(size: 44)).foregroundStyle(.secondary)
-						Text("Library Unavailable").font(.title2.bold())
-						Text("Zag Store could not open its local library. Your existing apps, certificates and library files have not been automatically deleted. Unlock your device, check available storage, then close and reopen Zag Store. If the issue persists, contact support before deleting the app.")
+						Text(verbatim: ZagAppLanguage.localized("Library Unavailable")).font(.title2.bold())
+						Text(verbatim: ZagAppLanguage.localized("Zag Store could not open its local library. Your existing apps, certificates and library files have not been automatically deleted. Unlock your device, check available storage, then close and reopen Zag Store. If the issue persists, contact support before deleting the app."))
 							.font(.body).foregroundStyle(.secondary).multilineTextAlignment(.center)
 					}
 					.padding(28)
@@ -59,6 +61,10 @@ struct FeatherApp: App {
 					.onAppear { ZagStartupDiagnostics.mark("ui.storage-recovery") }
 				}
 			}
+            .task(id: "\(appLanguage.rawValue)|\(translationScenePhase == .active)|\(automaticTranslations)") {
+                guard automaticTranslations, translationScenePhase == .active else { return }
+                await ZagOfficialTranslations.shared.check(language: appLanguage.rawValue, force: false)
+            }
 			.environment(\.locale, appLanguage.locale)
 			.environment(\.zagTranslationRevision, translationRevision)
 			.environment(
@@ -464,7 +470,7 @@ private struct ZagAnimatedLaunchOverlay: View {
                             Color.clear
                                 .contentShape(Rectangle())
                                 .onTapGesture { skipVideoRequested = true }
-                                .accessibilityLabel("Skip introduction")
+                                .accessibilityLabel(ZagAppLanguage.localized("Skip introduction"))
                                 .accessibilityAddTraits(.isButton)
                         }
                     } else {

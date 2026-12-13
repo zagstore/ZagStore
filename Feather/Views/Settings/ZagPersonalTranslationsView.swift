@@ -48,7 +48,7 @@ struct ZagPersonalTranslationsSection: View {
             Button {
                 perform {
                     operationLanguage = code
-                    document = ZagTranslationDocument(data: try ZagPersonalTranslations.shared.export(language: code))
+                    document = ZagTranslationDocument(data: try ZagPersonalTranslations.shared.export(language: code, schema: ZagAppLanguage.translationSchema))
                     exporting = true
                 }
             } label: {
@@ -70,7 +70,7 @@ struct ZagPersonalTranslationsSection: View {
                 Label(text("Reload Translations"), systemImage: "arrow.clockwise")
             }
             Button(role: .destructive) { restoring = true } label: {
-                Label(text("Restore Default Translation"), systemImage: "arrow.uturn.backward")
+                Label(text("Restore Official Translation"), systemImage: "arrow.uturn.backward")
             }
         } header: {
             Text(verbatim: text("Personal Translations"))
@@ -86,7 +86,7 @@ struct ZagPersonalTranslationsSection: View {
                 }
                 let scoped = url.startAccessingSecurityScopedResource()
                 defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-                _ = try ZagPersonalTranslations.shared.install(ZagPersonalTranslations.read(url), language: operationLanguage)
+                _ = try ZagPersonalTranslations.shared.install(ZagPersonalTranslations.read(url), language: operationLanguage, schema: ZagAppLanguage.translationSchema)
                 changed()
                 message = text("Translations Imported")
             }
@@ -94,8 +94,8 @@ struct ZagPersonalTranslationsSection: View {
         .fileExporter(isPresented: $exporting, document: document, contentType: .json, defaultFilename: operationLanguage + ".json") { result in
             if case .failure(let error) = result { message = error.localizedDescription }
         }
-        .confirmationDialog(text("Restore Default Translation"), isPresented: $restoring, titleVisibility: .visible) {
-            Button(text("Restore Default Translation"), role: .destructive) {
+        .confirmationDialog(text("Restore Official Translation"), isPresented: $restoring, titleVisibility: .visible) {
+            Button(text("Restore Official Translation"), role: .destructive) {
                 perform {
                     try ZagPersonalTranslations.shared.restore(language: code)
                     changed()

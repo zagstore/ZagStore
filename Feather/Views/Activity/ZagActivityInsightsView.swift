@@ -122,14 +122,14 @@ struct ZagActivityInsightsView: View {
 			if figures.trend.total > 0 { trend(figures.trend) }
 			if let rate = figures.insights.successRate { reliability(figures.insights, rate: rate) }
 			if !figures.insights.topApps.isEmpty {
-				ZagInsightsPanel(title: "Most Active Apps") {
+				ZagInsightsPanel(title: ZagAppLanguage.localized("Most Active Apps")) {
 					ranked(figures.insights.topApps) { entry in
 						ZagActivityArtworkView(artwork: entry.artwork, symbol: "app.dashed", size: 36)
 					}
 				}
 			}
 			if !figures.insights.topSources.isEmpty {
-				ZagInsightsPanel(title: "Repositories") {
+				ZagInsightsPanel(title: ZagAppLanguage.localized("Repositories")) {
 					ranked(figures.insights.topSources) { entry in
 						ZagInsightsRepositoryIcon(url: entry.iconURL)
 					}
@@ -147,7 +147,7 @@ struct ZagActivityInsightsView: View {
 		let previous = figures?.previous
 		let wide = typeSize.isAccessibilitySize
 		let layout = wide ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(alignment: .top, spacing: 8))
-		return ZagInsightsPanel(title: "Outcomes") {
+		return ZagInsightsPanel(title: ZagAppLanguage.localized("Outcomes")) {
 			VStack(alignment: .leading, spacing: 14) {
 				ZagScopeBar(
 					selection: $periodRaw,
@@ -174,7 +174,7 @@ struct ZagActivityInsightsView: View {
 		} footer: {
 			Text(period == .all
 				 ? ZagAppLanguage.localized("Each figure counts apps: refreshing three apps at once counts three.")
-				 : ZagAppLanguage.formatted("Each figure counts apps: refreshing three apps at once counts three. Arrows compare with the \(period == .week ? 7 : 30) days before."))
+				 : ZagAppLanguage.dynamic("Each figure counts apps: refreshing three apps at once counts three. Arrows compare with the {0} days before.", arguments: [ZagAppLanguage.argument(period == .week ? 7 : 30)], fallback: ZagAppLanguage.formatted("Each figure counts apps: refreshing three apps at once counts three. Arrows compare with the \(period == .week ? 7 : 30) days before.")))
 		}
 	}
 
@@ -208,7 +208,7 @@ struct ZagActivityInsightsView: View {
 	/// Stacked bars in the outcome colours: a day each, or a month each for
 	/// longer histories.
 	private func trend(_ trend: ZagActivityTrend) -> some View {
-		ZagInsightsPanel(title: "Over Time") {
+		ZagInsightsPanel(title: ZagAppLanguage.localized("Over Time")) {
 			ZagInsightsTrendChart(trend: trend)
 				.accessibilityElement(children: .ignore)
 				.accessibilityLabel(Text(trendDescription(trend)))
@@ -234,14 +234,14 @@ struct ZagActivityInsightsView: View {
 		guard let busiest = trend.buckets.max(by: { $0.total < $1.total }), busiest.total > 0 else { return "" }
 		let date = busiest.start.formatted(trend.unit == .day ? .dateTime.weekday(.wide).day().month(.wide)
 										   : .dateTime.month(.wide).year())
-		return ZagAppLanguage.formatted("\(trend.total) entries. Busiest: \(date), with \(busiest.total).")
+		return ZagAppLanguage.dynamic("{0} entries. Busiest: {1}, with {2}.", arguments: [ZagAppLanguage.argument(trend.total), ZagAppLanguage.argument(date), ZagAppLanguage.argument(busiest.total)], fallback: ZagAppLanguage.formatted("\(trend.total) entries. Busiest: \(date), with \(busiest.total)."))
 	}
 
 	/// The share of finished operations that succeeded, as a ring.
 	private func reliability(_ insights: ZagActivityInsights, rate: Double) -> some View {
 		let tint: Color = rate >= 0.9 ? .green : rate >= 0.7 ? .orange : .red
 		let percent = rate.formatted(.percent.precision(.fractionLength(0)))
-		return ZagInsightsPanel(title: "Reliability") {
+		return ZagInsightsPanel(title: ZagAppLanguage.localized("Reliability")) {
 			HStack(spacing: 16) {
 				ZStack {
 					Circle().stroke(tint.opacity(0.16), lineWidth: 8)
@@ -259,7 +259,7 @@ struct ZagActivityInsightsView: View {
 				VStack(alignment: .leading, spacing: 4) {
 					Text(insights.operations == 1
 						 ? ZagAppLanguage.localized("1 operation")
-						 : ZagAppLanguage.formatted("\(insights.operations) operations"))
+						 : ZagAppLanguage.counted("{0} operations", count: insights.operations, fallback: ZagAppLanguage.formatted("\(insights.operations) operations")))
 						.font(.headline)
 					Text(insights.failures == 0
 						 ? ZagAppLanguage.localized("All succeeded")
@@ -275,7 +275,7 @@ struct ZagActivityInsightsView: View {
 				Spacer(minLength: 0)
 			}
 			.accessibilityElement(children: .contain)
-			.accessibilityLabel(Text("\(percent) of \(insights.operations) operations succeeded"))
+			.accessibilityLabel(Text(verbatim: ZagAppLanguage.template("{0} of {1} operations succeeded", arguments: [ZagAppLanguage.argument(percent), ZagAppLanguage.argument(insights.operations)])))
 		} footer: {
 			Text(verbatim: ZagAppLanguage.localized("Signing, installing, updating and refreshing; imports aren't counted."))
 		}
@@ -310,13 +310,13 @@ struct ZagActivityInsightsView: View {
 	private func onDevice(_ insights: ZagActivityInsights) -> some View {
 		let signed = insights.summary.signed
 		let present = insights.signedNowInstalled
-		return ZagInsightsPanel(title: "On This Device") {
+		return ZagInsightsPanel(title: ZagAppLanguage.localized("On This Device")) {
 			VStack(alignment: .leading, spacing: 8) {
 				HStack(alignment: .firstTextBaseline, spacing: 6) {
 					Text(present.formatted())
 						.font(.system(.title2, design: .rounded, weight: .bold))
 						.monospacedDigit()
-					Text(ZagAppLanguage.formatted("of \(signed) signed apps are on this \(ZagDeviceWording.noun) now"))
+					Text(ZagAppLanguage.dynamic("of {0} signed apps are on this {1} now", arguments: [ZagAppLanguage.argument(signed), ZagAppLanguage.argument(ZagDeviceWording.noun)], fallback: ZagAppLanguage.formatted("of \(signed) signed apps are on this \(ZagDeviceWording.noun) now")))
 						.font(.subheadline)
 						.foregroundStyle(.secondary)
 						.fixedSize(horizontal: false, vertical: true)
@@ -326,7 +326,7 @@ struct ZagActivityInsightsView: View {
 			.accessibilityElement(children: .combine)
 		} footer: {
 			Text(appModel.installedNowIsLive
-				 ? ZagAppLanguage.formatted("From this \(ZagDeviceWording.noun)'s app list. A signed app that is installed now may have been installed by Zag Store or another way.")
+				 ? ZagAppLanguage.dynamic("From this {0}'s app list. A signed app that is installed now may have been installed by Zag Store or another way.", arguments: [ZagAppLanguage.argument(ZagDeviceWording.noun)], fallback: ZagAppLanguage.formatted("From this \(ZagDeviceWording.noun)'s app list. A signed app that is installed now may have been installed by Zag Store or another way."))
 				 : ZagAppLanguage.localized("From the app list Zag Store last confirmed. Check Installed Apps in More to read it again."))
 		}
 	}
@@ -334,13 +334,13 @@ struct ZagActivityInsightsView: View {
 	/// How much of the period has full records.
 	private func completeness(_ figures: Figures) -> some View {
 		let complete = figures.total - figures.earlier
-		return ZagInsightsPanel(title: "Record Completeness") {
+		return ZagInsightsPanel(title: ZagAppLanguage.localized("Record Completeness")) {
 			VStack(alignment: .leading, spacing: 8) {
 				HStack(alignment: .firstTextBaseline, spacing: 6) {
 					Text(complete.formatted())
 						.font(.system(.title2, design: .rounded, weight: .bold))
 						.monospacedDigit()
-					Text(ZagAppLanguage.formatted("of \(figures.total) entries have full records"))
+					Text(ZagAppLanguage.dynamic("of {0} entries have full records", arguments: [ZagAppLanguage.argument(figures.total)], fallback: ZagAppLanguage.formatted("of \(figures.total) entries have full records")))
 						.font(.subheadline)
 						.foregroundStyle(.secondary)
 						.fixedSize(horizontal: false, vertical: true)
@@ -354,7 +354,7 @@ struct ZagActivityInsightsView: View {
 			.accessibilityElement(children: .combine)
 		} footer: {
 			Text(appModel.recordingSince.map {
-				ZagAppLanguage.formatted("Before \($0.formatted(date: .long, time: .omitted)), Zag Store recorded only updates and certificate signing. Apps installed then appear as Signed, and their installation can't be confirmed after the fact.")
+				ZagAppLanguage.dynamic("Before {0}, Zag Store recorded only updates and certificate signing. Apps installed then appear as Signed, and their installation can't be confirmed after the fact.", arguments: [ZagAppLanguage.argument($0.formatted(date: .long, time: .omitted))], fallback: ZagAppLanguage.formatted("Before \($0.formatted(date: .long, time: .omitted)), Zag Store recorded only updates and certificate signing. Apps installed then appear as Signed, and their installation can't be confirmed after the fact."))
 			} ?? ZagAppLanguage.localized("Earlier versions of Zag Store recorded only updates and certificate signing. Apps installed then appear as Signed, and their installation can't be confirmed after the fact."))
 		}
 	}
@@ -364,10 +364,10 @@ struct ZagActivityInsightsView: View {
 	@ViewBuilder
 	private var accountInsights: some View {
 		let events = accountModel.events
-		ZagInsightsPanel(title: "Profile") {
+		ZagInsightsPanel(title: ZagAppLanguage.localized("Profile")) {
 			VStack(spacing: 10) {
 				LabeledContent(ZagAppLanguage.localized("Profile"), value: ZagAppLanguage.localized("Guest"))
-				LabeledContent(ZagAppLanguage.localized("Stored"), value: ZagAppLanguage.formatted("On this \(ZagDeviceWording.noun) only"))
+				LabeledContent(ZagAppLanguage.localized("Stored"), value: ZagAppLanguage.dynamic("On this {0} only", arguments: [ZagAppLanguage.argument(ZagDeviceWording.noun)], fallback: ZagAppLanguage.formatted("On this \(ZagDeviceWording.noun) only")))
 				LabeledContent(ZagAppLanguage.localized("Events"), value: events.count.formatted())
 				if let first = events.map(\.occurredAt).min() {
 					LabeledContent(ZagAppLanguage.localized("First Recorded"), value: first.formatted(date: .abbreviated, time: .omitted))
@@ -380,7 +380,7 @@ struct ZagActivityInsightsView: View {
 		if !accountModel.categories.isEmpty {
 			let counts = Dictionary(grouping: events, by: \.category).mapValues(\.count)
 			let most = max(counts.values.max() ?? 1, 1)
-			ZagInsightsPanel(title: "By Category") {
+			ZagInsightsPanel(title: ZagAppLanguage.localized("By Category")) {
 				VStack(spacing: 12) {
 					ForEach(accountModel.categories, id: \.self) { category in
 						let count = counts[category] ?? 0
@@ -432,11 +432,11 @@ extension ZagAppActivityFilter {
 
 /// One Insights section: a title, a frosted pane, and an optional note.
 private struct ZagInsightsPanel<Content: View, Footer: View>: View {
-	let title: LocalizedStringKey
+	let title: String
 	@ViewBuilder let content: () -> Content
 	@ViewBuilder let footer: () -> Footer
 
-	init(title: LocalizedStringKey, @ViewBuilder content: @escaping () -> Content,
+	init(title: String, @ViewBuilder content: @escaping () -> Content,
 		 @ViewBuilder footer: @escaping () -> Footer) {
 		self.title = title
 		self.content = content
@@ -465,7 +465,7 @@ private struct ZagInsightsPanel<Content: View, Footer: View>: View {
 }
 
 extension ZagInsightsPanel where Footer == EmptyView {
-	init(title: LocalizedStringKey, @ViewBuilder content: @escaping () -> Content) {
+	init(title: String, @ViewBuilder content: @escaping () -> Content) {
 		self.init(title: title, content: content, footer: { EmptyView() })
 	}
 }

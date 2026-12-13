@@ -337,7 +337,7 @@ struct ZagTodayLayout: View {
 										.foregroundStyle(.primary)
 										.lineLimit(2)
 										.multilineTextAlignment(.leading)
-									Text("\(app.sourceCount) sources")
+									Text(verbatim: ZagAppLanguage.template("{0} sources", arguments: [ZagAppLanguage.argument(app.sourceCount)]))
 										.font(.caption)
 										.foregroundStyle(.secondary)
 								}

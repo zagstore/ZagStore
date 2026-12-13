@@ -23,7 +23,7 @@ struct VersionHistoryView: View {
 					AppVersionInfo(
 						version: version.version,
 						date: version.date?.date,
-						description: version.localizedDescription ?? .localized("No release notes available")
+						description: version.localizedDescription ?? ZagAppLanguage.localized("No release notes available")
 					)
 					.padding(.horizontal)
 					.background(Color(.systemBackground))

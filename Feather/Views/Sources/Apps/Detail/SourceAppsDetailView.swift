@@ -339,23 +339,23 @@ struct SourceAppsDetailView: View {
 		NBSection(ZagAppLanguage.localized("Information")) {
 			VStack(spacing: 12) {
 				if let sourceName = source.name {
-					_infoRow(title: .localized("Source"), value: sourceName)
+					_infoRow(title: ZagAppLanguage.localized("Source"), value: sourceName)
 				}
                         
 				if let developer = app.developer {
-					_infoRow(title: .localized("Developer"), value: developer)
+					_infoRow(title: ZagAppLanguage.localized("Developer"), value: developer)
 				}
 				
 				if let size = app.size {
-					_infoRow(title: .localized("Size"), value: size.formattedByteCount)
+					_infoRow(title: ZagAppLanguage.localized("Size"), value: size.formattedByteCount)
 				}
 				
 				if let category = app.category {
-					_infoRow(title: .localized("Category"), value: category.capitalized)
+					_infoRow(title: ZagAppLanguage.localized("Category"), value: category.capitalized)
 				}
 				
 				if let version = app.currentVersion {
-					_infoRow(title: .localized("Version"), value: version)
+					_infoRow(title: ZagAppLanguage.localized("Version"), value: version)
 				}
 
 				if let minimum = app.currentAppVersion?.minOSVersion {
@@ -380,7 +380,7 @@ struct SourceAppsDetailView: View {
 						: minimum.description
 
 					_infoRow(
-						title: .localized("Minimum iOS"),
+						title: ZagAppLanguage.localized("Minimum iOS"),
 						value: version
 					)
 
@@ -401,7 +401,7 @@ struct SourceAppsDetailView: View {
 				{
 					if let installedVariant = _installedVariantLabel(bundleID: bundleID) {
 						_infoRow(
-							title: .localized("Installed Variant"),
+							title: ZagAppLanguage.localized("Installed Variant"),
 							value: installedVariant
 						)
 					}
@@ -410,17 +410,17 @@ struct SourceAppsDetailView: View {
 						? installed.version
 						: "\(installed.version) (\(installed.build))"
 					_infoRow(
-						title: .localized("Installed"),
+						title: ZagAppLanguage.localized("Installed"),
 						value: installedValue
 					)
 				}
 				
 				if let date = app.currentDate?.date {
-					_infoRow(title: .localized("Updated"), value: DateFormatter.localizedString(from: date, dateStyle: .medium, timeStyle: .none))
+					_infoRow(title: ZagAppLanguage.localized("Updated"), value: DateFormatter.localizedString(from: date, dateStyle: .medium, timeStyle: .none))
 				}
 				
 				if let bundleId = app.id {
-					_infoRow(title: .localized("Identifier"), value: bundleId)
+					_infoRow(title: ZagAppLanguage.localized("Identifier"), value: bundleId)
 				}
 			}
 		}
@@ -432,7 +432,7 @@ struct SourceAppsDetailView: View {
 
 		if _showInternalMetadata {
 			Divider()
-			NBSection("Developer Metadata") {
+			NBSection(ZagAppLanguage.localized("Developer Metadata")) {
 				VStack(spacing: 12) {
 					_infoRow(title: "Bundle ID", value: app.id ?? "Unknown")
 					_infoRow(title: "Unique ID", value: app.currentUniqueId)
@@ -457,7 +457,7 @@ struct SourceAppsDetailView: View {
 				Group {
 					if let entitlements = appPermissions.entitlements {
 						NBTitleWithSubtitleView(
-							title: .localized("Entitlements"),
+							title: ZagAppLanguage.localized("Entitlements"),
 							subtitle: entitlements.map(\.name).joined(separator: "\n")
 						)
 					} else {
@@ -540,7 +540,7 @@ private extension SourceAppsDetailView {
 			forKey: "zagStore.repositoryAppOrigins"
 		) as? [String: String] ?? [:]
 		guard let trackedName = appOrigins[bundleID], !trackedName.isEmpty else {
-			return .localized("Tracked Variant")
+			return ZagAppLanguage.localized("Tracked Variant")
 		}
 
 		// A new release can change the release notes without changing variants.

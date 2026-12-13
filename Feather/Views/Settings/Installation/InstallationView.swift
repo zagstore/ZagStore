@@ -700,7 +700,7 @@ struct RPPairingDiagnosticsView: View {
 				.disabled(!pairingCore.pairingFileExists || pairingCore.installedAppsState == .refreshing)
 
 				if case .loaded(let count) = pairingCore.installedAppsState {
-					LabeledContent(ZagAppLanguage.localized("Last Inventory")) { Text(verbatim: ZagAppLanguage.formatted("\(count) apps")) }
+					LabeledContent(ZagAppLanguage.localized("Last Inventory")) { Text(verbatim: ZagAppLanguage.counted("{0} apps", count: count, fallback: ZagAppLanguage.formatted("\(count) apps"))) }
 				}
 
 				if let debugKeys = pairingCore.installedAppsDebugKeys, !debugKeys.isEmpty {

@@ -364,7 +364,7 @@ struct CertificatesView: View {
 			Text(
 				String(
 					format: .localized("Delete %@ from Zag Store? This removes the certificate and its signing files."),
-					cert.nickname ?? Storage.shared.getProvisionFileDecoded(for: cert)?.Name ?? .localized("this certificate")
+					cert.nickname ?? Storage.shared.getProvisionFileDecoded(for: cert)?.Name ?? ZagAppLanguage.localized("this certificate")
 				)
 			)
 		}

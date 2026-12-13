@@ -407,7 +407,7 @@ struct ZagDevicesPage: View {
 			ZagActivityGroup {
 				ForEach(Array(shown.enumerated()), id: \.element.id) { index, fact in
 					rowLayout {
-						Text(fact.title)
+						Text(verbatim: ZagAppLanguage.localized(fact.title))
 						if !typeSize.isAccessibilitySize { Spacer(minLength: 12) }
 						Text(fact.value + (fact.source == .modelList ? " †" : ""))
 							.foregroundStyle(.secondary)
@@ -592,7 +592,7 @@ private struct ZagDeviceStorageBar: View {
 				ForEach(segments.filter { $0.title != nil }, id: \.id) { segment in
 					HStack(spacing: 5) {
 						Circle().fill(segment.color).frame(width: 8, height: 8)
-						Text(segment.title ?? "")
+						Text(verbatim: segment.title.map { ZagAppLanguage.localized($0) } ?? "")
 							.font(.footnote)
 							.foregroundStyle(.secondary)
 					}
@@ -697,7 +697,7 @@ struct ZagStorageDetailView: View {
 					})
 					.frame(height: 12)
 					if let report = storage.report {
-						Text("Measured \(report.measuredAt.formatted(.relative(presentation: .named))). Sizes are disk space allocated to Zag Store's own files; apps installed on this device are not included.")
+						Text(verbatim: ZagAppLanguage.template("Measured {0}. Sizes are disk space allocated to Zag Store's own files; apps installed on this device are not included.", arguments: [ZagAppLanguage.argument(report.measuredAt.formatted(.relative(presentation: .named)))]))
 							.font(.footnote)
 							.foregroundStyle(.secondary)
 							.fixedSize(horizontal: false, vertical: true)
@@ -711,8 +711,8 @@ struct ZagStorageDetailView: View {
 					HStack(alignment: .firstTextBaseline, spacing: 10) {
 						Circle().fill(Self.palette[category] ?? .gray).frame(width: 9, height: 9)
 						VStack(alignment: .leading, spacing: 2) {
-							Text(category.title)
-							Text(category.explanation)
+							Text(verbatim: ZagAppLanguage.localized(category.title))
+							Text(verbatim: ZagAppLanguage.localized(category.explanation))
 								.font(.footnote)
 								.foregroundStyle(.secondary)
 								.fixedSize(horizontal: false, vertical: true)
@@ -734,8 +734,8 @@ struct ZagStorageDetailView: View {
 					} label: {
 						HStack {
 							VStack(alignment: .leading, spacing: 2) {
-								Text(action.title)
-								Text(action.subtitle)
+								Text(verbatim: ZagAppLanguage.localized(action.title))
+								Text(verbatim: ZagAppLanguage.localized(action.subtitle))
 									.font(.footnote)
 									.foregroundStyle(.secondary)
 									.fixedSize(horizontal: false, vertical: true)

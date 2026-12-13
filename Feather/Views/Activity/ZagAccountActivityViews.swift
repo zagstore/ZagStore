@@ -28,7 +28,7 @@ struct ZagAccountActivityContent: View {
 					withAnimation(.easeInOut(duration: 0.22)) { state.accountCategory = nil }
 				} label: {
 					HStack(spacing: 6) {
-						Text(category.title)
+						Text(verbatim: ZagAppLanguage.localized(category.title))
 						Image(systemName: "xmark").font(.caption2.weight(.bold))
 					}
 					.font(.subheadline.weight(.medium))
@@ -91,8 +91,8 @@ struct ZagAccountActivityContent: View {
 					.foregroundStyle(.secondary)
 				if let latest = model.events.map(\.occurredAt).max() {
 					Text(model.events.count == 1
-						 ? ZagAppLanguage.formatted("1 event · latest \(latest.formatted(.relative(presentation: .named)))")
-						 : ZagAppLanguage.formatted("\(model.events.count) events · latest \(latest.formatted(.relative(presentation: .named)))"))
+						 ? ZagAppLanguage.dynamic("1 event · latest {0}", arguments: [ZagAppLanguage.argument(latest.formatted(.relative(presentation: .named)))], fallback: ZagAppLanguage.formatted("1 event · latest \(latest.formatted(.relative(presentation: .named)))"))
+						 : ZagAppLanguage.dynamic("{0} events · latest {1}", arguments: [ZagAppLanguage.argument(model.events.count), ZagAppLanguage.argument(latest.formatted(.relative(presentation: .named)))], fallback: ZagAppLanguage.formatted("\(model.events.count) events · latest \(latest.formatted(.relative(presentation: .named)))")))
 						.font(.footnote)
 						.foregroundStyle(.secondary)
 				}
@@ -114,9 +114,9 @@ struct ZagAccountActivityContent: View {
 								   node: ZagActivityNode(symbol: Self.symbol(event), tint: failed ? .red : tint),
 								   isFirst: false, isLast: isLast, nodeCenter: 25) {
 			VStack(alignment: .leading, spacing: 2) {
-				Text(event.title)
+				Text(verbatim: ZagAppLanguage.localized(event.title))
 					.font(.body.weight(.semibold))
-				(Text(event.category.title).foregroundColor(failed ? .red : tint).fontWeight(.medium)
+				(Text(verbatim: ZagAppLanguage.localized(event.category.title)).foregroundColor(failed ? .red : tint).fontWeight(.medium)
 				 + Text(failed ? " · " + ZagAppLanguage.localized("Failed") : ""))
 					.font(.subheadline)
 					.foregroundStyle(.secondary)
@@ -139,7 +139,7 @@ struct ZagAccountActivityContent: View {
 			Text(verbatim: query.isEmpty && state.accountCategory == nil ? ZagAppLanguage.localized("No Account Activity Yet") : ZagAppLanguage.localized("No Results"))
 				.font(.headline)
 			Text(query.isEmpty && state.accountCategory == nil
-				 ? ZagAppLanguage.formatted("Profile photo changes and settings backups made on this \(ZagDeviceWording.noun) appear here.")
+				 ? ZagAppLanguage.dynamic("Profile photo changes and settings backups made on this {0} appear here.", arguments: [ZagAppLanguage.argument(ZagDeviceWording.noun)], fallback: ZagAppLanguage.formatted("Profile photo changes and settings backups made on this \(ZagDeviceWording.noun) appear here."))
 				 : ZagAppLanguage.localized("No account activity matches."))
 				.font(.subheadline)
 				.foregroundStyle(.secondary)

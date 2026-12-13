@@ -508,7 +508,7 @@ extension SourceAppsTableRepresentableView { class Coordinator: NSObject, UITabl
 			previewProvider: nil
 		) { _ in
 			let versionsMenu = UIMenu(
-				title: .localized("Copy Download URLs"),
+				title: ZagAppLanguage.localized("Copy Download URLs"),
 				image: UIImage(systemName: "list.bullet"),
 				children: self._contextActions(for: entry.app, with: { version in
 					UIPasteboard.general.string = version?.absoluteString
@@ -516,7 +516,7 @@ extension SourceAppsTableRepresentableView { class Coordinator: NSObject, UITabl
 			)
 			
 				let downloadsMenu = UIMenu(
-				title: .localized("Previous Versions"),
+				title: ZagAppLanguage.localized("Previous Versions"),
 				image: UIImage(systemName: "square.and.arrow.down.on.square"),
 				children: self._previousVersionElements(for: entry.app, source: entry.source)
 			)

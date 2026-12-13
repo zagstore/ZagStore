@@ -898,13 +898,13 @@ private struct ZagAppleIDSelectionView: View {
 							if ZagNativeAppleIDs.shared.connectedToken(account.id) != nil {
 								Button(activeID == nil && !forceChoice ? ZagAppLanguage.localized("Activate and Continue") : ZagAppLanguage.localized("Continue")) { finish(account.id) }
 							} else {
-								ZagDeferredNavigationLink("Authenticate Selected Apple ID", scope: Self.self) {
+								ZagDeferredNavigationLink(ZagAppLanguage.localized("Authenticate Selected Apple ID"), scope: Self.self) {
 									ZagAppleIDAuthenticationView(account: account, onAuthenticated: finish)
 								}
 							}
 						}
 						if !forceChoice {
-							ZagDeferredNavigationLink("Add Apple ID", scope: Self.self) {
+							ZagDeferredNavigationLink(ZagAppLanguage.localized("Add Apple ID"), scope: Self.self) {
 								ZagAppleIDAuthenticationView(account: nil, onAuthenticated: finish)
 							}
 						}

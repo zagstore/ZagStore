@@ -587,9 +587,9 @@ struct LibraryView: View {
 	@ViewBuilder
 	private func _removeAppSheetContent(_ app: AnyApp) -> some View {
         ZagRemovalConfirmationSheet(
-            title: String(format: .localized("Remove “%@”?"), app.base.name ?? .localized("this app")),
+            title: String(format: .localized("Remove “%@”?"), app.base.name ?? ZagAppLanguage.localized("this app")),
             message: .localized("This will uninstall the app from your \(ZagDeviceWording.noun). Its stored copy will remain in Zag Store so you can install it again later."),
-            destructiveTitle: .localized("Delete App"),
+            destructiveTitle: ZagAppLanguage.localized("Delete App"),
             confirm: {
                 let target = app.base
                 _pendingRemoveApp = nil
@@ -738,7 +738,7 @@ struct LibraryView: View {
 			if _selectedScope == .all || _selectedScope == .installed {
 				Section {
 					ZagLibraryHeader(
-						title: .localized("Installed"),
+						title: ZagAppLanguage.localized("Installed"),
 						count: snapshot.installed.count + 1,
 						isCollapsed: _installedCollapsed,
 						trailingTitle: _refreshingNativeApps ? "Cancel" : "Refresh All · \(eligibleCount)",
@@ -798,7 +798,7 @@ struct LibraryView: View {
 			   _selectedScope == .all || _selectedScope == .signed {
 				Section {
 					ZagLibraryHeader(
-						title: .localized("Signed"),
+						title: ZagAppLanguage.localized("Signed"),
 						count: snapshot.signedOnly.count,
 						isCollapsed: _signedCollapsed
 					) {
@@ -839,7 +839,7 @@ struct LibraryView: View {
 			   _selectedScope == .all || _selectedScope == .imported {
 				Section {
 					ZagLibraryHeader(
-						title: .localized("Imported"),
+						title: ZagAppLanguage.localized("Imported"),
 						count: snapshot.imported.count,
 						isCollapsed: _importedCollapsed
 					) {
@@ -1147,7 +1147,7 @@ struct LibraryView: View {
 
                 if _editMode.isEditing {
                     NBToolbarButton(
-                        .localized("Delete"),
+                        ZagAppLanguage.localized("Delete"),
                         systemImage: "trash",
                         isDisabled: _selectedAppUUIDs.isEmpty
                     ) {
@@ -1549,8 +1549,8 @@ extension LibraryView {
 			guard UIApplication.removeApp(with: identifier) else {
 				_removingBundleIDs.remove(identifier)
 				UIAlertController.showAlertWithOk(
-					title: .localized("Remove App"),
-					message: .localized("Zag Store could not remove this application.")
+					title: ZagAppLanguage.localized("Remove App"),
+					message: ZagAppLanguage.localized("Zag Store could not remove this application.")
 				)
 				return
 			}
@@ -1562,8 +1562,8 @@ extension LibraryView {
 				} else {
 					_removingBundleIDs.remove(identifier)
 					UIAlertController.showAlertWithOk(
-						title: .localized("Remove App"),
-						message: .localized("The uninstall request was sent, but iOS still reports the app as installed.")
+						title: ZagAppLanguage.localized("Remove App"),
+						message: ZagAppLanguage.localized("The uninstall request was sent, but iOS still reports the app as installed.")
 					)
 				}
 			}
@@ -1585,7 +1585,7 @@ extension LibraryView {
 				// trying a fallback that cannot help.
 				_removingBundleIDs.remove(identifier)
 				UIAlertController.showAlertWithOk(
-					title: .localized("Remove App"),
+					title: ZagAppLanguage.localized("Remove App"),
 					message: reason.localizedDescription
 				)
 			} catch let reason as ZagRPPairingUninstallFailure {
@@ -1593,7 +1593,7 @@ extension LibraryView {
 				// because the app was not confirmed removed.
 				_removingBundleIDs.remove(identifier)
 				UIAlertController.showAlertWithOk(
-					title: .localized("Remove App"),
+					title: ZagAppLanguage.localized("Remove App"),
 					message: reason.localizedDescription
 				)
 			} catch {
@@ -1912,15 +1912,15 @@ extension LibraryView {
 
 
 
-			case .all: return .localized("All")
+			case .all: return ZagAppLanguage.localized("All")
 
-			case .installed: return .localized("Installed")
+			case .installed: return ZagAppLanguage.localized("Installed")
 
-			case .signed: return .localized("Signed")
+			case .signed: return ZagAppLanguage.localized("Signed")
 
 
 
-			case .imported: return .localized("Imported")
+			case .imported: return ZagAppLanguage.localized("Imported")
 
 
 
@@ -2462,7 +2462,7 @@ private struct ZagUpdateRow: View {
 
 	private var releaseDateText: String? {
 		if mode == .recentlyUpdated {
-			return .localized("Today")
+			return ZagAppLanguage.localized("Today")
 		}
 		guard let releaseDate else { return nil }
 
@@ -2477,7 +2477,7 @@ private struct ZagUpdateRow: View {
 
 		switch days {
 		case 0:
-			return .localized("Today")
+			return ZagAppLanguage.localized("Today")
 		case 1:
 			return "1 Day Ago"
 		case 2:
@@ -2636,10 +2636,10 @@ private struct ZagUpdateRow: View {
 			let showsOpen = mode == .recentlyUpdated || justCompleted
 			ZagInstallControl(
 				mode: showsOpen
-					? .pill(ZagInstallPill(title: .localized("Open"), accessibilityLabel: "Open \(update.app.currentName)"))
+					? .pill(ZagInstallPill(title: ZagAppLanguage.localized("Open"), accessibilityLabel: "Open \(update.app.currentName)"))
 					: (stage != nil && !isFailed(stage))
 						? running
-						: .pill(ZagInstallPill(title: stage?.title ?? .localized("Update"), accessibilityLabel: "Update \(update.app.currentName)")),
+						: .pill(ZagInstallPill(title: stage?.title ?? ZagAppLanguage.localized("Update"), accessibilityLabel: "Update \(update.app.currentName)")),
 				fill: zagUpdatePillBackground,
 				action: {
 					if showsOpen {
@@ -2674,11 +2674,11 @@ private struct ZagUpdateRow: View {
 	) -> String {
 		switch stage {
 		case .downloading:
-			return .localized("Downloading")
+			return ZagAppLanguage.localized("Downloading")
 		case .importing, .signing, .readyToInstall:
-			return .localized("Preparing")
+			return ZagAppLanguage.localized("Preparing")
 		case .installing:
-			return .localized("Installing")
+			return ZagAppLanguage.localized("Installing")
 		default:
 			return ""
 		}
@@ -2706,7 +2706,7 @@ private struct ZagUpdateRow: View {
 						#if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
 						if !(error is ZagInstallCancelled) { ZagNativeAccountInstall.showInlineFailure(error, fallback: .installation) }
 						#else
-						UIAlertController.showAlertWithOk(title: .localized("Installation Failed"), message: error.localizedDescription)
+						UIAlertController.showAlertWithOk(title: ZagAppLanguage.localized("Installation Failed"), message: error.localizedDescription)
 						#endif
 					}
 				}
@@ -2715,7 +2715,7 @@ private struct ZagUpdateRow: View {
 				#if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
 				if !(error is ZagInstallCancelled) { ZagNativeAccountInstall.showInlineFailure(error) }
 				#else
-				UIAlertController.showAlertWithOk(title: .localized("Update Failed"), message: error.localizedDescription)
+				UIAlertController.showAlertWithOk(title: ZagAppLanguage.localized("Update Failed"), message: error.localizedDescription)
 				#endif
 			}
 		}
@@ -3108,7 +3108,7 @@ private struct ZagCachedUpdateRow: View {
 			to: Calendar.current.startOfDay(for: Date())
 		).day ?? 0
 		switch days {
-		case 0: return .localized("Today")
+		case 0: return ZagAppLanguage.localized("Today")
 		case 1: return "1 Day Ago"
 		case 2: return "2 Days Ago"
 		case 3: return "3 Days Ago"

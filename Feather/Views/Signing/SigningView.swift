@@ -284,23 +284,23 @@ extension SigningView {
 				}
 			}
 			
-			_infoCell(.localized("Name"), desc: _temporaryOptions.appName ?? app.name) {
+			_infoCell(ZagAppLanguage.localized("Name"), desc: _temporaryOptions.appName ?? app.name) {
 				SigningPropertiesView(
-					title: .localized("Name"),
+					title: ZagAppLanguage.localized("Name"),
 					initialValue: _temporaryOptions.appName ?? (app.name ?? ""),
 					bindingValue: $_temporaryOptions.appName
 				)
 			}
-			_infoCell(.localized("Identifier"), desc: _temporaryOptions.appIdentifier ?? app.identifier) {
+			_infoCell(ZagAppLanguage.localized("Identifier"), desc: _temporaryOptions.appIdentifier ?? app.identifier) {
 				SigningPropertiesView(
-					title: .localized("Identifier"),
+					title: ZagAppLanguage.localized("Identifier"),
 					initialValue: _temporaryOptions.appIdentifier ?? (app.identifier ?? ""),
 					bindingValue: $_temporaryOptions.appIdentifier
 				)
 			}
-			_infoCell(.localized("Version"), desc: _temporaryOptions.appVersion ?? app.version) {
+			_infoCell(ZagAppLanguage.localized("Version"), desc: _temporaryOptions.appVersion ?? app.version) {
 				SigningPropertiesView(
-					title: .localized("Version"),
+					title: ZagAppLanguage.localized("Version"),
 					initialValue: _temporaryOptions.appVersion ?? (app.version ?? ""),
 					bindingValue: $_temporaryOptions.appVersion
 				)
@@ -973,7 +973,7 @@ extension SigningView {
 			return _appleIDOptions.installAfterSigning ? "Sign and Install" : "Sign"
 		}
 		#endif
-		return .localized("Start Signing")
+		return ZagAppLanguage.localized("Start Signing")
 	}
 
 	private var _canStartSigning: Bool {
@@ -1112,8 +1112,8 @@ extension SigningView {
 			certificate != nil || _temporaryOptions.signingOption != .default
 		else {
 			UIAlertController.showAlertWithOk(
-				title: .localized("No Certificate"),
-				message: .localized("Please go to settings and import a valid certificate"),
+				title: ZagAppLanguage.localized("No Certificate"),
+				message: ZagAppLanguage.localized("Please go to settings and import a valid certificate"),
 				isCancel: true
 			)
 			return

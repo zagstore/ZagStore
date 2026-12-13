@@ -30,7 +30,7 @@ struct SigningPropertiesView: View {
 		}
 		.toolbar {
 			NBToolbarButton(
-				.localized("Save"),
+				ZagAppLanguage.localized("Save"),
 				style: .text,
 				placement: .topBarTrailing,
 				isDisabled: saveButtonDisabled

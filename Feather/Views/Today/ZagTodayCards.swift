@@ -100,7 +100,7 @@ struct ZagLeadStoryCard: View {
 						.foregroundStyle(.white.opacity(0.86))
 						.lineLimit(2)
 				}
-				Text("\(ZagTodayDate.relative(article.published)) · \(article.readingMinutes) min read")
+				Text(verbatim: ZagAppLanguage.template("{0} · {1} min read", arguments: [ZagAppLanguage.argument(ZagTodayDate.relative(article.published)), ZagAppLanguage.argument(article.readingMinutes)]))
 					.font(.footnote.weight(.medium))
 					.foregroundStyle(.white.opacity(0.7))
 					.padding(.top, 4)
@@ -602,7 +602,7 @@ struct ZagCollectionTile: View {
 					.padding(.bottom, large ? 6 : 2)
 				Text(collection.name)
 					.font(large ? .title3.weight(.bold) : .headline)
-				Text("\(collection.count.formatted()) apps")
+				Text(verbatim: ZagAppLanguage.template("{0} apps", arguments: [ZagAppLanguage.argument(collection.count.formatted())]))
 					.font(.caption.weight(.medium))
 					.opacity(0.78)
 			}

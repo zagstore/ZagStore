@@ -66,7 +66,7 @@ struct SourceNewsCardInfoView: View {
 							Button {
 								UIApplication.shared.open(url)
 							} label: {
-								NBSheetButton(title: .localized("Open"), systemImage: "arrow.up.right")
+								NBSheetButton(title: ZagAppLanguage.localized("Open"), systemImage: "arrow.up.right")
 							}
 							.buttonStyle(.plain)
 						}

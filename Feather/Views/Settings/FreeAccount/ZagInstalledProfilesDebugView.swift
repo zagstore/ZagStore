@@ -232,7 +232,7 @@ struct ZagInstalledProfilesDebugView: View {
 						_row(profile)
 					}
 				} header: {
-					Text("Installed Profiles (\(probe.profiles.count))")
+					Text(verbatim: ZagAppLanguage.template("Installed Profiles ({0})", arguments: [ZagAppLanguage.argument(probe.profiles.count)]))
 				} footer: {
 					Text(verbatim: ZagAppLanguage.localized("Device lists inside profiles are counted, never shown."))
 				}

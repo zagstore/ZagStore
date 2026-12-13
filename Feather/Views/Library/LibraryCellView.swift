@@ -197,7 +197,7 @@ struct LibraryCellView: View {
 				NBTitleWithSubtitleView(
 					title:
 						app.name ??
-						.localized("Unknown"),
+						ZagAppLanguage.localized("Unknown"),
 					subtitle: _desc,
 					linelimit: 0
 				)
@@ -281,7 +281,7 @@ struct LibraryCellView: View {
 			Text(
 				String(
 					format: .localized("Delete %@ from Zag Store? This removes Zag Store's stored copy, but does not uninstall the app from your \(ZagDeviceWording.noun)."),
-					app.name ?? .localized("this app")
+					app.name ?? ZagAppLanguage.localized("this app")
 				)
 			)
 		}
@@ -306,7 +306,7 @@ struct LibraryCellView: View {
 		}
 
 		guard let storedDate else {
-			return version ?? .localized("Unknown")
+			return version ?? ZagAppLanguage.localized("Unknown")
 		}
 
 		let calendar = Calendar.current
@@ -536,7 +536,7 @@ extension LibraryCellView {
 					// One control: Sign contracts into the circle while signing
 					// and installing, and expands back.
 					ZagInstallControl(
-						mode: _runningMode ?? .pill(ZagInstallPill(title: .localized("Sign"), accessibilityLabel: "Sign \(app.name ?? "app")")),
+						mode: _runningMode ?? .pill(ZagInstallPill(title: ZagAppLanguage.localized("Sign"), accessibilityLabel: "Sign \(app.name ?? "app")")),
 						action: { _signImmediately(app) },
 						cancelAction: _canCancelFromControl ? _requestCancel : nil
 					)
@@ -741,9 +741,9 @@ extension LibraryCellView {
 
 	private func updateStageCaption(_ stage: ZagUpdateTransactionManager.Stage?) -> String {
 		switch stage {
-		case .downloading: return .localized("Downloading")
-		case .importing, .signing, .readyToInstall: return .localized("Preparing")
-		case .installing: return .localized("Installing")
+		case .downloading: return ZagAppLanguage.localized("Downloading")
+		case .importing, .signing, .readyToInstall: return ZagAppLanguage.localized("Preparing")
+		case .installing: return ZagAppLanguage.localized("Installing")
 		default: return ""
 		}
 	}
@@ -762,7 +762,7 @@ extension LibraryCellView {
 						#if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
 						ZagNativeAccountInstall.showInlineFailure(error, fallback: .installation)
 						#else
-						UIAlertController.showAlertWithOk(title: .localized("Installation Failed"), message: error.localizedDescription)
+						UIAlertController.showAlertWithOk(title: ZagAppLanguage.localized("Installation Failed"), message: error.localizedDescription)
 						#endif
 					}
 				}
@@ -770,7 +770,7 @@ extension LibraryCellView {
 				#if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
 				if !(error is ZagInstallCancelled) { ZagNativeAccountInstall.showInlineFailure(error) }
 				#else
-				UIAlertController.showAlertWithOk(title: .localized("Update Failed"), message: error.localizedDescription)
+				UIAlertController.showAlertWithOk(title: ZagAppLanguage.localized("Update Failed"), message: error.localizedDescription)
 				#endif
 			}
 		}
@@ -890,7 +890,7 @@ extension LibraryCellView {
 				ZagNativeAccountInstall.showInlineFailure(error, fallback: .installation)
 				#else
 				UIAlertController.showAlertWithOk(
-					title: .localized("Installation Failed"),
+					title: ZagAppLanguage.localized("Installation Failed"),
 					message: error.localizedDescription,
 					isCancel: true
 				)
@@ -919,7 +919,7 @@ extension LibraryCellView {
 			}
 			if method == .freeAppleAccount { _startNative(); return }
 			guard let certificate = ZagCertificateSelection.activeCertificate() else {
-				UIAlertController.showAlertWithOk(title: .localized("No Certificate"),
+				UIAlertController.showAlertWithOk(title: ZagAppLanguage.localized("No Certificate"),
 					message: "Select an imported certificate in Settings.", isCancel: true)
 				return
 			}
@@ -964,7 +964,7 @@ extension LibraryCellView {
 					}
 
 					UIAlertController.showAlertWithOk(
-						title: .localized("Error"),
+						title: ZagAppLanguage.localized("Error"),
 						message: error.localizedDescription,
 						isCancel: true
 					)
@@ -981,8 +981,8 @@ extension LibraryCellView {
 						}
 
 						UIAlertController.showAlertWithOk(
-							title: .localized("Installation Failed"),
-							message: .localized("Signing completed, but Zag Store could not locate the signed app."),
+							title: ZagAppLanguage.localized("Installation Failed"),
+							message: ZagAppLanguage.localized("Signing completed, but Zag Store could not locate the signed app."),
 							isCancel: true
 						)
 						return

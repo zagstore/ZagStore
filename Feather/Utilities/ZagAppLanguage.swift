@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CryptoKit)
+import CryptoKit
+#endif
 
 enum ZagAppLanguage: String, CaseIterable, Identifiable {
 
@@ -22,6 +25,23 @@ enum ZagAppLanguage: String, CaseIterable, Identifiable {
 
     static let preferenceKey = "ZagStore.appLanguage"
     static let defaultLanguage: Self = .englishUK
+    static let translationSchema: String? = {
+        #if canImport(CryptoKit)
+        guard let data = try? ZagPersonalTranslations.shared.schemaData() else { return nil }
+        return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        #else
+        return nil
+        #endif
+    }()
+    static let auditKey = "ZagStore.translationAudit"
+    private static func audit(_ value: String, key: String) -> String {
+        #if DEBUG || ZAG_LOCALISATION_AUDIT
+        if UserDefaults.standard.bool(forKey: auditKey), !key.contains("%") {
+            return "⟦" + value + "⟧"
+        }
+        #endif
+        return value
+    }
 
     // Enable additional languages only after catalogue and
     // actual interface validation.
@@ -250,8 +270,8 @@ enum ZagAppLanguage: String, CaseIterable, Identifiable {
 
         if bundle.bundleURL == Bundle.main.bundleURL,
            (table == nil || table == "Localizable"),
-           let personal = ZagPersonalTranslations.shared.override(key, language: selected.rawValue) {
-            return personal
+           let value = ZagPersonalTranslations.shared.resolved(key, language: selected.rawValue, schema: translationSchema) {
+            return audit(value, key: key)
         }
 
         var identifiers = selected.resourceIdentifiers
@@ -280,10 +300,14 @@ enum ZagAppLanguage: String, CaseIterable, Identifiable {
             )
 
             if value != missing {
-                return value
+                return audit(value, key: key)
             }
         }
-
+        if bundle.bundleURL == Bundle.main.bundleURL,
+           (table == nil || table == "Localizable"),
+           let value = ZagPersonalTranslations.shared.resolved(key, language: defaultLanguage.rawValue, schema: translationSchema) {
+            return audit(value, key: key)
+        }
         return fallback ?? key
     }
 }
@@ -343,7 +367,11 @@ struct ZagAppLanguageSettingsView: View {
                     "Choose the language used in Zag Store independently of your device language."
                 ))
             }
+            ZagOfficialTranslationsSection(language: ZagAppLanguage.current)
             ZagPersonalTranslationsSection(language: ZagAppLanguage.current)
+            #if DEBUG || ZAG_LOCALISATION_AUDIT
+            ZagTranslationAuditToggle()
+            #endif
         }
         .navigationTitle(ZagAppLanguage.localized("Language"))
         .navigationBarTitleDisplayMode(.inline)
@@ -355,5 +383,24 @@ struct ZagAppLanguageSettingsView: View {
 extension ZagAppLanguage {
     static func template(_ key: String, arguments: [String]) -> String {
         ZagTranslationTemplate.render(key, translation: localized(key), arguments: arguments)
+    }
+
+    static func argument<T>(_ value: T) -> String { String(describing: value) }
+    static func argument(_ value: Int) -> String { value.formatted(.number.locale(current.locale)) }
+    static func argument(_ value: Int64) -> String { value.formatted(.number.locale(current.locale)) }
+
+    /// Only explicit numbered templates enter this formatter. The previous
+    /// typed native expression is retained as a lazy fallback for absent data.
+    static func dynamic(_ key: String, arguments: [String], fallback: @autoclosure () -> String) -> String {
+        guard let value = ZagPersonalTranslations.shared.resolved(key, language: current.rawValue, schema: translationSchema),
+              ZagTranslationTemplate.compatible(key, value) else { return fallback() }
+        return audit(ZagTranslationTemplate.render(key, translation: value, arguments: arguments), key: key)
+    }
+    static func counted(_ key: String, count: Int, fallback: @autoclosure () -> String) -> String {
+        let category = ZagTranslationPlural.category(count, language: current.rawValue)
+        let alias = key + " [plural:" + category + "]"
+        guard let value = ZagPersonalTranslations.shared.resolved(alias, language: current.rawValue, schema: translationSchema),
+              ZagTranslationTemplate.compatible(key, value) else { return fallback() }
+        return audit(ZagTranslationTemplate.render(key, translation: value, arguments: [argument(count)]), key: key)
     }
 }

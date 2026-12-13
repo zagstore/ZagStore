@@ -24817,7 +24817,8 @@
             "value" : "Това действие не може да бъде отменено. Искате ли да продължите?"
           }
         }
-      }
+      },
+      "extractionState" : "manual"
     },
     "This allows you to set rules for automatically replacing the Bundle ID/Display Name when signing an app." : {
       "extractionState" : "manual",
@@ -27343,7 +27344,8 @@
             "value" : "설치됨"
           }
         }
-      }
+      },
+      "extractionState" : "manual"
     },
     "Refreshed" : {
       "localizations" : {
@@ -27894,7 +27896,8 @@
             "value" : "임시 파일"
           }
         }
-      }
+      },
+      "extractionState" : "manual"
     },
     "Diagnostic Log" : {
       "localizations" : {
@@ -27926,7 +27929,8 @@
             "value" : "다운로드한 앱"
           }
         }
-      }
+      },
+      "extractionState" : "manual"
     },
     "Exported Packages" : {
       "localizations" : {
@@ -27942,7 +27946,8 @@
             "value" : "내보낸 패키지"
           }
         }
-      }
+      },
+      "extractionState" : "manual"
     },
     "New Version" : {
       "localizations" : {
@@ -28226,7 +28231,8 @@
             "value" : "카테고리별"
           }
         }
-      }
+      },
+      "extractionState" : "manual"
     },
     "Each figure counts apps: refreshing three apps at once counts three. Tap one to see those entries." : {
       "localizations" : {
@@ -28342,7 +28348,8 @@
             "value" : "활동이 가장 많은 앱"
           }
         }
-      }
+      },
+      "extractionState" : "manual"
     },
     "On This Device" : {
       "localizations" : {
@@ -28375,7 +28382,8 @@
             "value" : "결과"
           }
         }
-      }
+      },
+      "extractionState" : "manual"
     },
     "Period" : {
       "localizations" : {
@@ -28408,7 +28416,8 @@
             "value" : "신뢰성"
           }
         }
-      }
+      },
+      "extractionState" : "manual"
     },
     "Shows these entries" : {
       "localizations" : {
@@ -30478,7 +30487,8 @@
             "value" : "시간별"
           }
         }
-      }
+      },
+      "extractionState" : "manual"
     },
     "Each bar is a day." : {
       "localizations" : {
@@ -30722,7 +30732,8 @@
             "value" : "기록 완전성"
           }
         }
-      }
+      },
+      "extractionState" : "manual"
     },
     "of %lld entries have full records" : {
       "localizations" : {
@@ -41871,6 +41882,3606 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "{0}, {1}"
+          }
+        }
+      }
+    },
+    "this app" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "това приложение"
+          }
+        }
+      }
+    },
+    "Downloading" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изтегляне"
+          }
+        }
+      }
+    },
+    "Preparing" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подготовка"
+          }
+        }
+      }
+    },
+    "Installation Failed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Неуспешно инсталиране"
+          }
+        }
+      }
+    },
+    "Update Failed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Неуспешно обновяване"
+          }
+        }
+      }
+    },
+    "Signing completed, but Zag Store could not locate the signed app." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подписването завърши, но Zag Store не можа да намери подписаното приложение."
+          }
+        }
+      }
+    },
+    "Delete App" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изтриване на приложение"
+          }
+        }
+      }
+    },
+    "Zag Store could not remove this application." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zag Store не можа да премахне това приложение."
+          }
+        }
+      }
+    },
+    "The uninstall request was sent, but iOS still reports the app as installed." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Заявката за деинсталиране е изпратена, но iOS все още отчита приложението като инсталирано."
+          }
+        }
+      }
+    },
+    "this certificate" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "този сертификат"
+          }
+        }
+      }
+    },
+    "Authenticate Selected Apple ID" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удостоверяване на избрания Apple ID"
+          }
+        }
+      }
+    },
+    "Exclusive Features" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ексклузивни функции"
+          }
+        }
+      }
+    },
+    "After gaining beta access, you're able to use exclusive features that may not be present on releases!" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "След получаване на достъп до бета версиите можете да използвате функции, които може да не присъстват в официалните версии!"
+          }
+        }
+      }
+    },
+    "Injection" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Инжектиране"
+          }
+        }
+      }
+    },
+    "Minimum iOS" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Минимална версия на iOS"
+          }
+        }
+      }
+    },
+    "Installed Variant" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Инсталиран вариант"
+          }
+        }
+      }
+    },
+    "Tracked Variant" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проследяван вариант"
+          }
+        }
+      }
+    },
+    "Developer Metadata" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Метаданни от разработчика"
+          }
+        }
+      }
+    },
+    "No release notes available" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Няма бележки за версията"
+          }
+        }
+      }
+    },
+    "Paused" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На пауза"
+          }
+        }
+      }
+    },
+    "Resume" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Продължаване"
+          }
+        }
+      }
+    },
+    "Revert" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Връщане"
+          }
+        }
+      }
+    },
+    "Switch" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Превключване"
+          }
+        }
+      }
+    },
+    "The downloaded app was imported, but Zag Store could not locate it for signing." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изтегленото приложение е импортирано, но Zag Store не можа да го намери за подписване."
+          }
+        }
+      }
+    },
+    "Tracking additions" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проследяване на добавените приложения"
+          }
+        }
+      }
+    },
+    "Checking device services" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверка на услугите на устройството"
+          }
+        }
+      }
+    },
+    "Connection status unknown" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Неизвестно състояние на връзката"
+          }
+        }
+      }
+    },
+    "Connects automatically when needed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Свързва се автоматично при нужда"
+          }
+        }
+      }
+    },
+    "Connected, device services unavailable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Свързано, услугите на устройството са недостъпни"
+          }
+        }
+      }
+    },
+    "Device services refused over Mobile Data" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Услугите на устройството са недостъпни през мобилни данни"
+          }
+        }
+      }
+    },
+    "Not connected or device connection failed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Няма връзка или свързването с устройството е неуспешно"
+          }
+        }
+      }
+    },
+    "Device services reachable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Услугите на устройството са достъпни"
+          }
+        }
+      }
+    },
+    "Device operation in progress" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Извършва се операция на устройството"
+          }
+        }
+      }
+    },
+    "Library Unavailable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Библиотеката е недостъпна"
+          }
+        }
+      }
+    },
+    "Zag Store could not open its local library. Your existing apps, certificates and library files have not been automatically deleted. Unlock your device, check available storage, then close and reopen Zag Store. If the issue persists, contact support before deleting the app." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zag Store не можа да отвори локалната си библиотека. Съществуващите ви приложения, сертификати и файлове от библиотеката не са изтрити автоматично. Отключете устройството, проверете свободното място, затворете Zag Store и го отворете отново. Ако проблемът продължава, свържете се с поддръжката, преди да изтриете приложението."
+          }
+        }
+      }
+    },
+    "Skip introduction" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пропускане на въведението"
+          }
+        }
+      }
+    },
+    "Checking download size…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверка на размера за изтегляне…"
+          }
+        }
+      }
+    },
+    "Update file unavailable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Файлът за обновяване е недостъпен"
+          }
+        }
+      }
+    },
+    "Download size unavailable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Размерът за изтегляне е неизвестен"
+          }
+        }
+      }
+    },
+    "Update successful." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обновяването е успешно."
+          }
+        }
+      }
+    },
+    "Ready to restart." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Готово за рестартиране."
+          }
+        }
+      }
+    },
+    "Update not verified." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обновяването не е потвърдено."
+          }
+        }
+      }
+    },
+    "Update requested..." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обновяването е заявено…"
+          }
+        }
+      }
+    },
+    "Update failed." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обновяването е неуспешно."
+          }
+        }
+      }
+    },
+    "Update cancelled." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обновяването е отменено."
+          }
+        }
+      }
+    },
+    "Preparing update..." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подготовка на обновяването…"
+          }
+        }
+      }
+    },
+    "Downloading update..." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изтегляне на обновяването…"
+          }
+        }
+      }
+    },
+    "Verifying IPA..." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверка на IPA…"
+          }
+        }
+      }
+    },
+    "Verifying and importing IPA..." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверка и импортиране на IPA…"
+          }
+        }
+      }
+    },
+    "Preparing signed update..." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подготовка на подписаното обновяване…"
+          }
+        }
+      }
+    },
+    "Preparing Apple ID signing..." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подготовка за подписване с Apple ID…"
+          }
+        }
+      }
+    },
+    "Renewing Personal Team profiles..." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подновяване на профилите на личния екип…"
+          }
+        }
+      }
+    },
+    "Signing with your Apple ID..." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подписване с вашия Apple ID…"
+          }
+        }
+      }
+    },
+    "Preparing installation handoff..." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подготовка за предаване към инсталатора…"
+          }
+        }
+      }
+    },
+    "Installation not verified. Reopen Zag Store to check." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Инсталирането не е потвърдено. Отворете Zag Store отново за проверка."
+          }
+        }
+      }
+    },
+    "Restart to Complete..." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Рестартирайте за завършване…"
+          }
+        }
+      }
+    },
+    "The Upgrade request was sent and Zag VPN is disconnected. Tap Restart to Complete, then reopen Zag Store to verify the installed version." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Заявката за обновяване е изпратена и Zag VPN е прекъснат. Докоснете „Рестартирайте за завършване“, след което отворете Zag Store отново, за да проверите инсталираната версия."
+          }
+        }
+      }
+    },
+    "The signed IPA is staged on the device at its verified size and Zag Store then sends the Upgrade request, or the installer reported completion. This running app cannot verify its replacement. Close Zag Store in the App Switcher and open it again to verify the installed update." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подписаният IPA е подготвен на устройството с потвърден размер и Zag Store изпраща заявка за обновяване или инсталаторът е съобщил за завършване. Работещото приложение не може да потвърди собствената си замяна. Затворете Zag Store от превключвателя на приложения и го отворете отново, за да проверите инсталираното обновяване."
+          }
+        }
+      }
+    },
+    "The earlier installation attempt is unverified. Check the Zag Store icon on the Home Screen. Wait if installation is in progress, then reopen Zag Store to verify the installed version. If it did not install, use Clear and Try Again in recovery." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Предишният опит за инсталиране не е потвърден. Проверете иконата на Zag Store на началния екран. Ако инсталирането продължава, изчакайте, след което отворете Zag Store отново, за да проверите версията. Ако не е инсталирано, използвайте „Изчистване и нов опит“ в опциите за възстановяване."
+          }
+        }
+      }
+    },
+    "Preferences" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Предпочитания"
+          }
+        }
+      }
+    },
+    "Backups" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Резервни копия"
+          }
+        }
+      }
+    },
+    "Membership" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Членство"
+          }
+        }
+      }
+    },
+    "Security" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сигурност"
+          }
+        }
+      }
+    },
+    "Profile photo changed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Профилната снимка е променена"
+          }
+        }
+      }
+    },
+    "Profile photo removed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Профилната снимка е премахната"
+          }
+        }
+      }
+    },
+    "Settings backup exported" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Резервното копие на настройките е експортирано"
+          }
+        }
+      }
+    },
+    "Settings restored from backup" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Настройките са възстановени от резервно копие"
+          }
+        }
+      }
+    },
+    "Settings backup could not be restored" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Резервното копие на настройките не може да бъде възстановено"
+          }
+        }
+      }
+    },
+    "Account created" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Акаунтът е създаден"
+          }
+        }
+      }
+    },
+    "Profile updated" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Профилът е обновен"
+          }
+        }
+      }
+    },
+    "Preferences updated" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Предпочитанията са обновени"
+          }
+        }
+      }
+    },
+    "Backup created" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Резервното копие е създадено"
+          }
+        }
+      }
+    },
+    "Backup synchronised" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Резервното копие е синхронизирано"
+          }
+        }
+      }
+    },
+    "Backup restored" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Резервното копие е възстановено"
+          }
+        }
+      }
+    },
+    "Backup synchronisation failed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Синхронизирането на резервното копие е неуспешно"
+          }
+        }
+      }
+    },
+    "Repository imported" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Хранилището е импортирано"
+          }
+        }
+      }
+    },
+    "Repositories synchronised" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Хранилищата са синхронизирани"
+          }
+        }
+      }
+    },
+    "Device linked" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Устройството е свързано"
+          }
+        }
+      }
+    },
+    "Device removed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Устройството е премахнато"
+          }
+        }
+      }
+    },
+    "Membership activated" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Членството е активирано"
+          }
+        }
+      }
+    },
+    "Membership changed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Членството е променено"
+          }
+        }
+      }
+    },
+    "Membership account linked" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Акаунтът за членство е свързан"
+          }
+        }
+      }
+    },
+    "Membership account disconnected" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Акаунтът за членство е прекъснат"
+          }
+        }
+      }
+    },
+    "Password changed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Паролата е променена"
+          }
+        }
+      }
+    },
+    "Launch → Interactive" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Стартиране → готовност за взаимодействие"
+          }
+        }
+      }
+    },
+    "Launch → Sources" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Стартиране → източници"
+          }
+        }
+      }
+    },
+    "Repositories Refresh" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Опресняване на хранилищата"
+          }
+        }
+      }
+    },
+    "Repositories Fetch + Decode" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изтегляне и декодиране на хранилищата"
+          }
+        }
+      }
+    },
+    "Repository Origin Reconciliation" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Съгласуване на произхода на хранилищата"
+          }
+        }
+      }
+    },
+    "Installed Apps + Updates" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Инсталирани приложения и обновявания"
+          }
+        }
+      }
+    },
+    "Update Reconciliation (CPU)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Съгласуване на обновяванията (CPU)"
+          }
+        }
+      }
+    },
+    "Apps List Preparation" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подготовка на списъка с приложения"
+          }
+        }
+      }
+    },
+    "Games Catalogue Index" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Индекс на каталога с игри"
+          }
+        }
+      }
+    },
+    "Today Discovery Index" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Индекс за откриване в „Днес“"
+          }
+        }
+      }
+    },
+    "Promotional Artwork" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Рекламни изображения"
+          }
+        }
+      }
+    },
+    "Apple Catalogue" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Каталог на Apple"
+          }
+        }
+      }
+    },
+    "Featured Artwork" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подбрани изображения"
+          }
+        }
+      }
+    },
+    "First 3 Screenshots" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Първите 3 екранни снимки"
+          }
+        }
+      }
+    },
+    "Screenshot Gallery" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Галерия с екранни снимки"
+          }
+        }
+      }
+    },
+    "Full-Resolution Preview" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Преглед в пълна резолюция"
+          }
+        }
+      }
+    },
+    "Screenshot Scrolling" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Превъртане на екранните снимки"
+          }
+        }
+      }
+    },
+    "Tab Switch (First Visit)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Превключване на раздел (първо посещение)"
+          }
+        }
+      }
+    },
+    "Tab Switch (Revisit)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Превключване на раздел (повторно посещение)"
+          }
+        }
+      }
+    },
+    "Software Update Stage" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Етап на софтуерното обновяване"
+          }
+        }
+      }
+    },
+    "Zag Store App" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Приложението Zag Store"
+          }
+        }
+      }
+    },
+    "Signed Apps" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подписани приложения"
+          }
+        }
+      }
+    },
+    "Artwork & Image Cache" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Кеш на изображенията"
+          }
+        }
+      }
+    },
+    "Repository & News Cache" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Кеш на хранилищата и новините"
+          }
+        }
+      }
+    },
+    "Other Caches" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Други кешове"
+          }
+        }
+      }
+    },
+    "Logs & Diagnostics" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Регистрационни записи и диагностика"
+          }
+        }
+      }
+    },
+    "Certificates & Pairing" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сертификати и сдвояване"
+          }
+        }
+      }
+    },
+    "Settings & Databases" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Настройки и бази данни"
+          }
+        }
+      }
+    },
+    "Zag Store itself, as installed by iOS." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Самото приложение Zag Store, инсталирано от iOS."
+          }
+        }
+      }
+    },
+    "Apps downloaded or imported into Zag Store, kept so they can be signed again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Приложения, изтеглени или импортирани в Zag Store, запазени за повторно подписване."
+          }
+        }
+      }
+    },
+    "Signed copies Zag Store keeps for installing and renewing apps. Manage them in Apps." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подписани копия, запазени от Zag Store за инсталиране и подновяване на приложения. Управлявайте ги от „Приложения“."
+          }
+        }
+      }
+    },
+    "IPA files you exported from Zag Store." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IPA файлове, експортирани от Zag Store."
+          }
+        }
+      }
+    },
+    "Working files from downloads, extraction and signing." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Работни файлове от изтегляне, извличане и подписване."
+          }
+        }
+      }
+    },
+    "App icons, screenshots and artwork. Downloaded again when needed." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Икони, екранни снимки и изображения на приложенията. Изтеглят се отново при нужда."
+          }
+        }
+      }
+    },
+    "Saved repository responses and news. Downloaded again when needed." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запазени отговори от хранилищата и новини. Изтеглят се отново при нужда."
+          }
+        }
+      }
+    },
+    "Other data iOS may also remove when storage is low." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Други данни, които iOS може да премахне при недостатъчно място."
+          }
+        }
+      }
+    },
+    "Diagnostic logs kept on this device." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Диагностични записи, съхранявани на това устройство."
+          }
+        }
+      }
+    },
+    "Certificates, pairing records and signing state. Required for signing and installing." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сертификати, записи за сдвояване и състояние на подписването. Необходими за подписване и инсталиране."
+          }
+        }
+      }
+    },
+    "Settings, repository lists, activity history and other Zag Store data." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Настройки, списъци с хранилища, история на активността и други данни на Zag Store."
+          }
+        }
+      }
+    },
+    "Translation Updates" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обновяване на преводите"
+          }
+        }
+      }
+    },
+    "Automatic Translation Updates" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Автоматично обновяване на преводите"
+          }
+        }
+      }
+    },
+    "Check for Translation Updates" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверка за обновявания на преводите"
+          }
+        }
+      }
+    },
+    "Translation Version" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Версия на превода"
+          }
+        }
+      }
+    },
+    "Checking Translation Updates…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверка за обновявания на преводите…"
+          }
+        }
+      }
+    },
+    "Translations are up to date" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Преводите са актуални"
+          }
+        }
+      }
+    },
+    "Official translations updated" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Официалните преводи са обновени"
+          }
+        }
+      }
+    },
+    "Translation update unavailable. Your current translations are unchanged." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обновяването на преводите не е налично. Текущите преводи не са променени."
+          }
+        }
+      }
+    },
+    "Bundled Translation" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вграден превод"
+          }
+        }
+      }
+    },
+    "Official updates are verified before use. Your personal corrections are kept." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Официалните обновявания се проверяват преди използване. Личните ви корекции се запазват."
+          }
+        }
+      }
+    },
+    "Mark localised text" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Маркиране на локализирания текст"
+          }
+        }
+      }
+    },
+    "Localisation Audit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверка на локализацията"
+          }
+        }
+      }
+    },
+    "Restore Official Translation" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Възстановяване на официалния превод"
+          }
+        }
+      }
+    },
+    "Update successful. Reopen Zag Store to complete." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обновяването е успешно. Отворете Zag Store отново, за да завършите."
+          }
+        }
+      }
+    },
+    "Zag VPN disconnected. Reopen Zag Store to verify the update." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zag VPN е прекъснат. Отворете Zag Store отново, за да проверите обновяването."
+          }
+        }
+      }
+    },
+    "Personal Team and certificate inventory are available." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Налична е информация за личния екип и сертификатите."
+          }
+        }
+      }
+    },
+    "Sign-in did not complete." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Влизането не завърши."
+          }
+        }
+      }
+    },
+    "Sign in to your Apple Account on this device." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Влезте в своя Apple акаунт на това устройство."
+          }
+        }
+      }
+    },
+    "Get an app from Sources" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изтеглете приложение от източниците"
+          }
+        }
+      }
+    },
+    "Sign and install it from Apps" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подпишете го и го инсталирайте от „Приложения“"
+          }
+        }
+      }
+    },
+    "Updates and refreshes are recorded automatically" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обновяванията и опресняванията се записват автоматично"
+          }
+        }
+      }
+    },
+    "1 event · latest {0}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 събитие · последно {0}"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이벤트 1개 · 최근 {0}"
+          }
+        }
+      }
+    },
+    "{0} events · latest {1}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Събития: {0} · последно: {1}"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이벤트 {0}개 · 최근 {1}"
+          }
+        }
+      }
+    },
+    "Profile photo changes and settings backups made on this {0} appear here." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Тук се показват промените на профилната снимка и резервните копия на настройките, направени на този {0}."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 {0}에서 변경한 프로필 사진과 설정 백업이 여기에 표시됩니다."
+          }
+        }
+      }
+    },
+    "Each figure counts apps: refreshing three apps at once counts three. Arrows compare with the {0} days before." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Всяка стойност отчита приложенията: едновременното опресняване на три приложения се отчита като три. Стрелките показват сравнението с предходните {0} дни."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "각 수치는 앱 개수를 나타냅니다. 앱 3개를 한 번에 갱신하면 3개로 계산합니다. 화살표는 이전 {0}일과 비교한 결과를 나타냅니다."
+          }
+        }
+      }
+    },
+    "{0} entries. Busiest: {1}, with {2}." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Записи: {0}. Най-активен период: {1}, със следния брой: {2}."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "항목 {0}개. 가장 활발한 기간: {1}, {2}개."
+          }
+        }
+      }
+    },
+    "{0} operations [plural:zero]" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} operations"
+          }
+        },
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} operations"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} operations"
+          }
+        }
+      }
+    },
+    "{0} operations [plural:one]" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} operation"
+          }
+        },
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} operation"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} operation"
+          }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} операция"
+          }
+        }
+      }
+    },
+    "{0} operations [plural:two]" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} operations"
+          }
+        },
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} operations"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} operations"
+          }
+        }
+      }
+    },
+    "{0} operations [plural:few]" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} operations"
+          }
+        },
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} operations"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} operations"
+          }
+        }
+      }
+    },
+    "{0} operations [plural:many]" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} operations"
+          }
+        },
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} operations"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} operations"
+          }
+        }
+      }
+    },
+    "{0} operations [plural:other]" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} operations"
+          }
+        },
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} operations"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} operations"
+          }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} операции"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "작업 {0}개"
+          }
+        }
+      }
+    },
+    "of {0} signed apps are on this {1} now" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "от общо {0} подписани приложения са на това устройство ({1})"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "서명된 앱 {0}개 중 현재 이 기기({1})에 설치됨"
+          }
+        }
+      }
+    },
+    "From this {0}'s app list. A signed app that is installed now may have been installed by Zag Store or another way." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Според списъка с приложения на това устройство ({0}). Подписано приложение, което е инсталирано в момента, може да е инсталирано чрез Zag Store или по друг начин."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 기기({0})의 앱 목록 기준입니다. 현재 설치된 서명된 앱은 Zag Store 또는 다른 방식으로 설치되었을 수 있습니다."
+          }
+        }
+      }
+    },
+    "of {0} entries have full records" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "от общо {0} записа имат пълна информация"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "총 {0}개 항목 중 전체 기록이 있음"
+          }
+        }
+      }
+    },
+    "Before {0}, Zag Store recorded only updates and certificate signing. Apps installed then appear as Signed, and their installation can't be confirmed after the fact." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Преди {0} Zag Store записваше само обновявания и подписване със сертификат. Инсталираните тогава приложения се показват като Подписани и инсталирането им не може да бъде потвърдено впоследствие."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} 이전에는 Zag Store가 업데이트와 인증서 서명만 기록했습니다. 당시 설치된 앱은 서명됨으로 표시되며 나중에 설치 여부를 확인할 수 없습니다."
+          }
+        }
+      }
+    },
+    "On this {0} only" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Само на този {0}"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 {0}에서만"
+          }
+        }
+      }
+    },
+    "{0} updated" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обновени: {0}"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "업데이트 {0}개"
+          }
+        }
+      }
+    },
+    "{0} installed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Инсталирани: {0}"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "설치 {0}개"
+          }
+        }
+      }
+    },
+    "{0} signed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подписани: {0}"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "서명 {0}개"
+          }
+        }
+      }
+    },
+    "{0} refreshed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Опреснени: {0}"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "갱신 {0}개"
+          }
+        }
+      }
+    },
+    "{0} other" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Други: {0}"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "기타 {0}개"
+          }
+        }
+      }
+    },
+    "{0} more than the 7 days before" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "С {0} повече спрямо предходните 7 дни"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이전 7일보다 {0}개 많음"
+          }
+        }
+      }
+    },
+    "{0} fewer than the 7 days before" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "С {0} по-малко спрямо предходните 7 дни"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이전 7일보다 {0}개 적음"
+          }
+        }
+      }
+    },
+    "No activity matches \"{0}\"." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Няма активност, съответстваща на „{0}“."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“{0}”과(와) 일치하는 활동이 없습니다."
+          }
+        }
+      }
+    },
+    "A quiet week · last activity {0}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Спокойна седмица · последна активност {0}"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "활동이 적은 한 주 · 마지막 활동 {0}"
+          }
+        }
+      }
+    },
+    "{0} · most recent {1}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} · най-скорошна активност {1}"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} · 가장 최근 {1}"
+          }
+        }
+      }
+    },
+    "Most recent {0}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Най-скорошна активност {0}"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "가장 최근 {0}"
+          }
+        }
+      }
+    },
+    "{0} Problems [plural:zero]" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} Problems"
+          }
+        },
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} Problems"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} Problems"
+          }
+        }
+      }
+    },
+    "{0} Problems [plural:one]" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} Problem"
+          }
+        },
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} Problem"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} Problem"
+          }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} проблем"
+          }
+        }
+      }
+    },
+    "{0} Problems [plural:two]" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} Problems"
+          }
+        },
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} Problems"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} Problems"
+          }
+        }
+      }
+    },
+    "{0} Problems [plural:few]" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} Problems"
+          }
+        },
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} Problems"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} Problems"
+          }
+        }
+      }
+    },
+    "{0} Problems [plural:many]" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} Problems"
+          }
+        },
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} Problems"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} Problems"
+          }
+        }
+      }
+    },
+    "{0} Problems [plural:other]" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} Problems"
+          }
+        },
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} Problems"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} Problems"
+          }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} проблема"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "문제 {0}개"
+          }
+        }
+      }
+    },
+    "{0} Expiring" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "С изтичащ срок: {0}"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "만료 예정 {0}개"
+          }
+        }
+      }
+    },
+    "{0} entries [plural:zero]" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} entries"
+          }
+        },
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} entries"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} entries"
+          }
+        }
+      }
+    },
+    "{0} entries [plural:one]" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} entry"
+          }
+        },
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} entry"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} entry"
+          }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} запис"
+          }
+        }
+      }
+    },
+    "{0} entries [plural:two]" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} entries"
+          }
+        },
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} entries"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} entries"
+          }
+        }
+      }
+    },
+    "{0} entries [plural:few]" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} entries"
+          }
+        },
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} entries"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} entries"
+          }
+        }
+      }
+    },
+    "{0} entries [plural:many]" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} entries"
+          }
+        },
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} entries"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} entries"
+          }
+        }
+      }
+    },
+    "{0} entries [plural:other]" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} entries"
+          }
+        },
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} entries"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} entries"
+          }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} записа"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "항목 {0}개"
+          }
+        }
+      }
+    },
+    "From {0}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "От {0}"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0}에서"
+          }
+        }
+      }
+    },
+    "{0} days ago [plural:zero]" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} days ago"
+          }
+        },
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} days ago"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} days ago"
+          }
+        }
+      }
+    },
+    "{0} days ago [plural:one]" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} day ago"
+          }
+        },
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} day ago"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} day ago"
+          }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "преди {0} ден"
+          }
+        }
+      }
+    },
+    "{0} days ago [plural:two]" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} days ago"
+          }
+        },
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} days ago"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} days ago"
+          }
+        }
+      }
+    },
+    "{0} days ago [plural:few]" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} days ago"
+          }
+        },
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} days ago"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} days ago"
+          }
+        }
+      }
+    },
+    "{0} days ago [plural:many]" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} days ago"
+          }
+        },
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} days ago"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} days ago"
+          }
+        }
+      }
+    },
+    "{0} days ago [plural:other]" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} days ago"
+          }
+        },
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} days ago"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} days ago"
+          }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "преди {0} дни"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0}일 전"
+          }
+        }
+      }
+    },
+    "Before {0}, Zag Store recorded only updates and certificate signing, so apps installed then appear as Signed." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Преди {0} Zag Store записваше само обновявания и подписване със сертификат, затова инсталираните тогава приложения се показват като Подписани."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} 이전에는 Zag Store가 업데이트와 인증서 서명만 기록했으므로 당시 설치된 앱은 서명됨으로 표시됩니다."
+          }
+        }
+      }
+    },
+    "{0} apps [plural:zero]" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} apps"
+          }
+        },
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} apps"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} apps"
+          }
+        }
+      }
+    },
+    "{0} apps [plural:one]" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} app"
+          }
+        },
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} app"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} app"
+          }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} приложение"
+          }
+        }
+      }
+    },
+    "{0} apps [plural:two]" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} apps"
+          }
+        },
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} apps"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} apps"
+          }
+        }
+      }
+    },
+    "{0} apps [plural:few]" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} apps"
+          }
+        },
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} apps"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} apps"
+          }
+        }
+      }
+    },
+    "{0} apps [plural:many]" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} apps"
+          }
+        },
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} apps"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} apps"
+          }
+        }
+      }
+    },
+    "{0} apps [plural:other]" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} apps"
+          }
+        },
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} apps"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} apps"
+          }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} приложения"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "앱 {0}개"
+          }
+        }
+      }
+    },
+    "{0} of {1} entries" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} of {1} entries"
+          }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} от {1} записа"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} / {1}개 항목"
+          }
+        }
+      }
+    },
+    "{0} lines [plural:zero]" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} lines"
+          }
+        },
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} lines"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} lines"
+          }
+        }
+      }
+    },
+    "{0} lines [plural:one]" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} line"
+          }
+        },
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} line"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} line"
+          }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} ред"
+          }
+        }
+      }
+    },
+    "{0} lines [plural:two]" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} lines"
+          }
+        },
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} lines"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} lines"
+          }
+        }
+      }
+    },
+    "{0} lines [plural:few]" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} lines"
+          }
+        },
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} lines"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} lines"
+          }
+        }
+      }
+    },
+    "{0} lines [plural:many]" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} lines"
+          }
+        },
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} lines"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} lines"
+          }
+        }
+      }
+    },
+    "{0} lines [plural:other]" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} lines"
+          }
+        },
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} lines"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} lines"
+          }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} реда"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0}줄"
+          }
+        }
+      }
+    },
+    "{0} Apps [plural:zero]" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} Apps"
+          }
+        },
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} Apps"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} Apps"
+          }
+        }
+      }
+    },
+    "{0} Apps [plural:one]" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} App"
+          }
+        },
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} App"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} App"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} تطبيق"
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} aplikace"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} App"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} Applicazione"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} aplikacja"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} ứng dụng"
+          }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} приложение"
+          }
+        }
+      }
+    },
+    "{0} Apps [plural:two]" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} Apps"
+          }
+        },
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} Apps"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} Apps"
+          }
+        }
+      }
+    },
+    "{0} Apps [plural:few]" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} Apps"
+          }
+        },
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} Apps"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} Apps"
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} aplikace"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} aplikacji"
+          }
+        }
+      }
+    },
+    "{0} Apps [plural:many]" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} Apps"
+          }
+        },
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} Apps"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} Apps"
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} aplikací"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} aplikacji"
+          }
+        }
+      }
+    },
+    "{0} Apps [plural:other]" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} Apps"
+          }
+        },
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} Apps"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} Apps"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} تطبيقات"
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} aplikací"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} Apps"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} Aplikasi"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} Applicazioni"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} aplikacji"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} Uygulama"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} ứng dụng"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0}个应用"
+          }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} приложения"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "앱 {0}개"
+          }
+        }
+      }
+    },
+    "{0} repositories [plural:zero]" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} repositories"
+          }
+        },
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} repositories"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} repositories"
+          }
+        }
+      }
+    },
+    "{0} repositories [plural:one]" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} repository"
+          }
+        },
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} repository"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} repository"
+          }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} хранилище"
+          }
+        }
+      }
+    },
+    "{0} repositories [plural:two]" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} repositories"
+          }
+        },
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} repositories"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} repositories"
+          }
+        }
+      }
+    },
+    "{0} repositories [plural:few]" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} repositories"
+          }
+        },
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} repositories"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} repositories"
+          }
+        }
+      }
+    },
+    "{0} repositories [plural:many]" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} repositories"
+          }
+        },
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} repositories"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} repositories"
+          }
+        }
+      }
+    },
+    "{0} repositories [plural:other]" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} repositories"
+          }
+        },
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} repositories"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} repositories"
+          }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} хранилища"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "저장소 {0}개"
+          }
+        }
+      }
+    },
+    "+1 more · {0} apps" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "+ още 1 · {0} приложения"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "+1개 더 · 앱 {0}개"
+          }
+        }
+      }
+    },
+    "+{0} more · {1} apps" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "+ още {0} · {1} приложения"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "+{0}개 더 · 앱 {1}개"
+          }
+        }
+      }
+    },
+    "Refreshing {0} of {1}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Опресняване на {0} от {1}"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} / {1} 갱신 중"
+          }
+        }
+      }
+    },
+    "{0} repositories couldn't be loaded" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Неуспешно заредени хранилища: {0}"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "저장소 {0}개를 불러오지 못했습니다"
+          }
+        }
+      }
+    },
+    "{0} repositories are showing their last saved copy" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Хранилища с последното запазено копие: {0}"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "저장소 {0}개의 마지막 저장본을 표시 중"
+          }
+        }
+      }
+    },
+    "All loaded · newest release {0}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Всички са заредени · най-нова версия {0}"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "모두 로드됨 · 최신 릴리스 {0}"
+          }
+        }
+      }
+    },
+    "{0} of {1} operations succeeded" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} от общо {1} операции са успешни"
+          }
+        }
+      }
+    },
+    "Measured {0}. Sizes are disk space allocated to Zag Store's own files; apps installed on this device are not included." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Измерено {0}. Размерите показват дисковото пространство, заето от файловете на Zag Store, без приложенията, инсталирани на устройството."
+          }
+        }
+      }
+    },
+    "Registers this {0}, creates or reuses a development certificate, bundle ID and profile in your team, then signs on this device and installs over the existing pairing." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Регистрира този {0}, създава или използва съществуващ сертификат за разработка, идентификатор на пакет и профил във вашия екип, след което подписва на устройството и инсталира чрез съществуващото сдвояване."
+          }
+        }
+      }
+    },
+    "Native signing needs a one-time anisette/ADI provisioning for this {0}. It identifies this device to Apple so a development profile can later be issued." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нативното подписване изисква еднократна настройка на anisette/ADI за този {0}. Тя идентифицира устройството пред Apple, за да може по-късно да бъде издаден профил за разработка."
+          }
+        }
+      }
+    },
+    "{0} attempts remaining." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оставащи опити: {0}."
+          }
+        }
+      }
+    },
+    "Installed Profiles ({0})" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Инсталирани профили ({0})"
+          }
+        }
+      }
+    },
+    "Last automatic refresh: {0}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Последно автоматично опресняване: {0}"
+          }
+        }
+      }
+    },
+    "Checks that the {0} accepts the RemotePairing connection through Zag VPN. RPPairing shows the latest health check or installation." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверява дали {0} приема връзката RemotePairing чрез Zag VPN. RPPairing показва последната проверка или инсталиране."
+          }
+        }
+      }
+    },
+    "{0} · {1} min read" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} · {1} мин. четене"
+          }
+        }
+      }
+    },
+    "{0} apps" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Приложения: {0}"
+          }
+        }
+      }
+    },
+    "{0} sources" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Източници: {0}"
           }
         }
       }

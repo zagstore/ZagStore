@@ -11,6 +11,17 @@ final class ZagPersonalTranslations: @unchecked Sendable {
     private let defaultsURL: (String) -> URL?
     private var cache: [String: [String: String]] = [:]
     private var baselines: [String: [String: Any]] = [:]
+    private var officialCache: [String: Official] = [:]
+    private var officialLoaded = Set<String>()
+
+    struct Official: Codable {
+        let revision: Int
+        let schema: String
+        let digest: String
+        let updatedAt: Date
+        let wording: [String: String]
+    }
+
 
     enum Failure: LocalizedError {
         case unavailable, invalidJSON, invalidKey(String), unsupportedEdit(String)
@@ -137,18 +148,90 @@ final class ZagPersonalTranslations: @unchecked Sendable {
         cache[language] = result
         return result
     }
+    // The official layer is separate from personal overrides. Its caller verifies
+    // the signed manifest and exact download digest before installation.
+    // Never use a downloaded catalogue as a schema or validation authority.
+    private func officialPath(_ language: String) throws -> URL {
+        try path(language).deletingLastPathComponent()
+            .appendingPathComponent("Official", isDirectory: true)
+            .appendingPathComponent(language + ".json")
+    }
+    func schemaData() throws -> Data {
+        guard let url = defaultsURL("en-GB") else { throw Failure.unavailable }
+        return try Self.read(url)
+    }
+    private func officialValid(_ entry: Official, language: String) throws -> Bool {
+        guard entry.revision > 0, entry.schema.count == 64, entry.digest.count == 64 else { return false }
+        let base = try baseline(language)
+        return entry.wording.allSatisfy { key, value in
+            guard let reference = plainReference(key, in: base) else { return false }
+            return Self.allowed(key, reference, value)
+        }
+    }
+    private func official(_ language: String) -> Official? {
+        if officialLoaded.contains(language) { return officialCache[language] }
+        officialLoaded.insert(language)
+        guard let url = try? officialPath(language),
+              let data = try? Self.read(url),
+              let entry = try? JSONDecoder().decode(Official.self, from: data),
+              (try? officialValid(entry, language: language)) == true else { return nil }
+        officialCache[language] = entry
+        return entry
+    }
+    func officialInfo(language: String) -> Official? {
+        lock.lock(); defer { lock.unlock() }
+        return official(language)
+    }
+    @discardableResult
+    func installOfficial(_ data: Data, language: String, revision: Int,
+                         schema: String, digest: String, updatedAt: Date) throws -> Bool {
+        let decoded = try Self.decode(data)
+        guard let wording = decoded as? [String: String] else { throw Failure.invalidJSON }
+        lock.lock(); defer { lock.unlock() }
+        let entry = Official(revision: revision, schema: schema, digest: digest,
+                             updatedAt: updatedAt, wording: wording)
+        guard try officialValid(entry, language: language) else { throw Failure.invalidJSON }
+        if let old = official(language) {
+            guard revision >= old.revision else { throw Failure.invalidJSON }
+            if revision == old.revision {
+                guard old.digest == digest && old.schema == schema else { throw Failure.invalidJSON }
+                return false
+            }
+        }
+        let url = try officialPath(language)
+        let encoded = try JSONEncoder().encode(entry)
+        guard encoded.count <= Self.maxBytes else { throw Failure.invalidJSON }
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try encoded.write(to: url, options: .atomic)
+        officialCache[language] = entry
+        officialLoaded.insert(language)
+        return true
+    }
+    /// Official updates and bundled JSON are consulted before compiled strings.
+    /// Schema is computed once by the app from the bundled English resource.
+    func resolved(_ key: String, language: String, schema: String?) -> String? {
+        lock.lock(); defer { lock.unlock() }
+        if let personal = (try? load(language))?[key] { return personal }
+        if let schema, let entry = official(language), entry.schema == schema,
+           let value = entry.wording[key] { return value }
+        return (try? baseline(language))?[key] as? String
+    }
+
     func override(_ key: String, language: String) -> String? {
         lock.lock(); defer { lock.unlock() }
         return (try? load(language))?[key]
     }
-    func export(language: String) throws -> Data {
+    func export(language: String, schema: String? = nil) throws -> Data {
         lock.lock(); defer { lock.unlock() }
         var base = try baseline(language)
+        if let schema, let entry = official(language), entry.schema == schema {
+            for (key, value) in entry.wording { base[key] = value }
+        }
         for (key, value) in try load(language) { base[key] = value }
         return try Self.encode(base)
     }
     @discardableResult
-    func install(_ data: Data, language: String) throws -> Int {
+    func install(_ data: Data, language: String, schema: String? = nil) throws -> Int {
         let input = try Self.decode(data)
         lock.lock(); defer { lock.unlock() }
         let base = try baseline(language), url = try path(language)
@@ -157,7 +240,8 @@ final class ZagPersonalTranslations: @unchecked Sendable {
             guard let reference = base[key] else { throw Failure.invalidKey(key) }
             if item is NSNull { continue }
             if let value = item as? String, let original = plainReference(key, in: base) {
-                if value == original { next.removeValue(forKey: key); continue }
+                let officialValue = official(language).flatMap { $0.schema == schema ? $0.wording[key] : nil }
+                if value == (officialValue ?? original) { next.removeValue(forKey: key); continue }
                 guard Self.allowed(key, original, value) else { throw Failure.unsupportedEdit(key) }
                 next[key] = value
             } else if let a = reference as? NSObject, let b = item as? NSObject, a.isEqual(b) {
@@ -220,5 +304,43 @@ enum ZagTranslationTemplate {
         }
         output += ns.substring(from: cursor)
         return output
+    }
+}
+
+/// Cardinal plural categories for integer counts in the supported locales.
+/// Native typed localisation remains the fallback for other numeric types
+/// and for a language/category whose JSON wording is not supplied.
+enum ZagTranslationPlural {
+    static func category(_ count: Int, language: String) -> String {
+        let n = count.magnitude
+        switch language {
+        case "ko", "id", "vi", "zh-Hans": return "other"
+        case "ar":
+            if n == 0 { return "zero" }
+            if n == 1 { return "one" }
+            if n == 2 { return "two" }
+            if (3...10).contains(n % 100) { return "few" }
+            if (11...99).contains(n % 100) { return "many" }
+            return "other"
+        case "ru":
+            if n % 10 == 1 && n % 100 != 11 { return "one" }
+            if (2...4).contains(n % 10) && !(12...14).contains(n % 100) { return "few" }
+            return "many"
+        case "pl":
+            if n == 1 { return "one" }
+            if (2...4).contains(n % 10) && !(12...14).contains(n % 100) { return "few" }
+            return "many"
+        case "cs":
+            if n == 1 { return "one" }
+            if (2...4).contains(n) { return "few" }
+            return "other"
+        case "fr":
+            if n <= 1 { return "one" }
+            return n % 1_000_000 == 0 ? "many" : "other"
+        case "es", "it":
+            if n == 1 { return "one" }
+            return n != 0 && n % 1_000_000 == 0 ? "many" : "other"
+        default: return n == 1 ? "one" : "other"
+        }
     }
 }

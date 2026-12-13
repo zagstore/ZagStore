@@ -32,7 +32,7 @@ struct SourceAppsCellView: View {
 			to: Calendar.current.startOfDay(for: Date())
 		).day ?? 0
 		switch days {
-		case 0: return .localized("Today")
+		case 0: return ZagAppLanguage.localized("Today")
 		case 1: return "1 Day Ago"
 		case 2: return "2 Days Ago"
 		case 3: return "3 Days Ago"
@@ -177,9 +177,7 @@ struct SourceAppsCellView: View {
 		let optionalComponents: [String?] = [
 			app.currentVersion,
 			(useDate ? dateText : app.currentDescription)
-				?? (useDate ? nil : .localized(
-					"An awesome application"
-				))
+				?? (useDate ? nil : ZagAppLanguage.localized("An awesome application"))
 		]
 
 		let components: [String] =

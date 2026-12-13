@@ -20,15 +20,15 @@ struct SigningTweaksView: View {
 	var body: some View {
 		let _ = zagRuntimeTranslationRevision
 		NBList(ZagAppLanguage.localized("Tweaks")) {
-			NBSection(.localized("Injection")) {
+			NBSection(ZagAppLanguage.localized("Injection")) {
 				SigningOptionsView.picker(
-					.localized("Injection Path"),
+					ZagAppLanguage.localized("Injection Path"),
 					systemImage: "doc.badge.gearshape",
 					selection: $options.injectPath,
 					values: Options.InjectPath.allCases
 				)
 				SigningOptionsView.picker(
-					.localized("Injection Folder"),
+					ZagAppLanguage.localized("Injection Folder"),
 					systemImage: "folder.badge.gearshape",
 					selection: $options.injectFolder,
 					values: Options.InjectFolder.allCases

@@ -48,7 +48,7 @@ struct ResetView: View {
 		
 		var msg = ""
 		if !message.isEmpty { msg = message + "\n" }
-		msg.append(.localized("This action cannot be undone. Would you like to proceed?"))
+		msg.append(ZagAppLanguage.localized("This action cannot be undone. Would you like to proceed?"))
 	
 		UIAlertController.showAlertWithCancel(
 			title: title,
@@ -65,14 +65,14 @@ extension ResetView {
 	private func _cache() -> some View {
 		Section {
 			Button(ZagAppLanguage.localized("Reset Work Cache"), systemImage: "xmark.rectangle.portrait") {
-				Self.resetAlert(title: .localized("Reset Work Cache")) {
+				Self.resetAlert(title: ZagAppLanguage.localized("Reset Work Cache")) {
 					Self.clearWorkCache()
 				}
 			}
 			
 			Button(ZagAppLanguage.localized("Reset Network Cache"), systemImage: "xmark.rectangle.portrait") {
 				Self.resetAlert(
-					title: .localized("Reset Network Cache"),
+					title: ZagAppLanguage.localized("Reset Network Cache"),
 					message: _cacheSize()
 				) {
 					Self.clearNetworkCache()
@@ -86,7 +86,7 @@ extension ResetView {
 		Section {
 			Button(ZagAppLanguage.localized("Reset Sources"), systemImage: "xmark.circle") {
 				Self.resetAlert(
-					title: .localized("Reset Signed Apps"),
+					title: ZagAppLanguage.localized("Reset Signed Apps"),
 					message: Storage.shared.countContent(for: AltSource.self)
 				) {
 					Self.resetSources()
@@ -95,7 +95,7 @@ extension ResetView {
 			
 			Button(ZagAppLanguage.localized("Reset Signed Apps"), systemImage: "xmark.circle") {
 				Self.resetAlert(
-					title: .localized("Reset Signed Apps"),
+					title: ZagAppLanguage.localized("Reset Signed Apps"),
 					message: Storage.shared.countContent(for: Signed.self)
 				) {
 					Self.deleteSignedApps()
@@ -104,7 +104,7 @@ extension ResetView {
 			
 			Button(ZagAppLanguage.localized("Reset Imported Apps"), systemImage: "xmark.circle") {
 				Self.resetAlert(
-					title: .localized("Reset Imported Apps"),
+					title: ZagAppLanguage.localized("Reset Imported Apps"),
 					message: Storage.shared.countContent(for: Imported.self)
 				) {
 					Self.deleteImportedApps()
@@ -113,7 +113,7 @@ extension ResetView {
 			
 			Button(ZagAppLanguage.localized("Reset Certificates"), systemImage: "xmark.circle") {
 				Self.resetAlert(
-					title: .localized("Reset Certificates"),
+					title: ZagAppLanguage.localized("Reset Certificates"),
 					message: Storage.shared.countContent(for: CertificatePair.self)
 				) {
 					Self.resetCertificates()
@@ -126,13 +126,13 @@ extension ResetView {
 	private func _all() -> some View {
 		Section {
 			Button(ZagAppLanguage.localized("Reset Settings"), systemImage: "xmark.octagon") {
-				Self.resetAlert(title: .localized("Reset Settings")) {
+				Self.resetAlert(title: ZagAppLanguage.localized("Reset Settings")) {
 					Self.resetUserDefaults()
 				}
 			}
 			
 			Button(ZagAppLanguage.localized("Reset All"), systemImage: "xmark.octagon") {
-				Self.resetAlert(title: .localized("Reset All")) {
+				Self.resetAlert(title: ZagAppLanguage.localized("Reset All")) {
 					Self.resetAll()
 				}
 			}

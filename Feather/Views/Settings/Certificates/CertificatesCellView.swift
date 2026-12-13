@@ -66,7 +66,7 @@ extension CertificatesCellView {
 	private func _copyCertificateName() {
 		// Always copy the certificate's original embedded name. A user-facing
 		// nickname is display-only and must never replace the copied value.
-		let certificateName = data?.Name ?? .localized("Unknown")
+		let certificateName = data?.Name ?? ZagAppLanguage.localized("Unknown")
 		UIPasteboard.general.string = certificateName
 
 		UIImpactFeedbackGenerator(style: .light).impactOccurred()
@@ -116,7 +116,7 @@ extension CertificatesCellView {
 		if cert.ppQCheck == true {
 			pills.append(
 				NBPillItem(
-					title: .localized("PPQCheck"),
+					title: ZagAppLanguage.localized("PPQCheck"),
 					icon: "checkmark.shield",
 					color: .red
 				)
@@ -126,7 +126,7 @@ extension CertificatesCellView {
 		if cert.revoked == true {
 			pills.append(
 				NBPillItem(
-					title: .localized("Revoked"),
+					title: ZagAppLanguage.localized("Revoked"),
 					icon: "xmark.octagon",
 					color: .red
 				)

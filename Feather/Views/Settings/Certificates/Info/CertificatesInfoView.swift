@@ -766,21 +766,21 @@ extension CertificatesInfoView {
 	@ViewBuilder
 	private func _infoSection(data: Certificate) -> some View {
         Section {
-            _info(.localized("Name"), description: data.Name)
-            _info(.localized("AppID Name"), description: data.AppIDName)
-            _info(.localized("Team Name"), description: data.TeamName)
+            _info(ZagAppLanguage.localized("Name"), description: data.Name)
+            _info(ZagAppLanguage.localized("AppID Name"), description: data.AppIDName)
+            _info(ZagAppLanguage.localized("Team Name"), description: data.TeamName)
         } header: {
             Text(verbatim: ZagAppLanguage.localized("Profile Information"))
         }
 		
 		Section {
-			_info(.localized("Expires"), description: data.ExpirationDate.expirationInfo().formatted)
+			_info(ZagAppLanguage.localized("Expires"), description: data.ExpirationDate.expirationInfo().formatted)
 				.foregroundStyle(data.ExpirationDate.expirationInfo().color)
 			
 			_info("Revocation Status", description: cert.revoked ? "Marked revoked" : "Not verified")
 			
 			if let ppq = data.PPQCheck {
-				_info(.localized("PPQCheck"), description: ppq ? "✓" : "✗")
+				_info(ZagAppLanguage.localized("PPQCheck"), description: ppq ? "✓" : "✗")
 			}
 		}
 	}
@@ -789,7 +789,7 @@ extension CertificatesInfoView {
 	private func _entitlementsSection(data: Certificate) -> some View {
 		if let entitlements = data.Entitlements {
 			Section {
-				ZagDeferredNavigationLink(.localized("View Entitlements"), scope: Self.self) {
+				ZagDeferredNavigationLink(ZagAppLanguage.localized("View Entitlements"), scope: Self.self) {
 					CertificatesInfoEntitlementView(entitlements: entitlements)
 				}
 			}
@@ -799,20 +799,20 @@ extension CertificatesInfoView {
 	@ViewBuilder
 	private func _miscSection(data: Certificate) -> some View {
         Section {
-            _disclosure(.localized("Platform"), keys: data.Platform)
+            _disclosure(ZagAppLanguage.localized("Platform"), keys: data.Platform)
 			
 			if let all = data.ProvisionsAllDevices {
-				_info(.localized("Provision All Devices"), description: all.description)
+				_info(ZagAppLanguage.localized("Provision All Devices"), description: all.description)
 			}
 			
 			if let devices = data.ProvisionedDevices {
-				_disclosure(.localized("Provisioned Devices"), keys: devices)
+				_disclosure(ZagAppLanguage.localized("Provisioned Devices"), keys: devices)
 			}
 			
-			_disclosure(.localized("Team Identifiers"), keys: data.TeamIdentifier)
+			_disclosure(ZagAppLanguage.localized("Team Identifiers"), keys: data.TeamIdentifier)
 			
 			if let prefix = data.ApplicationIdentifierPrefix{
-				_disclosure(.localized("Identifier Prefix"), keys: prefix)
+				_disclosure(ZagAppLanguage.localized("Identifier Prefix"), keys: prefix)
 			}
         } header: {
             Text(verbatim: ZagAppLanguage.localized("Additional Profile Data"))

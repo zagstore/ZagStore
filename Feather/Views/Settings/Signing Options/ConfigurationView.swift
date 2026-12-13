@@ -49,7 +49,7 @@ struct ConfigurationView: View {
 				} footer: {
 					Text(verbatim: ZagAppLanguage.localized("Automatic Refresh starts when 48 hours or less remain. iOS decides when background work can run."))
 					if lastAutomaticRefresh > 0 {
-						Text("Last automatic refresh: \(Date(timeIntervalSince1970: lastAutomaticRefresh).formatted())")
+						Text(verbatim: ZagAppLanguage.template("Last automatic refresh: {0}", arguments: [ZagAppLanguage.argument(Date(timeIntervalSince1970: lastAutomaticRefresh).formatted())]))
 					}
 					if notificationPermissionDenied {
 						Text(verbatim: ZagAppLanguage.localized("Allow notifications for Zag Store in iOS Settings to receive expiration reminders."))
@@ -58,14 +58,14 @@ struct ConfigurationView: View {
 			}
 			Section {
 				ZagDeferredNavigationLink(scope: Self.self, destination: ConfigurationDictView(
-					title: .localized("Display Names"),
+					title: ZagAppLanguage.localized("Display Names"),
 					dataDict: $_optionsManager.options.displayNames
 				)
 				) {
 					Label(ZagAppLanguage.localized("Display Names"), systemImage: "character.cursor.ibeam")
 				}
 				ZagDeferredNavigationLink(scope: Self.self, destination: ConfigurationDictView(
-					title: .localized("Identifiers"),
+					title: ZagAppLanguage.localized("Identifiers"),
 					dataDict: $_optionsManager.options.identifiers
 				)
 				) {

@@ -20,25 +20,25 @@
 				VStack(spacing: 14) {
 					_title()
 					_benefit(
-						.localized("Remove this Alert"),
-						.localized("Thank you for supporting Zag Store!"),
+						ZagAppLanguage.localized("Remove this Alert"),
+						ZagAppLanguage.localized("Thank you for supporting Zag Store!"),
 						systemName: "heart.text.square.fill"
 					)
 					_benefit(
-						.localized("Exclusive Features"),
-						.localized("After gaining beta access, you're able to use exclusive features that may not be present on releases!"),
+						ZagAppLanguage.localized("Exclusive Features"),
+						ZagAppLanguage.localized("After gaining beta access, you're able to use exclusive features that may not be present on releases!"),
 						systemName: "timer"
 					)
 					_benefit(
-						.localized("Show Your Support"),
-						.localized("Show your support by donating! If you're unable to donate, spreading the word works too!"),
+						ZagAppLanguage.localized("Show Your Support"),
+						ZagAppLanguage.localized("Show your support by donating! If you're unable to donate, spreading the word works too!"),
 						systemName: "heart.fill"
 					)
 				
 					Button() {
 						UIApplication.open(site)
 					} label: {
-						_sheetButton(.localized("Donate"))
+						_sheetButton(ZagAppLanguage.localized("Donate"))
 					}
 					.frame(height: 45)
 				}

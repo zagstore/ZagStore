@@ -930,14 +930,14 @@ struct ZagLocalVPNToolbarStatus: View {
 
     private var accessibilityText: String {
         switch badge {
-        case .checking: return ZagAppLanguage.formatted("Checking device services")
-        case .unknown: return ZagAppLanguage.formatted("Connection status unknown")
-        case .standby: return ZagAppLanguage.formatted("Connects automatically when needed")
-        case .attention: return ZagAppLanguage.formatted("Connected, device services unavailable")
-        case .cellularBlocked: return ZagAppLanguage.formatted("Device services refused over Mobile Data")
-        case .failed: return ZagAppLanguage.formatted("Not connected or device connection failed")
-        case .reachable: return ZagAppLanguage.formatted("Device services reachable")
-        case .working: return ZagAppLanguage.formatted("Device operation in progress")
+        case .checking: return ZagAppLanguage.localized("Checking device services")
+        case .unknown: return ZagAppLanguage.localized("Connection status unknown")
+        case .standby: return ZagAppLanguage.localized("Connects automatically when needed")
+        case .attention: return ZagAppLanguage.localized("Connected, device services unavailable")
+        case .cellularBlocked: return ZagAppLanguage.localized("Device services refused over Mobile Data")
+        case .failed: return ZagAppLanguage.localized("Not connected or device connection failed")
+        case .reachable: return ZagAppLanguage.localized("Device services reachable")
+        case .working: return ZagAppLanguage.localized("Device operation in progress")
         }
     }
 
@@ -1086,7 +1086,7 @@ private struct ZagLocalVPNDetailsView: View {
                     .font(.caption)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Text("Checks that the \(ZagDeviceWording.noun) accepts the RemotePairing connection through Zag VPN. RPPairing shows the latest health check or installation.")
+            Text(verbatim: ZagAppLanguage.template("Checks that the {0} accepts the RemotePairing connection through Zag VPN. RPPairing shows the latest health check or installation.", arguments: [ZagAppLanguage.argument(ZagDeviceWording.noun)]))
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

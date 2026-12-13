@@ -153,8 +153,8 @@ private struct ZagAppleAccountSignInContent: View {
 			HStack(spacing: 12) {
 				Image(systemName: statusIcon).font(.title2).foregroundStyle(statusColor).frame(width: 30)
 				VStack(alignment: .leading, spacing: 2) {
-					Text(statusTitle).font(.headline)
-					Text(statusDetail).font(.footnote).foregroundStyle(.secondary)
+					Text(verbatim: statusTitle).font(.headline)
+					Text(verbatim: ZagAppLanguage.localized(statusDetail)).font(.footnote).foregroundStyle(.secondary)
 				}
 				if model.isBusy { Spacer(); ProgressView() }
 			}
@@ -198,7 +198,7 @@ private struct ZagAppleAccountSignInContent: View {
 		Section {
 			Label {
 				VStack(alignment: .leading, spacing: 3) {
-					Text(failure.message).font(.footnote)
+					Text(verbatim: ZagAppLanguage.localized(failure.message)).font(.footnote)
 					Text(failure.recovery).font(.caption).foregroundStyle(.secondary)
 				}
 			} icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange) }
@@ -258,7 +258,7 @@ private struct ZagAppleAccountSignInContent: View {
 						Text(prompt.title)
 					} footer: {
 						if prompt.attemptsRemaining > 0 && prompt.isRetry {
-							Text("\(prompt.attemptsRemaining) attempts remaining.")
+							Text(verbatim: ZagAppLanguage.template("{0} attempts remaining.", arguments: [ZagAppLanguage.argument(prompt.attemptsRemaining)]))
 						}
 					}
 				}

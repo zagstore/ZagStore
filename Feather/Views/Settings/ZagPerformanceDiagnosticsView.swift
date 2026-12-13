@@ -55,7 +55,7 @@ struct ZagPerformanceDiagnosticsView: View {
                     ForEach(Array(monitor.samples.prefix(40))) { sample in
                         VStack(alignment: .leading, spacing: 5) {
                             HStack {
-                                Text(sample.category.title)
+                                Text(verbatim: ZagAppLanguage.localized(sample.category.title))
                                     .font(.subheadline.weight(.medium))
                                 Spacer()
                                 Text("\(Int(sample.milliseconds.rounded())) ms")
@@ -117,7 +117,7 @@ struct ZagPerformanceDiagnosticsView: View {
 
         return HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(category.title)
+                Text(verbatim: ZagAppLanguage.localized(category.title))
                     .font(.subheadline)
                 Text("\(values.count) samples")
                     .font(.caption)

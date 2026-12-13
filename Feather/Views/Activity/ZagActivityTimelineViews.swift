@@ -54,11 +54,11 @@ extension ZagActivityPulse.Kind {
 	/// "3 updated", for headlines and VoiceOver.
 	func phrase(_ count: Int) -> String {
 		switch self {
-		case .updated: return ZagAppLanguage.formatted("\(count) updated")
-		case .installed: return ZagAppLanguage.formatted("\(count) installed")
-		case .signed: return ZagAppLanguage.formatted("\(count) signed")
-		case .refreshed: return ZagAppLanguage.formatted("\(count) refreshed")
-		case .other: return ZagAppLanguage.formatted("\(count) other")
+		case .updated: return ZagAppLanguage.dynamic("{0} updated", arguments: [ZagAppLanguage.argument(count)], fallback: ZagAppLanguage.formatted("\(count) updated"))
+		case .installed: return ZagAppLanguage.dynamic("{0} installed", arguments: [ZagAppLanguage.argument(count)], fallback: ZagAppLanguage.formatted("\(count) installed"))
+		case .signed: return ZagAppLanguage.dynamic("{0} signed", arguments: [ZagAppLanguage.argument(count)], fallback: ZagAppLanguage.formatted("\(count) signed"))
+		case .refreshed: return ZagAppLanguage.dynamic("{0} refreshed", arguments: [ZagAppLanguage.argument(count)], fallback: ZagAppLanguage.formatted("\(count) refreshed"))
+		case .other: return ZagAppLanguage.dynamic("{0} other", arguments: [ZagAppLanguage.argument(count)], fallback: ZagAppLanguage.formatted("\(count) other"))
 		case .failed: return ZagAppLanguage.formatted("\(count) failed")
 		}
 	}
@@ -211,8 +211,8 @@ struct ZagActivityStatTile: View {
 		var parts = ["\(filter.title), \(count.formatted())"]
 		if let previous {
 			let difference = count - previous
-			if difference > 0 { parts.append(ZagAppLanguage.formatted("\(difference) more than the 7 days before")) }
-			else if difference < 0 { parts.append(ZagAppLanguage.formatted("\(-difference) fewer than the 7 days before")) }
+			if difference > 0 { parts.append(ZagAppLanguage.dynamic("{0} more than the 7 days before", arguments: [ZagAppLanguage.argument(difference)], fallback: ZagAppLanguage.formatted("\(difference) more than the 7 days before"))) }
+			else if difference < 0 { parts.append(ZagAppLanguage.dynamic("{0} fewer than the 7 days before", arguments: [ZagAppLanguage.argument(-difference)], fallback: ZagAppLanguage.formatted("\(-difference) fewer than the 7 days before"))) }
 			else { parts.append(ZagAppLanguage.localized("the same as the 7 days before")) }
 		}
 		return parts.joined(separator: ", ")
@@ -633,7 +633,7 @@ struct ZagAppActivityContent: View {
 					.font(.headline)
 				Text(query.isEmpty
 					 ? ZagAppLanguage.localized("No activity matches these filters.")
-					 : ZagAppLanguage.formatted("No activity matches \"\(query)\"."))
+					 : ZagAppLanguage.dynamic("No activity matches \"{0}\".", arguments: [ZagAppLanguage.argument(query)], fallback: ZagAppLanguage.formatted("No activity matches \"\(query)\".")))
 					.font(.subheadline)
 					.foregroundStyle(.secondary)
 					.multilineTextAlignment(.center)
@@ -750,18 +750,18 @@ private struct ZagActivityPulseCard: View {
 		guard let latest = pulse.latest else { return ZagAppLanguage.localized("Nothing has been recorded yet.") }
 		let relative = latest.formatted(.relative(presentation: .named))
 		let refreshed = pulse.weekCount(.refreshed)
-		if pulse.weekTotal == 0 { return ZagAppLanguage.formatted("A quiet week · last activity \(relative)") }
+		if pulse.weekTotal == 0 { return ZagAppLanguage.dynamic("A quiet week · last activity {0}", arguments: [ZagAppLanguage.argument(relative)], fallback: ZagAppLanguage.formatted("A quiet week · last activity \(relative)")) }
 		if refreshed > 0 {
-			return ZagAppLanguage.formatted("\(ZagActivityPulse.Kind.refreshed.phrase(refreshed)) · most recent \(relative)")
+			return ZagAppLanguage.dynamic("{0} · most recent {1}", arguments: [ZagAppLanguage.argument(ZagActivityPulse.Kind.refreshed.phrase(refreshed)), ZagAppLanguage.argument(relative)], fallback: ZagAppLanguage.formatted("\(ZagActivityPulse.Kind.refreshed.phrase(refreshed)) · most recent \(relative)"))
 		}
-		return ZagAppLanguage.formatted("Most recent \(relative)")
+		return ZagAppLanguage.dynamic("Most recent {0}", arguments: [ZagAppLanguage.argument(relative)], fallback: ZagAppLanguage.formatted("Most recent \(relative)"))
 	}
 
 	@ViewBuilder
 	private var status: some View {
 		if pulse.problems > 0 {
 			Button(action: showProblems) {
-				Label(pulse.problems == 1 ? ZagAppLanguage.localized("1 Problem") : ZagAppLanguage.formatted("\(pulse.problems) Problems"),
+				Label(pulse.problems == 1 ? ZagAppLanguage.localized("1 Problem") : ZagAppLanguage.counted("{0} Problems", count: pulse.problems, fallback: ZagAppLanguage.formatted("\(pulse.problems) Problems")),
 					  systemImage: "exclamationmark.triangle.fill")
 					.font(.footnote.weight(.semibold))
 					.foregroundStyle(.red)
@@ -773,7 +773,7 @@ private struct ZagActivityPulseCard: View {
 			.buttonStyle(.plain)
 			.accessibilityHint(ZagAppLanguage.localized("Shows only problems"))
 		} else if expiring > 0 {
-			Label(ZagAppLanguage.formatted("\(expiring) Expiring"), systemImage: "clock.badge.exclamationmark")
+			Label(ZagAppLanguage.dynamic("{0} Expiring", arguments: [ZagAppLanguage.argument(expiring)], fallback: ZagAppLanguage.formatted("\(expiring) Expiring")), systemImage: "clock.badge.exclamationmark")
 				.font(.footnote.weight(.semibold))
 				.foregroundStyle(.orange)
 		} else if pulse.weekTotal > 0 {
@@ -894,7 +894,7 @@ private struct ZagActivityFocusBar: View {
 				} else if state.period != .all {
 					chip(state.period.title, color: Color(hex: themeColorHex)) { state.period = .all }
 				}
-				Text(count == 1 ? ZagAppLanguage.localized("1 entry") : ZagAppLanguage.formatted("\(count) entries"))
+				Text(count == 1 ? ZagAppLanguage.localized("1 entry") : ZagAppLanguage.counted("{0} entries", count: count, fallback: ZagAppLanguage.formatted("\(count) entries")))
 					.font(.footnote)
 					.foregroundStyle(.secondary)
 					.padding(.leading, 2)
@@ -1189,7 +1189,7 @@ private struct ZagActivityEntry: View {
 		.contentShape(Rectangle())
 		.accessibilityElement(children: .ignore)
 		.accessibilityLabel(Text([item.outcome.title, item.appName, ZagActivityRowText.detail(item),
-								  item.source.map { ZagAppLanguage.formatted("From \($0.name)") },
+								  item.source.map { ZagAppLanguage.dynamic("From {0}", arguments: [ZagAppLanguage.argument($0.name)], fallback: ZagAppLanguage.formatted("From \($0.name)")) },
 								  onDevice ? ZagAppLanguage.localized("On this device now") : nil,
 								  ZagActivityTimestamp.full(item.date, calendar: .autoupdatingCurrent, locale: .autoupdatingCurrent)]
 			.compactMap { $0 }.joined(separator: ", ")))
@@ -1264,14 +1264,14 @@ struct ZagActivityDayMarker: View {
 		} else {
 			let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: date),
 											   to: calendar.startOfDay(for: now)).day ?? 0
-			parts.append(ZagAppLanguage.formatted("\(days) days ago"))
+			parts.append(ZagAppLanguage.counted("{0} days ago", count: days, fallback: ZagAppLanguage.formatted("\(days) days ago")))
 		}
 		if let count { parts.append(entries(count)) }
 		return parts.joined(separator: " · ")
 	}
 
 	private func entries(_ count: Int) -> String {
-		count == 1 ? ZagAppLanguage.localized("1 entry") : ZagAppLanguage.formatted("\(count) entries")
+		count == 1 ? ZagAppLanguage.localized("1 entry") : ZagAppLanguage.counted("{0} entries", count: count, fallback: ZagAppLanguage.formatted("\(count) entries"))
 	}
 }
 
@@ -1396,7 +1396,7 @@ private struct ZagActivityEarlierRecordsNote: View {
 			VStack(alignment: .leading, spacing: 4) {
 				Text(verbatim: ZagAppLanguage.localized("About Earlier Records"))
 					.font(.subheadline.weight(.semibold))
-				Text(since.map { ZagAppLanguage.formatted("Before \($0.formatted(date: .long, time: .omitted)), Zag Store recorded only updates and certificate signing, so apps installed then appear as Signed.") }
+				Text(since.map { ZagAppLanguage.dynamic("Before {0}, Zag Store recorded only updates and certificate signing, so apps installed then appear as Signed.", arguments: [ZagAppLanguage.argument($0.formatted(date: .long, time: .omitted))], fallback: ZagAppLanguage.formatted("Before \($0.formatted(date: .long, time: .omitted)), Zag Store recorded only updates and certificate signing, so apps installed then appear as Signed.")) }
 					 ?? ZagAppLanguage.localized("Earlier versions of Zag Store recorded only updates and certificate signing, so apps installed then appear as Signed."))
 				Text(verbatim: ZagAppLanguage.localized("On This Device marks a signed app that is installed now. Rows with a dashed outline come from these records."))
 			}
@@ -1451,13 +1451,13 @@ private struct ZagActivityWelcome: View {
 	}
 
 	@ViewBuilder
-	private func step(_ symbol: String, _ title: LocalizedStringKey, route: ZagStoreRoute?) -> some View {
+	private func step(_ symbol: String, _ title: String, route: ZagStoreRoute?) -> some View {
 		let label = HStack(spacing: 12) {
 			Image(systemName: symbol)
 				.font(.body)
 				.foregroundStyle(Color(hex: themeColorHex))
 				.frame(width: 26)
-			Text(title)
+			Text(verbatim: ZagAppLanguage.localized(title))
 				.font(.subheadline)
 				.foregroundStyle(.primary)
 				.multilineTextAlignment(.leading)

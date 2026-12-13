@@ -122,19 +122,19 @@ extension LibraryInfoView {
 	private func _infoSection(for app: AppInfoPresentable) -> some View {
 		NBSection(ZagAppLanguage.localized("Info")) {
 			if let name = app.name {
-				_infoCell(.localized("Name"), desc: name)
+				_infoCell(ZagAppLanguage.localized("Name"), desc: name)
 			}
 			
 			if let ver = app.version {
-				_infoCell(.localized("Version"), desc: ver)
+				_infoCell(ZagAppLanguage.localized("Version"), desc: ver)
 			}
 			
 			if let id = app.identifier {
-				_infoCell(.localized("Identifier"), desc: id)
+				_infoCell(ZagAppLanguage.localized("Identifier"), desc: id)
 			}
 			
 			if let date = app.date {
-				_infoCell(.localized("Date Added"), desc: date.formatted())
+				_infoCell(ZagAppLanguage.localized("Date Added"), desc: date.formatted())
 			}
 		}
 	}
@@ -202,12 +202,12 @@ extension LibraryInfoView {
 		#if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
 		if let entry = ZagNativeAppInventory.entry(app), let scope = entry.installation.record.owner?.scope {
 			let account = (try? ZagNativeAppleIDs.shared.catalog().accounts)?.first { $0.id == scope.accountID }
-			NBSection("Signing Identity") {
+			NBSection(ZagAppLanguage.localized("Signing Identity")) {
 				LabeledContent(ZagAppLanguage.localized("Apple ID"), value: account?.label ?? "Account unavailable")
 				LabeledContent(ZagAppLanguage.localized("Team"), value: scope.teamID)
 			}
 		} else if app.isSigned, Storage.shared.getCertificate(from: app) == nil {
-			NBSection("Signing Identity") { Text(verbatim: ZagAppLanguage.localized("Signing identity unavailable")).foregroundStyle(.secondary) }
+			NBSection(ZagAppLanguage.localized("Signing Identity")) { Text(verbatim: ZagAppLanguage.localized("Signing identity unavailable")).foregroundStyle(.secondary) }
 		}
 		#endif
 		if let cert = Storage.shared.getCertificate(from: app) {
@@ -222,10 +222,10 @@ extension LibraryInfoView {
 	@ViewBuilder
 	private func _bundleSection(for app: AppInfoPresentable) -> some View {
 		NBSection(ZagAppLanguage.localized("Bundle")) {
-			ZagDeferredNavigationLink(.localized("Alternative Icons"), scope: Self.self) {
+			ZagDeferredNavigationLink(ZagAppLanguage.localized("Alternative Icons"), scope: Self.self) {
 				SigningAlternativeIconView(app: app, appIcon: .constant(nil), isModifing: .constant(false))
 			}
-			ZagDeferredNavigationLink(.localized("Frameworks & PlugIns"), scope: Self.self) {
+			ZagDeferredNavigationLink(ZagAppLanguage.localized("Frameworks & PlugIns"), scope: Self.self) {
 				SigningFrameworksView(app: app, options: .constant(nil))
 			}
 		}
@@ -234,7 +234,7 @@ extension LibraryInfoView {
 	@ViewBuilder
 	private func _executableSection(for app: AppInfoPresentable) -> some View {
 		NBSection(ZagAppLanguage.localized("Executable")) {
-			ZagDeferredNavigationLink(.localized("Dylibs"), scope: Self.self) {
+			ZagDeferredNavigationLink(ZagAppLanguage.localized("Dylibs"), scope: Self.self) {
 				SigningDylibView(app: app, options: .constant(nil))
 			}
 		}

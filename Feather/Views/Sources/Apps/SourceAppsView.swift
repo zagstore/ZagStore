@@ -592,9 +592,9 @@ extension SourceAppsView {
 		
 		var displayName: String {
 			switch self {
-			case .default:  .localized("Default")
-			case .name: 	.localized("Name")
-			case .date: 	.localized("Date")
+			case .default:  ZagAppLanguage.localized("Default")
+			case .name: 	ZagAppLanguage.localized("Name")
+			case .date: 	ZagAppLanguage.localized("Date")
 			}
 		}
 	}

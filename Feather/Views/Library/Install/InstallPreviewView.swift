@@ -109,7 +109,7 @@ struct InstallPreviewView: View {
 	private func _install() {
 		guard isSharing || app.identifier != Bundle.main.bundleIdentifier! else {
 			UIAlertController.showAlertWithOk(
-				title: .localized("Install"),
+				title: ZagAppLanguage.localized("Install"),
 				message: .localized("You cannot update ‘%@‘ with itself, please use an alternative tool to update it.", arguments: Bundle.main.name)
 			)
 			return
@@ -198,7 +198,7 @@ struct InstallPreviewView: View {
 							phase: String(localized: "Installation"))
 					}
 					UIAlertController.showAlertWithOk(
-						title: .localized("Install"),
+						title: ZagAppLanguage.localized("Install"),
 						message: String(describing: error),
 						action: {
 							HeartbeatManager.shared.start(true)

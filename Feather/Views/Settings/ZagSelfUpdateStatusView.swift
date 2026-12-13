@@ -842,9 +842,9 @@ struct ZagSelfUpdateStatusView: View {
                                 }
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.8)
-                                ZagUpdateCrossfadeText(ZagUpdateCardStatus.text(action: updateActionState,
+                                ZagUpdateCrossfadeText(ZagAppLanguage.localized(ZagUpdateCardStatus.text(action: updateActionState,
                                                                                 failure: updateCardFailure,
-                                                                                size: releaseDownloadSize))
+                                                                                size: releaseDownloadSize)))
                                     .font(.caption)
                                     .foregroundStyle(.primary)
                                 if zagBetaChannel == "beta" || zagBetaChannel == "nightly" {

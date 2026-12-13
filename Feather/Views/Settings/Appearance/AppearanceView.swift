@@ -46,16 +46,12 @@ struct AppearanceView: View {
 	private let _storeCellAppearanceMethods:
 		[(name: String, desc: String)] = [
 			(
-				.localized("Standard"),
-				.localized(
-					"Default style for the app, only includes subtitle."
-				)
+				ZagAppLanguage.localized("Standard"),
+				ZagAppLanguage.localized("Default style for the app, only includes subtitle.")
 			),
 			(
-				.localized("Big Description"),
-				.localized(
-					"Adds the localized description of the app."
-				)
+				ZagAppLanguage.localized("Big Description"),
+				ZagAppLanguage.localized("Adds the localized description of the app.")
 			)
 		]
 

@@ -245,7 +245,7 @@ struct SourcesAddView: View {
 					.font(.system(size: 15, weight: .regular))
 					.foregroundStyle(Color(uiColor: .secondaryLabel))
 					.lineLimit(2)
-				Label(preview.appCount == 1 ? ZagAppLanguage.localized("1 App") : ZagAppLanguage.formatted("\(preview.appCount) Apps"), systemImage: "square.stack.3d.up.fill")
+				Label(preview.appCount == 1 ? ZagAppLanguage.localized("1 App") : ZagAppLanguage.counted("{0} Apps", count: preview.appCount, fallback: ZagAppLanguage.formatted("\(preview.appCount) Apps")), systemImage: "square.stack.3d.up.fill")
 					.font(.footnote)
 					.foregroundStyle(Color(uiColor: .secondaryLabel))
 					.padding(.top, 2)

@@ -10,6 +10,7 @@ struct ZagSelfUpdateActionControl: View {
     /// `Restart to Complete...`. Offered only by the successful handoff.
     var complete: (() -> Void)?
     @AppStorage("Feather.userTintColor") private var themeColorHex = "#0090FF"
+    @Environment(\.zagTranslationRevision) private var translationRevision
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .headline) private var actionFontSize = 19.0
 
@@ -58,6 +59,7 @@ struct ZagSelfUpdateActionControl: View {
     }
 
     var body: some View {
+        let _ = translationRevision
         VStack(spacing: 8) {
             Button {
                 // Guard repeated/busy activation without applying a disabled
@@ -71,7 +73,7 @@ struct ZagSelfUpdateActionControl: View {
             } label: {
                 // A single stationary label. Busy-phase messages belong below
                 // the bar; they never resize or slide the button's text baseline.
-                Text(verbatim: state.showsProgress ? ZagAppLanguage.localized("Update Now") : state.title)
+                Text(verbatim: state.showsProgress ? ZagAppLanguage.localized("Update Now") : ZagAppLanguage.localized(state.title))
                     .font(.system(size: actionFontSize, weight: .semibold))
                     .foregroundStyle(.white)
                     // The website's label ink on its success green.
@@ -217,7 +219,7 @@ private struct ZagUpdateStatusText: View {
     var body: some View {
         // One concatenated Text, so wrapping matches a plain line; only the
         // changed digits roll because the message characters never change.
-        (Text(line.message) + Text(line.percent.map { " \($0)%" } ?? "").monospacedDigit())
+        (Text(verbatim: ZagAppLanguage.localized(line.message)) + Text(line.percent.map { " \($0)%" } ?? "").monospacedDigit())
             .modifier(ZagNumericTextTransition(value: line.percent ?? 0))
             .font(.footnote)
             .foregroundStyle(.secondary)

@@ -414,9 +414,7 @@ struct SourcesView: View {
 					"Enjoying %@?",
 					arguments: Bundle.main.name
 				),
-				message: .localized(
-					"Go to our GitHub and give us a star!"
-				),
+				message: ZagAppLanguage.localized("Go to our GitHub and give us a star!"),
 				actions: [
 					github,
 					cancel
@@ -692,7 +690,7 @@ struct SourcesView: View {
 				}
 		case .failure(let error):
 			UIAlertController.showAlertWithOk(
-				title: .localized("Error"),
+				title: ZagAppLanguage.localized("Error"),
 				message:
 					error.localizedDescription
 			)
@@ -709,7 +707,7 @@ struct SourcesView: View {
 			if let tint = repository?.tintColor { tints[key] = tint }
 			return ZagSourcesOverview.Entry(
 				id: key,
-				name: source.name ?? .localized("Unknown"),
+				name: source.name ?? ZagAppLanguage.localized("Unknown"),
 				iconURL: source.iconURL,
 				// The same figure as before: the loaded repository's apps.
 				appCount: repository?.apps.count,
@@ -1352,9 +1350,7 @@ private struct ZagRepositoriesHeader:
 	let count: Int
 	var body: some View {
 		ZagSectionHeader(
-			title: .localized(
-				"Repositories"
-			),
+			title: ZagAppLanguage.localized("Repositories"),
 			count: count
 		)
 	}
@@ -1432,7 +1428,7 @@ private struct ZagRepositoryHealthView: View {
                 Capsule()
                     .strokeBorder(ZagWideGamutTint.color(hex: themeColorHex).opacity(0.5), lineWidth: 1)
             }
-            .accessibilityLabel(ZagAppLanguage.formatted("\(count) repositories"))
+            .accessibilityLabel(ZagAppLanguage.counted("{0} repositories", count: count, fallback: ZagAppLanguage.formatted("\(count) repositories")))
     }
 
     private func repositoryRow(_ source: AltSource) -> some View {

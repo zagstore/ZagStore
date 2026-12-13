@@ -32,6 +32,30 @@ import Foundation
         require(reopened.override("Missing", language: "bg") == "Липсва", "Missing wording lookup")
         try reopened.reload(language: "bg")
         require(reopened.override("Missing", language: "bg") == "Липсва", "Missing wording persists")
+        let schema = String(repeating: "a", count: 64)
+        let digest = String(repeating: "b", count: 64)
+        require(reopened.resolved("Settings", language: "bg", schema: schema) == "Настройки", "Bundled JSON lookup")
+        require(try reopened.installOfficial(Data(#"{"Settings":"Официални настройки","Missing":"Официално"}"#.utf8), language: "bg", revision: 1, schema: schema, digest: digest, updatedAt: Date()), "Install verified official wording")
+        require(reopened.resolved("Settings", language: "bg", schema: schema) == "Официални настройки", "Official wording precedes bundle")
+        require(reopened.resolved("Missing", language: "bg", schema: schema) == "Липсва", "Personal wording precedes official")
+        require(reopened.resolved("Settings", language: "bg", schema: String(repeating: "c", count: 64)) == "Настройки", "Incompatible schema falls back to bundle")
+        let officialExport = try reopened.export(language: "bg", schema: schema)
+        require(try ZagPersonalTranslations.decode(officialExport)["Settings"] as? String == "Официални настройки", "Export includes official layer")
+        require(try reopened.install(officialExport, language: "bg", schema: schema) == 1, "Round-trip does not turn official wording into personal overrides")
+        for bad in [#"{"Unknown":"bad"}"#, #"{"Settings":"%@"}"#, #"{"Settings":"bad","Settings":"again"}"#] {
+            do { _ = try reopened.installOfficial(Data(bad.utf8), language: "bg", revision: 2, schema: schema, digest: digest, updatedAt: Date()); fatalError("Accepted invalid official wording") } catch { }
+            require(reopened.resolved("Settings", language: "bg", schema: schema) == "Официални настройки", "Invalid official pack retains prior working data")
+        }
+        require(try reopened.installOfficial(Data(#"{"Settings":"Нови настройки"}"#.utf8), language: "bg", revision: 2, schema: schema, digest: String(repeating: "c", count: 64), updatedAt: Date()), "Higher official revision installed")
+        do { _ = try reopened.installOfficial(Data(#"{"Settings":"Стари настройки"}"#.utf8), language: "bg", revision: 1, schema: schema, digest: digest, updatedAt: Date()); fatalError("Rollback accepted") } catch { }
+        let final = ZagPersonalTranslations(directory: root.appendingPathComponent("overrides"), defaultsURL: { $0 == "en-GB" ? english : base })
+        require(final.resolved("Settings", language: "bg", schema: schema) == "Нови настройки", "Official update persists across store instances")
+        require(final.resolved("Missing", language: "bg", schema: schema) == "Липсва", "Personal corrections survive official update")
+        require(ZagTranslationPlural.category(1, language: "bg") == "one" && ZagTranslationPlural.category(21, language: "bg") == "other", "Bulgarian integer plurals")
+        require(ZagTranslationPlural.category(1, language: "ko") == "other", "Korean integer plurals")
+        require(ZagTranslationPlural.category(22, language: "ru") == "few" && ZagTranslationPlural.category(11, language: "ru") == "many", "Russian integer plurals")
+        require(ZagTranslationPlural.category(2, language: "ar") == "two", "Arabic integer plurals")
+        require(ZagTranslationPlural.category(Int.min, language: "pl") == "many", "Extreme negative integer safe")
         print("SUCCESS: Personal translation store tests passed")
     }
 }

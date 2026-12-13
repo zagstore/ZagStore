@@ -185,7 +185,7 @@ private struct ZagDeveloperAccountInstallSection: View {
 		} header: {
 			Text(verbatim: ZagAppLanguage.localized("Install"))
 		} footer: {
-			Text("Registers this \(ZagDeviceWording.noun), creates or reuses a development certificate, bundle ID and profile in your team, then signs on this device and installs over the existing pairing.")
+			Text(verbatim: ZagAppLanguage.template("Registers this {0}, creates or reuses a development certificate, bundle ID and profile in your team, then signs on this device and installs over the existing pairing.", arguments: [ZagAppLanguage.argument(ZagDeviceWording.noun)]))
 		}
 		.onAppear { choices = apps() }
 		.onChange(of: installer.phase) { phase in

@@ -472,8 +472,8 @@ struct ZagNativeAccountSignInContent: View {
 					Image(systemName: statusIcon).font(.title2).foregroundStyle(statusColor).frame(width: 30)
 				}
 				VStack(alignment: .leading, spacing: 2) {
-					Text(statusTitle).font(.headline)
-					Text(statusDetail).font(.footnote).foregroundStyle(.secondary)
+					Text(verbatim: statusTitle).font(.headline)
+					Text(verbatim: ZagAppLanguage.localized(statusDetail)).font(.footnote).foregroundStyle(.secondary)
 				}
 				if model.isBusy { Spacer(); ProgressView() }
 			}
@@ -507,7 +507,7 @@ struct ZagNativeAccountSignInContent: View {
 		Section {
 			Label {
 				VStack(alignment: .leading, spacing: 3) {
-					Text(failure.message).font(.footnote)
+					Text(verbatim: ZagAppLanguage.localized(failure.message)).font(.footnote)
 					if !failure.recoveryText.isEmpty {
 						Text(failure.recoveryText).font(.caption).foregroundStyle(.secondary)
 					}
