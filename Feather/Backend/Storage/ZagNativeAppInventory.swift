@@ -19,6 +19,7 @@ enum ZagNativeAppInventory {
 		var pendingInstall: ZagInstallExpectation? = nil
 		var signedIPADigest: String? = nil
 		var artifactDeviceUDID: String? = nil
+		var sourceReceipt: ZagHistoricalDownloadReceipt? = nil
 	}
 
 	enum Failure: LocalizedError {
@@ -181,7 +182,26 @@ enum ZagNativeAppInventory {
 		   let image = await Task.detached(priority: .utility, operation: { iconTest(source)?.pngData() }).value {
 			try? image.write(to: icon, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
 		}
-		let version = Bundle(url: source)?.version ?? renewing?.version
+		let originalBundle = Bundle(url: source)
+		let version = originalBundle?.version ?? renewing?.version
+
+		var sourceReceipt: ZagHistoricalDownloadReceipt?
+
+		if let candidate = ZagHistoricalDownloadReceipt.load(
+			from: source.deletingLastPathComponent()
+		),
+		   candidate.matchesImportedPackage(
+			   identifier: originalBundle?.bundleIdentifier,
+			   version: originalBundle?.version,
+			   build: originalBundle?.object(
+				   forInfoDictionaryKey: "CFBundleVersion"
+			   ) as? String
+		   ) {
+			sourceReceipt = candidate
+		}
+
+		// An unrelated replacement must not inherit the previous
+		// installation's repository receipt.
 		var signedIPADigest: String?
 		if let (expectation, signedApp) = signedOnly {
 			let staged = folder(id)
@@ -209,7 +229,9 @@ enum ZagNativeAppInventory {
 				_ = try manager.replaceItemAt(destination, withItemAt: temporary)
 			} else { try manager.moveItem(at: temporary, to: destination) }
 		}
-		let entry = Entry(uuid: id, name: name, version: version, installation: verified, pendingInstall: signedOnly?.0, signedIPADigest: signedIPADigest, artifactDeviceUDID: artifactDeviceUDID)
+		let entry = Entry(uuid: id, name: name, version: version, installation: verified, pendingInstall: signedOnly?.0, signedIPADigest: signedIPADigest,
+			artifactDeviceUDID: artifactDeviceUDID,
+			sourceReceipt: sourceReceipt)
 		let row = existing ?? Signed(context: storage.context)
 		row.uuid = id
 		row.identifier = verified.record.bundleIdentifier
@@ -352,9 +374,19 @@ enum ZagNativeAppInventory {
 		if let source, let imported = ZagAppOperationRecorder.importedKey(forPath: source.path) { keys.append(imported) }
 		let icon = ZagAppOperationRecorder.snapshotIcon(at: folder(entry.uuid).appendingPathComponent("icon.png"),
 														named: "native-\(entry.uuid).png")
+		let origin = entry.sourceReceipt.flatMap { receipt in
+			receipt.selection.repositoryName.map {
+				ZagAppOperationSource(
+					name: $0,
+					identity: receipt.selection.repositoryIdentity,
+					iconURL: nil
+				)
+			}
+		}
+
 		ZagAppOperationRecorder.record(ZagAppOperationEvent(
 			kind: kind, keys: keys, name: entry.name, bundleIdentifier: record.bundleIdentifier, version: entry.version,
-			artwork: icon, method: .appleAccount,
+			source: origin, artwork: icon, method: .appleAccount,
 			account: ZagAppOperationRecorder.maskedAppleAccount(record.owner?.scope.accountID)))
 	}
 
@@ -395,6 +427,20 @@ enum ZagNativeAppInventory {
 		guard let app = FileManager.default.getPath(in: directory.appendingPathComponent("Payload"), for: "app") else {
 			throw Failure.missingSource
 		}
+		if let receipt = entry.sourceReceipt,
+		   let bundle = Bundle(url: app),
+		   receipt.matchesImportedPackage(
+			   identifier: bundle.bundleIdentifier,
+			   version: bundle.version,
+			   build: bundle.object(
+				   forInfoDictionaryKey: "CFBundleVersion"
+			   ) as? String
+		   ) {
+			try? receipt.write(
+				in: app.deletingLastPathComponent()
+			)
+		}
+
 		return try await body(app)
 	}
 }

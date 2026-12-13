@@ -99,6 +99,54 @@ struct Tests {
 
         print("PASS: Import and signing provenance persists")
 
-        print("SUCCESS: Historical download receipt tests passed")
+        precondition(matching.matchesImportedPackage(
+            identifier: "test.app",
+            version: "1.0",
+            build: "4"
+        ))
+
+        print("PASS: Exact original package accepts provenance")
+
+        precondition(!matching.matchesImportedPackage(
+            identifier: "different.app",
+            version: "1.0",
+            build: "4"
+        ))
+
+        print("PASS: Unrelated bundle cannot inherit provenance")
+
+        precondition(!matching.matchesImportedPackage(
+            identifier: "test.app",
+            version: "2.0",
+            build: "4"
+        ))
+
+        print("PASS: Replacement version cannot inherit provenance")
+
+        precondition(!matching.matchesImportedPackage(
+            identifier: "test.app",
+            version: "1.0",
+            build: "5"
+        ))
+
+        print("PASS: Replacement build cannot inherit provenance")
+
+        precondition(!matching.matchesImportedPackage(
+            identifier: "test.app",
+            version: "1.0",
+            build: nil
+        ))
+
+        print("PASS: Missing package identity fails provenance check")
+
+        precondition(mismatching.matchesImportedPackage(
+            identifier: "test.app",
+            version: "1.0",
+            build: "5"
+        ))
+
+        print("PASS: Actual package metadata takes precedence over declaration")
+
+        print("SUCCESS: Historical and native provenance tests passed")
     }
 }

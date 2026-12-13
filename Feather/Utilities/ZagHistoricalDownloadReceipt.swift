@@ -63,6 +63,25 @@ struct ZagHistoricalDownloadReceipt: Codable, Equatable, Sendable {
         return true
     }
 
+    func matchesImportedPackage(
+        identifier: String?,
+        version: String?,
+        build: String?
+    ) -> Bool {
+        guard let importedIdentifier,
+              let importedVersion,
+              let importedBuild,
+              !importedIdentifier.isEmpty,
+              !importedVersion.isEmpty,
+              !importedBuild.isEmpty else {
+            return false
+        }
+
+        return importedIdentifier == identifier
+            && importedVersion == version
+            && importedBuild == build
+    }
+
     func write(in directory: URL) throws {
         try JSONEncoder().encode(self).write(
             to: directory.appendingPathComponent(Self.fileName),

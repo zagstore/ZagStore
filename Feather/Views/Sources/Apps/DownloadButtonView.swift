@@ -958,9 +958,23 @@ struct DownloadButtonView: View {
 			if let origin = ZagAppOperationRecorder.source(source) {
 				ZagAppOperationAttribution.register(downloadID: app.currentUniqueId, source: origin)
 			}
+			let selection = source.flatMap { repository in
+				app.currentVersion.map { version in
+					ZagHistoricalDownloadSelection(
+						repositoryName: repository.name,
+						repositoryIdentity: repository.id,
+						identifier: app.id,
+						version: version,
+						build: app.currentAppVersion?.build,
+						url: url
+					)
+				}
+			}
+
 			_ = downloadManager.startDownload(
 				from: url,
 				id: app.currentUniqueId,
+				historicalSelection: selection,
 				zagImported: { uuid, error in
 					DispatchQueue.main.async {
 						if let error {

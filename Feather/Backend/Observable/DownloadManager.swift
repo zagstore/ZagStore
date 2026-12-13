@@ -329,7 +329,9 @@ extension DownloadManager: URLSessionDownloadDelegate {
 
 			let source: ZagAppOperationSource?
 
-			if let selection = dl.historicalSelection {
+			if let pendingSource {
+				source = pendingSource
+			} else if let selection = dl.historicalSelection {
 				source = selection.repositoryName.map {
 					ZagAppOperationSource(
 						name: $0,
