@@ -2,17 +2,119 @@
   "sourceLanguage" : "en",
   "strings" : {
     "" : {},
-    " app from sources" : {},
-    " apps" : {},
-    " apps from sources" : {},
-    "—" : {},
-    "…" : {},
-    ".json" : {},
+    " app from sources" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : " приложение от хранилищата"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "개의 앱(소스에서)"
+          }
+        }
+      }
+    },
+    " apps" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : " приложения"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "개의 앱"
+          }
+        }
+      }
+    },
+    " apps from sources" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : " приложения от хранилищата"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "개의 앱(소스에서)"
+          }
+        }
+      }
+    },
+    "—" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "—"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "—"
+          }
+        }
+      }
+    },
+    "…" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "…"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "…"
+          }
+        }
+      }
+    },
+    ".json" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : ".json"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : ".json"
+          }
+        }
+      }
+    },
     "%@ — %@" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
+            "value" : "%1$@ — %2$@"
+          }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ — %2$@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
             "value" : "%1$@ — %2$@"
           }
         }
@@ -23,6 +125,18 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
+            "value" : "%1$@ %2$@"
+          }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ %2$@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
             "value" : "%1$@ %2$@"
           }
         }
@@ -44,8 +158,50 @@
         }
       }
     },
-    "%lld" : {},
-    "%lld apps" : {},
+    "%lld" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld"
+          }
+        }
+      }
+    },
+    "%lld apps" : {
+      "localizations" : {
+        "bg" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld приложения"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld приложение"
+                }
+              }
+            }
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "앱 %lld개"
+          }
+        }
+      }
+    },
     "%lld Apps" : {
       "comment" : "Repository app count",
       "extractionState" : "manual",
@@ -222,6 +378,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld个应用"
+          }
+        },
+        "bg" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld приложения"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld приложение"
+                }
+              }
+            }
+          }
+        },
+        "ko" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "앱 %lld개"
+                }
+              }
+            }
           }
         }
       }
@@ -402,11 +588,83 @@
             "state" : "translated",
             "value" : "%lld天"
           }
+        },
+        "bg" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld дни"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld ден"
+                }
+              }
+            }
+          }
+        },
+        "ko" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld일"
+                }
+              }
+            }
+          }
         }
       }
     },
-    "%lld lines" : {},
-    "%lld ms" : {},
+    "%lld lines" : {
+      "localizations" : {
+        "bg" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld реда"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld ред"
+                }
+              }
+            }
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld줄"
+          }
+        }
+      }
+    },
+    "%lld ms" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld мс"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lldms"
+          }
+        }
+      }
+    },
     "%lld of %lld entries" : {
       "localizations" : {
         "en" : {
@@ -414,11 +672,77 @@
             "state" : "new",
             "value" : "%1$lld of %2$lld entries"
           }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld от %2$lld записа"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld / %2$lld개 항목"
+          }
         }
       }
     },
-    "%lld percent" : {},
-    "%lld repositories" : {},
+    "%lld percent" : {
+      "localizations" : {
+        "bg" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld процента"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld процент"
+                }
+              }
+            }
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld퍼센트"
+          }
+        }
+      }
+    },
+    "%lld repositories" : {
+      "localizations" : {
+        "bg" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld хранилища"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld хранилище"
+                }
+              }
+            }
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "저장소 %lld개"
+          }
+        }
+      }
+    },
     "%lld required system dylibs not shown." : {
       "comment" : "Number of macho load paths not listed for safety",
       "extractionState" : "manual",
@@ -487,6 +811,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "필요한 시스템 Dylib %lld개가 표시되지 않았습니다."
+          }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld задължителни системни dylib библиотеки не са показани."
           }
         }
       }
@@ -632,11 +962,59 @@
             "state" : "translated",
             "value" : "%lld개 소스"
           }
+        },
+        "bg" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld източника"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld източник"
+                }
+              }
+            }
+          }
         }
       }
     },
-    "%lld%%" : {},
-    "•" : {},
+    "%lld%%" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld%%"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld%%"
+          }
+        }
+      }
+    },
+    "•" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "•"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "•"
+          }
+        }
+      }
+    },
     "💜 This couldn't of been done without my sponsors!" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -705,11 +1083,47 @@
             "state" : "translated",
             "value" : "💜 후원자분들이 아니었다면 이 일을 해낼 수 없었을 거예요!"
           }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "💜 Това нямаше да е възможно без моите спонсори!"
+          }
         }
       }
     },
-    "0" : {},
-    "2.0.0 → 2.0.1" : {},
+    "0" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "0"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "0"
+          }
+        }
+      }
+    },
+    "2.0.0 → 2.0.1" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "2.0.0 → 2.0.1"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "2.0.0 → 2.0.1"
+          }
+        }
+      }
+    },
     "About" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1748,7 +2162,22 @@
         }
       }
     },
-    "AltStore PAL App" : {},
+    "AltStore PAL App" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Приложение от AltStore PAL"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AltStore PAL 앱"
+          }
+        }
+      }
+    },
     "An awesome application" : {
       "comment" : "Repository app has no description",
       "extractionState" : "manual",
@@ -1817,6 +2246,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "멋진 애플리케이션"
+          }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Страхотно приложение"
           }
         }
       }
@@ -2296,7 +2731,22 @@
         }
       }
     },
-    "Authenticated Beta v2 — Test Only" : {},
+    "Authenticated Beta v2 — Test Only" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удостоверена Beta v2 — само за тестове"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "인증된 베타 v2 — 테스트 전용"
+          }
+        }
+      }
+    },
     "Automatic Installation" : {
       "localizations" : {
         "bg" : {
@@ -6647,6 +7097,12 @@
             "state" : "translated",
             "value" : "StosVPN 다운로드"
           }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изтегляне на StosVPN"
+          }
         }
       }
     },
@@ -10390,6 +10846,12 @@
             "state" : "translated",
             "value" : "idevice"
           }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "idevice"
+          }
         }
       }
     },
@@ -10436,6 +10898,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "이 설치 방법은 숙련된 사용자만을 대상으로 합니다!\n\n이 방법을 사용하려면 VPN과 PC에서 가져온 페어링 파일이 필요합니다.\n\n서버 설치 방법으로 되돌아가는 것이 좋습니다."
+          }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Този метод за инсталиране е предназначен само за напреднали потребители!\n\nИзисква VPN и файл за сдвояване от компютър.\n\nПрепоръчително е да се върнете към метода за инсталиране чрез сървър."
           }
         }
       }
@@ -12166,6 +12634,18 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
+            "value" : "iOS %1$@%2$@"
+          }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iOS %1$@%2$@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
             "value" : "iOS %1$@%2$@"
           }
         }
@@ -16472,10 +16952,31 @@
             "state" : "translated",
             "value" : "PPQ 검사"
           }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PPQCheck"
+          }
         }
       }
     },
-    "Prepare & Verify Beta v2" : {},
+    "Prepare & Verify Beta v2" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подготовка и проверка на Beta v2"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "베타 v2 준비 및 검증"
+          }
+        }
+      }
+    },
     "Prepare Repository Export" : {
       "localizations" : {
         "bg" : {
@@ -16696,6 +17197,12 @@
           }
         },
         "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pro Motion"
+          }
+        },
+        "bg" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pro Motion"
@@ -19686,7 +20193,22 @@
         }
       }
     },
-    "Review Beta v2 In-Place Update" : {},
+    "Review Beta v2 In-Place Update" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Преглед на обновяването до Beta v2 без преинсталиране"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "베타 v2 제자리 업데이트 검토"
+          }
+        }
+      }
+    },
     "Revoked" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -19772,7 +20294,22 @@
         }
       }
     },
-    "RPPairing" : {},
+    "RPPairing" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "RPPairing"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "RPPairing"
+          }
+        }
+      }
+    },
     "RPPairing Diagnostics" : {
       "localizations" : {
         "bg" : {
@@ -20890,6 +21427,12 @@
             "state" : "translated",
             "value" : "서버 (추천):\n로컬에 호스팅된 서버와 itms-services://를 사용하여 애플리케이션을 설치합니다.\n\nIDevice (고급):\nVPN과 페어링 파일을 사용합니다. AFC에 데이터를 기록하고 수동으로 installd를 호출하며, 콜백을 통해 설치 진행 상황을 모니터링합니다.\n장점: 매우 안정적이며, SSL 인증서나 외부 호스팅 서버가 필요하지 않습니다. 오히려 컴퓨터와 비슷한 방식으로 작동합니다."
           }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сървър (препоръчително):\nИзползва локален сървър и itms-services:// за инсталиране на приложения.\n\nIDevice (за напреднали):\nИзползва VPN и файл за сдвояване. Записва чрез AFC и извиква installd директно, като следи напредъка на инсталирането чрез обратни извиквания.\nПредимство: Работи надеждно, без SSL сертификати или външен сървър, подобно на инсталирането от компютър."
+          }
         }
       }
     },
@@ -21539,6 +22082,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "후원을 통해 여러분의 응원을 보여주세요! 후원을 하실 수 없다면, 이 앱을 널리 알리는 것도 큰 도움이 됩니다!"
+          }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подкрепете ни с дарение! Ако не можете да дарите, споделете с приятели!"
           }
         }
       }
@@ -25226,6 +25775,12 @@
             "state" : "translated",
             "value" : "URL"
           }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "URL"
+          }
         }
       }
     },
@@ -25944,7 +26499,22 @@
         }
       }
     },
-    "VPN" : {},
+    "VPN" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "VPN"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "VPN"
+          }
+        }
+      }
+    },
     "Waiting for This iPhone…" : {
       "localizations" : {
         "bg" : {
@@ -26117,7 +26687,22 @@
         }
       }
     },
-    "You have " : {},
+    "You have " : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Имате "
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "보유: "
+          }
+        }
+      }
+    },
     "Your pairing file is invalid and is incompatible with your device, please import a valid pairing file." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -26183,7 +26768,22 @@
         }
       }
     },
-    "Zag Account" : {},
+    "Zag Account" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zag акаунт"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zag 계정"
+          }
+        }
+      }
+    },
     "Zag Featured repository" : {
       "localizations" : {
         "bg" : {
@@ -26216,10 +26816,70 @@
         }
       }
     },
-    "Zag Store" : {},
-    "Zag Store %@" : {},
-    "Zag Store Beta" : {},
-    "Zag Store Designer" : {},
+    "Zag Store" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zag Store"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zag Store"
+          }
+        }
+      }
+    },
+    "Zag Store %@" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zag Store %@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zag Store %@"
+          }
+        }
+      }
+    },
+    "Zag Store Beta" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zag Store Beta"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zag Store Beta"
+          }
+        }
+      }
+    },
+    "Zag Store Designer" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zag Store Designer"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zag Store Designer"
+          }
+        }
+      }
+    },
     "Zag Store Logs" : {
       "localizations" : {
         "bg" : {
@@ -26236,7 +26896,22 @@
         }
       }
     },
-    "Zag Store Nightly" : {},
+    "Zag Store Nightly" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zag Store Nightly"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zag Store Nightly"
+          }
+        }
+      }
+    },
     "Zag Store Settings" : {
       "localizations" : {
         "bg" : {
@@ -27677,7 +28352,22 @@
         }
       }
     },
-    "Zag Store Activity" : {},
+    "Zag Store Activity" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Активност в Zag Store"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zag Store 활동"
+          }
+        }
+      }
+    },
     "1 Problem" : {
       "localizations" : {
         "bg" : {
@@ -28606,7 +29296,22 @@
         }
       }
     },
-    "%lld events · latest %@" : {},
+    "%lld events · latest %@" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Събития: %lld · последно: %@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이벤트 %lld개 · 최근 %@"
+          }
+        }
+      }
+    },
     "Kept on this %@ only" : {
       "localizations" : {
         "bg" : {
@@ -28703,8 +29408,38 @@
         }
       }
     },
-    "of %lld operations succeeded" : {},
-    "%lld failed" : {},
+    "of %lld operations succeeded" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "от общо %lld операции са успешни"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "총 %lld개 작업 중 성공"
+          }
+        }
+      }
+    },
+    "%lld failed" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Неуспешни: %lld"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "실패 %lld개"
+          }
+        }
+      }
+    },
     "Show All Days (%@)" : {
       "localizations" : {
         "bg" : {
@@ -28801,14 +29536,158 @@
         }
       }
     },
-    "%lld entries" : {},
-    "%lld installed" : {},
-    "%lld other" : {},
-    "%lld refreshed" : {},
-    "%lld signed" : {},
-    "%lld updated" : {},
-    "%lld Expiring" : {},
-    "%lld Problems" : {},
+    "%lld entries" : {
+      "localizations" : {
+        "bg" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld записа"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld запис"
+                }
+              }
+            }
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "항목 %lld개"
+          }
+        }
+      }
+    },
+    "%lld installed" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Инсталирани: %lld"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "설치 %lld개"
+          }
+        }
+      }
+    },
+    "%lld other" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Други: %lld"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "기타 %lld개"
+          }
+        }
+      }
+    },
+    "%lld refreshed" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Опреснени: %lld"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "갱신 %lld개"
+          }
+        }
+      }
+    },
+    "%lld signed" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подписани: %lld"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "서명 %lld개"
+          }
+        }
+      }
+    },
+    "%lld updated" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обновени: %lld"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "업데이트 %lld개"
+          }
+        }
+      }
+    },
+    "%lld Expiring" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "С изтичащ срок: %lld"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "만료 예정 %lld개"
+          }
+        }
+      }
+    },
+    "%lld Problems" : {
+      "localizations" : {
+        "bg" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld проблема"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld проблем"
+                }
+              }
+            }
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "문제 %lld개"
+          }
+        }
+      }
+    },
     "%@ of %@ used" : {
       "localizations" : {
         "bg" : {
@@ -28937,9 +29816,54 @@
         }
       }
     },
-    "+1 more · %lld apps" : {},
-    "+%lld more · %lld apps" : {},
-    "Refreshing %lld of %lld" : {},
+    "+1 more · %lld apps" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "+ още 1 · %lld приложения"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "+1개 더 · 앱 %lld개"
+          }
+        }
+      }
+    },
+    "+%lld more · %lld apps" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "+ още %lld · %lld приложения"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "+%lld개 더 · 앱 %lld개"
+          }
+        }
+      }
+    },
+    "Refreshing %lld of %lld" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Опресняване на %lld от %lld"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld / %lld 갱신 중"
+          }
+        }
+      }
+    },
     "Loading your repositories" : {
       "localizations" : {
         "bg" : {
@@ -28972,7 +29896,22 @@
         }
       }
     },
-    "%lld repositories couldn't be loaded" : {},
+    "%lld repositories couldn't be loaded" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Неуспешно заредени хранилища: %lld"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "저장소 %lld개를 불러오지 못했습니다"
+          }
+        }
+      }
+    },
     "1 repository is showing its last saved copy" : {
       "localizations" : {
         "bg" : {
@@ -28989,7 +29928,22 @@
         }
       }
     },
-    "%lld repositories are showing their last saved copy" : {},
+    "%lld repositories are showing their last saved copy" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Хранилища с последното запазено копие: %lld"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "저장소 %lld개의 마지막 저장본을 표시 중"
+          }
+        }
+      }
+    },
     "All loaded · newest release %@" : {
       "localizations" : {
         "bg" : {
@@ -29022,7 +29976,22 @@
         }
       }
     },
-    "+%lld" : {},
+    "+%lld" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "+%lld"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "+%lld"
+          }
+        }
+      }
+    },
     "1 app" : {
       "localizations" : {
         "bg" : {
@@ -29055,7 +30024,22 @@
         }
       }
     },
-    "Each figure counts apps: refreshing three apps at once counts three. Arrows compare with the %lld days before." : {},
+    "Each figure counts apps: refreshing three apps at once counts three. Arrows compare with the %lld days before." : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Всяка стойност отчита приложенията: едновременното опресняване на три приложения се отчита като три. Стрелките показват сравнението с предходните %lld дни."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "각 수치는 앱 개수를 나타냅니다. 앱 3개를 한 번에 갱신하면 3개로 계산합니다. 화살표는 이전 %lld일과 비교한 결과를 나타냅니다."
+          }
+        }
+      }
+    },
     "Over Time" : {
       "localizations" : {
         "bg" : {
@@ -29120,7 +30104,22 @@
         }
       }
     },
-    "%lld entries. Busiest: %@, with %lld." : {},
+    "%lld entries. Busiest: %@, with %lld." : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Записи: %lld. Най-активен период: %@, със следния брой: %lld."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "항목 %lld개. 가장 활발한 기간: %@, %lld개."
+          }
+        }
+      }
+    },
     "1 operation" : {
       "localizations" : {
         "bg" : {
@@ -29137,7 +30136,34 @@
         }
       }
     },
-    "%lld operations" : {},
+    "%lld operations" : {
+      "localizations" : {
+        "bg" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld операции"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld операция"
+                }
+              }
+            }
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "작업 %lld개"
+          }
+        }
+      }
+    },
     "All succeeded" : {
       "localizations" : {
         "bg" : {
@@ -29170,7 +30196,22 @@
         }
       }
     },
-    "%@ of %lld operations succeeded" : {},
+    "%@ of %lld operations succeeded" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ от общо %lld операции са успешни"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ / %lld개 작업 성공"
+          }
+        }
+      }
+    },
     "Signing, installing, updating and refreshing; imports aren't counted." : {
       "localizations" : {
         "bg" : {
@@ -29187,8 +30228,38 @@
         }
       }
     },
-    "of %lld signed apps are on this %@ now" : {},
-    "From this %@'s app list. A signed app that is installed now may have been installed by Zag Store or another way." : {},
+    "of %lld signed apps are on this %@ now" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "от общо %lld подписани приложения са на това устройство (%@)"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "서명된 앱 %lld개 중 현재 이 기기(%@)에 설치됨"
+          }
+        }
+      }
+    },
+    "From this %@'s app list. A signed app that is installed now may have been installed by Zag Store or another way." : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Според списъка с приложения на това устройство (%@). Подписано приложение, което е инсталирано в момента, може да е инсталирано чрез Zag Store или по друг начин."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 기기(%@)의 앱 목록 기준입니다. 현재 설치된 서명된 앱은 Zag Store 또는 다른 방식으로 설치되었을 수 있습니다."
+          }
+        }
+      }
+    },
     "From the app list Zag Store last confirmed. Check Installed Apps in More to read it again." : {
       "localizations" : {
         "bg" : {
@@ -29221,7 +30292,22 @@
         }
       }
     },
-    "of %lld entries have full records" : {},
+    "of %lld entries have full records" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "от общо %lld записа имат пълна информация"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "총 %lld개 항목 중 전체 기록이 있음"
+          }
+        }
+      }
+    },
     "Shows only these entries" : {
       "localizations" : {
         "bg" : {
@@ -29238,8 +30324,38 @@
         }
       }
     },
-    "%lld more than the 7 days before" : {},
-    "%lld fewer than the 7 days before" : {},
+    "%lld more than the 7 days before" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "С %lld повече спрямо предходните 7 дни"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이전 7일보다 %lld개 많음"
+          }
+        }
+      }
+    },
+    "%lld fewer than the 7 days before" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "С %lld по-малко спрямо предходните 7 дни"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이전 7일보다 %lld개 적음"
+          }
+        }
+      }
+    },
     "the same as the 7 days before" : {
       "localizations" : {
         "bg" : {
@@ -29288,7 +30404,34 @@
         }
       }
     },
-    "%lld days ago" : {},
+    "%lld days ago" : {
+      "localizations" : {
+        "bg" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "преди %lld дни"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "преди %lld ден"
+                }
+              }
+            }
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld일 전"
+          }
+        }
+      }
+    },
     "Sort By" : {
       "localizations" : {
         "bg" : {
