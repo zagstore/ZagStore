@@ -43,19 +43,9 @@ enum ZagAppLanguage: String, CaseIterable, Identifiable {
         return value
     }
 
-    // Enable additional languages only after catalogue and
-    // actual interface validation.
-    static let releaseReady: [Self] = [
-        .englishUK, .englishUS
-    ]
-
-    static var previewLanguages: [Self] {
-        #if os(iOS)
-        return [.bulgarian, .korean]
-        #else
-        return []
-        #endif
-    }
+    static let releaseReady: [Self] = [.englishUK, .englishUS]
+    // Beta: every shipped JSON language is selectable, with English fallback.
+    static var previewLanguages: [Self] { available.filter { !releaseReady.contains($0) } }
 
     var id: String { rawValue }
 
@@ -85,23 +75,24 @@ enum ZagAppLanguage: String, CaseIterable, Identifiable {
         self == .arabic
     }
 
-    static var available: [Self] {
-        [.system] + releaseReady + previewLanguages
+    static var available: [Self] { allCases.filter { $0 != .system } }
+
+    // Migrate the old System Default preference once. Never follow subsequent
+    // device-language changes after a concrete choice has been saved.
+    @discardableResult
+    static func initialize(defaults: UserDefaults = .standard,
+                           preferredLanguages: [String] = Locale.preferredLanguages) -> Self {
+        if let raw = defaults.string(forKey: preferenceKey),
+           let saved = Self(rawValue: raw), available.contains(saved) {
+            return saved
+        }
+        let selected = resolve(.system, preferredLanguages: preferredLanguages, enabled: available)
+        defaults.set(selected.rawValue, forKey: preferenceKey)
+        return selected
     }
 
-    static func preference(
-        defaults: UserDefaults = .standard
-    ) -> Self {
-        guard let value = defaults.string(
-            forKey: preferenceKey
-        ),
-        let language = Self(rawValue: value),
-        available.contains(language)
-        else {
-            return defaultLanguage
-        }
-
-        return language
+    static func preference(defaults: UserDefaults = .standard) -> Self {
+        initialize(defaults: defaults)
     }
 
     static func select(
@@ -119,7 +110,7 @@ enum ZagAppLanguage: String, CaseIterable, Identifiable {
     static func resolve(
         _ preference: Self,
         preferredLanguages: [String] = Locale.preferredLanguages,
-        enabled: [Self] = releaseReady
+        enabled: [Self] = available
     ) -> Self {
 
         if preference != .system {
@@ -183,78 +174,17 @@ enum ZagAppLanguage: String, CaseIterable, Identifiable {
     }
 
     static func effective(_ preference: Self) -> Self {
-        // Incomplete languages may be manually previewed
-        // in debug builds, but are never selected automatically.
-        if previewLanguages.contains(preference) {
-            return preference
-        }
-
-        return resolve(preference)
+        resolve(preference)
     }
 
-    static var current: Self {
-        effective(preference())
-    }
+    static var current: Self { preference() }
 
-    var locale: Locale {
-        Locale(
-            identifier: self == .system
-                ? Self.resolve(.system).rawValue
-                : rawValue
-        )
-    }
+    var locale: Locale { Locale(identifier: effectiveLanguage.rawValue) }
+    private var effectiveLanguage: Self { Self.effective(self) }
 
-    var resourceIdentifiers: [String] {
-        switch self {
-        case .system:
-            return Self.resolve(.system).resourceIdentifiers
-        case .englishUK:
-            return ["en-GB", "en_GB", "en"]
-        case .englishUS:
-            return ["en-US", "en_US", "en"]
-        default:
-            return [rawValue]
-        }
-    }
-
-    /// Preserve Foundation's typed interpolation and plural rules.
-    /// The explicitly selected resource bundle takes precedence over
-    /// the operating system's preferred application language.
-    static func formatted(
-        _ value: String.LocalizationValue,
-        language: Self = current,
-        bundle: Bundle = .main
-    ) -> String {
-        let selected = language == .system
-            ? resolve(.system)
-            : language
-
-        let identifiers = selected.resourceIdentifiers
-            + defaultLanguage.resourceIdentifiers
-
-        if let root = bundle.resourceURL {
-            for identifier in identifiers {
-                let url = root.appendingPathComponent(
-                    identifier + ".lproj",
-                    isDirectory: true
-                )
-
-                if let resources = Bundle(url: url) {
-                    return String(
-                        localized: value,
-                        bundle: resources,
-                        locale: selected.locale
-                    )
-                }
-            }
-        }
-
-        return String(
-            localized: value,
-            bundle: bundle,
-            locale: selected.locale
-        )
-    }
+    // Legacy interpolated call sites have an English source fallback until
+    // migrated to numbered JSON templates. No native string lookup is made.
+    static func formatted(_ value: String) -> String { value }
 
     static func localized(
         _ key: String,
@@ -282,47 +212,122 @@ enum ZagAppLanguage: String, CaseIterable, Identifiable {
             return audit(value, key: key)
         }
 
-        var identifiers = selected.resourceIdentifiers
-
-        identifiers += defaultLanguage.resourceIdentifiers
-
-        var visited = Set<String>()
-
-        let missing = "__ZAG_MISSING_LOCALISATION__"
-
-        for identifier in identifiers {
-            guard visited.insert(identifier).inserted,
-                  let resourceURL = bundle.resourceURL,
-                  let localizedBundle = Bundle(
-                    url: resourceURL.appendingPathComponent(
-                        identifier + ".lproj",
-                        isDirectory: true
-                    )
-                  )
-            else { continue }
-
-            let value = localizedBundle.localizedString(
-                forKey: key,
-                value: missing,
-                table: table
-            )
-
-            if value != missing {
-                return audit(value, key: key)
-            }
-        }
-        if bundle.bundleURL == Bundle.main.bundleURL,
-           (table == nil || table == "Localizable"),
-           let value = ZagPersonalTranslations.shared.bundled(key, language: defaultLanguage.rawValue) {
-            return audit(value, key: key)
-        }
-        return fallback ?? key
+        return audit(fallback ?? key, key: key)
     }
 }
 
 #if os(iOS)
 
 import SwiftUI
+
+// Port of Zag Loader's DesktopLanguageFlag (26 × 17 points).
+struct ZagAppLanguageFlag: View {
+    let language: ZagAppLanguage
+    private var extraFlag: String? {
+        switch language {
+        case .polish: return "🇵🇱"
+        case .russian: return "🇷🇺"
+        case .czech: return "🇨🇿"
+        case .simplifiedChinese: return "🇨🇳"
+        case .korean: return "🇰🇷"
+        case .vietnamese: return "🇻🇳"
+        case .indonesian: return "🇮🇩"
+        case .arabic: return "🇸🇦"
+        case .turkish: return "🇹🇷"
+        default: return nil
+        }
+    }
+    var body: some View {
+        Group {
+            if let extraFlag {
+                Text(verbatim: extraFlag).font(.system(size: 18))
+            } else if language == .system {
+                Image(systemName: "globe.europe.africa.fill")
+                    .font(.system(size: 17, weight: .medium)).foregroundStyle(.blue)
+            } else {
+                Canvas { context, size in
+                    let w = size.width, h = size.height
+                    func color(_ rgb: UInt32) -> Color {
+                        Color(red: Double((rgb >> 16) & 255)/255, green: Double((rgb >> 8) & 255)/255, blue: Double(rgb & 255)/255)
+                    }
+                    func rect(_ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGFloat, _ rgb: UInt32) {
+                        context.fill(Path(CGRect(x: x*w, y: y*h, width: width*w, height: height*h)), with: .color(color(rgb)))
+                    }
+                    func diagonal(_ points: [CGPoint], _ width: CGFloat, _ rgb: UInt32) {
+                        var path = Path()
+                        guard let first = points.first else { return }
+                        path.move(to: CGPoint(x: first.x*w, y: first.y*h))
+                        for point in points.dropFirst() { path.addLine(to: CGPoint(x: point.x*w, y: point.y*h)) }
+                        context.stroke(path, with: .color(color(rgb)), lineWidth: h*width)
+                    }
+                    func stripes(_ colors: [UInt32], vertical: Bool) {
+                        let count = CGFloat(colors.count)
+                        for (i, rgb) in colors.enumerated() {
+                            let f = CGFloat(i)/count
+                            if vertical { rect(f, 0, 1/count, 1, rgb) }
+                            else { rect(0, f, 1, 1/count, rgb) }
+                        }
+                    }
+                    switch language {
+                    case .englishUK:
+                        rect(0, 0, 1, 1, 0x012169)
+                        diagonal([CGPoint(x: 0, y: 0), CGPoint(x: 1, y: 1)], 0.20, 0xffffff)
+                        diagonal([CGPoint(x: 0, y: 1), CGPoint(x: 1, y: 0)], 0.20, 0xffffff)
+                        diagonal([CGPoint(x: 0, y: 0.04), CGPoint(x: 0.5, y: 0.54)], 0.067, 0xc8102e)
+                        diagonal([CGPoint(x: 0.5, y: 0.46), CGPoint(x: 1, y: 0.96)], 0.067, 0xc8102e)
+                        diagonal([CGPoint(x: 0, y: 0.96), CGPoint(x: 0.5, y: 0.46)], 0.067, 0xc8102e)
+                        diagonal([CGPoint(x: 0.5, y: 0.54), CGPoint(x: 1, y: 0.04)], 0.067, 0xc8102e)
+                        rect(0, 0.33, 1, 0.34, 0xffffff)
+                        rect(0.39, 0, 0.22, 1, 0xffffff)
+                        rect(0, 0.40, 1, 0.20, 0xc8102e)
+                        rect(0.435, 0, 0.13, 1, 0xc8102e)
+                    case .englishUS:
+                        stripes((0..<13).map { $0.isMultiple(of: 2) ? UInt32(0xb31942) : UInt32(0xffffff) }, vertical: false)
+                        rect(0, 0, 0.40, 7.0/13.0, 0x0a3161)
+                        for row in 0..<9 {
+                            let count = row.isMultiple(of: 2) ? 6 : 5
+                            for column in 0..<count {
+                                let x = (CGFloat(column) + (count == 6 ? 0.5 : 1.0)) * 0.40 / 6.0
+                                let y = (CGFloat(row) + 0.5) * (7.0/13.0) / 9.0
+                                let r = h * 0.014
+                                var star = Path()
+                                for point in 0..<10 {
+                                    let angle = Double(point) * Double.pi / 5 - Double.pi / 2
+                                    let radius = point.isMultiple(of: 2) ? r : r * 0.42
+                                    let p = CGPoint(x: x*w + CGFloat(cos(angle))*radius, y: y*h + CGFloat(sin(angle))*radius)
+                                    if point == 0 { star.move(to: p) } else { star.addLine(to: p) }
+                                }
+                                star.closeSubpath()
+                                context.fill(star, with: .color(.white))
+                            }
+                        }
+                    case .german: stripes([0x111111, 0xdd0000, 0xffce00], vertical: false)
+                    case .french: stripes([0x002395, 0xffffff, 0xed2939], vertical: true)
+                    case .italian: stripes([0x009246, 0xffffff, 0xce2b37], vertical: true)
+                    case .bulgarian: stripes([0xffffff, 0x00966e, 0xd62612], vertical: false)
+                    case .spanish:
+                        rect(0, 0, 1, 1, 0xaa151b)
+                        rect(0, 0.25, 1, 0.5, 0xf1bf00)
+                        rect(0.25, 0.40, 0.13, 0.23, 0xaa151b)
+                        rect(0.265, 0.42, 0.10, 0.08, 0xffffff)
+                        rect(0.265, 0.51, 0.10, 0.08, 0xf1bf00)
+                        rect(0.24, 0.35, 0.15, 0.035, 0xaa151b)
+                    default: break
+                    }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 3.5, style: .continuous))
+                .overlay { RoundedRectangle(cornerRadius: 3.5, style: .continuous).strokeBorder(Color.primary.opacity(0.15), lineWidth: 0.5) }
+                .overlay(alignment: .top) {
+                    LinearGradient(colors: [.white.opacity(0.15), .clear], startPoint: .top, endPoint: .bottom)
+                        .clipShape(RoundedRectangle(cornerRadius: 3.5, style: .continuous))
+                        .allowsHitTesting(false)
+                }
+            }
+        }
+        .frame(width: 26, height: 17)
+        .accessibilityHidden(true)
+    }
+}
 
 struct ZagAppLanguageSettingsView: View {
     @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
@@ -331,7 +336,12 @@ struct ZagAppLanguageSettingsView: View {
     @Environment(\.zagTranslationRevision) private var translationRevision
 
     @AppStorage(ZagAppLanguage.preferenceKey)
-    private var selection = ZagAppLanguage.defaultLanguage.rawValue
+    private var selection = ZagAppLanguage.initialize().rawValue
+
+    private var orderedLanguages: [ZagAppLanguage] {
+        let chosen = ZagAppLanguage(rawValue: selection) ?? .defaultLanguage
+        return [chosen] + ZagAppLanguage.available.filter { $0 != chosen }
+    }
 
     var body: some View {
         let _ = zagLiveLanguagePreference
@@ -340,7 +350,7 @@ struct ZagAppLanguageSettingsView: View {
         let _ = translationRevision
         List {
             Section {
-                ForEach(ZagAppLanguage.available) { language in
+                ForEach(orderedLanguages) { language in
                     Button {
                         guard selection != language.rawValue else { return }
                         selection = language.rawValue
@@ -348,17 +358,13 @@ struct ZagAppLanguageSettingsView: View {
                         zagLiveWordingRevision = zagLiveWordingRevision == Int.max ? 0 : zagLiveWordingRevision + 1
                     } label: {
                         HStack {
-                            if language == .system {
-                                Text(verbatim: ZagAppLanguage.localized("System Default"))
-                            } else {
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(verbatim: language.nativeName)
-
-                                    if ZagAppLanguage.previewLanguages.contains(language) {
-                                        Text(verbatim: ZagAppLanguage.localized("Preview — incomplete translation"))
-                                            .font(.caption)
-                                            .foregroundStyle(.secondary)
-                                    }
+                            ZagAppLanguageFlag(language: language)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(verbatim: language.nativeName)
+                                if ZagAppLanguage.previewLanguages.contains(language) {
+                                    Text(verbatim: ZagAppLanguage.localized("Preview — incomplete translation"))
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
                                 }
                             }
 
@@ -409,14 +415,17 @@ extension ZagAppLanguage {
     /// Only explicit numbered templates enter this formatter. The previous
     /// typed native expression is retained as a lazy fallback for absent data.
     static func dynamic(_ key: String, arguments: [String], fallback: @autoclosure () -> String) -> String {
-        guard let value = ZagPersonalTranslations.shared.resolved(key, language: current.rawValue, schema: translationSchema),
+        guard let value = ZagPersonalTranslations.shared.resolved(key, language: current.rawValue, schema: translationSchema)
+                ?? ZagPersonalTranslations.shared.bundled(key, language: defaultLanguage.rawValue),
               ZagTranslationTemplate.compatible(key, value) else { return fallback() }
         return audit(ZagTranslationTemplate.render(key, translation: value, arguments: arguments), key: key)
     }
     static func counted(_ key: String, count: Int, fallback: @autoclosure () -> String) -> String {
         let category = ZagTranslationPlural.category(count, language: current.rawValue)
         let alias = key + " [plural:" + category + "]"
-        guard let value = ZagPersonalTranslations.shared.resolved(alias, language: current.rawValue, schema: translationSchema),
+        let englishAlias = key + " [plural:" + ZagTranslationPlural.category(count, language: defaultLanguage.rawValue) + "]"
+        guard let value = ZagPersonalTranslations.shared.resolved(alias, language: current.rawValue, schema: translationSchema)
+                ?? ZagPersonalTranslations.shared.bundled(englishAlias, language: defaultLanguage.rawValue),
               ZagTranslationTemplate.compatible(key, value) else { return fallback() }
         return audit(ZagTranslationTemplate.render(key, translation: value, arguments: [argument(count)]), key: key)
     }

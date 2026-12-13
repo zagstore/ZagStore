@@ -1064,21 +1064,17 @@ extension SettingsView {
 		switch section {
 		case .display:
             Section {
-                NavigationLink(value: ZagSettingsDestination.appearance) {
-                    Label(ZagAppLanguage.localized("Appearance"), systemImage: "circle.lefthalf.filled")
-                }
-
                 NavigationLink(value: ZagSettingsDestination.language) {
                     HStack {
                         Label(ZagAppLanguage.localized("Language"), systemImage: "globe")
-
                         Spacer()
-
-                        Text(verbatim: selectedAppLanguage == .system
-                            ? ZagAppLanguage.localized("System Default")
-                            : selectedAppLanguage.nativeName)
+                        ZagAppLanguageFlag(language: selectedAppLanguage)
+                        Text(verbatim: selectedAppLanguage.nativeName)
                             .foregroundStyle(.secondary)
                     }
+                }
+                NavigationLink(value: ZagSettingsDestination.appearance) {
+                    Label(ZagAppLanguage.localized("Appearance"), systemImage: "circle.lefthalf.filled")
                 }
                 NavigationLink(value: ZagSettingsDestination.dock) {
                     Label {

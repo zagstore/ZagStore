@@ -22,7 +22,7 @@ struct FeatherApp: App {
 
 	@AppStorage(ZagAppLanguage.preferenceKey)
 	private var appLanguagePreference =
-		ZagAppLanguage.defaultLanguage.rawValue
+		ZagAppLanguage.initialize().rawValue
 
 	@AppStorage(ZagPersonalTranslations.revisionKey)
 	private var translationRevision = 0
@@ -37,6 +37,7 @@ struct FeatherApp: App {
 	}
 
 	init() {
+        ZagAppLanguage.initialize()
 		// Before any view or update check reads the channel.
 		ZagUpdateChannelPreference.migrateToStableDefaultIfNeeded()
 		if storage.storeLoadSucceeded { ZagOnboardingProgress.adoptExistingInstallation() }
