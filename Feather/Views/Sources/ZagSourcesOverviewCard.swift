@@ -129,10 +129,10 @@ struct ZagSourcesOverviewCard: View {
         }
 
         if catalogueAdditions?.isPreviousPositiveResult == true {
-            return ZagAppLanguage.formatted("\(count) added on last change")
+            return ZagAppLanguage.template("{0} added on last change", arguments: [ZagAppLanguage.argument(count)])
         }
 
-        return ZagAppLanguage.formatted("\(count) added on last refresh")
+        return ZagAppLanguage.template("{0} added on last refresh", arguments: [ZagAppLanguage.argument(count)])
     }
 
 	private var chevron: some View {

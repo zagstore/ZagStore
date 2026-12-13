@@ -92,7 +92,7 @@ struct SourcesCellView: View {
 
 	private var lastUpdatedText: String {
 		guard let date = lastUpdatedDate else {
-			return "Updated: Unknown"
+			return ZagAppLanguage.localized("Updated: Unknown")
 		}
 
 		let calendar = Calendar.current
@@ -102,40 +102,16 @@ struct SourcesCellView: View {
 		let second = components.second ?? 0
 		let looksDateOnly = minute == 0 && second == 0 && (hour == 0 || hour == 1)
 
-		let startOfToday = calendar.startOfDay(for: .now)
-		let startOfDate = calendar.startOfDay(for: date)
-		let daysAgo = calendar.dateComponents([.day], from: startOfDate, to: startOfToday).day
-
-		if let daysAgo, (0...3).contains(daysAgo) {
-			let label: String
-			switch daysAgo {
-			case 0: label = "Today"
-			case 1: label = "1 Day Ago"
-			case 2: label = "2 Days Ago"
-			default: label = "3 Days Ago"
-			}
-			if looksDateOnly {
-				return "Updated: \(label)"
-			}
-			return "Updated: \(label) at \(Self.timeFormatter.string(from: date))"
-		}
-
-		return "Updated: \(Self.dayFormatter.string(from: date))"
+		let daysAgo = calendar.dateComponents([.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: .now)).day
+        let label = ZagAppLanguage.rowDate(date)
+        if let daysAgo, (0...3).contains(daysAgo), !looksDateOnly {
+            let formatter = DateFormatter()
+            formatter.locale = ZagAppLanguage.current.locale
+            formatter.dateFormat = "HH:mm"
+            return ZagAppLanguage.template("Updated: {0} at {1}", arguments: [label, formatter.string(from: date)])
+        }
+        return ZagAppLanguage.template("Updated: {0}", arguments: [label])
 	}
-
-	private static let timeFormatter: DateFormatter = {
-		let formatter = DateFormatter()
-		formatter.locale = Locale(identifier: "en_GB")
-		formatter.dateFormat = "HH:mm"
-		return formatter
-	}()
-
-	private static let dayFormatter: DateFormatter = {
-		let formatter = DateFormatter()
-		formatter.locale = Locale(identifier: "en_GB")
-		formatter.dateFormat = "d MMM yyyy"
-		return formatter
-	}()
 
 	// MARK: Body
 
@@ -226,7 +202,7 @@ struct SourcesCellView: View {
 
 	@ViewBuilder
 	private var repositoryKindBadge: some View {
-		Text(repositoryKind.title)
+		Text(verbatim: ZagAppLanguage.localized(repositoryKind.title))
 			.font(.system(size: 9, weight: .bold, design: .rounded))
 			.foregroundStyle(repositoryKind == .pal ? Color.accentColor : Color.secondary)
 			.padding(.horizontal, 7)
@@ -239,7 +215,7 @@ struct SourcesCellView: View {
 							: Color.secondary.opacity(0.12)
 					)
 			)
-			.accessibilityLabel(Text("\(repositoryKind.title) repository"))
+			.accessibilityLabel(Text(verbatim: ZagAppLanguage.template("{0} repository", arguments: [ZagAppLanguage.localized(repositoryKind.title)])))
 	}
 
 	// MARK: Repository Icon

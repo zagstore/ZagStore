@@ -224,8 +224,8 @@ struct ZagTranslationAuditToggle: View {
         let _ = zagLiveLanguagePreference
         let _ = zagLiveWordingRevision
 
-        Section("Localisation Audit") {
-            Toggle("Mark localised text", isOn: $enabled)
+        Section(ZagAppLanguage.localized("Localisation Audit")) {
+            Toggle(ZagAppLanguage.localized("Mark localised text"), isOn: $enabled)
                 .onChange(of: enabled) { _ in ZagOfficialTranslations.invalidateViews() }
         }
     }

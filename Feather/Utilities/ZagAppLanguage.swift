@@ -492,13 +492,63 @@ extension ZagAppLanguage {
               ZagTranslationTemplate.compatible(key, value) else { return fallback() }
         return audit(ZagTranslationTemplate.render(key, translation: value, arguments: arguments), key: key)
     }
-    static func counted(_ key: String, count: Int, fallback: @autoclosure () -> String) -> String {
-        let category = ZagTranslationPlural.category(count, language: current.rawValue)
+    static func counted(_ key: String, count: Int, language: Self = current, fallback: @autoclosure () -> String) -> String {
+        let category = ZagTranslationPlural.category(count, language: language.rawValue)
         let alias = key + " [plural:" + category + "]"
         let englishAlias = key + " [plural:" + ZagTranslationPlural.category(count, language: defaultLanguage.rawValue) + "]"
-        guard let value = ZagPersonalTranslations.shared.resolved(alias, language: current.rawValue, schema: translationSchema)
+        guard let value = ZagPersonalTranslations.shared.resolved(alias, language: language.rawValue, schema: translationSchema)
                 ?? ZagPersonalTranslations.shared.bundled(englishAlias, language: defaultLanguage.rawValue),
               ZagTranslationTemplate.compatible(key, value) else { return fallback() }
-        return audit(ZagTranslationTemplate.render(key, translation: value, arguments: [argument(count)]), key: key)
+        return audit(ZagTranslationTemplate.render(key, translation: value, arguments: [count.formatted(.number.locale(language.locale))]), key: key)
     }
 }
+
+// Shared presentation formatting for Library, Sources and update rows. The
+// date and expiry stay raw until the row renders; no language-specific cache.
+extension ZagAppLanguage {
+    static func calendarDate(_ date: Date, language: Self = current) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = language.locale
+        formatter.setLocalizedDateFormatFromTemplate("d MMM yyyy")
+        return formatter.string(from: date)
+    }
+
+    static func rowDate(_ date: Date, now: Date = .now,
+                        calendar: Calendar = .current, language: Self = current) -> String {
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: date),
+                                           to: calendar.startOfDay(for: now)).day
+        switch days {
+        case 0: return localized("Today", language: language)
+        case 1: return localized("1 Day Ago", language: language)
+        case 2: return localized("2 Days Ago", language: language)
+        case 3: return localized("3 Days Ago", language: language)
+        default: return calendarDate(date, language: language)
+        }
+    }
+
+    static func expiryLabel(_ date: Date, now: Date = .now, language: Self = current) -> String {
+        let remaining = date.timeIntervalSince(now)
+        guard remaining > 0 else { return localized("Expired", language: language) }
+        let days = Int(ceil(remaining / 86_400))
+        return counted("{0} days", count: days, language: language,
+                       fallback: "\(days) \(days == 1 ? "day" : "days")")
+    }
+
+    // A full sentence per action lets a translator place the app name correctly.
+    static func appAction(_ action: String, name: String) -> String {
+        template(action + " {0}", arguments: [name])
+    }
+}
+
+#if os(iOS)
+import NimbleExtensions
+extension Date {
+    // Keep the original certificate colour thresholds and icon semantics.
+    func zagExpirationInfo(from now: Date = .now) -> (formatted: String, color: Color, icon: String) {
+        let remaining = timeIntervalSince(now)
+        return (ZagAppLanguage.expiryLabel(self, now: now),
+                remaining > 0 ? Color.expiration(days: Int(remaining / 86_400)) : .gray,
+                remaining > 0 ? "clock" : "xmark.octagon")
+    }
+}
+#endif

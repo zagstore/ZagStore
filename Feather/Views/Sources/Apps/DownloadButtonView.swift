@@ -20,7 +20,7 @@ struct DownloadButtonView: View {
 	private var zagRuntimeTranslationRevision
 	let app: ASRepository.App
 	var source: ASRepository? = nil
-	var title: String = ZagAppLanguage.localized("Get")
+	var title: String = "Get"
 
 	private let downloadManager = DownloadManager.shared
 	private let pairingCore = ZagRPPairingCore.shared
@@ -329,12 +329,12 @@ struct DownloadButtonView: View {
 
 	private func _actionCaption(nativeEntry: NativeRowEntry?) -> (text: String, color: Color)? {
 		if let caption = jobs.job(_jobKey)?.nativeCaption, !jobs.isCancelRequested(_jobKey) {
-			return (caption, .secondary)
+			return (ZagAppLanguage.localized(caption), .secondary)
 		}
 		#if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
 		if let entry = nativeEntry,
 		   let caption = jobs.job(ZagUpdateTransactionManager.jobID(entry.installation.record.bundleIdentifier))?.nativeCaption {
-			return (caption, .secondary)
+			return (ZagAppLanguage.localized(caption), .secondary)
 		}
 		#endif
 		if !_stageCaption.isEmpty {
@@ -350,7 +350,7 @@ struct DownloadButtonView: View {
 			case .soon: color = .orange
 			case .urgent, .expired: color = .red
 			}
-			return (expiry.expirationInfo().formatted, color)
+			return (expiry.zagExpirationInfo().formatted, color)
 		}
 		#endif
 		if
@@ -359,7 +359,7 @@ struct DownloadButtonView: View {
 			_matchesTrackedVariant(bundleID: bundleID),
 			let expiration = legacyRow?.candidates.first?.expiration
 		{
-			let info = expiration.expirationInfo()
+			let info = expiration.zagExpirationInfo()
 			return (info.formatted, info.color)
 		}
 
@@ -383,7 +383,7 @@ struct DownloadButtonView: View {
 		return nil
 	}
 
-	private var _modificationLabel: String? { ZagAppModification.label(for: app) }
+	private var _modificationLabel: String? { ZagAppModification.label(for: app).map { ZagAppLanguage.localized($0) } }
 
 	private var _stageCaption: String {
 		if let job = jobs.job(_jobKey) {
@@ -824,12 +824,12 @@ struct DownloadButtonView: View {
 	/// previous branches.
 	private func _control(nativeEntry: NativeRowEntry?) -> (mode: ZagInstallControlMode, action: () -> Void) {
 		if let currentDownload = downloadManager.getDownload(by: app.currentUniqueId), currentDownload.canRetry, zagPhase == .idle, !_isPALApp, !_isCurrentVariantInstalled {
-			return (_pill(ZagAppLanguage.localized("Retry"), enabled: !actionClaimed, label: "Retry downloading \(app.currentName)"),
+			return (_pill(ZagAppLanguage.localized("Retry"), enabled: !actionClaimed, label: ZagAppLanguage.template("Retry downloading {0}", arguments: [app.currentName])),
 					{ _performAction { _startGetAndInstall() } })
 		}
 		if let currentDownload = downloadManager.getDownload(by: app.currentUniqueId) {
 			if jobs.job(_jobKey)?.stage == .paused {
-				return (_pill(ZagAppLanguage.localized("Resume"), image: "icloud.and.arrow.down", compactLabel: true, label: "Resume downloading \(app.currentName)"),
+				return (_pill(ZagAppLanguage.localized("Resume"), image: "icloud.and.arrow.down", compactLabel: true, label: ZagAppLanguage.template("Resume downloading {0}", arguments: [app.currentName])),
 						{ _resume(currentDownload) })
 			}
 			return (.progress(downloadProgress, _downloadGlyph(currentDownload)),
@@ -849,18 +849,18 @@ struct DownloadButtonView: View {
 			break
 		}
 		if let retrySignedUUID, presentedSignedCopy?.uuid == retrySignedUUID {
-			let title = _pendingNativeRetry ? "Install" : ZagAppLanguage.localized("Retry")
-			return (_pill(title, enabled: !actionClaimed, label: "Retry installing \(app.currentName)"),
+			let title = ZagAppLanguage.localized(_pendingNativeRetry ? "Install" : "Retry")
+			return (_pill(title, enabled: !actionClaimed, label: ZagAppLanguage.template("Retry installing {0}", arguments: [app.currentName])),
 					{ _performAction { _retryInstallation() } })
 		}
 		if let imported = legacyRow?.importedRetry,
 		   let bundle = imported.bundle, bundle == app.id,
 		   let version = imported.version, version == app.currentVersion {
-			return (_pill(ZagAppLanguage.localized("Retry"), enabled: !actionClaimed, label: "Retry signing \(app.currentName)"),
+			return (_pill(ZagAppLanguage.localized("Retry"), enabled: !actionClaimed, label: ZagAppLanguage.template("Retry signing {0}", arguments: [app.currentName])),
 					{ _performAction { _retrySigning() } })
 		}
 		if _isPALApp {
-			return (_pill("PAL", label: "About AltStore PAL distribution for \(app.currentName)"),
+			return (_pill("PAL", label: ZagAppLanguage.template("About AltStore PAL distribution for {0}", arguments: [app.currentName])),
 					{ UIImpactFeedbackGenerator(style: .light).impactOccurred(); isPALInfoPresented = true })
 		}
 		#if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
@@ -871,7 +871,7 @@ struct DownloadButtonView: View {
 			let bundleID = entry.installation.record.bundleIdentifier
 			let action = ZagAppRowAction.resolve(installed: true, hasUpdate: _installedReleaseRelationship(bundleID: bundleID) == .newer,
 				signed: true, launchable: entry.installation.record.expiresAt > Date(), canRefresh: true)
-			return (_pill(action.rawValue, label: "\(action.rawValue) \(app.currentName)"), {
+			return (_pill(ZagAppLanguage.localized(action.rawValue), label: ZagAppLanguage.appAction(action.rawValue, name: app.currentName)), {
 				guard let current = rereadInstalledEntry(entry) else { return }
 				switch action {
 				case .update: _performAction { _startNativeRepositoryUpdate(current) }
@@ -884,44 +884,44 @@ struct DownloadButtonView: View {
 		if legacyRow == nil, app.id != nil { return (.spinner(.none), {}) }
 		if let bundleID = installedBundleID, pairingCore.isInstalled(bundleID: bundleID),
 		   legacyRow?.installedExpiration.map({ $0 > Date() }) != false {
-			return (_pill(ZagAppLanguage.localized("Open"), label: "Open \(app.currentName)"),
+			return (_pill(ZagAppLanguage.localized("Open"), label: ZagAppLanguage.template("Open {0}", arguments: [app.currentName])),
 					{ _openLegacyApp(bundleID) })
 		}
 		if let bundleID = app.id, pairingCore.isInstalled(bundleID: bundleID), _matchesTrackedVariant(bundleID: bundleID) {
 			let relationship = _installedReleaseRelationship(bundleID: bundleID)
 			if relationship != .newer, legacyRow?.candidates.first?.expiration.map({ $0 <= Date() }) == true {
-				return (_pill("Refresh", label: "Refresh \(app.currentName)"), {
+				return (_pill(ZagAppLanguage.localized("Refresh"), label: ZagAppLanguage.appAction("Refresh", name: app.currentName)), {
 					_failTransaction("Open Apps to recover this app’s expired signing profile.")
 				})
 			}
 			switch relationship {
 			case .newer:
-				return (_pill(ZagAppLanguage.localized("Update"), enabled: !actionClaimed, label: "Update \(app.currentName)"),
+				return (_pill(ZagAppLanguage.localized("Update"), enabled: !actionClaimed, label: ZagAppLanguage.template("Update {0}", arguments: [app.currentName])),
 						{ _performAction { _startGetAndInstall() } })
 			case .same:
-				return (_pill(ZagAppLanguage.localized("Open"), label: "Open \(app.currentName)"),
+				return (_pill(ZagAppLanguage.localized("Open"), label: ZagAppLanguage.template("Open {0}", arguments: [app.currentName])),
 						{ _openLegacyApp(bundleID) })
 			case .older:
-				return (_pill(ZagAppLanguage.localized("Revert"), enabled: !actionClaimed, label: "Revert \(app.currentName)"),
+				return (_pill(ZagAppLanguage.localized("Revert"), enabled: !actionClaimed, label: ZagAppLanguage.template("Revert {0}", arguments: [app.currentName])),
 						{ _performAction { _startGetAndInstall() } })
 			case .unknown:
-				return (_pill(ZagAppLanguage.localized("Open"), label: "Open \(app.currentName)"),
+				return (_pill(ZagAppLanguage.localized("Open"), label: ZagAppLanguage.template("Open {0}", arguments: [app.currentName])),
 						{ _openLegacyApp(bundleID) })
 			}
 		}
 		if let bundleID = app.id, _hasInstalledTrackedAlternative(bundleID: bundleID) {
-			return (_pill(ZagAppLanguage.localized("Switch"), enabled: !actionClaimed, label: "Switch to \(app.currentName)"),
+			return (_pill(ZagAppLanguage.localized("Switch"), enabled: !actionClaimed, label: ZagAppLanguage.template("Switch to {0}", arguments: [app.currentName])),
 					{ _performAction { _startGetAndInstall() } })
 		}
 		if presentedSignedCopy != nil {
-			return (_pill(ZagAppLanguage.localized("Install"), enabled: !actionClaimed, label: "Install \(app.currentName)"),
+			return (_pill(ZagAppLanguage.localized("Install"), enabled: !actionClaimed, label: ZagAppLanguage.template("Install {0}", arguments: [app.currentName])),
 					{ _performAction { _installExistingSignedCopy() } })
 		}
 		if wasDownloadedBefore {
-			return (_pill(nil, image: "icloud.and.arrow.down", filled: false, enabled: !actionClaimed, label: "Download again: \(app.currentName)"),
+			return (_pill(nil, image: "icloud.and.arrow.down", filled: false, enabled: !actionClaimed, label: ZagAppLanguage.template("Download again: {0}", arguments: [app.currentName])),
 					{ _performAction { _startGetAndInstall() } })
 		}
-		return (_pill(title, enabled: !actionClaimed, label: "\(title) \(app.currentName)"),
+		return (_pill(ZagAppLanguage.localized(title), enabled: !actionClaimed, label: ZagAppLanguage.appAction(title, name: app.currentName)),
 				{ _performAction { _startGetAndInstall() } })
 	}
 
@@ -1254,7 +1254,7 @@ struct DownloadButtonView: View {
 			} catch {
 				ZagAppOperationRecorder.recordApp(.failed, signed, source: ZagAppOperationRecorder.source(source),
 					method: signed.certificate != nil ? .certificate : nil, failure: error,
-					phase: String(localized: "Installation"))
+					phase: String("Installation"))
 				_failTransaction(error.localizedDescription)
 			}
 		}

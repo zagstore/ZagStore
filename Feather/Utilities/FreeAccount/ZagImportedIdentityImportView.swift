@@ -110,45 +110,45 @@ struct ZagImportedIdentityImportView: View {
 
 		Form {
 			Section {
-				Label("An imported identity uses a key copied from another device. It is not a device-generated, non-extractable key, and has a different security posture. Prefer the on-device key where possible.",
+				Label(ZagAppLanguage.localized("An imported identity uses a key copied from another device. It is not a device-generated, non-extractable key, and has a different security posture. Prefer the on-device key where possible."),
 					  systemImage: "exclamationmark.shield")
 					.font(.footnote)
 			}
 
 			switch model.phase {
 			case .chooseFile:
-				Section("Import a signing identity") {
-					Button { picking = true } label: { Label("Choose a .p12 / .pfx file…", systemImage: "doc.badge.plus") }
+				Section(ZagAppLanguage.localized("Import a signing identity")) {
+					Button { picking = true } label: { Label(ZagAppLanguage.localized("Choose a .p12 / .pfx file…"), systemImage: "doc.badge.plus") }
 				}
 			case .enterPassphrase(let fileName):
-				Section("Passphrase for \(fileName)") {
-					SecureField("PKCS#12 password", text: $model.passphrase)
+				Section(ZagAppLanguage.template("Passphrase for {0}", arguments: [ZagAppLanguage.argument(fileName)])) {
+					SecureField(ZagAppLanguage.localized("PKCS#12 password"), text: $model.passphrase)
 						.textContentType(.password)
-					Button("Preview identity") { model.preview() }
+					Button(ZagAppLanguage.localized("Preview identity")) { model.preview() }
 						.disabled(model.passphrase.isEmpty)
-					Button("Cancel", role: .cancel) { model.cancel() }
+					Button(ZagAppLanguage.localized("Cancel"), role: .cancel) { model.cancel() }
 				}
 			case .previewed(let info):
-				Section("Confirm this identity") {
-					LabeledContent("Certificate", value: info.commonName)
-					LabeledContent("Team", value: info.team ?? "—")
-					LabeledContent("Serial", value: info.serialNumber)
-					LabeledContent("Expires", value: info.notAfter.formatted(date: .abbreviated, time: .omitted))
-					LabeledContent("Key") { Text(info.isNonExtractable ? "Non-extractable" : "Imported (extractable)").foregroundStyle(.secondary) }
+				Section(ZagAppLanguage.localized("Confirm this identity")) {
+					LabeledContent(ZagAppLanguage.localized("Certificate"), value: info.commonName)
+					LabeledContent(ZagAppLanguage.localized("Team"), value: info.team ?? "—")
+					LabeledContent(ZagAppLanguage.localized("Serial"), value: info.serialNumber)
+					LabeledContent(ZagAppLanguage.localized("Expires"), value: info.notAfter.formatted(date: .abbreviated, time: .omitted))
+					LabeledContent(ZagAppLanguage.localized("Key")) { Text(info.isNonExtractable ? "Non-extractable" : "Imported (extractable)").foregroundStyle(.secondary) }
 				}
 				Section {
-					Button("Import this identity") { model.confirmImport() }
-					Button("Cancel", role: .cancel) { model.cancel() }
+					Button(ZagAppLanguage.localized("Import this identity")) { model.confirmImport() }
+					Button(ZagAppLanguage.localized("Cancel"), role: .cancel) { model.cancel() }
 				}
 			case .stored(let info):
 				Section {
-					Label("Imported \(info.commonName)", systemImage: "checkmark.seal")
-					Button("Remove imported identity", role: .destructive) { model.removeStored() }
+					Label(ZagAppLanguage.template("Imported {0}", arguments: [ZagAppLanguage.argument(info.commonName)]), systemImage: "checkmark.seal")
+					Button(ZagAppLanguage.localized("Remove imported identity"), role: .destructive) { model.removeStored() }
 				}
 			case .failed(let message):
 				Section {
 					Label(message, systemImage: "xmark.octagon").foregroundStyle(.red)
-					Button("Try again") { model.cancel() }
+					Button(ZagAppLanguage.localized("Try again")) { model.cancel() }
 				}
 			}
 		}

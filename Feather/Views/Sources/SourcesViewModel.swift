@@ -622,7 +622,7 @@ final class SourcesViewModel: ObservableObject {
 		let name = sources[source]?.name ?? source.name ?? sourceURL?.host
 		ZagAppOperationRecorder.record(ZagAppOperationEvent(
 			kind: .sourceRemoved, name: name,
-			source: ZagAppOperationSource(name: name ?? String(localized: "Source"), identity: removedURL,
+			source: ZagAppOperationSource(name: name ?? String("Source"), identity: removedURL,
 										  iconURL: (sources[source]?.currentIconURL ?? source.iconURL)?.absoluteString),
 			detail: sourceURL?.host))
 

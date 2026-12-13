@@ -269,7 +269,7 @@ struct ZagActivityInsightsView: View {
 						.font(.headline)
 					Text(insights.failures == 0
 						 ? ZagAppLanguage.localized("All succeeded")
-						 : insights.failures == 1 ? ZagAppLanguage.localized("1 failed") : ZagAppLanguage.formatted("\(insights.failures) failed"))
+						 : insights.failures == 1 ? ZagAppLanguage.localized("1 failed") : ZagAppLanguage.template("{0} failed", arguments: [ZagAppLanguage.argument(insights.failures)]))
 						.font(.subheadline)
 						.foregroundStyle(.secondary)
 					if insights.failures > 0 {

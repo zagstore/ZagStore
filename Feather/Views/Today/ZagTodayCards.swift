@@ -703,7 +703,7 @@ struct ZagCollectionTile: View {
 		.clipShape(RoundedRectangle(cornerRadius: ZagTodayMetrics.tileRadius, style: .continuous))
 		.contentShape(RoundedRectangle(cornerRadius: ZagTodayMetrics.tileRadius, style: .continuous))
 		.accessibilityElement(children: .ignore)
-		.accessibilityLabel("\(collection.name), \(collection.count) apps")
+		.accessibilityLabel(ZagAppLanguage.template("{0}, {1} apps", arguments: [ZagAppLanguage.argument(collection.name), ZagAppLanguage.argument(collection.count)]))
 		.accessibilityAddTraits(.isButton)
 	}
 }

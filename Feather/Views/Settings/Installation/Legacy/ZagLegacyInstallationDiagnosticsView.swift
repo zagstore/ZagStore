@@ -70,7 +70,7 @@ struct ZagLegacyInstallationDiagnosticsView: View {
 						HStack {
 							Text(step.stage).foregroundStyle(step.failed ? .red : .primary)
 							Spacer()
-							Text("\(step.elapsedMilliseconds) ms").foregroundStyle(.secondary).monospacedDigit()
+							Text(verbatim: ZagAppLanguage.template("{0} ms", arguments: [ZagAppLanguage.argument(step.elapsedMilliseconds)])).foregroundStyle(.secondary).monospacedDigit()
 						}
 						if !step.detail.isEmpty {
 							Text(step.detail).font(.footnote).foregroundStyle(.secondary).textSelection(.enabled)

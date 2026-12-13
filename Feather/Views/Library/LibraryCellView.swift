@@ -20,11 +20,6 @@ struct LibraryCellView: View {
 
 	@Environment(\.zagTranslationRevision)
 	private var zagRuntimeTranslationRevision
-	private static let activityDateFormatter: DateFormatter = {
-		let formatter = DateFormatter()
-		formatter.dateFormat = "d MMM yyyy"
-		return formatter
-	}()
 	@Environment(\.editMode) private var editMode
 	// Repository state is observed only by the badge and menu label below,
 	// so a refreshed repository no longer re-renders every Apps row.
@@ -121,12 +116,12 @@ struct LibraryCellView: View {
 
 	private var _jobCaption: String? {
 		guard let job = jobs.job(_jobKey) else { return nil }
-		if let caption = job.nativeCaption { return caption }
+		if let caption = job.nativeCaption { return ZagAppLanguage.localized(caption) }
 		switch job.stage {
-		case .signing: return "Signing"
-		case .installing: return "Installing"
-		case .packaging: return "Preparing"
-		case .connectingDevice: return "Connecting"
+		case .signing: return ZagAppLanguage.localized("Signing")
+		case .installing: return ZagAppLanguage.localized("Installing")
+		case .packaging: return ZagAppLanguage.localized("Preparing")
+		case .connectingDevice: return ZagAppLanguage.localized("Connecting")
 		default: return nil
 		}
 	}
@@ -284,12 +279,7 @@ struct LibraryCellView: View {
 			}
 			Button(ZagAppLanguage.localized("Cancel"), role: .cancel) {}
 		} message: {
-			Text(
-				String(
-					format: .localized("Delete %@ from Zag Store? This removes Zag Store's stored copy, but does not uninstall the app from your \(ZagDeviceWording.noun)."),
-					app.name ?? ZagAppLanguage.localized("this app")
-				)
-			)
+			Text(verbatim: ZagAppLanguage.template("Delete {0} from Zag Store? This removes Zag Store's stored copy, but does not uninstall the app from your {1}.", arguments: [app.name ?? ZagAppLanguage.localized("this app"), ZagDeviceWording.noun]))
 		}
 
 	}
@@ -315,28 +305,7 @@ struct LibraryCellView: View {
 			return version ?? ZagAppLanguage.localized("Unknown")
 		}
 
-		let calendar = Calendar.current
-		let startOfToday = calendar.startOfDay(for: Date())
-		let startOfStoredDate = calendar.startOfDay(for: storedDate)
-		let dayDifference = calendar.dateComponents(
-			[.day],
-			from: startOfStoredDate,
-			to: startOfToday
-		).day
-
-		let dateText: String
-		switch dayDifference {
-		case 0:
-			dateText = "Today"
-		case 1:
-			dateText = "Yesterday"
-		case 2:
-			dateText = "Two Days Ago"
-		case 3:
-			dateText = "Three Days Ago"
-		default:
-			dateText = Self.activityDateFormatter.string(from: storedDate)
-		}
+		let dateText = ZagAppLanguage.rowDate(storedDate)
 
 		if let version, !version.isEmpty {
 			return "\(dateText) • \(version)"
@@ -486,7 +455,7 @@ extension LibraryCellView {
 			let certRevoked = certificate?.revoked == true
 			let expiry = status != nil ? status?.expiry :
 				(_isNativeAccountApp ? _nativeProfileExpiry : (_receiptExpiry ?? certificate?.expiration))
-			let managePill = status != nil && _runningControlMode.pill?.title == "Manage"
+			let managePill = status != nil && _runningMode == nil && _runningTitleKey == "Manage"
 			ZStack {
 				// One control: Install contracts into the progress circle and
 				// expands back into Install, Update or Open.
@@ -542,7 +511,7 @@ extension LibraryCellView {
 					// One control: Sign contracts into the circle while signing
 					// and installing, and expands back.
 					ZagInstallControl(
-						mode: _runningMode ?? .pill(ZagInstallPill(title: ZagAppLanguage.localized("Sign"), accessibilityLabel: "Sign \(app.name ?? "app")")),
+						mode: _runningMode ?? .pill(ZagInstallPill(title: ZagAppLanguage.localized("Sign"), accessibilityLabel: ZagAppLanguage.appAction("Sign", name: app.name ?? ZagAppLanguage.localized("app")))),
 						action: { _signImmediately(app) },
 						cancelAction: _canCancelFromControl ? _requestCancel : nil
 					)
@@ -569,9 +538,12 @@ extension LibraryCellView {
 		#endif
 	}
 
+	private var _runningTitleKey: String {
+		runningHasUpdate ? "Update" : ZagBatchCoordinator.shared.canRefreshRunning() ? "Refresh" : "Manage"
+	}
 	private var _runningControlMode: ZagInstallControlMode {
-		let title = runningHasUpdate ? "Update" : ZagBatchCoordinator.shared.canRefreshRunning() ? "Refresh" : "Manage"
-		return _runningMode ?? .pill(.init(title: title, accessibilityLabel: "\(title) Zag Store"))
+		let key = _runningTitleKey
+		return _runningMode ?? .pill(.init(title: ZagAppLanguage.localized(key), accessibilityLabel: ZagAppLanguage.appAction(key, name: "Zag Store")))
 	}
 
 	private var _runningMode: ZagInstallControlMode? {
@@ -586,7 +558,7 @@ extension LibraryCellView {
 
 	private func _expiryCaption(_ expiry: Date, appleID: Bool, showIdentity: Bool = true) -> some View {
 		let now = Date()
-		let info = expiry.expirationInfo(from: now)
+		let info = expiry.zagExpirationInfo(from: now)
 		let color: Color
 		if appleID {
 			switch ZagAppleIDProfileValidity(expiresAt: expiry, now: now) {
@@ -632,7 +604,7 @@ extension LibraryCellView {
 					x: presenter.view.bounds.midX, y: presenter.view.bounds.midY, width: 1, height: 1)
 				presenter.present(controller, animated: true)
 			} catch {
-				UIAlertController.showAlertWithOk(title: "Export Failed", message: error.localizedDescription)
+				UIAlertController.showAlertWithOk(title: ZagAppLanguage.localized("Export Failed"), message: error.localizedDescription)
 			}
 		}
 		#endif
@@ -703,7 +675,7 @@ extension LibraryCellView {
 		}
 		let action = _signedAction(update: update)
 		let title = action == .sign && ZagTrollStorePreference.enabled && ZagCertificateSelection.preference == .trollStore ? "Install" : action.rawValue
-		return .pill(ZagInstallPill(title: .localized(title), accessibilityLabel: "\(title) \(app.name ?? "app")"))
+		return .pill(ZagInstallPill(title: ZagAppLanguage.localized(title), accessibilityLabel: ZagAppLanguage.appAction(title, name: app.name ?? ZagAppLanguage.localized("app"))))
 	}
 
 	private func _signedControlTap(update: UpdateManager.AvailableUpdate?) {
@@ -723,7 +695,7 @@ extension LibraryCellView {
 	private func _signedCaption(update: UpdateManager.AvailableUpdate?) -> String? {
 		if let caption = _jobCaption { return caption }
 		if let update {
-			if let caption = jobs.job(ZagUpdateTransactionManager.jobID(update))?.nativeCaption { return caption }
+			if let caption = jobs.job(ZagUpdateTransactionManager.jobID(update))?.nativeCaption { return ZagAppLanguage.localized(caption) }
 			let caption = updateStageCaption(updateTransaction.stage(for: update))
 			return caption.isEmpty ? nil : caption
 		}
@@ -880,7 +852,7 @@ extension LibraryCellView {
 
 				ZagAppOperationRecorder.recordApp(.failed, app,
 					method: (app as? Signed)?.certificate != nil ? .certificate : nil, failure: error,
-					phase: String(localized: "Installation"))
+					phase: String("Installation"))
 
 				// Signing succeeded but installation did not. Remove the
 				// Imported staging row and leave the Signed result available
@@ -1208,17 +1180,17 @@ private struct ZagRunningDetailsSheet: View {
 						FRAppIconView(app: nil, size: 62)
 						VStack(alignment: .leading) {
 							Text(verbatim: ZagAppLanguage.localized("Zag Store")).font(.headline)
-							Text("\(installation.runningApp.version ?? "Unknown") (\(installation.runningApp.build ?? "Unknown"))").foregroundStyle(.secondary)
+							Text("\(installation.runningApp.version ?? ZagAppLanguage.localized("Unknown")) (\(installation.runningApp.build ?? ZagAppLanguage.localized("Unknown")))").foregroundStyle(.secondary)
 						}
 					}
-					LabeledContent(ZagAppLanguage.localized("Signing Method"), value: installation.method == .imported ? "Certificate" : installation.method.rawValue)
+					LabeledContent(ZagAppLanguage.localized("Signing Method"), value: ZagAppLanguage.localized(installation.method == .imported ? "Certificate" : installation.method.rawValue))
 					if let pair = installation.importedCertificate,
 					   let name = pair.nickname ?? Storage.shared.getProvisionFileDecoded(for: pair)?.Name {
 						LabeledContent(ZagAppLanguage.localized("Certificate"), value: name)
 					}
 					if let expiry = installation.expiry {
 						LabeledContent(ZagAppLanguage.localized("Expiration"), value: expiry.formatted(date: .abbreviated, time: .omitted))
-						LabeledContent(ZagAppLanguage.localized("Validity")) { Text(expiry.expirationInfo(from: Date()).formatted).foregroundStyle(expiry.expirationInfo(from: Date()).color) }
+						LabeledContent(ZagAppLanguage.localized("Validity")) { Text(expiry.zagExpirationInfo(from: Date()).formatted).foregroundStyle(expiry.zagExpirationInfo(from: Date()).color) }
 					}
 				}
 				if let recovery = installation.recovery {

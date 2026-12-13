@@ -64,7 +64,7 @@ struct ZagPerformanceDiagnosticsView: View {
                                 Text(verbatim: ZagAppLanguage.localized(sample.category.title))
                                     .font(.subheadline.weight(.medium))
                                 Spacer()
-                                Text("\(Int(sample.milliseconds.rounded())) ms")
+                                Text(verbatim: ZagAppLanguage.template("{0} ms", arguments: [ZagAppLanguage.argument(Int(sample.milliseconds.rounded()))]))
                                     .font(.subheadline.monospacedDigit())
                                     .foregroundStyle(.secondary)
                             }
@@ -125,15 +125,15 @@ struct ZagPerformanceDiagnosticsView: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(verbatim: ZagAppLanguage.localized(category.title))
                     .font(.subheadline)
-                Text("\(values.count) samples")
+                Text(verbatim: ZagAppLanguage.template("{0} samples", arguments: [ZagAppLanguage.argument(values.count)]))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
             Spacer(minLength: 8)
             VStack(alignment: .trailing, spacing: 3) {
-                Text("\(Int(median.rounded())) ms")
+                Text(verbatim: ZagAppLanguage.template("{0} ms", arguments: [ZagAppLanguage.argument(Int(median.rounded()))]))
                     .font(.subheadline.weight(.semibold).monospacedDigit())
-                Text("p95 \(Int(p95.rounded())) ms")
+                Text(verbatim: ZagAppLanguage.template("p95 {0} ms", arguments: [ZagAppLanguage.argument(Int(p95.rounded()))]))
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)
             }

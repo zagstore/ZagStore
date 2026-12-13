@@ -11,6 +11,7 @@ struct ZagUpdateRowSnapshot: Codable, Identifiable, Equatable {
 	let iconURL: String?
 	let sourceIconURL: String?
 	let releaseDateText: String?
+	var releaseDate: Date? = nil
 	let releaseNotes: String?
 	let metadataText: String?
 	let version: String

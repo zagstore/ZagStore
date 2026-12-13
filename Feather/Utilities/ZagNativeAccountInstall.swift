@@ -1055,7 +1055,7 @@ extension ZagNativeAccountInstall {
 			let installed = ZagRPPairingCore.shared.installedApps
 			for id in limit.bundleIDs {
 				guard let app = installed[id], !app.name.isEmpty, app.name != id else { continue }
-				actions.append(UIAlertAction(title: "Open \(app.name)", style: .default) { _ in UIApplication.openApp(with: id) })
+				actions.append(UIAlertAction(title: ZagAppLanguage.template("Open {0}", arguments: [ZagAppLanguage.argument(app.name)]), style: .default) { _ in UIApplication.openApp(with: id) })
 			}
 		} else if phase == .signing, let customise {
 			actions.append(UIAlertAction(title: ZagAppLanguage.localized("Customise App"), style: .default) { _ in customise() })

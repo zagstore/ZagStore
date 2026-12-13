@@ -133,7 +133,7 @@ private struct ZagFreeAccountDebugSignInContent: View {
 	@ViewBuilder
 	private var credentialsSection: some View {
 		Section {
-			TextField(ZagAppLanguage.localized("Apple Account"), text: $model.appleID, prompt: Text("name\(ZagFreeAccountSimulation.accountDomain)"))
+			TextField(ZagAppLanguage.localized("Apple Account"), text: $model.appleID, prompt: Text(verbatim: "name\(ZagFreeAccountSimulation.accountDomain)"))
 				.textContentType(nil)
 				.keyboardType(.emailAddress)
 				.textInputAutocapitalization(.never)
@@ -253,7 +253,7 @@ private struct ZagFreeAccountDebugSignInContent: View {
 		} header: {
 			Label(ZagAppLanguage.localized("Simulation"), systemImage: "testtube.2")
 		} footer: {
-			Text("Debug build only. Nothing leaves this device: Apple and anisette are simulated. Only \(ZagFreeAccountSimulation.accountDomain) addresses are accepted, with the password \"\(ZagFreeAccountSimulation.password)\" and the code \(ZagFreeAccountSimulation.verificationCode). Never enter a real Apple Account here.")
+			Text(verbatim: ZagAppLanguage.template("Debug build only. Nothing leaves this device: Apple and anisette are simulated. Only {0} addresses are accepted, with the password \"{1}\" and the code {2}. Never enter a real Apple Account here.", arguments: [ZagAppLanguage.argument(ZagFreeAccountSimulation.accountDomain), ZagAppLanguage.argument(ZagFreeAccountSimulation.password), ZagAppLanguage.argument(ZagFreeAccountSimulation.verificationCode)]))
 		}
 	}
 
@@ -435,7 +435,7 @@ struct ZagFreeAccountCodeSheet: View {
 						.disabled(model.isBusy)
 						.accessibilityIdentifier("freeAccount.code")
 					if prompt.isRetry {
-						Text("That code was not accepted. \(prompt.attemptsRemaining) \(prompt.attemptsRemaining == 1 ? "attempt" : "attempts") left.")
+						Text(verbatim: ZagAppLanguage.template("That code was not accepted. {0} {1} left.", arguments: [ZagAppLanguage.argument(prompt.attemptsRemaining), ZagAppLanguage.argument(prompt.attemptsRemaining == 1 ? "attempt" : "attempts")]))
 							.font(.footnote)
 							.foregroundStyle(.red)
 					}

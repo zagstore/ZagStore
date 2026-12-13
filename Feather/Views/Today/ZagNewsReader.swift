@@ -176,7 +176,7 @@ struct ZagNewsReader: View {
 			.frame(maxWidth: .infinity)
 			.padding(.horizontal, 22)
 			.padding(.bottom, 48)
-			.accessibilityHint("Opens \(cta.url.host ?? "the link") in Safari")
+			.accessibilityHint(ZagAppLanguage.template("Opens {0} in Safari", arguments: [ZagAppLanguage.argument(cta.url.host ?? "the link")]))
 		}
 	}
 

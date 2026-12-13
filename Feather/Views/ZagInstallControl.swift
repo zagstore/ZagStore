@@ -40,13 +40,13 @@ struct ZagInstallControl: View {
 		switch mode {
 		case .pill(let pill): return pill.accessibilityLabel
 		case .progress(let value, let glyph):
-			let percent = "\(Int((min(1, max(0, value)) * 100).rounded())) percent"
+			let percent = ZagAppLanguage.counted("{0} percent", count: Int((min(1, max(0, value)) * 100).rounded()), fallback: "\(Int((min(1, max(0, value)) * 100).rounded())) percent")
 			switch glyph {
-			case .pause: return "Downloading, \(percent). Pause"
-			case .stop: return "Downloading, \(percent). Stop"
-			case .none: return "Installing, \(percent)"
+			case .pause: return ZagAppLanguage.template("Downloading, {0}. Pause", arguments: [percent])
+			case .stop: return ZagAppLanguage.template("Downloading, {0}. Stop", arguments: [percent])
+			case .none: return ZagAppLanguage.template("Installing, {0}", arguments: [percent])
 			}
-		case .spinner: return "Preparing installation"
+		case .spinner: return ZagAppLanguage.localized("Preparing installation")
 		}
 	}
 }

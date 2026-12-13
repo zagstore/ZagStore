@@ -337,7 +337,7 @@ struct ZagLiveExperimentView: View {
 				VStack(alignment: .leading, spacing: 4) {
 					Text(verbatim: ZagAppLanguage.localized("LIVE TEST")).font(.headline).foregroundStyle(.red)
 					Text("\(model.constants.campaignID) · \(String(ZagLiveExperimentCampaignConstants.branchSHA.prefix(8)))").font(.caption.monospaced())
-					Text("State: \(model.state?.rawValue ?? "none") · Launch: \(model.durability?.rawValue ?? "…")").font(.caption)
+					Text(verbatim: ZagAppLanguage.template("State: {0} · Launch: {1}", arguments: [ZagAppLanguage.argument(model.state?.rawValue ?? "none"), ZagAppLanguage.argument(model.durability?.rawValue ?? "…")])).font(.caption)
 				}
 			} footer: {
 				if model.constants.isNative {
@@ -386,7 +386,7 @@ struct ZagLiveExperimentView: View {
 				Section {
 					Button(ZagAppLanguage.localized("Read Installed Profiles (P3)")) { Task { await model.readPreflight() } }
 						.disabled(model.isBusy)
-					if let preflight = model.preflight { Text("Read-back: \(preflight.rawValue)").font(.footnote) }
+					if let preflight = model.preflight { Text(verbatim: ZagAppLanguage.template("Read-back: {0}", arguments: [ZagAppLanguage.argument(preflight.rawValue)])).font(.footnote) }
 					Button(model.testApp == nil ? "Choose Test App…" : "Test App: \(model.testApp!.lastPathComponent)") { choosingApp = true }
 					Button(ZagAppLanguage.localized("Provision, Sign and Install")) { Task { await model.run() } }
 						.disabled(!model.canRun || model.preflight != .verified || model.testApp == nil || model.signIn?.phase != .signedIn || !model.existingAccountReady)

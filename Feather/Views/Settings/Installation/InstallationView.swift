@@ -554,7 +554,7 @@ struct RPPairingDiagnosticsView: View {
 			} header: {
 				Text(verbatim: ZagAppLanguage.localized("RemotePairing Endpoint"))
 			} footer: {
-				Text("Automatic mode keeps the last selected port and looks for this \(ZagDeviceWording.noun)’s Bonjour advertisement when the connection fails. Apply Port or Use Default Port switches to manual mode. If discovery is unavailable, connect to Wi-Fi and allow Local Network access. Pairing credentials are preserved.")
+				Text(verbatim: ZagAppLanguage.template("Automatic mode keeps the last selected port and looks for this {0}’s Bonjour advertisement when the connection fails. Apply Port or Use Default Port switches to manual mode. If discovery is unavailable, connect to Wi-Fi and allow Local Network access. Pairing credentials are preserved.", arguments: [ZagAppLanguage.argument(ZagDeviceWording.noun)]))
 			}
 			.disabled(pairingCore.isRunning || pairingCore.isGate2Running || pairingCore.isTransportBusy || operations.isBusy)
 			.onChange(of: pairingCore.gate2ControlPort) { port in
@@ -579,7 +579,7 @@ struct RPPairingDiagnosticsView: View {
 						VStack(alignment: .trailing, spacing: 2) {
 							Text(name)
 							if !model.isEmpty { Text(model).font(.caption).foregroundStyle(.secondary) }
-							if !version.isEmpty { Text("iOS \(version)\(build.isEmpty ? "" : " (\(build))")").font(.caption).foregroundStyle(.secondary) }
+							if !version.isEmpty { Text(verbatim: ZagAppLanguage.template("iOS {0}{1}", arguments: [ZagAppLanguage.argument(version), ZagAppLanguage.argument(build.isEmpty ? "" : " (\(build))")])).font(.caption).foregroundStyle(.secondary) }
 						}
 					}
 					LabeledContent(ZagAppLanguage.localized("User Apps")) { Text("\(userAppCount)") }
@@ -622,7 +622,7 @@ struct RPPairingDiagnosticsView: View {
 					}
 				}
 				if let last = pairingCore.gate2Steps.last, !pairingCore.isGate2Running {
-					LabeledContent(ZagAppLanguage.localized("Duration")) { Text("\(last.elapsedMilliseconds) ms") }
+					LabeledContent(ZagAppLanguage.localized("Duration")) { Text(verbatim: ZagAppLanguage.template("{0} ms", arguments: [ZagAppLanguage.argument(last.elapsedMilliseconds)])) }
 				}
 
 				Button {

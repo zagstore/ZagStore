@@ -269,7 +269,7 @@ struct ZagAppleSigningSettingsView: View {
 					VStack(alignment: .leading, spacing: 2) {
 						Text(verbatim: ZagAppLanguage.localized("Expiration"))
 						if let expiry = runningInstallation.expiry {
-							let info = expiry.expirationInfo(from: Date())
+							let info = expiry.zagExpirationInfo(from: Date())
 							Text(expiry.formatted(date: .long, time: .omitted)).font(.subheadline)
 							Text(info.formatted).font(.footnote).foregroundStyle(info.color)
 						} else {

@@ -67,21 +67,21 @@ struct ZagSigningExperimentView: View {
 
 		Form {
 			Section {
-				Label("Supervised first real signing experiment. Signs a minimal dev.zagstore.ptteamprobe app with an imported identity. It does NOT install or launch anything.", systemImage: "flask")
+				Label(ZagAppLanguage.localized("Supervised first real signing experiment. Signs a minimal dev.zagstore.ptteamprobe app with an imported identity. It does NOT install or launch anything."), systemImage: "flask")
 					.font(.footnote)
 			}
-			Section("Inputs") {
+			Section(ZagAppLanguage.localized("Inputs")) {
 				Button { pickingP12 = true } label: { Label(model.pkcs12Name ?? "Choose encrypted .p12…", systemImage: "key") }
 				Button { pickingProfile = true } label: { Label(model.profileName ?? "Choose .mobileprovision…", systemImage: "doc.badge.gearshape") }
-				Button("Use this app's embedded profile") { model.useEmbeddedProfile() }
-				SecureField("PKCS#12 passphrase", text: $model.passphrase).textContentType(.password)
+				Button(ZagAppLanguage.localized("Use this app's embedded profile")) { model.useEmbeddedProfile() }
+				SecureField(ZagAppLanguage.localized("PKCS#12 passphrase"), text: $model.passphrase).textContentType(.password)
 			}
 			Section {
 				Button(model.running ? "Running…" : "Run experiment") { model.run() }
 					.disabled(!model.canRun)
 			}
 			if let report = model.report {
-				Section("Result") {
+				Section(ZagAppLanguage.localized("Result")) {
 					ForEach(Array(report.entries.enumerated()), id: \.offset) { _, e in
 						Label { Text("\(e.step.rawValue): \(e.detail)").font(.footnote) }
 						icon: { Image(systemName: e.ok ? "checkmark.circle" : "xmark.octagon").foregroundStyle(e.ok ? .green : .red) }
@@ -90,7 +90,7 @@ struct ZagSigningExperimentView: View {
 						Label(blocker, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.red)
 					}
 					if let ipa = report.signedIPAPath {
-						Text("IPA: \(ipa)").font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+						Text(verbatim: ZagAppLanguage.template("IPA: {0}", arguments: [ZagAppLanguage.argument(ipa)])).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
 					}
 					Label(report.readyForSeparatelyAuthorizedInstall ? "Signed IPA produced and independently verified — ready for a SEPARATELY AUTHORIZED install test." : "Not ready for install.",
 						  systemImage: report.readyForSeparatelyAuthorizedInstall ? "checkmark.seal" : "nosign")

@@ -132,8 +132,8 @@ struct ZagActivityScreen: View {
 			ZagNativeSearchMicInstaller(
 				isAvailable: dictationAvailable,
 				action: startDictationFromSearchMic,
-				prompt: String(localized: "Updated, Installed and More"),
-				activePrompt: String(localized: "Updated, Installed and More")
+				prompt: ZagAppLanguage.localized("Updated, Installed and More"),
+				activePrompt: ZagAppLanguage.localized("Updated, Installed and More")
 			)
 			.frame(width: 0, height: 0)
 		}
@@ -316,7 +316,7 @@ struct ZagActivityScreen: View {
 	/// sheet. Written off the main thread; nothing leaves the device unless
 	/// the user shares it.
 	private func exportHistory() {
-		let name = String(localized: "Zag Store Activity") + " " + Date().formatted(.iso8601.year().month().day())
+		let name = ZagAppLanguage.localized("Zag Store Activity") + " " + Date().formatted(.iso8601.year().month().day())
 		let text: String
 		switch scope {
 		case .app:
@@ -537,7 +537,7 @@ final class ZagAppActivityModel: ObservableObject {
 		var expiries: [ZagActivityExpiryInput] = []
 		for app in signed {
 			guard let uuid = app.uuid, !transactions.isPendingInstallationSigned(uuid: uuid) else { continue }
-			let name = app.name ?? String(localized: "App")
+			let name = app.name ?? ZagAppLanguage.localized("App")
 			let row = presentation.row(for: app)
 			var handled = false
 			#if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT

@@ -590,8 +590,8 @@ struct LibraryView: View {
 	@ViewBuilder
 	private func _removeAppSheetContent(_ app: AnyApp) -> some View {
         ZagRemovalConfirmationSheet(
-            title: String(format: .localized("Remove “%@”?"), app.base.name ?? ZagAppLanguage.localized("this app")),
-            message: .localized("This will uninstall the app from your \(ZagDeviceWording.noun). Its stored copy will remain in Zag Store so you can install it again later."),
+            title: ZagAppLanguage.template("Remove “{0}”?", arguments: [app.base.name ?? ZagAppLanguage.localized("this app")]),
+            message: ZagAppLanguage.template("This will uninstall the app from your {0}. Its stored copy will remain in Zag Store so you can install it again later.", arguments: [ZagDeviceWording.noun]),
             destructiveTitle: ZagAppLanguage.localized("Delete App"),
             confirm: {
                 let target = app.base
@@ -2529,37 +2529,14 @@ private struct ZagUpdateRow: View {
 		}
 		guard let releaseDate else { return nil }
 
-		let calendar = Calendar.current
-		let today = calendar.startOfDay(for: Date())
-		let releaseDay = calendar.startOfDay(for: releaseDate)
-		let days = calendar.dateComponents(
-			[.day],
-			from: releaseDay,
-			to: today
-		).day ?? 0
-
-		switch days {
-		case 0:
-			return ZagAppLanguage.localized("Today")
-		case 1:
-			return "1 Day Ago"
-		case 2:
-			return "2 Days Ago"
-		case 3:
-			return "3 Days Ago"
-		default:
-			let formatter = DateFormatter()
-			formatter.locale = .current
-			formatter.setLocalizedDateFormatFromTemplate("d MMM yyyy")
-			return formatter.string(from: releaseDate)
-		}
+		return ZagAppLanguage.rowDate(releaseDate)
 	}
 
 	private var releaseMetadataText: String? {
 		var parts: [String] = []
 
 		if let version = update.app.currentVersion {
-			var versionText = String(format: .localized("Version %@"), version)
+			var versionText = ZagAppLanguage.template("Version {0}", arguments: [version])
 			if let build = update.app.currentAppVersion?.build,
 			   !build.isEmpty,
 			   build != version {
@@ -2599,6 +2576,7 @@ private struct ZagUpdateRow: View {
 			iconURL: update.app.iconURL?.absoluteString,
 			sourceIconURL: update.source.currentIconURL?.absoluteString,
 			releaseDateText: releaseDateText,
+			releaseDate: releaseDate,
 			releaseNotes: releaseNotes,
 			metadataText: releaseMetadataText,
 			version: update.availableVersion,
@@ -2692,7 +2670,7 @@ private struct ZagUpdateRow: View {
 		let stage = transactionManager.stage(for: update)
 		let jobID = ZagUpdateTransactionManager.jobID(update)
 		let job = signingJobs.job(jobID)
-		let caption = job?.nativeCaption ?? _stageCaption(stage)
+		let caption = job?.nativeCaption.map { ZagAppLanguage.localized($0) } ?? _stageCaption(stage)
 		let running: ZagInstallControlMode = job?.nativeCaption != nil && (job?.progress ?? 0) > 0
 			? .progress(job?.progress ?? 0, .none) : .spinner(.none)
 
@@ -2702,10 +2680,10 @@ private struct ZagUpdateRow: View {
 			let showsOpen = mode == .recentlyUpdated || justCompleted
 			ZagInstallControl(
 				mode: showsOpen
-					? .pill(ZagInstallPill(title: ZagAppLanguage.localized("Open"), accessibilityLabel: "Open \(update.app.currentName)"))
+					? .pill(ZagInstallPill(title: ZagAppLanguage.localized("Open"), accessibilityLabel: ZagAppLanguage.appAction("Open", name: update.app.currentName)))
 					: (stage != nil && !isFailed(stage))
 						? running
-						: .pill(ZagInstallPill(title: stage?.title ?? ZagAppLanguage.localized("Update"), accessibilityLabel: "Update \(update.app.currentName)")),
+						: .pill(ZagInstallPill(title: ZagAppLanguage.localized(stage?.title ?? "Update"), accessibilityLabel: ZagAppLanguage.appAction("Update", name: update.app.currentName))),
 				fill: zagUpdatePillBackground,
 				action: {
 					if showsOpen {
@@ -3181,24 +3159,9 @@ private struct ZagCachedUpdateRow: View {
 	}
 	private var dateText: String {
 		guard let completedAt = row.completedAt else {
-			return row.releaseDateText ?? ""
+			return row.releaseDate.map { ZagAppLanguage.rowDate($0) } ?? row.releaseDateText.map { ZagAppLanguage.localized($0) } ?? ""
 		}
-		let days = Calendar.current.dateComponents(
-			[.day],
-			from: Calendar.current.startOfDay(for: completedAt),
-			to: Calendar.current.startOfDay(for: Date())
-		).day ?? 0
-		switch days {
-		case 0: return ZagAppLanguage.localized("Today")
-		case 1: return "1 Day Ago"
-		case 2: return "2 Days Ago"
-		case 3: return "3 Days Ago"
-		default:
-			let formatter = DateFormatter()
-			formatter.locale = .current
-			formatter.setLocalizedDateFormatFromTemplate("d MMM yyyy")
-			return formatter.string(from: completedAt)
-		}
+		return ZagAppLanguage.rowDate(completedAt)
 	}
 
 	var body: some View {
@@ -3243,7 +3206,7 @@ private struct ZagCachedUpdateRow: View {
 				Spacer(minLength: 8)
 
 				ZagActionPill(
-					title: .localized(isRecent ? "Open" : "Update"),
+					title: ZagAppLanguage.localized(isRecent ? "Open" : "Update"),
 					backgroundColor: pillBackground
 				) {
 					if isRecent {
@@ -3616,10 +3579,10 @@ final class ZagUpdateTransactionManager: ObservableObject {
 
     private static func phaseTitle(_ stage: Stage?) -> String? {
         switch stage {
-        case .downloading: return String(localized: "Download")
-        case .importing: return String(localized: "Import")
-        case .signing: return String(localized: "Signing")
-        case .readyToInstall, .installing: return String(localized: "Installation")
+        case .downloading: return String("Download")
+        case .importing: return String("Import")
+        case .signing: return String("Signing")
+        case .readyToInstall, .installing: return String("Installation")
         default: return nil
         }
     }
@@ -3790,7 +3753,7 @@ final class ZagUpdateTransactionManager: ObservableObject {
 			let error = ZagUpdateTransactionError.missingDownloadURL
 			stages[update.id] = .failed(error.localizedDescription)
             recordActivity(updateID: update.id, status: "Failed", detail: error.localizedDescription, appName: updateNames[update.id])
-            recordUpdateOutcome(.failed, updateID: update.id, error: error, phase: String(localized: "Download"))
+            recordUpdateOutcome(.failed, updateID: update.id, error: error, phase: String("Download"))
 			completion(.failure(error))
 			return
 		}
@@ -3943,7 +3906,7 @@ final class ZagUpdateTransactionManager: ObservableObject {
 					try? FileManager.default.removeItem(at: downloadedFile)
 				}
 
-				let phase = Self.phaseTitle(stages[update.id]) ?? String(localized: "Download")
+				let phase = Self.phaseTitle(stages[update.id]) ?? String("Download")
 				stages[update.id] = .failed(error.localizedDescription)
                 recordActivity(updateID: update.id, status: "Failed", detail: error.localizedDescription)
                 recordUpdateOutcome(.failed, updateID: update.id, importedUUID: importedUUID, error: error, phase: phase)
@@ -4089,7 +4052,7 @@ final class ZagUpdateTransactionManager: ObservableObject {
         let pending = pendingBySignedUUID.values.first { $0.updateID == update.id }
         let nativeSigned = nativePendingUpdates.first { $0.value == update.id }?.key
         recordUpdateOutcome(.failed, updateID: update.id, signedUUID: pending?.signedUUID ?? nativeSigned,
-                            importedUUID: pending?.importedUUID, error: error, phase: String(localized: "Installation"))
+                            importedUUID: pending?.importedUUID, error: error, phase: String("Installation"))
 		// Do not promote the staged Signed record into installed state.
 		UpdateManager.shared.refresh(
 			repositories: Array(SourcesViewModel.shared.sources.values)

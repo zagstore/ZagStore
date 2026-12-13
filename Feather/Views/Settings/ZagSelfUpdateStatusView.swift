@@ -839,7 +839,7 @@ struct ZagSelfUpdateStatusView: View {
                             }
                             VStack(alignment: .leading, spacing: 4) {
                                 HStack(spacing: 8) {
-                                    Text("Zag Store \(release.version)")
+                                    Text(verbatim: ZagAppLanguage.template("Zag Store {0}", arguments: [ZagAppLanguage.argument(release.version)]))
                                         .font(.headline)
                                     Text(verbatim: ZagAppLanguage.template("Build {0}", arguments: [String(describing: release.build)]))
                                         .font(.subheadline)
@@ -1058,7 +1058,7 @@ struct ZagSelfUpdateStatusView: View {
         .confirmationDialog(ZagAppLanguage.localized("Restore repositories?"), isPresented: $confirmRepositoryRestore) {
             Button(ZagAppLanguage.localized("Import Validated Repositories")) { restoreValidatedRepositories() }
         } message: {
-            Text("Submit " + String(importPreview.count) + " validated URLs to the existing repository importer. Existing sources are not deliberately deleted.")
+            Text(verbatim: ZagAppLanguage.template("Submit {0} validated URLs to the existing repository importer. Existing sources are not deliberately deleted.", arguments: [ZagAppLanguage.argument(importPreview.count)]))
         }
         .confirmationDialog(ZagAppLanguage.localized("Restore theme colour?"), isPresented: $confirmSettingsRestore) {
             Button(ZagAppLanguage.localized("Restore Theme Colour")) {

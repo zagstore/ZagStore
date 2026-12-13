@@ -521,26 +521,26 @@ struct ZagPairingHandoffSection: View {
 			Group {
 			switch receiver.phase {
 			case .checkingExisting:
-				ProgressView("Checking the current pairing…")
+				ProgressView(ZagAppLanguage.localized("Checking the current pairing…"))
 			case .offer:
 				switch receiver.existing {
 				case .verified(let name):
-					Text("Installation pairing with \(name) is already working. Keep it, and the Mac creates nothing new.")
-					Button("Keep Current Pairing") { Task { await receiver.keepCurrent() } }
-					Button("Request a New Pairing…") { confirmingNewRequest = true }
+					Text(verbatim: ZagAppLanguage.template("Installation pairing with {0} is already working. Keep it, and the Mac creates nothing new.", arguments: [ZagAppLanguage.argument(name)]))
+					Button(ZagAppLanguage.localized("Keep Current Pairing")) { Task { await receiver.keepCurrent() } }
+					Button(ZagAppLanguage.localized("Request a New Pairing…")) { confirmingNewRequest = true }
 				case .unverified:
-					Text("This device has an installation pairing that could not be confirmed now. Connect Zag VPN and check again, or ask the Mac for a new one.")
-					Button("Check Again") { Task { await receiver.checkExisting() } }
-					Button("Request a New Pairing…") { confirmingNewRequest = true }
-					Button("Not Now", role: .cancel) { receiver.decline() }
+					Text(verbatim: ZagAppLanguage.localized("This device has an installation pairing that could not be confirmed now. Connect Zag VPN and check again, or ask the Mac for a new one."))
+					Button(ZagAppLanguage.localized("Check Again")) { Task { await receiver.checkExisting() } }
+					Button(ZagAppLanguage.localized("Request a New Pairing…")) { confirmingNewRequest = true }
+					Button(ZagAppLanguage.localized("Not Now"), role: .cancel) { receiver.decline() }
 				case .none:
-					Text("The Mac can also set up installation pairing, so Zag Store can install and renew apps without a computer. Connect Zag VPN before requesting the pairing.")
+					Text(verbatim: ZagAppLanguage.localized("The Mac can also set up installation pairing, so Zag Store can install and renew apps without a computer. Connect Zag VPN before requesting the pairing."))
 					Button { Task { await receiver.accept() } } label: {
-						Text("Use Pairing from This Mac").multilineTextAlignment(.center)
+						Text(verbatim: ZagAppLanguage.localized("Use Pairing from This Mac")).multilineTextAlignment(.center)
 							.frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
 					}
 					Button(role: .cancel) { receiver.decline() } label: {
-						Text("Not Now").multilineTextAlignment(.center)
+						Text(verbatim: ZagAppLanguage.localized("Not Now")).multilineTextAlignment(.center)
 							.frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
 					}
 				}
@@ -548,71 +548,71 @@ struct ZagPairingHandoffSection: View {
 				VStack(alignment: .leading, spacing: 12) {
 					VStack(spacing: 8) {
 						ProgressView()
-						Text("Waiting for the Mac…").multilineTextAlignment(.center)
+						Text(verbatim: ZagAppLanguage.localized("Waiting for the Mac…")).multilineTextAlignment(.center)
 					}
 					.frame(maxWidth: .infinity)
 					.padding(.vertical, 4)
 					Divider()
-					Text("If this device asks whether to trust the computer, tap Trust and enter the passcode.")
+					Text(verbatim: ZagAppLanguage.localized("If this device asks whether to trust the computer, tap Trust and enter the passcode."))
 						.font(.footnote).foregroundStyle(.secondary)
 				}
 				.padding(.vertical, 4)
 			case .confirmReplace:
-				Text("This device already has a different installation pairing\(pairing.pairedIdentity.map { " (\($0.name))" } ?? ""). Replacing it is checked with the device first; if the check fails, the current pairing is kept.")
-				Button("Replace Current Pairing", role: .destructive) { confirmingReplacement = true }
-				Button("Keep Current Pairing") { Task { await receiver.confirmReplacement(false) } }
+				Text(verbatim: ZagAppLanguage.template("This device already has a different installation pairing{0}. Replacing it is checked with the device first; if the check fails, the current pairing is kept.", arguments: [ZagAppLanguage.argument(pairing.pairedIdentity.map { " (\($0.name))" } ?? "")]))
+				Button(ZagAppLanguage.localized("Replace Current Pairing"), role: .destructive) { confirmingReplacement = true }
+				Button(ZagAppLanguage.localized("Keep Current Pairing")) { Task { await receiver.confirmReplacement(false) } }
 			case .activating:
 				VStack(spacing: 8) {
 					ProgressView()
-					Text("Confirming pairing with this device…").multilineTextAlignment(.center)
+					Text(verbatim: ZagAppLanguage.localized("Confirming pairing with this device…")).multilineTextAlignment(.center)
 				}
 				.frame(maxWidth: .infinity)
 				.padding(.vertical, 8)
 			case .activated(let name):
 				VStack(alignment: .leading, spacing: 12) {
-					Label("Pairing active for \(name)", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+					Label(ZagAppLanguage.template("Pairing active for {0}", arguments: [ZagAppLanguage.argument(name)]), systemImage: "checkmark.circle.fill").foregroundStyle(.green)
 					Divider()
 					installationLine
 				}
 				.padding(.vertical, 4)
 			case .staged:
-				Text("Pairing received and validated. Connect Zag VPN so this device can confirm it; until then installation is not available.")
-				Button("Check Again") { Task { await receiver.retryVerification() } }
+				Text(verbatim: ZagAppLanguage.localized("Pairing received and validated. Connect Zag VPN so this device can confirm it; until then installation is not available."))
+				Button(ZagAppLanguage.localized("Check Again")) { Task { await receiver.retryVerification() } }
 			case .unchanged(let verified):
 				Text(verified ? "This pairing is already active. Nothing was changed."
 				              : "This pairing is already installed. Connect Zag VPN to confirm it.")
 				if verified { installationLine } else {
-					Button("Check Again") { Task { await receiver.retryVerification() } }
+					Button(ZagAppLanguage.localized("Check Again")) { Task { await receiver.retryVerification() } }
 				}
 			case .kept:
-				Text("The current pairing was kept.")
+				Text(verbatim: ZagAppLanguage.localized("The current pairing was kept."))
 			case .declined:
-				Text("Pairing was not transferred. You can import a pairing file in Settings › Installation.")
+				Text(verbatim: ZagAppLanguage.localized("Pairing was not transferred. You can import a pairing file in Settings › Installation."))
 			case .failed(let message):
 				Text(message)
 				if receiver.isRetryable {
-					Button("Try Again") { Task { await receiver.accept() } }
+					Button(ZagAppLanguage.localized("Try Again")) { Task { await receiver.accept() } }
 				}
 			case .unsupported:
-				Text("This device pairs on the device itself. Set it up in Settings › Installation.")
+				Text(verbatim: ZagAppLanguage.localized("This device pairs on the device itself. Set it up in Settings › Installation."))
 			}
 			}
 			.alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
 			.alignmentGuide(.listRowSeparatorTrailing) { $0.width }
 		} header: {
-			Text("Installation Pairing")
+			Text(verbatim: ZagAppLanguage.localized("Installation Pairing"))
 		}
-		.confirmationDialog("Request a new pairing?", isPresented: $confirmingNewRequest, titleVisibility: .visible) {
-			Button("Request New Pairing", role: .destructive) { Task { await receiver.accept(replacingCurrent: true) } }
-			Button("Keep Current Pairing", role: .cancel) { if case .verified = receiver.existing { Task { await receiver.keepCurrent() } } }
+		.confirmationDialog(ZagAppLanguage.localized("Request a new pairing?"), isPresented: $confirmingNewRequest, titleVisibility: .visible) {
+			Button(ZagAppLanguage.localized("Request New Pairing"), role: .destructive) { Task { await receiver.accept(replacingCurrent: true) } }
+			Button(ZagAppLanguage.localized("Keep Current Pairing"), role: .cancel) { if case .verified = receiver.existing { Task { await receiver.keepCurrent() } } }
 		} message: {
-			Text("The Mac creates a new trusted host for this device. It replaces the current pairing only after this device confirms it; otherwise the current pairing is kept. Installed apps stay installed.")
+			Text(verbatim: ZagAppLanguage.localized("The Mac creates a new trusted host for this device. It replaces the current pairing only after this device confirms it; otherwise the current pairing is kept. Installed apps stay installed."))
 		}
-		.confirmationDialog("Replace the current pairing?", isPresented: $confirmingReplacement, titleVisibility: .visible) {
-			Button("Replace", role: .destructive) { Task { await receiver.confirmReplacement(true) } }
-			Button("Keep Current Pairing", role: .cancel) { Task { await receiver.confirmReplacement(false) } }
+		.confirmationDialog(ZagAppLanguage.localized("Replace the current pairing?"), isPresented: $confirmingReplacement, titleVisibility: .visible) {
+			Button(ZagAppLanguage.localized("Replace"), role: .destructive) { Task { await receiver.confirmReplacement(true) } }
+			Button(ZagAppLanguage.localized("Keep Current Pairing"), role: .cancel) { Task { await receiver.confirmReplacement(false) } }
 		} message: {
-			Text("Apps installed with the current pairing stay installed.")
+			Text(verbatim: ZagAppLanguage.localized("Apps installed with the current pairing stay installed."))
 		}
 	}
 

@@ -28609,7 +28609,7 @@
         "bg" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Експортиране на историята…"
+            "value" : "Разгъване на всички дни"
           }
         },
         "ko" : {
@@ -41652,6 +41652,48 @@
             "state" : "translated",
             "value" : "Версия {0}"
           }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الإصدار {0}"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Version {0}"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wersja {0}"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sürüm {0}"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Phiên bản {0}"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "版本{0}"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "버전 {0}"
+          }
         }
       }
     },
@@ -46682,6 +46724,12 @@
             "state" : "translated",
             "value" : "Изтича на {0}"
           }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "만료일: {0}"
+          }
         }
       }
     },
@@ -47125,6 +47173,1383 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Обновяване на всички преводи"
+          }
+        }
+      }
+    },
+    "Updated: Unknown" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обновено: неизвестно"
+          }
+        }
+      }
+    },
+    "Updated: {0}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обновено: {0}"
+          }
+        }
+      }
+    },
+    "Updated: {0} at {1}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обновено: {0} в {1}"
+          }
+        }
+      }
+    },
+    "Downloading, {0}. Pause" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изтегляне, {0}. Пауза"
+          }
+        }
+      }
+    },
+    "Downloading, {0}. Stop" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изтегляне, {0}. Спиране"
+          }
+        }
+      }
+    },
+    "Installing, {0}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Инсталиране, {0}"
+          }
+        }
+      }
+    },
+    "Preparing installation" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подготовка за инсталиране"
+          }
+        }
+      }
+    },
+    "{0} percent" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} процента"
+          }
+        }
+      }
+    },
+    "{0} days [plural:zero]" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} days"
+          }
+        },
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} days"
+          }
+        }
+      }
+    },
+    "{0} days [plural:one]" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} day"
+          }
+        },
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} day"
+          }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} ден"
+          }
+        }
+      }
+    },
+    "{0} days [plural:two]" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} days"
+          }
+        },
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} days"
+          }
+        }
+      }
+    },
+    "{0} days [plural:few]" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} days"
+          }
+        },
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} days"
+          }
+        }
+      }
+    },
+    "{0} days [plural:many]" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} days"
+          }
+        },
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} days"
+          }
+        }
+      }
+    },
+    "{0} days [plural:other]" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} days"
+          }
+        },
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} days"
+          }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} дни"
+          }
+        }
+      }
+    },
+    "Open {0}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отваряне на {0}"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} 열기"
+          }
+        }
+      }
+    },
+    "Update {0}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обновяване на {0}"
+          }
+        }
+      }
+    },
+    "Install {0}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Инсталиране на {0}"
+          }
+        }
+      }
+    },
+    "Sign {0}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подписване на {0}"
+          }
+        }
+      }
+    },
+    "Refresh {0}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Опресняване на {0}"
+          }
+        }
+      }
+    },
+    "Manage {0}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Управление на {0}"
+          }
+        }
+      }
+    },
+    "Get {0}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изтегляне на {0}"
+          }
+        }
+      }
+    },
+    "Retry {0}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Повторен опит за {0}"
+          }
+        }
+      }
+    },
+    "Resume {0}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Продължаване на {0}"
+          }
+        }
+      }
+    },
+    "Revert {0}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Връщане на {0}"
+          }
+        }
+      }
+    },
+    "Switch {0}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Превключване към {0}"
+          }
+        }
+      }
+    },
+    "Retry downloading {0}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Повторен опит за изтегляне на {0}"
+          }
+        }
+      }
+    },
+    "Resume downloading {0}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Продължаване на изтеглянето на {0}"
+          }
+        }
+      }
+    },
+    "Retry installing {0}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Повторен опит за инсталиране на {0}"
+          }
+        }
+      }
+    },
+    "Retry signing {0}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Повторен опит за подписване на {0}"
+          }
+        }
+      }
+    },
+    "About AltStore PAL distribution for {0}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "За разпространението на {0} чрез AltStore PAL"
+          }
+        }
+      }
+    },
+    "Switch to {0}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Превключване към {0}"
+          }
+        }
+      }
+    },
+    "Download again: {0}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Повторно изтегляне: {0}"
+          }
+        }
+      }
+    },
+    "Refreshing" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Опресняване"
+          }
+        }
+      }
+    },
+    "Authenticating" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удостоверяване"
+          }
+        }
+      }
+    },
+    "Verifying" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверка"
+          }
+        }
+      }
+    },
+    "Export Failed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Неуспешно експортиране"
+          }
+        }
+      }
+    },
+    "Tweak Injected" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "С добавени модификации"
+          }
+        }
+      }
+    },
+    "Injected" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "С добавки"
+          }
+        }
+      }
+    },
+    "Cracked" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Разблокирано"
+          }
+        }
+      }
+    },
+    "Patched" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Коригирано"
+          }
+        }
+      }
+    },
+    "Modified" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Модифицирано"
+          }
+        }
+      }
+    },
+    "Classic" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Класическо"
+          }
+        }
+      }
+    },
+    "PAL" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PAL"
+          }
+        }
+      }
+    },
+    "Revoking…" : {
+      "extractionState" : "manual"
+    },
+    "Certificate revoked. Return to Sign App to request a certificate and continue." : {
+      "extractionState" : "manual"
+    },
+    "Submitting the certificate request…" : {
+      "extractionState" : "manual"
+    },
+    "A new certificate was requested. Verify it before signing." : {
+      "extractionState" : "manual"
+    },
+    "The request outcome is unconfirmed." : {
+      "extractionState" : "manual"
+    },
+    "Re-check the certificate list; do not submit again until it is reconciled." : {
+      "extractionState" : "manual"
+    },
+    "Development Certificates" : {
+      "extractionState" : "manual"
+    },
+    "Loading certificates…" : {
+      "extractionState" : "manual"
+    },
+    "No certificates are listed." : {
+      "extractionState" : "manual"
+    },
+    "Apple supplied certificate data for {0} of {1} entries in this list." : {
+      "extractionState" : "manual"
+    },
+    "IN USE — PROTECTED" : {
+      "extractionState" : "manual"
+    },
+    "Serial {0}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сериен номер {0}"
+          }
+        }
+      }
+    },
+    "Revoking this certificate may prevent apps signed with it from opening." : {
+      "extractionState" : "manual"
+    },
+    "Select for replacement" : {
+      "extractionState" : "manual"
+    },
+    "Refresh list" : {
+      "extractionState" : "manual"
+    },
+    "Confirm revocation" : {
+      "extractionState" : "manual"
+    },
+    "Revoking certificate …{0} is permanent. Apps signed with it may stop opening." : {
+      "extractionState" : "manual"
+    },
+    "Revoke this certificate" : {
+      "extractionState" : "manual"
+    },
+    "Request a new certificate" : {
+      "extractionState" : "manual"
+    },
+    "The certificate was revoked. Requesting a new one is a separate, explicit step and uses the signing key already on this {0}. It may still be refused if Apple considers the account at its limit." : {
+      "extractionState" : "manual"
+    },
+    "Authorize and request a certificate" : {
+      "extractionState" : "manual"
+    },
+    "Re-check required" : {
+      "extractionState" : "manual"
+    },
+    "Re-check the certificate list" : {
+      "extractionState" : "manual"
+    },
+    "An imported identity uses a key copied from another device. It is not a device-generated, non-extractable key, and has a different security posture. Prefer the on-device key where possible." : {
+      "extractionState" : "manual"
+    },
+    "Import a signing identity" : {
+      "extractionState" : "manual"
+    },
+    "Choose a .p12 / .pfx file…" : {
+      "extractionState" : "manual"
+    },
+    "Passphrase for {0}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Парола за {0}"
+          }
+        }
+      }
+    },
+    "PKCS#12 password" : {
+      "extractionState" : "manual"
+    },
+    "Preview identity" : {
+      "extractionState" : "manual"
+    },
+    "Confirm this identity" : {
+      "extractionState" : "manual"
+    },
+    "Serial" : {
+      "extractionState" : "manual"
+    },
+    "Import this identity" : {
+      "extractionState" : "manual"
+    },
+    "Imported {0}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Импортирано: {0}"
+          }
+        }
+      }
+    },
+    "Remove imported identity" : {
+      "extractionState" : "manual"
+    },
+    "Try again" : {
+      "extractionState" : "manual"
+    },
+    "Authorize account changes" : {
+      "extractionState" : "manual"
+    },
+    "Zag Store will make these changes to your free Apple Account. Nothing happens until you authorize." : {
+      "extractionState" : "manual"
+    },
+    "Authorize" : {
+      "extractionState" : "manual"
+    },
+    "Supervised first real signing experiment. Signs a minimal dev.zagstore.ptteamprobe app with an imported identity. It does NOT install or launch anything." : {
+      "extractionState" : "manual"
+    },
+    "Inputs" : {
+      "extractionState" : "manual"
+    },
+    "Use this app's embedded profile" : {
+      "extractionState" : "manual"
+    },
+    "PKCS#12 passphrase" : {
+      "extractionState" : "manual"
+    },
+    "IPA: {0}" : {
+      "extractionState" : "manual"
+    },
+    "Apple Account {0}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple акаунт {0}"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple 계정 {0}"
+          }
+        }
+      }
+    },
+    "{0} failed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Неуспешни: {0}"
+          }
+        }
+      }
+    },
+    "Updated to {0}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обновено до {0}"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0}으로 업데이트됨"
+          }
+        }
+      }
+    },
+    "{0} Sources" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} Quellen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} Sources"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} Sumber"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} Kaynak"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} nguồn"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0}个软件源"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0}개 소스"
+          }
+        }
+      }
+    },
+    "{0} Apps" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} Uygulama"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0}个应用"
+          }
+        }
+      }
+    },
+    "To {0}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "До {0}"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0}까지"
+          }
+        }
+      }
+    },
+    "Resolved later · {0}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отстранено по-късно · {0}"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이후 해결됨 · {0}"
+          }
+        }
+      }
+    },
+    "{0} failed: {1}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} е неуспешно: {1}"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} 실패: {1}"
+          }
+        }
+      }
+    },
+    "Freed {0}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Освободени {0}"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} 확보됨"
+          }
+        }
+      }
+    },
+    "Activate the Apple ID that signed this copy and pair this {0}. Connect it to the trusted Mac that holds the signing key." : {
+      "extractionState" : "manual"
+    },
+    "Prepare Signing Identity Transfer" : {
+      "extractionState" : "manual"
+    },
+    "Enter this verification code in Zag Installer on the Mac. Keep this screen open. The code expires after ten minutes." : {
+      "extractionState" : "manual"
+    },
+    "Import Desktop Signing Identity" : {
+      "extractionState" : "manual"
+    },
+    "Cancel Transfer" : {
+      "extractionState" : "manual"
+    },
+    "Desktop Signing Identity" : {
+      "extractionState" : "manual"
+    },
+    "Sign In with the Original Apple ID" : {
+      "extractionState" : "manual"
+    },
+    "Authorise Signing Identity" : {
+      "extractionState" : "manual"
+    },
+    "Continue with Pairing" : {
+      "extractionState" : "manual"
+    },
+    "Signing identity received" : {
+      "extractionState" : "manual"
+    },
+    "Signing setup was left unchanged. You can configure signing later in Settings." : {
+      "extractionState" : "manual"
+    },
+    "Set Up Installation Pairing" : {
+      "extractionState" : "manual"
+    },
+    "Checking the current pairing…" : {
+      "extractionState" : "manual"
+    },
+    "Installation pairing with {0} is already working. Keep it, and the Mac creates nothing new." : {
+      "extractionState" : "manual"
+    },
+    "Keep Current Pairing" : {
+      "extractionState" : "manual"
+    },
+    "Request a New Pairing…" : {
+      "extractionState" : "manual"
+    },
+    "This device has an installation pairing that could not be confirmed now. Connect Zag VPN and check again, or ask the Mac for a new one." : {
+      "extractionState" : "manual"
+    },
+    "The Mac can also set up installation pairing, so Zag Store can install and renew apps without a computer. Connect Zag VPN before requesting the pairing." : {
+      "extractionState" : "manual"
+    },
+    "Use Pairing from This Mac" : {
+      "extractionState" : "manual"
+    },
+    "Waiting for the Mac…" : {
+      "extractionState" : "manual"
+    },
+    "If this device asks whether to trust the computer, tap Trust and enter the passcode." : {
+      "extractionState" : "manual"
+    },
+    "This device already has a different installation pairing{0}. Replacing it is checked with the device first; if the check fails, the current pairing is kept." : {
+      "extractionState" : "manual"
+    },
+    "Replace Current Pairing" : {
+      "extractionState" : "manual"
+    },
+    "Confirming pairing with this device…" : {
+      "extractionState" : "manual"
+    },
+    "Pairing active for {0}" : {
+      "extractionState" : "manual"
+    },
+    "Pairing received and validated. Connect Zag VPN so this device can confirm it; until then installation is not available." : {
+      "extractionState" : "manual"
+    },
+    "The current pairing was kept." : {
+      "extractionState" : "manual"
+    },
+    "Pairing was not transferred. You can import a pairing file in Settings › Installation." : {
+      "extractionState" : "manual"
+    },
+    "This device pairs on the device itself. Set it up in Settings › Installation." : {
+      "extractionState" : "manual"
+    },
+    "Installation Pairing" : {
+      "extractionState" : "manual"
+    },
+    "Request a new pairing?" : {
+      "extractionState" : "manual"
+    },
+    "Request New Pairing" : {
+      "extractionState" : "manual"
+    },
+    "The Mac creates a new trusted host for this device. It replaces the current pairing only after this device confirms it; otherwise the current pairing is kept. Installed apps stay installed." : {
+      "extractionState" : "manual"
+    },
+    "Replace the current pairing?" : {
+      "extractionState" : "manual"
+    },
+    "Replace" : {
+      "extractionState" : "manual"
+    },
+    "Apps installed with the current pairing stay installed." : {
+      "extractionState" : "manual"
+    },
+    "{0} certificates" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} сертификата"
+          }
+        }
+      }
+    },
+    "Your Apple Account password, two-factor codes and developer tokens stay on this {0} and are never logged. Signing in may contact Apple to authenticate; nothing is revoked, signed or installed from this screen." : {
+      "extractionState" : "manual"
+    },
+    "Debug build only. Nothing leaves this device: Apple and anisette are simulated. Only {0} addresses are accepted, with the password \"{1}\" (try tester@, second@ and paid@). Never enter a real Apple Account here." : {
+      "extractionState" : "manual"
+    },
+    "Remove {0}?" : {
+      "extractionState" : "manual"
+    },
+    "Your password is used only while signing in and is never stored. Simulated: only {0} addresses work." : {
+      "extractionState" : "manual"
+    },
+    "Debug build only. Nothing leaves this device: Apple and anisette are simulated. Only {0} addresses are accepted, with the password \"{1}\" and the code {2}. Never enter a real Apple Account here." : {
+      "extractionState" : "manual"
+    },
+    "That code was not accepted. {0} {1} left." : {
+      "extractionState" : "manual"
+    },
+    "Lists the provisioning profiles iOS reports as installed, then checks this app's own profile against them. Nothing on the {0} is changed." : {
+      "extractionState" : "manual"
+    },
+    "Team: {0}" : {
+      "extractionState" : "manual"
+    },
+    "App ID: {0}" : {
+      "extractionState" : "manual"
+    },
+    "Expires: {0}" : {
+      "extractionState" : "manual"
+    },
+    "Platform: {0} · Devices: {1}" : {
+      "extractionState" : "manual"
+    },
+    "{0} bytes; not a readable profile" : {
+      "extractionState" : "manual"
+    },
+    "State: {0} · Launch: {1}" : {
+      "extractionState" : "manual"
+    },
+    "Read-back: {0}" : {
+      "extractionState" : "manual"
+    },
+    "Automatic mode keeps the last selected port and looks for this {0}’s Bonjour advertisement when the connection fails. Apply Port or Use Default Port switches to manual mode. If discovery is unavailable, connect to Wi-Fi and allow Local Network access. Pairing credentials are preserved." : {
+      "extractionState" : "manual"
+    },
+    "iOS {0}{1}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iOS {0}{1}"
+          }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iOS {0}{1}"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iOS {0}{1}"
+          }
+        }
+      }
+    },
+    "{0} ms" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} мс"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0}ms"
+          }
+        }
+      }
+    },
+    "{0} samples" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} измервания"
+          }
+        }
+      }
+    },
+    "p95 {0} ms" : {
+      "extractionState" : "manual"
+    },
+    "Zag Store {0}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zag Store {0}"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zag Store {0}"
+          }
+        }
+      }
+    },
+    "{0} added on last change" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавени при последната промяна: {0}"
+          }
+        }
+      }
+    },
+    "{0} added on last refresh" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавени при последното опресняване: {0}"
+          }
+        }
+      }
+    },
+    "Opens {0} in Safari" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отваря {0} в Safari"
+          }
+        }
+      }
+    },
+    "{0}, {1} apps" : {
+      "extractionState" : "manual"
+    },
+    "IPv4 with an optional prefix, for example 10.7.0.1/32. The device address is where Zag Store reaches this {0}'s services. Intermediate addresses allow a device address inside a larger network (10.7.0.5/24)." : {
+      "extractionState" : "manual"
+    },
+    "Manage" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Управление"
+          }
+        }
+      }
+    },
+    "app" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "приложение"
+          }
+        }
+      }
+    },
+    "Importing" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Импортиране"
+          }
+        }
+      }
+    },
+    "Remove “{0}”?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Да се премахне ли „{0}“?"
+          }
+        }
+      }
+    },
+    "This will uninstall the app from your {0}. Its stored copy will remain in Zag Store so you can install it again later." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Това ще деинсталира приложението от вашия {0}. Запазеното му копие ще остане в Zag Store, за да можете да го инсталирате отново по-късно."
+          }
+        }
+      }
+    },
+    "Delete {0} from Zag Store? This removes Zag Store's stored copy, but does not uninstall the app from your {1}." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Да се изтрие ли {0} от Zag Store? Това премахва запазеното копие, но не деинсталира приложението от вашия {1}."
+          }
+        }
+      }
+    },
+    "{0} · {1}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} · {1}"
+          }
+        }
+      }
+    },
+    "{0} percent [plural:zero]" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} percent"
+          }
+        },
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} percent"
+          }
+        }
+      }
+    },
+    "{0} percent [plural:one]" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} percent"
+          }
+        },
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} percent"
+          }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} процент"
+          }
+        }
+      }
+    },
+    "{0} percent [plural:two]" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} percent"
+          }
+        },
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} percent"
+          }
+        }
+      }
+    },
+    "{0} percent [plural:few]" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} percent"
+          }
+        },
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} percent"
+          }
+        }
+      }
+    },
+    "{0} percent [plural:many]" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} percent"
+          }
+        },
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} percent"
+          }
+        }
+      }
+    },
+    "{0} percent [plural:other]" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} percent"
+          }
+        },
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} percent"
+          }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} процента"
+          }
+        }
+      }
+    },
+    "You cannot update ‘{0}’ with itself, please use an alternative tool to update it." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не можете да обновите „{0}“ чрез самото приложение. Използвайте друг инструмент за обновяване."
+          }
+        }
+      }
+    },
+    "{0} required system dylibs not shown." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Непоказани задължителни системни dylib библиотеки: {0}."
+          }
+        }
+      }
+    },
+    "Enjoying {0}?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Харесва ли ви {0}?"
+          }
+        }
+      }
+    },
+    "Verification code: {0}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Код за потвърждение: {0}"
+          }
+        }
+      }
+    },
+    "Submit {0} validated URLs to the existing repository importer. Existing sources are not deliberately deleted." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изпращане на {0} проверени адреса към инструмента за импортиране на хранилища. Съществуващите източници не се изтриват умишлено."
           }
         }
       }

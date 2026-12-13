@@ -834,11 +834,11 @@ enum ZagStorageCleanupAction: CaseIterable, Hashable {
 	/// What was cleaned, as App Activity names it.
 	var activityName: String {
 		switch self {
-		case .caches: return String(localized: "Artwork & Repository Cache")
-		case .temporary: return String(localized: "Temporary Files")
-		case .logs: return String(localized: "Diagnostic Log")
-		case .downloadedApps: return String(localized: "Downloaded Apps")
-		case .exportedPackages: return String(localized: "Exported Packages")
+		case .caches: return ZagAppLanguage.localized("Artwork & Repository Cache")
+		case .temporary: return ZagAppLanguage.localized("Temporary Files")
+		case .logs: return ZagAppLanguage.localized("Diagnostic Log")
+		case .downloadedApps: return ZagAppLanguage.localized("Downloaded Apps")
+		case .exportedPackages: return ZagAppLanguage.localized("Exported Packages")
 		}
 	}
 

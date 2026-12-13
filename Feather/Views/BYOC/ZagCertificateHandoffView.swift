@@ -261,7 +261,7 @@ struct ZagCertificateHandoffView: View {
 			withAnimation(reduceMotion ? nil : .spring(response: 0.42, dampingFraction: 0.8)) { revealedCode = code }
 		}
 		.accessibilityElement(children: .ignore)
-		.accessibilityLabel("Verification code: " + digits.map(String.init).joined(separator: " "))
+		.accessibilityLabel(ZagAppLanguage.template("Verification code: {0}", arguments: [digits.map(String.init).joined(separator: " ")]))
 	}
 
 	private func digitGroup(_ digits: [Character], range: Range<Int>, copied: Bool) -> some View {

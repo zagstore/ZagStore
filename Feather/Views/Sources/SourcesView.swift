@@ -422,10 +422,7 @@ struct SourcesView: View {
 				style: .cancel
 			)
 			UIAlertController.showAlert(
-				title: .localized(
-					"Enjoying %@?",
-					arguments: Bundle.main.name
-				),
+				title: ZagAppLanguage.template("Enjoying {0}?", arguments: [Bundle.main.name]),
 				message: ZagAppLanguage.localized("Go to our GitHub and give us a star!"),
 				actions: [
 					github,

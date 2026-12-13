@@ -379,7 +379,7 @@ private struct ZagAppleAccountsList: View {
 			} header: {
 				Label(ZagAppLanguage.localized("Simulation"), systemImage: "testtube.2")
 			} footer: {
-				Text("Debug build only. Nothing leaves this device: Apple and anisette are simulated. Only \(ZagFreeAccountSimulation.accountDomain) addresses are accepted, with the password \"\(ZagFreeAccountSimulation.password)\" (try tester@, second@ and paid@). Never enter a real Apple Account here.")
+				Text(verbatim: ZagAppLanguage.template("Debug build only. Nothing leaves this device: Apple and anisette are simulated. Only {0} addresses are accepted, with the password \"{1}\" (try tester@, second@ and paid@). Never enter a real Apple Account here.", arguments: [ZagAppLanguage.argument(ZagFreeAccountSimulation.accountDomain), ZagAppLanguage.argument(ZagFreeAccountSimulation.password)]))
 			}
 		}
 		.navigationTitle(ZagAppLanguage.localized("Apple Accounts"))
@@ -616,7 +616,7 @@ private struct ZagAppleAccountDetail: View {
 			}
 
 			Section {
-				TextField(ZagAppLanguage.localized("Simulated address"), text: $simulatedAppleID, prompt: Text("tester\(ZagFreeAccountSimulation.accountDomain)"))
+				TextField(ZagAppLanguage.localized("Simulated address"), text: $simulatedAppleID, prompt: Text(verbatim: "tester\(ZagFreeAccountSimulation.accountDomain)"))
 					.keyboardType(.emailAddress)
 					.textInputAutocapitalization(.never)
 					.autocorrectionDisabled()
@@ -634,7 +634,7 @@ private struct ZagAppleAccountDetail: View {
 		.navigationBarTitleDisplayMode(.inline)
 		.zagWallpaperSurface()
 		.confirmationDialog(
-			"Remove \(lab.removal?.maskedAppleID ?? "")?",
+			ZagAppLanguage.template("Remove {0}?", arguments: [ZagAppLanguage.argument(lab.removal?.maskedAppleID ?? "")]),
 			isPresented: Binding(get: { lab.removal?.accountID == accountID }, set: { if !$0 { lab.removal = nil } }),
 			titleVisibility: .visible
 		) {
@@ -786,7 +786,7 @@ private struct ZagAppleAccountSignInSheet: View {
 		NavigationStack {
 			Form {
 				Section {
-					TextField(ZagAppLanguage.localized("Apple Account"), text: $model.appleID, prompt: Text("name\(ZagFreeAccountSimulation.accountDomain)"))
+					TextField(ZagAppLanguage.localized("Apple Account"), text: $model.appleID, prompt: Text(verbatim: "name\(ZagFreeAccountSimulation.accountDomain)"))
 						.textContentType(nil)
 						.keyboardType(.emailAddress)
 						.textInputAutocapitalization(.never)
@@ -801,7 +801,7 @@ private struct ZagAppleAccountSignInSheet: View {
 				} header: {
 					HStack { Text(verbatim: ZagAppLanguage.localized("Apple Account")); ZagSimulatedBadge() }
 				} footer: {
-					Text("Your password is used only while signing in and is never stored. Simulated: only \(ZagFreeAccountSimulation.accountDomain) addresses work.")
+					Text(verbatim: ZagAppLanguage.template("Your password is used only while signing in and is never stored. Simulated: only {0} addresses work.", arguments: [ZagAppLanguage.argument(ZagFreeAccountSimulation.accountDomain)]))
 				}
 				if let failure = model.failure {
 					Section {

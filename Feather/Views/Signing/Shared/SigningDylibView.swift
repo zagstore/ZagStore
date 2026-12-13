@@ -37,7 +37,7 @@ struct SigningDylibView: View {
 			.disabled(options == nil)
 			
 			NBSection(ZagAppLanguage.localized("Hidden")) {
-				Text(verbatim: .localized("%lld required system dylibs not shown.", arguments: _hiddenDylibCount))
+				Text(verbatim: ZagAppLanguage.template("{0} required system dylibs not shown.", arguments: [ZagAppLanguage.argument(_hiddenDylibCount)]))
 					.font(.footnote)
 					.foregroundColor(.disabled())
 			}

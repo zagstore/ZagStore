@@ -116,7 +116,7 @@ struct InstallPreviewView: View {
 		guard isSharing || app.identifier != Bundle.main.bundleIdentifier! else {
 			UIAlertController.showAlertWithOk(
 				title: ZagAppLanguage.localized("Install"),
-				message: .localized("You cannot update ‘%@‘ with itself, please use an alternative tool to update it.", arguments: Bundle.main.name)
+				message: ZagAppLanguage.template("You cannot update ‘{0}’ with itself, please use an alternative tool to update it.", arguments: [Bundle.main.name])
 			)
 			return
 		}
@@ -201,7 +201,7 @@ struct InstallPreviewView: View {
 					if !isSharing {
 						ZagAppOperationRecorder.recordApp(.failed, app,
 							method: (app as? Signed)?.certificate != nil ? .certificate : nil, failure: error,
-							phase: String(localized: "Installation"))
+							phase: String("Installation"))
 					}
 					UIAlertController.showAlertWithOk(
 						title: ZagAppLanguage.localized("Install"),

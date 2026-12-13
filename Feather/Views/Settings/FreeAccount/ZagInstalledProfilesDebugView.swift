@@ -177,7 +177,7 @@ struct ZagInstalledProfilesDebugView: View {
 				VStack(alignment: .leading, spacing: 10) {
 					Label(ZagAppLanguage.localized("Read Only"), systemImage: "lock.doc")
 						.font(.headline)
-					Text("Lists the provisioning profiles iOS reports as installed, then checks this app's own profile against them. Nothing on the \(ZagDeviceWording.noun) is changed.")
+					Text(verbatim: ZagAppLanguage.template("Lists the provisioning profiles iOS reports as installed, then checks this app's own profile against them. Nothing on the {0} is changed.", arguments: [ZagAppLanguage.argument(ZagDeviceWording.noun)]))
 						.font(.subheadline)
 						.foregroundStyle(.secondary)
 					Button {
@@ -295,17 +295,17 @@ struct ZagInstalledProfilesDebugView: View {
 			}
 			if profile.readable {
 				Group {
-					Text("Team: \(profile.team ?? "not present")")
-					Text("App ID: \(profile.appID ?? "not present")")
+					Text(verbatim: ZagAppLanguage.template("Team: {0}", arguments: [ZagAppLanguage.argument(profile.team ?? "not present")]))
+					Text(verbatim: ZagAppLanguage.template("App ID: {0}", arguments: [ZagAppLanguage.argument(profile.appID ?? "not present")]))
 						.lineLimit(1)
 						.truncationMode(.middle)
-					Text("Expires: \(profile.expires?.formatted(date: .abbreviated, time: .shortened) ?? "not present")")
-					Text("Platform: \(profile.platforms.isEmpty ? "not present" : profile.platforms.joined(separator: ", ")) · Devices: \(profile.allDevices ? "all" : profile.deviceCount.map(String.init) ?? "not present")")
+					Text(verbatim: ZagAppLanguage.template("Expires: {0}", arguments: [ZagAppLanguage.argument(profile.expires?.formatted(date: .abbreviated, time: .shortened) ?? "not present")]))
+					Text(verbatim: ZagAppLanguage.template("Platform: {0} · Devices: {1}", arguments: [ZagAppLanguage.argument(profile.platforms.isEmpty ? "not present" : profile.platforms.joined(separator: ", ")), ZagAppLanguage.argument(profile.allDevices ? "all" : profile.deviceCount.map(String.init) ?? "not present")]))
 				}
 				.font(.caption)
 				.foregroundStyle(.secondary)
 			} else {
-				Text("\(profile.byteCount) bytes; not a readable profile")
+				Text(verbatim: ZagAppLanguage.template("{0} bytes; not a readable profile", arguments: [ZagAppLanguage.argument(profile.byteCount)]))
 					.font(.caption)
 					.foregroundStyle(.secondary)
 			}

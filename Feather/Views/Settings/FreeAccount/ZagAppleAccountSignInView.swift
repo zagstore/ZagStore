@@ -251,7 +251,7 @@ private struct ZagAppleAccountSignInContent: View {
 		Section {
 			EmptyView()
 		} footer: {
-			Text("Your Apple Account password, two-factor codes and developer tokens stay on this \(ZagDeviceWording.noun) and are never logged. Signing in may contact Apple to authenticate; nothing is revoked, signed or installed from this screen.")
+			Text(verbatim: ZagAppLanguage.template("Your Apple Account password, two-factor codes and developer tokens stay on this {0} and are never logged. Signing in may contact Apple to authenticate; nothing is revoked, signed or installed from this screen.", arguments: [ZagAppLanguage.argument(ZagDeviceWording.noun)]))
 		}
 	}
 

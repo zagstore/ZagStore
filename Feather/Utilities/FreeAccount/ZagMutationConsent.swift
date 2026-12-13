@@ -80,8 +80,8 @@ struct ZagAccountMutationConsentView: View {
         let _ = zagLiveWordingRevision
 
 		VStack(alignment: .leading, spacing: 16) {
-			Text("Authorize account changes").font(.headline)
-			Text("Zag Store will make these changes to your free Apple Account. Nothing happens until you authorize.")
+			Text(verbatim: ZagAppLanguage.localized("Authorize account changes")).font(.headline)
+			Text(verbatim: ZagAppLanguage.localized("Zag Store will make these changes to your free Apple Account. Nothing happens until you authorize."))
 				.font(.footnote).foregroundStyle(.secondary)
 			ForEach(mutations, id: \.self) { action in
 				let d = ZagMutationConsequence.describe(action)
@@ -91,9 +91,9 @@ struct ZagAccountMutationConsentView: View {
 				}
 			}
 			HStack {
-				Button("Cancel", role: .cancel, action: onCancel)
+				Button(ZagAppLanguage.localized("Cancel"), role: .cancel, action: onCancel)
 				Spacer()
-				Button("Authorize", action: onAuthorize).buttonStyle(.borderedProminent)
+				Button(ZagAppLanguage.localized("Authorize"), action: onAuthorize).buttonStyle(.borderedProminent)
 			}
 		}
 		.padding()

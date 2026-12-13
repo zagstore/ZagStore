@@ -366,7 +366,7 @@ enum ZagAppActivityTimeline {
 		let account = events.reversed().compactMap(\.account).first
 		let attribution: String?
 		switch method {
-		case .appleAccount: attribution = account.map { String(localized: "Apple Account \($0)") } ?? zagActivityPresentationWording("Apple Account")
+		case .appleAccount: attribution = account.map { zagActivityPresentationTemplate("Apple Account {0}", arguments: [String(describing: $0)]) } ?? zagActivityPresentationWording("Apple Account")
 		case .certificate: attribution = zagActivityPresentationWording("Certificate")
 		case nil: attribution = nil
 		}
@@ -397,9 +397,9 @@ enum ZagAppActivityTimeline {
 			let title: String
 			switch outcome {
 			case .failed:
-				title = event.phase.map { String(localized: "\($0) failed") } ?? zagActivityPresentationWording("Failed")
+				title = event.phase.map { zagActivityPresentationTemplate("{0} failed", arguments: [zagActivityPresentationWording($0)]) } ?? zagActivityPresentationWording("Failed")
 			case .updated:
-				title = event.version.map { String(localized: "Updated to \($0)") } ?? outcome.title
+				title = event.version.map { zagActivityPresentationTemplate("Updated to {0}", arguments: [String(describing: $0)]) } ?? outcome.title
 			case .installed, .signed, .imported:
 				title = event.version.map { "\(outcome.title) · \($0)" } ?? outcome.title
 			default:
@@ -429,7 +429,7 @@ enum ZagAppActivityTimeline {
 			item = ZagAppActivityItem(id: "event-" + event.id, outcome: .updated, date: event.occurredAt,
 				appName: event.name ?? "Zag Store", bundleIdentifier: event.bundleIdentifier, version: event.version,
 				previousVersion: event.previousVersion,
-				milestones: [.init(title: event.version.map { String(localized: "Updated to \($0)") } ?? outcome.title,
+				milestones: [.init(title: event.version.map { zagActivityPresentationTemplate("Updated to {0}", arguments: [String(describing: $0)]) } ?? outcome.title,
 								   date: event.occurredAt, detail: nil, failed: false)],
 				isZagStore: true)
 		}
@@ -508,7 +508,7 @@ enum ZagAppActivityTimeline {
 		var result: [ZagAppActivityItem] = []
 		for record in native {
 			let artwork: ZagActivityArtwork = record.iconFile.map { .localFile(URL(fileURLWithPath: $0)) } ?? .none
-			let attribution = record.account.map { String(localized: "Apple Account \($0)") } ?? zagActivityPresentationWording("Apple Account")
+			let attribution = record.account.map { zagActivityPresentationTemplate("Apple Account {0}", arguments: [String(describing: $0)]) } ?? zagActivityPresentationWording("Apple Account")
 			func early(_ date: Date) -> Bool { cutover.map { date < $0 } ?? true }
 			if early(record.signedAt) {
 				// Installed only when the device confirmed it.
@@ -561,8 +561,8 @@ enum ZagAppActivityTimeline {
 			guard group.count > 1, let newest = group.last else { result += group; continue }
 			let noun: String
 			switch newest.outcome {
-			case .sourceAdded, .sourceRemoved: noun = String(localized: "\(group.count) Sources")
-			default: noun = String(localized: "\(group.count) Apps")
+			case .sourceAdded, .sourceRemoved: noun = zagActivityPresentationCount("{0} Sources", count: group.count, fallback: "\(group.count) Sources")
+			default: noun = zagActivityPresentationCount("{0} Apps", count: group.count, fallback: "\(group.count) Apps")
 			}
 			let attributions = Set(group.compactMap(\.attribution))
 			var row = ZagAppActivityItem(
@@ -608,7 +608,7 @@ enum ZagAppActivityTimeline {
 			let fields: [String?] = [
 				item.appName, item.title, item.version, item.previousVersion, item.bundleIdentifier,
 				item.source?.name, item.failureMessage, item.attribution, item.note,
-				item.version.map { String(localized: "To \($0)") },
+				item.version.map { zagActivityPresentationTemplate("To {0}", arguments: [String(describing: $0)]) },
 			]
 			return fields.contains { $0?.localizedCaseInsensitiveContains(query) ?? false }
 				|| item.members.contains { $0.name.localizedCaseInsensitiveContains(query) }
@@ -1135,17 +1135,17 @@ enum ZagActivityRowText {
 		}
 		switch item.outcome {
 		case .updated:
-			return item.version.map { String(localized: "To \($0)") }
+			return item.version.map { zagActivityPresentationTemplate("To {0}", arguments: [String(describing: $0)]) }
 		case .installed, .signed, .imported:
-			return item.version.map { String(localized: "Version \($0)") }
+			return item.version.map { zagActivityPresentationTemplate("Version {0}", arguments: [String(describing: $0)]) }
 		case .refreshed:
 			return item.attribution
 		case .failed:
 			guard let message = item.failureMessage else { return nil }
-			if item.resolved { return String(localized: "Resolved later · \(message)") }
-			return item.failurePhase.map { String(localized: "\($0) failed: \(message)") } ?? message
+			if item.resolved { return zagActivityPresentationTemplate("Resolved later · {0}", arguments: [String(describing: message)]) }
+			return item.failurePhase.map { zagActivityPresentationTemplate("{0} failed: {1}", arguments: [zagActivityPresentationWording($0), zagActivityPresentationWording(message)]) } ?? message
 		case .storageCleaned:
-			return item.bytes.map { String(localized: "Freed \(ByteCountFormatter.string(fromByteCount: $0, countStyle: .file))") }
+			return item.bytes.map { zagActivityPresentationTemplate("Freed {0}", arguments: [String(describing: ByteCountFormatter.string(fromByteCount: $0, countStyle: .file))]) }
 		case .sourceAdded, .sourceRemoved:
 			return item.note
 		case .certificateAdded, .devicePaired, .pairingReplaced:
@@ -1157,8 +1157,8 @@ enum ZagActivityRowText {
 	/// without repeating the outcome a failure already shows.
 	static func compact(_ item: ZagAppActivityItem) -> String? {
 		guard item.outcome == .failed, item.members.isEmpty, let message = item.failureMessage else { return detail(item) }
-		if item.resolved { return String(localized: "Resolved later · \(message)") }
-		return item.failurePhase.map { "\($0) · \(message)" } ?? message
+		if item.resolved { return zagActivityPresentationTemplate("Resolved later · {0}", arguments: [String(describing: message)]) }
+		return item.failurePhase.map { zagActivityPresentationTemplate("{0} · {1}", arguments: [zagActivityPresentationWording($0), zagActivityPresentationWording(message)]) } ?? zagActivityPresentationWording(message)
 	}
 
 	static func symbol(_ item: ZagAppActivityItem) -> String {
@@ -1186,5 +1186,25 @@ private func zagActivityPresentationWording(_ key: String) -> String {
     return ZagAppLanguage.localized(key)
     #else
     return key
+    #endif
+}
+
+private func zagActivityPresentationTemplate(_ key: String, arguments: [String]) -> String {
+    #if os(iOS)
+    return ZagAppLanguage.template(key, arguments: arguments)
+    #else
+    var value = key
+    for (index, argument) in arguments.enumerated() {
+        value = value.replacingOccurrences(of: "{\(index)}", with: argument)
+    }
+    return value
+    #endif
+}
+
+private func zagActivityPresentationCount(_ key: String, count: Int, fallback: String) -> String {
+    #if os(iOS)
+    return ZagAppLanguage.counted(key, count: count, fallback: fallback)
+    #else
+    return fallback
     #endif
 }

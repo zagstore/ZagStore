@@ -404,7 +404,7 @@ extension CertificatesView {
             .overlay {
                 Capsule().strokeBorder(_themeTint.opacity(0.5), lineWidth: 1)
             }
-            .accessibilityLabel("\(count) certificates")
+            .accessibilityLabel(ZagAppLanguage.template("{0} certificates", arguments: [ZagAppLanguage.argument(count)]))
     }
 
     private var _dashboard: some View {

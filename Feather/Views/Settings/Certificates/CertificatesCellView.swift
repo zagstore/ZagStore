@@ -66,7 +66,7 @@ struct CertificatesCellView: View {
 // MARK: - Extension: View
 extension CertificatesCellView {
 	private var copyFeedbackColor: Color {
-		cert.expiration?.expirationInfo().color ?? .green
+		cert.expiration?.zagExpirationInfo().color ?? .green
 	}
 
 	private func _copyCertificateName() {
@@ -139,7 +139,7 @@ extension CertificatesCellView {
 			)
 		}
 
-		if let info = cert.expiration?.expirationInfo() {
+		if let info = cert.expiration?.zagExpirationInfo() {
 			pills.append(
 				NBPillItem(
 					title: info.formatted,

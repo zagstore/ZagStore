@@ -517,22 +517,22 @@ struct ZagIdentityHandoffView: View {
 
         Form {
             Section {
-                Text("Activate the Apple ID that signed this copy and pair this \(ZagDeviceWording.noun). Connect it to the trusted Mac that holds the signing key.")
-                Button("Prepare Signing Identity Transfer") { Task { await handoff.prepare() } }
+                Text(verbatim: ZagAppLanguage.template("Activate the Apple ID that signed this copy and pair this {0}. Connect it to the trusted Mac that holds the signing key.", arguments: [ZagAppLanguage.argument(ZagDeviceWording.noun)]))
+                Button(ZagAppLanguage.localized("Prepare Signing Identity Transfer")) { Task { await handoff.prepare() } }
                     .disabled(handoff.busy || handoff.code != nil)
             }
             if let code = handoff.code {
                 Section {
                     Text(code).font(.system(.body, design: .monospaced)).textSelection(.enabled)
-                    Text("Enter this verification code in Zag Installer on the Mac. Keep this screen open. The code expires after ten minutes.")
-                    Button("Import Desktop Signing Identity") { Task { await handoff.accept() } }
+                    Text(verbatim: ZagAppLanguage.localized("Enter this verification code in Zag Installer on the Mac. Keep this screen open. The code expires after ten minutes."))
+                    Button(ZagAppLanguage.localized("Import Desktop Signing Identity")) { Task { await handoff.accept() } }
                         .disabled(handoff.busy)
-                    Button("Cancel Transfer", role: .cancel) { handoff.cancel() }.disabled(handoff.busy)
+                    Button(ZagAppLanguage.localized("Cancel Transfer"), role: .cancel) { handoff.cancel() }.disabled(handoff.busy)
                 }
             }
             if let message = handoff.message { Text(message) }
         }
-        .navigationTitle("Desktop Signing Identity")
+        .navigationTitle(ZagAppLanguage.localized("Desktop Signing Identity"))
         .onDisappear { handoff.cancel() }
     }
 }
@@ -703,7 +703,7 @@ private struct ZagAutomaticIdentitySetupView: View {
                         Group {
                             if selectedAccount == nil {
                                 Button { signingIn = true } label: {
-                                    Text("Sign In with the Original Apple ID")
+                                    Text(verbatim: ZagAppLanguage.localized("Sign In with the Original Apple ID"))
                                         .multilineTextAlignment(.center)
                                         .frame(maxWidth: .infinity, minHeight: 44)
                                         .contentShape(Rectangle())
@@ -711,7 +711,7 @@ private struct ZagAutomaticIdentitySetupView: View {
                             }
                             if !authorised && !verifiedExisting {
                                 Button { authorize() } label: {
-                                    Text("Authorise Signing Identity")
+                                    Text(verbatim: ZagAppLanguage.localized("Authorise Signing Identity"))
                                         .multilineTextAlignment(.center)
                                         .frame(maxWidth: .infinity, minHeight: 44)
                                         .contentShape(Rectangle())
@@ -729,7 +729,7 @@ private struct ZagAutomaticIdentitySetupView: View {
                                         notice = "Could not continue with pairing. Restart setup on the Mac."
                                     }
                                 } label: {
-                                    Text("Continue with Pairing")
+                                    Text(verbatim: ZagAppLanguage.localized("Continue with Pairing"))
                                         .multilineTextAlignment(.center)
                                         .frame(maxWidth: .infinity, minHeight: 44)
                                         .contentShape(Rectangle())
@@ -743,7 +743,7 @@ private struct ZagAutomaticIdentitySetupView: View {
                 if !pairingOnly, !setupComplete, let notice = notice ?? handoff.message {
                     Section {
                         if handoff.identityImported && handoff.setupAcknowledged {
-                            Label("Signing identity received", systemImage: "checkmark.circle.fill")
+                            Label(ZagAppLanguage.localized("Signing identity received"), systemImage: "checkmark.circle.fill")
                                 .foregroundStyle(.green)
                         } else {
                             Text(notice)
@@ -752,7 +752,7 @@ private struct ZagAutomaticIdentitySetupView: View {
                 }
                 if pairingOnly {
                     Section {
-                        Text("Signing setup was left unchanged. You can configure signing later in Settings.")
+                        Text(verbatim: ZagAppLanguage.localized("Signing setup was left unchanged. You can configure signing later in Settings."))
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                 }
@@ -762,11 +762,11 @@ private struct ZagAutomaticIdentitySetupView: View {
                 // Manual import stays available whatever the Mac offers.
                 if !pairing.hasSavedPairing && !checkingExisting && !handoff.busy {
                     Section {
-                        NavigationLink("Set Up Installation Pairing") { InstallationView() }
+                        NavigationLink(ZagAppLanguage.localized("Set Up Installation Pairing")) { InstallationView() }
                     }
                 }
             }
-            .navigationTitle("Signing Setup")
+            .navigationTitle(ZagAppLanguage.localized("Signing Setup"))
             .navigationBarTitleDisplayMode(.inline)
             .zagSetupToolbar(.close {
                 if !identityStepFinished { handoff.cancelSetup(bootstrap) }

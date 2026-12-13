@@ -780,8 +780,8 @@ extension CertificatesInfoView {
         }
 		
 		Section {
-			_info(ZagAppLanguage.localized("Expires"), description: data.ExpirationDate.expirationInfo().formatted)
-				.foregroundStyle(data.ExpirationDate.expirationInfo().color)
+			_info(ZagAppLanguage.localized("Expires"), description: data.ExpirationDate.zagExpirationInfo().formatted)
+				.foregroundStyle(data.ExpirationDate.zagExpirationInfo().color)
 			
 			_info("Revocation Status", description: cert.revoked ? "Marked revoked" : "Not verified")
 			

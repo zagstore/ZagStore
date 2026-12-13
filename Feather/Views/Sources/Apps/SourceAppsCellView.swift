@@ -29,22 +29,7 @@ struct SourceAppsCellView: View {
 
 	private var uploadDate: String? {
 		guard let date = app.currentAppVersion?.date?.date ?? app.currentDate?.date else { return nil }
-		let days = Calendar.current.dateComponents(
-			[.day],
-			from: Calendar.current.startOfDay(for: date),
-			to: Calendar.current.startOfDay(for: Date())
-		).day ?? 0
-		switch days {
-		case 0: return ZagAppLanguage.localized("Today")
-		case 1: return "1 Day Ago"
-		case 2: return "2 Days Ago"
-		case 3: return "3 Days Ago"
-		default:
-			let formatter = DateFormatter()
-			formatter.locale = .current
-			formatter.setLocalizedDateFormatFromTemplate("d MMM yyyy")
-			return formatter.string(from: date)
-		}
+		return ZagAppLanguage.rowDate(date)
 	}
 
 	private var descriptionText: String? {

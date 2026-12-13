@@ -59,7 +59,7 @@ extension ZagActivityPulse.Kind {
 		case .signed: return ZagAppLanguage.dynamic("{0} signed", arguments: [ZagAppLanguage.argument(count)], fallback: ZagAppLanguage.formatted("\(count) signed"))
 		case .refreshed: return ZagAppLanguage.dynamic("{0} refreshed", arguments: [ZagAppLanguage.argument(count)], fallback: ZagAppLanguage.formatted("\(count) refreshed"))
 		case .other: return ZagAppLanguage.dynamic("{0} other", arguments: [ZagAppLanguage.argument(count)], fallback: ZagAppLanguage.formatted("\(count) other"))
-		case .failed: return ZagAppLanguage.formatted("\(count) failed")
+		case .failed: return ZagAppLanguage.template("{0} failed", arguments: [ZagAppLanguage.argument(count)])
 		}
 	}
 }
@@ -1067,7 +1067,7 @@ private struct ZagActivityAttentionStrip: View {
 			case .urgent, .expired: return .red
 			}
 		case .certificate:
-			return expiry.expirationInfo(from: Date()).color
+			return expiry.zagExpirationInfo(from: Date()).color
 		}
 	}
 }

@@ -1142,7 +1142,7 @@ private struct ZagLocalVPNDetailsView: View {
             }
             LabeledContent(ZagAppLanguage.localized("Response time")) {
                 if let milliseconds = model.lastResponseMilliseconds {
-                    Text("\(milliseconds) ms")
+                    Text(verbatim: ZagAppLanguage.template("{0} ms", arguments: [ZagAppLanguage.argument(milliseconds)]))
                 } else {
                     Text("—").foregroundStyle(.secondary)
                 }

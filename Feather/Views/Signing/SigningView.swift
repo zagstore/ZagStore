@@ -154,7 +154,7 @@ struct SigningView: View {
 						}
 						.frame(maxWidth: .infinity)
 						.accessibilityElement(children: .combine)
-						.accessibilityValue(progress.title)
+						.accessibilityValue(ZagAppLanguage.localized(progress.title))
 					}
 					if let issue = _certificateIssue, ZagNativeAccountInstall.hasConnectedAccount(issue.scope.accountID) {
 						Section(ZagAppLanguage.localized("Development Certificate")) {

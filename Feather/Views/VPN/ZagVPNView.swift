@@ -947,7 +947,7 @@ struct ZagVPNConfigurationView: View {
 			} header: {
 				Text(verbatim: ZagAppLanguage.localized("Addresses"))
 			} footer: {
-				Text("IPv4 with an optional prefix, for example 10.7.0.1/32. The device address is where Zag Store reaches this \(ZagDeviceWording.noun)'s services. Intermediate addresses allow a device address inside a larger network (10.7.0.5/24).")
+				Text(verbatim: ZagAppLanguage.template("IPv4 with an optional prefix, for example 10.7.0.1/32. The device address is where Zag Store reaches this {0}'s services. Intermediate addresses allow a device address inside a larger network (10.7.0.5/24).", arguments: [ZagAppLanguage.argument(ZagDeviceWording.noun)]))
 			}
 			Section {
 				Picker(ZagAppLanguage.localized("Routing"), selection: $route) {
