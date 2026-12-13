@@ -157,6 +157,9 @@ final class ZagBatchCoordinator: ObservableObject {
 				} else {
 					saved += 1
 				}
+            } catch is ZagInstallCancelled where manager.stage(for: update) == nil {
+                cancel()
+                break
 			} catch {
 				manager.failInstallation(update: update, error: error)
 				let name = ZagDeveloperServicesProtocol.sanitizeMessage(update.app.currentName)

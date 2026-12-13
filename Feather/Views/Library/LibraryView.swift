@@ -2592,6 +2592,8 @@ private struct ZagUpdateRow: View {
 		let _ = zagRuntimeTranslationRevision
 		VStack(alignment: .leading, spacing: 22) {
 			HStack(alignment: .center, spacing: 12) {
+                Button(action: onSelect) {
+                    HStack(alignment: .center, spacing: 12) {
 				appIcon
 
 				VStack(alignment: .leading, spacing: 2) {
@@ -2607,8 +2609,12 @@ private struct ZagUpdateRow: View {
 					}
 				}
 
-				Spacer(minLength: 8)
-
+                        Spacer(minLength: 0)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                Spacer(minLength: 8)
 				zagUpdateButton
 			}
 
@@ -2659,10 +2665,7 @@ private struct ZagUpdateRow: View {
 		}
 		.padding(.top, 14)
 		.padding(.bottom, releaseNotes == nil ? 14 : 14)
-		.contentShape(Rectangle())
-		.onTapGesture {
-			onSelect()
-		}
+
 	}
 
 	@ViewBuilder
@@ -2756,6 +2759,11 @@ private struct ZagUpdateRow: View {
 				}
 
 			case .failure(let error):
+                if error is ZagInstallCancelled { return }
+                if error is ZagUpdateTransactionError {
+                    UIAlertController.showAlertWithOk(title: ZagAppLanguage.localized("Update Failed"), message: error.localizedDescription)
+                    return
+                }
 				#if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
 				if !(error is ZagInstallCancelled) { ZagNativeAccountInstall.showInlineFailure(error) }
 				#else
@@ -3206,7 +3214,7 @@ private struct ZagCachedUpdateRow: View {
 				Spacer(minLength: 8)
 
 				ZagActionPill(
-					title: ZagAppLanguage.localized(isRecent ? "Open" : "Update"),
+					title: ZagAppLanguage.localized(isRecent ? "Open" : "Checking…"),
 					backgroundColor: pillBackground
 				) {
 					if isRecent {
@@ -3765,7 +3773,30 @@ final class ZagUpdateTransactionManager: ObservableObject {
 			var importedUUID: String?
 
 			do {
-				let (temporaryURL, _) = try await URLSession.shared.download(from: downloadURL)
+                // Resolve the owner before download. This is the interactive
+                // recovery counterpart of the Sources certificate selection.
+                guard let target = update.installedBundleID, !target.isEmpty else {
+                    throw ZagUpdateTransactionError.signingIdentityUnavailable
+                }
+                #if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
+                let nativeRecord = ZagNativeAppInventory.entry(bundleIdentifier: target)
+                let native = nativeRecord.flatMap {
+                    $0.pendingInstall == nil && $0.installation.record.expiryVerified == true ? $0 : nil
+                }
+                if nativeRecord != nil && (native == nil || native?.installation.record.owner == nil) {
+                    throw ZagUpdateTransactionError.signingIdentityUnavailable
+                }
+                let existingCertificate = native == nil ? try await resolveUpdateCertificate(update, interactive: interactive) : nil
+                let method: ZagSigningMethod = native != nil ? .freeAppleAccount : .importedCertificate
+                #else
+                let existingCertificate = try await resolveUpdateCertificate(update, interactive: interactive)
+                let method: ZagSigningMethod = .importedCertificate
+                #endif
+                ZagLogger.shared.info("Updates", "Update preparation: \(update.app.currentName) | route=\(method.rawValue)")
+				let (temporaryURL, response) = try await URLSession.shared.download(from: downloadURL)
+                if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+                    throw URLError(.badServerResponse)
+                }
 
 				let localURL = FileManager.default.temporaryDirectory
 					.appendingPathComponent("ZagUpdate_\(UUID().uuidString).ipa")
@@ -3788,31 +3819,13 @@ final class ZagUpdateTransactionManager: ObservableObject {
 				guard let imported = importedApp(uuid: importHandler.uuid) else {
 					throw ZagUpdateTransactionError.importedRecordNotFound
 				}
+                guard let originalID = update.app.id, imported.identifier == originalID else {
+                    throw ZagUpdateTransactionError.signingIdentityUnavailable
+                }
 				ZagAppOperationRecorder.recordApp(.imported, imported, source: updateSources[update.id])
 
 				stages[update.id] = .signing
 
-				#if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
-				let native = update.installedBundleID.flatMap { ZagNativeAppInventory.entry(bundleIdentifier: $0) }
-					.flatMap { $0.pendingInstall == nil && $0.installation.record.expiryVerified == true ? $0 : nil }
-				if native != nil && native?.installation.record.owner == nil { throw ZagUpdateTransactionError.signingIdentityUnavailable }
-				#endif
-				let existingCertificate: CertificatePair? = update.installedBundleID.flatMap { identifier in
-					let request = Signed.fetchRequest()
-					request.predicate = NSPredicate(format: "identifier == %@ AND version == %@", identifier, update.installedVersion)
-					let matches = (try? Storage.shared.context.fetch(request))?.compactMap(\.certificate) ?? []
-					let ids = Set(matches.map(\.objectID))
-					return ids.count == 1 ? matches.first : nil
-				}
-				let method: ZagSigningMethod
-				#if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
-				if native != nil { method = .freeAppleAccount }
-				else if existingCertificate != nil { method = .importedCertificate }
-				else { throw ZagUpdateTransactionError.signingIdentityUnavailable }
-				#else
-				guard existingCertificate != nil else { throw ZagUpdateTransactionError.signingIdentityUnavailable }
-				method = .importedCertificate
-				#endif
 				let selectedOptions = OptionsManager.shared.options
 				if method == .freeAppleAccount {
 					#if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
@@ -3906,6 +3919,11 @@ final class ZagUpdateTransactionManager: ObservableObject {
 					try? FileManager.default.removeItem(at: downloadedFile)
 				}
 
+                if error is ZagInstallCancelled, downloadedFile == nil, importedUUID == nil {
+                    stages[update.id] = nil
+                    completion(.failure(error))
+                    return
+                }
 				let phase = Self.phaseTitle(stages[update.id]) ?? String("Download")
 				stages[update.id] = .failed(error.localizedDescription)
                 recordActivity(updateID: update.id, status: "Failed", detail: error.localizedDescription)
@@ -3914,6 +3932,88 @@ final class ZagUpdateTransactionManager: ObservableObject {
 			}
 		}
 	}
+
+    /// Recover only a conventional certificate update, with explicit approval,
+    /// when older/external installs have no exact local Signed ownership record.
+    /// Native account ownership is resolved separately; never substitute a P12.
+    private func resolveUpdateCertificate(_ update: UpdateManager.AvailableUpdate,
+                                          interactive: Bool) async throws -> CertificatePair {
+        guard let identifier = update.installedBundleID, identifier != Bundle.main.bundleIdentifier else {
+            throw ZagUpdateTransactionError.signingIdentityUnavailable
+        }
+        let storage = Storage.shared
+        let request = Signed.fetchRequest()
+        request.predicate = NSPredicate(format: "identifier == %@", identifier)
+        let rows = try storage.context.fetch(request)
+        #if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
+        let nativeEvidence = rows.contains { ZagNativeAppInventory.entry($0) != nil }
+        #else
+        let nativeEvidence = false
+        #endif
+        let records = rows.map { row in
+            ZagRepositoryUpdateCertificatePolicy.Record(
+                version: row.version,
+                build: storage.getAppDirectory(for: row).flatMap(Bundle.init(url:))?
+                    .object(forInfoDictionaryKey: "CFBundleVersion") as? String,
+                certificateID: row.certificate?.objectID.uriRepresentation().absoluteString,
+                staged: isPendingInstallationSigned(uuid: row.uuid))
+        }
+        let preference = ZagCertificateSelection.preference
+        let selected = (preference == .importedCertificate || preference == .askEveryTime)
+            ? ZagCertificateSelection.activeCertificate() : nil
+        let selectedID = selected?.objectID.uriRepresentation().absoluteString
+        let decision = ZagRepositoryUpdateCertificatePolicy.resolve(records: records,
+            version: update.installedVersion, build: update.installedBuild,
+            selected: selectedID, interactive: interactive, nativeEvidence: nativeEvidence)
+        switch decision {
+        case .recorded(let id):
+            guard let certificate = rows.compactMap(\.certificate).first(where: {
+                $0.objectID.uriRepresentation().absoluteString == id
+            }), !certificate.isDeleted else { throw ZagUpdateTransactionError.signingIdentityUnavailable }
+            return certificate
+        case .unavailable:
+            throw ZagUpdateTransactionError.signingIdentityUnavailable
+        case .confirmSelected:
+            guard let certificate = selected, !certificate.isDeleted, !certificate.revoked,
+                  certificate.expiration.map({ $0 > Date() }) == true,
+                  let signer = ZagCertificateArchive.storedCertificate(for: certificate),
+                  let inspection = ZagCertificateInspection(der: signer), inspection.expiresAt > Date() else {
+                throw ZagUpdateTransactionError.signingIdentityUnavailable
+            }
+            // No cached inventory or guessed version is sufficient for recovery.
+            let (_, installed) = try await ZagVPNController.shared.withDeviceAccess("App inventory") {
+                try await ZagRPPairingCore.shared.signingDeviceInventory()
+            }
+            guard let app = installed[identifier], app.version == update.installedVersion,
+                  update.installedBuild.map({ $0 == app.build }) != false,
+                  app.signerIdentity.isEmpty || app.signerIdentity == inspection.commonName else {
+                throw ZagUpdateTransactionError.signingIdentityUnavailable
+            }
+            guard let presenter = UIApplication.topViewController() else {
+                throw ZagUpdateTransactionError.signingIdentityUnavailable
+            }
+            let name = certificate.nickname ?? storage.getProvisionFileDecoded(for: certificate)?.Name
+                ?? inspection.commonName ?? ZagAppLanguage.localized("Certificate")
+            let approved = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+                let alert = UIAlertController(title: ZagAppLanguage.localized("Signing identity unavailable"),
+                    message: ZagAppLanguage.localized("Select the certificate to use for this signing.") + "\n\n" + name,
+                    preferredStyle: .alert)
+                alert.addAction(UIAlertAction(title: ZagAppLanguage.localized("Cancel"), style: .cancel) { _ in
+                    continuation.resume(returning: false)
+                })
+                alert.addAction(UIAlertAction(title: ZagAppLanguage.localized("Use This Certificate"), style: .default) { _ in
+                    continuation.resume(returning: true)
+                })
+                presenter.present(alert, animated: true)
+            }
+            guard approved else { throw ZagInstallCancelled() }
+            guard !certificate.isDeleted, !certificate.revoked,
+                  ZagCertificateArchive.storedCertificate(for: certificate) == signer else {
+                throw ZagUpdateTransactionError.signingIdentityUnavailable
+            }
+            return certificate
+        }
+    }
 
 	private var nativePendingUpdates: [String: String] = [:]
 	private var updateBundleIDs: [String: String] = [:]

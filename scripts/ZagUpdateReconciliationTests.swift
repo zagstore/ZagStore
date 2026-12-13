@@ -41,6 +41,27 @@ import Foundation
 		check(guardFn("apps", "com.x", ["apps": "com.x"]) == nil, "the same update record may retry")
 		check(guardFn("popup", "com.y", ["apps": "com.x"]) == nil, "different installations update concurrently")
 		check(guardFn("popup", nil, ["apps": "com.x"]) == nil, "an update without an installed identifier is not blocked")
+        typealias P = ZagRepositoryUpdateCertificatePolicy
+        func row(_ version: String?, _ build: String?, _ certificate: String?, staged: Bool = false) -> P.Record {
+            .init(version: version, build: build, certificateID: certificate, staged: staged)
+        }
+        func choose(_ rows: [P.Record], selected: String? = "a", interactive: Bool = true,
+                    native: Bool = false, build: String? = "1") -> P.Decision {
+            P.resolve(records: rows, version: "1.0", build: build, selected: selected,
+                      interactive: interactive, nativeEvidence: native)
+        }
+        check(choose([row("1.0", "1", "a")], selected: "b") == .recorded("a"), "recorded owner takes precedence over current default")
+        check(choose([row("1.0", "1", "a"), row("1.0", "2", "b")]) == .recorded("a"), "build-specific owner is preserved")
+        check(choose([row("1.0", "1", "a"), row("1.0", "1", "b")]) == .unavailable, "ambiguous owners are refused")
+        check(choose([]) == .confirmSelected, "missing local record permits explicit interactive recovery")
+        check(choose([row("0.9", "9", "a")]) == .confirmSelected, "older matching owner permits recovery")
+        check(choose([row("0.9", "9", "b")]) == .unavailable, "different historical owner blocks fallback")
+        check(choose([], interactive: false) == .unavailable, "background never chooses default certificate")
+        check(choose([], native: true) == .unavailable, "native owner never replaced by certificate")
+        check(choose([], selected: nil) == .unavailable, "no selected certificate cannot recover")
+        check(choose([row("1.0", "1", "b", staged: true)]) == .confirmSelected, "staged copy does not establish ownership")
+        check(choose([row("1.0", nil, "a")], build: nil) == .recorded("a"), "version-only match when device build unavailable")
+        check(choose([row("1.0", "2", "a")]) == .confirmSelected, "different build requires explicit recovery")
 		print("\(count) reconciliation tests passed")
 	}
 }

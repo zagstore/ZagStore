@@ -978,9 +978,17 @@ final class UpdateManager: ObservableObject {
 		// of unnecessary dictionary entries on the UI thread at refresh end.
 		// Include both sources to keep device and Signed fallback semantics,
 		// including diagnostics, exactly as before.
-		let relevantIdentifiers = Set(deviceInventory.keys).union(
+		var relevantIdentifiers = Set(deviceInventory.keys).union(
 			signedApps.compactMap { $0.identifier }
 		)
+        #if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
+        for row in signedApps {
+            if let entry = ZagNativeAppInventory.entry(row), entry.pendingInstall == nil,
+               entry.installation.record.expiryVerified == true {
+                relevantIdentifiers.insert(entry.installation.record.originalBundleIdentifier)
+            }
+        }
+        #endif
 		let signedAppsByIdentifier = Dictionary(grouping: signedApps) {
 			$0.identifier ?? ""
 		}
@@ -999,6 +1007,15 @@ final class UpdateManager: ObservableObject {
 			// may represent a different IPA version and must not override it.
 			for installed in deviceInventory.values {
 				guard !installed.version.isEmpty else { continue }
+				#if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
+				if let entry = ZagNativeAppInventory.entry(bundleIdentifier: installed.bundleID),
+				   entry.pendingInstall == nil, entry.installation.record.expiryVerified == true {
+					_addLocalApp(name: entry.name, identifier: entry.installation.record.originalBundleIdentifier,
+						version: installed.version, build: installed.build.isEmpty ? nil : installed.build,
+						installedIdentifier: installed.bundleID, to: &localApps)
+					continue
+				}
+				#endif
 
 				let bundleSignedApps = signedAppsByIdentifier[installed.bundleID] ?? []
 				let matchingSignedApps = bundleSignedApps.filter {
@@ -1051,15 +1068,6 @@ final class UpdateManager: ObservableObject {
 					repositoryName ??
 					installed.bundleID
 
-				#if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
-				if let entry = ZagNativeAppInventory.entry(bundleIdentifier: installed.bundleID),
-				   entry.pendingInstall == nil, entry.installation.record.expiryVerified == true {
-					_addLocalApp(name: entry.name, identifier: entry.installation.record.originalBundleIdentifier,
-						version: installed.version, build: installed.build.isEmpty ? nil : installed.build,
-						installedIdentifier: installed.bundleID, to: &localApps)
-					continue
-				}
-				#endif
 				_addLocalApp(
 					name: installedName,
 					identifier: installed.bundleID,
