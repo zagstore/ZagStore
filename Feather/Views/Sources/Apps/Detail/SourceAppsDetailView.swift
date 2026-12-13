@@ -306,10 +306,10 @@ struct SourceAppsDetailView: View {
 					if let versions = app.versions {
 						NavigationLink(
 							destination: VersionHistoryView(app: app, versions: versions, source: source)
-								.navigationTitle(.localized("Version History"))
+								.navigationTitle("Version History")
 								.navigationBarTitleDisplayMode(.large)
 						) {
-							Text(.localized("Version History"))
+							Text("Version History")
 						}
 					}
 				}
@@ -461,7 +461,7 @@ struct SourceAppsDetailView: View {
 							subtitle: entitlements.map(\.name).joined(separator: "\n")
 						)
 					} else {
-						Text(.localized("No Entitlements listed."))
+						Text("No Entitlements listed.")
 							.font(.subheadline)
 							.foregroundStyle(.secondary)
 					}
@@ -473,7 +473,7 @@ struct SourceAppsDetailView: View {
 							)
 						}
 					} else {
-						Text(.localized("No Privacy Permissions listed."))
+						Text("No Privacy Permissions listed.")
 							.font(.subheadline)
 							.foregroundStyle(.secondary)
 					}

@@ -59,14 +59,14 @@ struct ConfigurationView: View {
 					dataDict: $_optionsManager.options.displayNames
 				)
 				) {
-					Label(.localized("Display Names"), systemImage: "character.cursor.ibeam")
+					Label("Display Names", systemImage: "character.cursor.ibeam")
 				}
 				ZagDeferredNavigationLink(scope: Self.self, destination: ConfigurationDictView(
 					title: .localized("Identifiers"),
 					dataDict: $_optionsManager.options.identifiers
 				)
 				) {
-					Label(.localized("Identifiers"), systemImage: "person.text.rectangle")
+					Label("Identifiers", systemImage: "person.text.rectangle")
 				}
 				Menu {
 					_randomMenuItem()
@@ -77,7 +77,7 @@ struct ConfigurationView: View {
 			} header: {
 				Text("Certificate")
 			} footer: {
-				Text(.localized("This allows you to set rules for automatically replacing the Bundle ID/Display Name when signing an app."))
+				Text("This allows you to set rules for automatically replacing the Bundle ID/Display Name when signing an app.")
 			}
 			#if os(iOS) && !targetEnvironment(macCatalyst)
 			Section {
@@ -100,7 +100,7 @@ struct ConfigurationView: View {
 		}
 		.tint(Color(hex: themeColorHex))
 		.zagDeferredDestinations(for: Self.self)
-		.navigationTitle(.localized("Signing Options"))
+		.navigationTitle("Signing Options")
 		.alert(_optionsManager.options.ppqString, isPresented: $isRandomAlertPresenting) {
 			_randomMenuAlert()
 		}

@@ -319,12 +319,12 @@ extension SigningView {
 					)
 				}
 			} else {
-				Text(.localized("No Certificate"))
+				Text("No Certificate")
 					.font(.footnote)
 					.foregroundColor(.disabled())
 			}
 		} header: {
-            Text(.localized("Signing"))
+            Text("Signing")
         }
 	}
 	
@@ -334,7 +334,7 @@ extension SigningView {
             NavigationLink {
                 SigningModifyView(app: app, options: $_temporaryOptions)
             } label: {
-                Text(.localized("Modify"))
+                Text("Modify")
             }
             /* Previously a DisclosureGroup; use a navigation row so the
                chevron matches Properties and other navigation links. */
@@ -373,10 +373,10 @@ extension SigningView {
 					options: $_temporaryOptions,
 					temporaryOptions: _optionsManager.options
 				)}
-				.navigationTitle(.localized("Properties"))
+				.navigationTitle("Properties")
 			}
 		} header: {
-            Text(.localized("Advanced"))
+            Text("Advanced")
         }
 	}
 	
@@ -416,7 +416,7 @@ private struct SigningModifyView: View {
                 }
             }
         }
-        .navigationTitle(.localized("Modify"))
+        .navigationTitle("Modify")
         .navigationBarTitleDisplayMode(.inline)
     }
 }

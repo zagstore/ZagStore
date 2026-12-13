@@ -248,14 +248,14 @@ struct CertificatesView: View {
             .zagBottomSearchPlacement()
         }
 		.zagDeferredDestinations(for: Self.self)
-		.navigationTitle(.localized("Certificates"))
+		.navigationTitle("Certificates")
 		.overlay {
 			if _certificates.isEmpty && !_hasNativeCertificates {
 				if #available(iOS 17, *) {
 					ContentUnavailableView {
-						Label(.localized("No Certificates"), systemImage: "questionmark.folder.fill")
+						Label("No Certificates", systemImage: "questionmark.folder.fill")
 					} description: {
-						Text(.localized("Get started signing by importing your first certificate."))
+						Text("Get started signing by importing your first certificate.")
 					} actions: {
 						Button {
 							_isAddingPresenting = true
@@ -660,7 +660,7 @@ extension CertificatesView {
 			Button(role: .destructive) {
 				_pendingCertificateDelete = cert
 			} label: {
-				Label(.localized("Delete"), systemImage: "trash")
+				Label("Delete", systemImage: "trash")
 			}
 		}
 	}

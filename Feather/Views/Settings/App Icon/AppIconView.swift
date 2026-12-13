@@ -230,7 +230,7 @@ struct AppIconView: View {
         // directly to the Form which owns these native Sections.
         .environment(\.defaultMinListHeaderHeight, 0)
         .environment(\.defaultMinListRowHeight, 0)
-        .navigationTitle(.localized("App Icon"))
+        .navigationTitle("App Icon")
         .navigationBarTitleDisplayMode(.automatic)
         .onAppear {
             currentIcon = UIApplication.shared.alternateIconName

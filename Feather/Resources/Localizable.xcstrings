@@ -834,9 +834,54 @@
     },
     "About AltStore PAL distribution for %@" : {},
     "About Us" : {},
-    "Account and App Updates" : {},
-    "Account info and settings" : {},
-    "Account Type" : {},
+    "Account and App Updates" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Акаунт и обновявания на приложенията"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "계정 및 앱 업데이트"
+          }
+        }
+      }
+    },
+    "Account info and settings" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Информация за акаунта и настройки"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "계정 정보 및 설정"
+          }
+        }
+      }
+    },
+    "Account Type" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вид акаунт"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "계정 유형"
+          }
+        }
+      }
+    },
     "Activity" : {
       "localizations" : {
         "bg" : {
@@ -1208,6 +1253,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "고급"
+          }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Разширени"
           }
         }
       }
@@ -1744,7 +1795,22 @@
         }
       }
     },
-    "App Management" : {},
+    "App Management" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Управление на приложенията"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "앱 관리"
+          }
+        }
+      }
+    },
     "App Updates" : {
       "localizations" : {
         "bg" : {
@@ -3237,7 +3303,22 @@
         }
       }
     },
-    "Choose Profile Avatar" : {},
+    "Choose Profile Avatar" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Избор на профилна снимка"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "프로필 사진 선택"
+          }
+        }
+      }
+    },
     "Choose Repository Recovery File" : {},
     "Choose Settings Recovery File" : {},
     "Choose Signed App" : {},
@@ -3520,8 +3601,38 @@
         }
       }
     },
-    "Configured repositories" : {},
-    "Connection" : {},
+    "Configured repositories" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Конфигурирани хранилища"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "설정된 저장소"
+          }
+        }
+      }
+    },
+    "Connection" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Връзка"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "연결"
+          }
+        }
+      }
+    },
     "Continue to Zag Store" : {},
     "Control" : {},
     "Copied" : {},
@@ -4707,6 +4818,12 @@
             "state" : "translated",
             "value" : "표시 이름"
           }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показвани имена"
+          }
         }
       }
     },
@@ -4942,6 +5059,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "후원"
+          }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Дарения"
           }
         }
       }
@@ -6069,6 +6192,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "만료됨"
+          }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "С изтекъл срок"
           }
         }
       }
@@ -7439,6 +7568,12 @@
             "state" : "translated",
             "value" : "첫 번째 IPA 파일을 가져와 시작하세요."
           }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Започнете, като импортирате първия си IPA файл."
+          }
         }
       }
     },
@@ -7497,6 +7632,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "첫 번째 인증서를 가져와서 서명을 시작하세요."
+          }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Импортирайте първия си сертификат, за да започнете да подписвате приложения."
           }
         }
       }
@@ -8125,6 +8266,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "식별자"
+          }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Идентификатори"
           }
         }
       }
@@ -8967,6 +9114,12 @@
             "state" : "translated",
             "value" : "확장 기능에 주입"
           }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Инжектиране в разширенията"
+          }
         }
       }
     },
@@ -9400,7 +9553,22 @@
     "Installation verified successfully" : {},
     "Installed App Inventory" : {},
     "Installed App Metadata Keys" : {},
-    "Installed Apps" : {},
+    "Installed Apps" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Инсталирани приложения"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "설치된 앱"
+          }
+        }
+      }
+    },
     "Installed Apps Lookup" : {},
     "Installed Keychain Groups" : {},
     "Installed update verified" : {},
@@ -9681,7 +9849,22 @@
     "Last Event" : {},
     "Last Inventory" : {},
     "Last successful check" : {},
-    "Last Updated" : {},
+    "Last Updated" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Последно обновяване"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "마지막 업데이트"
+          }
+        }
+      }
+    },
     "Latest Repository Refresh" : {},
     "Learn more about how to setup a repository…" : {
       "extractionState" : "manual",
@@ -10199,6 +10382,12 @@
             "state" : "translated",
             "value" : "수정"
           }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Промяна"
+          }
         }
       }
     },
@@ -10344,7 +10533,22 @@
     "Name Z–A" : {},
     "Native installer event" : {},
     "Native installer events are diagnostic information, not proof of successful replacement." : {},
-    "Network" : {},
+    "Network" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Мрежа"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "네트워크"
+          }
+        }
+      }
+    },
     "New" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -10505,7 +10709,22 @@
         }
       }
     },
-    "Newest First" : {},
+    "Newest First" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Най-новите първо"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "최신순"
+          }
+        }
+      }
+    },
     "Nickname (Optional)" : {
       "comment" : "Certificate custom nickname",
       "extractionState" : "manual",
@@ -10634,6 +10853,12 @@
             "state" : "translated",
             "value" : "앱 없음"
           }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Няма приложения"
+          }
         }
       }
     },
@@ -10705,6 +10930,12 @@
             "state" : "translated",
             "value" : "인증서 없음"
           }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Няма сертификат"
+          }
         }
       }
     },
@@ -10764,6 +10995,12 @@
             "state" : "translated",
             "value" : "인증서 없음"
           }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Няма сертификати"
+          }
         }
       }
     },
@@ -10810,6 +11047,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "나열된 권한 없음"
+          }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Няма изброени права за достъп."
           }
         }
       }
@@ -10936,6 +11179,12 @@
             "state" : "translated",
             "value" : "프레임워크나 플러그인을 찾을 수 없습니다."
           }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не са намерени библиотеки или приставки."
+          }
         }
       }
     },
@@ -10995,11 +11244,32 @@
             "state" : "translated",
             "value" : "아이콘을 찾을 수 없습니다."
           }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не са намерени икони."
+          }
         }
       }
     },
     "No Log Entries" : {},
-    "No Matches" : {},
+    "No Matches" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Няма съвпадения"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "일치하는 항목 없음"
+          }
+        }
+      }
+    },
     "No measurements yet. Refresh Sources once, then return here." : {},
     "No pairing file found, please import it." : {
       "extractionState" : "manual",
@@ -11116,6 +11386,12 @@
             "state" : "translated",
             "value" : "개인정보 권한이 목록에 없습니다."
           }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Няма изброени разрешения за поверителност."
+          }
         }
       }
     },
@@ -11174,6 +11450,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "저장소 없음"
+          }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Няма хранилища"
           }
         }
       }
@@ -11397,7 +11679,22 @@
         }
       }
     },
-    "Oldest First" : {},
+    "Oldest First" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Най-старите първо"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "오래된 순"
+          }
+        }
+      }
+    },
     "On" : {},
     "ON" : {},
     "Only after confirmation, validated URLs are submitted to Zag Store’s existing repository importer. Review Sources afterward; a successful handoff does not guarantee every remote repository loads." : {},
@@ -12015,7 +12312,22 @@
     "Pair This iPhone" : {},
     "PAIRING CODE" : {},
     "Pairing credentials are stored locally and reused for direct installation." : {},
-    "Pairing File" : {},
+    "Pairing File" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Файл за сдвояване"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "페어링 파일"
+          }
+        }
+      }
+    },
     "Pairing File Guide" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -12242,7 +12554,22 @@
         }
       }
     },
-    "Guest User" : {},
+    "Guest User" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Гост"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "게스트 사용자"
+          }
+        }
+      }
+    },
     "Photos Access" : {
       "localizations" : {
         "bg" : {
@@ -12865,7 +13192,22 @@
         }
       }
     },
-    "Profile Avatar" : {},
+    "Profile Avatar" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Профилна снимка"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "프로필 사진"
+          }
+        }
+      }
+    },
     "Properties" : {
       "comment" : "Select custom properties for the app",
       "extractionState" : "manual",
@@ -12940,6 +13282,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "속성"
+          }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Свойства"
           }
         }
       }
@@ -13230,7 +13578,22 @@
         }
       }
     },
-    "Reachable" : {},
+    "Reachable" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Достъпен"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "접근 가능"
+          }
+        }
+      }
+    },
     "Read Existing Marker" : {},
     "Read-only comparison of embedded XML code-signature entitlements. This does not verify cryptographic signatures or install an update." : {},
     "Read-only diagnostic. Vends SideStore's shared Documents domain through House Arrest and lists its contents without modifying files." : {},
@@ -13296,12 +13659,42 @@
         }
       }
     },
-    "Recently Added" : {},
+    "Recently Added" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Наскоро добавени"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "최근 추가됨"
+          }
+        }
+      }
+    },
     "Records detailed Zag Store activity for troubleshooting. Warnings and errors are retained even when verbose logging is off. Logs are capped automatically to prevent unlimited storage growth." : {},
     "Recovery Export — Repositories Only" : {},
     "Recovery Import — Validation" : {},
     "Recovery Readiness" : {},
-    "Refresh Repositories" : {},
+    "Refresh Repositories" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Опресняване на хранилищата"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "저장소 갱신"
+          }
+        }
+      }
+    },
     "Refresh the Installed apps inventory first." : {},
     "Refreshing Apps" : {
       "localizations" : {
@@ -14108,7 +14501,22 @@
       }
     },
     "Repository data available" : {},
-    "Repository Details" : {},
+    "Repository Details" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Информация за хранилището"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "저장소 세부 정보"
+          }
+        }
+      }
+    },
     "Repository Health" : {},
     "Repository Performance" : {},
     "Repository Transfer" : {},
@@ -15000,6 +15408,12 @@
             "state" : "translated",
             "value" : "리보크"
           }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отменен"
+          }
         }
       }
     },
@@ -15149,7 +15563,22 @@
         }
       }
     },
-    "Search logs" : {},
+    "Search logs" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Търсене в регистрационните записи"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "로그 검색"
+          }
+        }
+      }
+    },
     "See all " : {},
     "See all apps from your sources" : {
       "comment" : "All repositories description",
@@ -16624,8 +17053,38 @@
         }
       }
     },
-    "Sort Apps" : {},
-    "Sort Repositories" : {},
+    "Sort Apps" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сортиране на приложенията"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "앱 정렬"
+          }
+        }
+      }
+    },
+    "Sort Repositories" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сортиране на хранилищата"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "저장소 정렬"
+          }
+        }
+      }
+    },
     "Source" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -17253,7 +17712,22 @@
         }
       }
     },
-    "Status" : {},
+    "Status" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Състояние"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "상태"
+          }
+        }
+      }
+    },
     "Status Dot Colour" : {
       "localizations" : {
         "en-GB" : {
@@ -17957,6 +18431,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "테마"
+          }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Тема"
           }
         }
       }
@@ -18893,7 +19373,22 @@
         }
       }
     },
-    "Use Default Avatar" : {},
+    "Use Default Avatar" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Използване на стандартната снимка"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "기본 프로필 사진 사용"
+          }
+        }
+      }
+    },
     "User Apps" : {},
     "Uses a separate test-only HTTPS manifest and isolated rollback history. The existing v1 updater is unchanged." : {},
     "Value" : {
@@ -19152,6 +19647,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "버전 기록"
+          }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "История на версиите"
           }
         }
       }
@@ -19577,7 +20078,22 @@
     "Paired" : {},
     "Pairing Replaced" : {},
     "Cleaned Up" : {},
-    "Today" : {},
+    "Today" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Днес"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "오늘"
+          }
+        }
+      }
+    },
     "Yesterday" : {},
     "Earlier" : {},
     "Problem" : {},
@@ -19629,7 +20145,22 @@
     "Recorded by an earlier version of Zag Store, which kept less detail." : {},
     "Shows all activity" : {},
     "Shows only this activity" : {},
-    "Guest" : {},
+    "Guest" : {
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Гост"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "게스트"
+          }
+        }
+      }
+    },
     "No account activity matches." : {},
     "Opens your account and profile" : {},
     "Profile" : {},
@@ -20271,6 +20802,176 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zag Store를 원하는 대로 꾸며 보세요"
+          }
+        }
+      }
+    },
+    "Games" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Игри"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "게임"
+          }
+        }
+      }
+    },
+    "External VPN" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Външен VPN"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "외부 VPN"
+          }
+        }
+      }
+    },
+    "Tunnel" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Тунел"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "터널"
+          }
+        }
+      }
+    },
+    "Device service" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Услуга на устройството"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "기기 서비스"
+          }
+        }
+      }
+    },
+    "Refresh Zag VPN status" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Опресняване на състоянието на Zag VPN"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zag VPN 상태 갱신"
+          }
+        }
+      }
+    },
+    "Connected" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Свързан"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "연결됨"
+          }
+        }
+      }
+    },
+    "Disconnected" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Прекъсната връзка"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "연결 해제됨"
+          }
+        }
+      }
+    },
+    "Connecting…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Свързване…"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "연결 중…"
+          }
+        }
+      }
+    },
+    "Connect" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Свързване"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "연결"
+          }
+        }
+      }
+    },
+    "Disconnect" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Прекъсване на връзката"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "연결 해제"
           }
         }
       }

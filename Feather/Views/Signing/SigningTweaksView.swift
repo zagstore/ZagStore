@@ -32,7 +32,7 @@ struct SigningTweaksView: View {
 				)
 				
 				Toggle(isOn: $options.injectIntoExtensions) {
-					Label(.localized("Inject into Extensions"), systemImage: "syringe")
+					Label("Inject into Extensions", systemImage: "syringe")
 				}
 			}
 			
@@ -101,7 +101,7 @@ extension SigningTweaksView {
 				}
 			}
 		} label: {
-			Label(.localized("Delete"), systemImage: "trash")
+			Label("Delete", systemImage: "trash")
 		}
 	}
 }

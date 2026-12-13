@@ -24,7 +24,7 @@ struct SigningOptionsView: View {
 					temporaryValue: temporaryOptions?.ppqProtection
 				)
 			} footer: {
-				Text(.localized("Enabling any protection will append a random string to the bundleidentifiers of the apps you sign, this is to ensure your Apple ID does not get flagged by Apple. However, when using a signing service you can ignore this."))
+				Text("Enabling any protection will append a random string to the bundleidentifiers of the apps you sign, this is to ensure your Apple ID does not get flagged by Apple. However, when using a signing service you can ignore this.")
 			}
 		}
 		
@@ -130,7 +130,7 @@ struct SigningOptionsView: View {
 				temporaryValue: temporaryOptions?.removeProvisioning
 			)
 		} footer: {
-			Text(.localized("Removing the provisioning file will exclude the mobileprovision file from being embedded inside of the application when signing, to help prevent any detection."))
+			Text("Removing the provisioning file will exclude the mobileprovision file from being embedded inside of the application when signing, to help prevent any detection.")
 		}
 		
 		Section {
@@ -141,7 +141,7 @@ struct SigningOptionsView: View {
 				temporaryValue: temporaryOptions?.changeLanguageFilesForCustomDisplayName
 			)
 		} footer: {
-			Text(.localized("By default, localized titles for the app won't be changed, however this option overrides it."))
+			Text("By default, localized titles for the app won't be changed, however this option overrides it.")
 		}
 		
 		NBSection(.localized("Post Signing")) {

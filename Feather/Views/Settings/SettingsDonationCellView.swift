@@ -51,7 +51,7 @@
 					.font(.system(size: 38, weight: .bold))
 					.foregroundStyle(.pink)
 			
-				Text(.localized("Donations"))
+				Text("Donations")
 					.font(.title)
 					.bold()
 			}

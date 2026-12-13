@@ -98,19 +98,23 @@ enum TabEnum: String, CaseIterable, Hashable {
         return TabEnum(rawValue: route.tab)
     }
 
-	var title: String {
+	var titleKey: String {
 		switch self {
-		case .discover:		return "Today"
-		case .activity:		return "Activity"
-        case .games:          return "Games"
-		case .devices:		return "Devices"
-		case .sources:     	return .localized("Sources")
-		case .library: 		return .localized("Apps")
-		case .settings: 	return .localized("Settings")
-		case .certificates:	return .localized("Certificates")
+		case .discover: return "Today"
+		case .activity: return "Activity"
+		case .games: return "Games"
+		case .devices: return "Devices"
+		case .sources: return "Sources"
+		case .library: return "Apps"
+		case .settings: return "Settings"
+		case .certificates: return "Certificates"
 		}
 	}
-	
+
+	var title: String {
+		ZagAppLanguage.localized(titleKey)
+	}
+
 	var icon: String {
 		switch self {
 		case .discover:		return "newspaper.fill"
@@ -135,7 +139,7 @@ enum TabEnum: String, CaseIterable, Hashable {
 		case .sources: SourcesView()
 		case .library: LibraryView()
 		case .settings: SettingsView()
-		case .certificates: NBNavigationView(.localized("Certificates")) { CertificatesView() }
+		case .certificates: NBNavigationView(ZagAppLanguage.localized("Certificates")) { CertificatesView() }
 		}
 	}
 	

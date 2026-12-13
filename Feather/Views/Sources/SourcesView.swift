@@ -903,7 +903,7 @@ struct SourcesView: View {
 					VStack(spacing: 8) {
 						Image(systemName: "atom")
 							.font(.system(size: 40, weight: .regular))
-						Text(.localized("No Repositories"))
+						Text("No Repositories")
 							.font(.title3.weight(.semibold))
 					}
 				} description: {

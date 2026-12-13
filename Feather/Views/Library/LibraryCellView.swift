@@ -346,7 +346,7 @@ extension LibraryCellView {
 		Button {
 			isDeleteConfirmationPresented = true
 		} label: {
-			Label(.localized("Delete"), systemImage: "trash")
+			Label("Delete", systemImage: "trash")
 		}
 		.tint(.red)
 
@@ -519,7 +519,7 @@ extension LibraryCellView {
 				if let caption = status == nil ? _signedCaption(update: update) : _jobCaption {
 					_progressCaption(caption)
 				} else if certRevoked {
-					Text(.localized("Revoked"))
+					Text("Revoked")
 						.font(
 							.system(
 								size: 10,

@@ -996,7 +996,7 @@ struct LibraryView: View {
 
 
 
-							Label(.localized("No Apps"), systemImage: "questionmark.app.fill")
+							Label("No Apps", systemImage: "questionmark.app.fill")
 
 
 
@@ -1004,7 +1004,7 @@ struct LibraryView: View {
 
 
 
-							Text(.localized("Get started by importing your first IPA file."))
+							Text("Get started by importing your first IPA file.")
 
 
 
@@ -2910,7 +2910,7 @@ struct ZagUpdatesPopup: View {
 				_cacheAvailableRows()
 			}
 			.animation(.easeInOut(duration: 0.35), value: displayedAvailableCount)
-			.navigationTitle(.localized("App Updates"))
+			.navigationTitle("App Updates")
 			.navigationBarTitleDisplayMode(.inline)
 			.navigationDestination(
 				isPresented: Binding(

@@ -51,7 +51,7 @@ struct SigningFrameworksView: View {
 					_frameworks.isEmpty,
 					_plugins.isEmpty
 				{
-					Text(.localized("No Frameworks or PlugIns Found."))
+					Text("No Frameworks or PlugIns Found.")
 						.font(.footnote)
 						.foregroundColor(.disabled())
 				}

@@ -3410,7 +3410,7 @@ private struct ZagPagesSettingsView: View {
                 Toggle("Remember Last Page", isOn: $rememberLastPage)
                 Picker("Default Start Page", selection: $defaultStartPage) {
                     ForEach(TabEnum.defaultTabs, id: \.rawValue) { tab in
-                        Text(tab.title).tag(tab.rawValue)
+                        Text(LocalizedStringKey(tab.titleKey)).tag(tab.rawValue)
                     }
                 }
                 .disabled(rememberLastPage)

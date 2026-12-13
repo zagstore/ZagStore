@@ -264,7 +264,7 @@ protocol LocalizedDescribable {
 
 extension LocalizedDescribable where Self: RawRepresentable, RawValue == String {
 	var localizedDescription: String {
-		let localized = NSLocalizedString(self.rawValue, comment: "")
+		let localized = ZagAppLanguage.localized(self.rawValue)
 		return localized == self.rawValue ? self.rawValue : localized
 	}
 }

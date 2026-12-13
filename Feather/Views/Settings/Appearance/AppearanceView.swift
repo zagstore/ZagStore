@@ -113,7 +113,7 @@ struct AppearanceView: View {
 					.listRowInsets(EdgeInsets())
 					.listRowBackground(EmptyView())
 			} header: {
-				Text(.localized("Theme"))
+				Text("Theme")
 			}
 
 			Section {
@@ -237,7 +237,7 @@ struct AppearanceView: View {
 				.labelsHidden()
 				.pickerStyle(.inline)
 			} header: {
-				Text(.localized("Sources"))
+				Text("Sources")
 			}
 		}
 		// Lets the Mode tab bar row be exactly the bar's height, as on

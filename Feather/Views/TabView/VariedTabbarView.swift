@@ -901,7 +901,7 @@ struct ZagLocalVPNToolbarStatus: View {
 
     private var presentation: ZagVPNPresentation { .dashboard(vpn: vpn, link: monitor) }
     private var external: Bool { ZagVPNPresentation.displaysExternalVPN(vpn) }
-    private var provider: String { external ? String(localized: "External VPN") : String(localized: "Zag VPN") }
+    private var provider: String { external ? ZagAppLanguage.localized("External VPN") : ZagAppLanguage.localized("Zag VPN") }
     private var tint: Color { Color(hex: themeColorHex) }
 
     // The text reports device readiness, independently of the globe's

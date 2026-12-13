@@ -33,7 +33,7 @@ struct SigningAlternativeIconView: View {
 						.disabled(!isModifing)
 					}
 				} else {
-					Text(.localized("No Icons Found."))
+					Text("No Icons Found.")
 						.font(.footnote)
 						.foregroundColor(.disabled())
 				}
