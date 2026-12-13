@@ -3970,7 +3970,7 @@ final class ZagUpdateTransactionManager: ObservableObject {
             guard let certificate = rows.compactMap(\.certificate).first(where: {
                 $0.objectID.uriRepresentation().absoluteString == id
             }), !certificate.isDeleted else { throw ZagUpdateTransactionError.signingIdentityUnavailable }
-            return try await authorisedUpdateProfile(certificate, update: update)
+            return certificate
         case .unavailable:
             throw ZagUpdateTransactionError.signingIdentityUnavailable
         case .confirmSelected:
@@ -3979,11 +3979,6 @@ final class ZagUpdateTransactionManager: ObservableObject {
                   let signer = ZagCertificateArchive.storedCertificate(for: certificate),
                   let inspection = ZagCertificateInspection(der: signer), inspection.expiresAt > Date() else {
                 throw ZagUpdateTransactionError.signingIdentityUnavailable
-            }
-            guard let profile = storage.getProvisionFileDecoded(for: certificate),
-                  let team = profile.TeamIdentifier.first, let entitlements = profile.Entitlements,
-                  ZagUpdateProfileRecoveryPolicy.authorises(identifier, profile: entitlements.mapValues { $0.value }, team: team) else {
-                throw updateProfileFailure("Selected profile does not cover the installed main app; no signing identity was changed.")
             }
             // No cached inventory or guessed version is sufficient for recovery.
             let (_, installed) = try await ZagVPNController.shared.withDeviceAccess("App inventory") {
@@ -4018,65 +4013,6 @@ final class ZagUpdateTransactionManager: ObservableObject {
             }
             return certificate
         }
-    }
-
-    private func updateProfileFailure(_ message: String) -> NSError {
-        NSError(domain: "ZagStore.ComponentEntitlements", code: 1,
-                userInfo: [NSLocalizedDescriptionKey: message])
-    }
-
-    private func authorisedUpdateProfile(_ recorded: CertificatePair,
-                                         update: UpdateManager.AvailableUpdate) async throws -> CertificatePair {
-        let storage = Storage.shared
-        guard let target = update.installedBundleID,
-              let original = storage.getProvisionFileDecoded(for: recorded),
-              let team = original.TeamIdentifier.first,
-              let values = original.Entitlements else {
-            throw updateProfileFailure("Cannot read the recorded update profile.")
-        }
-        let originalValues = values.mapValues { $0.value }
-        // Keep the exact established owner when its profile already covers the app.
-        if ZagUpdateProfileRecoveryPolicy.authorises(target, profile: originalValues, team: team) {
-            return recorded
-        }
-        // A renewed or alternate profile is acceptable only for the very same
-        // certificate and App ID prefix. Never fall back to the global signer.
-        guard !recorded.revoked, let leaf = ZagCertificateArchive.storedCertificate(for: recorded),
-              original.DeveloperCertificates?.contains(leaf) == true,
-              let inspection = ZagCertificateInspection(der: leaf), inspection.expiresAt > Date(),
-              inspection.organizationalUnit == team,
-              let commonName = inspection.commonName, !commonName.isEmpty else {
-            throw updateProfileFailure("Recorded profile does not cover the installed main app; its signing owner could not be verified.")
-        }
-        let (device, installed) = try await ZagVPNController.shared.withDeviceAccess("App inventory") {
-            try await ZagRPPairingCore.shared.signingDeviceInventory()
-        }
-        guard let app = installed[target], app.version == update.installedVersion,
-              update.installedBuild.map({ $0 == app.build }) != false,
-              app.signerIdentity == commonName else {
-            throw updateProfileFailure("Recorded profile does not cover the installed main app; current installation ownership could not be confirmed.")
-        }
-        let now = Date()
-        // Snapshot only eligible profiles; keep the newest valid profile if there
-        // are several profiles for the identical signing certificate.
-        let candidates = storage.getAllCertificates().compactMap { pair -> (CertificatePair, Date)? in
-            guard pair != recorded, !pair.isDeleted, !pair.revoked,
-                  let profile = storage.getProvisionFileDecoded(for: pair),
-                  let candidateTeam = profile.TeamIdentifier.first, let values = profile.Entitlements,
-                  let candidateLeaf = ZagCertificateArchive.storedCertificate(for: pair),
-                  ZagUpdateProfileRecoveryPolicy.canReplace(target: target, originalProfile: originalValues,
-                    originalTeam: team, originalLeaf: leaf, candidateProfile: values.mapValues { $0.value },
-                    candidateTeam: candidateTeam, candidateLeaf: candidateLeaf,
-                    candidateCertificates: profile.DeveloperCertificates ?? [],
-                    candidateDevices: profile.ProvisionedDevices ?? [], allDevices: profile.ProvisionsAllDevices == true,
-                    device: device.udid, expires: profile.ExpirationDate, now: now) else { return nil }
-            return (pair, profile.ExpirationDate)
-        }
-        guard let replacement = candidates.max(by: { $0.1 < $1.1 })?.0 else {
-            throw updateProfileFailure("Recorded profile does not cover the installed main app; no authorised profile for the same signing certificate was found. The installed app has not been changed.")
-        }
-        ZagLogger.shared.info("Updates", "Recovered compatible profile for recorded signing certificate")
-        return replacement
     }
 
 	private var nativePendingUpdates: [String: String] = [:]
