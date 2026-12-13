@@ -1048,7 +1048,12 @@ extension ZagNativeAccountInstall {
 		retry: (() -> Void)? = nil, customise: (() -> Void)? = nil) {
 		let phase = failurePhase(error, fallback: fallback)
 		let limit = ZagFreeAppLimitReached.classify(error)
-		let report = [ZagSigningDiagnostics.latest, ZagSigningDiagnostics.failureDetails(phase, error)].filter { !$0.isEmpty }.joined(separator: "\n")
+		let underlying = (error as? ZagStagedSigningFailure)?.underlying ?? error
+		// Certificate inspection is not an Apple ID signing attempt. Do not
+		// attach an unrelated previous native provisioning trace to this failure.
+		let isCertificateInspection = (underlying as NSError).domain == "ZagStore.ComponentEntitlements"
+		let report = [isCertificateInspection ? "" : ZagSigningDiagnostics.latest,
+			ZagSigningDiagnostics.failureDetails(phase, error)].filter { !$0.isEmpty }.joined(separator: "\n")
 		var actions = [UIAlertAction(title: ZagAppLanguage.localized("OK"), style: .cancel),
 			UIAlertAction(title: ZagAppLanguage.localized("Copy Diagnostics"), style: .default) { _ in UIPasteboard.general.string = report }]
 		if let limit {

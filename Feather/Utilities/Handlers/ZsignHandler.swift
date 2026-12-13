@@ -188,13 +188,11 @@ final class ZsignHandler {
 
 			let requested: [String: Any]
 			do {
-				requested = try ZagMachOSignatureInspector.entitlements(
-					at: binary
-				)
-			} catch ZagMachOSignatureInspector.InspectionError.missingEntitlements {
-				requested = [:]
+				requested = try ZagMachOSignatureInspector.preSigningEntitlements(at: binary)
+			} catch let error as ZagMachOSignatureInspector.InputInspectionError {
+				throw failure("Cannot inspect component entitlements: \(path) — \(error.rawValue)")
 			} catch {
-				throw failure("Cannot inspect component entitlements: \(path)")
+				throw failure("Cannot read component executable: \(path)")
 			}
 
 			let resolved: ZagCertificateEntitlementPolicy.Result

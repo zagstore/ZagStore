@@ -100,6 +100,133 @@ enum ZagMachOSignatureInspector {
         guard let result else { throw InspectionError.missingEntitlements }
         return result
     }
+
+    /// Inspection for an input that is about to be re-signed, not proof of
+    /// a valid existing signature. Do not use for installed-code verification.
+    enum InputInspectionError: String, LocalizedError {
+        case unsupportedBinary = "Unsupported Mach-O format"
+        case malformedBinary = "Malformed Mach-O header or slice table"
+        case malformedSignature = "Malformed embedded code signature"
+        case unsupportedEntitlements = "DER-only entitlements cannot be inspected"
+        case inconsistentSlices = "Executable slices request different entitlements"
+        var errorDescription: String? { rawValue }
+    }
+
+    static func preSigningEntitlements(at executable: URL) throws -> [String: Any] {
+        try preSigningEntitlements(Data(contentsOf: executable, options: .mappedIfSafe))
+    }
+
+    static func preSigningEntitlements(_ data: Data) throws -> [String: Any] {
+        typealias Failure = InputInspectionError
+        func number(_ offset: Int, _ width: Int, big: Bool, within range: Range<Int>) throws -> UInt64 {
+            guard offset >= range.lowerBound, offset <= range.upperBound - width else { throw Failure.malformedBinary }
+            var value: UInt64 = 0
+            for i in 0..<width {
+                let index = big ? offset + i : offset + width - 1 - i
+                value = (value << 8) | UInt64(data[data.startIndex + index])
+            }
+            return value
+        }
+        let whole = 0..<data.count
+        let magic = try number(0, 4, big: true, within: whole)
+        var slices: [Range<Int>] = []
+        switch magic {
+        case 0xcafebabe, 0xbebafeca, 0xcafebabf, 0xbfbafeca:
+            let big = magic == 0xcafebabe || magic == 0xcafebabf
+            let fat64 = magic == 0xcafebabf || magic == 0xbfbafeca
+            let stride = fat64 ? 32 : 20
+            let count = Int(try number(4, 4, big: big, within: whole))
+            guard count > 0, count <= 64, count <= (data.count - 8) / stride else { throw Failure.malformedBinary }
+            let tableEnd = 8 + count * stride
+            for i in 0..<count {
+                let entry = 8 + i * stride
+                let cpu = try number(entry, 4, big: big, within: whole)
+                let subtype = try number(entry + 4, 4, big: big, within: whole)
+                let rawOffset = try number(entry + 8, fat64 ? 8 : 4, big: big, within: whole)
+                let rawSize = try number(entry + (fat64 ? 16 : 12), fat64 ? 8 : 4, big: big, within: whole)
+                guard let offset = Int(exactly: rawOffset), let size = Int(exactly: rawSize),
+                      offset >= tableEnd, size >= 32, offset <= data.count, size <= data.count - offset else { throw Failure.malformedBinary }
+                let slice = offset..<(offset + size)
+                guard !slices.contains(where: { $0.overlaps(slice) }),
+                      try number(offset + 4, 4, big: false, within: slice) == cpu,
+                      try number(offset + 8, 4, big: false, within: slice) == subtype else { throw Failure.malformedBinary }
+                slices.append(slice)
+            }
+        case 0xcffaedfe:
+            slices = [whole]
+        default:
+            throw Failure.unsupportedBinary
+        }
+
+        func inspect(_ slice: Range<Int>) throws -> [String: Any] {
+            let base = slice.lowerBound
+            guard slice.count >= 32, try number(base, 4, big: false, within: slice) == 0xfeedfacf else { throw Failure.unsupportedBinary }
+            func le(_ p: Int) throws -> Int { Int(try number(p, 4, big: false, within: slice)) }
+            func be(_ p: Int) throws -> Int { Int(try number(p, 4, big: true, within: slice)) }
+            let count = try le(base + 16), bytes = try le(base + 20)
+            guard count <= 4096, bytes <= slice.count - 32, count <= bytes / 8 else { throw Failure.malformedBinary }
+            let end = base + 32 + bytes
+            var cursor = base + 32
+            var signature: (Int, Int)?
+            for _ in 0..<count {
+                guard cursor <= end - 8 else { throw Failure.malformedBinary }
+                let cmd = try le(cursor), size = try le(cursor + 4)
+                guard size >= 8, size % 8 == 0, size <= end - cursor else { throw Failure.malformedBinary }
+                if cmd == 0x1d {
+                    guard size == 16, signature == nil else { throw Failure.malformedSignature }
+                    signature = (try le(cursor + 8), try le(cursor + 12))
+                }
+                cursor += size
+            }
+            guard cursor == end else { throw Failure.malformedBinary }
+            // A structurally valid unsigned input requests no old entitlements.
+            // The certificate policy still supplies only profile-authorised ones.
+            guard let (relative, length) = signature else { return [:] }
+            guard relative >= end - base, length >= 12,
+                  relative <= slice.count, length <= slice.count - relative else { throw Failure.malformedSignature }
+            let start = base + relative
+            guard try be(start) == 0xfade0cc0 else { throw Failure.malformedSignature }
+            let total = try be(start + 4), slots = try be(start + 8)
+            guard total >= 12, total <= length, slots <= 1024, slots <= (total - 12) / 8 else { throw Failure.malformedSignature }
+            let tableEnd = 12 + slots * 8
+            var seen = Set<Int>()
+            var ranges: [Range<Int>] = []
+            var xml: [String: Any]?
+            var hasDER = false
+            for i in 0..<slots {
+                let entry = start + 12 + i * 8
+                let type = try be(entry), rel = try be(entry + 4)
+                guard seen.insert(type).inserted, rel >= tableEnd, rel <= total - 8 else { throw Failure.malformedSignature }
+                let blob = start + rel, size = try be(blob + 4)
+                guard size >= 8, size <= total - rel else { throw Failure.malformedSignature }
+                let range = blob..<(blob + size)
+                guard !ranges.contains(where: { $0.overlaps(range) }) else { throw Failure.malformedSignature }
+                ranges.append(range)
+                if type == 7 {
+                    guard try be(blob) == 0xfade7172, size > 8 else { throw Failure.malformedSignature }
+                    hasDER = true
+                }
+                if type == 5 {
+                    guard try be(blob) == 0xfade7171, size > 8 else { throw Failure.malformedSignature }
+                    let payload = data.subdata(in: (data.startIndex + blob + 8)..<(data.startIndex + blob + size))
+                    guard let value = (try? PropertyListSerialization.propertyList(from: payload, options: [], format: nil)) as? [String: Any] else { throw Failure.malformedSignature }
+                    xml = value
+                }
+            }
+            if hasDER && xml == nil { throw Failure.unsupportedEntitlements }
+            return xml ?? [:]
+        }
+        var requested: [String: Any]?
+        for slice in slices {
+            let result = try inspect(slice)
+            if let previous = requested {
+                guard NSDictionary(dictionary: previous).isEqual(to: result) else { throw Failure.inconsistentSlices }
+            } else { requested = result }
+        }
+        guard let requested else { throw Failure.malformedBinary }
+        return requested
+    }
+
     /// Diagnostic integrity check for thin arm64 CodeDirectory SHA-256 code pages.
     /// This does NOT authenticate the CodeDirectory, CMS, certificates, special
     /// slots, nested code or resource seal, and never authorizes installation.
