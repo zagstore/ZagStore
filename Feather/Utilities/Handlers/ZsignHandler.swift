@@ -46,14 +46,31 @@ final class ZsignHandler {
 
 		let provisionURL = Storage.shared.getFile(.provision, from: cert)
 
+		var componentEntitlements: [String: Data] = [:]
+
+		if !preserveProfileKeychainGroups,
+		   _options.appEntitlementsFile == nil,
+		   let provisionURL {
+			componentEntitlements = try _resolveComponentEntitlements(
+				for: cert
+			)
+
+			try _prepareComponentProfiles(
+				provisionURL,
+				paths: Array(componentEntitlements.keys)
+			)
+		}
+
 		// Zsign embeds the provisioning profile in the main app, but some
 		// applications expect every bundled app extension to contain one too.
 		// Reuse the selected profile for each .appex before recursively signing.
-		if let provisionURL {
+		if componentEntitlements.isEmpty, let provisionURL {
 			try _embedProvisioningProfileInAppExtensions(provisionURL)
 		}
 
-		let generatedEntitlementsURL = try _generatedEntitlementsURLIfNeeded(for: cert, preserveProfileKeychainGroups: preserveProfileKeychainGroups)
+		let generatedEntitlementsURL = componentEntitlements.isEmpty
+			? try _generatedEntitlementsURLIfNeeded(for: cert, preserveProfileKeychainGroups: preserveProfileKeychainGroups)
+			: nil
 		defer {
 			if let generatedEntitlementsURL {
 				try? FileManager.default.removeItem(at: generatedEntitlementsURL)
@@ -69,6 +86,7 @@ final class ZsignHandler {
 			entitlementsPath: entitlementsURL?.path ?? "",
 			removeProvision: !_options.removeProvisioning,
 			sha256Only: sha256Only,
+			componentEntitlements: componentEntitlements,
 			completion: { _, error in
 				self.hadError = error
 			}
@@ -83,6 +101,146 @@ final class ZsignHandler {
 		}
 	}
 	
+
+
+	private func _resolveComponentEntitlements(
+		for cert: CertificatePair
+	) throws -> [String: Data] {
+
+		func failure(_ message: String) -> NSError {
+			NSError(
+				domain: "ZagStore.ComponentEntitlements",
+				code: 1,
+				userInfo: [NSLocalizedDescriptionKey: message]
+			)
+		}
+
+		guard let profile = Storage.shared.getProvisionFileDecoded(for: cert),
+			  let values = profile.Entitlements,
+			  let team = profile.TeamIdentifier.first
+		else {
+			throw failure("Cannot read certificate provisioning entitlements.")
+		}
+
+		let granted = values.mapValues { $0.value }
+		let root = _appUrl.standardizedFileURL
+
+		var components: [String: URL] = ["/": root]
+		var enumerationError: Error?
+
+		guard let enumerator = FileManager.default.enumerator(
+			at: root,
+			includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
+			options: [],
+			errorHandler: { _, error in
+				enumerationError = error
+				return false
+			}
+		) else {
+			throw failure("Cannot enumerate application components.")
+		}
+
+		for case let url as URL in enumerator {
+			let properties = try url.resourceValues(
+				forKeys: [.isDirectoryKey, .isSymbolicLinkKey]
+			)
+
+			if properties.isSymbolicLink == true {
+				enumerator.skipDescendants()
+				continue
+			}
+
+			guard properties.isDirectory == true,
+				  ["app", "appex"].contains(url.pathExtension)
+			else { continue }
+
+			let path = url.standardizedFileURL.path
+			let prefix = root.path + "/"
+
+			guard path.hasPrefix(prefix) else {
+				throw failure("Invalid application component path.")
+			}
+
+			components[String(path.dropFirst(prefix.count))] = url
+		}
+
+		if let enumerationError {
+			throw enumerationError
+		}
+
+		var result: [String: Data] = [:]
+
+		for (path, url) in components {
+			guard let info = NSDictionary(
+				contentsOf: url.appendingPathComponent("Info.plist")
+			),
+				  let identifier = info["CFBundleIdentifier"] as? String,
+				  let executable = info["CFBundleExecutable"] as? String,
+				  !executable.isEmpty,
+				  !executable.contains("/"),
+				  executable != ".",
+				  executable != ".."
+			else {
+				throw failure("Invalid component metadata: \(path)")
+			}
+
+			let binary = url.appendingPathComponent(executable)
+
+			let requested: [String: Any]
+			do {
+				requested = try ZagMachOSignatureInspector.entitlements(
+					at: binary
+				)
+			} catch ZagMachOSignatureInspector.InspectionError.missingEntitlements {
+				requested = [:]
+			} catch {
+				throw failure("Cannot inspect component entitlements: \(path)")
+			}
+
+			let resolved: ZagCertificateEntitlementPolicy.Result
+			do {
+				resolved = try ZagCertificateEntitlementPolicy.resolve(
+					requested: requested,
+					profile: granted,
+					team: team,
+					bundleIdentifier: identifier
+				)
+			} catch {
+				throw failure(
+					"The selected provisioning profile does not authorise \(identifier)."
+				)
+			}
+
+			result[path] = try PropertyListSerialization.data(
+				fromPropertyList: resolved.entitlements,
+				format: .xml,
+				options: 0
+			)
+		}
+
+		return result
+	}
+
+	private func _prepareComponentProfiles(
+		_ profile: URL,
+		paths: [String]
+	) throws {
+		let manager = FileManager.default
+
+		for path in paths where path != "/" {
+			let destination = _appUrl
+				.appendingPathComponent(path)
+				.appendingPathComponent("embedded.mobileprovision")
+
+			if manager.fileExists(atPath: destination.path) {
+				try manager.removeItem(at: destination)
+			}
+
+			if !_options.removeProvisioning {
+				try manager.copyItem(at: profile, to: destination)
+			}
+		}
+	}
 
 	private func _generatedEntitlementsURLIfNeeded(for cert: CertificatePair, preserveProfileKeychainGroups: Bool) throws -> URL? {
 		guard _options.appEntitlementsFile == nil,
