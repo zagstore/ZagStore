@@ -14,6 +14,7 @@ struct VersionHistoryView: View {
 	
 	let app: ASRepository.App
 	let versions: [ASRepository.App.Version]
+	var source: ASRepository? = nil
     
 	var body: some View {
 		ScrollView {
@@ -29,9 +30,12 @@ struct VersionHistoryView: View {
 					.contextMenu {
 						if let downloadURL = version.downloadURL {
 							Button {
-								_ = DownloadManager.shared.startDownload(
+								DownloadManager.shared.startHistoricalDownload(
 									from: downloadURL,
-									id: app.currentUniqueId
+									source: source,
+									app: app,
+									version: version.version,
+									build: version.build
 								)
 								dismiss()
 							} label: {

@@ -171,6 +171,20 @@ final class SigningHandler: NSObject {
 				continuation.resume()
 			}
 		}
+        if let originalUUID = _app.uuid,
+           UUID(uuidString: originalUUID) != nil {
+
+            let originalDirectory = _app.isSigned
+                ? _fileManager.signed(originalUUID)
+                : _fileManager.unsigned(originalUUID)
+
+            if let receipt = ZagHistoricalDownloadReceipt.load(
+                from: originalDirectory
+            ) {
+                try? receipt.write(in: app)
+            }
+        }
+
         // Persist the signing milestone without retaining the app binary.
         // The operation UUID distinguishes separate signing attempts.
         let signedBundle = Bundle(url: appUrl)

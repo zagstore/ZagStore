@@ -130,6 +130,21 @@ final class AppFileHandler: NSObject, @unchecked Sendable {
 		
 		let bundle = Bundle(url: appUrl)
 
+		if let selection = _download?.historicalSelection {
+			let receipt = ZagHistoricalDownloadReceipt(
+				selection: selection,
+				importedIdentifier: bundle?.bundleIdentifier,
+				importedVersion: bundle?.version,
+				importedBuild: bundle?.object(
+					forInfoDictionaryKey: "CFBundleVersion"
+				) as? String
+			)
+
+			// Provenance is informational and must not prevent a valid
+			// manual import when local metadata storage is unavailable.
+			try? receipt.write(in: app)
+		}
+
 		await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
 			Storage.shared.addImported(
 				uuid: _uuid,

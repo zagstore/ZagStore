@@ -10,6 +10,7 @@ import Combine
 import UIKit.UIImpactFeedbackGenerator
 import BackgroundTasks
 import NimbleJSON
+import AltSourceKit
 
 class Download: Identifiable, @unchecked Sendable {
 	@Published var progress: Double = 0.0
@@ -38,16 +39,19 @@ class Download: Identifiable, @unchecked Sendable {
 	let url: URL
 	let fileName: String
 	let onlyArchiving: Bool
+	let historicalSelection: ZagHistoricalDownloadSelection?
 	var zagImported: ((String?, Error?) -> Void)?
 	
 	init(
 		id: String,
 		url: URL,
-		onlyArchiving: Bool = false
+		onlyArchiving: Bool = false,
+		historicalSelection: ZagHistoricalDownloadSelection? = nil
 	) {
 		self.id = id
 		self.url = url
 		self.onlyArchiving = onlyArchiving
+		self.historicalSelection = historicalSelection
 		self.fileName = url.lastPathComponent
 	}
 }
@@ -85,6 +89,7 @@ class DownloadManager: NSObject, ObservableObject {
 	func startDownload(
 		from url: URL,
 		id: String = UUID().uuidString,
+		historicalSelection: ZagHistoricalDownloadSelection? = nil,
 		zagImported: ((String?, Error?) -> Void)? = nil
 	) -> Download {
 		if let existingDownload = downloads.first(where: { $0.id == id && $0.url == url }) {
@@ -95,7 +100,11 @@ class DownloadManager: NSObject, ObservableObject {
 			return existingDownload
 		}
 		
-		let download = Download(id: id, url: url)
+		let download = Download(
+			id: id,
+			url: url,
+			historicalSelection: historicalSelection
+		)
 		download.zagImported = zagImported
 		
 		let task = _session.downloadTask(with: url)
@@ -115,6 +124,32 @@ class DownloadManager: NSObject, ObservableObject {
 		return download
 	}
 	
+	/// Historical versions are ordinary manual imports. They must never
+	/// claim the active repository release's installation job.
+	@discardableResult
+	func startHistoricalDownload(
+		from url: URL,
+		source: ASRepository?,
+		app: ASRepository.App,
+		version: String,
+		build: String? = nil
+	) -> Download {
+		let selection = ZagHistoricalDownloadSelection(
+			repositoryName: source?.name,
+			repositoryIdentity: source?.id,
+			identifier: app.id,
+			version: version,
+			build: build,
+			url: url
+		)
+
+		return startDownload(
+			from: url,
+			id: selection.downloadID,
+			historicalSelection: selection
+		)
+	}
+
 	func startArchive(
 		from url: URL,
 		id: String = UUID().uuidString
@@ -288,8 +323,30 @@ extension DownloadManager: URLSessionDownloadDelegate {
 		var importedUUID: String?
 		FR.handlePackageFile(url, download: dl, importedUUID: { importedUUID = $0 }) { err in
 			// The repository is known only when the user got the app from one.
-			let source = ZagAppOperationAttribution.take(downloadID: dl.id)
-			if err == nil { ZagAppOperationRecorder.recordImport(uuid: importedUUID, source: source) }
+			let pendingSource = ZagAppOperationAttribution.take(
+				downloadID: dl.id
+			)
+
+			let source: ZagAppOperationSource?
+
+			if let selection = dl.historicalSelection {
+				source = selection.repositoryName.map {
+					ZagAppOperationSource(
+						name: $0,
+						identity: selection.repositoryIdentity,
+						iconURL: nil
+					)
+				}
+			} else {
+				source = pendingSource
+			}
+
+			if err == nil {
+				ZagAppOperationRecorder.recordImport(
+					uuid: importedUUID,
+					source: source
+				)
+			}
 			dl.zagImported?(importedUUID, err)
 			dl.zagImported = nil
 			if err != nil {

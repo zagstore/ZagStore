@@ -518,7 +518,7 @@ extension SourceAppsTableRepresentableView { class Coordinator: NSObject, UITabl
 				let downloadsMenu = UIMenu(
 				title: .localized("Previous Versions"),
 				image: UIImage(systemName: "square.and.arrow.down.on.square"),
-				children: self._previousVersionElements(for: entry.app)
+				children: self._previousVersionElements(for: entry.app, source: entry.source)
 			)
 			
 			return UIMenu(children: [downloadsMenu, versionsMenu])
@@ -527,7 +527,10 @@ extension SourceAppsTableRepresentableView { class Coordinator: NSObject, UITabl
 	
 	// MARK: Actions
 	
-	private func _previousVersionElements(for app: ASRepository.App) -> [UIMenuElement] {
+	private func _previousVersionElements(
+		for app: ASRepository.App,
+		source: ASRepository
+	) -> [UIMenuElement] {
 		let declared = (app.versions ?? []).filter { version in
 			// Keep same-marketing-version historical builds when their URL/build
 			// differs from the current release.
@@ -538,7 +541,13 @@ extension SourceAppsTableRepresentableView { class Coordinator: NSObject, UITabl
 			let title = version.build.map { $0.isEmpty ? version.version : "\(version.version) (\($0))" } ?? version.version
 			return UIAction(title: title, image: UIImage(systemName: "arrow.down")) { _ in
 				if let url = version.downloadURL {
-					_ = DownloadManager.shared.startDownload(from: url, id: app.currentUniqueId)
+					DownloadManager.shared.startHistoricalDownload(
+						from: url,
+						source: source,
+						app: app,
+						version: version.version,
+						build: version.build
+					)
 				}
 			}
 		}
@@ -563,9 +572,11 @@ extension SourceAppsTableRepresentableView { class Coordinator: NSObject, UITabl
 						title: "\(item.version)\(suffix)",
 						image: UIImage(systemName: "arrow.down")
 					) { _ in
-						_ = DownloadManager.shared.startDownload(
+						DownloadManager.shared.startHistoricalDownload(
 							from: item.downloadURL,
-							id: app.currentUniqueId
+							source: source,
+							app: app,
+							version: item.version
 						)
 					}
 				})
