@@ -21,7 +21,7 @@ struct ZagGamesSectionTitle: View {
 			Button(action: action) { label(chevron: true) }
 				.buttonStyle(.plain)
 				.accessibilityLabel(title)
-				.accessibilityHint("Shows all")
+				.accessibilityHint(ZagAppLanguage.localized("Shows all"))
 		} else {
 			label(chevron: chevron)
 				.accessibilityAddTraits(.isHeader)

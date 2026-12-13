@@ -14,11 +14,11 @@ private struct ZagPairingRepairPrompt: ViewModifier {
             .onReceive(pairing.$currentVerification.removeDuplicates()) { verification in
                 if verification == .invalid { showsWarning = true }
             }
-            .alert("Pairing Needs Repair", isPresented: $showsWarning) {
-                Button("Repair Pairing") { showsRepair = true }
-                Button("Not Now", role: .cancel) {}
+            .alert(ZagAppLanguage.localized("Pairing Needs Repair"), isPresented: $showsWarning) {
+                Button(ZagAppLanguage.localized("Repair Pairing")) { showsRepair = true }
+                Button(ZagAppLanguage.localized("Not Now"), role: .cancel) {}
             } message: {
-                Text("This \(ZagDeviceWording.noun) did not accept Zag Store's saved pairing. You can keep browsing; pair again to install apps directly. Nothing has been removed.")
+                Text(verbatim: ZagAppLanguage.template("This {0} did not accept Zag Store's saved pairing. You can keep browsing; pair again to install apps directly. Nothing has been removed.", arguments: [String(describing: ZagDeviceWording.noun)]))
             }
             .sheet(isPresented: $showsRepair) {
                 NavigationStack {

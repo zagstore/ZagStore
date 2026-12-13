@@ -113,7 +113,7 @@ struct ZagLeadStoryCard: View {
 		.contentShape(RoundedRectangle(cornerRadius: ZagTodayMetrics.leadRadius, style: .continuous))
 		.accessibilityElement(children: .ignore)
 		.accessibilityLabel("\(article.category.title). \(article.title). \(article.subtitle ?? "")")
-		.accessibilityHint("Opens the story")
+		.accessibilityHint(ZagAppLanguage.localized("Opens the story"))
 		.accessibilityAddTraits(.isButton)
 	}
 }
@@ -138,7 +138,7 @@ struct ZagNewsCard: View {
 		.contentShape(RoundedRectangle(cornerRadius: ZagTodayMetrics.cardRadius, style: .continuous))
 		.accessibilityElement(children: .ignore)
 		.accessibilityLabel("\(article.category.title). \(article.title). \(ZagTodayDate.relative(article.published))")
-		.accessibilityHint("Opens the story")
+		.accessibilityHint(ZagAppLanguage.localized("Opens the story"))
 		.accessibilityAddTraits(.isButton)
 	}
 
@@ -317,8 +317,8 @@ struct ZagAppSpotlightCard: View {
 		.clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
 		.contentShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
 		.accessibilityElement(children: .ignore)
-		.accessibilityLabel("\(app.name), from \(app.source). \(app.summary ?? "")")
-		.accessibilityHint("Opens app details and installation options")
+		.accessibilityLabel(ZagAppLanguage.template("{0}, from {1}. {2}", arguments: [String(describing: app.name), String(describing: app.source), String(describing: app.summary ?? "")]))
+		.accessibilityHint(ZagAppLanguage.localized("Opens app details and installation options"))
 		.accessibilityAddTraits(.isButton)
 	}
 
@@ -504,7 +504,7 @@ struct ZagTodayAdCard: View {
 		.overlay(shape.strokeBorder(Color.primary.opacity(colorScheme == .dark ? 0.10 : 0.06), lineWidth: 0.5))
 		.contentShape(shape)
 		.accessibilityElement(children: .ignore)
-		.accessibilityLabel("Advertisement. \(title). \(subtitle ?? "")")
+		.accessibilityLabel(ZagAppLanguage.template("Advertisement. {0}. {1}", arguments: [String(describing: title), String(describing: subtitle ?? "")]))
 	}
 
 	private var kindLine: String {
@@ -537,7 +537,7 @@ struct ZagTodayAdCard: View {
 /// The small "Ad" label, as on the App Store.
 struct ZagTodayAdBadge: View {
 	var body: some View {
-		Text("Ad")
+		Text(verbatim: ZagAppLanguage.localized("Ad"))
 			.font(.system(size: 11, weight: .bold))
 			.foregroundStyle(.secondary)
 			.padding(.horizontal, 6)
@@ -641,7 +641,7 @@ struct ZagTodaySkeleton: View {
 		.frame(width: size.width, height: size.height)
 		.onAppear { visible = true }
 		.onDisappear { visible = false }
-		.accessibilityLabel("Loading")
+		.accessibilityLabel(ZagAppLanguage.localized("Loading"))
 	}
 }
 
@@ -657,15 +657,15 @@ struct ZagTodayWelcomeCover: View {
 			ZagTodayScrim()
 			VStack(alignment: .leading, spacing: 10) {
 				ZagTodayEyebrow(text: "Welcome", color: .white.opacity(0.85))
-				Text("Your Today begins with a repository")
+				Text(verbatim: ZagAppLanguage.localized("Your Today begins with a repository"))
 					.font(ZagTodayType.leadTitle(false))
 					.tracking(-0.4)
 					.foregroundStyle(.white)
-				Text("Add an AltStore compatible repository in Sources, and its newest apps appear here.")
+				Text(verbatim: ZagAppLanguage.localized("Add an AltStore compatible repository in Sources, and its newest apps appear here."))
 					.font(.body)
 					.foregroundStyle(.white.opacity(0.84))
 				Button(action: addRepository) {
-					Text("Add a Repository")
+					Text(verbatim: ZagAppLanguage.localized("Add a Repository"))
 						.font(.body.weight(.semibold))
 						.foregroundStyle(.white)
 						.padding(.horizontal, 22)

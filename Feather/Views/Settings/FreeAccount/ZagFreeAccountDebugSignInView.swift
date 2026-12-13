@@ -140,14 +140,14 @@ private struct ZagFreeAccountDebugSignInContent: View {
 				.disabled(model.isBusy)
 				.accessibilityIdentifier("freeAccount.password")
 		} header: {
-			Text("Sign In")
+			Text(verbatim: ZagAppLanguage.localized("Sign In"))
 		}
 
 		Section {
 			if model.isBusy {
 				HStack(spacing: 12) {
 					ProgressView()
-					Text("Signing In…").foregroundStyle(.secondary)
+					Text(verbatim: ZagAppLanguage.localized("Signing In…")).foregroundStyle(.secondary)
 					Spacer()
 					Button(ZagAppLanguage.localized("Cancel"), role: .cancel) { Task { await model.cancel() } }
 						.accessibilityIdentifier("freeAccount.cancel")
@@ -161,7 +161,7 @@ private struct ZagFreeAccountDebugSignInContent: View {
 				.listRowInsets(EdgeInsets())
 			}
 		} footer: {
-			Text("Your password is used only while signing in and is never stored. Only the session is kept, in this device's Keychain.")
+			Text(verbatim: ZagAppLanguage.localized("Your password is used only while signing in and is never stored. Only the session is kept, in this device's Keychain."))
 		}
 	}
 
@@ -169,16 +169,16 @@ private struct ZagFreeAccountDebugSignInContent: View {
 	private var sessionSection: some View {
 		if let session = model.state.session {
 			Section {
-				LabeledContent("Apple Account", value: session.maskedAppleID)
-				LabeledContent("Team", value: session.team.name)
-				LabeledContent("Team ID", value: session.team.identifier)
+				LabeledContent(ZagAppLanguage.localized("Apple Account"), value: session.maskedAppleID)
+				LabeledContent(ZagAppLanguage.localized("Team"), value: session.team.name)
+				LabeledContent(ZagAppLanguage.localized("Team ID"), value: session.team.identifier)
 				if let expiresAt = session.expiresAt {
-					LabeledContent("Session Expires") {
+					LabeledContent(ZagAppLanguage.localized("Session Expires")) {
 						Text(expiresAt, style: .date)
 					}
 				}
 			} header: {
-				Text("Account")
+				Text(verbatim: ZagAppLanguage.localized("Account"))
 			}
 
 			if model.phase == .expired {
@@ -196,25 +196,25 @@ private struct ZagFreeAccountDebugSignInContent: View {
 					Button {
 						Task { await model.checkSession() }
 					} label: {
-						Label("Check Session", systemImage: "arrow.triangle.2.circlepath")
+						Label(ZagAppLanguage.localized("Check Session"), systemImage: "arrow.triangle.2.circlepath")
 					}
 					.disabled(model.isBusy)
 				}
 				Button(role: .destructive) {
 					Task { await model.signOut() }
 				} label: {
-					Label("Sign Out", systemImage: "rectangle.portrait.and.arrow.right")
+					Label(ZagAppLanguage.localized("Sign Out"), systemImage: "rectangle.portrait.and.arrow.right")
 				}
 				.accessibilityIdentifier("freeAccount.signOut")
 			} footer: {
-				Text("Signing out removes the session from this device's Keychain.")
+				Text(verbatim: ZagAppLanguage.localized("Signing out removes the session from this device's Keychain."))
 			}
 		}
 	}
 
 	private var simulationSection: some View {
 		Section {
-			Picker("Apple Responds", selection: $lab.scenario) {
+			Picker(ZagAppLanguage.localized("Apple Responds"), selection: $lab.scenario) {
 				ForEach(ZagFreeAccountSimulation.Scenario.allCases) { scenario in
 					Text(scenario.title).tag(scenario)
 				}
@@ -223,23 +223,23 @@ private struct ZagFreeAccountDebugSignInContent: View {
 			Button {
 				lab.fillSyntheticAccount()
 			} label: {
-				Label("Fill Test Account", systemImage: "person.text.rectangle")
+				Label(ZagAppLanguage.localized("Fill Test Account"), systemImage: "person.text.rectangle")
 			}
 			.disabled(model.isBusy || model.phase == .signedIn)
 			Button {
 				Task { await lab.revokeSession() }
 			} label: {
-				Label("Revoke Session", systemImage: "xmark.seal")
+				Label(ZagAppLanguage.localized("Revoke Session"), systemImage: "xmark.seal")
 			}
 			.disabled(model.phase != .signedIn || model.isBusy)
 			Button {
 				Task { await lab.relaunchAfter31Days() }
 			} label: {
-				Label("Relaunch 31 Days Later", systemImage: "calendar.badge.clock")
+				Label(ZagAppLanguage.localized("Relaunch 31 Days Later"), systemImage: "calendar.badge.clock")
 			}
 			.disabled(model.phase != .signedIn || model.isBusy)
 		} header: {
-			Label("Simulation", systemImage: "testtube.2")
+			Label(ZagAppLanguage.localized("Simulation"), systemImage: "testtube.2")
 		} footer: {
 			Text("Debug build only. Nothing leaves this device: Apple and anisette are simulated. Only \(ZagFreeAccountSimulation.accountDomain) addresses are accepted, with the password \"\(ZagFreeAccountSimulation.password)\" and the code \(ZagFreeAccountSimulation.verificationCode). Never enter a real Apple Account here.")
 		}
@@ -248,7 +248,7 @@ private struct ZagFreeAccountDebugSignInContent: View {
 	private var diagnosticsSection: some View {
 		Section {
 			if model.diagnosticEntries.isEmpty {
-				Text("No events yet").foregroundStyle(.secondary)
+				Text(verbatim: ZagAppLanguage.localized("No events yet")).foregroundStyle(.secondary)
 			}
 			ForEach(Array(model.diagnosticEntries.suffix(8).reversed().enumerated()), id: \.offset) { _, entry in
 				VStack(alignment: .leading, spacing: 2) {
@@ -259,7 +259,7 @@ private struct ZagFreeAccountDebugSignInContent: View {
 		} header: {
 			Text(verbatim: ZagAppLanguage.localized("Diagnostics"))
 		} footer: {
-			Text("Redacted. Passwords, codes and session tokens are never recorded.")
+			Text(verbatim: ZagAppLanguage.localized("Redacted. Passwords, codes and session tokens are never recorded."))
 		}
 	}
 }
@@ -327,7 +327,7 @@ private struct ZagFreeAccountStatusCard: View {
 			VStack(alignment: .leading, spacing: 4) {
 				HStack(spacing: 8) {
 					Text(title).font(.headline)
-					Text("SIMULATED")
+					Text(verbatim: ZagAppLanguage.localized("SIMULATED"))
 						.font(.caption2.weight(.bold))
 						.padding(.horizontal, 6)
 						.padding(.vertical, 2)
@@ -394,7 +394,7 @@ struct ZagFreeAccountCodeSheet: View {
 						.multilineTextAlignment(.center)
 						.foregroundStyle(.secondary)
 						.fixedSize(horizontal: false, vertical: true)
-					TextField("Code", text: $model.code)
+					TextField(ZagAppLanguage.localized("Code"), text: $model.code)
 						.keyboardType(.numberPad)
 						.textContentType(.oneTimeCode)
 						.font(.system(size: 30, weight: .semibold, design: .monospaced))
@@ -413,7 +413,7 @@ struct ZagFreeAccountCodeSheet: View {
 						Text(notice).font(.footnote).foregroundStyle(.orange)
 					}
 					if model.isBusy {
-						ProgressView("Verifying…")
+						ProgressView(ZagAppLanguage.localized("Verifying…"))
 					} else {
 						ZagFreeAccountPrimaryButton(title: "Verify", enabled: model.canSubmitCode) {
 							Task { await model.submitCode() }
@@ -427,7 +427,7 @@ struct ZagFreeAccountCodeSheet: View {
 				Spacer(minLength: 0)
 			}
 			.padding(24)
-			.navigationTitle(model.prompt?.title ?? "Verification Code")
+			.navigationTitle(model.prompt?.title ?? ZagAppLanguage.localized("Verification Code"))
 			.navigationBarTitleDisplayMode(.inline)
 			.toolbar {
 				ToolbarItem(placement: .cancellationAction) {

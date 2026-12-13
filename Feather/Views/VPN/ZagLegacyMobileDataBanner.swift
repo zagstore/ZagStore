@@ -28,9 +28,9 @@ struct ZagLegacyMobileDataBanner: ViewModifier {
 		VStack(alignment: .leading, spacing: 10) {
 			Label {
 				VStack(alignment: .leading, spacing: 2) {
-					Text("Mobile Data may still be off")
+					Text(verbatim: ZagAppLanguage.localized("Mobile Data may still be off"))
 						.font(.subheadline.weight(.semibold))
-					Text("An earlier version of Zag Store switched it off during an installation. Turn it on in Control Center or Settings › Mobile Data. Zag Store no longer switches Mobile Data.")
+					Text(verbatim: ZagAppLanguage.localized("An earlier version of Zag Store switched it off during an installation. Turn it on in Control Center or Settings › Mobile Data. Zag Store no longer switches Mobile Data."))
 						.font(.footnote)
 						.foregroundStyle(.secondary)
 						.fixedSize(horizontal: false, vertical: true)
@@ -39,7 +39,7 @@ struct ZagLegacyMobileDataBanner: ViewModifier {
 				Image(systemName: "antenna.radiowaves.left.and.right.slash")
 					.foregroundStyle(.orange)
 			}
-			Button("Mobile Data Is On") { recovery.resolve() }
+			Button(ZagAppLanguage.localized("Mobile Data Is On")) { recovery.resolve() }
 				.buttonStyle(.bordered)
 				.font(.subheadline.weight(.semibold))
 		}

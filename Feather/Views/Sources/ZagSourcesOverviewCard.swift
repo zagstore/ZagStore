@@ -67,7 +67,7 @@ struct ZagSourcesOverviewCard: View {
 		.contentShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
 		.accessibilityElement(children: .ignore)
 		.accessibilityLabel(Text(accessibilityText))
-		.accessibilityHint("Shows all apps from your sources")
+		.accessibilityHint(ZagAppLanguage.localized("Shows all apps from your sources"))
 		.accessibilityAddTraits(.isButton)
 	}
 

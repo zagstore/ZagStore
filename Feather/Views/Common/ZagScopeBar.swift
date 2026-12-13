@@ -29,7 +29,7 @@ struct ZagScopeBar: View {
                 pinnedToRow: pinnedToRow
             )
         } else {
-            Picker("Selection", selection: $selection) {
+            Picker(ZagAppLanguage.localized("Selection"), selection: $selection) {
                 ForEach(titles.indices, id: \.self) { index in
                     if (values ?? titles).indices.contains(index) {
                         Text(titles[index])

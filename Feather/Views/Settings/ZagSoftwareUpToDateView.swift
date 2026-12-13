@@ -33,7 +33,7 @@ struct ZagSoftwareUpToDateView: View {
                 .foregroundStyle(Color(uiColor: .systemGray))
                 .frame(width: disc, height: disc)
                 .accessibilityHidden(true)
-            Text("Zag Store is up to date")
+            Text(verbatim: ZagAppLanguage.localized("Zag Store is up to date"))
                 .font(.title2.weight(.bold))
                 .padding(.top, discToHeading)
             Text(release.label)
@@ -43,7 +43,7 @@ struct ZagSoftwareUpToDateView: View {
             // A Button, never a NavigationLink: a link anywhere in this row
             // turns the whole row into a navigation cell.
             Button(action: showDetails) {
-                Text("More Details")
+                Text(verbatim: ZagAppLanguage.localized("More Details"))
                     .padding(.horizontal, 8)
                     .frame(minHeight: 44)
                     .contentShape(Rectangle())
@@ -85,7 +85,7 @@ struct ZagInstalledVersionView: View {
                         if let whatsNew = release.whatsNew {
                             ZagInstalledReleaseNotes(markdown: whatsNew)
                         } else {
-                            Text("Release notes for this version are not available.")
+                            Text(verbatim: ZagAppLanguage.localized("Release notes for this version are not available."))
                                 .foregroundStyle(Color(uiColor: .secondaryLabel))
                         }
                     }
@@ -97,13 +97,13 @@ struct ZagInstalledVersionView: View {
                 .padding(.top, 3)
                 .padding(.bottom, 32)
             } header: {
-                Text("Zag Store Version")
+                Text(verbatim: ZagAppLanguage.localized("Zag Store Version"))
                     .font(.headline)
                     .foregroundStyle(Color(uiColor: .secondaryLabel))
                     .textCase(nil)
             }
         }
-        .navigationTitle("Zag Store Version")
+        .navigationTitle(ZagAppLanguage.localized("Zag Store Version"))
         .navigationBarTitleDisplayMode(.inline)
         .zagAccountCloseButton()
     }

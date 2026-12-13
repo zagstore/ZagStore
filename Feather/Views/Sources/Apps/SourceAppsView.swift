@@ -797,7 +797,7 @@ struct SourceAppsView: View {
 				HStack(spacing: 6) {
 					Image(systemName: _repositoryIsHealthy ? "heart.fill" : "questionmark.circle.fill")
 						.foregroundStyle(_repositoryIsHealthy ? Color.green : Color.secondary)
-					Text(_repositoryIsHealthy ? "Healthy" : "Unchecked")
+					Text(verbatim: _repositoryIsHealthy ? ZagAppLanguage.localized("Healthy") : ZagAppLanguage.localized("Unchecked"))
 						.foregroundStyle(.primary)
 				}
 				.padding(.horizontal, 11)
@@ -966,7 +966,7 @@ struct SourceAppsView: View {
 							} label: {
 								HStack(spacing: 6) {
 									ZagRepositoryShield()
-									Text(object[0].name ?? "Repository")
+									Text(verbatim: object[0].name ?? ZagAppLanguage.localized("Repository"))
 										.font(.system(size: 22, weight: .bold))
 										.foregroundStyle(.primary)
 										.lineLimit(1)
@@ -1083,7 +1083,7 @@ struct SourceAppsView: View {
 		.searchable(
 			text: $_searchText,
 			placement: .platform(),
-			prompt: Text("Apps, Games in Repo")
+			prompt: Text(verbatim: ZagAppLanguage.localized("Apps, Games in Repo"))
 		)
 		.modifier(ZagRepositorySearchFocusModifier(isFocused: $_searchFieldFocused))
 		.background {

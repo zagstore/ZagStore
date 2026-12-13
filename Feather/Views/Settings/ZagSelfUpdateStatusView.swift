@@ -454,14 +454,14 @@ struct ZagSelfUpdateStatusView: View {
     private var zagDeveloperDiagnostics: some View {
         ZagUpdateLiveInstallerDetails {
             VStack(alignment: .leading, spacing: 10) {
-                LabeledContent("Native installer event", value: gate4.gate4LastEvent)
-                LabeledContent("Previous event", value: gate4.gate4PreviousEvent)
-                LabeledContent("Signed candidate", value: candidateSummary)
-                LabeledContent("Installation status", value: installStatus)
-                Text("Native installer events are diagnostic information, not proof of successful replacement.")
+                LabeledContent(ZagAppLanguage.localized("Native installer event"), value: gate4.gate4LastEvent)
+                LabeledContent(ZagAppLanguage.localized("Previous event"), value: gate4.gate4PreviousEvent)
+                LabeledContent(ZagAppLanguage.localized("Signed candidate"), value: candidateSummary)
+                LabeledContent(ZagAppLanguage.localized("Installation status"), value: installStatus)
+                Text(verbatim: ZagAppLanguage.localized("Native installer events are diagnostic information, not proof of successful replacement."))
                     .font(.footnote)
                     .foregroundStyle(.secondary)
-                Button("Check Installation Prerequisites") {
+                Button(ZagAppLanguage.localized("Check Installation Prerequisites")) {
                     handoffReadiness = coordinator.inspectInstallationHandoffReadiness()
                 }
                 ForEach(handoffReadiness, id: \.self) { finding in
@@ -475,11 +475,11 @@ struct ZagSelfUpdateStatusView: View {
                         .foregroundStyle(.secondary)
                 }
                 if let pending = coordinator.pendingInstallation {
-                    LabeledContent("Pending version", value: pending.version)
-                    LabeledContent("Pending build", value: pending.build)
+                    LabeledContent(ZagAppLanguage.localized("Pending version"), value: pending.version)
+                    LabeledContent(ZagAppLanguage.localized("Pending build"), value: pending.build)
                 }
                 if let completed = coordinator.lastVerifiedInstallation {
-                    LabeledContent("Verified build", value: completed.build)
+                    LabeledContent(ZagAppLanguage.localized("Verified build"), value: completed.build)
                 }
             }
         }
@@ -503,7 +503,7 @@ struct ZagSelfUpdateStatusView: View {
                                 .font(.system(.headline, design: .rounded, weight: .semibold))
                                 .monospacedDigit()
                         } else {
-                            Text("In progress")
+                            Text(verbatim: ZagAppLanguage.localized("In progress"))
                                 .font(.subheadline.weight(.medium))
                                 .foregroundStyle(.secondary)
                         }
@@ -515,8 +515,8 @@ struct ZagSelfUpdateStatusView: View {
                     )
                     .frame(height: 16)
                     .accessibilityLabel(gate4MeasuredPercentage == nil
-                        ? "Update is in progress"
-                        : "Installation stage progress")
+                        ? ZagAppLanguage.localized("Update is in progress")
+                        : ZagAppLanguage.localized("Installation stage progress"))
 
                     Text(gate4StageDescription)
                         .font(.footnote)
@@ -526,11 +526,11 @@ struct ZagSelfUpdateStatusView: View {
                         switch gate4.gate4State {
                         case .staged, .upgradeSubmitted, .complete:
                             VStack(alignment: .leading, spacing: 8) {
-                                Label("Finish on Home Screen", systemImage: "house.fill")
+                                Label(ZagAppLanguage.localized("Finish on Home Screen"), systemImage: "house.fill")
                                     .font(.subheadline.weight(.semibold))
-                                Text("After a few seconds, swipe up to the Home Screen normally. Wait for Zag Store to finish updating, then reopen it.")
+                                Text(verbatim: ZagAppLanguage.localized("After a few seconds, swipe up to the Home Screen normally. Wait for Zag Store to finish updating, then reopen it."))
                                     .font(.footnote)
-                                Text("Do not force-quit Zag Store or start the installation again.")
+                                Text(verbatim: ZagAppLanguage.localized("Do not force-quit Zag Store or start the installation again."))
                                     .font(.footnote)
                                     .foregroundStyle(.secondary)
                             }
@@ -716,7 +716,7 @@ struct ZagSelfUpdateStatusView: View {
                 ProgressView()
                     .progressViewStyle(.circular)
                     .controlSize(.large)
-                Text("Checking for updates…")
+                Text(verbatim: ZagAppLanguage.localized("Checking for updates…"))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
@@ -727,7 +727,7 @@ struct ZagSelfUpdateStatusView: View {
                 Image(systemName: "clock")
                     .font(.system(size: 44))
                     .foregroundStyle(.secondary)
-                Text("No release published")
+                Text(verbatim: ZagAppLanguage.localized("No release published"))
                     .font(.title3.weight(.semibold))
                 Text(ZagUpdateChannelPresentation.title(for: zagBetaChannel))
                     .font(.subheadline)
@@ -740,7 +740,7 @@ struct ZagSelfUpdateStatusView: View {
                 Image(systemName: "exclamationmark.circle")
                     .font(.system(size: 44))
                     .foregroundStyle(.secondary)
-                Text("Unable to Check for Update")
+                Text(verbatim: ZagAppLanguage.localized("Unable to Check for Update"))
                     .font(.title3.weight(.semibold))
                 Text(message)
                     .font(.subheadline)
@@ -758,15 +758,15 @@ struct ZagSelfUpdateStatusView: View {
             Section {
                 NavigationLink(value: ZagSelfUpdateDestination.automaticUpdates) {
                     HStack {
-                        Text("Automatic Updates")
+                        Text(verbatim: ZagAppLanguage.localized("Automatic Updates"))
                         Spacer()
-                        Text(zagAutoCheckEnabled ? "On" : "Off")
+                        Text(verbatim: zagAutoCheckEnabled ? ZagAppLanguage.localized("On") : ZagAppLanguage.localized("Off"))
                             .foregroundStyle(.secondary)
                     }
                 }
                 NavigationLink(value: ZagSelfUpdateDestination.releaseChannel) {
                     HStack {
-                        Text("Release Channel")
+                        Text(verbatim: ZagAppLanguage.localized("Release Channel"))
                         Spacer()
                         Text(ZagUpdateChannelPresentation.title(for: zagBetaChannel))
                             .foregroundStyle(.secondary)
@@ -777,15 +777,15 @@ struct ZagSelfUpdateStatusView: View {
 
             if coordinator.pendingInstallation != nil && !coordinator.vpnRestartReady && !coordinator.vpnShutdownPending && !coordinator.handoffState.isSuccessfulHandoff && !gate4.isGate4Running && !installBusy {
                 Section {
-                    Label("Previous update not confirmed", systemImage: "exclamationmark.triangle")
+                    Label(ZagAppLanguage.localized("Previous update not confirmed"), systemImage: "exclamationmark.triangle")
                         .font(.headline)
-                    Text("Zag Store could not confirm that the last update was installed. If iOS is still finishing it, wait and reopen Zag Store. Otherwise clear it and try again.")
+                    Text(verbatim: ZagAppLanguage.localized("Zag Store could not confirm that the last update was installed. If iOS is still finishing it, wait and reopen Zag Store. Otherwise clear it and try again."))
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                     if coordinator.availableRelease == nil {
                         ZagSelfUpdateActionControl(state: updateActionState) {}
                     }
-                    Button("Clear and Try Again", role: .destructive) {
+                    Button(ZagAppLanguage.localized("Clear and Try Again"), role: .destructive) {
                         showClearPendingConfirmation = true
                     }
                 }
@@ -835,7 +835,7 @@ struct ZagSelfUpdateStatusView: View {
                                 HStack(spacing: 8) {
                                     Text("Zag Store \(release.version)")
                                         .font(.headline)
-                                    Text("Build \(release.build)")
+                                    Text(verbatim: ZagAppLanguage.template("Build {0}", arguments: [String(describing: release.build)]))
                                         .font(.subheadline)
                                         .foregroundStyle(.secondary)
                                         .lineLimit(1)
@@ -888,20 +888,20 @@ struct ZagSelfUpdateStatusView: View {
 
             if isAdmin && zagAdvancedSettingsUnlocked {
             Section {
-                DisclosureGroup("Advanced diagnostics and recovery", isExpanded: $showAdvancedTools) {
-                Section("Authenticated Beta v2 — Test Only") {
+                DisclosureGroup(ZagAppLanguage.localized("Advanced diagnostics and recovery"), isExpanded: $showAdvancedTools) {
+                Section(ZagAppLanguage.localized("Authenticated Beta v2 — Test Only")) {
                     Button {
                         prepareAuthenticatedBetaTest()
                     } label: {
-                        Label(v2TestBusy ? "Preparing Verified Beta…" : "Prepare & Verify Beta v2", systemImage: "checkmark.shield")
+                        Label(v2TestBusy ? ZagAppLanguage.localized("Preparing Verified Beta…") : ZagAppLanguage.localized("Prepare & Verify Beta v2"), systemImage: "checkmark.shield")
                     }
                     .disabled(v2TestBusy || gate4.isGate4Running || coordinator.pendingInstallation != nil)
                     Text(v2TestStatus)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                     if let uuid = v2TestCandidate {
-                        LabeledContent("Signed candidate", value: String(uuid.prefix(12)) + "…")
-                        Button("Review Beta v2 In-Place Update", role: .destructive) {
+                        LabeledContent(ZagAppLanguage.localized("Signed candidate"), value: String(uuid.prefix(12)) + "…")
+                        Button(ZagAppLanguage.localized("Review Beta v2 In-Place Update"), role: .destructive) {
                             guard v2TestRelease != nil, !installBusy,
                                   !gate4.isGate4Running,
                                   coordinator.pendingInstallation == nil else { return }
@@ -910,16 +910,16 @@ struct ZagSelfUpdateStatusView: View {
                             showInstallConfirmation = true
                         }
                         .disabled(installBusy || gate4.isGate4Running || coordinator.pendingInstallation != nil)
-                        Text("Installation requires a separate explicit confirmation. No uninstall or fresh-install fallback.")
+                        Text(verbatim: ZagAppLanguage.localized("Installation requires a separate explicit confirmation. No uninstall or fresh-install fallback."))
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
-                    Text("Uses a separate test-only HTTPS manifest and isolated rollback history. The existing v1 updater is unchanged.")
+                    Text(verbatim: ZagAppLanguage.localized("Uses a separate test-only HTTPS manifest and isolated rollback history. The existing v1 updater is unchanged."))
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
-                Section("Signing Identity Comparison") {
-                    Button("Compare Installed and Signed Candidate") {
+                Section(ZagAppLanguage.localized("Signing Identity Comparison")) {
+                    Button(ZagAppLanguage.localized("Compare Installed and Signed Candidate")) {
                         compareIdentity()
                     }
                     Text(checkStatus)
@@ -928,89 +928,89 @@ struct ZagSelfUpdateStatusView: View {
                     ForEach(report, id: \.key) { item in
                         LabeledContent(item.key, value: item.value)
                     }
-                    Text("Read-only structural diagnostics. No installation or data-preservation guarantee.")
+                    Text(verbatim: ZagAppLanguage.localized("Read-only structural diagnostics. No installation or data-preservation guarantee."))
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
 
-                Section("Keychain Continuity Test") {
-                    Button("Create Test Marker") { createMarker() }
-                    Button("Verify Test Marker") { verifyMarker() }
+                Section(ZagAppLanguage.localized("Keychain Continuity Test")) {
+                    Button(ZagAppLanguage.localized("Create Test Marker")) { createMarker() }
+                    Button(ZagAppLanguage.localized("Verify Test Marker")) { verifyMarker() }
                     Text(markerStatus).font(.footnote).foregroundStyle(.secondary)
-                    Text("Disposable device-only marker. Does not access existing certificates or credentials. Verify again after a future in-place update.")
+                    Text(verbatim: ZagAppLanguage.localized("Disposable device-only marker. Does not access existing certificates or credentials. Verify again after a future in-place update."))
                         .font(.footnote).foregroundStyle(.secondary)
                 }
-                Section("Recovery Export — Repositories Only") {
-                    Button("Prepare Repository Export") { prepareRepositoryExport() }
+                Section(ZagAppLanguage.localized("Recovery Export — Repositories Only")) {
+                    Button(ZagAppLanguage.localized("Prepare Repository Export")) { prepareRepositoryExport() }
                     if let url = exportURL {
-                        ShareLink(item: url) { Label("Share Repository Export", systemImage: "square.and.arrow.up") }
+                        ShareLink(item: url) { Label(ZagAppLanguage.localized("Share Repository Export"), systemImage: "square.and.arrow.up") }
                     }
                     Text(exportStatus).font(.footnote).foregroundStyle(.secondary)
-                    Text("Exports repository names and sanitized URLs only. URL query strings and credentials are removed. Does not back up settings, databases, certificates, keys, or keychain items. Save the file outside Zag Store.")
+                    Text(verbatim: ZagAppLanguage.localized("Exports repository names and sanitized URLs only. URL query strings and credentials are removed. Does not back up settings, databases, certificates, keys, or keychain items. Save the file outside Zag Store."))
                         .font(.footnote).foregroundStyle(.secondary)
                 }
-                Section("Recovery Import — Validation") {
-                    Button("Choose Repository Recovery File") { showImportPicker = true }
+                Section(ZagAppLanguage.localized("Recovery Import — Validation")) {
+                    Button(ZagAppLanguage.localized("Choose Repository Recovery File")) { showImportPicker = true }
                     Text(importStatus).font(.footnote).foregroundStyle(.secondary)
                     ForEach(Array(importPreview.enumerated()), id: \.offset) { item in
                         LabeledContent(item.element.name, value: item.element.url)
                     }
                     if !importPreview.isEmpty {
-                        Button("Restore Validated Repositories") { confirmRepositoryRestore = true }
+                        Button(ZagAppLanguage.localized("Restore Validated Repositories")) { confirmRepositoryRestore = true }
                             .disabled(repositoryRestoreBusy)
                     }
-                    Text("Only after confirmation, validated URLs are submitted to Zag Store’s existing repository importer. Review Sources afterward; a successful handoff does not guarantee every remote repository loads.")
+                    Text(verbatim: ZagAppLanguage.localized("Only after confirmation, validated URLs are submitted to Zag Store’s existing repository importer. Review Sources afterward; a successful handoff does not guarantee every remote repository loads."))
                         .font(.footnote).foregroundStyle(.secondary)
                 }
-                Section("Settings Recovery Export") {
-                    Button("Prepare Settings Export") { exportSettings() }
+                Section(ZagAppLanguage.localized("Settings Recovery Export")) {
+                    Button(ZagAppLanguage.localized("Prepare Settings Export")) { exportSettings() }
                     if let url = settingsExportURL {
-                        ShareLink(item: url) { Label("Share Settings Export", systemImage: "square.and.arrow.up") }
+                        ShareLink(item: url) { Label(ZagAppLanguage.localized("Share Settings Export"), systemImage: "square.and.arrow.up") }
                     }
                     Text(settingsStatus).font(.footnote).foregroundStyle(.secondary)
-                    Button("Choose Settings Recovery File") { showSettingsPicker = true }
+                    Button(ZagAppLanguage.localized("Choose Settings Recovery File")) { showSettingsPicker = true }
                     Text(settingsImportStatus).font(.footnote).foregroundStyle(.secondary)
                     if let color = pendingThemeColor {
-                        LabeledContent("Restore theme colour", value: color)
-                        Button("Restore Validated Theme Colour") { confirmSettingsRestore = true }
+                        LabeledContent(ZagAppLanguage.localized("Restore theme colour"), value: color)
+                        Button(ZagAppLanguage.localized("Restore Validated Theme Colour")) { confirmSettingsRestore = true }
                     }
-                    Text("Only explicitly allowlisted non-sensitive settings are included. Certificates, tokens and keychain data are excluded.")
+                    Text(verbatim: ZagAppLanguage.localized("Only explicitly allowlisted non-sensitive settings are included. Certificates, tokens and keychain data are excluded."))
                         .font(.footnote).foregroundStyle(.secondary)
                 }
-                Section("Pending Installation Recovery") {
+                Section(ZagAppLanguage.localized("Pending Installation Recovery")) {
                     if let pending = coordinator.pendingInstallation {
-                        LabeledContent("Unverified attempt", value: "\(pending.version) (Build \(pending.build))")
-                        Button("Clear Unverified Installation Record", role: .destructive) {
+                        LabeledContent(ZagAppLanguage.localized("Unverified attempt"), value: "\(pending.version) (Build \(pending.build))")
+                        Button(ZagAppLanguage.localized("Clear Unverified Installation Record"), role: .destructive) {
                             showClearPendingConfirmation = true
                         }
                         .disabled(gate4.isGate4Running || installBusy)
-                        Text("Clears only the pending self-update record. Does not remove apps or user data. Only use when no installation is active.")
+                        Text(verbatim: ZagAppLanguage.localized("Clears only the pending self-update record. Does not remove apps or user data. Only use when no installation is active."))
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                 }
-                Section("Recovery Readiness") {
-                    Button("Check Recovery Readiness") { checkRecoveryReadiness() }
+                Section(ZagAppLanguage.localized("Recovery Readiness")) {
+                    Button(ZagAppLanguage.localized("Check Recovery Readiness")) { checkRecoveryReadiness() }
                     Text(readinessStatus).font(.footnote).foregroundStyle(.secondary)
                     ForEach(readinessDetails, id: \.key) { item in
                         LabeledContent(item.key, value: item.value)
                     }
-                    Text("This check never installs or replaces the app. A candidate and readable marker do not establish a recovery procedure.")
+                    Text(verbatim: ZagAppLanguage.localized("This check never installs or replaces the app. A candidate and readable marker do not establish a recovery procedure."))
                         .font(.footnote).foregroundStyle(.secondary)
                 }
                 }
             } footer: {
-                Text("Optional troubleshooting and recovery tools. Normal updates should not require manual exports.")
+                Text(verbatim: ZagAppLanguage.localized("Optional troubleshooting and recovery tools. Normal updates should not require manual exports."))
             }
             }
 
             if isAdmin {
-            Section("Self-Update") {
+            Section(ZagAppLanguage.localized("Self-Update")) {
                 gate4ProgressDisplay
 
                 if coordinator.pendingInstallation != nil && !gate4.isGate4Running {
-                    Label("Installation is awaiting verification", systemImage: "clock.arrow.circlepath")
+                    Label(ZagAppLanguage.localized("Installation is awaiting verification"), systemImage: "clock.arrow.circlepath")
                         .font(.footnote)
-                    Text("Do not start another update until this installation is verified.")
+                    Text(verbatim: ZagAppLanguage.localized("Do not start another update until this installation is verified."))
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
@@ -1022,7 +1022,7 @@ struct ZagSelfUpdateStatusView: View {
                 }
 
                 if zagAdvancedSettingsUnlocked {
-                    DisclosureGroup("Developer diagnostics") {
+                    DisclosureGroup(ZagAppLanguage.localized("Developer diagnostics")) {
                         zagDeveloperDiagnostics
                     }
                 }
@@ -1049,13 +1049,13 @@ struct ZagSelfUpdateStatusView: View {
         .fileImporter(isPresented: $showSettingsPicker, allowedContentTypes: [.json]) { result in
             inspectSettingsFile(result)
         }
-        .confirmationDialog("Restore repositories?", isPresented: $confirmRepositoryRestore) {
-            Button("Import Validated Repositories") { restoreValidatedRepositories() }
+        .confirmationDialog(ZagAppLanguage.localized("Restore repositories?"), isPresented: $confirmRepositoryRestore) {
+            Button(ZagAppLanguage.localized("Import Validated Repositories")) { restoreValidatedRepositories() }
         } message: {
             Text("Submit " + String(importPreview.count) + " validated URLs to the existing repository importer. Existing sources are not deliberately deleted.")
         }
-        .confirmationDialog("Restore theme colour?", isPresented: $confirmSettingsRestore) {
-            Button("Restore Theme Colour") {
+        .confirmationDialog(ZagAppLanguage.localized("Restore theme colour?"), isPresented: $confirmSettingsRestore) {
+            Button(ZagAppLanguage.localized("Restore Theme Colour")) {
                 if let color = pendingThemeColor {
                     UserDefaults.standard.set(color, forKey: "Feather.userTintColor")
                     settingsImportStatus = "RESTORED — theme colour " + color
@@ -1063,20 +1063,20 @@ struct ZagSelfUpdateStatusView: View {
                 }
             }
         } message: {
-            Text("Only the Zag Store theme colour will change. No signing data, repositories, or other settings will be modified.")
+            Text(verbatim: ZagAppLanguage.localized("Only the Zag Store theme colour will change. No signing data, repositories, or other settings will be modified."))
         }
-        .confirmationDialog("Clear unverified installation record?", isPresented: $showClearPendingConfirmation, titleVisibility: .visible) {
-            Button("Clear Pending Record", role: .destructive) {
+        .confirmationDialog(ZagAppLanguage.localized("Clear unverified installation record?"), isPresented: $showClearPendingConfirmation, titleVisibility: .visible) {
+            Button(ZagAppLanguage.localized("Clear Pending Record"), role: .destructive) {
                 guard !gate4.isGate4Running && !installBusy else { return }
                 coordinator.clearFailedHandoff()
                 handoffReadiness = []
                 installStatus = "Previous unverified record cleared; no installation performed"
             }
         } message: {
-            Text("This only removes the old pending verification record. It cannot cancel a native installation already in progress or prove that the earlier replacement failed.")
+            Text(verbatim: ZagAppLanguage.localized("This only removes the old pending verification record. It cannot cancel a native installation already in progress or prove that the earlier replacement failed."))
         }
-        .confirmationDialog("Replace the installed Zag Store?", isPresented: $showInstallConfirmation, titleVisibility: .visible) {
-            Button("Attempt In-Place Replacement", role: .destructive) {
+        .confirmationDialog(ZagAppLanguage.localized("Replace the installed Zag Store?"), isPresented: $showInstallConfirmation, titleVisibility: .visible) {
+            Button(ZagAppLanguage.localized("Attempt In-Place Replacement"), role: .destructive) {
                 guard let uuid = preparedCandidateUUID,
                       let release = preparedOfficialRelease,
                       !installBusy, !gate4.isGate4Running else { return }
@@ -1100,9 +1100,9 @@ struct ZagSelfUpdateStatusView: View {
                 }
             }
         } message: {
-            Text("Zag Store will attempt an in-place upgrade using the selected signed update. iOS may close the app during replacement. No automatic uninstall or fresh-install fallback will be attempted. Continue only if you have a recovery copy.")
+            Text(verbatim: ZagAppLanguage.localized("Zag Store will attempt an in-place upgrade using the selected signed update. iOS may close the app during replacement. No automatic uninstall or fresh-install fallback will be attempted. Continue only if you have a recovery copy."))
         }
-        .navigationTitle("Zag Store Update")
+        .navigationTitle(ZagAppLanguage.localized("Zag Store Update"))
         .navigationBarTitleDisplayMode(.inline)
     }
 }
@@ -1131,12 +1131,12 @@ private struct ZagStoreUpdateAutomaticPreferencesView: View {
     var body: some View {
         Form {
             Section {
-                Toggle("Automatically Check for Updates", isOn: $enabled)
+                Toggle(ZagAppLanguage.localized("Automatically Check for Updates"), isOn: $enabled)
                     .tint(.green)
                     .onChange(of: enabled) { _ in
                         coordinator.preferencesChanged()
                     }
-                Toggle("Download Updates on Wi-Fi", isOn: $wifiDownload)
+                Toggle(ZagAppLanguage.localized("Download Updates on Wi-Fi"), isOn: $wifiDownload)
                     .tint(.green)
                     .disabled(!enabled)
                     .onChange(of: wifiDownload) { _ in
@@ -1148,10 +1148,10 @@ private struct ZagStoreUpdateAutomaticPreferencesView: View {
                         .foregroundStyle(.secondary)
                 }
             } footer: {
-                Text("Checks on launch and when returning to Zag Store. When enabled, downloads use Wi-Fi only and are SHA-256 verified. Signing and installation still require your approval. Downloads run while Zag Store is active.")
+                Text(verbatim: ZagAppLanguage.localized("Checks on launch and when returning to Zag Store. When enabled, downloads use Wi-Fi only and are SHA-256 verified. Signing and installation still require your approval. Downloads run while Zag Store is active."))
             }
         }
-        .navigationTitle("Automatic Updates")
+        .navigationTitle(ZagAppLanguage.localized("Automatic Updates"))
         .navigationBarTitleDisplayMode(.inline)
         .zagAccountCloseButton()
     }
@@ -1185,10 +1185,10 @@ private struct ZagStoreUpdateBetaPreferencesView: View {
                     }
                 }
             } footer: {
-                Text("Select the release channel. Switching channels clears the previous update and checks the new channel when automatic checks are enabled.")
+                Text(verbatim: ZagAppLanguage.localized("Select the release channel. Switching channels clears the previous update and checks the new channel when automatic checks are enabled."))
             }
         }
-        .navigationTitle("Release Channel")
+        .navigationTitle(ZagAppLanguage.localized("Release Channel"))
         .navigationBarTitleDisplayMode(.inline)
         .zagAccountCloseButton()
     }

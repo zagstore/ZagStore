@@ -183,7 +183,7 @@ struct ZagDevicesPage: View {
 		let now = Date()
 		let signing = readiness.signing
 		return VStack(alignment: .leading, spacing: 8) {
-			ZagSectionHeading(title: "Readiness")
+			ZagSectionHeading(title: ZagAppLanguage.localized("Readiness"))
 			ZagActivityGroup {
 				statusRow("Pairing", value: readiness.pairingText,
 						  detail: pairingDetail(readiness, now: now),
@@ -220,7 +220,7 @@ struct ZagDevicesPage: View {
 					} label: {
 						HStack(spacing: 6) {
 							if isChecking { ProgressView().controlSize(.small) }
-							Text(isChecking ? "Checking…" : "Check Now")
+							Text(verbatim: isChecking ? ZagAppLanguage.localized("Checking…") : ZagAppLanguage.localized("Check Now"))
 						}
 						.font(.body.weight(.semibold))
 						.frame(maxWidth: .infinity)
@@ -231,9 +231,9 @@ struct ZagDevicesPage: View {
 				}
 				.padding(14)
 			}
-			Text(ZagDeviceTransport.current.isLegacy
-				 ? "This version of iOS uses lockdown pairing and Zag VPN for installation."
-				 : "This version of iOS uses RemotePairing and Zag VPN for installation.")
+			Text(verbatim: ZagDeviceTransport.current.isLegacy
+				 ? ZagAppLanguage.localized("This version of iOS uses lockdown pairing and Zag VPN for installation.")
+				 : ZagAppLanguage.localized("This version of iOS uses RemotePairing and Zag VPN for installation."))
 				.font(.footnote)
 				.foregroundStyle(.secondary)
 				.padding(.horizontal, 4)
@@ -365,7 +365,7 @@ struct ZagDevicesPage: View {
 
 	private var storageSection: some View {
 		VStack(alignment: .leading, spacing: 8) {
-			ZagSectionHeading(title: "Storage")
+			ZagSectionHeading(title: ZagAppLanguage.localized("Storage"))
 			ZagActivityGroup {
 				VStack(alignment: .leading, spacing: 12) {
 					ZagDeviceStorageBar(report: storage.report, measuring: storage.isMeasuring)
@@ -403,7 +403,7 @@ struct ZagDevicesPage: View {
 		let facts = aboutFacts
 		let shown = showAllFacts ? facts : Array(facts.prefix(4))
 		return VStack(alignment: .leading, spacing: 8) {
-			ZagSectionHeading(title: "About This Device")
+			ZagSectionHeading(title: ZagAppLanguage.localized("About This Device"))
 			ZagActivityGroup {
 				ForEach(Array(shown.enumerated()), id: \.element.id) { index, fact in
 					rowLayout {
@@ -424,7 +424,7 @@ struct ZagDevicesPage: View {
 					Button {
 						withAnimation(.easeInOut(duration: 0.2)) { showAllFacts.toggle() }
 					} label: {
-						Text(showAllFacts ? "Show Less" : "Show All")
+						Text(verbatim: showAllFacts ? ZagAppLanguage.localized("Show Less") : ZagAppLanguage.localized("Show All"))
 							.font(.body.weight(.medium))
 							.frame(maxWidth: .infinity, alignment: .leading)
 							.padding(.horizontal, 16)
@@ -434,9 +434,9 @@ struct ZagDevicesPage: View {
 					.buttonStyle(ZagActivityRowButtonStyle())
 				}
 			}
-			Text(Self.model.marketingName == nil
-				 ? "This model isn't in Zag Store's model list yet, so only measured details are shown."
-				 : "† From Zag Store's model list. Other details are read from this device.")
+			Text(verbatim: Self.model.marketingName == nil
+				 ? ZagAppLanguage.localized("This model isn't in Zag Store's model list yet, so only measured details are shown.")
+				 : ZagAppLanguage.localized("† From Zag Store's model list. Other details are read from this device."))
 				.font(.footnote)
 				.foregroundStyle(.secondary)
 				.padding(.horizontal, 4)
@@ -575,11 +575,11 @@ private struct ZagDeviceStorageBar: View {
 		VStack(alignment: .leading, spacing: 10) {
 			HStack(alignment: .firstTextBaseline) {
 				if let volume = report?.volume {
-					Text("\(ZagStorageFormat.bytes(volume.used)) of \(ZagStorageFormat.bytes(volume.total)) used")
+					Text(verbatim: ZagAppLanguage.template("{0} of {1} used", arguments: [String(describing: ZagStorageFormat.bytes(volume.used)), String(describing: ZagStorageFormat.bytes(volume.total))]))
 						.font(.body.weight(.semibold))
 						.monospacedDigit()
 				} else {
-					Text(measuring ? "Measuring…" : "Storage unavailable")
+					Text(verbatim: measuring ? ZagAppLanguage.localized("Measuring…") : ZagAppLanguage.localized("Storage unavailable"))
 						.font(.body.weight(.semibold))
 				}
 				Spacer()
@@ -601,7 +601,7 @@ private struct ZagDeviceStorageBar: View {
 				}
 			}
 			if let volume = report?.volume, let purgeable = volume.purgeableEstimate {
-				Text("\(ZagStorageFormat.bytes(volume.available)) available now. iOS can free up to \(ZagStorageFormat.bytes(purgeable)) more when needed.")
+				Text(verbatim: ZagAppLanguage.template("{0} available now. iOS can free up to {1} more when needed.", arguments: [String(describing: ZagStorageFormat.bytes(volume.available)), String(describing: ZagStorageFormat.bytes(purgeable))]))
 					.font(.footnote)
 					.foregroundStyle(.secondary)
 					.fixedSize(horizontal: false, vertical: true)
@@ -686,7 +686,7 @@ struct ZagStorageDetailView: View {
 			Section {
 				VStack(alignment: .leading, spacing: 10) {
 					HStack(alignment: .firstTextBaseline) {
-						Text(storage.report.map { ZagStorageFormat.bytes($0.total) } ?? "Measuring…")
+						Text(verbatim: storage.report.map { ZagStorageFormat.bytes($0.total) } ?? ZagAppLanguage.localized("Measuring…"))
 							.font(.title2.weight(.bold))
 							.monospacedDigit()
 						Spacer()
@@ -741,7 +741,7 @@ struct ZagStorageDetailView: View {
 									.fixedSize(horizontal: false, vertical: true)
 							}
 							Spacer(minLength: 8)
-							Text(size > 0 ? ZagStorageFormat.bytes(size) : "None")
+							Text(verbatim: size > 0 ? ZagStorageFormat.bytes(size) : ZagAppLanguage.localized("None"))
 								.foregroundStyle(.secondary)
 								.monospacedDigit()
 						}
@@ -751,9 +751,9 @@ struct ZagStorageDetailView: View {
 			} header: {
 				Text(verbatim: ZagAppLanguage.localized("Manage Storage"))
 			} footer: {
-				Text(storage.operationsActive
-					 ? "Some items are unavailable while Zag Store is signing, installing or downloading."
-					 : "Certificates, pairing, signed apps needed for renewal, accounts, settings and history are never removed here.")
+				Text(verbatim: storage.operationsActive
+					 ? ZagAppLanguage.localized("Some items are unavailable while Zag Store is signing, installing or downloading.")
+					 : ZagAppLanguage.localized("Certificates, pairing, signed apps needed for renewal, accounts, settings and history are never removed here."))
 			}
 			if let message {
 				Section { Text(message).font(.footnote).foregroundStyle(.secondary) }

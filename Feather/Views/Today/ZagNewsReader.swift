@@ -48,7 +48,7 @@ struct ZagNewsReader: View {
 						  message: Text(article.title)) {
 					Image(systemName: "square.and.arrow.up")
 				}
-				.accessibilityLabel("Share")
+				.accessibilityLabel(ZagAppLanguage.localized("Share"))
 			}
 		}
 		.task(id: attempt) {
@@ -76,7 +76,7 @@ struct ZagNewsReader: View {
 			.offset(y: -pull)
 		}
 		.frame(width: width, height: height)
-		.accessibilityLabel(article.cover?.alt.isEmpty == false ? article.cover!.alt : "Cover image")
+		.accessibilityLabel(article.cover?.alt.isEmpty == false ? article.cover!.alt : ZagAppLanguage.localized("Cover image"))
 		.accessibilityAddTraits(.isImage)
 	}
 
@@ -98,12 +98,12 @@ struct ZagNewsReader: View {
 				Image("ZagSplashFull").resizable().scaledToFill()
 					.frame(width: 22, height: 22).clipShape(Circle())
 					.accessibilityHidden(true)
-				Text("Zag Store")
+				Text(verbatim: ZagAppLanguage.localized("Zag Store"))
 					.fontWeight(.semibold)
 				Text("·")
 				Text(ZagTodayDate.long(article.published))
 				Text("·")
-				Text("\(article.readingMinutes) min read")
+				Text(verbatim: ZagAppLanguage.template("{0} min read", arguments: [String(describing: article.readingMinutes)]))
 			}
 			.font(.footnote)
 			.foregroundStyle(.secondary)
@@ -133,12 +133,12 @@ struct ZagNewsReader: View {
 				Image(systemName: "wifi.exclamationmark")
 					.font(.system(size: 28, weight: .medium))
 					.foregroundStyle(.secondary)
-				Text("This story couldn't be loaded")
+				Text(verbatim: ZagAppLanguage.localized("This story couldn't be loaded"))
 					.font(.headline)
-				Text("Check your connection and try again.")
+				Text(verbatim: ZagAppLanguage.localized("Check your connection and try again."))
 					.font(.subheadline)
 					.foregroundStyle(.secondary)
-				Button("Try Again") { attempt += 1 }
+				Button(ZagAppLanguage.localized("Try Again")) { attempt += 1 }
 					.buttonStyle(.bordered)
 			}
 			.frame(maxWidth: .infinity)
@@ -530,6 +530,6 @@ struct ZagAllNewsView: View {
 		}
 		.listStyle(.plain)
 		.scrollContentBackground(.hidden)
-		.navigationTitle("News")
+		.navigationTitle(ZagAppLanguage.localized("News"))
 	}
 }

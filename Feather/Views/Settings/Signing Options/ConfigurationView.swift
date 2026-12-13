@@ -29,10 +29,10 @@ struct ConfigurationView: View {
 		List {
 			if ZagSigningMethodAvailability.freeAccountEnabled {
 				Section {
-					Toggle("Delete Imported App After Signing", isOn: $_optionsManager.appleIDOptions.deleteImportAfterSigning)
-					Toggle("Automatic Refresh", isOn: $automaticRefresh)
+					Toggle(ZagAppLanguage.localized("Delete Imported App After Signing"), isOn: $_optionsManager.appleIDOptions.deleteImportAfterSigning)
+					Toggle(ZagAppLanguage.localized("Automatic Refresh"), isOn: $automaticRefresh)
 						.onChange(of: automaticRefresh) { _ in ZagBackgroundUpdateRefresh.shared.applySchedulingPreference() }
-					Toggle("Expiration Notifications", isOn: $expirationNotifications)
+					Toggle(ZagAppLanguage.localized("Expiration Notifications"), isOn: $expirationNotifications)
 						.onChange(of: expirationNotifications) { enabled in
 							Task {
 								if enabled {
@@ -47,12 +47,12 @@ struct ConfigurationView: View {
 				} header: {
 					ZagSigningMethodLabel(title: ZagSigningMethod.freeAppleAccount.title, appleID: true)
 				} footer: {
-					Text("Automatic Refresh starts when 48 hours or less remain. iOS decides when background work can run.")
+					Text(verbatim: ZagAppLanguage.localized("Automatic Refresh starts when 48 hours or less remain. iOS decides when background work can run."))
 					if lastAutomaticRefresh > 0 {
 						Text("Last automatic refresh: \(Date(timeIntervalSince1970: lastAutomaticRefresh).formatted())")
 					}
 					if notificationPermissionDenied {
-						Text("Allow notifications for Zag Store in iOS Settings to receive expiration reminders.")
+						Text(verbatim: ZagAppLanguage.localized("Allow notifications for Zag Store in iOS Settings to receive expiration reminders."))
 					}
 				}
 			}
@@ -74,7 +74,7 @@ struct ConfigurationView: View {
 				Menu {
 					_randomMenuItem()
 				} label: {
-					Label("PPQ String", systemImage: "character.textbox")
+					Label(ZagAppLanguage.localized("PPQ String"), systemImage: "character.textbox")
 						.foregroundStyle(.primary)
 				}
 			} header: {
@@ -84,19 +84,19 @@ struct ConfigurationView: View {
 			}
 			#if os(iOS) && !targetEnvironment(macCatalyst)
 			Section {
-				Toggle("Enable TrollStore", isOn: $trollStoreEnabled)
+				Toggle(ZagAppLanguage.localized("Enable TrollStore"), isOn: $trollStoreEnabled)
 					.onChange(of: trollStoreEnabled) { enabled in
 						if !enabled && signingPreference == .trollStore { signingPreference = .askEveryTime }
 					}
 				NavigationLink {
 					ZagTrollStoreLocalInstallView()
 				} label: {
-					Label("Install App Archive", systemImage: "arrow.down.app")
+					Label(ZagAppLanguage.localized("Install App Archive"), systemImage: "arrow.down.app")
 				}
 			} header: {
-				Text("TrollStore")
+				Text(verbatim: ZagAppLanguage.localized("TrollStore"))
 			} footer: {
-				Text("For TrollStore and TrollStore Lite. Complete installation in TrollStore; Zag Store can’t confirm whether it finished.")
+				Text(verbatim: ZagAppLanguage.localized("For TrollStore and TrollStore Lite. Complete installation in TrollStore; Zag Store can’t confirm whether it finished."))
 			}
 			#endif
 			SigningOptionsView(options: $_optionsManager.options)

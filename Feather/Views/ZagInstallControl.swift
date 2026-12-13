@@ -50,7 +50,7 @@ private struct CancelAccessibility: ViewModifier {
 
 	func body(content: Content) -> some View {
 		if let cancel {
-			content.accessibilityAction(named: Text("Cancel Installation"), cancel)
+			content.accessibilityAction(named: Text(verbatim: ZagAppLanguage.localized("Cancel Installation")), cancel)
 		} else {
 			content
 		}

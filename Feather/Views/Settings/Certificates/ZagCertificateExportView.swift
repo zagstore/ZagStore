@@ -29,52 +29,52 @@ struct ZagCertificateExportView: View {
         Form {
             Section {
                 if let profile = Storage.shared.getProvisionFileDecoded(for: cert) {
-                    LabeledContent("Identity", value: cert.nickname ?? profile.Name)
-                    LabeledContent("Team", value: profile.TeamName)
+                    LabeledContent(ZagAppLanguage.localized("Identity"), value: cert.nickname ?? profile.Name)
+                    LabeledContent(ZagAppLanguage.localized("Team"), value: profile.TeamName)
                 }
-                Toggle("Include P12 Private Key", isOn: $includePrivateKey)
+                Toggle(ZagAppLanguage.localized("Include P12 Private Key"), isOn: $includePrivateKey)
                     .tint(.accentColor)
             } header: {
-                Text("Export Options")
+                Text(verbatim: ZagAppLanguage.localized("Export Options"))
             } footer: {
-                Text(includePrivateKey
-                     ? "A P12 contains a private signing key. Only share it with a destination you trust. Zag Store will not include the P12 password."
-                     : "Exports only the provisioning profile. This does not contain your P12 private signing key.")
+                Text(verbatim: includePrivateKey
+                     ? ZagAppLanguage.localized("A P12 contains a private signing key. Only share it with a destination you trust. Zag Store will not include the P12 password.")
+                     : ZagAppLanguage.localized("Exports only the provisioning profile. This does not contain your P12 private signing key."))
             }
 
             Section {
                 Button {
                     _prepareExport()
                 } label: {
-                    Label("Share Selected Files", systemImage: "square.and.arrow.up")
+                    Label(ZagAppLanguage.localized("Share Selected Files"), systemImage: "square.and.arrow.up")
                 }
             } header: {
-                Text("Share")
+                Text(verbatim: ZagAppLanguage.localized("Share"))
             } footer: {
-                Text("The original signing files stay in Zag Store. The receiving app controls any copies you share.")
+                Text(verbatim: ZagAppLanguage.localized("The original signing files stay in Zag Store. The receiving app controls any copies you share."))
             }
         }
-        .navigationTitle("Export Signing Files")
+        .navigationTitle(ZagAppLanguage.localized("Export Signing Files"))
         .navigationBarTitleDisplayMode(.inline)
         .confirmationDialog(
-            includePrivateKey ? "Share Private Signing Key?" : "Share Provisioning Profile?",
+            includePrivateKey ? ZagAppLanguage.localized("Share Private Signing Key?") : ZagAppLanguage.localized("Share Provisioning Profile?"),
             isPresented: $confirming,
             titleVisibility: .visible
         ) {
-            Button(includePrivateKey ? "Share P12 and Profile" : "Share Profile") {
+            Button(includePrivateKey ? ZagAppLanguage.localized("Share P12 and Profile") : ZagAppLanguage.localized("Share Profile")) {
                 _presentShare()
             }
             Button(ZagAppLanguage.localized("Cancel"), role: .cancel) {}
         } message: {
-            Text(includePrivateKey
-                 ? "Anyone who obtains the P12 and its password may be able to sign apps as this identity. The password will not be included."
-                 : "This shares a copy of your provisioning profile, not your private signing key.")
+            Text(verbatim: includePrivateKey
+                 ? ZagAppLanguage.localized("Anyone who obtains the P12 and its password may be able to sign apps as this identity. The password will not be included.")
+                 : ZagAppLanguage.localized("This shares a copy of your provisioning profile, not your private signing key."))
         }
         .sheet(item: $sharing) { payload in
             ZagCertificateShareSheet(urls: payload.urls)
                 .ignoresSafeArea()
         }
-        .alert("Export Unavailable", isPresented: Binding(
+        .alert(ZagAppLanguage.localized("Export Unavailable"), isPresented: Binding(
             get: { errorMessage != nil },
             set: { if !$0 { errorMessage = nil } }
         )) {

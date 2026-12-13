@@ -59,24 +59,24 @@ struct ZagADIProvisioningConfirmView: View {
 			Section {
 				Label {
 					VStack(alignment: .leading, spacing: 3) {
-						Text("Register this device with Apple").font(.subheadline.weight(.medium))
+						Text(verbatim: ZagAppLanguage.localized("Register this device with Apple")).font(.subheadline.weight(.medium))
 						Text("Native signing needs a one-time anisette/ADI provisioning for this \(ZagDeviceWording.noun). It identifies this device to Apple so a development profile can later be issued.")
 							.font(.caption).foregroundStyle(.secondary)
 					}
 				} icon: { Image(systemName: "cpu").foregroundStyle(tint) }
 			} header: {
-				Text("Device provisioning")
+				Text(verbatim: ZagAppLanguage.localized("Device provisioning"))
 			}
 
 			if model.alreadyProvisioned {
 				Section {
-					Label("This device is already provisioned.", systemImage: "checkmark.seal.fill")
+					Label(ZagAppLanguage.localized("This device is already provisioned."), systemImage: "checkmark.seal.fill")
 						.font(.footnote).foregroundStyle(.green)
 				}
 			} else {
 				Section {
 					Toggle(isOn: $model.confirmed) {
-						Text("I understand this contacts Apple to register this device.")
+						Text(verbatim: ZagAppLanguage.localized("I understand this contacts Apple to register this device."))
 							.font(.footnote)
 					}
 					Button {
@@ -84,13 +84,13 @@ struct ZagADIProvisioningConfirmView: View {
 					} label: {
 						HStack {
 							Spacer()
-							if model.isWorking { ProgressView() } else { Text("Provision This Device").fontWeight(.semibold) }
+							if model.isWorking { ProgressView() } else { Text(verbatim: ZagAppLanguage.localized("Provision This Device")).fontWeight(.semibold) }
 							Spacer()
 						}
 					}
 					.disabled(!model.confirmed || model.isWorking)
 				} footer: {
-					Text("Nothing is sent until you confirm above and tap Provision. No certificate is created or revoked, no CSR is submitted and no app is signed by this step — it only registers the device. You can stop at any time.")
+					Text(verbatim: ZagAppLanguage.localized("Nothing is sent until you confirm above and tap Provision. No certificate is created or revoked, no CSR is submitted and no app is signed by this step — it only registers the device. You can stop at any time."))
 				}
 			}
 
@@ -98,7 +98,7 @@ struct ZagADIProvisioningConfirmView: View {
 				Section { Label(status, systemImage: "info.circle").font(.footnote).foregroundStyle(.secondary) }
 			}
 		}
-		.navigationTitle("Set Up Device")
+		.navigationTitle(ZagAppLanguage.localized("Set Up Device"))
 		.navigationBarTitleDisplayMode(.inline)
 		.task { await model.refresh() }
 	}

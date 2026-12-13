@@ -39,7 +39,7 @@ struct ZagDeveloperModeGuidanceView: View {
         } label: {
             HStack(spacing: 8) {
                 Label {
-                    Text("Developer Mode").foregroundStyle(.primary)
+                    Text(verbatim: ZagAppLanguage.localized("Developer Mode")).foregroundStyle(.primary)
                         .lineLimit(dynamicTypeSize > .large ? nil : 1)
                         .background {
                             GeometryReader { geometry in

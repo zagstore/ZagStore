@@ -201,7 +201,7 @@ struct ZagCertificateCard: View {
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(ZagAppLanguage.localized("Copy Certificate Name"))
-                        .accessibilityHint("Copies the original provisioning profile name")
+                        .accessibilityHint(ZagAppLanguage.localized("Copies the original provisioning profile name"))
                     }
 
                     Text(team)
@@ -216,7 +216,7 @@ struct ZagCertificateCard: View {
             HStack(spacing: 6) {
                 if needsAttention {
                     Label(
-                        status ?? "Needs Attention",
+                        status ?? ZagAppLanguage.localized("Needs Attention"),
                         systemImage: "exclamationmark.circle"
                     )
                     .foregroundStyle(Color.orange)
@@ -239,13 +239,13 @@ struct ZagCertificateCard: View {
             .padding(.top, 1)
 
             if let serial {
-                Text("SN: \(serial)").font(.caption2.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
+                Text(verbatim: ZagAppLanguage.template("SN: {0}", arguments: [String(describing: serial)])).font(.caption2.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
             }
             if let detail {
                 Text(detail).font(.caption2).foregroundStyle(.secondary)
             }
             if ppq {
-                Label("PPQ Check", systemImage: "shield.lefthalf.filled")
+                Label(ZagAppLanguage.localized("PPQ Check"), systemImage: "shield.lefthalf.filled")
                     .font(.caption2.weight(.medium))
                     .foregroundStyle(.secondary)
             }

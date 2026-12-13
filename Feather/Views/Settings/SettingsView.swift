@@ -481,12 +481,12 @@ struct SettingsView: View {
 					.contentShape(Rectangle())
 					.onTapGesture { _selectedCertificateInfo = cert }
                     .contextMenu {
-                        Button("Rename", systemImage: "pencil") {
+                        Button(ZagAppLanguage.localized("Rename"), systemImage: "pencil") {
                             _renameSettingsCertificate = cert
                             _renameSettingsName = cert.nickname ?? ""
                             _renameSettingsPresented = true
                         }
-                        Button("Copy Name", systemImage: "doc.on.doc") {
+                        Button(ZagAppLanguage.localized("Copy Name"), systemImage: "doc.on.doc") {
                             UIPasteboard.general.string = Storage.shared.getProvisionFileDecoded(for: cert)?.Name ?? cert.nickname ?? "Certificate"
                             UINotificationFeedbackGenerator().notificationOccurred(.success)
                         }
@@ -504,7 +504,7 @@ struct SettingsView: View {
                         _renameSettingsName = cert.nickname ?? ""
                         _renameSettingsPresented = true
                     } label: {
-                        Label("Rename Certificate", systemImage: "pencil")
+                        Label(ZagAppLanguage.localized("Rename Certificate"), systemImage: "pencil")
                     }
                     .accessibilityIdentifier("settings.renameCertificate")
 				} else {
@@ -619,7 +619,7 @@ struct SettingsView: View {
 						Button(action: { onAccountBack?() }) {
 							Image(systemName: "chevron.left")
 						}
-						.accessibilityLabel("Back")
+						.accessibilityLabel(ZagAppLanguage.localized("Back"))
 					}
 					if !embeddedInAccountNavigation {
 						Button {
@@ -628,7 +628,7 @@ struct SettingsView: View {
 							ZagGitHubToolbarGlyph()
 						}
 						.foregroundStyle(.primary)
-						.accessibilityLabel("GitHub Repository")
+						.accessibilityLabel(ZagAppLanguage.localized("GitHub Repository"))
 					}
 					if _isReorderingSettings {
 						Button {
@@ -639,24 +639,24 @@ struct SettingsView: View {
 							Image(systemName: "checkmark")
 						}
 						.foregroundStyle(.primary)
-						.accessibilityLabel("Done Reordering")
+						.accessibilityLabel(ZagAppLanguage.localized("Done Reordering"))
 					} else {
 						Menu {
 							Button { _selectSettingsSectionOrder("default") } label: {
-								Label("Default", systemImage: _settingsSectionSortMode == "default" ? "checkmark" : "ellipsis")
+								Label(ZagAppLanguage.localized("Default"), systemImage: _settingsSectionSortMode == "default" ? "checkmark" : "ellipsis")
 							}
 							Button { _selectSettingsSectionOrder("custom") } label: {
-								Label("Custom", systemImage: _settingsSectionSortMode == "custom" ? "checkmark" : "list.bullet")
+								Label(ZagAppLanguage.localized("Custom"), systemImage: _settingsSectionSortMode == "custom" ? "checkmark" : "list.bullet")
 							}
 							Divider()
 							Button { _beginSettingsSectionReordering() } label: {
-								Label("Reorder", systemImage: "arrow.up.arrow.down")
+								Label(ZagAppLanguage.localized("Reorder"), systemImage: "arrow.up.arrow.down")
 							}
 						} label: {
 							ZagNavigationZSlidersGlyph()
 						}
 						.foregroundStyle(.primary)
-						.accessibilityLabel("Settings Options")
+						.accessibilityLabel(ZagAppLanguage.localized("Settings Options"))
 
 					}
 				}
@@ -673,7 +673,7 @@ struct SettingsView: View {
 						} label: {
 							Image(systemName: _advancedSettingsUnlocked ? "lock.open.fill" : "lock.fill")
 						}
-						.accessibilityLabel(_advancedSettingsUnlocked ? "Lock Advanced Settings" : "Unlock Advanced Settings")
+						.accessibilityLabel(_advancedSettingsUnlocked ? ZagAppLanguage.localized("Lock Advanced Settings") : ZagAppLanguage.localized("Unlock Advanced Settings"))
 						Button(action: { closeAccount?() }) {
 							Image(systemName: "xmark")
 						}
@@ -690,7 +690,7 @@ struct SettingsView: View {
 							Image(systemName: _advancedSettingsUnlocked ? "lock.open.fill" : "lock.fill")
 						}
 						.foregroundStyle(.primary)
-						.accessibilityLabel(_advancedSettingsUnlocked ? "Lock Advanced Settings" : "Unlock Advanced Settings")
+						.accessibilityLabel(_advancedSettingsUnlocked ? ZagAppLanguage.localized("Lock Advanced Settings") : ZagAppLanguage.localized("Unlock Advanced Settings"))
 						ZagProfileToolbarButton()
 							.tint(.primary)
 							.padding(.trailing, -2)
@@ -727,25 +727,25 @@ struct SettingsView: View {
                 CertificatesInfoView(cert: cert)
             }
         }
-        .alert("Rename Certificate", isPresented: $_renameSettingsPresented, presenting: _renameSettingsCertificate) { cert in
-            TextField("Name", text: $_renameSettingsName)
-            Button("Cancel", role: .cancel) {}
-            Button("Save") {
+        .alert(ZagAppLanguage.localized("Rename Certificate"), isPresented: $_renameSettingsPresented, presenting: _renameSettingsCertificate) { cert in
+            TextField(ZagAppLanguage.localized("Name"), text: $_renameSettingsName)
+            Button(ZagAppLanguage.localized("Cancel"), role: .cancel) {}
+            Button(ZagAppLanguage.localized("Save")) {
                 let name = _renameSettingsName.trimmingCharacters(in: .whitespacesAndNewlines)
                 cert.nickname = name.isEmpty ? nil : name
                 Storage.shared.saveContext()
             }
         }
-		.alert("Send Feedback", isPresented: $_showFeedback) {
-			Button("GitHub") { openURL(Self.githubIssuesURL) }
-			Button("Discord") { openURL(Self.discordURL) }
-			Button("Send Email") {
+		.alert(ZagAppLanguage.localized("Send Feedback"), isPresented: $_showFeedback) {
+			Button(ZagAppLanguage.localized("GitHub")) { openURL(Self.githubIssuesURL) }
+			Button(ZagAppLanguage.localized("Discord")) { openURL(Self.discordURL) }
+			Button(ZagAppLanguage.localized("Send Email")) {
 				if let email = Self.feedbackEmailURL { openURL(email) }
 			}
 			.disabled(Self.feedbackEmailURL == nil)
-			Button("Cancel", role: .cancel) {}
+			Button(ZagAppLanguage.localized("Cancel"), role: .cancel) {}
 		} message: {
-			Text("Choose a method to send feedback:")
+			Text(verbatim: ZagAppLanguage.localized("Choose a method to send feedback:"))
 		}
 		.alert(
 			ZagAppLanguage.localized("Delete Certificate?"),
@@ -869,7 +869,7 @@ extension SettingsView {
 				Label {
 					VStack(alignment: .leading, spacing: 2) {
 						Text(verbatim: ZagAppLanguage.localized("Apple IDs"))
-						Text("Sign apps on-device with multiple free Apple Accounts")
+						Text(verbatim: ZagAppLanguage.localized("Sign apps on-device with multiple free Apple Accounts"))
 							.font(.caption).foregroundStyle(.secondary)
 					}
 				} icon: {
@@ -882,7 +882,7 @@ extension SettingsView {
 			}
 			.accessibilityIdentifier("settings.appleSigning")
 		} header: {
-			Text(" Accounts")
+			Text(verbatim: ZagAppLanguage.localized(" Accounts"))
 		}
 	}
 
@@ -890,17 +890,17 @@ extension SettingsView {
 	private var _advancedSettingsSections: some View {
 		Section {
 			Toggle(isOn: $_showInternalMetadata) {
-				Label("Show Internal Metadata", systemImage: "curlybraces")
+				Label(ZagAppLanguage.localized("Show Internal Metadata"), systemImage: "curlybraces")
 			}
 		} header: {
-			Text("Developer Options")
+			Text(verbatim: ZagAppLanguage.localized("Developer Options"))
 		} footer: {
-			Text("Developer controls expose additional Zag Store internals for testing and troubleshooting.")
+			Text(verbatim: ZagAppLanguage.localized("Developer controls expose additional Zag Store internals for testing and troubleshooting."))
 		}
 
 		Section {
 			NavigationLink(value: ZagSettingsDestination.signatureDiagnostics) {
-                Label("Self-Update Signature Diagnostics", systemImage: "checkmark.shield")
+                Label(ZagAppLanguage.localized("Self-Update Signature Diagnostics"), systemImage: "checkmark.shield")
             }
 			#if ZAG_BYOC_HANDOFF
 			// Checks this copy's embedded profile with the certificate handoff's
@@ -908,13 +908,13 @@ extension SettingsView {
 			Button {
 				_profileVerification = ZagHandoffProfileCheck.result()
 			} label: {
-				Label("Verify Installed Apple Profile", systemImage: "checkmark.seal")
+				Label(ZagAppLanguage.localized("Verify Installed Apple Profile"), systemImage: "checkmark.seal")
 			}
-			.alert("Verify Installed Apple Profile", isPresented: Binding(
+			.alert(ZagAppLanguage.localized("Verify Installed Apple Profile"), isPresented: Binding(
 				get: { _profileVerification != nil },
 				set: { if !$0 { _profileVerification = nil } }
 			)) {
-				Button("Done", role: .cancel) { _profileVerification = nil }
+				Button(ZagAppLanguage.localized("Done"), role: .cancel) { _profileVerification = nil }
 			} message: {
 				Text(_profileVerification ?? "")
 			}
@@ -926,34 +926,34 @@ extension SettingsView {
 			// this version). Debug builds use the simulated screen below.
 			if ZagAppleAccountsFeature.isEnabled {
 				NavigationLink(value: ZagSettingsDestination.storedAccountData) {
-					Label("Apple Accounts: Stored Account Data", systemImage: "externaldrive.badge.person.crop")
+					Label(ZagAppLanguage.localized("Apple Accounts: Stored Account Data"), systemImage: "externaldrive.badge.person.crop")
 				}
 				.accessibilityIdentifier("settings.appleAccounts.storedData")
 			}
 			#if DEBUG
 			NavigationLink(value: ZagSettingsDestination.debugSignIn) {
-				Label("Apple Account (Simulated)", systemImage: "person.badge.key")
+				Label(ZagAppLanguage.localized("Apple Account (Simulated)"), systemImage: "person.badge.key")
 			}
 			NavigationLink(value: ZagSettingsDestination.debugAccounts) {
-				Label("Apple Accounts (Simulated)", systemImage: "person.2.badge.key")
+				Label(ZagAppLanguage.localized("Apple Accounts (Simulated)"), systemImage: "person.2.badge.key")
 			}
 			#endif
 			#if DEBUG || ZAG_LIVE_EXPERIMENT
 			NavigationLink(value: ZagSettingsDestination.installedProfiles) {
-				Label("Installed Profiles (Read Only)", systemImage: "lock.doc")
+				Label(ZagAppLanguage.localized("Installed Profiles (Read Only)"), systemImage: "lock.doc")
 			}
 			#endif
 			#if ZAG_LIVE_EXPERIMENT
 			// G5 (checklist M13): the experiment build's one live screen.
 			NavigationLink(value: ZagSettingsDestination.liveExperiment) {
-				Label("Live Test", systemImage: "flask")
+				Label(ZagAppLanguage.localized("Live Test"), systemImage: "flask")
 			}
 			#endif
 			#if ZAG_SIGNING_EXPERIMENT
 			// Supervised first real imported-identity signing experiment. Signs a
 			// minimal dev.zagstore.ptteamprobe app on-device; never installs it.
 			NavigationLink(value: ZagSettingsDestination.signingExperiment) {
-				Label("First Signing Experiment", systemImage: "signature")
+				Label(ZagAppLanguage.localized("First Signing Experiment"), systemImage: "signature")
 			}
 			#endif
 			#if ZAG_CERT_REPLACEMENT_EXPERIMENT
@@ -961,21 +961,21 @@ extension SettingsView {
 			// disabled portal unless a live portal is explicitly enabled; every
 			// mutation is separately confirmed and nothing is guaranteed.
 			NavigationLink(value: ZagSettingsDestination.certificateReplacement) {
-				Label("Replace a Certificate", systemImage: "arrow.triangle.2.circlepath")
+				Label(ZagAppLanguage.localized("Replace a Certificate"), systemImage: "arrow.triangle.2.circlepath")
 			}
 			#endif
 		} header: {
-			Text("Experimental Features")
+			Text(verbatim: ZagAppLanguage.localized("Experimental Features"))
 		}
 
 		Section {
 			NavigationLink(value: ZagSettingsDestination.logging) {
-				Label("Logging", systemImage: "doc.text.magnifyingglass")
+				Label(ZagAppLanguage.localized("Logging"), systemImage: "doc.text.magnifyingglass")
 			}
 		} header: {
-			Text("Logging")
+			Text(verbatim: ZagAppLanguage.localized("Logging"))
 		} footer: {
-			Text("Detailed Zag Store runtime logging and log management will live here.")
+			Text(verbatim: ZagAppLanguage.localized("Detailed Zag Store runtime logging and log management will live here."))
 		}
 	}
 
@@ -1075,7 +1075,7 @@ extension SettingsView {
                     Label(ZagAppLanguage.localized("App Icon"), systemImage: "app.badge")
                 }
             } header: {
-                Text("Zag Store")
+                Text(verbatim: ZagAppLanguage.localized("Zag Store"))
             } footer: {
                 Text(verbatim: ZagAppLanguage.localized("Unleash full Zag Store customisation"))
             }
@@ -1100,7 +1100,7 @@ extension SettingsView {
 			} header: {
 				Text(ZagAppLanguage.localized("Certificates"))
 			} footer: {
-				Text("The identity Zag Store signs with, and how it chooses. Always Ask lets you pick for each app.")
+				Text(verbatim: ZagAppLanguage.localized("The identity Zag Store signs with, and how it chooses. Always Ask lets you pick for each app."))
 			}
 
 		case .features:
@@ -1119,13 +1119,13 @@ extension SettingsView {
 					Label(ZagAppLanguage.localized("Privacy"), systemImage: "hand.raised")
 				}
 				NavigationLink(value: ZagSettingsDestination.installationDiagnostics) {
-					Label("Installation Diagnostics", systemImage: "arrow.down.app")
+					Label(ZagAppLanguage.localized("Installation Diagnostics"), systemImage: "arrow.down.app")
 				}
 				NavigationLink(value: ZagSettingsDestination.updateDiagnostics) {
-					Label("Update Diagnostics", systemImage: "waveform.path.ecg.rectangle")
+					Label(ZagAppLanguage.localized("Update Diagnostics"), systemImage: "waveform.path.ecg.rectangle")
 				}
 				NavigationLink(value: ZagSettingsDestination.repositoryPerformance) {
-					Label("Repo Performance", systemImage: "speedometer")
+					Label(ZagAppLanguage.localized("Repo Performance"), systemImage: "speedometer")
 				}
 				NavigationLink(value: ZagSettingsDestination.performance) {
 					Label(ZagAppLanguage.localized("Performance"), systemImage: "chart.xyaxis.line")
@@ -1165,7 +1165,7 @@ extension SettingsView {
 				.disabled(!_automaticUpdatePreparation)
 
 				Toggle(isOn: $_disableIdleTimeout) {
-					Label("Disable Idle Timeout", systemImage: "sun.max")
+					Label(ZagAppLanguage.localized("Disable Idle Timeout"), systemImage: "sun.max")
 				}
 				.onChange(of: _disableIdleTimeout) { enabled in
 					UIApplication.shared.isIdleTimerDisabled = enabled
@@ -1173,7 +1173,7 @@ extension SettingsView {
 			} header: {
 				Text(verbatim: ZagAppLanguage.localized("Refreshing Apps"))
 			} footer: {
-				Text("Background Updates controls Zag Store’s scheduled checks. Automatic Preparation downloads and signs discovered updates. Automatic Installation attempts unattended installation when the RPPairing installation method and its direct transport are available.")
+				Text(verbatim: ZagAppLanguage.localized("Background Updates controls Zag Store’s scheduled checks. Automatic Preparation downloads and signs discovered updates. Automatic Installation attempts unattended installation when the RPPairing installation method and its direct transport are available."))
 			}
 
 		case .aboutUs:
@@ -1316,10 +1316,10 @@ extension SettingsView {
 	private var _backupAndRestoreSection: some View {
 		Section {
 			NavigationLink(value: ZagSettingsDestination.backup) {
-				Label("Backup Settings", systemImage: "square.and.arrow.up")
+				Label(ZagAppLanguage.localized("Backup Settings"), systemImage: "square.and.arrow.up")
 			}
 			NavigationLink(value: ZagSettingsDestination.restore) {
-				Label("Restore Settings", systemImage: "square.and.arrow.down")
+				Label(ZagAppLanguage.localized("Restore Settings"), systemImage: "square.and.arrow.down")
 			}
 		} header: {
 			Text(verbatim: ZagAppLanguage.localized("Backup & Restore"))
@@ -1340,7 +1340,7 @@ extension SettingsView {
 					}
 				} label: {
 					_aboutCardRow(icon: { FRAppIconView(size: 25) }, title: {
-						Text("Zag Store").foregroundStyle(.primary)
+						Text(verbatim: ZagAppLanguage.localized("Zag Store")).foregroundStyle(.primary)
 					}, chevron: true)
 				}
 				.buttonStyle(ZagActivityRowButtonStyle())
@@ -1358,7 +1358,7 @@ extension SettingsView {
 					}, title: {
 						VStack(alignment: .leading, spacing: 2) {
 							Text(verbatim: ZagAppLanguage.localized("Setup Guide")).foregroundStyle(.tint)
-							Text("Signing, Apple IDs and pairing, step by step")
+							Text(verbatim: ZagAppLanguage.localized("Signing, Apple IDs and pairing, step by step"))
 								.font(.caption).foregroundStyle(.secondary)
 						}
 					})
@@ -1426,7 +1426,7 @@ extension SettingsView {
     
 	private func _presentAdvancedSettingsWarning() {
 		let alert = UIAlertController(
-			title: "Advanced Settings",
+			title: ZagAppLanguage.localized("Advanced Settings"),
 			message: "Developer Options and Experimental Features are intended for advanced users. These settings may affect Zag Store’s behaviour and stability.",
 			preferredStyle: .alert
 		)
@@ -1578,20 +1578,20 @@ private struct ZagLoggingSettingsView: View {
 	var body: some View {
 		Form {
 			Section {
-				LabeledContent("Status", value: verboseLogging ? "Verbose" : "Standard")
-				LabeledContent("Entries", value: "\(logSnapshot.entryCount)")
-				LabeledContent("Log Size", value: ByteCountFormatter.string(fromByteCount: Int64(logSnapshot.byteCount), countStyle: .file))
-				LabeledContent("Last Event", value: _lastEventText)
+				LabeledContent(ZagAppLanguage.localized("Status"), value: verboseLogging ? "Verbose" : "Standard")
+				LabeledContent(ZagAppLanguage.localized("Entries"), value: "\(logSnapshot.entryCount)")
+				LabeledContent(ZagAppLanguage.localized("Log Size"), value: ByteCountFormatter.string(fromByteCount: Int64(logSnapshot.byteCount), countStyle: .file))
+				LabeledContent(ZagAppLanguage.localized("Last Event"), value: _lastEventText)
 			} header: {
-				Text("Overview")
+				Text(verbatim: ZagAppLanguage.localized("Overview"))
 			}
 
 			Section {
 				_currentSessionHealthCard
 			} header: {
-				Text("Current Session")
+				Text(verbatim: ZagAppLanguage.localized("Current Session"))
 			} footer: {
-				Text("Session health reflects only events recorded since the latest Zag Store launch marker.")
+				Text(verbatim: ZagAppLanguage.localized("Session health reflects only events recorded since the latest Zag Store launch marker."))
 			}
 
 			Section {
@@ -1604,16 +1604,16 @@ private struct ZagLoggingSettingsView: View {
 			} header: {
 				Text(verbatim: ZagAppLanguage.localized("Activity"))
 			} footer: {
-				Text("Counts reflect retained events. Tap a row to open the matching filtered log.")
+				Text(verbatim: ZagAppLanguage.localized("Counts reflect retained events. Tap a row to open the matching filtered log."))
 			}
 
 			Section {
 				Toggle(isOn: $verboseLogging) {
-					Label("Verbose Logging", systemImage: "text.alignleft")
+					Label(ZagAppLanguage.localized("Verbose Logging"), systemImage: "text.alignleft")
 				}
 				.tint(.green)
 			} footer: {
-				Text("Records detailed Zag Store activity for troubleshooting. Warnings and errors are retained even when verbose logging is off. Logs are capped automatically to prevent unlimited storage growth.")
+				Text(verbatim: ZagAppLanguage.localized("Records detailed Zag Store activity for troubleshooting. Warnings and errors are retained even when verbose logging is off. Logs are capped automatically to prevent unlimited storage growth."))
 			}
 
 			Section {
@@ -1625,54 +1625,54 @@ private struct ZagLoggingSettingsView: View {
 					Button {
 						UIPasteboard.general.string = keys
 					} label: {
-						Label("Copy Metadata Keys", systemImage: "doc.on.doc")
+						Label(ZagAppLanguage.localized("Copy Metadata Keys"), systemImage: "doc.on.doc")
 					}
 				} else {
-					Text("Refresh the Installed apps inventory first.")
+					Text(verbatim: ZagAppLanguage.localized("Refresh the Installed apps inventory first."))
 						.foregroundStyle(.secondary)
 				}
 			} header: {
-				Text("Installed App Metadata Keys")
+				Text(verbatim: ZagAppLanguage.localized("Installed App Metadata Keys"))
 			} footer: {
-				Text("Temporary diagnostic showing the InstallationProxy metadata keys returned by iOS.")
+				Text(verbatim: ZagAppLanguage.localized("Temporary diagnostic showing the InstallationProxy metadata keys returned by iOS."))
 			}
 
 			Section {
 				Button {
 					_generateDiagnosticReport()
 				} label: {
-					Label("Generate Diagnostic Report", systemImage: "stethoscope")
+					Label(ZagAppLanguage.localized("Generate Diagnostic Report"), systemImage: "stethoscope")
 				}
 
 				ZagDeferredNavigationLink(scope: Self.self, destination: ZagLogViewerView().zagSettingsDestinationAvatar()) {
-					Label("View Logs", systemImage: "doc.text")
+					Label(ZagAppLanguage.localized("View Logs"), systemImage: "doc.text")
 				}
 				Button {
 					UIPasteboard.general.string = ZagLogger.shared.read()
 				} label: {
-					Label("Copy Logs", systemImage: "doc.on.doc")
+					Label(ZagAppLanguage.localized("Copy Logs"), systemImage: "doc.on.doc")
 				}
 				Button {
 					shareURL = ZagLogger.shared.logURL
 				} label: {
-					Label("Export Logs", systemImage: "square.and.arrow.up")
+					Label(ZagAppLanguage.localized("Export Logs"), systemImage: "square.and.arrow.up")
 				}
 				Button(role: .destructive) {
 					_presentClearLogsWarning()
 				} label: {
-					Label("Clear Logs", systemImage: "trash")
+					Label(ZagAppLanguage.localized("Clear Logs"), systemImage: "trash")
 				}
 			} header: {
-				Text("Diagnostics & Logs")
+				Text(verbatim: ZagAppLanguage.localized("Diagnostics & Logs"))
 			} footer: {
-				Text("Diagnostic reports contain app, RPPairing, inventory, repository provenance summary and logs. Pairing records, certificate material and private keys are not included.")
+				Text(verbatim: ZagAppLanguage.localized("Diagnostic reports contain app, RPPairing, inventory, repository provenance summary and logs. Pairing records, certificate material and private keys are not included."))
 			}
 		}
 		.zagDeferredDestinations(for: Self.self)
         .navigationDestination(isPresented: $showCurrentProblems) {
             ZagLogViewerView(launchMode: .currentProblems).zagSettingsDestinationAvatar()
         }
-		.navigationTitle("Logging")
+		.navigationTitle(ZagAppLanguage.localized("Logging"))
 		.zagWallpaperSurface()
 		.onAppear(perform: _reloadMetrics)
 		.onReceive(NotificationCenter.default.publisher(for: ZagLogger.didChangeNotification)) { _ in
@@ -1707,7 +1707,7 @@ private struct ZagLoggingSettingsView: View {
 
 	private func _presentClearLogsWarning() {
 		let alert = UIAlertController(
-			title: "Clear Logs",
+			title: ZagAppLanguage.localized("Clear Logs"),
 			message: "This permanently clears all retained Zag Store logs. This action cannot be undone.",
 			preferredStyle: .alert
 		)
@@ -2142,11 +2142,11 @@ private struct ZagDiagnosticReportPreview: View {
 					.frame(maxWidth: .infinity, alignment: .leading)
 					.padding()
 			}
-			.navigationTitle("Diagnostic Report")
+			.navigationTitle(ZagAppLanguage.localized("Diagnostic Report"))
 			.navigationBarTitleDisplayMode(.inline)
 			.toolbar {
 				ToolbarItem(placement: .topBarLeading) {
-					Button("Done") { dismiss() }
+					Button(ZagAppLanguage.localized("Done")) { dismiss() }
 				}
 				ToolbarItemGroup(placement: .topBarTrailing) {
 					Button {
@@ -2398,7 +2398,7 @@ private struct ZagLogViewerView: View {
 			Divider()
 
 			HStack {
-				Text("\(filteredEntries.count) of \(allEntries.count) entries")
+				Text(verbatim: ZagAppLanguage.formatted("\(filteredEntries.count) of \(allEntries.count) entries"))
 					.font(.caption)
 					.foregroundStyle(.secondary)
 				if selectedFilter == .currentProblems || selectedFilter == .errors {
@@ -2414,7 +2414,7 @@ private struct ZagLogViewerView: View {
 					newestFirst.toggle()
 				} label: {
 					Label(
-						newestFirst ? "Newest First" : "Oldest First",
+						newestFirst ? ZagAppLanguage.localized("Newest First") : ZagAppLanguage.localized("Oldest First"),
 						systemImage: newestFirst ? "arrow.down" : "arrow.up"
 					)
 					.font(.caption)
@@ -2443,21 +2443,21 @@ private struct ZagLogViewerView: View {
 				}
 			}
 		}
-		.navigationTitle("Zag Store Logs")
+		.navigationTitle(ZagAppLanguage.localized("Zag Store Logs"))
 		.toolbar {
 			ToolbarItem(placement: .navigationBarTrailing) {
 				Menu {
 					Button {
 						UIPasteboard.general.string = _filteredLogText
 					} label: {
-						Label("Copy Filtered Logs", systemImage: "doc.on.doc")
+						Label(ZagAppLanguage.localized("Copy Filtered Logs"), systemImage: "doc.on.doc")
 					}
 					.disabled(filteredEntries.isEmpty)
 
 					Button {
 						filteredShareURL = _writeFilteredLogs()
 					} label: {
-						Label("Export Filtered Logs", systemImage: "square.and.arrow.up")
+						Label(ZagAppLanguage.localized("Export Filtered Logs"), systemImage: "square.and.arrow.up")
 					}
 					.disabled(filteredEntries.isEmpty)
 				} label: {
@@ -2492,7 +2492,7 @@ private struct ZagLogViewerView: View {
 			Image(systemName: "play.circle.fill")
 				.font(.caption)
 				.foregroundStyle(.secondary)
-			Text("Session Started")
+			Text(verbatim: ZagAppLanguage.localized("Session Started"))
 				.font(.caption.weight(.semibold))
 				.foregroundStyle(.secondary)
 			if !entry.shortTimestamp.isEmpty {
@@ -2509,7 +2509,7 @@ private struct ZagLogViewerView: View {
 			Button {
 				UIPasteboard.general.string = entry.raw
 			} label: {
-				Label("Copy Session Marker", systemImage: "doc.on.doc")
+				Label(ZagAppLanguage.localized("Copy Session Marker"), systemImage: "doc.on.doc")
 			}
 		}
 	}
@@ -2556,12 +2556,12 @@ private struct ZagLogViewerView: View {
 			Button {
 				UIPasteboard.general.string = entry.raw
 			} label: {
-				Label("Copy Entry", systemImage: "doc.on.doc")
+				Label(ZagAppLanguage.localized("Copy Entry"), systemImage: "doc.on.doc")
 			}
 			Button {
 				UIPasteboard.general.string = entry.message
 			} label: {
-				Label("Copy Message", systemImage: "text.quote")
+				Label(ZagAppLanguage.localized("Copy Message"), systemImage: "text.quote")
 			}
 		}
 	}
@@ -2571,9 +2571,9 @@ private struct ZagLogViewerView: View {
 			Image(systemName: searchText.isEmpty ? "doc.text" : "magnifyingglass")
 				.font(.system(size: 30))
 				.foregroundStyle(.secondary)
-			Text(searchText.isEmpty ? "No Log Entries" : "No Matches")
+			Text(verbatim: searchText.isEmpty ? ZagAppLanguage.localized("No Log Entries") : ZagAppLanguage.localized("No Matches"))
 				.font(.headline)
-			Text(searchText.isEmpty ? "No entries match this category." : "Try a different search or category.")
+			Text(verbatim: searchText.isEmpty ? ZagAppLanguage.localized("No entries match this category.") : ZagAppLanguage.localized("Try a different search or category."))
 				.font(.subheadline)
 				.foregroundStyle(.secondary)
 				.multilineTextAlignment(.center)
@@ -2625,20 +2625,20 @@ private struct ZagExperimentalSigningView: View {
 			}
 			Section {
 				Toggle(isOn: $optionsManager.options.experiment_replaceSubstrateWithEllekit) {
-					Label("Replace Substrate with ElleKit", systemImage: "pencil")
+					Label(ZagAppLanguage.localized("Replace Substrate with ElleKit"), systemImage: "pencil")
 				}
 				Picker(selection: $optionsManager.options.liquidGlassMode) {
-					Text("Preserve Original")
+					Text(verbatim: ZagAppLanguage.localized("Preserve Original"))
 						.tag(Options.LiquidGlassMode.original)
-					Text("Enable Liquid Glass")
+					Text(verbatim: ZagAppLanguage.localized("Enable Liquid Glass"))
 						.tag(Options.LiquidGlassMode.enabled)
-					Text("Disable Liquid Glass")
+					Text(verbatim: ZagAppLanguage.localized("Disable Liquid Glass"))
 						.tag(Options.LiquidGlassMode.disabled)
 				} label: {
-					Label("Liquid Glass", systemImage: "square.on.square")
+					Label(ZagAppLanguage.localized("Liquid Glass"), systemImage: "square.on.square")
 				}
 			} footer: {
-				Text("These experimental transformations modify apps while signing. Replace Substrate with ElleKit attempts to redirect injected tweaks that depend on CydiaSubstrate to ElleKit. Liquid Glass can preserve the original appearance, attempt to enable the newer design, or request the compatibility appearance. Compatibility varies by app, SDK and iOS version.")
+				Text(verbatim: ZagAppLanguage.localized("These experimental transformations modify apps while signing. Replace Substrate with ElleKit attempts to redirect injected tweaks that depend on CydiaSubstrate to ElleKit. Liquid Glass can preserve the original appearance, attempt to enable the newer design, or request the compatibility appearance. Compatibility varies by app, SDK and iOS version."))
 			}
 		}
 		.navigationTitle(ZagAppLanguage.localized("Signing"))
@@ -2657,7 +2657,7 @@ private struct ZagSettingsBackupView: View {
 	var body: some View {
 		Form {
 			Section {
-				Button("Export All Settings", systemImage: "square.and.arrow.up") {
+				Button(ZagAppLanguage.localized("Export All Settings"), systemImage: "square.and.arrow.up") {
 					do {
 						backupURL = try ZagSettingsBackup.exportURL()
 					} catch {
@@ -2665,10 +2665,10 @@ private struct ZagSettingsBackupView: View {
 					}
 				}
 			} footer: {
-				Text("Exports all Zag Store settings. Certificates, private keys, pairing data, installed apps and caches are not included.")
+				Text(verbatim: ZagAppLanguage.localized("Exports all Zag Store settings. Certificates, private keys, pairing data, installed apps and caches are not included."))
 			}
 		}
-		.navigationTitle("Backup Settings")
+		.navigationTitle(ZagAppLanguage.localized("Backup Settings"))
 		.zagWallpaperSurface()
 		.sheet(
 			isPresented: Binding(
@@ -2681,13 +2681,13 @@ private struct ZagSettingsBackupView: View {
 			}
 		}
 		.alert(
-			"Settings Backup",
+			ZagAppLanguage.localized("Settings Backup"),
 			isPresented: Binding(
 				get: { message != nil },
 				set: { if !$0 { message = nil } }
 			)
 		) {
-			Button("OK", role: .cancel) { message = nil }
+			Button(ZagAppLanguage.localized("OK"), role: .cancel) { message = nil }
 		} message: {
 			Text(message ?? "")
 		}
@@ -2701,14 +2701,14 @@ private struct ZagSettingsRestoreView: View {
 	var body: some View {
 		Form {
 			Section {
-				Button("Import All Settings", systemImage: "square.and.arrow.down") {
+				Button(ZagAppLanguage.localized("Import All Settings"), systemImage: "square.and.arrow.down") {
 					isImporterPresented = true
 				}
 			} footer: {
-				Text("Restores all settings contained in a Zag Store settings backup.")
+				Text(verbatim: ZagAppLanguage.localized("Restores all settings contained in a Zag Store settings backup."))
 			}
 		}
-		.navigationTitle("Restore Settings")
+		.navigationTitle(ZagAppLanguage.localized("Restore Settings"))
 		.zagWallpaperSurface()
 		.fileImporter(
 			isPresented: $isImporterPresented,
@@ -2718,13 +2718,13 @@ private struct ZagSettingsRestoreView: View {
 			importBackup(result)
 		}
 		.alert(
-			"Settings Restore",
+			ZagAppLanguage.localized("Settings Restore"),
 			isPresented: Binding(
 				get: { message != nil },
 				set: { if !$0 { message = nil } }
 			)
 		) {
-			Button("OK", role: .cancel) { message = nil }
+			Button(ZagAppLanguage.localized("OK"), role: .cancel) { message = nil }
 		} message: {
 			Text(message ?? "")
 		}
@@ -2768,17 +2768,17 @@ private struct ZagUpdateDiagnosticsView: View {
 			Section {
 				ZagDeferredNavigationLink(scope: Self.self, destination: ZagUpdateDiagnosticsReportView().zagSettingsDestinationAvatar()) {
 					HStack {
-						Label("View Full Report", systemImage: "doc.text.magnifyingglass")
+						Label(ZagAppLanguage.localized("View Full Report"), systemImage: "doc.text.magnifyingglass")
 						Spacer()
-						Text("\(diagnosticLineCount) lines")
+						Text(verbatim: ZagAppLanguage.formatted("\(diagnosticLineCount) lines"))
 							.font(.caption)
 							.foregroundStyle(.secondary)
 					}
 				}
 			} header: {
-				Text("Latest Repository Refresh")
+				Text(verbatim: ZagAppLanguage.localized("Latest Repository Refresh"))
 			} footer: {
-				Text("Open the full report when needed. Refresh repositories first so the snapshot reflects the current installed apps and repository candidates.")
+				Text(verbatim: ZagAppLanguage.localized("Open the full report when needed. Refresh repositories first so the snapshot reflects the current installed apps and repository candidates."))
 			}
 
 			Section {
@@ -2787,12 +2787,12 @@ private struct ZagUpdateDiagnosticsView: View {
 					copied = true
 					UIImpactFeedbackGenerator(style: .light).impactOccurred()
 				} label: {
-					Label(copied ? "Copied" : "Copy Diagnostics", systemImage: copied ? "checkmark" : "doc.on.doc")
+					Label(copied ? ZagAppLanguage.localized("Copied") : ZagAppLanguage.localized("Copy Diagnostics"), systemImage: copied ? "checkmark" : "doc.on.doc")
 				}
 			}
 		}
 		.zagDeferredDestinations(for: Self.self)
-		.navigationTitle("Update Diagnostics")
+		.navigationTitle(ZagAppLanguage.localized("Update Diagnostics"))
 		.zagWallpaperSurface()
 	}
 }
@@ -2810,7 +2810,7 @@ private struct ZagUpdateDiagnosticsReportView: View {
 				.padding()
 		}
 		.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-		.navigationTitle("Diagnostics Report")
+		.navigationTitle(ZagAppLanguage.localized("Diagnostics Report"))
 		.navigationBarTitleDisplayMode(.inline)
 		.zagWallpaperSurface()
 		.toolbar {
@@ -2822,7 +2822,7 @@ private struct ZagUpdateDiagnosticsReportView: View {
 				} label: {
 					Image(systemName: copied ? "checkmark" : "doc.on.doc")
 				}
-				.accessibilityLabel(copied ? "Copied Diagnostics" : "Copy Diagnostics")
+				.accessibilityLabel(copied ? ZagAppLanguage.localized("Copied Diagnostics") : ZagAppLanguage.localized("Copy Diagnostics"))
 			}
 		}
 	}
@@ -2890,24 +2890,24 @@ struct ZagRepositoryPerformanceView: View {
 		Form {
 			if metrics.isEmpty {
 				Section {
-					Text("No measurements yet. Refresh Sources once, then return here.")
+					Text(verbatim: ZagAppLanguage.localized("No measurements yet. Refresh Sources once, then return here."))
 						.foregroundStyle(.secondary)
 				}
 			} else {
 				ForEach(metrics) { metric in
 					Section {
-						LabeledContent("Status", value: metric.status)
+						LabeledContent(ZagAppLanguage.localized("Status"), value: metric.status)
 						LabeledContent(
-							"Size",
+							ZagAppLanguage.localized("Size"),
 							value: ByteCountFormatter.string(
 								fromByteCount: Int64(metric.byteCount),
 								countStyle: .file
 							)
 						)
-						LabeledContent("Network", value: seconds(metric.networkSeconds))
-						LabeledContent("Decode", value: seconds(metric.decodeSeconds))
+						LabeledContent(ZagAppLanguage.localized("Network"), value: seconds(metric.networkSeconds))
+						LabeledContent(ZagAppLanguage.localized("Decode"), value: seconds(metric.decodeSeconds))
 						LabeledContent(
-							"Total",
+							ZagAppLanguage.localized("Total"),
 							value: seconds(metric.networkSeconds + metric.decodeSeconds)
 						)
 					} header: {
@@ -2925,18 +2925,18 @@ struct ZagRepositoryPerformanceView: View {
 					copied = true
 					UIImpactFeedbackGenerator(style: .light).impactOccurred()
 				} label: {
-					Label(copied ? "Copied" : "Copy Performance Report", systemImage: copied ? "checkmark" : "doc.on.doc")
+					Label(copied ? ZagAppLanguage.localized("Copied") : ZagAppLanguage.localized("Copy Performance Report"), systemImage: copied ? "checkmark" : "doc.on.doc")
 				}
 
 				Button(role: .destructive) {
 					NBRepositoryFetchDiagnostics.clear()
 					reload()
 				} label: {
-					Label("Clear Measurements", systemImage: "trash")
+					Label(ZagAppLanguage.localized("Clear Measurements"), systemImage: "trash")
 				}
 			}
 		}
-		.navigationTitle(showsLargeTitle ? "Repo Performance" : "")
+		.navigationTitle(showsLargeTitle ? ZagAppLanguage.localized("Repo Performance") : "")
         .navigationBarTitleDisplayMode(showsLargeTitle ? .large : .inline)
         .toolbar {
             ToolbarItem(placement: .principal) {
@@ -2956,13 +2956,13 @@ struct ZagRepositoryPerformanceView: View {
 
 private struct ZagInstallationDiagnosticsView: View {
 	var body: some View {
-		NBList("Installation Diagnostics") {
+		NBList(ZagAppLanguage.localized("Installation Diagnostics")) {
 			Section {
 				ZagDeferredNavigationLink(scope: Self.self, destination: ZagDeviceDiagnosticsView().zagSettingsDestinationAvatar()) {
-					Label(ZagDeviceTransport.current.isLegacy ? "Lockdown Diagnostics" : "RPPairing Diagnostics", systemImage: "stethoscope")
+					Label(ZagDeviceTransport.current.isLegacy ? ZagAppLanguage.localized("Lockdown Diagnostics") : ZagAppLanguage.localized("RPPairing Diagnostics"), systemImage: "stethoscope")
 				}
 			} header: {
-				Text(ZagDeviceTransport.current.isLegacy ? "Lockdown Pairing" : "RPPairing")
+				Text(verbatim: ZagDeviceTransport.current.isLegacy ? ZagAppLanguage.localized("Lockdown Pairing") : ZagAppLanguage.localized("RPPairing"))
 			}
 		}
 		.zagDeferredDestinations(for: Self.self)
@@ -3000,7 +3000,7 @@ private struct ZagSupportSettingsRow: View {
 					icon
 				}
 				titles
-				Text("Enjoying the experience? Your support helps us make it even better for everyone.")
+				Text(verbatim: ZagAppLanguage.localized("Enjoying the experience? Your support helps us make it even better for everyone."))
 					.font(.footnote)
 					.foregroundStyle(.secondary)
 					.fixedSize(horizontal: false, vertical: true)
@@ -3015,10 +3015,10 @@ private struct ZagSupportSettingsRow: View {
 
 	private var titles: some View {
 		VStack(alignment: .leading, spacing: 3) {
-			Text("Support Zag Store")
+			Text(verbatim: ZagAppLanguage.localized("Support Zag Store"))
 				.font(.title3.weight(.semibold))
 				.foregroundStyle(.primary)
-			Text("Help keep it independent.")
+			Text(verbatim: ZagAppLanguage.localized("Help keep it independent."))
 				.font(.subheadline)
 				.foregroundStyle(.secondary)
 		}
@@ -3116,9 +3116,9 @@ private struct ZagSupportContributionsView: View {
                         .font(.system(size: 38, weight: .medium))
                         .foregroundStyle(ZagWideGamutTint.color(hex: themeColorHex))
                         .padding(.top, 10)
-                    Text("Support Zag Store")
+                    Text(verbatim: ZagAppLanguage.localized("Support Zag Store"))
                         .font(.title2.bold())
-                    Text("Help us build a better, more open app discovery experience.")
+                    Text(verbatim: ZagAppLanguage.localized("Help us build a better, more open app discovery experience."))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
@@ -3142,10 +3142,10 @@ private struct ZagSupportContributionsView: View {
                     ).zagTabSlide($groupSlide, order: SupportGroup.allCases.map(\.rawValue)),
                     titles: SupportGroup.allCases.map(\.rawValue)
                 )
-                .accessibilityLabel("Contribution methods")
+                .accessibilityLabel(ZagAppLanguage.localized("Contribution methods"))
                 .zagScopeBarFormRow()
             } header: {
-                Text("Method")
+                Text(verbatim: ZagAppLanguage.localized("Method"))
             }
             .zagScopeBarSection(tightBelow: true)
 
@@ -3154,16 +3154,16 @@ private struct ZagSupportContributionsView: View {
                     VStack(alignment: .leading, spacing: 12) {
                         HStack(spacing: 12) {
                             ZagContributionProviderIcon(provider: .paypal)
-                            Text("PayPal")
+                            Text(verbatim: ZagAppLanguage.localized("PayPal"))
                         }
                             .font(.headline)
-                        Text("Choose your contribution amount in GBP. Checkout is securely handled by PayPal.")
+                        Text(verbatim: ZagAppLanguage.localized("Choose your contribution amount in GBP. Checkout is securely handled by PayPal."))
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                         Button {
                             openURL(paypalURL)
                         } label: {
-                            Text("Contribute with PayPal")
+                            Text(verbatim: ZagAppLanguage.localized("Contribute with PayPal"))
                                 .font(.headline.weight(.bold))
                                 .frame(maxWidth: .infinity, alignment: .center)
                                 .padding(.vertical, 8)
@@ -3175,16 +3175,16 @@ private struct ZagSupportContributionsView: View {
                     VStack(alignment: .leading, spacing: 12) {
                         HStack(spacing: 12) {
                             ZagContributionProviderIcon(provider: .stripe)
-                            Text("Stripe")
+                            Text(verbatim: ZagAppLanguage.localized("Stripe"))
                                 .font(.headline)
                         }
-                        Text("Choose a one-time contribution amount in GBP. Checkout is securely handled by Stripe.")
+                        Text(verbatim: ZagAppLanguage.localized("Choose a one-time contribution amount in GBP. Checkout is securely handled by Stripe."))
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                         Button {
                             openURL(stripeURL)
                         } label: {
-                            Text("Contribute with Stripe")
+                            Text(verbatim: ZagAppLanguage.localized("Contribute with Stripe"))
                                 .font(.headline.weight(.bold))
                                 .frame(maxWidth: .infinity, alignment: .center)
                                 .padding(.vertical, 8)
@@ -3202,16 +3202,16 @@ private struct ZagSupportContributionsView: View {
                     VStack(alignment: .leading, spacing: 12) {
                         HStack(spacing: 12) {
                             ZagContributionProviderIcon(provider: .kofi)
-                            Text("Ko-fi")
+                            Text(verbatim: ZagAppLanguage.localized("Ko-fi"))
                                 .font(.headline)
                         }
-                        Text("Support Zag Store through our Ko-fi community page.")
+                        Text(verbatim: ZagAppLanguage.localized("Support Zag Store through our Ko-fi community page."))
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                         Button {
                             openURL(kofiURL)
                         } label: {
-                            Text("Contribute with Ko-fi")
+                            Text(verbatim: ZagAppLanguage.localized("Contribute with Ko-fi"))
                                 .font(.headline.weight(.bold))
                                 .frame(maxWidth: .infinity, alignment: .center)
                                 .padding(.vertical, 8)
@@ -3223,16 +3223,16 @@ private struct ZagSupportContributionsView: View {
                     VStack(alignment: .leading, spacing: 12) {
                         HStack(spacing: 12) {
                             ZagContributionProviderIcon(provider: .buyMeACoffee)
-                            Text("Buy Me a Coffee")
+                            Text(verbatim: ZagAppLanguage.localized("Buy Me a Coffee"))
                                 .font(.headline)
                         }
-                        Text("Make a one-time contribution through our Buy Me a Coffee page.")
+                        Text(verbatim: ZagAppLanguage.localized("Make a one-time contribution through our Buy Me a Coffee page."))
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                         Button {
                             openURL(buyMeACoffeeURL)
                         } label: {
-                            Text("Contribute with Buy Me a Coffee")
+                            Text(verbatim: ZagAppLanguage.localized("Contribute with Buy Me a Coffee"))
                                 .font(.headline.weight(.bold))
                                 .frame(maxWidth: .infinity, alignment: .center)
                                 .padding(.vertical, 8)
@@ -3244,16 +3244,16 @@ private struct ZagSupportContributionsView: View {
                     VStack(alignment: .leading, spacing: 12) {
                         HStack(spacing: 12) {
                             ZagContributionProviderIcon(provider: .githubSponsors)
-                            Text("GitHub Sponsors")
+                            Text(verbatim: ZagAppLanguage.localized("GitHub Sponsors"))
                                 .font(.headline)
                         }
-                        Text("Support Zag Store's development through our GitHub Sponsors page.")
+                        Text(verbatim: ZagAppLanguage.localized("Support Zag Store's development through our GitHub Sponsors page."))
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                         Button {
                             openURL(URL(string: "https://github.com/sponsors/zagorskey")!)
                         } label: {
-                            Text("Contribute with GitHub Sponsors")
+                            Text(verbatim: ZagAppLanguage.localized("Contribute with GitHub Sponsors"))
                                 .font(.headline.weight(.bold))
                                 .frame(maxWidth: .infinity, alignment: .center)
                                 .padding(.vertical, 8)
@@ -3263,7 +3263,7 @@ private struct ZagSupportContributionsView: View {
                     .padding(.vertical, 6)
                     .zagTabSlideInRow(groupSlide)
                 } footer: {
-                    Text("Community contributions are securely handled by each provider. Patreon will be available later.")
+                    Text(verbatim: ZagAppLanguage.localized("Community contributions are securely handled by each provider. Patreon will be available later."))
                 }
                 .zagScopeBarContentSection()
             }
@@ -3273,7 +3273,7 @@ private struct ZagSupportContributionsView: View {
         // Settings → App Icon. Every other row here is taller than the
         // minimum, so none of them change.
         .environment(\.defaultMinListRowHeight, 0)
-        .navigationTitle("Support Zag Store")
+        .navigationTitle(ZagAppLanguage.localized("Support Zag Store"))
         .navigationBarTitleDisplayMode(.inline)
         .tint(ZagWideGamutTint.color(hex: themeColorHex))
         .zagWallpaperSurface()
@@ -3298,7 +3298,7 @@ private struct ZagSupportContributionsView: View {
             ZagContributionProviderIcon(provider: provider)
             Text(name)
             Spacer()
-            Text("Coming soon")
+            Text(verbatim: ZagAppLanguage.localized("Coming soon"))
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -3383,11 +3383,11 @@ private struct ZagSplashScreenSettingsView: View {
     var body: some View {
         Form {
             Section {
-                Toggle("Animated Splash Screen", isOn: $animatedSplashEnabled)
-                Toggle("Splash Sound", isOn: $splashSoundEnabled)
+                Toggle(ZagAppLanguage.localized("Animated Splash Screen"), isOn: $animatedSplashEnabled)
+                Toggle(ZagAppLanguage.localized("Splash Sound"), isOn: $splashSoundEnabled)
                     .disabled(!animatedSplashEnabled)
             } footer: {
-                Text("The cinematic splash plays on cold launches. Tap during playback to skip. Sound respects the \(ZagDeviceWording.noun) silent switch.")
+                Text(verbatim: ZagAppLanguage.template("The cinematic splash plays on cold launches. Tap during playback to skip. Sound respects the {0} silent switch.", arguments: [String(describing: ZagDeviceWording.noun)]))
             }
         }
         .navigationTitle(ZagAppLanguage.localized("Splash Screen"))
@@ -3404,25 +3404,25 @@ private struct ZagPagesSettingsView: View {
     var body: some View {
         Form {
             Section {
-                Toggle("Sliding Pages", isOn: $slidingPages)
+                Toggle(ZagAppLanguage.localized("Sliding Pages"), isOn: $slidingPages)
             } footer: {
-                Text("Main pages slide in quickly when you choose them from the dock.")
+                Text(verbatim: ZagAppLanguage.localized("Main pages slide in quickly when you choose them from the dock."))
             }
             Section {
-                Toggle("Remember Last Page", isOn: $rememberLastPage)
-                Picker("Default Start Page", selection: $defaultStartPage) {
+                Toggle(ZagAppLanguage.localized("Remember Last Page"), isOn: $rememberLastPage)
+                Picker(ZagAppLanguage.localized("Default Start Page"), selection: $defaultStartPage) {
                     ForEach(TabEnum.defaultTabs, id: \.rawValue) { tab in
                         Text(LocalizedStringKey(tab.titleKey)).tag(tab.rawValue)
                     }
                 }
                 .disabled(rememberLastPage)
             } footer: {
-                Text(rememberLastPage
-                    ? "Zag Store will reopen on the last main page you used."
-                    : "Choose which main page Zag Store opens on.")
+                Text(verbatim: rememberLastPage
+                    ? ZagAppLanguage.localized("Zag Store will reopen on the last main page you used.")
+                    : ZagAppLanguage.localized("Choose which main page Zag Store opens on."))
             }
         }
-        .navigationTitle("Pages")
+        .navigationTitle(ZagAppLanguage.localized("Pages"))
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: dockTabs) { _ in
             if !ZagDockConfiguration.tabs.contains(where: { $0.rawValue == defaultStartPage }) {

@@ -34,29 +34,29 @@ struct CertificatesInfoView: View {
                 Section {
                     _identityHero(data: data)
                 } header: {
-                    Text("Signing Identity")
+                    Text(verbatim: ZagAppLanguage.localized("Signing Identity"))
                 }
 
                 Section {
                     _overviewStatus(data: data)
 
-                    LabeledContent("Profile Expires") {
+                    LabeledContent(ZagAppLanguage.localized("Profile Expires")) {
                         Text(data.ExpirationDate, format: .dateTime.day().month(.abbreviated).year())
                     }
 
-                    LabeledContent("Provisioning", value: _profileType(data))
+                    LabeledContent(ZagAppLanguage.localized("Provisioning"), value: _profileType(data))
 
                     if let teamID = data.TeamIdentifier.first {
-                        LabeledContent("Team ID") {
+                        LabeledContent(ZagAppLanguage.localized("Team ID")) {
                             Text(teamID)
                                 .font(.system(.subheadline, design: .monospaced))
                         }
                         .copyableText(teamID)
                     }
                 } header: {
-                    Text("At a Glance")
+                    Text(verbatim: ZagAppLanguage.localized("At a Glance"))
                 } footer: {
-                    Text("These indicators describe locally available files and profile data. They do not establish Apple revocation status or successful signing.")
+                    Text(verbatim: ZagAppLanguage.localized("These indicators describe locally available files and profile data. They do not establish Apple revocation status or successful signing."))
                 }
 
                 Section {
@@ -65,7 +65,7 @@ struct CertificatesInfoView: View {
                             _diagnosticsSection(data: data)
                             _validitySection(data: data)
                         }
-                        .navigationTitle("Signing Diagnostics")
+                        .navigationTitle(ZagAppLanguage.localized("Signing Diagnostics"))
                         .navigationBarTitleDisplayMode(.inline)
                     } label: {
                         _destinationLabel(
@@ -81,7 +81,7 @@ struct CertificatesInfoView: View {
                             _certificateFingerprints(data: data)
                             _infoSection(data: data)
                         }
-                        .navigationTitle("Certificate & Profile")
+                        .navigationTitle(ZagAppLanguage.localized("Certificate & Profile"))
                         .navigationBarTitleDisplayMode(.inline)
                     } label: {
                         _destinationLabel(
@@ -97,7 +97,7 @@ struct CertificatesInfoView: View {
                             _deviceCompatibilitySection(data: data)
                             _miscSection(data: data)
                         }
-                        .navigationTitle("Compatibility")
+                        .navigationTitle(ZagAppLanguage.localized("Compatibility"))
                         .navigationBarTitleDisplayMode(.inline)
                     } label: {
                         _destinationLabel(
@@ -123,19 +123,19 @@ struct CertificatesInfoView: View {
                         )
                     }
                 } header: {
-                    Text("Advanced Inspection")
+                    Text(verbatim: ZagAppLanguage.localized("Advanced Inspection"))
                 } footer: {
-                    Text("All inspections are local and read-only. The signing engine is unchanged.")
+                    Text(verbatim: ZagAppLanguage.localized("All inspections are local and read-only. The signing engine is unchanged."))
                 }
             } else {
                 Section {
-                    Label("Provisioning profile unavailable", systemImage: "exclamationmark.triangle")
+                    Label(ZagAppLanguage.localized("Provisioning profile unavailable"), systemImage: "exclamationmark.triangle")
                         .foregroundStyle(Color.orange)
-                    Text("Certificate details cannot be decoded from the imported provisioning profile.")
+                    Text(verbatim: ZagAppLanguage.localized("Certificate details cannot be decoded from the imported provisioning profile."))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 } header: {
-                    Text("Signing Identity")
+                    Text(verbatim: ZagAppLanguage.localized("Signing Identity"))
                 }
             }
 
@@ -143,7 +143,7 @@ struct CertificatesInfoView: View {
                 ZagDeferredNavigationLink(scope: Self.self) {
                     ZagCertificateExportView(cert: cert)
                 } label: {
-                    Label("Export Signing Files", systemImage: "square.and.arrow.up")
+                    Label(ZagAppLanguage.localized("Export Signing Files"), systemImage: "square.and.arrow.up")
                 }
 
                 Button {
@@ -159,7 +159,7 @@ struct CertificatesInfoView: View {
             }
         }
         .zagDeferredDestinations(for: Self.self)
-        .navigationTitle("Certificate Details")
+        .navigationTitle(ZagAppLanguage.localized("Certificate Details"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -168,7 +168,7 @@ struct CertificatesInfoView: View {
                 } label: {
                     Image(systemName: "xmark")
                 }
-                .accessibilityLabel("Close Certificate Details")
+                .accessibilityLabel(ZagAppLanguage.localized("Close Certificate Details"))
             }
         }
         .onAppear {
@@ -195,7 +195,7 @@ struct CertificatesInfoView: View {
                 Text(data.TeamName)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
-                Text("Provisioning profile")
+                Text(verbatim: ZagAppLanguage.localized("Provisioning profile"))
                     .font(.caption)
                     .foregroundStyle(.tertiary)
             }
@@ -215,10 +215,10 @@ struct CertificatesInfoView: View {
         _overviewRow("Developer Certificates", okay: hasDeveloperCertificates,
                      success: "\(data.DeveloperCertificates?.count ?? 0) embedded", failure: "None embedded")
         HStack {
-            Label("Apple Revocation", systemImage: "questionmark.circle")
+            Label(ZagAppLanguage.localized("Apple Revocation"), systemImage: "questionmark.circle")
                 .foregroundStyle(.secondary)
             Spacer()
-            Text(cert.revoked ? "Previously marked revoked" : "Not verified")
+            Text(verbatim: cert.revoked ? ZagAppLanguage.localized("Previously marked revoked") : ZagAppLanguage.localized("Not verified"))
                 .font(.subheadline)
                 .foregroundStyle(cert.revoked ? Color.orange : Color.secondary)
         }
@@ -276,9 +276,9 @@ extension CertificatesInfoView {
                 Image(systemName: fileReady ? "checkmark.shield" : "exclamationmark.shield")
                     .foregroundStyle(fileReady ? Color.accentColor : Color.orange)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(fileReady ? "Local preflight passed" : "Local preflight needs attention")
+                    Text(verbatim: fileReady ? ZagAppLanguage.localized("Local preflight passed") : ZagAppLanguage.localized("Local preflight needs attention"))
                         .font(.subheadline.weight(.semibold))
-                    Text("Signing and Apple revocation status are not verified.")
+                    Text(verbatim: ZagAppLanguage.localized("Signing and Apple revocation status are not verified."))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -307,7 +307,7 @@ extension CertificatesInfoView {
                 success: "No revocation recorded",
                 failure: "Marked revoked"
             )
-            LabeledContent("Provisioning Type", value: _profileType(data))
+            LabeledContent(ZagAppLanguage.localized("Provisioning Type"), value: _profileType(data))
             Button {
                 _verifySigningIdentity(data: data)
             } label: {
@@ -317,7 +317,7 @@ extension CertificatesInfoView {
                     } else {
                         Image(systemName: "checkmark.shield")
                     }
-                    Text(_identityCheck == nil ? "Verify P12 and Profile Match" : "Verify Again")
+                    Text(verbatim: _identityCheck == nil ? ZagAppLanguage.localized("Verify P12 and Profile Match") : ZagAppLanguage.localized("Verify Again"))
                 }
             }
             .disabled(_identityCheckRunning || !hasP12 || !hasEmbeddedCertificates)
@@ -336,9 +336,9 @@ extension CertificatesInfoView {
                 }
             }
         } header: {
-            Text("Signing Diagnostics")
+            Text(verbatim: ZagAppLanguage.localized("Signing Diagnostics"))
         } footer: {
-            Text("Run Verify P12 and Profile Match to check the local signing identity against the profile. Apple revocation status, device eligibility and an actual app-signing operation are not checked.")
+            Text(verbatim: ZagAppLanguage.localized("Run Verify P12 and Profile Match to check the local signing identity against the profile. Apple revocation status, device eligibility and an actual app-signing operation are not checked."))
         }
     }
 
@@ -405,17 +405,17 @@ extension CertificatesInfoView {
 
         return Section {
             if let entitlement {
-                LabeledContent("Allowed App Identifier") {
+                LabeledContent(ZagAppLanguage.localized("Allowed App Identifier")) {
                     Text(entitlement)
                         .font(.system(.caption, design: .monospaced))
                         .multilineTextAlignment(.trailing)
                 }
                 .copyableText(entitlement)
             } else {
-                LabeledContent("Allowed App Identifier", value: "Not available")
+                LabeledContent(ZagAppLanguage.localized("Allowed App Identifier"), value: "Not available")
             }
 
-            TextField("Enter an app bundle identifier", text: $_testBundleID)
+            TextField(ZagAppLanguage.localized("Enter an app bundle identifier"), text: $_testBundleID)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
 
@@ -433,16 +433,16 @@ extension CertificatesInfoView {
                 }
             }
 
-            LabeledContent("Platform", value: data.Platform.joined(separator: ", "))
-            LabeledContent("Device Eligibility") {
+            LabeledContent(ZagAppLanguage.localized("Platform"), value: data.Platform.joined(separator: ", "))
+            LabeledContent(ZagAppLanguage.localized("Device Eligibility")) {
                 Text(_deviceScope(data))
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.trailing)
             }
         } header: {
-            Text("App Compatibility")
+            Text(verbatim: ZagAppLanguage.localized("App Compatibility"))
         } footer: {
-            Text("Enter the final CFBundleIdentifier of the app you plan to sign. This checks only the provisioning profile’s App ID pattern and team prefix; it does not validate requested entitlements, registered device UDIDs or installability.")
+            Text(verbatim: ZagAppLanguage.localized("Enter the final CFBundleIdentifier of the app you plan to sign. This checks only the provisioning profile’s App ID pattern and team prefix; it does not validate requested entitlements, registered device UDIDs or installability."))
         }
     }
 
@@ -505,14 +505,14 @@ extension CertificatesInfoView {
 
         return Section {
             if isEnterprise {
-                Label("All-device enterprise provisioning", systemImage: "checkmark.shield")
+                Label(ZagAppLanguage.localized("All-device enterprise provisioning"), systemImage: "checkmark.shield")
                     .foregroundStyle(Color.accentColor)
-                Text("This profile declares ProvisionsAllDevices. Device registration is not required by the profile.")
+                Text(verbatim: ZagAppLanguage.localized("This profile declares ProvisionsAllDevices. Device registration is not required by the profile."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             } else if hasDeviceList {
-                LabeledContent("Registered Devices", value: String(registered.count))
-                TextField("Check a device UDID", text: $_testDeviceUDID)
+                LabeledContent(ZagAppLanguage.localized("Registered Devices"), value: String(registered.count))
+                TextField(ZagAppLanguage.localized("Check a device UDID"), text: $_testDeviceUDID)
                     .textInputAutocapitalization(.characters)
                     .autocorrectionDisabled()
                     .textContentType(.none)
@@ -522,26 +522,26 @@ extension CertificatesInfoView {
                         Image(systemName: isRegistered ? "checkmark.circle.fill" : "xmark.circle.fill")
                             .foregroundStyle(isRegistered ? Color.green : Color.orange)
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(isRegistered ? "Device is registered" : "Device is not listed")
+                            Text(verbatim: isRegistered ? ZagAppLanguage.localized("Device is registered") : ZagAppLanguage.localized("Device is not listed"))
                                 .font(.subheadline.weight(.semibold))
-                            Text(isRegistered
-                                 ? "The entered UDID appears in this provisioning profile."
-                                 : "The entered UDID is not among the devices embedded in this profile.")
+                            Text(verbatim: isRegistered
+                                 ? ZagAppLanguage.localized("The entered UDID appears in this provisioning profile.")
+                                 : ZagAppLanguage.localized("The entered UDID is not among the devices embedded in this profile."))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
                     }
                 }
             } else {
-                Label("No registered-device list", systemImage: "info.circle")
-                Text("This profile does not include ProvisionedDevices. This is normal for App Store distribution, but it does not establish direct-install eligibility.")
+                Label(ZagAppLanguage.localized("No registered-device list"), systemImage: "info.circle")
+                Text(verbatim: ZagAppLanguage.localized("This profile does not include ProvisionedDevices. This is normal for App Store distribution, but it does not establish direct-install eligibility."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
         } header: {
-            Text("Device Compatibility")
+            Text(verbatim: ZagAppLanguage.localized("Device Compatibility"))
         } footer: {
-            Text("UDID comparisons are performed locally and are not saved or sent anywhere. A matching UDID does not guarantee successful installation.")
+            Text(verbatim: ZagAppLanguage.localized("UDID comparisons are performed locally and are not saved or sent anywhere. A matching UDID does not guarantee successful installation."))
         }
     }
 
@@ -555,13 +555,13 @@ extension CertificatesInfoView {
         let iCloudContainers = _entitlementStrings(entitlements, key: "com.apple.developer.icloud-container-identifiers")
 
         return Section {
-            LabeledContent("Profile Entitlements", value: String(entitlements.count))
-            LabeledContent("Debugging Allowed") {
-                Text(taskAllow.map { $0 ? "Yes (development)" : "No" } ?? "Not specified")
+            LabeledContent(ZagAppLanguage.localized("Profile Entitlements"), value: String(entitlements.count))
+            LabeledContent(ZagAppLanguage.localized("Debugging Allowed")) {
+                Text(verbatim: taskAllow.map { $0 ? ZagAppLanguage.localized("Yes (development)") : ZagAppLanguage.localized("No") } ?? ZagAppLanguage.localized("Not specified"))
                     .foregroundStyle(.secondary)
             }
-            LabeledContent("Push Notifications") {
-                Text(pushEnvironment ?? "Not included")
+            LabeledContent(ZagAppLanguage.localized("Push Notifications")) {
+                Text(verbatim: pushEnvironment ?? ZagAppLanguage.localized("Not included"))
                     .foregroundStyle(.secondary)
             }
             _entitlementGroup("App Groups", values: appGroups)
@@ -569,9 +569,9 @@ extension CertificatesInfoView {
             _entitlementGroup("Associated Domains", values: associatedDomains)
             _entitlementGroup("iCloud Containers", values: iCloudContainers)
         } header: {
-            Text("Entitlement Capabilities")
+            Text(verbatim: ZagAppLanguage.localized("Entitlement Capabilities"))
         } footer: {
-            Text("These capabilities come from the provisioning profile. Zag Store has not compared them with an app’s requested entitlements; a capability being listed does not guarantee it will work after signing.")
+            Text(verbatim: ZagAppLanguage.localized("These capabilities come from the provisioning profile. Zag Store has not compared them with an app’s requested entitlements; a capability being listed does not guarantee it will work after signing."))
         }
     }
 
@@ -602,7 +602,7 @@ extension CertificatesInfoView {
 extension CertificatesInfoView {
     private func _requestedEntitlementsSection(data: Certificate) -> some View {
         Section {
-            Text("Paste the XML property-list entitlements extracted from the app you intend to sign.")
+            Text(verbatim: ZagAppLanguage.localized("Paste the XML property-list entitlements extracted from the app you intend to sign."))
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
@@ -616,7 +616,7 @@ extension CertificatesInfoView {
                 }
 
             HStack {
-                Button("Compare Entitlements") {
+                Button(ZagAppLanguage.localized("Compare Entitlements")) {
                     let profile = data.Entitlements?.mapValues { $0.value } ?? [:]
                     _entitlementCheck = ZagEntitlementCompatibility.compare(
                         requestedXML: _requestedEntitlementsText,
@@ -626,7 +626,7 @@ extension CertificatesInfoView {
                 .disabled(_requestedEntitlementsText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 Spacer()
                 if !_requestedEntitlementsText.isEmpty {
-                    Button("Clear") {
+                    Button(ZagAppLanguage.localized("Clear")) {
                         _requestedEntitlementsText = ""
                         _entitlementCheck = nil
                     }
@@ -654,9 +654,9 @@ extension CertificatesInfoView {
                 }
             }
         } header: {
-            Text("Requested Entitlements Check")
+            Text(verbatim: ZagAppLanguage.localized("Requested Entitlements Check"))
         } footer: {
-            Text("Only explicitly supplied app entitlements are compared. Values stay in memory on this page and are not uploaded or stored. Matching these checks does not prove the app will sign or install.")
+            Text(verbatim: ZagAppLanguage.localized("Only explicitly supplied app entitlements are compared. Values stay in memory on this page and are not uploaded or stored. Matching these checks does not prove the app will sign or install."))
         }
     }
 }
@@ -672,15 +672,15 @@ extension CertificatesInfoView {
         ).day ?? 0)
 
         return Section {
-            LabeledContent("Valid From") {
+            LabeledContent(ZagAppLanguage.localized("Valid From")) {
                 Text(data.CreationDate, format: .dateTime.day().month(.abbreviated).year())
             }
-            LabeledContent("Valid Until") {
+            LabeledContent(ZagAppLanguage.localized("Valid Until")) {
                 Text(data.ExpirationDate, format: .dateTime.day().month(.abbreviated).year())
             }
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Text("Profile Validity")
+                    Text(verbatim: ZagAppLanguage.localized("Profile Validity"))
                     Spacer()
                     Text("\(Int(fraction * 100))% elapsed")
                         .foregroundStyle(.secondary)
@@ -688,36 +688,36 @@ extension CertificatesInfoView {
                 ProgressView(value: fraction)
                     .tint(data.ExpirationDate <= Date() ? .red : .accentColor)
             }
-            LabeledContent("Remaining Days") {
+            LabeledContent(ZagAppLanguage.localized("Remaining Days")) {
                 Text("\(remaining)")
                     .foregroundStyle(data.ExpirationDate <= Date() ? .red : .secondary)
             }
         } header: {
-            Text("Validity Period")
+            Text(verbatim: ZagAppLanguage.localized("Validity Period"))
         } footer: {
-            Text("These dates describe the provisioning profile, not necessarily the P12 signing certificate.")
+            Text(verbatim: ZagAppLanguage.localized("These dates describe the provisioning profile, not necessarily the P12 signing certificate."))
         }
     }
 
     private func _identitySection(data: Certificate) -> some View {
         Section {
-            LabeledContent("Team Name", value: data.TeamName)
+            LabeledContent(ZagAppLanguage.localized("Team Name"), value: data.TeamName)
             if let teamID = data.TeamIdentifier.first {
-                LabeledContent("Team ID", value: teamID)
+                LabeledContent(ZagAppLanguage.localized("Team ID"), value: teamID)
                     .copyableText(teamID)
             }
-            LabeledContent("Profile UUID", value: data.UUID)
+            LabeledContent(ZagAppLanguage.localized("Profile UUID"), value: data.UUID)
                 .copyableText(data.UUID)
-            LabeledContent("Profile Version", value: String(data.Version))
-            LabeledContent("Signing Files") {
-                Text(Storage.shared.getFile(.certificate, from: cert) != nil
-                     ? "P12 present" : "P12 missing")
+            LabeledContent(ZagAppLanguage.localized("Profile Version"), value: String(data.Version))
+            LabeledContent(ZagAppLanguage.localized("Signing Files")) {
+                Text(verbatim: Storage.shared.getFile(.certificate, from: cert) != nil
+                     ? ZagAppLanguage.localized("P12 present") : ZagAppLanguage.localized("P12 missing"))
                     .foregroundStyle(.secondary)
             }
         } header: {
-            Text("Signing Identity")
+            Text(verbatim: ZagAppLanguage.localized("Signing Identity"))
         } footer: {
-            Text("File presence alone does not confirm that the private key, profile and certificate match.")
+            Text(verbatim: ZagAppLanguage.localized("File presence alone does not confirm that the private key, profile and certificate match."))
         }
     }
 
@@ -725,11 +725,11 @@ extension CertificatesInfoView {
         Section {
             if let certificates = data.DeveloperCertificates, !certificates.isEmpty {
                 ForEach(Array(certificates.enumerated()), id: \.offset) { index, certificate in
-                    DisclosureGroup("Certificate \(index + 1)") {
+                    DisclosureGroup(ZagAppLanguage.template("Certificate {0}", arguments: [String(describing: index + 1)])) {
                         let digest = SHA256.hash(data: certificate)
                         let fingerprint = digest.map { String(format: "%02X", $0) }
                             .joined(separator: ":")
-                        LabeledContent("SHA-256 Fingerprint") {
+                        LabeledContent(ZagAppLanguage.localized("SHA-256 Fingerprint")) {
                             Text(fingerprint)
                                 .font(.system(.caption, design: .monospaced))
                                 .multilineTextAlignment(.trailing)
@@ -737,18 +737,18 @@ extension CertificatesInfoView {
                         .copyableText(fingerprint)
 
                         if let subject = _x509Subject(certificate) {
-                            LabeledContent("Subject", value: subject)
+                            LabeledContent(ZagAppLanguage.localized("Subject"), value: subject)
                         }
                     }
                 }
             } else {
-                Text("No embedded developer certificates available")
+                Text(verbatim: ZagAppLanguage.localized("No embedded developer certificates available"))
                     .foregroundStyle(.secondary)
             }
         } header: {
-            Text("Developer Certificates")
+            Text(verbatim: ZagAppLanguage.localized("Developer Certificates"))
         } footer: {
-            Text("Fingerprints identify public certificates embedded in the provisioning profile. No private-key data is displayed.")
+            Text(verbatim: ZagAppLanguage.localized("Fingerprints identify public certificates embedded in the provisioning profile. No private-key data is displayed."))
         }
     }
 
@@ -770,7 +770,7 @@ extension CertificatesInfoView {
             _info(.localized("AppID Name"), description: data.AppIDName)
             _info(.localized("Team Name"), description: data.TeamName)
         } header: {
-            Text("Profile Information")
+            Text(verbatim: ZagAppLanguage.localized("Profile Information"))
         }
 		
 		Section {
@@ -815,7 +815,7 @@ extension CertificatesInfoView {
 				_disclosure(.localized("Identifier Prefix"), keys: prefix)
 			}
         } header: {
-            Text("Additional Profile Data")
+            Text(verbatim: ZagAppLanguage.localized("Additional Profile Data"))
         }
 	}
 	

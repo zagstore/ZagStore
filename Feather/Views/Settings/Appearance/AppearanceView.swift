@@ -107,7 +107,7 @@ struct AppearanceView: View {
 				.accessibilityLabel(ZagAppLanguage.localized("Appearance"))
 				.zagScopeBarFormRow()
 			} header: {
-				Text("Mode")
+				Text(verbatim: ZagAppLanguage.localized("Mode"))
 			}
 			.zagScopeBarSection()
 
@@ -124,16 +124,16 @@ struct AppearanceView: View {
 					selection: _tintColorBinding,
 					supportsOpacity: false
 				) {
-					Label(.localized("Custom Colour"), systemImage: "eyedropper")
+					Label(ZagAppLanguage.localized("Custom Colour"), systemImage: "eyedropper")
 				}
 			}
 
-			Section(.localized("Wallpaper")) {
+			Section(ZagAppLanguage.localized("Wallpaper")) {
 				Button {
 					_wallpaperPickerPresenting = true
 				} label: {
 					Label(
-						 .localized(_wallpaperEnabled ? "Change" : "Browse"),
+						 ZagAppLanguage.localized(_wallpaperEnabled ? "Change" : "Browse"),
 						systemImage: "photo"
 					)
 				}
@@ -194,7 +194,7 @@ struct AppearanceView: View {
 						ZagWallpaperStore.clear()
 						_wallpaperEnabled = false
 					} label: {
-						Label(.localized("Clear"), systemImage: "trash")
+						Label(ZagAppLanguage.localized("Clear"), systemImage: "trash")
 					}
 				}
 			}
@@ -212,7 +212,7 @@ struct AppearanceView: View {
 						)
 					}
 				} header: {
-					Text(.localized("App Icons"))
+					Text(verbatim: ZagAppLanguage.localized("App Icons"))
 				}
 			}
 

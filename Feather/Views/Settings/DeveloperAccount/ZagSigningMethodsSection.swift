@@ -17,7 +17,7 @@ struct ZagSigningMethodsSection: View {
 			}
 			.accessibilityIdentifier("settings.signing.developerAccount")
 		} header: {
-			Text("Signing Methods")
+			Text(verbatim: ZagAppLanguage.localized("Signing Methods"))
 		} footer: {
 			Text(ZagSigningMethod.developerAccount.summary)
 		}

@@ -224,6 +224,6 @@ struct ZagSelfUpdateSpectrumDot: View {
                 .frame(width: diameter, height: diameter)
         }
         .frame(width: diameter, height: diameter)
-        .accessibilityLabel("Zag Store update available")
+        .accessibilityLabel(ZagAppLanguage.localized("Zag Store update available"))
     }
 }

@@ -42,7 +42,7 @@ struct ZagAppleSigningSettingsView: View {
 					deviceSection
 				} else {
 					ZagActivityGroup {
-						Label("Apple ID signing requires an iPhone build with the native engine.", systemImage: "info.circle")
+						Label(ZagAppLanguage.localized("Apple ID signing requires an iPhone build with the native engine."), systemImage: "info.circle")
 							.padding(16)
 					}
 				}
@@ -75,7 +75,7 @@ struct ZagAppleSigningSettingsView: View {
 		}
 		#endif
 		.onReceive(NotificationCenter.default.publisher(for: .zagSigningStateDidChange)) { _ in reload() }
-		.alert("Apple ID", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
+		.alert(ZagAppLanguage.localized("Apple ID"), isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
 			Button(ZagAppLanguage.localized("OK"), role: .cancel) {}
 		} message: { Text(failure ?? "") }
 	}
@@ -87,14 +87,14 @@ struct ZagAppleSigningSettingsView: View {
 		let connected = active.map { ZagNativeAppleIDs.shared.connectedToken($0.id) != nil } ?? false
 		return VStack(spacing: 8) {
 			ZagAppleIDAvatar(account: active, connected: connected, active: true, hero: true)
-			Text(active?.label ?? "No active account")
+			Text(verbatim: active?.label ?? ZagAppLanguage.localized("No active account"))
 				.font(.title2.weight(.semibold))
 				.multilineTextAlignment(.center)
 			if let active {
 				ZagAppleIDStatus(account: active, connected: connected, active: true)
 					.font(.subheadline)
 			} else if !catalog.accounts.isEmpty {
-				Text("Choose which Apple ID signs new apps.").font(.subheadline).foregroundStyle(.secondary)
+				Text(verbatim: ZagAppLanguage.localized("Choose which Apple ID signs new apps.")).font(.subheadline).foregroundStyle(.secondary)
 			}
 			let layout = dynamicTypeSize >= .xxLarge
 				? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
@@ -148,7 +148,7 @@ struct ZagAppleSigningSettingsView: View {
 
 	private var accountsSection: some View {
 		VStack(alignment: .leading, spacing: 8) {
-			ZagSectionHeading(title: "Remembered IDs")
+			ZagSectionHeading(title: ZagAppLanguage.localized("Remembered IDs"))
 			ZagActivityGroup {
 				ForEach(Array(catalog.accounts.enumerated()), id: \.element.id) { index, account in
 					if index > 0 { ZagActivityDivider(leading: 66) }
@@ -169,7 +169,7 @@ struct ZagAppleSigningSettingsView: View {
 			ZagDeferredNavigationLink(scope: Self.self) {
 				ZagAppleIDAuthenticationView(account: nil).onDisappear { reload() }
 			} label: {
-				Label("Add Apple ID", systemImage: "plus")
+				Label(ZagAppLanguage.localized("Add Apple ID"), systemImage: "plus")
 					.font(.headline)
 					.frame(maxWidth: .infinity, minHeight: 44)
 			}
@@ -183,12 +183,12 @@ struct ZagAppleSigningSettingsView: View {
 
 	private var deviceSection: some View {
 		VStack(alignment: .leading, spacing: 8) {
-			ZagSectionHeading(title: "Device")
+			ZagSectionHeading(title: ZagAppLanguage.localized("Device"))
 			ZagActivityGroup {
 				HStack(spacing: 12) {
 					Image(systemName: pairing.hasSavedPairing ? "checkmark.circle.fill" : "iphone")
 						.foregroundStyle(pairing.hasSavedPairing ? .green : .secondary)
-					Text(pairing.hasSavedPairing ? "Installation pairing saved" : "Set up installation pairing")
+					Text(verbatim: pairing.hasSavedPairing ? ZagAppLanguage.localized("Installation pairing saved") : ZagAppLanguage.localized("Set up installation pairing"))
 					Spacer()
 				}
 				.padding(16)
@@ -199,13 +199,13 @@ struct ZagAppleSigningSettingsView: View {
 	#if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
 	private var capacitySection: some View {
 		VStack(alignment: .leading, spacing: 8) {
-			ZagSectionHeading(title: "Device Capacity")
+			ZagSectionHeading(title: ZagAppLanguage.localized("Device Capacity"))
 			ZagActivityGroup {
 				VStack(alignment: .leading, spacing: 12) {
 					HStack(alignment: .firstTextBaseline) {
-						Text(deviceCount.map { "At least \($0)" } ?? "Unknown")
+						Text(verbatim: deviceCount.map { ZagAppLanguage.template("At least {0}", arguments: [String(describing: $0)]) } ?? ZagAppLanguage.localized("Unknown"))
 							.font(.system(.title2, design: .rounded).weight(.semibold))
-						Text("of 3 free-signed apps").foregroundStyle(.secondary)
+						Text(verbatim: ZagAppLanguage.localized("of 3 free-signed apps")).foregroundStyle(.secondary)
 						Spacer()
 						if checkingDevice { ProgressView().controlSize(.small) }
 					}
@@ -214,29 +214,29 @@ struct ZagAppleSigningSettingsView: View {
 							Capsule().fill(index < (deviceCount ?? 0) ? tint : Color.secondary.opacity(0.2)).frame(height: 8)
 						}
 					}
-					.accessibilityLabel(deviceCount.map { "At least \($0) verified free-signed apps" } ?? "Unknown")
+					.accessibilityLabel(deviceCount.map { ZagAppLanguage.template("At least {0} verified free-signed apps", arguments: [String(describing: $0)]) } ?? ZagAppLanguage.localized("Unknown"))
 					if let count = deviceCount {
-						Text("Possible available slots: up to \(max(0, 3 - count))").font(.subheadline)
+						Text(verbatim: ZagAppLanguage.template("Possible available slots: up to {0}", arguments: [String(describing: max(0, 3 - count))])).font(.subheadline)
 					}
 					HStack {
 						if let deviceCheckedAt {
-							(Text("Checked ") + Text(deviceCheckedAt, style: .relative) + Text(" ago"))
+							(Text(verbatim: ZagAppLanguage.localized("Checked ")) + Text(deviceCheckedAt, style: .relative) + Text(verbatim: ZagAppLanguage.localized(" ago")))
 								.font(.footnote).foregroundStyle(.secondary)
 						}
 						Spacer()
-						Button(checkingDevice ? "Checking" : "Refresh") { Task { await refreshDevice(force: true) } }
+						Button(checkingDevice ? ZagAppLanguage.localized("Checking") : ZagAppLanguage.localized("Refresh")) { Task { await refreshDevice(force: true) } }
 							.buttonStyle(.bordered)
 							.buttonBorderShape(.capsule)
 							.disabled(checkingDevice || runningInstallation.inspecting || !pairing.hasSavedPairing)
 					}
 					if deviceCheckFailed {
-						Text("Could not refresh device capacity. Previous results may be stale.")
+						Text(verbatim: ZagAppLanguage.localized("Could not refresh device capacity. Previous results may be stale."))
 							.font(.footnote).foregroundStyle(.secondary)
 					}
 				}
 				.padding(16)
 			}
-			Text("The count is a verified minimum, not a complete device inventory. The standard limit is three; iOS determines actual installation eligibility.")
+			Text(verbatim: ZagAppLanguage.localized("The count is a verified minimum, not a complete device inventory. The standard limit is three; iOS determines actual installation eligibility."))
 				.font(.footnote)
 				.foregroundStyle(.secondary)
 				.padding(.horizontal, 4)
@@ -245,7 +245,7 @@ struct ZagAppleSigningSettingsView: View {
 
 	private var installationSection: some View {
 		VStack(alignment: .leading, spacing: 8) {
-			ZagSectionHeading(title: "Zag Store Installation")
+			ZagSectionHeading(title: ZagAppLanguage.localized("Zag Store Installation"))
 			ZagActivityGroup {
 				if Bundle.main.bundleIdentifier?.hasPrefix("app.zagstore.ios.") == true {
 					ZagDeferredNavigationLink(scope: Self.self) { ZagIdentityHandoffView() } label: {
@@ -261,7 +261,7 @@ struct ZagAppleSigningSettingsView: View {
 						ZagCalendarTile(date: expiry, now: Date(), width: 40)
 					}
 					VStack(alignment: .leading, spacing: 2) {
-						Text("Expiration")
+						Text(verbatim: ZagAppLanguage.localized("Expiration"))
 						if let expiry = runningInstallation.expiry {
 							let info = expiry.expirationInfo(from: Date())
 							Text(expiry.formatted(date: .long, time: .omitted)).font(.subheadline)
@@ -287,7 +287,7 @@ struct ZagAppleSigningSettingsView: View {
 					ZagActivityDivider(leading: 16)
 					VStack(alignment: .leading, spacing: 8) {
 						Text(recovery).font(.footnote).foregroundStyle(.secondary)
-						Button("Retry Verification") {
+						Button(ZagAppLanguage.localized("Retry Verification")) {
 							Task { await runningInstallation.inspect(verifyPersonal: true, retry: true) }
 						}
 						.buttonStyle(.bordered)
@@ -521,26 +521,26 @@ private struct ZagAppleIDAvatarEditor: View {
 		Section {
 			Button {
 				contactPicker = true
-			} label: { Label("Use Contact Photo", systemImage: "person.crop.circle") }
+			} label: { Label(ZagAppLanguage.localized("Use Contact Photo"), systemImage: "person.crop.circle") }
 			.disabled(loading)
 			PhotosPicker(selection: $photo, matching: .images) {
-				Label("Choose Photo", systemImage: "photo")
+				Label(ZagAppLanguage.localized("Choose Photo"), systemImage: "photo")
 			}
 			.disabled(loading)
 			if account.avatarJPEG != nil {
-				Button("Remove Photo", role: .destructive) { save(nil) }
+				Button(ZagAppLanguage.localized("Remove Photo"), role: .destructive) { save(nil) }
 					.disabled(loading)
 			}
-			Toggle("Automatic Contact Photos", isOn: $automatic)
+			Toggle(ZagAppLanguage.localized("Automatic Contact Photos"), isOn: $automatic)
 				.disabled(loading)
 			if automatic && !ZagAutomaticContactPhoto.canRead() && CNContactStore.authorizationStatus(for: .contacts) != .notDetermined {
-				Link("Contacts Access in Settings", destination: URL(string: UIApplication.openSettingsURLString)!)
+				Link(ZagAppLanguage.localized("Contacts Access in Settings"), destination: URL(string: UIApplication.openSettingsURLString)!)
 			}
-			if loading { ProgressView("Preparing photo…") }
+			if loading { ProgressView(ZagAppLanguage.localized("Preparing photo…")) }
 		} header: {
-			Text("Profile Photo")
+			Text(verbatim: ZagAppLanguage.localized("Profile Photo"))
 		} footer: {
-			Text("Matches this Apple ID’s email in your allowed contacts. Removing a photo stops automatic replacement.")
+			Text(verbatim: ZagAppLanguage.localized("Matches this Apple ID’s email in your allowed contacts. Removing a photo stops automatic replacement."))
 		}
 		.modifier(ZagContactPhotoMatching(accounts: [account]))
 		.sheet(isPresented: $contactPicker) {
@@ -562,7 +562,7 @@ private struct ZagAppleIDAvatarEditor: View {
 				importPhoto(data)
 			} catch is CancellationError {} catch { self.error = "The photo could not be loaded." }
 		}
-		.alert("Profile Photo", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+		.alert(ZagAppLanguage.localized("Profile Photo"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
 			Button(ZagAppLanguage.localized("OK"), role: .cancel) {}
 		} message: { Text(error ?? "") }
 	}
@@ -607,7 +607,7 @@ private struct ZagAppleIDStatus: View {
 	let active: Bool
 	var body: some View {
 		let _ = zagRuntimeTranslationRevision
-		let status = Text(connected ? (active ? "Active" : "Signed in") : "Sign-in required")
+		let status = Text(verbatim: connected ? (active ? ZagAppLanguage.localized("Active") : ZagAppLanguage.localized("Signed in")) : ZagAppLanguage.localized("Sign-in required"))
 			.foregroundColor(connected ? (active ? .green : .secondary) : .orange)
 		status + Text(account.holderName.map { " · " + $0 } ?? "").foregroundColor(.secondary)
 	}
@@ -629,7 +629,7 @@ private struct ZagAppleIDAccountDetail: View {
 				ZagAppleIDAccountLabel(account: catalog.accounts.first(where: { $0.id == account.id }) ?? account,
 					isActive: catalog.activeID == account.id)
 				if catalog.activeID != account.id, ZagNativeAppleIDs.shared.connectedToken(account.id) != nil {
-					Button("Activate") {
+					Button(ZagAppLanguage.localized("Activate")) {
 						do { try ZagNativeAppleIDs.shared.activate(account.id); reload() }
 						catch { failure = error.localizedDescription }
 					}
@@ -645,7 +645,7 @@ private struct ZagAppleIDAccountDetail: View {
 			#if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
 			if let current = catalog.accounts.first(where: { $0.id == account.id }),
 			   ZagNativeAppleIDs.shared.connectedToken(account.id) != nil {
-				Section("Developer Teams") {
+				Section(ZagAppLanguage.localized("Developer Teams")) {
 					ForEach(current.teams, id: \.identifier) { team in
 						ZagDeferredNavigationLink(scope: Self.self) {
 							ZagCertificateReplacementView(model: .inventory(team: team.identifier,
@@ -664,7 +664,7 @@ private struct ZagAppleIDAccountDetail: View {
 			}
 			#endif
 			Section {
-				Button("Sign Out", role: .destructive) { confirmingSignOut = true }
+				Button(ZagAppLanguage.localized("Sign Out"), role: .destructive) { confirmingSignOut = true }
 			}
 			if let failure { Text(failure).font(.footnote).foregroundStyle(.secondary) }
 		}
@@ -672,8 +672,8 @@ private struct ZagAppleIDAccountDetail: View {
 		.navigationTitle(ZagAppLanguage.localized("Apple ID"))
 		.navigationBarTitleDisplayMode(.inline)
 		.onAppear { reload() }
-		.alert("Sign Out?", isPresented: $confirmingSignOut) {
-			Button("Sign Out", role: .destructive) {
+		.alert(ZagAppLanguage.localized("Sign Out?"), isPresented: $confirmingSignOut) {
+			Button(ZagAppLanguage.localized("Sign Out"), role: .destructive) {
 				do {
 					try ZagNativeAppleIDs.shared.signOut(account.id)
 					ZagAppleIDExpirationNotifications.shared.reconcile()
@@ -683,7 +683,7 @@ private struct ZagAppleIDAccountDetail: View {
 			}
 			Button(ZagAppLanguage.localized("Cancel"), role: .cancel) {}
 		} message: {
-			Text("Apps signed by this Apple ID stay installed. To renew them, sign back in with the same Apple ID.")
+			Text(verbatim: ZagAppLanguage.localized("Apps signed by this Apple ID stay installed. To renew them, sign back in with the same Apple ID."))
 		}
 		.onReceive(NotificationCenter.default.publisher(for: .zagSigningStateDidChange)) { _ in reload() }
 	}
@@ -713,27 +713,27 @@ private struct ZagAppleIDTeamCapacity: View {
 		let _ = zagRuntimeTranslationRevision
 		Section {
 			if let snapshot {
-				LabeledContent("Registered App IDs", value: String(snapshot.activeAppIDCount))
+				LabeledContent(ZagAppLanguage.localized("Registered App IDs"), value: String(snapshot.activeAppIDCount))
 				if team.kind == .personalFree, let capacity = ZagTeamLimits.free.appIDs {
-					LabeledContent("App IDs available", value: String(max(0, capacity - snapshot.activeAppIDCount)))
+					LabeledContent(ZagAppLanguage.localized("App IDs available"), value: String(max(0, capacity - snapshot.activeAppIDCount)))
 					ProgressView(value: Double(min(snapshot.activeAppIDCount, capacity)), total: Double(capacity))
-						.accessibilityLabel("App ID capacity used")
+						.accessibilityLabel(ZagAppLanguage.localized("App ID capacity used"))
 				} else {
-					LabeledContent("App ID capacity", value: "Unknown")
+					LabeledContent(ZagAppLanguage.localized("App ID capacity"), value: "Unknown")
 				}
-				LabeledContent("Next App ID expiry", value: snapshot.nextAppIDExpiry?.formatted() ?? "Unknown")
-				LabeledContent("Registered devices", value: String(snapshot.deviceCount))
-				LabeledContent("Development certificates", value: String(snapshot.certificateExpirations.count))
+				LabeledContent(ZagAppLanguage.localized("Next App ID expiry"), value: snapshot.nextAppIDExpiry?.formatted() ?? "Unknown")
+				LabeledContent(ZagAppLanguage.localized("Registered devices"), value: String(snapshot.deviceCount))
+				LabeledContent(ZagAppLanguage.localized("Development certificates"), value: String(snapshot.certificateExpirations.count))
 				ForEach(Array(snapshot.certificateExpirations.enumerated()), id: \.offset) { _, expiry in
-					LabeledContent("Certificate expiry", value: expiry.formatted())
+					LabeledContent(ZagAppLanguage.localized("Certificate expiry"), value: expiry.formatted())
 				}
-				LabeledContent("Last synchronized", value: snapshot.synchronizedAt.formatted())
+				LabeledContent(ZagAppLanguage.localized("Last synchronized"), value: snapshot.synchronizedAt.formatted())
 			} else {
-				LabeledContent("Developer inventory", value: "Unknown")
+				LabeledContent(ZagAppLanguage.localized("Developer inventory"), value: "Unknown")
 			}
-			LabeledContent("Associated apps", value: String(
+			LabeledContent(ZagAppLanguage.localized("Associated apps"), value: String(
 				ZagNativeAppInventory.verifiedInstalledEntries().filter { $0.installation.record.owner?.scope == scope }.count))
-			Button(syncing ? "Synchronizing" : "Refresh Capacity") {
+			Button(syncing ? ZagAppLanguage.localized("Synchronizing") : ZagAppLanguage.localized("Refresh Capacity")) {
 				syncing = true
 				Task {
 					defer { syncing = false }
@@ -745,7 +745,7 @@ private struct ZagAppleIDTeamCapacity: View {
 			.disabled(syncing)
 			if let failure { Text(failure).font(.footnote).foregroundStyle(.secondary) }
 		} header: {
-			Text("\(team.name) Capacity")
+			Text(verbatim: ZagAppLanguage.template("{0} Capacity", arguments: [String(describing: team.name)]))
 		}
 		.onAppear { snapshot = ZagAppleIDCapacity.cached(scope) }
 	}
@@ -807,7 +807,7 @@ enum ZagAppleIDSigningSelection {
 			throw ZagNativeAccountInstall.Failure.personalTeam
 		}
 		return try await withCheckedThrowingContinuation { continuation in
-			let alert = UIAlertController(title: "Personal Team", message: nil, preferredStyle: .actionSheet)
+			let alert = UIAlertController(title: ZagAppLanguage.localized("Personal Team"), message: nil, preferredStyle: .actionSheet)
 			var offered: Set<String> = []
 			for team in eligible where offered.insert(team.teamID).inserted {
 				alert.addAction(UIAlertAction(title: "\(team.name) (\(team.teamID))", style: .default) { _ in
@@ -896,7 +896,7 @@ private struct ZagAppleIDSelectionView: View {
 						}
 						if let account = accounts.first(where: { $0.id == (selected ?? activeID) }) {
 							if ZagNativeAppleIDs.shared.connectedToken(account.id) != nil {
-								Button(activeID == nil && !forceChoice ? "Activate and Continue" : "Continue") { finish(account.id) }
+								Button(activeID == nil && !forceChoice ? ZagAppLanguage.localized("Activate and Continue") : ZagAppLanguage.localized("Continue")) { finish(account.id) }
 							} else {
 								ZagDeferredNavigationLink("Authenticate Selected Apple ID", scope: Self.self) {
 									ZagAppleIDAuthenticationView(account: account, onAuthenticated: finish)
@@ -910,10 +910,10 @@ private struct ZagAppleIDSelectionView: View {
 						}
 					}
 					.zagDeferredDestinations(for: Self.self)
-					.navigationTitle("Choose Apple ID")
+					.navigationTitle(ZagAppLanguage.localized("Choose Apple ID"))
 				}
 			}
-			.toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { finish(nil) } } }
+			.toolbar { ToolbarItem(placement: .cancellationAction) { Button(ZagAppLanguage.localized("Cancel")) { finish(nil) } } }
 		}
 		.tint(Color(hex: themeColorHex))
 	}

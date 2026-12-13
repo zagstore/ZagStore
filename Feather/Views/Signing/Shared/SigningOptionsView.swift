@@ -162,9 +162,7 @@ struct SigningOptionsView: View {
 			)
 		} footer: {
 			Text(
-				.localized(
-					"These options apply to manually imported apps. Install After Signing automatically installs a manual import once signing succeeds. Delete Imported App After Signing removes the original imported copy after a successful sign. Apps downloaded from Sources are always installed automatically and their temporary imported copy is cleaned up automatically."
-				)
+				verbatim: ZagAppLanguage.localized("These options apply to manually imported apps. Install After Signing automatically installs a manual import once signing succeeds. Delete Imported App After Signing removes the original imported copy after a successful sign. Apps downloaded from Sources are always installed automatically and their temporary imported copy is cleaned up automatically.")
 			)
 		}
 		

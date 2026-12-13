@@ -45,7 +45,7 @@ struct VersionHistoryView: View {
 							Button {
 								UIPasteboard.general.string = downloadURL.absoluteString
 							} label: {
-								Label(.localized("Copy Download URL"), systemImage: "doc.on.clipboard")
+								Label(ZagAppLanguage.localized("Copy Download URL"), systemImage: "doc.on.clipboard")
 							}
 						}
 					}

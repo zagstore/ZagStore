@@ -204,11 +204,11 @@ struct AppIconView: View {
                 ZagScopeBar(selection: $previewAppearance, titles: ["Light", "Dark"])
                     .frame(maxWidth: .infinity)
                     .frame(height: UISegmentedControl(items: ["Light", "Dark"]).intrinsicContentSize.height)
-                    .accessibilityLabel("App Icon Preview Appearance")
+                    .accessibilityLabel(ZagAppLanguage.localized("App Icon Preview Appearance"))
                 .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
                 .listRowBackground(Color.clear)
             } header: {
-                Text("Mode Preview")
+                Text(verbatim: ZagAppLanguage.localized("Mode Preview"))
             }
             .modifier(ZagAppIconSectionMargins(edges: .top))
 
@@ -222,7 +222,7 @@ struct AppIconView: View {
                 .listRowBackground(Color.clear)
             } header: {
                 HStack(spacing: 8) {
-                    Text("Variant")
+                    Text(verbatim: ZagAppLanguage.localized("Variant"))
                     ZagCountBadge(count: options.count)
                 }
             }

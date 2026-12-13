@@ -89,9 +89,7 @@ private struct RPPairingView: View {
 		} header: {
 			Text(verbatim: ZagAppLanguage.localized("Status"))
 		} footer: {
-			Text(vpn.usesExternalTunnel
-				 ? "Direct installation needs pairing and your external tunnel. This copy's signature can't run Zag VPN; see Zag VPN for why."
-				 : "Direct installation needs pairing and Zag VPN. Zag VPN connects by itself while Zag Store talks to this \(ZagDeviceWording.noun), unless you change that in Zag VPN.")
+			Text(verbatim: vpn.usesExternalTunnel ? ZagAppLanguage.localized("Direct installation needs pairing and your external tunnel. This copy's signature can't run Zag VPN; see Zag VPN for why.") : ZagAppLanguage.template("Direct installation needs pairing and Zag VPN. Zag VPN connects by itself while Zag Store talks to this {0}, unless you change that in Zag VPN.", arguments: [String(describing: ZagDeviceWording.noun)]))
 		}
 
 		Section {
@@ -104,9 +102,7 @@ private struct RPPairingView: View {
 			} label: {
 				Label {
 					Text(
-						(pairingCore.pairingFileExists || pairingCore.localPairingCleanupPending)
-							? (pairingCore.localPairingCleanupPending ? "Retry Local Cleanup" : "Forget Local Pairing")
-							: (pairingCore.isRunning ? "Waiting for This \(ZagDeviceWording.noun)…" : "Pair This \(ZagDeviceWording.noun)")
+						verbatim: (pairingCore.pairingFileExists || pairingCore.localPairingCleanupPending) ? (pairingCore.localPairingCleanupPending ? ZagAppLanguage.localized("Retry Local Cleanup") : ZagAppLanguage.localized("Forget Local Pairing")) : (pairingCore.isRunning ? ZagAppLanguage.template("Waiting for This {0}…", arguments: [String(describing: ZagDeviceWording.noun)]) : ZagAppLanguage.template("Pair This {0}", arguments: [String(describing: ZagDeviceWording.noun)]))
 					)
 				} icon: {
 					if (pairingCore.pairingFileExists || pairingCore.localPairingCleanupPending) {
@@ -148,7 +144,7 @@ private struct RPPairingView: View {
                 activateModernCandidate = false
                 showModernCandidateImporter = true
             } label: {
-                Label("Verify Computer Pairing (Test)", systemImage: "checkmark.shield")
+                Label(ZagAppLanguage.localized("Verify Computer Pairing (Test)"), systemImage: "checkmark.shield")
             }
             .disabled(pairingCore.modernCandidateRunning || pairingCore.isTransportBusy || pairingCore.isRunning || pairingCore.isGate2Running || pairingCore.localPairingCleanupPending)
             .fileImporter(isPresented: $showModernCandidateImporter, allowedContentTypes: [.propertyList], allowsMultipleSelection: false) { result in
@@ -156,7 +152,7 @@ private struct RPPairingView: View {
                     pairingCore.verifyModernCandidate(from: url, activate: activateModernCandidate)
                 }
             }
-            if pairingCore.modernCandidateRunning { ProgressView("Verifying candidate…") }
+            if pairingCore.modernCandidateRunning { ProgressView(ZagAppLanguage.localized("Verifying candidate…")) }
             if let result = pairingCore.modernCandidateResult {
                 Text(result).font(.footnote).textSelection(.enabled)
             }
@@ -164,7 +160,7 @@ private struct RPPairingView: View {
 			HStack {
 				Label(ZagAppLanguage.localized("Pairing File"), systemImage: "doc.badge.gearshape")
 				Spacer()
-				Text(pairingCore.pairingFileExists ? "Saved" : "Not Saved")
+				Text(verbatim: pairingCore.pairingFileExists ? ZagAppLanguage.localized("Saved") : ZagAppLanguage.localized("Not Saved"))
                     .font(ZagInstallationStatusStyle.font)
 					.foregroundStyle(pairingCore.pairingFileExists ? .green : .secondary)
 				ZagInstallationStatusIndicator(systemName: pairingCore.pairingFileExists ? "checkmark.circle.fill" : "circle")
@@ -205,10 +201,10 @@ private struct RPPairingView: View {
                             options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(120)]
                         )
                     } label: {
-                        Label("Copy Pairing Code", systemImage: "doc.on.doc")
+                        Label(ZagAppLanguage.localized("Copy Pairing Code"), systemImage: "doc.on.doc")
                     }
                     .buttonStyle(.borderless)
-                    .accessibilityHint("Copies on this device for two minutes. Paste in Settings if the field supports it.")
+                    .accessibilityHint(ZagAppLanguage.localized("Copies on this device for two minutes. Paste in Settings if the field supports it."))
 				}
 				.frame(maxWidth: .infinity)
 				.padding(.vertical, 8)
@@ -242,7 +238,7 @@ private struct RPPairingView: View {
 		}
 
 
-		.alert("Unable to Export Pairing File", isPresented: Binding(
+		.alert(ZagAppLanguage.localized("Unable to Export Pairing File"), isPresented: Binding(
 			get: { pairingExportError != nil },
 			set: { if !$0 { pairingExportError = nil } }
 		)) {
@@ -251,7 +247,7 @@ private struct RPPairingView: View {
 			Text(pairingExportError ?? "")
 		}
 
-        .alert("Local Pairing Removed", isPresented: Binding(
+        .alert(ZagAppLanguage.localized("Local Pairing Removed"), isPresented: Binding(
             get: { localRemovalMessage != nil },
             set: { if !$0 { localRemovalMessage = nil } }
         )) {
@@ -260,7 +256,7 @@ private struct RPPairingView: View {
             Text((localRemovalMessage ?? "") + "\n\n" + ZagLocalPairingRemoval.systemRemovalInstructions)
         }
 
-		.alert("Local Cleanup Incomplete", isPresented: Binding(
+		.alert(ZagAppLanguage.localized("Local Cleanup Incomplete"), isPresented: Binding(
 			get: { unpairError != nil },
 			set: { if !$0 { unpairError = nil } }
 		)) {
@@ -501,24 +497,24 @@ struct RPPairingDiagnosticsView: View {
 
 	var body: some View {
 		let _ = zagRuntimeTranslationRevision
-		NBList("RPPairing Diagnostics") {
+		NBList(ZagAppLanguage.localized("RPPairing Diagnostics")) {
 			Section {
-				LabeledContent("Port Selection", value: manualControlPort ? "Manual" : "Automatic")
-				Button("Use Automatic Port Discovery") {
+				LabeledContent(ZagAppLanguage.localized("Port Selection"), value: manualControlPort ? "Manual" : "Automatic")
+				Button(ZagAppLanguage.localized("Use Automatic Port Discovery")) {
 					guard pairingCore.useAutomaticControlPort() else {
 						healthMessage = "Wait until the current device operation finishes."
 						return
 					}
 					controlPortInput = String(ZagDeviceLink.rsdPort)
 				}
-				LabeledContent("RemotePairing Port") {
+				LabeledContent(ZagAppLanguage.localized("RemotePairing Port")) {
 					TextField("49152", text: $controlPortInput)
 						.keyboardType(.numberPad)
 						.multilineTextAlignment(.trailing)
 						.font(.body.monospacedDigit())
-						.accessibilityLabel("RemotePairing port")
+						.accessibilityLabel(ZagAppLanguage.localized("RemotePairing port"))
 				}
-				Button("Apply Port") {
+				Button(ZagAppLanguage.localized("Apply Port")) {
 					guard let port = UInt16(controlPortInput), port != 0 else {
 						healthMessage = "Enter a valid TCP port from 1 to 65535."
 						return
@@ -529,16 +525,16 @@ struct RPPairingDiagnosticsView: View {
 					}
 					controlPortInput = String(port)
 				}
-				Button("Use Default Port") {
+				Button(ZagAppLanguage.localized("Use Default Port")) {
 					guard pairingCore.selectControlPort(ZagDeviceLink.defaultControlPort) else {
 						healthMessage = "Wait until the current device operation finishes."
 						return
 					}
 					controlPortInput = String(ZagDeviceLink.defaultControlPort)
 				}
-				LabeledContent("Selected Endpoint", value: ZagDeviceLink.controlEndpoint(address: ZagDeviceLink.peerAddress))
+				LabeledContent(ZagAppLanguage.localized("Selected Endpoint"), value: ZagDeviceLink.controlEndpoint(address: ZagDeviceLink.peerAddress))
 			} header: {
-				Text("RemotePairing Endpoint")
+				Text(verbatim: ZagAppLanguage.localized("RemotePairing Endpoint"))
 			} footer: {
 				Text("Automatic mode keeps the last selected port and looks for this \(ZagDeviceWording.noun)’s Bonjour advertisement when the connection fails. Apply Port or Use Default Port switches to manual mode. If discovery is unavailable, connect to Wi-Fi and allow Local Network access. Pairing credentials are preserved.")
 			}
@@ -561,16 +557,16 @@ struct RPPairingDiagnosticsView: View {
 				gate2Row("Cleanup", stage: .cleanup)
 
 				if case .complete(let name, let model, let version, let build, let userAppCount, let zagStoreFound) = pairingCore.gate2State {
-					LabeledContent("Device") {
+					LabeledContent(ZagAppLanguage.localized("Device")) {
 						VStack(alignment: .trailing, spacing: 2) {
 							Text(name)
 							if !model.isEmpty { Text(model).font(.caption).foregroundStyle(.secondary) }
 							if !version.isEmpty { Text("iOS \(version)\(build.isEmpty ? "" : " (\(build))")").font(.caption).foregroundStyle(.secondary) }
 						}
 					}
-					LabeledContent("User Apps") { Text("\(userAppCount)") }
-					LabeledContent("Zag Store") {
-						Label(zagStoreFound ? "Found" : "Not Found", systemImage: zagStoreFound ? "checkmark.circle.fill" : "exclamationmark.circle")
+					LabeledContent(ZagAppLanguage.localized("User Apps")) { Text("\(userAppCount)") }
+					LabeledContent(ZagAppLanguage.localized("Zag Store")) {
+						Label(zagStoreFound ? ZagAppLanguage.localized("Found") : ZagAppLanguage.localized("Not Found"), systemImage: zagStoreFound ? "checkmark.circle.fill" : "exclamationmark.circle")
 							.foregroundStyle(zagStoreFound ? .green : .orange)
 					}
 				}
@@ -586,7 +582,7 @@ struct RPPairingDiagnosticsView: View {
 					}
 					pairingCore.startHealthCheckThroughZagVPN()
 				} label: {
-					Label(pairingCore.isGate2Running ? "Running Health Check…" : "Run Full Health Check", systemImage: pairingCore.isGate2Running ? "wave.3.right" : "stethoscope")
+					Label(pairingCore.isGate2Running ? ZagAppLanguage.localized("Running Health Check…") : ZagAppLanguage.localized("Run Full Health Check"), systemImage: pairingCore.isGate2Running ? "wave.3.right" : "stethoscope")
 				}
 				.disabled(pairingCore.isGate2Running)
 
@@ -597,18 +593,18 @@ struct RPPairingDiagnosticsView: View {
 					}
 					pairingCore.startGate2Probe(endpoint: .loopbackExperimental)
 				} label: {
-					Label("Run Loopback Health Check (Experimental)", systemImage: "flask")
+					Label(ZagAppLanguage.localized("Run Loopback Health Check (Experimental)"), systemImage: "flask")
 				}
 				.disabled(pairingCore.isGate2Running)
 
 				if pairingCore.gate2Endpoint != .zagVPN || pairingCore.gate2ControlPort != ZagDeviceLink.defaultControlPort {
-					LabeledContent("Target") {
+					LabeledContent(ZagAppLanguage.localized("Target")) {
 						Text("\(pairingCore.gate2Endpoint.address):\(pairingCore.gate2ControlPort)")
 							.font(.footnote.monospaced())
 					}
 				}
 				if let last = pairingCore.gate2Steps.last, !pairingCore.isGate2Running {
-					LabeledContent("Duration") { Text("\(last.elapsedMilliseconds) ms") }
+					LabeledContent(ZagAppLanguage.localized("Duration")) { Text("\(last.elapsedMilliseconds) ms") }
 				}
 
 				Button {
@@ -625,16 +621,16 @@ struct RPPairingDiagnosticsView: View {
 					}
 				} label: {
 					switch reportState {
-					case .idle: Label("Copy Diagnostic Report", systemImage: "doc.on.doc")
-					case .preparing: Label("Preparing Report…", systemImage: "hourglass")
-					case .copied: Label("Report Copied", systemImage: "checkmark")
+					case .idle: Label(ZagAppLanguage.localized("Copy Diagnostic Report"), systemImage: "doc.on.doc")
+					case .preparing: Label(ZagAppLanguage.localized("Preparing Report…"), systemImage: "hourglass")
+					case .copied: Label(ZagAppLanguage.localized("Report Copied"), systemImage: "checkmark")
 					}
 				}
 				.disabled(pairingCore.isGate2Running || reportState == .preparing)
 			} header: {
 				Text(verbatim: ZagAppLanguage.localized("Health Checks"))
 			} footer: {
-				Text("Zag VPN connects for the check. This verifies pairing, Pair-Verify, TLS-PSK, RSD, Installation Proxy, app lookup, and AFC/PublicStaging write-read-cleanup. The copied report includes the network type, timings and the first failing step, without device names, identifiers or keys.")
+				Text(verbatim: ZagAppLanguage.localized("Zag VPN connects for the check. This verifies pairing, Pair-Verify, TLS-PSK, RSD, Installation Proxy, app lookup, and AFC/PublicStaging write-read-cleanup. The copied report includes the network type, timings and the first failing step, without device names, identifiers or keys."))
 			}
 
 			Section {
@@ -656,9 +652,9 @@ struct RPPairingDiagnosticsView: View {
 					}
 				} label: {
 					switch traceState {
-					case .idle: Label("Run Connection Trace", systemImage: "point.topleft.down.to.point.bottomright.curvepath")
-					case .preparing: Label("Tracing…", systemImage: "hourglass")
-					case .copied: Label("Trace Copied", systemImage: "checkmark")
+					case .idle: Label(ZagAppLanguage.localized("Run Connection Trace"), systemImage: "point.topleft.down.to.point.bottomright.curvepath")
+					case .preparing: Label(ZagAppLanguage.localized("Tracing…"), systemImage: "hourglass")
+					case .copied: Label(ZagAppLanguage.localized("Trace Copied"), systemImage: "checkmark")
 					}
 				}
 				.disabled(traceState == .preparing || pairingCore.isGate2Running)
@@ -667,9 +663,9 @@ struct RPPairingDiagnosticsView: View {
 					Text(finding).font(.footnote).textSelection(.enabled)
 				}
 			} header: {
-				Text("Connection Trace")
+				Text(verbatim: ZagAppLanguage.localized("Connection Trace"))
 			} footer: {
-				Text("Tests whether TCP crosses Zag VPN and how the RemotePairing port answers on this network, then copies a redacted trace. Nothing is sent on these connections. Run it on Wi-Fi and on mobile data and compare.")
+				Text(verbatim: ZagAppLanguage.localized("Tests whether TCP crosses Zag VPN and how the RemotePairing port answers on this network, then copies a redacted trace. Nothing is sent on these connections. Run it on Wi-Fi and on mobile data and compare."))
 			}
 
 			if !operations.decisionLog.isEmpty {
@@ -683,12 +679,12 @@ struct RPPairingDiagnosticsView: View {
 						UIPasteboard.general.string = "Last device operation\n" + operations.decisionLog.joined(separator: "\n")
 						operationLogCopied = true
 					} label: {
-						Label(operationLogCopied ? "Log Copied" : "Copy Operation Log", systemImage: operationLogCopied ? "checkmark" : "doc.on.doc")
+						Label(operationLogCopied ? ZagAppLanguage.localized("Log Copied") : ZagAppLanguage.localized("Copy Operation Log"), systemImage: operationLogCopied ? "checkmark" : "doc.on.doc")
 					}
 				} header: {
-					Text("Last Device Operation")
+					Text(verbatim: ZagAppLanguage.localized("Last Device Operation"))
 				} footer: {
-					Text("How Zag VPN and the device services were checked before the last installation, update, refresh or removal.")
+					Text(verbatim: ZagAppLanguage.localized("How Zag VPN and the device services were checked before the last installation, update, refresh or removal."))
 				}
 			}
 
@@ -697,14 +693,14 @@ struct RPPairingDiagnosticsView: View {
 					refreshInstalledAppsInventory()
 				} label: {
 					Label(
-						pairingCore.installedAppsState == .refreshing ? "Refreshing Installed Apps…" : "View Installed App Versions",
+						pairingCore.installedAppsState == .refreshing ? ZagAppLanguage.localized("Refreshing Installed Apps…") : ZagAppLanguage.localized("View Installed App Versions"),
 						systemImage: "list.bullet.rectangle"
 					)
 				}
 				.disabled(!pairingCore.pairingFileExists || pairingCore.installedAppsState == .refreshing)
 
 				if case .loaded(let count) = pairingCore.installedAppsState {
-					LabeledContent("Last Inventory") { Text("\(count) apps") }
+					LabeledContent(ZagAppLanguage.localized("Last Inventory")) { Text(verbatim: ZagAppLanguage.formatted("\(count) apps")) }
 				}
 
 				if let debugKeys = pairingCore.installedAppsDebugKeys, !debugKeys.isEmpty {
@@ -720,7 +716,7 @@ struct RPPairingDiagnosticsView: View {
 			} header: {
 				Text(verbatim: ZagAppLanguage.localized("Installed App Inventory"))
 			} footer: {
-				Text("Reads the actual user-app inventory from installation_proxy and shows the bundle identifier, installed version and build reported by this \(ZagDeviceWording.noun).")
+				Text(verbatim: ZagAppLanguage.template("Reads the actual user-app inventory from installation_proxy and shows the bundle identifier, installed version and build reported by this {0}.", arguments: [String(describing: ZagDeviceWording.noun)]))
 			}
 
 			Section {
@@ -732,7 +728,7 @@ struct RPPairingDiagnosticsView: View {
 					}
 				} label: {
 					Label(
-						pairingCore.houseArrestRunning ? "Testing SideStore Documents…" : "Test SideStore Documents",
+						pairingCore.houseArrestRunning ? ZagAppLanguage.localized("Testing SideStore Documents…") : ZagAppLanguage.localized("Test SideStore Documents"),
 						systemImage: "folder.badge.gearshape"
 					)
 				}
@@ -746,7 +742,7 @@ struct RPPairingDiagnosticsView: View {
 					}
 				} label: {
 					Label(
-						pairingCore.houseArrestPairingInstallRunning ? "Installing Pairing File…" : "Install Pairing File in SideStore",
+						pairingCore.houseArrestPairingInstallRunning ? ZagAppLanguage.localized("Installing Pairing File…") : ZagAppLanguage.localized("Install Pairing File in SideStore"),
 						systemImage: "doc.badge.arrow.up"
 					)
 				}
@@ -771,7 +767,7 @@ struct RPPairingDiagnosticsView: View {
 				}
 
 				if let bundleID = pairingCore.houseArrestBundleID {
-					LabeledContent("Resolved Bundle ID") {
+					LabeledContent(ZagAppLanguage.localized("Resolved Bundle ID")) {
 						Text(bundleID).font(.caption).textSelection(.enabled)
 					}
 				}
@@ -796,9 +792,9 @@ struct RPPairingDiagnosticsView: View {
 			}
 
 			Section {
-				LabeledContent("Status") { Text(gate4StatusText).foregroundStyle(gate4StatusColor) }
+				LabeledContent(ZagAppLanguage.localized("Status")) { Text(gate4StatusText).foregroundStyle(gate4StatusColor) }
 				if case .progress(let percent) = pairingCore.gate4State {
-					ProgressView(value: Double(percent), total: 100) { Text("Installing") } currentValueLabel: { Text("\(percent)%") }
+					ProgressView(value: Double(percent), total: 100) { Text(verbatim: ZagAppLanguage.localized("Installing")) } currentValueLabel: { Text("\(percent)%") }
 				}
 				if case .failed(let error) = pairingCore.gate4State {
 					Text(error).font(.footnote).foregroundStyle(.red).textSelection(.enabled)
@@ -819,7 +815,7 @@ struct RPPairingDiagnosticsView: View {
 				Text(verbatim: ZagAppLanguage.localized("Select an app already signed by Zag Store. Diagnostics creates a temporary IPA and runs it through the complete RPPairing direct-install path."))
 			}
 		}
-		.alert("Health Check", isPresented: Binding(
+		.alert(ZagAppLanguage.localized("Health Check"), isPresented: Binding(
 			get: { healthMessage != nil },
 			set: { if !$0 { healthMessage = nil } }
 		)) {
@@ -836,8 +832,8 @@ struct RPPairingDiagnosticsView: View {
 								.font(.body.weight(.medium))
 								.textSelection(.enabled)
 							HStack(spacing: 8) {
-								Text("Version: \(app.version.isEmpty ? "—" : app.version)")
-								Text("Build: \(app.build.isEmpty ? "—" : app.build)")
+								Text(verbatim: ZagAppLanguage.template("Version: {0}", arguments: [String(describing: app.version.isEmpty ? "—" : app.version)]))
+								Text(verbatim: ZagAppLanguage.template("Build: {0}", arguments: [String(describing: app.build.isEmpty ? "—" : app.build)]))
 							}
 							.font(.caption)
 							.foregroundStyle(.secondary)
@@ -854,7 +850,7 @@ struct RPPairingDiagnosticsView: View {
 				}
 			}
 		}
-		.alert("Installed Apps Lookup", isPresented: Binding(
+		.alert(ZagAppLanguage.localized("Installed Apps Lookup"), isPresented: Binding(
 			get: { inventoryError != nil },
 			set: { if !$0 { inventoryError = nil } }
 		)) {
@@ -871,7 +867,7 @@ struct RPPairingDiagnosticsView: View {
 							runGate4InstallationTest(with: app)
 						} label: {
 							VStack(alignment: .leading, spacing: 4) {
-								Text(app.name ?? "Unknown App")
+								Text(verbatim: app.name ?? ZagAppLanguage.localized("Unknown App"))
 									.foregroundStyle(.primary)
 
 								HStack(spacing: 6) {

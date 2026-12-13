@@ -117,7 +117,7 @@ struct ZagCertificateHealthView: View {
         let _ = zagHealthTranslationRevision
         Form {
             Section {
-                Toggle("Expiry Notifications", isOn: $remindersEnabled)
+                Toggle(ZagAppLanguage.localized("Expiry Notifications"), isOn: $remindersEnabled)
                     .onChange(of: remindersEnabled) { enabled in
                         Task {
                             permissionMessage = await ZagCertificateExpiryNotifications
@@ -131,14 +131,14 @@ struct ZagCertificateHealthView: View {
                         .foregroundStyle(.secondary)
                 }
             } header: {
-                Text("Expiry Reminders")
+                Text(verbatim: ZagAppLanguage.localized("Expiry Reminders"))
             } footer: {
-                Text("Optional local reminders at 30, 7 and 1 days before profile expiry, at approximately 9 AM. iOS controls notification delivery. No certificate or password is uploaded.")
+                Text(verbatim: ZagAppLanguage.localized("Optional local reminders at 30, 7 and 1 days before profile expiry, at approximately 9 AM. iOS controls notification delivery. No certificate or password is uploaded."))
             }
 
             Section {
                 if certificates.isEmpty {
-                    Label("No signing identities imported", systemImage: "tray")
+                    Label(ZagAppLanguage.localized("No signing identities imported"), systemImage: "tray")
                         .foregroundStyle(.secondary)
                 } else {
                     ForEach(certificates, id: \.objectID) { cert in
@@ -146,9 +146,9 @@ struct ZagCertificateHealthView: View {
                     }
                 }
             } header: {
-                Text("Signing Identity Health")
+                Text(verbatim: ZagAppLanguage.localized("Signing Identity Health"))
             } footer: {
-                Text("Checks use local files, dates and previously recorded status. A passing result does not verify Apple revocation or successful app installation.")
+                Text(verbatim: ZagAppLanguage.localized("Checks use local files, dates and previously recorded status. A passing result does not verify Apple revocation or successful app installation."))
             }
         }
         .zagDeferredDestinations(for: Self.self)
@@ -244,18 +244,18 @@ struct ZagCertificateHealthView: View {
             ZagDeferredNavigationLink(scope: Self.self) {
                 CertificatesInfoView(cert: cert)
             } label: {
-                Label("Inspect & Verify Identity", systemImage: "checkmark.shield")
+                Label(ZagAppLanguage.localized("Inspect & Verify Identity"), systemImage: "checkmark.shield")
             }
         } label: {
             HStack(spacing: 10) {
                 Image(systemName: problems == 0 ? "checkmark.shield" : "exclamationmark.shield")
                     .foregroundStyle(problems == 0 ? Color.accentColor : Color.orange)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(cert.nickname
+                    Text(verbatim: cert.nickname
                          ?? Storage.shared.getProvisionFileDecoded(for: cert)?.Name
-                         ?? "Signing Identity")
+                         ?? ZagAppLanguage.localized("Signing Identity"))
                         .font(.subheadline.weight(.medium))
-                    Text(problems == 0 ? "No local issues detected" : "\(problems) local issue(s) detected")
+                    Text(verbatim: problems == 0 ? ZagAppLanguage.localized("No local issues detected") : ZagAppLanguage.template("Local issues detected: {0}", arguments: [String(describing: problems)]))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

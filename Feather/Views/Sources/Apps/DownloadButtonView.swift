@@ -253,7 +253,7 @@ struct DownloadButtonView: View {
 			_restoreSigningRetryIfAvailable()
 		}
 		.onDisappear { cancellable?.cancel() }
-		.alert(.localized("Unable to Install"), isPresented: Binding(
+		.alert(ZagAppLanguage.localized("Unable to Install"), isPresented: Binding(
 			get: { transactionError != nil },
 			set: { if !$0 { transactionError = nil } }
 		)) {
@@ -261,7 +261,7 @@ struct DownloadButtonView: View {
 		} message: {
 			Text(transactionError ?? "")
 		}
-		.alert("AltStore PAL App", isPresented: $isPALInfoPresented) {
+		.alert(ZagAppLanguage.localized("AltStore PAL App"), isPresented: $isPALInfoPresented) {
 			Button(ZagAppLanguage.localized("OK"), role: .cancel) {}
 		} message: {
 			Text(verbatim: ZagAppLanguage.localized("This app uses Apple's alternative marketplace distribution system and can't be installed directly by Zag Store. You can install it through its supported PAL marketplace, if available in your region."))

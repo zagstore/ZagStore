@@ -25,7 +25,7 @@ struct AppVersionInfo: View {
 	var body: some View {
 		VStack(alignment: .leading, spacing: 2) {
 			HStack {
-				Text("Version \(version)")
+				Text(verbatim: ZagAppLanguage.template("Version {0}", arguments: [String(describing: version)]))
 					.font(.subheadline)
 					.foregroundStyle(.secondary)
                 

@@ -56,20 +56,20 @@ struct CertificatesAddView: View {
                         _isImportingP12Presenting = true
                     }
                     if let file = _p12URL {
-                        LabeledContent("P12", value: file.lastPathComponent)
+                        LabeledContent(ZagAppLanguage.localized("P12"), value: file.lastPathComponent)
                             .font(.subheadline)
                     }
                     _importButton("Import Provisioning File", replacementTitle: "Change Provisioning File", file: _provisionURL) {
                         _isImportingMobileProvisionPresenting = true
                     }
                     if let file = _provisionURL {
-                        LabeledContent("Provisioning", value: file.lastPathComponent)
+                        LabeledContent(ZagAppLanguage.localized("Provisioning"), value: file.lastPathComponent)
                             .font(.subheadline)
                     }
                 } header: {
                     Text(verbatim: ZagAppLanguage.localized("Files"))
                 } footer: {
-                    Text("Both files must belong to the same signing identity.")
+                    Text(verbatim: ZagAppLanguage.localized("Both files must belong to the same signing identity."))
                 }
 
                 Section {
@@ -80,19 +80,19 @@ struct CertificatesAddView: View {
                 } header: {
                     Text(verbatim: ZagAppLanguage.localized("Password"))
                 } footer: {
-                    Text("Enter the P12 password. Leave blank only if the archive has no password.")
+                    Text(verbatim: ZagAppLanguage.localized("Enter the P12 password. Leave blank only if the archive has no password."))
                 }
 
                 Section {
                     TextField(ZagAppLanguage.localized("Nickname (Optional)"), text: $_certificateName)
                         .disabled(_isSaving)
                 } header: {
-                    Text("Identity")
+                    Text(verbatim: ZagAppLanguage.localized("Identity"))
                 }
 
                 if _validationError != nil && !_isSaving && !_isValidating {
                     Section {
-                        Button("Retry Validation") { _scheduleValidation() }
+                        Button(ZagAppLanguage.localized("Retry Validation")) { _scheduleValidation() }
                     }
                 }
                 if _isValidating || _validationMessage != nil || _validationError != nil {
@@ -100,7 +100,7 @@ struct CertificatesAddView: View {
                         if _isValidating {
                             HStack(spacing: 10) {
                                 ProgressView()
-                                Text("Validating signing files…")
+                                Text(verbatim: ZagAppLanguage.localized("Validating signing files…"))
                             }
                         }
                         if let _validationMessage {
@@ -114,7 +114,7 @@ struct CertificatesAddView: View {
                                 .foregroundStyle(Color.orange)
                         }
                     } header: {
-                        Text("Import Validation")
+                        Text(verbatim: ZagAppLanguage.localized("Import Validation"))
                     }
                 }
             }
@@ -128,7 +128,7 @@ struct CertificatesAddView: View {
                             .foregroundStyle(_filesValidated ? Color.accentColor : Color.secondary)
                     }
                     .disabled(saveButtonDisabled)
-                    .accessibilityLabel("Import Certificate")
+                    .accessibilityLabel(ZagAppLanguage.localized("Import Certificate"))
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
@@ -136,13 +136,13 @@ struct CertificatesAddView: View {
                     } label: {
                         Image(systemName: "xmark")
                     }
-                    .accessibilityLabel("Close New Certificate")
+                    .accessibilityLabel(ZagAppLanguage.localized("Close New Certificate"))
                 }
             }
             .onChange(of: _p12URL) { _ in _scheduleValidation() }
             .onChange(of: _provisionURL) { _ in _scheduleValidation() }
             .onChange(of: _p12Password) { _ in _scheduleValidation() }
-            .alert("Certificate Import", isPresented: Binding(
+            .alert(ZagAppLanguage.localized("Certificate Import"), isPresented: Binding(
                 get: { _importError != nil },
                 set: { if !$0 { _importError = nil } }
             )) {

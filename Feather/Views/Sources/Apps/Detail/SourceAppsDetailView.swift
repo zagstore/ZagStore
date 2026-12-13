@@ -269,7 +269,7 @@ struct SourceAppsDetailView: View {
 						.font(.title2)
 						.fontWeight(.semibold)
 						.foregroundColor(.primary)
-					Text(app.currentDescription ?? .localized("An awesome application"))
+					Text(verbatim: app.currentDescription ?? ZagAppLanguage.localized("An awesome application"))
 						.font(.subheadline)
 						.foregroundColor(.secondary)
 					
@@ -306,10 +306,10 @@ struct SourceAppsDetailView: View {
 					if let versions = app.versions {
 						NavigationLink(
 							destination: VersionHistoryView(app: app, versions: versions, source: source)
-								.navigationTitle("Version History")
+								.navigationTitle(ZagAppLanguage.localized("Version History"))
 								.navigationBarTitleDisplayMode(.large)
 						) {
-							Text("Version History")
+							Text(verbatim: ZagAppLanguage.localized("Version History"))
 						}
 					}
 				}
@@ -386,7 +386,7 @@ struct SourceAppsDetailView: View {
 
 					if !compatible {
 						Label(
-							"Requires a newer OS version",
+							ZagAppLanguage.localized("Requires a newer OS version"),
 							systemImage: "exclamationmark.triangle.fill"
 						)
 						.font(.footnote)
@@ -461,7 +461,7 @@ struct SourceAppsDetailView: View {
 							subtitle: entitlements.map(\.name).joined(separator: "\n")
 						)
 					} else {
-						Text("No Entitlements listed.")
+						Text(verbatim: ZagAppLanguage.localized("No Entitlements listed."))
 							.font(.subheadline)
 							.foregroundStyle(.secondary)
 					}
@@ -473,7 +473,7 @@ struct SourceAppsDetailView: View {
 							)
 						}
 					} else {
-						Text("No Privacy Permissions listed.")
+						Text(verbatim: ZagAppLanguage.localized("No Privacy Permissions listed."))
 							.font(.subheadline)
 							.foregroundStyle(.secondary)
 					}

@@ -77,7 +77,7 @@ struct ZagTodayLayout: View {
 	@ViewBuilder
 	private func offlineNote(_ m: ZagTodayMetrics) -> some View {
 		if content.newsPhase == .offline, let fetched = content.news?.fetchedAt, !content.articles.isEmpty {
-			Label("Offline · stories saved \(ZagTodayDate.relative(fetched).lowercased())", systemImage: "wifi.slash")
+			Label(ZagAppLanguage.template("Offline · stories saved {0}", arguments: [String(describing: ZagTodayDate.relative(fetched).lowercased())]), systemImage: "wifi.slash")
 				.font(.footnote)
 				.foregroundStyle(.secondary)
 				.padding(.horizontal, m.margin)
@@ -110,7 +110,7 @@ struct ZagTodayLayout: View {
 				if let url = card.url {
 					Button { openURL(url) } label: { view }
 						.buttonStyle(ZagTodayPressStyle())
-						.accessibilityHint("Opens in Safari")
+						.accessibilityHint(ZagAppLanguage.localized("Opens in Safari"))
 				} else {
 					view
 				}

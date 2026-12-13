@@ -74,7 +74,7 @@ struct ZagCertificateHandoffView: View {
 				.animation(reduceMotion ? nil : .easeInOut(duration: 0.32), value: phaseKey)
 			}
 			.scrollBounceBehavior(.basedOnSize)
-			.navigationTitle("Signing Setup")
+			.navigationTitle(ZagAppLanguage.localized("Signing Setup"))
 			.navigationBarTitleDisplayMode(.inline)
 			.zagSetupToolbar(toolbarAction)
 		}
@@ -106,10 +106,10 @@ struct ZagCertificateHandoffView: View {
 		}) {
 			CertificatesAddView(onImported: { manualImportSucceeded = true })
 		}
-		.alert("Return to Safari", isPresented: $showsSafariReturn) {
-			Button("OK", role: .cancel) {}
+		.alert(ZagAppLanguage.localized("Return to Safari"), isPresented: $showsSafariReturn) {
+			Button(ZagAppLanguage.localized("OK"), role: .cancel) {}
 		} message: {
-			Text("Switch back to Safari using the app switcher or the system back button. Keep the original tab open.")
+			Text(verbatim: ZagAppLanguage.localized("Switch back to Safari using the app switcher or the system back button. Keep the original tab open."))
 		}
 	}
 
@@ -150,9 +150,9 @@ struct ZagCertificateHandoffView: View {
 				verificationCode(code)
 			}
 			.buttonStyle(ZagCodePressStyle())
-			.accessibilityHint("Copies the six-digit code")
+			.accessibilityHint(ZagAppLanguage.localized("Copies the six-digit code"))
 			Button { copyCode(code) } label: {
-				Label(copyFeedback == nil ? "Copy Code" : "Copied",
+				Label(copyFeedback == nil ? ZagAppLanguage.localized("Copy Code") : ZagAppLanguage.localized("Copied"),
 					  systemImage: copyFeedback == nil ? "doc.on.doc" : "checkmark")
 					.font(.body.weight(.semibold))
 					.id(copyFeedback != nil)
@@ -176,7 +176,7 @@ struct ZagCertificateHandoffView: View {
 					ZagCertificateHandoffImport.select(profile)
 					withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) { usedCertificate = true }
 				} label: {
-					Text("Use This Certificate").font(.body.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 30)
+					Text(verbatim: ZagAppLanguage.localized("Use This Certificate")).font(.body.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 30)
 				}
 				.buttonStyle(.borderedProminent)
 				.buttonBorderShape(.capsule)
@@ -191,7 +191,7 @@ struct ZagCertificateHandoffView: View {
 			ZagSetupHeader(symbol: "exclamationmark.triangle.fill", tone: .warning, title: "Setup Not Completed",
 						   message: message)
 			Button { showsManualImport = true } label: {
-				Text("Import Manually").font(.body.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 30)
+				Text(verbatim: ZagAppLanguage.localized("Import Manually")).font(.body.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 30)
 			}
 			.buttonStyle(.borderedProminent)
 			.buttonBorderShape(.capsule)
@@ -224,7 +224,7 @@ struct ZagCertificateHandoffView: View {
 		Button {
 			showsSafariReturn = true
 		} label: {
-			Label("Return to Safari", systemImage: "safari")
+			Label(ZagAppLanguage.localized("Return to Safari"), systemImage: "safari")
 				.font(.body.weight(.medium))
 				.frame(maxWidth: .infinity, minHeight: 30)
 		}

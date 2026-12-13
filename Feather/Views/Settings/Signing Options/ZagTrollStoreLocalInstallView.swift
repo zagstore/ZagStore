@@ -23,36 +23,36 @@ struct ZagTrollStoreLocalInstallView: View {
         let _ = zagRuntimeTranslationRevision
         Form {
             Section {
-                Label("TrollStore and TrollStore Lite", systemImage: "app.badge.checkmark")
-                Text("Choose an IPA or TIPA you trust. Zag Store prepares a local copy and opens the system importer chooser. Select TrollStore or TrollStore Lite to complete the installation.")
+                Label(ZagAppLanguage.localized("TrollStore and TrollStore Lite"), systemImage: "app.badge.checkmark")
+                Text(verbatim: ZagAppLanguage.localized("Choose an IPA or TIPA you trust. Zag Store prepares a local copy and opens the system importer chooser. Select TrollStore or TrollStore Lite to complete the installation."))
                     .font(.footnote).foregroundStyle(.secondary)
                 Button {
                     picking = true
                 } label: {
-                    Label("Choose App Archive", systemImage: "folder")
+                    Label(ZagAppLanguage.localized("Choose App Archive"), systemImage: "folder")
                 }
                 .disabled(preparing)
                 if preparing {
-                    ProgressView("Preparing archive…")
+                    ProgressView(ZagAppLanguage.localized("Preparing archive…"))
                 }
                 if let staged {
-                    LabeledContent("Archive", value: staged.url.lastPathComponent)
+                    LabeledContent(ZagAppLanguage.localized("Archive"), value: staged.url.lastPathComponent)
                     Button {
                         open(staged)
                     } label: {
-                        Label("Open in TrollStore", systemImage: "arrow.up.forward.app")
+                        Label(ZagAppLanguage.localized("Open in TrollStore"), systemImage: "arrow.up.forward.app")
                     }
                     .disabled(preparing)
                 }
             } footer: {
-                Text("TrollStore must already be installed. TrollStore Lite also requires an active compatible jailbreak. No Apple ID or certificate is used by this route.")
+                Text(verbatim: ZagAppLanguage.localized("TrollStore must already be installed. TrollStore Lite also requires an active compatible jailbreak. No Apple ID or certificate is used by this route."))
             }
             Section {
-                Text("Opening an archive is not confirmation that it installed. Check the result in TrollStore. This experimental route does not add apps to Zag Store’s signed-app inventory or change your default signing method.")
+                Text(verbatim: ZagAppLanguage.localized("Opening an archive is not confirmation that it installed. Check the result in TrollStore. This experimental route does not add apps to Zag Store’s signed-app inventory or change your default signing method."))
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }
-        .navigationTitle("TrollStore")
+        .navigationTitle(ZagAppLanguage.localized("TrollStore"))
         .navigationBarTitleDisplayMode(.inline)
         .onDisappear {
             if let staged { ZagTrollStoreArchive.release(staged.url.deletingLastPathComponent()) }
@@ -65,7 +65,7 @@ struct ZagTrollStoreLocalInstallView: View {
                 if (error as NSError).code != NSUserCancelledError { message = error.localizedDescription }
             }
         }
-        .alert("TrollStore", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
+        .alert(ZagAppLanguage.localized("TrollStore"), isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
             Button(ZagAppLanguage.localized("OK"), role: .cancel) { message = nil }
         } message: {
             Text(message ?? "")

@@ -35,22 +35,22 @@ struct ZagSelfUpdateSignatureDiagnosticsView: View {
     var body: some View {
         Form {
             Section {
-                Text("Read-only comparison of embedded XML code-signature entitlements. This does not verify cryptographic signatures or install an update.")
+                Text(verbatim: ZagAppLanguage.localized("Read-only comparison of embedded XML code-signature entitlements. This does not verify cryptographic signatures or install an update."))
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                 if candidates.isEmpty {
-                    Text("No signed Zag Store candidate in Library.")
+                    Text(verbatim: ZagAppLanguage.localized("No signed Zag Store candidate in Library."))
                         .foregroundStyle(.secondary)
                 } else {
-                    Picker("Signed candidate", selection: $selectedUUID) {
-                        Text("Select candidate").tag("")
+                    Picker(ZagAppLanguage.localized("Signed candidate"), selection: $selectedUUID) {
+                        Text(verbatim: ZagAppLanguage.localized("Select candidate")).tag("")
                         ForEach(candidates, id: \.uuid) { app in
                             Text("\(app.version ?? "Unknown") — \(app.uuid ?? "")")
                                 .tag(app.uuid ?? "")
                         }
                     }
 
-                Button("Inspect Installed Zag Store") {
+                Button(ZagAppLanguage.localized("Inspect Installed Zag Store")) {
                     installedIdentityResult = inspectInstalledZagStore()
                 }
 
@@ -60,30 +60,30 @@ struct ZagSelfUpdateSignatureDiagnosticsView: View {
                         .textSelection(.enabled)
                 }
 
-Button("Inspect Entitlements") {
+Button(ZagAppLanguage.localized("Inspect Entitlements")) {
                         inspect()
                     }
                     .disabled(selectedUUID.isEmpty)
                 }
             } header: {
-                Text("Self-Update Candidate")
+                Text(verbatim: ZagAppLanguage.localized("Self-Update Candidate"))
             }
-            Section("Signed App Hash Test") {
-                Text("Inspect the primary CodeDirectory of any signed app. Read-only: does not sign, install, or verify CMS authenticity.")
+            Section(ZagAppLanguage.localized("Signed App Hash Test")) {
+                Text(verbatim: ZagAppLanguage.localized("Inspect the primary CodeDirectory of any signed app. Read-only: does not sign, install, or verify CMS authenticity."))
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                 if signedApps.isEmpty {
-                    Text("No signed apps in Library.")
+                    Text(verbatim: ZagAppLanguage.localized("No signed apps in Library."))
                         .foregroundStyle(.secondary)
                 } else {
-                    Picker("Signed app", selection: $hashTestUUID) {
-                        Text("Select signed app").tag("")
+                    Picker(ZagAppLanguage.localized("Signed app"), selection: $hashTestUUID) {
+                        Text(verbatim: ZagAppLanguage.localized("Select signed app")).tag("")
                         ForEach(signedApps, id: \.uuid) { app in
                             Text("\(app.name ?? app.identifier ?? "Unknown") — \(app.version ?? "?")")
                                 .tag(app.uuid ?? "")
                         }
                     }
-                    Button("Inspect CodeDirectory Hashes") {
+                    Button(ZagAppLanguage.localized("Inspect CodeDirectory Hashes")) {
                         hashTestResult = nil
                         guard let candidate = signedApps.first(where: { $0.uuid == hashTestUUID }),
                               let appURL = Storage.shared.getAppDirectory(for: candidate),
@@ -105,18 +105,18 @@ Button("Inspect Entitlements") {
                         .textSelection(.enabled)
                 }
             }
-            Section("Experimental SHA-256 Signing") {
-                Text("Signs only a temporary copy of the signed app selected above. Never installs, updates, or changes Library contents. Checks SHA-256 code pages, CMS authenticity, Apple hash-agility attributes and the X.509 certificate path. Does not authorize installation.")
+            Section(ZagAppLanguage.localized("Experimental SHA-256 Signing")) {
+                Text(verbatim: ZagAppLanguage.localized("Signs only a temporary copy of the signed app selected above. Never installs, updates, or changes Library contents. Checks SHA-256 code pages, CMS authenticity, Apple hash-agility attributes and the X.509 certificate path. Does not authorize installation."))
                     .font(.footnote)
                     .foregroundStyle(.secondary)
-                Picker("Test certificate", selection: $testCertificateUUID) {
-                    Text("Select certificate").tag("")
+                Picker(ZagAppLanguage.localized("Test certificate"), selection: $testCertificateUUID) {
+                    Text(verbatim: ZagAppLanguage.localized("Select certificate")).tag("")
                     ForEach(testCertificates, id: \.uuid) { cert in
-                        Text(cert.nickname ?? cert.uuid ?? "Unnamed certificate")
+                        Text(verbatim: cert.nickname ?? cert.uuid ?? ZagAppLanguage.localized("Unnamed certificate"))
                             .tag(cert.uuid ?? "")
                     }
                 }
-                Button(sha256TestRunning ? "Signing temporary copy…" : "Test SHA-256 Signing") {
+                Button(sha256TestRunning ? ZagAppLanguage.localized("Signing temporary copy…") : ZagAppLanguage.localized("Test SHA-256 Signing")) {
                     Task { await runSHA256Test() }
                 }
                 .disabled(sha256TestRunning || hashTestUUID.isEmpty || testCertificateUUID.isEmpty)
@@ -126,11 +126,11 @@ Button("Inspect Entitlements") {
                         .textSelection(.enabled)
                 }
             }
-            Section("Self-Update Preflight") {
-                Text("Read-only structural checks. Experimental CMS verification is available above; this preflight does not authorize installation.")
+            Section(ZagAppLanguage.localized("Self-Update Preflight")) {
+                Text(verbatim: ZagAppLanguage.localized("Read-only structural checks. Experimental CMS verification is available above; this preflight does not authorize installation."))
                     .font(.footnote)
                     .foregroundStyle(.secondary)
-                Button("Run Preflight") {
+                Button(ZagAppLanguage.localized("Run Preflight")) {
                     preflightReport = []
                     if let candidate = candidates.first(where: { $0.uuid == selectedUUID }) {
                         let results = ZagSelfUpdateCoordinator.shared.inspectSelfUpdatePreflight(candidate)
@@ -147,11 +147,11 @@ Button("Inspect Entitlements") {
                     }
                 }
             }
-            Section("Keychain Continuity Probe") {
-                Text("Create a disposable marker before an update. After a separately confirmed update, use Read Marker to check whether it survived. This never reads existing app credentials.")
+            Section(ZagAppLanguage.localized("Keychain Continuity Probe")) {
+                Text(verbatim: ZagAppLanguage.localized("Create a disposable marker before an update. After a separately confirmed update, use Read Marker to check whether it survived. This never reads existing app credentials."))
                     .font(.footnote)
                     .foregroundStyle(.secondary)
-                Button("Create or Read Marker") {
+                Button(ZagAppLanguage.localized("Create or Read Marker")) {
                     do {
                         let marker = try ZagSelfUpdateKeychainProbe.createIfMissing()
                         probeMessage = "Marker available: \(marker)"
@@ -159,7 +159,7 @@ Button("Inspect Entitlements") {
                         probeMessage = error.localizedDescription
                     }
                 }
-                Button("Read Existing Marker") {
+                Button(ZagAppLanguage.localized("Read Existing Marker")) {
                     do {
                         if let marker = try ZagSelfUpdateKeychainProbe.read() {
                             probeMessage = "Marker readable: \(marker)"
@@ -170,7 +170,7 @@ Button("Inspect Entitlements") {
                         probeMessage = error.localizedDescription
                     }
                 }
-                Button("Delete Test Marker", role: .destructive) {
+                Button(ZagAppLanguage.localized("Delete Test Marker"), role: .destructive) {
                     do {
                         try ZagSelfUpdateKeychainProbe.remove()
                         probeMessage = "Test marker removed."
@@ -183,12 +183,12 @@ Button("Inspect Entitlements") {
                 }
             }
             if let errorMessage {
-                Section("Inspection Error") {
+                Section(ZagAppLanguage.localized("Inspection Error")) {
                     Text(errorMessage).foregroundStyle(.red)
                 }
             }
             if !report.isEmpty {
-                Section("Provisioning Profile Comparison") {
+                Section(ZagAppLanguage.localized("Provisioning Profile Comparison")) {
                     ForEach(provisioningReport, id: \.0) { item in
                         VStack(alignment: .leading, spacing: 4) {
                             Text(item.0).font(.subheadline)
@@ -196,23 +196,23 @@ Button("Inspect Entitlements") {
                         }
                     }
                 }
-                Section("Installed Keychain Groups") {
-                    if installedGroups.isEmpty { Text("None reported") }
+                Section(ZagAppLanguage.localized("Installed Keychain Groups")) {
+                    if installedGroups.isEmpty { Text(verbatim: ZagAppLanguage.localized("None reported")) }
                     ForEach(installedGroups, id: \.self) { Text($0).font(.footnote).textSelection(.enabled) }
                 }
-                Section("Candidate Keychain Groups") {
-                    if candidateGroups.isEmpty { Text("None reported") }
+                Section(ZagAppLanguage.localized("Candidate Keychain Groups")) {
+                    if candidateGroups.isEmpty { Text(verbatim: ZagAppLanguage.localized("None reported")) }
                     ForEach(candidateGroups, id: \.self) { Text($0).font(.footnote).textSelection(.enabled) }
                 }
 
-                Section("Executable Entitlements") {
+                Section(ZagAppLanguage.localized("Executable Entitlements")) {
                     ForEach(report, id: \.0) { item in
                         LabeledContent(item.0, value: item.1)
                     }
                 }
             }
         }
-        .navigationTitle("Signature Diagnostics")
+        .navigationTitle(ZagAppLanguage.localized("Signature Diagnostics"))
         .navigationBarTitleDisplayMode(.inline)
     }
 

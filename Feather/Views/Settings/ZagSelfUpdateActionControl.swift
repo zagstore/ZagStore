@@ -71,7 +71,7 @@ struct ZagSelfUpdateActionControl: View {
             } label: {
                 // A single stationary label. Busy-phase messages belong below
                 // the bar; they never resize or slide the button's text baseline.
-                Text(state.showsProgress ? "Update Now" : state.title)
+                Text(verbatim: state.showsProgress ? ZagAppLanguage.localized("Update Now") : state.title)
                     .font(.system(size: actionFontSize, weight: .semibold))
                     .foregroundStyle(.white)
                     // The website's label ink on its success green.

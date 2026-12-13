@@ -33,12 +33,12 @@ struct ZagStoredAccountDataView<Extra: View>: View {
 		Form {
 			if model.failed {
 				Section {
-					Label("Stored account data could not be read. Nothing was removed.", systemImage: "exclamationmark.circle")
+					Label(ZagAppLanguage.localized("Stored account data could not be read. Nothing was removed."), systemImage: "exclamationmark.circle")
 						.foregroundStyle(.orange)
 				}
 			} else if data?.isEmpty ?? true {
 				Section {
-					Text(data == nil ? "Checking…" : "No stored data outside your accounts.").foregroundStyle(.secondary)
+					Text(verbatim: data == nil ? ZagAppLanguage.localized("Checking…") : ZagAppLanguage.localized("No stored data outside your accounts.")).foregroundStyle(.secondary)
 				}
 			}
 			if !recoverable.isEmpty {
@@ -49,9 +49,9 @@ struct ZagStoredAccountDataView<Extra: View>: View {
 						}
 					}
 				} header: {
-					Text("Recoverable")
+					Text(verbatim: ZagAppLanguage.localized("Recoverable"))
 				} footer: {
-					Text("Signing in again restores these accounts with their keys, so their apps keep the same certificate.")
+					Text(verbatim: ZagAppLanguage.localized("Signing in again restores these accounts with their keys, so their apps keep the same certificate."))
 				}
 			}
 			if !unowned.isEmpty {
@@ -62,7 +62,7 @@ struct ZagStoredAccountDataView<Extra: View>: View {
 						}
 					}
 				} header: {
-					Text("Not Recoverable")
+					Text(verbatim: ZagAppLanguage.localized("Not Recoverable"))
 				}
 			}
 			if !scopes.isEmpty {
@@ -73,7 +73,7 @@ struct ZagStoredAccountDataView<Extra: View>: View {
 						}
 					}
 				} header: {
-					Text("Anisette State")
+					Text(verbatim: ZagAppLanguage.localized("Anisette State"))
 				}
 			}
 			if let data, !data.isEmpty {
@@ -81,7 +81,7 @@ struct ZagStoredAccountDataView<Extra: View>: View {
 					Button(role: .destructive) {
 						model.prepareRemoval(accounts: data.accounts, scopes: data.localStateScopes)
 					} label: {
-						Label("Remove All Listed…", systemImage: "trash").foregroundStyle(.red)
+						Label(ZagAppLanguage.localized("Remove All Listed…"), systemImage: "trash").foregroundStyle(.red)
 					}
 					.accessibilityIdentifier("storedData.removeAll")
 				}
@@ -92,24 +92,24 @@ struct ZagStoredAccountDataView<Extra: View>: View {
 			Section {
 				extra()
 			} footer: {
-				Text("Nothing here is removed automatically. Each item is checked again just before removal; one that changed is kept. Certificates are never revoked.")
+				Text(verbatim: ZagAppLanguage.localized("Nothing here is removed automatically. Each item is checked again just before removal; one that changed is kept. Certificates are never revoked."))
 			}
 		}
-		.navigationTitle("Stored Account Data")
+		.navigationTitle(ZagAppLanguage.localized("Stored Account Data"))
 		.navigationBarTitleDisplayMode(.inline)
 		.zagWallpaperSurface()
 		.task { await model.load() }
 		.confirmationDialog(
-			"Remove Stored Data?",
+			ZagAppLanguage.localized("Remove Stored Data?"),
 			isPresented: Binding(get: { model.pendingRemoval != nil }, set: { if !$0 { model.cancelRemoval() } }),
 			titleVisibility: .visible
 		) {
-			Button("Remove", role: .destructive) { Task { await model.confirmRemoval() } }
+			Button(ZagAppLanguage.localized("Remove"), role: .destructive) { Task { await model.confirmRemoval() } }
 			Button(ZagAppLanguage.localized("Cancel"), role: .cancel) { model.cancelRemoval() }
 		} message: {
-			Text(model.pendingRemoval?.accounts.contains(where: \.isRecoverable) == true
-				 ? "A recoverable account's signing keys are deleted and cannot be recovered by signing in. Its certificates are not revoked."
-				 : "These items are deleted from this device. Certificates are not revoked.")
+			Text(verbatim: model.pendingRemoval?.accounts.contains(where: \.isRecoverable) == true
+				 ? ZagAppLanguage.localized("A recoverable account's signing keys are deleted and cannot be recovered by signing in. Its certificates are not revoked.")
+				 : ZagAppLanguage.localized("These items are deleted from this device. Certificates are not revoked."))
 		}
 	}
 
@@ -124,7 +124,7 @@ struct ZagStoredAccountDataView<Extra: View>: View {
 				Image(systemName: "trash")
 			}
 			.buttonStyle(.borderless)
-			.accessibilityLabel("Remove")
+			.accessibilityLabel(ZagAppLanguage.localized("Remove"))
 		}
 	}
 }
@@ -151,18 +151,16 @@ struct ZagCertificateRecoveryView: View {
 						.symbolRenderingMode(.hierarchical)
 						.foregroundStyle(model.request == nil ? .green : .orange)
 					VStack(alignment: .leading, spacing: 4) {
-						Text(model.request == nil ? "No Unresolved Request" : "Certificate Request Unresolved").font(.headline)
-						Text(model.request == nil
-							 ? "Return to Sign App to continue."
-							 : "Zag Store could not confirm the result of a request for \(teamName). Apple may have issued a certificate. Check the inventory before requesting another.")
+						Text(verbatim: model.request == nil ? ZagAppLanguage.localized("No Unresolved Request") : ZagAppLanguage.localized("Certificate Request Unresolved")).font(.headline)
+						Text(verbatim: model.request == nil ? ZagAppLanguage.localized("Return to Sign App to continue.") : ZagAppLanguage.template("Zag Store could not confirm the result of a request for {0}. Apple may have issued a certificate. Check the inventory before requesting another.", arguments: [String(describing: teamName)]))
 							.font(.subheadline)
 							.foregroundStyle(.secondary)
 							.fixedSize(horizontal: false, vertical: true)
 					}
 				}
 				if let request = model.request {
-					LabeledContent("Sent") { Text(request.startedAt, style: .date) }
-					LabeledContent("Attempts", value: "\(request.attempts)")
+					LabeledContent(ZagAppLanguage.localized("Sent")) { Text(request.startedAt, style: .date) }
+					LabeledContent(ZagAppLanguage.localized("Attempts"), value: "\(request.attempts)")
 				}
 			}
 
@@ -170,7 +168,7 @@ struct ZagCertificateRecoveryView: View {
 				if model.phase == .checking {
 					HStack(spacing: 12) {
 						ProgressView()
-						Text("Checking Apple's certificate list…").foregroundStyle(.secondary)
+						Text(verbatim: ZagAppLanguage.localized("Checking Apple's certificate list…")).foregroundStyle(.secondary)
 						Spacer()
 						Button(ZagAppLanguage.localized("Cancel")) { model.cancelCheck() }
 							.accessibilityIdentifier("certificateRecovery.cancelCheck")
@@ -179,7 +177,7 @@ struct ZagCertificateRecoveryView: View {
 					Button {
 						Task { await model.checkAgain() }
 					} label: {
-						Label("Check Again", systemImage: "arrow.clockwise")
+						Label(ZagAppLanguage.localized("Check Again"), systemImage: "arrow.clockwise")
 					}
 					.disabled(model.request == nil || model.phase != .idle)
 					.accessibilityIdentifier("certificateRecovery.checkAgain")
@@ -187,12 +185,12 @@ struct ZagCertificateRecoveryView: View {
 				Button(role: .destructive) {
 					model.requestAbandon()
 				} label: {
-					Label("Abandon Request…", systemImage: "xmark.bin").foregroundStyle(.red)
+					Label(ZagAppLanguage.localized("Abandon Request…"), systemImage: "xmark.bin").foregroundStyle(.red)
 				}
 				.disabled(model.request == nil || model.phase != .idle || ZagCertificateRecoveryModel.abandonDisabled)
 				.accessibilityIdentifier("certificateRecovery.abandon")
 			} footer: {
-				Text("Check Again only reads the certificate list; it never requests a certificate. Zag Store never revokes a certificate and never retries this in the background.")
+				Text(verbatim: ZagAppLanguage.localized("Check Again only reads the certificate list; it never requests a certificate. Zag Store never revokes a certificate and never retries this in the background."))
 			}
 
 			if let message = model.message {
@@ -201,11 +199,11 @@ struct ZagCertificateRecoveryView: View {
 						.foregroundStyle(model.isSettled ? Color.primary : Color.orange)
 						.accessibilityIdentifier("certificateRecovery.result")
 				} header: {
-					Text("Result")
+					Text(verbatim: ZagAppLanguage.localized("Result"))
 				}
 			}
 		}
-		.navigationTitle("Certificate Request")
+		.navigationTitle(ZagAppLanguage.localized("Certificate Request"))
 		.navigationBarTitleDisplayMode(.inline)
 		.zagWallpaperSurface()
 		.task { await model.load() }
@@ -219,14 +217,14 @@ struct ZagCertificateRecoveryView: View {
 			}
 		}
 		.confirmationDialog(
-			"Abandon This Certificate Request?",
+			ZagAppLanguage.localized("Abandon This Certificate Request?"),
 			isPresented: Binding(get: { model.phase == .confirmingAbandon }, set: { if !$0 { model.cancelAbandon() } }),
 			titleVisibility: .visible
 		) {
-			Button("Abandon Request", role: .destructive) { model.startAbandon() }
+			Button(ZagAppLanguage.localized("Abandon Request"), role: .destructive) { model.startAbandon() }
 			Button(ZagAppLanguage.localized("Cancel"), role: .cancel) { model.cancelAbandon() }
 		} message: {
-			Text("Apple may already have issued a certificate for this request. If it did, that certificate keeps using one of the team's certificate slots until it expires or you revoke it. Zag Store will not revoke it. The next signing requests a new certificate.")
+			Text(verbatim: ZagAppLanguage.localized("Apple may already have issued a certificate for this request. If it did, that certificate keeps using one of the team's certificate slots until it expires or you revoke it. Zag Store will not revoke it. The next signing requests a new certificate."))
 		}
 	}
 }

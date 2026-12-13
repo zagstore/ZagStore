@@ -18,17 +18,17 @@ struct ZagPerformanceDiagnosticsView: View {
         let _ = zagRuntimeTranslationRevision
         Form {
             Section {
-                Toggle("Measure Performance", isOn: $enabled)
+                Toggle(ZagAppLanguage.localized("Measure Performance"), isOn: $enabled)
                     .tint(.accentColor)
             } header: {
-                Text("Collection")
+                Text(verbatim: ZagAppLanguage.localized("Collection"))
             } footer: {
-                Text("Off by default. Measurements are stored only on this device. To capture cold launch, enable this option, then fully close and reopen Zag Store. No app names, URLs or device identifiers are collected.")
+                Text(verbatim: ZagAppLanguage.localized("Off by default. Measurements are stored only on this device. To capture cold launch, enable this option, then fully close and reopen Zag Store. No app names, URLs or device identifiers are collected."))
             }
 
             Section {
                 if monitor.samples.isEmpty {
-                    Text("No measurements recorded yet.")
+                    Text(verbatim: ZagAppLanguage.localized("No measurements recorded yet."))
                         .foregroundStyle(.secondary)
                 } else {
                     ForEach(ZagPerformanceCategory.allCases, id: \.self) { category in
@@ -45,9 +45,9 @@ struct ZagPerformanceDiagnosticsView: View {
                     }
                 }
             } header: {
-                Text("Loading Times")
+                Text(verbatim: ZagAppLanguage.localized("Loading Times"))
             } footer: {
-                Text("Median and p95 from recent measurements. Full-resolution preview latency excludes already-prefetched hits. Scroll rows show scroll duration; frame gaps longer than 50ms are a rough smoothness indicator, not a precise dropped-frame count.")
+                Text(verbatim: ZagAppLanguage.localized("Median and p95 from recent measurements. Full-resolution preview latency excludes already-prefetched hits. Scroll rows show scroll duration; frame gaps longer than 50ms are a rough smoothness indicator, not a precise dropped-frame count."))
             }
 
             if !monitor.samples.isEmpty {
@@ -78,7 +78,7 @@ struct ZagPerformanceDiagnosticsView: View {
                         .padding(.vertical, 4)
                     }
                 } header: {
-                    Text("Recent Samples")
+                    Text(verbatim: ZagAppLanguage.localized("Recent Samples"))
                 }
             }
 
@@ -97,7 +97,7 @@ struct ZagPerformanceDiagnosticsView: View {
                 }
                 .disabled(monitor.samples.isEmpty)
             } footer: {
-                Text("Copying the report places text on your clipboard; Zag Store does not send it anywhere. Older samples are automatically discarded after 120 measurements.")
+                Text(verbatim: ZagAppLanguage.localized("Copying the report places text on your clipboard; Zag Store does not send it anywhere. Older samples are automatically discarded after 120 measurements."))
             }
         }
         .navigationTitle(ZagAppLanguage.localized("Performance"))

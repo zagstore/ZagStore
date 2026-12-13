@@ -7,7 +7,7 @@ struct ZagSelfUpdateLearnMoreLink: View {
     let tint: Color
 
     var body: some View {
-        Link("Learn More", destination: Self.destination)
+        Link(ZagAppLanguage.localized("Learn More"), destination: Self.destination)
             .font(.body)
             .foregroundStyle(tint)
             .tint(tint)

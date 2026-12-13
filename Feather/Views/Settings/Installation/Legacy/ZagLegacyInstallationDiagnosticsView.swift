@@ -15,13 +15,13 @@ struct ZagLegacyInstallationDiagnosticsView: View {
 
 	var body: some View {
 		let _ = zagRuntimeTranslationRevision
-		NBList("Lockdown Diagnostics") {
+		NBList(ZagAppLanguage.localized("Lockdown Diagnostics")) {
 			Section {
 				row("Transport", ZagDeviceTransport.current.displayName)
 				row("System", "\(UIDevice.current.systemName) \(UIDevice.current.systemVersion)")
 				row("Endpoint", "\(ZagDeviceLink.peerAddress):\(ZagDeviceTransport.lockdownPort)")
 			} header: {
-				Text("Transport")
+				Text(verbatim: ZagAppLanguage.localized("Transport"))
 			}
 
 			Section {
@@ -32,9 +32,9 @@ struct ZagLegacyInstallationDiagnosticsView: View {
 				}
 				row("Verified Device", core.pairedIdentity.map { "\($0.model) · \(String($0.udid.prefix(8)))…" } ?? "Not Verified")
 			} header: {
-				Text("Pairing Record")
+				Text(verbatim: ZagAppLanguage.localized("Pairing Record"))
 			} footer: {
-				Text("The device is verified only by a lockdown session that the device accepted, never from the file's contents.")
+				Text(verbatim: ZagAppLanguage.localized("The device is verified only by a lockdown session that the device accepted, never from the file's contents."))
 			}
 
 			Section {
@@ -56,7 +56,7 @@ struct ZagLegacyInstallationDiagnosticsView: View {
 				Button {
 					core.startGate2Probe()
 				} label: {
-					Label(core.isGate2Running ? "Checking…" : "Run Health Check", systemImage: "stethoscope")
+					Label(core.isGate2Running ? ZagAppLanguage.localized("Checking…") : ZagAppLanguage.localized("Run Health Check"), systemImage: "stethoscope")
 				}
 				.disabled(!core.pairingFileExists || core.isGate2Running)
 				ForEach(Array(core.gate2Steps.enumerated()), id: \.offset) { _, step in
@@ -82,16 +82,16 @@ struct ZagLegacyInstallationDiagnosticsView: View {
 				Button {
 					copyReport()
 				} label: {
-					Label(buildingReport ? "Preparing Report…" : "Copy Diagnostic Report", systemImage: "doc.on.clipboard")
+					Label(buildingReport ? ZagAppLanguage.localized("Preparing Report…") : ZagAppLanguage.localized("Copy Diagnostic Report"), systemImage: "doc.on.clipboard")
 				}
 				.disabled(buildingReport)
 				if let report {
 					Text(report).font(.caption.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
 				}
 			} header: {
-				Text("Report")
+				Text(verbatim: ZagAppLanguage.localized("Report"))
 			} footer: {
-				Text("Redacted: no device name or full identifiers are included.")
+				Text(verbatim: ZagAppLanguage.localized("Redacted: no device name or full identifiers are included."))
 			}
 		}
 		.tint(Color(hex: themeColorHex))

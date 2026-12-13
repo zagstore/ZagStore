@@ -39,7 +39,7 @@ struct ZagAccountActivityContent: View {
 					.overlay { Capsule(style: .continuous).strokeBorder(tint.opacity(0.3), lineWidth: 0.75) }
 				}
 				.buttonStyle(.plain)
-				.accessibilityLabel(Text("Remove filter \(category.title)"))
+				.accessibilityLabel(Text(verbatim: ZagAppLanguage.template("Remove filter {0}", arguments: [String(describing: category.title)])))
 			}
 			if days.isEmpty {
 				if model.loaded { empty }
@@ -83,10 +83,10 @@ struct ZagAccountActivityContent: View {
 							.buttonBorderShape(.capsule)
 							.controlSize(.small)
 							.fixedSize()
-							.accessibilityHint("Opens your account and profile")
+							.accessibilityHint(ZagAppLanguage.localized("Opens your account and profile"))
 					}
 				}
-				Label("Kept on this \(ZagDeviceWording.noun) only", systemImage: "lock.fill")
+				Label(ZagAppLanguage.template("Kept on this {0} only", arguments: [String(describing: ZagDeviceWording.noun)]), systemImage: "lock.fill")
 					.font(.footnote)
 					.foregroundStyle(.secondary)
 				if let latest = model.events.map(\.occurredAt).max() {
@@ -136,7 +136,7 @@ struct ZagAccountActivityContent: View {
 				.font(.system(size: 34, weight: .light))
 				.foregroundStyle(tint)
 				.accessibilityHidden(true)
-			Text(query.isEmpty && state.accountCategory == nil ? "No Account Activity Yet" : "No Results")
+			Text(verbatim: query.isEmpty && state.accountCategory == nil ? ZagAppLanguage.localized("No Account Activity Yet") : ZagAppLanguage.localized("No Results"))
 				.font(.headline)
 			Text(query.isEmpty && state.accountCategory == nil
 				 ? ZagAppLanguage.formatted("Profile photo changes and settings backups made on this \(ZagDeviceWording.noun) appear here.")

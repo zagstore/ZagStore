@@ -147,13 +147,13 @@ struct SourcesCellView: View {
 				spacing: 2
 			) {
 				Text(
-					source.name ?? .localized("Unknown")
+					verbatim: source.name ?? ZagAppLanguage.localized("Unknown")
 				)
 				.zagContentTitleStyle()
 				.lineLimit(1)
 
 				if isRefreshing {
-					Text("Updated: Refreshing" + String(repeating: ".", count: refreshDotCount))
+					Text(verbatim: ZagAppLanguage.localized("Updated: Refreshing") + String(repeating: ".", count: refreshDotCount))
 						.font(.system(size: 15, weight: .regular))
 						.foregroundStyle(Color(uiColor: .secondaryLabel))
 						.lineLimit(1)

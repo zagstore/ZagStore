@@ -156,28 +156,28 @@ struct ZagVPNView: View {
 	private var toolbar: some ToolbarContent {
 		ToolbarItemGroup(placement: .topBarLeading) {
 			Button { sheet = .history } label: { Image(systemName: "clock.arrow.circlepath") }
-				.accessibilityLabel("Connection History")
+				.accessibilityLabel(ZagAppLanguage.localized("Connection History"))
 			Button { sheet = .diagnostics } label: { Image(systemName: "stethoscope") }
 				.accessibilityLabel(ZagAppLanguage.localized("Diagnostics"))
 			if !vpn.usesExternalTunnel {
 				Button { sheet = .configuration } label: { ZagNavigationZSlidersGlyph() }
-					.accessibilityLabel("Configuration")
+					.accessibilityLabel(ZagAppLanguage.localized("Configuration"))
 			}
 			Menu {
 				if insideAccountPopup, closeAccount != nil {
-					Button { dismiss() } label: { Label("Back", systemImage: "chevron.left") }
+					Button { dismiss() } label: { Label(ZagAppLanguage.localized("Back"), systemImage: "chevron.left") }
 					Divider()
 				}
-				Button { Task { await refresh() } } label: { Label("Check Again", systemImage: "arrow.clockwise") }
+				Button { Task { await refresh() } } label: { Label(ZagAppLanguage.localized("Check Again"), systemImage: "arrow.clockwise") }
 				Button {
 					UIPasteboard.general.string = vpn.diagnosticReport()
 					copied = true
-				} label: { Label(copied ? "Report Copied" : "Copy Diagnostic Report", systemImage: copied ? "checkmark" : "doc.on.doc") }
-				ShareLink(item: vpn.diagnosticReport()) { Label("Share Diagnostic Report", systemImage: "square.and.arrow.up") }
+				} label: { Label(copied ? ZagAppLanguage.localized("Report Copied") : ZagAppLanguage.localized("Copy Diagnostic Report"), systemImage: copied ? "checkmark" : "doc.on.doc") }
+				ShareLink(item: vpn.diagnosticReport()) { Label(ZagAppLanguage.localized("Share Diagnostic Report"), systemImage: "square.and.arrow.up") }
 				if !vpn.usesExternalTunnel, !vpn.configuration.isStandard {
 					Divider()
 					Button(role: .destructive) { Task { _ = await vpn.resetConfiguration() } } label: {
-						Label("Reset Configuration", systemImage: "arrow.uturn.backward")
+						Label(ZagAppLanguage.localized("Reset Configuration"), systemImage: "arrow.uturn.backward")
 					}
 				}
 			} label: { Image(systemName: "ellipsis.circle") }
@@ -215,7 +215,7 @@ struct ZagVPNView: View {
 								.font(.subheadline.monospacedDigit())
 								.foregroundStyle(.secondary)
 						}
-						.accessibilityLabel("Connected for \(Self.duration(since: since, now: Date()))")
+						.accessibilityLabel(ZagAppLanguage.template("Connected for {0}", arguments: [String(describing: Self.duration(since: since, now: Date()))]))
 					}
 				}
 				Text(presentation.detail)
@@ -254,7 +254,7 @@ struct ZagVPNView: View {
 				Button {
 					_ = vpn.disconnect()
 				} label: {
-					Label(vpn.ownership.isInUse ? "In Use" : "Disconnect", systemImage: "stop.fill")
+					Label(vpn.ownership.isInUse ? ZagAppLanguage.localized("In Use") : ZagAppLanguage.localized("Disconnect"), systemImage: "stop.fill")
                         .font(.system(size: 21, weight: .bold))
 						.foregroundStyle(Color.white)
 						.frame(maxWidth: 280)
@@ -271,7 +271,7 @@ struct ZagVPNView: View {
 				} label: {
 					HStack(spacing: 8) {
 						if vpn.busy { ProgressView().controlSize(.small).tint(.white) }
-						Text(vpn.busy ? "Connecting…" : (vpn.permission == .granted ? "Connect" : "Allow & Connect"))
+						Text(verbatim: vpn.busy ? ZagAppLanguage.localized("Connecting…") : (vpn.permission == .granted ? ZagAppLanguage.localized("Connect") : ZagAppLanguage.localized("Allow & Connect")))
                             .font(.system(size: 21, weight: .bold))
 					}
 					.foregroundStyle(Color.white)
@@ -291,7 +291,7 @@ struct ZagVPNView: View {
 			} label: {
 				HStack(spacing: 8) {
 					if link.model.checking { ProgressView().controlSize(.small).tint(.white) }
-					Text(link.model.checking ? "Checking…" : "Check Device Services")
+					Text(verbatim: link.model.checking ? ZagAppLanguage.localized("Checking…") : ZagAppLanguage.localized("Check Device Services"))
 				}
 				.foregroundStyle(Color.white)
 				.frame(maxWidth: 280)
@@ -457,7 +457,7 @@ struct ZagVPNView: View {
 
 	private var automationSection: some View {
 		VStack(alignment: .leading, spacing: 8) {
-			ZagSectionHeading(title: "Automatic Connection")
+			ZagSectionHeading(title: ZagAppLanguage.localized("Automatic Connection"))
 			ZagActivityGroup {
 				toggleRow("Connect for Installations", detail: "Installs, updates, refreshes and removals connect Zag VPN when they need this device.",
 						  isOn: preference(\.connectForOperations))
@@ -470,7 +470,7 @@ struct ZagVPNView: View {
 					ZagActivityDivider(leading: 16)
 					HStack(spacing: 10) {
 						ProgressView().controlSize(.small)
-						Text(vpn.inUseBy.isEmpty ? stageText : "In use: " + vpn.inUseBy.joined(separator: ", "))
+						Text(verbatim: vpn.inUseBy.isEmpty ? stageText : ZagAppLanguage.localized("In use: ") + vpn.inUseBy.joined(separator: ", "))
 							.font(.subheadline)
 						Spacer()
 					}
@@ -517,7 +517,7 @@ struct ZagVPNView: View {
 	@ViewBuilder
 	private var sessionSection: some View {
 		VStack(alignment: .leading, spacing: 8) {
-			ZagSectionHeading(title: "Live Session")
+			ZagSectionHeading(title: ZagAppLanguage.localized("Live Session"))
 			ZagActivityGroup {
 				if let stats = vpn.statistics, vpn.isConnected {
 					let columns = Array(repeating: GridItem(.flexible(), spacing: 0), count: typeSize.isAccessibilitySize ? 1 : 2)
@@ -533,9 +533,9 @@ struct ZagVPNView: View {
 					if let last = stats.lastPacketAt {
 						ZagActivityDivider(leading: 16)
 						HStack {
-							Text("Last packet").foregroundStyle(.secondary)
+							Text(verbatim: ZagAppLanguage.localized("Last packet")).foregroundStyle(.secondary)
 							Spacer()
-							Text(last, style: .relative) + Text(" ago")
+							Text(last, style: .relative) + Text(verbatim: ZagAppLanguage.localized(" ago"))
 						}
 						.font(.subheadline)
 						.padding(.horizontal, 16)
@@ -575,7 +575,7 @@ struct ZagVPNView: View {
 	private var endpointsSection: some View {
 		let config = vpn.isActive ? vpn.applied : vpn.configuration
 		return VStack(alignment: .leading, spacing: 8) {
-			ZagSectionHeading(title: "Endpoints")
+			ZagSectionHeading(title: ZagAppLanguage.localized("Endpoints"))
 			ZagActivityGroup {
 				valueRow("Tunnel Address", config.interface.description)
 				ZagActivityDivider(leading: 16)
@@ -616,10 +616,10 @@ struct ZagVPNView: View {
 
 	private var historySection: some View {
 		VStack(alignment: .leading, spacing: 8) {
-			ZagSectionHeading(title: "Recent Activity", action: vpn.history.count > 4 ? { sheet = .history } : nil, chevron: vpn.history.count > 4)
+			ZagSectionHeading(title: ZagAppLanguage.localized("Recent Activity"), action: vpn.history.count > 4 ? { sheet = .history } : nil, chevron: vpn.history.count > 4)
 			ZagActivityGroup {
 				if vpn.history.isEmpty {
-					Text("Connections and automatic changes appear here.")
+					Text(verbatim: ZagAppLanguage.localized("Connections and automatic changes appear here."))
 						.font(.subheadline)
 						.foregroundStyle(.secondary)
 						.frame(maxWidth: .infinity, alignment: .leading)
@@ -638,7 +638,7 @@ struct ZagVPNView: View {
 
 	private var externalTunnelSection: some View {
 		VStack(alignment: .leading, spacing: 8) {
-			ZagSectionHeading(title: "External Tunnel", subtitle: "Used by this copy of Zag Store")
+			ZagSectionHeading(title: ZagAppLanguage.localized("External Tunnel"), subtitle: "Used by this copy of Zag Store")
 			ZagActivityGroup {
 				VStack(alignment: .leading, spacing: 14) {
 					HStack(alignment: .top, spacing: 12) {
@@ -648,7 +648,7 @@ struct ZagVPNView: View {
 							.frame(width: 28)
 							.accessibilityHidden(true)
 						VStack(alignment: .leading, spacing: 4) {
-							Text("Why an external tunnel").font(.subheadline.weight(.semibold))
+							Text(verbatim: ZagAppLanguage.localized("Why an external tunnel")).font(.subheadline.weight(.semibold))
 							Text(vpn.externalTunnelReason)
 								.font(.footnote)
 								.foregroundStyle(.secondary)
@@ -662,7 +662,7 @@ struct ZagVPNView: View {
 				}
 				.padding(16)
 			}
-			Text("Installs, updates, refreshes and removals use the same device operations as Zag VPN; only the route to this \(ZagDeviceWording.noun)'s services differs. To use Zag VPN, install the VPN-enabled edition with a compatible signing identity and provisioning profile.")
+			Text(verbatim: ZagAppLanguage.template("Installs, updates, refreshes and removals use the same device operations as Zag VPN; only the route to this {0}'s services differs. To use Zag VPN, install the VPN-enabled edition with a compatible signing identity and provisioning profile.", arguments: [String(describing: ZagDeviceWording.noun)]))
 				.font(.footnote)
 				.foregroundStyle(.secondary)
 				.fixedSize(horizontal: false, vertical: true)
@@ -690,9 +690,7 @@ struct ZagVPNView: View {
 	}
 
 	private var aboutFooter: some View {
-		Text(vpn.usesExternalTunnel
-			 ? "Zag VPN pages show the external tunnel's real state. Zag Store reads it but never starts, stops or reconfigures another app's VPN."
-			 : "Zag VPN is a local tunnel, not a privacy VPN. It only carries traffic between Zag Store and this \(ZagDeviceWording.noun)'s device services; websites and other apps keep using your normal connection.")
+		Text(verbatim: vpn.usesExternalTunnel ? ZagAppLanguage.localized("Zag VPN pages show the external tunnel's real state. Zag Store reads it but never starts, stops or reconfigures another app's VPN.") : ZagAppLanguage.template("Zag VPN is a local tunnel, not a privacy VPN. It only carries traffic between Zag Store and this {0}'s device services; websites and other apps keep using your normal connection.", arguments: [String(describing: ZagDeviceWording.noun)]))
 			.font(.footnote)
 			.foregroundStyle(.secondary)
 			.fixedSize(horizontal: false, vertical: true)
@@ -762,18 +760,18 @@ struct ZagVPNHistoryView: View {
 		let _ = zagRuntimeTranslationRevision
 		List {
 			if vpn.history.isEmpty {
-				Text("No connection history yet.").foregroundStyle(.secondary)
+				Text(verbatim: ZagAppLanguage.localized("No connection history yet.")).foregroundStyle(.secondary)
 			}
 			ForEach(vpn.history) { event in
 				ZagVPNEventRow(event: event)
 					.listRowInsets(EdgeInsets())
 			}
 		}
-		.navigationTitle("Connection History")
+		.navigationTitle(ZagAppLanguage.localized("Connection History"))
 		.navigationBarTitleDisplayMode(.inline)
 		.toolbar {
 			ToolbarItem(placement: .topBarLeading) {
-				Button(role: .destructive) { confirmClear = true } label: { Text("Clear") }
+				Button(role: .destructive) { confirmClear = true } label: { Text(verbatim: ZagAppLanguage.localized("Clear")) }
 					.disabled(vpn.history.isEmpty)
 			}
 			ToolbarItem(placement: .topBarTrailing) {
@@ -781,8 +779,8 @@ struct ZagVPNHistoryView: View {
 					.accessibilityLabel(ZagAppLanguage.localized("Close"))
 			}
 		}
-		.confirmationDialog("Clear connection history?", isPresented: $confirmClear, titleVisibility: .visible) {
-			Button("Clear History", role: .destructive) { vpn.clearHistory() }
+		.confirmationDialog(ZagAppLanguage.localized("Clear connection history?"), isPresented: $confirmClear, titleVisibility: .visible) {
+			Button(ZagAppLanguage.localized("Clear History"), role: .destructive) { vpn.clearHistory() }
 		}
 	}
 }
@@ -802,31 +800,31 @@ struct ZagVPNDiagnosticsView: View {
 		let _ = zagRuntimeTranslationRevision
 		List {
 			Section(ZagAppLanguage.localized("Zag VPN")) {
-				LabeledContent("Capability", value: capabilityText)
-				LabeledContent("Permission", value: vpn.permission.rawValue.capitalized)
-				LabeledContent("Status", value: ZagAppLanguage.localized(vpn.statusTitle))
-				LabeledContent("Anchor", value: vpn.anchor == .loopback ? "Loopback" : "Device address")
-				LabeledContent("Other VPN", value: otherText)
-				LabeledContent("Automation owns connection", value: vpn.ownership.automationOwnsConnection ? "Yes" : "No")
+				LabeledContent(ZagAppLanguage.localized("Capability"), value: capabilityText)
+				LabeledContent(ZagAppLanguage.localized("Permission"), value: vpn.permission.rawValue.capitalized)
+				LabeledContent(ZagAppLanguage.localized("Status"), value: ZagAppLanguage.localized(vpn.statusTitle))
+				LabeledContent(ZagAppLanguage.localized("Anchor"), value: vpn.anchor == .loopback ? "Loopback" : "Device address")
+				LabeledContent(ZagAppLanguage.localized("Other VPN"), value: otherText)
+				LabeledContent(ZagAppLanguage.localized("Automation owns connection"), value: vpn.ownership.automationOwnsConnection ? "Yes" : "No")
 			}
-			Section("Device Services") {
-				LabeledContent("Result", value: ZagDiagnosticReport.describe(link.model.service))
-				if let ms = link.model.lastResponseMilliseconds { LabeledContent("Response", value: "\(ms) ms") }
-				LabeledContent("Networks", value: link.physicalNetworks.isEmpty ? "None" : link.physicalNetworks.joined(separator: ", "))
+			Section(ZagAppLanguage.localized("Device Services")) {
+				LabeledContent(ZagAppLanguage.localized("Result"), value: ZagDiagnosticReport.describe(link.model.service))
+				if let ms = link.model.lastResponseMilliseconds { LabeledContent(ZagAppLanguage.localized("Response"), value: "\(ms) ms") }
+				LabeledContent(ZagAppLanguage.localized("Networks"), value: link.physicalNetworks.isEmpty ? "None" : link.physicalNetworks.joined(separator: ", "))
 			}
 			if let evidence = vpn.cellularEvidence {
 				Section {
-					LabeledContent("iOS", value: evidence.systemVersion)
-					LabeledContent("Loopback anchor", value: evidence.outcome == .accepted ? "Accepted" : "Refused")
-					LabeledContent("Measured", value: evidence.measuredAt.formatted(date: .abbreviated, time: .shortened))
+					LabeledContent(ZagAppLanguage.localized("iOS"), value: evidence.systemVersion)
+					LabeledContent(ZagAppLanguage.localized("Loopback anchor"), value: evidence.outcome == .accepted ? "Accepted" : "Refused")
+					LabeledContent(ZagAppLanguage.localized("Measured"), value: evidence.measuredAt.formatted(date: .abbreviated, time: .shortened))
 				} header: {
-					Text("Mobile Data Measurement")
+					Text(verbatim: ZagAppLanguage.localized("Mobile Data Measurement"))
 				} footer: {
-					Text("Recorded the last time device services were refused over Mobile Data and Zag VPN tried its loopback anchor.")
+					Text(verbatim: ZagAppLanguage.localized("Recorded the last time device services were refused over Mobile Data and Zag VPN tried its loopback anchor."))
 				}
 			}
 			if !operations.decisionLog.isEmpty {
-				Section("Last Device Operation") {
+				Section(ZagAppLanguage.localized("Last Device Operation")) {
 					ForEach(Array(operations.decisionLog.enumerated()), id: \.offset) { _, line in
 						Text(line).font(.footnote.monospaced()).textSelection(.enabled)
 					}
@@ -836,10 +834,10 @@ struct ZagVPNDiagnosticsView: View {
 				Button {
 					UIPasteboard.general.string = vpn.diagnosticReport()
 					copied = true
-				} label: { Label(copied ? "Report Copied" : "Copy Diagnostic Report", systemImage: copied ? "checkmark" : "doc.on.doc") }
-				ShareLink(item: vpn.diagnosticReport()) { Label("Share Diagnostic Report", systemImage: "square.and.arrow.up") }
+				} label: { Label(copied ? ZagAppLanguage.localized("Report Copied") : ZagAppLanguage.localized("Copy Diagnostic Report"), systemImage: copied ? "checkmark" : "doc.on.doc") }
+				ShareLink(item: vpn.diagnosticReport()) { Label(ZagAppLanguage.localized("Share Diagnostic Report"), systemImage: "square.and.arrow.up") }
 			} footer: {
-				Text("Aggregate values only: no addresses of other networks, no identifiers and no packet contents.")
+				Text(verbatim: ZagAppLanguage.localized("Aggregate values only: no addresses of other networks, no identifiers and no packet contents."))
 			}
 		}
 		.navigationTitle(ZagAppLanguage.localized("Diagnostics"))
@@ -914,23 +912,23 @@ struct ZagVPNConfigurationView: View {
 			Section {
 				addressField("Tunnel Address", text: $interfaceText, field: .interface)
 				addressField("Device Address", text: $deviceText, field: .device)
-				Toggle("Allow Intermediate Addresses", isOn: $allowIntermediate)
+				Toggle(ZagAppLanguage.localized("Allow Intermediate Addresses"), isOn: $allowIntermediate)
 					.toggleStyle(SwitchToggleStyle(tint: Color(hex: UserDefaults.standard.string(forKey: "Feather.userTintColor") ?? "#0090FF")))
 			} header: {
-				Text("Addresses")
+				Text(verbatim: ZagAppLanguage.localized("Addresses"))
 			} footer: {
 				Text("IPv4 with an optional prefix, for example 10.7.0.1/32. The device address is where Zag Store reaches this \(ZagDeviceWording.noun)'s services. Intermediate addresses allow a device address inside a larger network (10.7.0.5/24).")
 			}
 			Section {
-				Picker("Routing", selection: $route) {
-					Text("Device Only (Recommended)").tag(ZagVPNConfiguration.RoutePolicy.excludeDefault)
-					Text("Device Route Only").tag(ZagVPNConfiguration.RoutePolicy.deviceRouteOnly)
+				Picker(ZagAppLanguage.localized("Routing"), selection: $route) {
+					Text(verbatim: ZagAppLanguage.localized("Device Only (Recommended)")).tag(ZagVPNConfiguration.RoutePolicy.excludeDefault)
+					Text(verbatim: ZagAppLanguage.localized("Device Route Only")).tag(ZagVPNConfiguration.RoutePolicy.deviceRouteOnly)
 				}
-				Toggle("System MTU", isOn: $systemMTU)
+				Toggle(ZagAppLanguage.localized("System MTU"), isOn: $systemMTU)
 					.toggleStyle(SwitchToggleStyle(tint: Color(hex: UserDefaults.standard.string(forKey: "Feather.userTintColor") ?? "#0090FF")))
 				if !systemMTU {
 					HStack {
-						Text("MTU")
+						Text(verbatim: ZagAppLanguage.localized("MTU"))
 						Spacer()
 						TextField("1500", text: $mtuText)
 							.keyboardType(.numberPad)
@@ -941,28 +939,28 @@ struct ZagVPNConfigurationView: View {
 				}
 				issueRows(issues(.mtu) + issues(.route))
 			} header: {
-				Text("Routing")
+				Text(verbatim: ZagAppLanguage.localized("Routing"))
 			} footer: {
-				Text("Device Only also tells iOS to keep the default route outside the tunnel, so internet traffic never enters Zag VPN. MTU 1500 is the tested default.")
+				Text(verbatim: ZagAppLanguage.localized("Device Only also tells iOS to keep the default route outside the tunnel, so internet traffic never enters Zag VPN. MTU 1500 is the tested default."))
 			}
 			if let validation {
 				let general = (validation.errors + validation.warnings).filter { $0.field == .general }
 				if !general.isEmpty { Section { issueRows(general) } }
 			} else if loaded {
-				Section { Label("Enter valid IPv4 addresses and an MTU.", systemImage: "xmark.octagon.fill").foregroundStyle(.red) }
+				Section { Label(ZagAppLanguage.localized("Enter valid IPv4 addresses and an MTU."), systemImage: "xmark.octagon.fill").foregroundStyle(.red) }
 			}
 			Section {
 				Button {
 					save()
 				} label: {
 					HStack {
-						Text(vpn.isActive ? "Save and Apply" : "Save")
+						Text(verbatim: vpn.isActive ? ZagAppLanguage.localized("Save and Apply") : ZagAppLanguage.localized("Save"))
 						Spacer()
 						if saving { ProgressView() }
 					}
 				}
 				.disabled(saving || validation?.isValid != true || candidate == vpn.configuration)
-				Button("Reset to Standard", role: .destructive) {
+				Button(ZagAppLanguage.localized("Reset to Standard"), role: .destructive) {
 					load(.standard)
 				}
 				.disabled(candidate == .standard)
@@ -970,7 +968,7 @@ struct ZagVPNConfigurationView: View {
 				if let result { Text(resultText(result)) }
 			}
 		}
-		.navigationTitle("Configuration")
+		.navigationTitle(ZagAppLanguage.localized("Configuration"))
 		.navigationBarTitleDisplayMode(.inline)
 		.toolbar {
 			ToolbarItem(placement: .topBarTrailing) {

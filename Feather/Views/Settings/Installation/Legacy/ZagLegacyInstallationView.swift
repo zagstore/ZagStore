@@ -60,7 +60,7 @@ struct ZagLegacyInstallationView: View {
 			.modifier(ZagRemovalSheetPresentation())
 		}
 		.alert(item: $notice) { notice in
-			Alert(title: Text(notice.title), message: Text(notice.message), dismissButton: .cancel(Text("OK")))
+			Alert(title: Text(notice.title), message: Text(notice.message), dismissButton: .cancel(Text(verbatim: ZagAppLanguage.localized("OK"))))
 		}
 		.onAppear {
 			ZagLocalVPNMonitor.shared.startIfNeeded()
@@ -108,7 +108,7 @@ struct ZagLegacyInstallationView: View {
 			Button {
 				importing = true
 			} label: {
-				Label(core.pairingFileExists ? "Replace Pairing File" : "Import Pairing File", systemImage: "square.and.arrow.down")
+				Label(core.pairingFileExists ? ZagAppLanguage.localized("Replace Pairing File") : ZagAppLanguage.localized("Import Pairing File"), systemImage: "square.and.arrow.down")
 					.labelStyle(ZagInstallationRowLabelStyle(tinted: false))
 			}
 			.disabled(core.isTransportBusy || core.isGate4Running)
@@ -127,7 +127,7 @@ struct ZagLegacyInstallationView: View {
 
 			if core.pairingFileExists {
 				Button(action: reconnect) {
-					Label(core.isGate2Running ? "Checking…" : "Reconnect", systemImage: "arrow.clockwise")
+					Label(core.isGate2Running ? ZagAppLanguage.localized("Checking…") : ZagAppLanguage.localized("Reconnect"), systemImage: "arrow.clockwise")
 						.labelStyle(ZagInstallationRowLabelStyle(tinted: false))
 				}
 				.disabled(core.isGate2Running)
@@ -135,7 +135,7 @@ struct ZagLegacyInstallationView: View {
 				Button(role: .destructive) {
 					confirmingRemoval = true
 				} label: {
-					Label("Remove Pairing File", systemImage: "minus.circle")
+					Label(ZagAppLanguage.localized("Remove Pairing File"), systemImage: "minus.circle")
 						.labelStyle(ZagInstallationRowLabelStyle(tinted: false))
 				}
 				.foregroundStyle(.red)
@@ -144,7 +144,7 @@ struct ZagLegacyInstallationView: View {
 		} header: {
 			Text(verbatim: ZagAppLanguage.localized("Pairing File"))
 		} footer: {
-			Text("iOS 16 installs through a lockdown pairing file created on a computer that has paired with this device. Replacing it keeps the current file until the new one is validated.")
+			Text(verbatim: ZagAppLanguage.localized("iOS 16 installs through a lockdown pairing file created on a computer that has paired with this device. Replacing it keeps the current file until the new one is validated."))
 				.fixedSize(horizontal: false, vertical: true)
 		}
 	}
@@ -155,26 +155,24 @@ struct ZagLegacyInstallationView: View {
 				Button {
 					Task { _ = await zagVPN.connect() }
 				} label: {
-					Label("Connect Zag VPN", systemImage: "link")
+					Label(ZagAppLanguage.localized("Connect Zag VPN"), systemImage: "link")
 						.labelStyle(ZagInstallationRowLabelStyle(tinted: false))
 				}
 			} else if tunnelUp {
-				Label("Zag VPN Connected", systemImage: "checkmark.circle")
+				Label(ZagAppLanguage.localized("Zag VPN Connected"), systemImage: "checkmark.circle")
 					.labelStyle(ZagInstallationRowLabelStyle(tinted: true))
 					.foregroundStyle(.secondary)
 			}
 			NavigationLink {
 				ZagVPNView()
 			} label: {
-				Label(zagVPN.usesExternalTunnel ? "External Tunnel" : "Zag VPN", systemImage: "globe")
+				Label(zagVPN.usesExternalTunnel ? ZagAppLanguage.localized("External Tunnel") : ZagAppLanguage.localized("Zag VPN"), systemImage: "globe")
 					.labelStyle(ZagInstallationRowLabelStyle(tinted: false))
 			}
 		} header: {
 			Text(verbatim: ZagAppLanguage.localized("Connection"))
 		} footer: {
-			Text(zagVPN.usesExternalTunnel
-				 ? "Device services are reached at \(ZagDeviceLink.peerAddress) through your external tunnel. Keep it connected while you rely on installation."
-				 : "Device services are reached at \(ZagDeviceLink.peerAddress) through Zag VPN. The lockdown heartbeat needs Zag VPN connected; keep it connected while you rely on installation.")
+			Text(verbatim: zagVPN.usesExternalTunnel ? ZagAppLanguage.template("Device services are reached at {0} through your external tunnel. Keep it connected while you rely on installation.", arguments: [String(describing: ZagDeviceLink.peerAddress)]) : ZagAppLanguage.template("Device services are reached at {0} through Zag VPN. The lockdown heartbeat needs Zag VPN connected; keep it connected while you rely on installation.", arguments: [String(describing: ZagDeviceLink.peerAddress)]))
 		}
 	}
 
@@ -197,13 +195,13 @@ struct ZagLegacyInstallationView: View {
 				ZagLegacyInstallationDiagnosticsView()
 					.zagSettingsDestinationAvatar()
 			} label: {
-				Label("Lockdown Diagnostics", systemImage: "stethoscope")
+				Label(ZagAppLanguage.localized("Lockdown Diagnostics"), systemImage: "stethoscope")
 					.labelStyle(ZagInstallationRowLabelStyle(tinted: false))
 			}
 		} header: {
 			Text(verbatim: ZagAppLanguage.localized("Diagnostics"))
 		} footer: {
-			Text("Run the lockdown health check and inspect each stage, the heartbeat and the pairing record.")
+			Text(verbatim: ZagAppLanguage.localized("Run the lockdown health check and inspect each stage, the heartbeat and the pairing record."))
 		}
 	}
 

@@ -28,11 +28,11 @@ struct ZagProvisioningProfileInspectorView: View {
                 Button {
                     importing = true
                 } label: {
-                    Label(profile == nil ? "Choose Provisioning Profile" : "Choose Another Profile",
+                    Label(profile == nil ? ZagAppLanguage.localized("Choose Provisioning Profile") : ZagAppLanguage.localized("Choose Another Profile"),
                           systemImage: "doc.badge.plus")
                 }
                 if let filename {
-                    LabeledContent("Selected File", value: filename)
+                    LabeledContent(ZagAppLanguage.localized("Selected File"), value: filename)
                 }
                 if let errorMessage {
                     Label(errorMessage, systemImage: "exclamationmark.triangle")
@@ -40,34 +40,34 @@ struct ZagProvisioningProfileInspectorView: View {
                         .font(.subheadline)
                 }
             } header: {
-                Text("Standalone Inspector")
+                Text(verbatim: ZagAppLanguage.localized("Standalone Inspector"))
             } footer: {
-                Text("Read-only inspection of a .mobileprovision file. The file is not imported into your signing library.")
+                Text(verbatim: ZagAppLanguage.localized("Read-only inspection of a .mobileprovision file. The file is not imported into your signing library."))
             }
 
             if let profile {
                 Section {
-                    LabeledContent("Name", value: profile.Name)
-                    LabeledContent("Team", value: profile.TeamName)
-                    LabeledContent("Team ID", value: profile.TeamIdentifier.joined(separator: ", "))
-                    LabeledContent("Profile UUID", value: profile.UUID)
+                    LabeledContent(ZagAppLanguage.localized("Name"), value: profile.Name)
+                    LabeledContent(ZagAppLanguage.localized("Team"), value: profile.TeamName)
+                    LabeledContent(ZagAppLanguage.localized("Team ID"), value: profile.TeamIdentifier.joined(separator: ", "))
+                    LabeledContent(ZagAppLanguage.localized("Profile UUID"), value: profile.UUID)
                         .copyableText(profile.UUID)
-                    LabeledContent("App ID Pattern", value: ZagProfileComparison.appID(profile))
-                    LabeledContent("Platform", value: profile.Platform.joined(separator: ", "))
-                    LabeledContent("Expires") { Text(profile.ExpirationDate, style: .date) }
-                    LabeledContent("Registered Devices",
+                    LabeledContent(ZagAppLanguage.localized("App ID Pattern"), value: ZagProfileComparison.appID(profile))
+                    LabeledContent(ZagAppLanguage.localized("Platform"), value: profile.Platform.joined(separator: ", "))
+                    LabeledContent(ZagAppLanguage.localized("Expires")) { Text(profile.ExpirationDate, style: .date) }
+                    LabeledContent(ZagAppLanguage.localized("Registered Devices"),
                                    value: String(profile.ProvisionedDevices?.count ?? 0))
-                    LabeledContent("Entitlement Keys",
+                    LabeledContent(ZagAppLanguage.localized("Entitlement Keys"),
                                    value: String(profile.Entitlements?.count ?? 0))
-                    LabeledContent("Embedded Certificates",
+                    LabeledContent(ZagAppLanguage.localized("Embedded Certificates"),
                                    value: String(profile.DeveloperCertificates?.count ?? 0))
                 } header: {
-                    Text("Profile Information")
+                    Text(verbatim: ZagAppLanguage.localized("Profile Information"))
                 }
 
                 if !certificates.isEmpty {
                     Section {
-                        Picker("Compare Against", selection: $referenceIndex) {
+                        Picker(ZagAppLanguage.localized("Compare Against"), selection: $referenceIndex) {
                             ForEach(Array(certificates.enumerated()), id: \.offset) { item in
                                 Text(item.element.nickname
                                      ?? Storage.shared.getProvisionFileDecoded(for: item.element)?.Name
@@ -84,22 +84,22 @@ struct ZagProvisioningProfileInspectorView: View {
                                     firstLabel: "Stored", secondLabel: "Imported"
                                 )
                             } label: {
-                                Label("Compare Profiles", systemImage: "arrow.left.arrow.right")
+                                Label(ZagAppLanguage.localized("Compare Profiles"), systemImage: "arrow.left.arrow.right")
                             }
                         } else {
-                            Label("Stored provisioning profile unavailable", systemImage: "info.circle")
+                            Label(ZagAppLanguage.localized("Stored provisioning profile unavailable"), systemImage: "info.circle")
                                 .foregroundStyle(.secondary)
                         }
                     } header: {
-                        Text("Compare With Signing Library")
+                        Text(verbatim: ZagAppLanguage.localized("Compare With Signing Library"))
                     } footer: {
-                        Text("Differences are informational, not a guarantee of signing or installation.")
+                        Text(verbatim: ZagAppLanguage.localized("Differences are informational, not a guarantee of signing or installation."))
                     }
                 }
             }
         }
         .zagDeferredDestinations(for: Self.self)
-        .navigationTitle("Profile Inspector")
+        .navigationTitle(ZagAppLanguage.localized("Profile Inspector"))
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             if certificates.indices.contains(selectedCert) { referenceIndex = selectedCert }
@@ -159,37 +159,37 @@ struct ZagStoredProfileComparisonView: View {
         Form {
             if certificates.count < 2 {
                 Section {
-                    Label("Two stored identities are required", systemImage: "info.circle")
+                    Label(ZagAppLanguage.localized("Two stored identities are required"), systemImage: "info.circle")
                         .foregroundStyle(.secondary)
                     ZagDeferredNavigationLink(scope: Self.self) {
                         ZagProvisioningProfileInspectorView()
                     } label: {
-                        Label("Inspect an External Profile", systemImage: "doc.text.magnifyingglass")
+                        Label(ZagAppLanguage.localized("Inspect an External Profile"), systemImage: "doc.text.magnifyingglass")
                     }
                 } header: {
-                    Text("Compare Stored Profiles")
+                    Text(verbatim: ZagAppLanguage.localized("Compare Stored Profiles"))
                 } footer: {
-                    Text("Compare an external profile with your current signing identity without importing a P12.")
+                    Text(verbatim: ZagAppLanguage.localized("Compare an external profile with your current signing identity without importing a P12."))
                 }
             } else {
                 Section {
-                    Picker("First Identity", selection: $firstIndex) {
+                    Picker(ZagAppLanguage.localized("First Identity"), selection: $firstIndex) {
                         ForEach(Array(certificates.enumerated()), id: \.offset) { item in
                             Text(_name(item.element, index: item.offset)).tag(item.offset)
                         }
                     }
-                    Picker("Second Identity", selection: $secondIndex) {
+                    Picker(ZagAppLanguage.localized("Second Identity"), selection: $secondIndex) {
                         ForEach(Array(certificates.enumerated()), id: \.offset) { item in
                             Text(_name(item.element, index: item.offset)).tag(item.offset)
                         }
                     }
                 } header: {
-                    Text("Choose Profiles")
+                    Text(verbatim: ZagAppLanguage.localized("Choose Profiles"))
                 }
 
                 Section {
                     if firstIndex == secondIndex {
-                        Label("Choose two different signing identities", systemImage: "info.circle")
+                        Label(ZagAppLanguage.localized("Choose two different signing identities"), systemImage: "info.circle")
                             .foregroundStyle(.secondary)
                     } else if certificates.indices.contains(firstIndex),
                               certificates.indices.contains(secondIndex),
@@ -201,22 +201,22 @@ struct ZagStoredProfileComparisonView: View {
                                 firstLabel: "First", secondLabel: "Second"
                             )
                         } label: {
-                            Label("Compare Profiles", systemImage: "arrow.left.arrow.right")
+                            Label(ZagAppLanguage.localized("Compare Profiles"), systemImage: "arrow.left.arrow.right")
                         }
                     } else {
-                        Label("One or both provisioning profiles are unavailable",
+                        Label(ZagAppLanguage.localized("One or both provisioning profiles are unavailable"),
                               systemImage: "exclamationmark.triangle")
                             .foregroundStyle(Color.orange)
                     }
                 } header: {
-                    Text("Comparison")
+                    Text(verbatim: ZagAppLanguage.localized("Comparison"))
                 } footer: {
-                    Text("Read-only comparison. Private keys and P12 passwords are not accessed.")
+                    Text(verbatim: ZagAppLanguage.localized("Read-only comparison. Private keys and P12 passwords are not accessed."))
                 }
             }
         }
         .zagDeferredDestinations(for: Self.self)
-        .navigationTitle("Compare Profiles")
+        .navigationTitle(ZagAppLanguage.localized("Compare Profiles"))
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             if certificates.indices.contains(selectedCert) {
@@ -275,13 +275,13 @@ struct ZagProfileComparisonView: View {
 
         Form {
             Section {
-                Label("Local provisioning profile comparison", systemImage: "arrow.left.arrow.right")
+                Label(ZagAppLanguage.localized("Local provisioning profile comparison"), systemImage: "arrow.left.arrow.right")
                     .font(.subheadline.weight(.medium))
-                Text("Differences are not signing failures. App ID patterns and entitlement values require separate compatibility checks.")
+                Text(verbatim: ZagAppLanguage.localized("Differences are not signing failures. App ID patterns and entitlement values require separate compatibility checks."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             } header: {
-                Text("Comparison Scope")
+                Text(verbatim: ZagAppLanguage.localized("Comparison Scope"))
             }
 
             Section {
@@ -299,35 +299,35 @@ struct ZagProfileComparisonView: View {
                                ZagProfileComparison.scope(second))
                 _comparisonRow("Profile UUID", first.UUID, second.UUID)
             } header: {
-                Text("Identity & Provisioning")
+                Text(verbatim: ZagAppLanguage.localized("Identity & Provisioning"))
             }
 
             Section {
-                LabeledContent("\(firstLabel) Expires") {
+                LabeledContent(ZagAppLanguage.template("{0} Expires", arguments: [String(describing: firstLabel)])) {
                     Text(first.ExpirationDate, style: .date)
                 }
-                LabeledContent("\(secondLabel) Expires") {
+                LabeledContent(ZagAppLanguage.template("{0} Expires", arguments: [String(describing: secondLabel)])) {
                     Text(second.ExpirationDate, style: .date)
                 }
-                LabeledContent("Same Embedded Certificates",
+                LabeledContent(ZagAppLanguage.localized("Same Embedded Certificates"),
                                value: firstHashes == secondHashes ? "Yes" : "No")
-                LabeledContent("Shared Certificate Fingerprints",
+                LabeledContent(ZagAppLanguage.localized("Shared Certificate Fingerprints"),
                                value: String(firstHashes.intersection(secondHashes).count))
             } header: {
-                Text("Validity & Certificates")
+                Text(verbatim: ZagAppLanguage.localized("Validity & Certificates"))
             }
 
             Section {
-                LabeledContent("Shared Entitlement Keys", value: String(sharedKeys.count))
+                LabeledContent(ZagAppLanguage.localized("Shared Entitlement Keys"), value: String(sharedKeys.count))
                 _keyList("\(firstLabel) Only", keys: firstOnly)
                 _keyList("\(secondLabel) Only", keys: secondOnly)
             } header: {
-                Text("Entitlement Key Comparison")
+                Text(verbatim: ZagAppLanguage.localized("Entitlement Key Comparison"))
             } footer: {
-                Text("Only entitlement key presence is compared, not values. Missing or different keys do not automatically mean an app cannot be signed.")
+                Text(verbatim: ZagAppLanguage.localized("Only entitlement key presence is compared, not values. Missing or different keys do not automatically mean an app cannot be signed."))
             }
         }
-        .navigationTitle("Profile Differences")
+        .navigationTitle(ZagAppLanguage.localized("Profile Differences"))
         .navigationBarTitleDisplayMode(.inline)
     }
 
@@ -347,7 +347,7 @@ struct ZagProfileComparisonView: View {
             HStack {
                 Text(title)
                 Spacer()
-                Label(a == b ? "Same" : "Different",
+                Label(a == b ? ZagAppLanguage.localized("Same") : ZagAppLanguage.localized("Different"),
                       systemImage: a == b ? "equal.circle" : "arrow.left.arrow.right")
                     .font(.caption)
                     .foregroundStyle(.secondary)

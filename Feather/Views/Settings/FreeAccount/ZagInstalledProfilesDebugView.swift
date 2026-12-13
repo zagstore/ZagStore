@@ -169,7 +169,7 @@ struct ZagInstalledProfilesDebugView: View {
 		List {
 			Section {
 				VStack(alignment: .leading, spacing: 10) {
-					Label("Read Only", systemImage: "lock.doc")
+					Label(ZagAppLanguage.localized("Read Only"), systemImage: "lock.doc")
 						.font(.headline)
 					Text("Lists the provisioning profiles iOS reports as installed, then checks this app's own profile against them. Nothing on the \(ZagDeviceWording.noun) is changed.")
 						.font(.subheadline)
@@ -179,7 +179,7 @@ struct ZagInstalledProfilesDebugView: View {
 					} label: {
 						HStack {
 							if probe.phase == .reading { ProgressView() }
-							Text(probe.phase == .reading ? "Reading…" : "Read Installed Profiles")
+							Text(verbatim: probe.phase == .reading ? ZagAppLanguage.localized("Reading…") : ZagAppLanguage.localized("Read Installed Profiles"))
 								.fontWeight(.semibold)
 						}
 						.frame(maxWidth: .infinity, minHeight: 44)
@@ -194,7 +194,7 @@ struct ZagInstalledProfilesDebugView: View {
 			}
 
 			if case .failed(let message) = probe.phase {
-				Section("Result") {
+				Section(ZagAppLanguage.localized("Result")) {
 					Label(message, systemImage: "exclamationmark.triangle")
 						.foregroundStyle(.red)
 				}
@@ -202,15 +202,15 @@ struct ZagInstalledProfilesDebugView: View {
 
 			Section {
 				if let embedded = probe.embedded {
-					LabeledContent("Profile", value: ZagInstalledProfilesRedaction.short(embedded.UUID))
-					LabeledContent("Team", value: embedded.TeamIdentifier.first ?? "not present")
-					LabeledContent("Expires", value: embedded.ExpirationDate.formatted(date: .abbreviated, time: .shortened))
+					LabeledContent(ZagAppLanguage.localized("Profile"), value: ZagInstalledProfilesRedaction.short(embedded.UUID))
+					LabeledContent(ZagAppLanguage.localized("Team"), value: embedded.TeamIdentifier.first ?? "not present")
+					LabeledContent(ZagAppLanguage.localized("Expires"), value: embedded.ExpirationDate.formatted(date: .abbreviated, time: .shortened))
 				} else {
-					Text("This build has no embedded profile, so there is nothing to match.")
+					Text(verbatim: ZagAppLanguage.localized("This build has no embedded profile, so there is nothing to match."))
 						.foregroundStyle(.secondary)
 				}
 			} header: {
-				Text("Expected (This App)")
+				Text(verbatim: ZagAppLanguage.localized("Expected (This App)"))
 			}
 
 			if case .done = probe.phase {
@@ -219,14 +219,14 @@ struct ZagInstalledProfilesDebugView: View {
 					_result("Altered expiry", probe.alteredExpiry, expect: .mismatch)
 					_result("Absent profile", probe.missingProfile, expect: .unverifiable)
 				} header: {
-					Text("Check")
+					Text(verbatim: ZagAppLanguage.localized("Check"))
 				} footer: {
-					Text("The two controls feed the same check deliberately wrong expectations; it must refuse both.")
+					Text(verbatim: ZagAppLanguage.localized("The two controls feed the same check deliberately wrong expectations; it must refuse both."))
 				}
 
 				Section {
 					if probe.profiles.isEmpty {
-						Text("iOS returned no profiles.").foregroundStyle(.secondary)
+						Text(verbatim: ZagAppLanguage.localized("iOS returned no profiles.")).foregroundStyle(.secondary)
 					}
 					ForEach(probe.profiles) { profile in
 						_row(profile)
@@ -234,7 +234,7 @@ struct ZagInstalledProfilesDebugView: View {
 				} header: {
 					Text("Installed Profiles (\(probe.profiles.count))")
 				} footer: {
-					Text("Device lists inside profiles are counted, never shown.")
+					Text(verbatim: ZagAppLanguage.localized("Device lists inside profiles are counted, never shown."))
 				}
 
 				Section {
@@ -244,16 +244,16 @@ struct ZagInstalledProfilesDebugView: View {
 					Button {
 						UIPasteboard.general.string = probe.summary
 					} label: {
-						Label("Copy Summary", systemImage: "doc.on.doc")
+						Label(ZagAppLanguage.localized("Copy Summary"), systemImage: "doc.on.doc")
 					}
 				} header: {
-					Text("Summary for the Report")
+					Text(verbatim: ZagAppLanguage.localized("Summary for the Report"))
 				} footer: {
-					Text("Contains no profile, team or device identifiers.")
+					Text(verbatim: ZagAppLanguage.localized("Contains no profile, team or device identifiers."))
 				}
 			}
 		}
-		.navigationTitle("Installed Profiles")
+		.navigationTitle(ZagAppLanguage.localized("Installed Profiles"))
 	}
 
 	private enum Expected { case verified, mismatch, unverifiable }
@@ -277,10 +277,10 @@ struct ZagInstalledProfilesDebugView: View {
 	private func _row(_ profile: ZagInstalledProfileSummary) -> some View {
 		VStack(alignment: .leading, spacing: 4) {
 			HStack {
-				Text(profile.uuid.map(ZagInstalledProfilesRedaction.short) ?? "Unreadable profile")
+				Text(verbatim: profile.uuid.map(ZagInstalledProfilesRedaction.short) ?? ZagAppLanguage.localized("Unreadable profile"))
 					.font(.system(.subheadline, design: .monospaced))
 				if profile.isThisApp {
-					Text("THIS APP")
+					Text(verbatim: ZagAppLanguage.localized("THIS APP"))
 						.font(.caption2.weight(.bold))
 						.padding(.horizontal, 6)
 						.padding(.vertical, 2)

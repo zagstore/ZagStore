@@ -351,3 +351,9 @@ struct ZagAppLanguageSettingsView: View {
 }
 
 #endif
+
+extension ZagAppLanguage {
+    static func template(_ key: String, arguments: [String]) -> String {
+        ZagTranslationTemplate.render(key, translation: localized(key), arguments: arguments)
+    }
+}

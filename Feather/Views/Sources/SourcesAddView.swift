@@ -98,12 +98,12 @@ struct SourcesAddView: View {
 					Text(verbatim: ZagAppLanguage.localized("Source URL"))
 				} footer: {
 					VStack(alignment: .leading, spacing: 8) {
-						Text("AltStore compatible repositories are supported.")
+						Text(verbatim: ZagAppLanguage.localized("AltStore compatible repositories are supported."))
 						Link(destination: Self.repositoryGuide) {
 							// Glyph and title close together, as one native link.
 							HStack(spacing: 4) {
 								Image(systemName: "arrow.up.right.square")
-								Text("Creating a Repository")
+								Text(verbatim: ZagAppLanguage.localized("Creating a Repository"))
 							}
 							.font(.footnote.weight(.semibold))
 						}
@@ -117,9 +117,9 @@ struct SourcesAddView: View {
 					Text(verbatim: ZagAppLanguage.localized("Featured"))
 				} footer: {
 					if featured.phase == .offline || featured.phase == .failed, featured.items.contains(where: { $0.name != nil }) {
-						Text(featured.phase == .offline
-							 ? "You're offline. Showing saved repository details."
-							 : "Showing saved repository details.")
+						Text(verbatim: featured.phase == .offline
+							 ? ZagAppLanguage.localized("You're offline. Showing saved repository details.")
+							 : ZagAppLanguage.localized("Showing saved repository details."))
 					}
 				}
 			}
@@ -180,7 +180,7 @@ struct SourcesAddView: View {
 						.foregroundStyle(.tertiary)
 				}
 				.buttonStyle(.plain)
-				.accessibilityLabel("Clear")
+				.accessibilityLabel(ZagAppLanguage.localized("Clear"))
 			}
 		}
 		.frame(minHeight: 30)
@@ -193,7 +193,7 @@ struct SourcesAddView: View {
 		switch recognizer.phase {
 		case .checking:
 			featuredSkeleton
-				.accessibilityLabel("Checking repository")
+				.accessibilityLabel(ZagAppLanguage.localized("Checking repository"))
 				.transition(cardTransition)
 		case .recognized(let preview):
 			previewCard(preview, added: false)
@@ -210,7 +210,7 @@ struct SourcesAddView: View {
 					.foregroundStyle(message.isError ? Color.red : Color.secondary)
 					.frame(maxWidth: .infinity, alignment: .leading)
 				if case .unreachable = recognizer.phase {
-					Button("Try Again") {
+					Button(ZagAppLanguage.localized("Try Again")) {
 						recognizer.retry(addedURLs: addedURLs, addedIdentifiers: addedIdentifiers)
 					}
 					.font(.footnote.weight(.semibold))
@@ -245,12 +245,12 @@ struct SourcesAddView: View {
 					.font(.system(size: 15, weight: .regular))
 					.foregroundStyle(Color(uiColor: .secondaryLabel))
 					.lineLimit(2)
-				Label(preview.appCount == 1 ? "1 App" : "\(preview.appCount) Apps", systemImage: "square.stack.3d.up.fill")
+				Label(preview.appCount == 1 ? ZagAppLanguage.localized("1 App") : ZagAppLanguage.formatted("\(preview.appCount) Apps"), systemImage: "square.stack.3d.up.fill")
 					.font(.footnote)
 					.foregroundStyle(Color(uiColor: .secondaryLabel))
 					.padding(.top, 2)
 				if preview.isUnencrypted {
-					Label("Not encrypted. Add only if you trust this source.", systemImage: "exclamationmark.shield.fill")
+					Label(ZagAppLanguage.localized("Not encrypted. Add only if you trust this source."), systemImage: "exclamationmark.shield.fill")
 						.font(.footnote.weight(.medium))
 						.foregroundStyle(.orange)
 						.fixedSize(horizontal: false, vertical: true)
@@ -260,16 +260,16 @@ struct SourcesAddView: View {
 			.frame(maxWidth: .infinity, alignment: .leading)
 			Group {
 				if added {
-					ZagActionPill(title: "Added") {}
+					ZagActionPill(title: ZagAppLanguage.localized("Added")) {}
 						.disabled(true)
-						.accessibilityLabel("\(preview.name), added")
+						.accessibilityLabel(ZagAppLanguage.template("{0}, added", arguments: [String(describing: preview.name)]))
 				} else {
-					ZagActionPill(title: "Add", showsProgress: adding,
+					ZagActionPill(title: ZagAppLanguage.localized("Add"), showsProgress: adding,
 								  backgroundColor: pillTint, foregroundColor: pillTint == nil ? nil : .white) {
 						addRecognized(preview)
 					}
 					.disabled(adding)
-					.accessibilityLabel("Add \(preview.name)")
+					.accessibilityLabel(ZagAppLanguage.template("Add {0}", arguments: [String(describing: preview.name)]))
 				}
 			}
 			.fixedSize()
@@ -300,9 +300,9 @@ struct SourcesAddView: View {
 					Image(systemName: featured.phase == .offline ? "wifi.slash" : "exclamationmark.icloud")
 						.font(.system(size: 28, weight: .light))
 						.foregroundStyle(.secondary)
-					Text(featured.phase == .offline ? "You're offline" : "Featured repositories are unavailable")
+					Text(verbatim: featured.phase == .offline ? ZagAppLanguage.localized("You're offline") : ZagAppLanguage.localized("Featured repositories are unavailable"))
 						.font(.headline)
-					Button("Try Again") { featured.refreshIfStale(force: true) }
+					Button(ZagAppLanguage.localized("Try Again")) { featured.refreshIfStale(force: true) }
 						.tint(tint)
 				}
 				.frame(maxWidth: .infinity)
@@ -341,15 +341,15 @@ struct SourcesAddView: View {
 			// compresses, dimmed (disabled) once the repository is added.
 			Group {
 				if added {
-					ZagActionPill(title: "Added") {}
+					ZagActionPill(title: ZagAppLanguage.localized("Added")) {}
 						.disabled(true)
-						.accessibilityLabel("\(item.title), added")
+						.accessibilityLabel(ZagAppLanguage.template("{0}, added", arguments: [String(describing: item.title)]))
 				} else {
-					ZagActionPill(title: "Add", showsProgress: addingFeatured.contains(item.url)) {
+					ZagActionPill(title: ZagAppLanguage.localized("Add"), showsProgress: addingFeatured.contains(item.url)) {
 						addFeatured(item)
 					}
 					.disabled(addingFeatured.contains(item.url))
-					.accessibilityLabel("Add \(item.title)")
+					.accessibilityLabel(ZagAppLanguage.template("Add {0}", arguments: [String(describing: item.title)]))
 				}
 			}
 			.fixedSize()
@@ -373,7 +373,7 @@ struct SourcesAddView: View {
 		}
 		.padding(.vertical, 2)
 		.zagShimmer()
-		.accessibilityLabel("Loading")
+		.accessibilityLabel(ZagAppLanguage.localized("Loading"))
 	}
 
 	// MARK: Adding

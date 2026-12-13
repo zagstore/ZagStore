@@ -88,7 +88,7 @@ struct SigningView: View {
 	// MARK: Body
 	var body: some View {
 		let _ = zagRuntimeTranslationRevision
-		NBNavigationView("Customise App", displayMode: .inline) {
+		NBNavigationView(ZagAppLanguage.localized("Customise App"), displayMode: .inline) {
 			Form {
 				#if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
 				if _renewing == nil {
@@ -96,46 +96,46 @@ struct SigningView: View {
 						Text(ZagSigningMethod.importedCertificate.title).tag(ZagSigningMethod.importedCertificate)
 						Text(ZagSigningMethod.freeAppleAccount.title).tag(ZagSigningMethod.freeAppleAccount)
 						if !app.isSigned && ZagTrollStorePreference.enabled {
-							Text("TrollStore").tag(ZagSigningMethod.trollStore)
+							Text(verbatim: ZagAppLanguage.localized("TrollStore")).tag(ZagSigningMethod.trollStore)
 						}
 					}
 				}
 				if _signingMethod == .trollStore {
-					Text("The original imported app is handed off without applying signing customisations. Complete installation in TrollStore or TrollStore Lite.")
+					Text(verbatim: ZagAppLanguage.localized("The original imported app is handed off without applying signing customisations. Complete installation in TrollStore or TrollStore Lite."))
 						.font(.footnote).foregroundStyle(.secondary)
 				} else if _signingMethod == .freeAppleAccount {
 					if _renewing == nil, !ZagNativeAccountInstall.hasSession {
-						NavigationLink("Add Apple ID") { ZagAppleSigningSettingsView() }
+						NavigationLink(ZagAppLanguage.localized("Add Apple ID")) { ZagAppleSigningSettingsView() }
 					} else if !_accountPairing.hasSavedPairing {
-						Text("Pair this \(ZagDeviceWording.noun) in Settings to install apps.").foregroundStyle(.secondary)
+						Text(verbatim: ZagAppLanguage.template("Pair this {0} in Settings to install apps.", arguments: [String(describing: ZagDeviceWording.noun)])).foregroundStyle(.secondary)
 					} else if _accountPairing.pairedIdentity == nil {
-						Text("Zag Store will identify this \(ZagDeviceWording.noun) using its saved pairing when you start.").foregroundStyle(.secondary)
+						Text(verbatim: ZagAppLanguage.template("Zag Store will identify this {0} using its saved pairing when you start.", arguments: [String(describing: ZagDeviceWording.noun)])).foregroundStyle(.secondary)
 					}
 					if let entry = _renewing {
 						if let scope = entry.installation.record.owner?.scope,
 						   !ZagNativeAccountInstall.hasConnectedAccount(scope.accountID),
 						   let owner = try? ZagNativeAppleIDs.shared.accountForAuthentication(scope.accountID) {
-							NavigationLink("Sign in with the Apple ID that signed this app") {
+							NavigationLink(ZagAppLanguage.localized("Sign in with the Apple ID that signed this app")) {
 								ZagAppleIDAuthenticationView(account: owner, requiresOriginalAccount: true)
 							}
 						}
 						if !ZagNativeAppInventory.hasSource(entry) {
 							Text(ZagNativeAppInventory.Failure.missingSource.localizedDescription)
 								.font(.footnote).foregroundStyle(.secondary)
-							Picker("Original App", selection: $_sourceImportID) {
-								Text("Select Import").tag(nil as String?)
+							Picker(ZagAppLanguage.localized("Original App"), selection: $_sourceImportID) {
+								Text(verbatim: ZagAppLanguage.localized("Select Import")).tag(nil as String?)
 								ForEach(_matchingImports) { imported in
-									Text(imported.name ?? "App").tag(imported.uuid)
+									Text(verbatim: imported.name ?? ZagAppLanguage.localized("App")).tag(imported.uuid)
 								}
 							}
 						}
 					} else {
 						Toggle(ZagAppLanguage.localized("Install After Signing"), isOn: $_appleIDOptions.installAfterSigning)
-						Toggle("Delete Imported App After Signing", isOn: $_appleIDOptions.deleteImportAfterSigning)
+						Toggle(ZagAppLanguage.localized("Delete Imported App After Signing"), isOn: $_appleIDOptions.deleteImportAfterSigning)
 						if !_certificateChanges.isEmpty {
 							Text(ZagNativeAccountInstall.Failure.unsupportedOptions(_certificateChanges).localizedDescription)
 								.font(.footnote).foregroundStyle(.orange)
-							Toggle("Use only Apple ID options for this signing", isOn: $_useOnlyAppleIDOptions)
+							Toggle(ZagAppLanguage.localized("Use only Apple ID options for this signing"), isOn: $_useOnlyAppleIDOptions)
 						}
 					}
 					if let progress = _nativeProgress {
@@ -151,18 +151,18 @@ struct SigningView: View {
 						.accessibilityValue(progress.title)
 					}
 					if let issue = _certificateIssue, ZagNativeAccountInstall.hasConnectedAccount(issue.scope.accountID) {
-						Section("Development Certificate") {
+						Section(ZagAppLanguage.localized("Development Certificate")) {
 							Text(issue.failure.message).font(.footnote)
 							Button(ZagAppLanguage.localized("Copy Diagnostics")) { UIPasteboard.general.string = ZagSigningDiagnostics.latest }
 							if let recovery = issue.recovery {
-								NavigationLink("Recover Certificate Request") {
+								NavigationLink(ZagAppLanguage.localized("Recover Certificate Request")) {
 									ZagCertificateRecoveryView(model: recovery, teamName: issue.teamName, onResolved: { _startAccountInstall(resuming: issue.scope) })
 								}
 							}
-							NavigationLink("Manage Development Certificates") {
+							NavigationLink(ZagAppLanguage.localized("Manage Development Certificates")) {
 								ZagCertificateReplacementView(model: .inventory(team: issue.scope.teamID, expectedScope: issue.scope), onRevoked: { _startAccountInstall(resuming: issue.scope) })
 							}
-							Text("Signing continues after the certificate request is resolved.")
+							Text(verbatim: ZagAppLanguage.localized("Signing continues after the certificate request is resolved."))
 								.font(.footnote).foregroundStyle(.secondary)
 						}
 					}
@@ -214,12 +214,12 @@ struct SigningView: View {
                         _temporaryOptions = _certificateDefaults
                         appIcon = nil
                     }
-                    .accessibilityLabel("Reset Signing Options")
+                    .accessibilityLabel(ZagAppLanguage.localized("Reset Signing Options"))
 
                     Button { _closeSigning() } label: {
                         Image(systemName: "xmark")
                     }
-                    .accessibilityLabel("Close Customise App")
+                    .accessibilityLabel(ZagAppLanguage.localized("Close Customise App"))
                 }
 			}
 			.sheet(isPresented: $_isAltPickerPresenting) { SigningAlternativeIconView(app: app, appIcon: $appIcon, isModifing: .constant(true)) }
@@ -248,7 +248,7 @@ struct SigningView: View {
 			.animation(.smooth, value: _isSigning)
 		}
 		#if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
-		.alert("Apple Account Installation", isPresented: Binding(
+		.alert(ZagAppLanguage.localized("Apple Account Installation"), isPresented: Binding(
 			get: { _accountInstallMessage != nil },
 			set: { if !$0 { _accountInstallMessage = nil } }
 		)) {
@@ -306,7 +306,7 @@ extension SigningView {
 				)
 			}
 		} header: {
-            Text("Customisation")
+            Text(verbatim: ZagAppLanguage.localized("Customisation"))
         }
 	}
 	
@@ -389,7 +389,7 @@ extension SigningView {
 			destination()
 		} label: {
 			LabeledContent(title) {
-				Text(desc ?? .localized("Unknown"))
+				Text(verbatim: desc ?? ZagAppLanguage.localized("Unknown"))
 			}
 		}
 	}
@@ -413,7 +413,7 @@ private struct SigningModifyView: View {
                     SigningFrameworksView(app: app, options: $options.optional())
                 }
                 #if NIGHTLY || DEBUG
-                NavigationLink(.localized("Entitlements") + " (BETA)") {
+                NavigationLink(ZagAppLanguage.localized("Entitlements") + " (BETA)") {
                     SigningEntitlementsView(bindingValue: $options.appEntitlementsFile)
                 }
                 #endif
@@ -442,7 +442,7 @@ extension SigningView {
                             onClose: { dismiss() }
                         )
                     } label: {
-                        Label("Signing Preflight", systemImage: "checkmark.shield")
+                        Label(ZagAppLanguage.localized("Signing Preflight"), systemImage: "checkmark.shield")
                     }
                     NavigationLink {
                         ZagSigningAuditView(
@@ -451,16 +451,16 @@ extension SigningView {
                             options: _temporaryOptions
                         )
                     } label: {
-                        Label("Full Local Signing Audit", systemImage: "checkmark.shield.fill")
+                        Label(ZagAppLanguage.localized("Full Local Signing Audit"), systemImage: "checkmark.shield.fill")
                     }
                 } else {
-                    Label("Choose a certificate to inspect signing compatibility", systemImage: "info.circle")
+                    Label(ZagAppLanguage.localized("Choose a certificate to inspect signing compatibility"), systemImage: "info.circle")
                         .foregroundStyle(.secondary)
                 }
             } header: {
                 Text(verbatim: ZagAppLanguage.localized("Diagnostics"))
             } footer: {
-                Text("Read-only preflight and on-demand signing audit. The signing engine is unchanged.")
+                Text(verbatim: ZagAppLanguage.localized("Read-only preflight and on-demand signing audit. The signing engine is unchanged."))
             }
         }
     }
@@ -487,12 +487,12 @@ struct ZagSigningPreflightView: View {
             _identifierSection()
             _entitlementsSection()
         }
-        .navigationTitle("Signing Preflight")
+        .navigationTitle(ZagAppLanguage.localized("Signing Preflight"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button { onClose() } label: { Image(systemName: "xmark") }
-                    .accessibilityLabel("Close Signing and Return to Apps")
+                    .accessibilityLabel(ZagAppLanguage.localized("Close Signing and Return to Apps"))
             }
         }
     }
@@ -501,7 +501,7 @@ struct ZagSigningPreflightView: View {
     private func _certificateSection() -> some View {
         Section {
             if let profile = Storage.shared.getProvisionFileDecoded(for: certificate) {
-                LabeledContent("Profile", value: profile.Name)
+                LabeledContent(ZagAppLanguage.localized("Profile"), value: profile.Name)
                 _preflightRow(
                     "P12 File",
                     okay: Storage.shared.getFile(.certificate, from: certificate) != nil,
@@ -515,14 +515,14 @@ struct ZagSigningPreflightView: View {
                     failure: "Not valid"
                 )
                 if certificate.revoked {
-                    Label("Previously marked revoked", systemImage: "exclamationmark.triangle")
+                    Label(ZagAppLanguage.localized("Previously marked revoked"), systemImage: "exclamationmark.triangle")
                         .foregroundStyle(Color.orange)
                 }
-                NavigationLink("Certificate Details") {
+                NavigationLink(ZagAppLanguage.localized("Certificate Details")) {
                     CertificatesInfoView(cert: certificate)
                 }
             } else {
-                Label("Provisioning profile unavailable", systemImage: "exclamationmark.triangle")
+                Label(ZagAppLanguage.localized("Provisioning profile unavailable"), systemImage: "exclamationmark.triangle")
                     .foregroundStyle(Color.orange)
             }
         } header: {
@@ -545,7 +545,7 @@ struct ZagSigningPreflightView: View {
                     ppqMayChange: options.ppqProtection && certificate.ppQCheck
                 )
             } header: {
-                Text("App Identifier")
+                Text(verbatim: ZagAppLanguage.localized("App Identifier"))
             }
         }
     }
@@ -557,10 +557,10 @@ struct ZagSigningPreflightView: View {
                 if let entitlementsURL = options.appEntitlementsFile {
                     if let issues = _preflightEntitlementIssues(at: entitlementsURL, profile: profile) {
                         if issues.isEmpty {
-                            Label("Custom entitlements: no basic differences found", systemImage: "checkmark.circle")
+                            Label(ZagAppLanguage.localized("Custom entitlements: no basic differences found"), systemImage: "checkmark.circle")
                                 .foregroundStyle(Color.green)
                         } else {
-                            DisclosureGroup("Custom entitlements to review (\(issues.count))") {
+                            DisclosureGroup(ZagAppLanguage.template("Custom entitlements to review ({0})", arguments: [String(describing: issues.count)])) {
                                 ForEach(issues, id: \.self) { issue in
                                     Text(issue)
                                         .font(.caption)
@@ -568,17 +568,17 @@ struct ZagSigningPreflightView: View {
                             }
                         }
                     } else {
-                        Label("Custom entitlements could not be read", systemImage: "exclamationmark.triangle")
+                        Label(ZagAppLanguage.localized("Custom entitlements could not be read"), systemImage: "exclamationmark.triangle")
                             .foregroundStyle(Color.orange)
                     }
                 } else {
-                    LabeledContent("Custom Entitlements", value: "Not selected")
+                    LabeledContent(ZagAppLanguage.localized("Custom Entitlements"), value: "Not selected")
                 }
                 _originalEntitlementInspection(profile: profile)
             } header: {
                 Text(verbatim: ZagAppLanguage.localized("Entitlements"))
             } footer: {
-                Text("Original-app capabilities may be replaced when signing. Differences here are advisory, not confirmed failures.")
+                Text(verbatim: ZagAppLanguage.localized("Original-app capabilities may be replaced when signing. Differences here are advisory, not confirmed failures."))
             }
         }
     }
@@ -617,14 +617,14 @@ struct ZagSigningPreflightView: View {
                 } else if customWarnings > 0 {
                     _summaryFinding("\(customWarnings) potential custom entitlement difference(s)")
                 }
-                Text("The summary covers local files, profile dates and any explicitly selected custom entitlements. Identifier and original-app comparisons are advisory, not confirmed signing errors.")
+                Text(verbatim: ZagAppLanguage.localized("The summary covers local files, profile dates and any explicitly selected custom entitlements. Identifier and original-app comparisons are advisory, not confirmed signing errors."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             } else {
-                Label("Cannot assess: provisioning profile unavailable", systemImage: "questionmark.circle")
+                Label(ZagAppLanguage.localized("Cannot assess: provisioning profile unavailable"), systemImage: "questionmark.circle")
                     .foregroundStyle(Color.orange)
             }
-            DisclosureGroup("Not Verified") {
+            DisclosureGroup(ZagAppLanguage.localized("Not Verified")) {
                 ForEach([
                     "P12 password and private-key usability",
                     "Live Apple certificate revocation status",
@@ -638,9 +638,9 @@ struct ZagSigningPreflightView: View {
                 }
             }
         } header: {
-            Text("Pre-signing Summary")
+            Text(verbatim: ZagAppLanguage.localized("Pre-signing Summary"))
         } footer: {
-            Text("Informational only. These checks never prevent signing.")
+            Text(verbatim: ZagAppLanguage.localized("Informational only. These checks never prevent signing."))
         }
     }
 
@@ -661,39 +661,39 @@ struct ZagSigningPreflightView: View {
         HStack(spacing: 8) {
             Image(systemName: matches && !ppqMayChange ? "checkmark.circle.fill" : "questionmark.circle")
                 .foregroundStyle(matches && !ppqMayChange ? Color.green : Color.secondary)
-            Text("App Identifier")
+            Text(verbatim: ZagAppLanguage.localized("App Identifier"))
             Spacer(minLength: 8)
-            Text(matches && !ppqMayChange ? "Pattern matches" : "Not verified")
+            Text(verbatim: matches && !ppqMayChange ? ZagAppLanguage.localized("Pattern matches") : ZagAppLanguage.localized("Not verified"))
                 .foregroundStyle(.secondary)
                 .font(.subheadline)
         }
         if !matches || ppqMayChange {
-            Text("The final signed identifier is not verified. This does not establish a certificate failure.")
+            Text(verbatim: ZagAppLanguage.localized("The final signed identifier is not verified. This does not establish a certificate failure."))
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
-        DisclosureGroup("Compare Identifiers") {
-            LabeledContent("Original App") {
-                Text(originalID.isEmpty ? "Unavailable" : originalID)
+        DisclosureGroup(ZagAppLanguage.localized("Compare Identifiers")) {
+            LabeledContent(ZagAppLanguage.localized("Original App")) {
+                Text(verbatim: originalID.isEmpty ? ZagAppLanguage.localized("Unavailable") : originalID)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.trailing)
             }
-            LabeledContent("Requested") {
-                Text(requestedID.isEmpty ? "Unavailable" : requestedID)
+            LabeledContent(ZagAppLanguage.localized("Requested")) {
+                Text(verbatim: requestedID.isEmpty ? ZagAppLanguage.localized("Unavailable") : requestedID)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.trailing)
             }
-            LabeledContent("Profile App ID") {
-                Text(profileAppID ?? "Unavailable")
+            LabeledContent(ZagAppLanguage.localized("Profile App ID")) {
+                Text(verbatim: profileAppID ?? ZagAppLanguage.localized("Unavailable"))
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.trailing)
             }
             if ppqMayChange {
-                Text("PPQ protection can override the requested identifier at signing time.")
+                Text(verbatim: ZagAppLanguage.localized("PPQ protection can override the requested identifier at signing time."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
-            Text("Comparison uses the current signing options and selected profile. It does not inspect a finished signed IPA.")
+            Text(verbatim: ZagAppLanguage.localized("Comparison uses the current signing options and selected profile. It does not inspect a finished signed IPA."))
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -710,7 +710,7 @@ struct ZagSigningPreflightView: View {
                 } else {
                     Image(systemName: "doc.text.magnifyingglass")
                 }
-                Text("Inspect Original Entitlements")
+                Text(verbatim: ZagAppLanguage.localized("Inspect Original Entitlements"))
             }
         }
         .disabled(originalEntitlementRunning)
@@ -726,7 +726,7 @@ struct ZagSigningPreflightView: View {
                     .foregroundStyle(.secondary)
             }
             if !report.issues.isEmpty {
-                DisclosureGroup("Original capabilities to review (\(report.issues.count))") {
+                DisclosureGroup(ZagAppLanguage.template("Original capabilities to review ({0})", arguments: [String(describing: report.issues.count)])) {
                     ForEach(report.issues, id: \.self) { issue in
                         Text(issue)
                             .font(.caption)
@@ -734,12 +734,12 @@ struct ZagSigningPreflightView: View {
                 }
             }
             if !report.identityKeys.isEmpty {
-                DisclosureGroup("Identity-bound keys (\(report.identityKeys.count))") {
+                DisclosureGroup(ZagAppLanguage.template("Identity-bound keys ({0})", arguments: [String(describing: report.identityKeys.count)])) {
                     ForEach(report.identityKeys, id: \.self) { key in
                         Text(key)
                             .font(.caption)
                     }
-                    Text("These values may change during re-signing; the original values are not treated as final signing conflicts.")
+                    Text(verbatim: ZagAppLanguage.localized("These values may change during re-signing; the original values are not treated as final signing conflicts."))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -1142,7 +1142,7 @@ extension SigningView {
 		) { error in
 			if let error {
 				ZagLogger.shared.error("Manual Signing", "\(app.name ?? "Unknown") | id=\(app.identifier ?? "unknown") | \(error.localizedDescription)")
-				let ok = UIAlertAction(title: .localized("Dismiss"), style: .cancel) { _ in
+				let ok = UIAlertAction(title: ZagAppLanguage.localized("Dismiss"), style: .cancel) { _ in
 					_closeSigning()
 				}
 

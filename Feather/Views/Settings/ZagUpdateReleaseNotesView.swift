@@ -39,7 +39,7 @@ struct ZagUpdateReleaseNotesView: View {
                     transaction.disablesAnimations = true
                     withTransaction(transaction) { expanded.toggle() }
                 } label: {
-                    Text(expanded ? "less" : "more")
+                    Text(verbatim: expanded ? ZagAppLanguage.localized("less") : ZagAppLanguage.localized("more"))
                         .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
                         .contentShape(Rectangle())
                 }
@@ -47,7 +47,7 @@ struct ZagUpdateReleaseNotesView: View {
                 .foregroundStyle(ZagWideGamutTint.color(hex: themeColorHex))
                 .buttonStyle(.plain)
                 .frame(maxWidth: .infinity, alignment: .trailing)
-                .accessibilityLabel(expanded ? "Show fewer release notes" : "Show full release notes")
+                .accessibilityLabel(expanded ? ZagAppLanguage.localized("Show fewer release notes") : ZagAppLanguage.localized("Show full release notes"))
                 .accessibilityValue(expanded ? "Expanded" : "Collapsed")
             }
         }

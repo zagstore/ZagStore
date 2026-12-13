@@ -143,28 +143,26 @@ struct ZagSigningAuditView: View {
         Form {
             Section {
                 Label(
-                    issues > 0 ? "\(issues) local issue(s) to review"
-                        : unknown > 0 ? "No detected issues; some checks incomplete"
-                        : "Local checks completed without detected issues",
+                    issues > 0 ? ZagAppLanguage.template("Local issues to review: {0}", arguments: [String(describing: issues)]) : unknown > 0 ? ZagAppLanguage.localized("No detected issues; some checks incomplete") : ZagAppLanguage.localized("Local checks completed without detected issues"),
                     systemImage: issues > 0 ? "exclamationmark.shield" : "checkmark.shield"
                 )
                 .foregroundStyle(issues > 0 ? Color.orange : Color.accentColor)
 
-                LabeledContent("Application", value: app.name ?? "Unknown")
-                LabeledContent("Certificate", value: certificate.nickname ?? profile?.Name ?? "Unknown")
-                LabeledContent("Requested Identifier", value: finalIdentifier.isEmpty ? "Unavailable" : finalIdentifier)
+                LabeledContent(ZagAppLanguage.localized("Application"), value: app.name ?? "Unknown")
+                LabeledContent(ZagAppLanguage.localized("Certificate"), value: certificate.nickname ?? profile?.Name ?? "Unknown")
+                LabeledContent(ZagAppLanguage.localized("Requested Identifier"), value: finalIdentifier.isEmpty ? "Unavailable" : finalIdentifier)
                     .copyableText(finalIdentifier)
 
                 if identifierWasOverridden {
-                    Label("PPQ protection overrides the custom identifier when signing.",
+                    Label(ZagAppLanguage.localized("PPQ protection overrides the custom identifier when signing."),
                           systemImage: "info.circle")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
             } header: {
-                Text("Audit Summary")
+                Text(verbatim: ZagAppLanguage.localized("Audit Summary"))
             } footer: {
-                Text("This is an advisory audit of the current signing settings. It does not sign the app or establish installation eligibility.")
+                Text(verbatim: ZagAppLanguage.localized("This is an advisory audit of the current signing settings. It does not sign the app or establish installation eligibility."))
             }
 
             Section {
@@ -185,7 +183,7 @@ struct ZagSigningAuditView: View {
                     .padding(.vertical, 3)
                 }
             } header: {
-                Text("Local Checks")
+                Text(verbatim: ZagAppLanguage.localized("Local Checks"))
             }
 
             Section {
@@ -198,7 +196,7 @@ struct ZagSigningAuditView: View {
                         } else {
                             Image(systemName: "checkmark.shield")
                         }
-                        Text(identityResult == nil ? "Verify P12 and Profile Match" : "Verify Identity Again")
+                        Text(verbatim: identityResult == nil ? ZagAppLanguage.localized("Verify P12 and Profile Match") : ZagAppLanguage.localized("Verify Identity Again"))
                     }
                 }
                 .disabled(checkingIdentity || profile == nil ||
@@ -207,10 +205,10 @@ struct ZagSigningAuditView: View {
                 NavigationLink {
                     CertificatesInfoView(cert: certificate)
                 } label: {
-                    Label("Certificate Diagnostics", systemImage: "person.text.rectangle")
+                    Label(ZagAppLanguage.localized("Certificate Diagnostics"), systemImage: "person.text.rectangle")
                 }
             } header: {
-                Text("Further Inspection")
+                Text(verbatim: ZagAppLanguage.localized("Further Inspection"))
             }
 
             if app.isSigned {
@@ -218,27 +216,27 @@ struct ZagSigningAuditView: View {
                     NavigationLink {
                         ZagSignedOutputAuditView(app: app)
                     } label: {
-                        Label("Inspect Existing Signed App", systemImage: "doc.text.magnifyingglass")
+                        Label(ZagAppLanguage.localized("Inspect Existing Signed App"), systemImage: "doc.text.magnifyingglass")
                     }
                 } header: {
-                    Text("Signed Output")
+                    Text(verbatim: ZagAppLanguage.localized("Signed Output"))
                 } footer: {
-                    Text("Inspect an existing signed app's metadata and embedded files. This does not validate its cryptographic signature.")
+                    Text(verbatim: ZagAppLanguage.localized("Inspect an existing signed app's metadata and embedded files. This does not validate its cryptographic signature."))
                 }
             }
 
             Section {
-                Label("Live Apple revocation and device acceptance", systemImage: "questionmark.circle")
-                Label("Nested app, extension and framework signatures", systemImage: "questionmark.circle")
-                Label("Final signed entitlements and output integrity", systemImage: "questionmark.circle")
-                Label("Installation and launch on the target device", systemImage: "questionmark.circle")
+                Label(ZagAppLanguage.localized("Live Apple revocation and device acceptance"), systemImage: "questionmark.circle")
+                Label(ZagAppLanguage.localized("Nested app, extension and framework signatures"), systemImage: "questionmark.circle")
+                Label(ZagAppLanguage.localized("Final signed entitlements and output integrity"), systemImage: "questionmark.circle")
+                Label(ZagAppLanguage.localized("Installation and launch on the target device"), systemImage: "questionmark.circle")
             } header: {
-                Text("Not Verified")
+                Text(verbatim: ZagAppLanguage.localized("Not Verified"))
             } footer: {
-                Text("Actual signing and installation remain separate operations. No private key, password or entitlement contents are sent over the network by this audit.")
+                Text(verbatim: ZagAppLanguage.localized("Actual signing and installation remain separate operations. No private key, password or entitlement contents are sent over the network by this audit."))
             }
         }
-        .navigationTitle("Signing Audit")
+        .navigationTitle(ZagAppLanguage.localized("Signing Audit"))
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { _verifyIdentity() }
         .onDisappear { auditGeneration = UUID() }
@@ -329,28 +327,28 @@ private struct ZagSignedOutputAuditView: View {
                 if inspecting {
                     HStack(spacing: 10) {
                         ProgressView()
-                        Text("Inspecting signed app…")
+                        Text(verbatim: ZagAppLanguage.localized("Inspecting signed app…"))
                     }
                 } else if let result {
-                    LabeledContent("Bundle Identifier", value: result.identifier ?? "Unavailable")
+                    LabeledContent(ZagAppLanguage.localized("Bundle Identifier"), value: result.identifier ?? "Unavailable")
                     _statusRow("Main Executable", present: result.executableFound)
                     _statusRow("Embedded Profile", present: result.embeddedProfile)
-                    LabeledContent("Signature Entitlements",
+                    LabeledContent(ZagAppLanguage.localized("Signature Entitlements"),
                                    value: result.entitlementKeys.map(String.init) ?? "Not read")
                     Text(result.entitlementStatus)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 } else {
-                    Label("Signed app directory unavailable", systemImage: "exclamationmark.triangle")
+                    Label(ZagAppLanguage.localized("Signed app directory unavailable"), systemImage: "exclamationmark.triangle")
                         .foregroundStyle(Color.orange)
                 }
             } header: {
-                Text("Existing Signed App")
+                Text(verbatim: ZagAppLanguage.localized("Existing Signed App"))
             } footer: {
-                Text("This reads the existing app bundle and attempts to extract XML entitlements from the main executable. It does not check the signature's cryptographic validity, nested code, Apple acceptance or installability.")
+                Text(verbatim: ZagAppLanguage.localized("This reads the existing app bundle and attempts to extract XML entitlements from the main executable. It does not check the signature's cryptographic validity, nested code, Apple acceptance or installability."))
             }
         }
-        .navigationTitle("Signed Output Audit")
+        .navigationTitle(ZagAppLanguage.localized("Signed Output Audit"))
         .navigationBarTitleDisplayMode(.inline)
         .task {
             guard let appURL = Storage.shared.getAppDirectory(for: app) else {
@@ -392,7 +390,7 @@ private struct ZagSignedOutputAuditView: View {
                 .foregroundStyle(present ? Color.green : Color.secondary)
             Text(title)
             Spacer()
-            Text(present ? "Present" : "Not found")
+            Text(verbatim: present ? ZagAppLanguage.localized("Present") : ZagAppLanguage.localized("Not found"))
                 .foregroundStyle(.secondary)
         }
     }

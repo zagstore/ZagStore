@@ -30,14 +30,14 @@ struct AboutView: View {
                         .foregroundStyle(.primary)
 
                     (
-                        Text("Version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "Unknown")")
+                        Text(verbatim: ZagAppLanguage.template("Version {0}", arguments: [String(describing: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ZagAppLanguage.localized("Unknown"))]))
                             .foregroundColor(.white)
-                        + Text(" · Build \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "Unknown")")
+                        + Text(verbatim: ZagAppLanguage.template(" · Build {0}", arguments: [String(describing: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ZagAppLanguage.localized("Unknown"))]))
                             .foregroundColor(.secondary)
                     )
                     .font(.subheadline)
 
-                    Text("Last updated: \(lastUpdatedText)")
+                    Text(verbatim: ZagAppLanguage.template("Last updated: {0}", arguments: [String(describing: lastUpdatedText)]))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -66,10 +66,10 @@ struct AboutView: View {
                         }
 
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("ZAGORSKI")
+                        Text(verbatim: ZagAppLanguage.localized("ZAGORSKI"))
                             .font(.body.weight(.bold))
                             .foregroundStyle(.primary)
-                        Text("Author")
+                        Text(verbatim: ZagAppLanguage.localized("Author"))
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
@@ -100,10 +100,10 @@ struct AboutView: View {
                             .zagAboutGlass(in: RoundedRectangle(cornerRadius: 15, style: .continuous))
 
                         VStack(alignment: .leading, spacing: 3) {
-                            Text("Feather")
+                            Text(verbatim: ZagAppLanguage.localized("Feather"))
                                 .font(.body.weight(.bold))
                                 .foregroundStyle(.primary)
-                            Text("The open-source app Zag Store is built on")
+                            Text(verbatim: ZagAppLanguage.localized("The open-source app Zag Store is built on"))
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
                         }
@@ -136,9 +136,9 @@ struct AboutView: View {
                     .buttonStyle(.plain)
                 }
             } header: {
-                Text("Built on Feather")
+                Text(verbatim: ZagAppLanguage.localized("Built on Feather"))
             } footer: {
-                Text("Zag Store is a fork of Feather by Samara (claration) and its contributors. Like Feather, it is free software under the GNU General Public License v3.0, and comes with no warranty.")
+                Text(verbatim: ZagAppLanguage.localized("Zag Store is a fork of Feather by Samara (claration) and its contributors. Like Feather, it is free software under the GNU General Public License v3.0, and comes with no warranty."))
             }
 
             Section {
@@ -146,9 +146,9 @@ struct AboutView: View {
                 _linkRow("Source Code", systemImage: "chevron.left.forwardslash.chevron.right", url: "https://github.com/zagstore/ZagStore")
                 _linkRow("Acknowledgements", systemImage: "list.bullet.rectangle", url: UIApplication.openSettingsURLString)
             } header: {
-                Text("Licence")
+                Text(verbatim: ZagAppLanguage.localized("Licence"))
             } footer: {
-                Text("Acknowledgements opens Zag Store in the Settings app, which lists the licences of every open-source component.")
+                Text(verbatim: ZagAppLanguage.localized("Acknowledgements opens Zag Store in the Settings app, which lists the licences of every open-source component."))
             }
         }
     }

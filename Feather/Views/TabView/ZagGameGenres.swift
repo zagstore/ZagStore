@@ -89,13 +89,13 @@ struct ZagGameGenrePills: View {
 					}
 					.buttonStyle(.plain)
 					.accessibilityLabel(loading ? genre.name : "\(genre.name), \(count) \(count == 1 ? "game" : "games")")
-					.accessibilityHint("Opens \(genre.name) games")
+					.accessibilityHint(ZagAppLanguage.template("Opens {0} games", arguments: [String(describing: genre.name)]))
 				}
 			}
 			.padding(.horizontal, margin)
 		}
 		.accessibilityElement(children: .contain)
-		.accessibilityLabel("Game Genres")
+		.accessibilityLabel(ZagAppLanguage.localized("Game Genres"))
 	}
 }
 
@@ -190,7 +190,7 @@ struct ZagLoadingCountBadge: View {
 				Capsule(style: .continuous)
 					.strokeBorder(tint.opacity(0.32), lineWidth: 0.75)
 			}
-			.accessibilityLabel("Loading")
+			.accessibilityLabel(ZagAppLanguage.localized("Loading"))
 	}
 }
 
@@ -238,8 +238,8 @@ struct ZagGameListPage: View {
 						ZagGameGenreSymbol(genre: genre)
 							.font(.system(size: 32, weight: .light))
 					}
-					Text("No \(list.title) Games").font(.headline)
-					Text("\(list.title) games from your sources will appear here.")
+					Text(verbatim: ZagAppLanguage.template("No {0} Games", arguments: [String(describing: list.title)])).font(.headline)
+					Text(verbatim: ZagAppLanguage.template("{0} games from your sources will appear here.", arguments: [String(describing: list.title)]))
 						.font(.subheadline)
 						.foregroundStyle(.secondary)
 						.multilineTextAlignment(.center)
@@ -332,7 +332,7 @@ struct ZagGameRow: View {
 		.onTapGesture(perform: open)
 		.accessibilityElement(children: .combine)
 		.accessibilityAddTraits(.isButton)
-		.accessibilityAction(named: Text("Show Details"), open)
+		.accessibilityAction(named: Text(verbatim: ZagAppLanguage.localized("Show Details")), open)
 	}
 
 	private var icon: some View {
@@ -498,7 +498,7 @@ struct ZagGameShelfSkeleton: View {
 		.zagShimmer()
 		.compositingGroup()
 		.accessibilityElement()
-		.accessibilityLabel("Loading games")
+		.accessibilityLabel(ZagAppLanguage.localized("Loading games"))
 	}
 
 	private func row(showsSeparator: Bool) -> some View {

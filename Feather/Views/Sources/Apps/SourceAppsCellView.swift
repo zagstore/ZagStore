@@ -92,7 +92,7 @@ struct SourceAppsCellView: View {
 						}
 						.padding(.trailing, expandedDescription || !descriptionNeedsExpansion(descriptionText) ? 0 : 42)
 					if descriptionNeedsExpansion(descriptionText) {
-					Button(.localized(expandedDescription ? "less" : "more")) {
+					Button(ZagAppLanguage.localized(expandedDescription ? "less" : "more")) {
 						withAnimation(.easeInOut(duration: 0.2)) { expandedDescription.toggle() }
 					}
 					.font(.system(size: 17, weight: .regular))

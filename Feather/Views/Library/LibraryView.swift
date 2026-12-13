@@ -534,7 +534,7 @@ struct LibraryView: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(
-                "Zag Store update available: \(release.version), Build \(release.build). Open Zag Store Update"
+                ZagAppLanguage.template("Zag Store update available: {0}, Build {1}. Open Zag Store Update", arguments: [String(describing: release.version), String(describing: release.build)])
             )
             .listRowSeparator(.hidden)
             .listRowBackground(Color.clear)
@@ -910,7 +910,7 @@ struct LibraryView: View {
 			.searchable(
 				text: $_searchText,
 				placement: .platform(),
-				prompt: Text("Apps, Games and More")
+				prompt: Text(verbatim: ZagAppLanguage.localized("Apps, Games and More"))
 			)
 			.modifier(
 				ZagRepositorySearchFocusModifier(
@@ -1027,7 +1027,7 @@ struct LibraryView: View {
 
 
 
-								ZagActionPill(title: .localized("Import")) {
+								ZagActionPill(title: ZagAppLanguage.localized("Import")) {
 									_isImportingPresenting = true
 								}
 
@@ -1085,8 +1085,8 @@ struct LibraryView: View {
                         } label: {
                             Label(
                                 checkingLibraryUpdates
-                                    ? "Checking for Updates…"
-                                    : "Check for Updates",
+                                    ? ZagAppLanguage.localized("Checking for Updates…")
+                                    : ZagAppLanguage.localized("Check for Updates"),
                                 systemImage: "arrow.triangle.2.circlepath"
                             )
                         }
@@ -1141,7 +1141,7 @@ struct LibraryView: View {
 					.accessibilityLabel(
 						_editMode.isEditing
 							? Text(ZagAppLanguage.localized("Done"))
-							: Text(.localized("Edit"))
+							: Text(verbatim: ZagAppLanguage.localized("Edit"))
 					)
 				}
 
@@ -1238,7 +1238,7 @@ struct LibraryView: View {
 				_importSheetContent
 			}
 
-			.alert(.localized("Import from URL"), isPresented: $_isDownloadingPresenting) {
+			.alert(ZagAppLanguage.localized("Import from URL"), isPresented: $_isDownloadingPresenting) {
 				_downloadAlertActions
 			}
 
@@ -2596,7 +2596,7 @@ private struct ZagUpdateRow: View {
 							}
 							.padding(.trailing, showsFullReleaseNotes ? 0 : 42)
 
-						Button(.localized(showsFullReleaseNotes ? "less" : "more")) {
+						Button(ZagAppLanguage.localized(showsFullReleaseNotes ? "less" : "more")) {
 							withAnimation(.easeInOut(duration: 0.2)) {
 								showsFullReleaseNotes.toggle()
 							}
@@ -2835,7 +2835,7 @@ struct ZagUpdatesPopup: View {
 						}
 
 						if !availableUpdates.isEmpty {
-							Text(.localized("Available Updates"))
+							Text(verbatim: ZagAppLanguage.localized("Available Updates"))
 								.font(.headline)
 								.foregroundStyle(.secondary)
 								.textCase(nil)
@@ -2876,7 +2876,7 @@ struct ZagUpdatesPopup: View {
 								in: RoundedRectangle(cornerRadius: 24, style: .continuous)
 							)
 						} else if updateManager.isRepositoryRefreshInProgress && !cachedAvailableRows.isEmpty {
-							Text(.localized("Available Updates"))
+							Text(verbatim: ZagAppLanguage.localized("Available Updates"))
 								.font(.headline)
 								.foregroundStyle(.secondary)
 								.textCase(nil)
@@ -2893,7 +2893,7 @@ struct ZagUpdatesPopup: View {
 						}
 
 						if !cachedRecentRows.isEmpty {
-							Text(.localized("Updated Recently"))
+							Text(verbatim: ZagAppLanguage.localized("Updated Recently"))
 								.font(.headline)
 								.foregroundStyle(.secondary)
 								.textCase(nil)
@@ -2972,7 +2972,7 @@ struct ZagUpdatesPopup: View {
 			if isUpdatingAll { batch.cancel() } else { batch.start(.update, origin: .inApp) }
 		} label: {
 		HStack {
-			Text(isUpdatingAll ? "Cancel · \(min(batch.completed + 1, batch.total)) of \(batch.total)" : .localized("Update All"))
+			Text(verbatim: isUpdatingAll ? ZagAppLanguage.template("Cancel · {0} of {1}", arguments: [String(describing: min(batch.completed + 1, batch.total)), String(describing: batch.total)]) : ZagAppLanguage.localized("Update All"))
 				.font(.system(size: 19, weight: .regular))
 				.foregroundStyle(updatesBlue)
 
@@ -3197,7 +3197,7 @@ private struct ZagCachedUpdateRow: View {
 								}
 							}
 							.padding(.trailing, showsFullReleaseNotes ? 0 : 42)
-						Button(.localized(showsFullReleaseNotes ? "less" : "more")) {
+						Button(ZagAppLanguage.localized(showsFullReleaseNotes ? "less" : "more")) {
 							withAnimation(.easeInOut(duration: 0.2)) {
 								showsFullReleaseNotes.toggle()
 							}
@@ -3241,8 +3241,8 @@ struct ZagLibraryHeader: View {
 			}
 			.buttonStyle(.plain)
 			.accessibilityLabel(Text(title))
-			.accessibilityValue(Text(isCollapsed ? "Collapsed" : "Expanded"))
-			.accessibilityHint(Text(isCollapsed ? "Expand section" : "Collapse section"))
+			.accessibilityValue(Text(verbatim: isCollapsed ? ZagAppLanguage.localized("Collapsed") : ZagAppLanguage.localized("Expanded")))
+			.accessibilityHint(Text(verbatim: isCollapsed ? ZagAppLanguage.localized("Expand section") : ZagAppLanguage.localized("Collapse section")))
 
 			if let trailingAction {
 				Button(action: trailingAction) { ZagCountBadge(title: trailingTitle, tracking: 0.4) }

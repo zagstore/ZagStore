@@ -44,7 +44,7 @@ struct ExpandableText: View {
 						expanded.toggle()
 					}
 				}) {
-					Text(expanded ? .localized("Less") : .localized("More"))
+					Text(verbatim: expanded ? ZagAppLanguage.localized("Less") : ZagAppLanguage.localized("More"))
 						.font(.caption)
 						.foregroundColor(.accentColor)
 				}

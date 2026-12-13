@@ -141,7 +141,7 @@ private struct ZagSetupToolbarModifier: ViewModifier {
 			ToolbarItem(placement: .topBarTrailing) {
 				switch action {
 				case .verify(let enabled, let perform):
-					Button("Verify", action: perform)
+					Button(ZagAppLanguage.localized("Verify"), action: perform)
 						.fontWeight(.semibold)
 						.foregroundStyle(enabled ? tint : Color.secondary)
 						.disabled(!enabled)

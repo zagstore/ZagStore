@@ -84,7 +84,7 @@ struct ZagStoreDesignerView: View {
 
 	var body: some View {
 		let _ = zagRuntimeTranslationRevision
-		NBList("Zag Store Designer") {
+		NBList(ZagAppLanguage.localized("Zag Store Designer")) {
 			previewSection
 			standardBadgeSection
 			updateBadgeSection
@@ -320,7 +320,7 @@ struct ZagStoreDesignerView: View {
 	private var separatorSection: some View {
 		Section(ZagAppLanguage.localized("Separators")) {
 			Toggle(
-				"Show Separators",
+				ZagAppLanguage.localized("Show Separators"),
 				isOn: $separatorsEnabled
 			)
 
@@ -355,7 +355,7 @@ struct ZagStoreDesignerView: View {
 	private var updateIndicatorSection: some View {
 		Section(ZagAppLanguage.localized("Update Indicator")) {
 			Toggle(
-				"Pulse",
+				ZagAppLanguage.localized("Pulse"),
 				isOn: $updatePulseEnabled
 			)
 
@@ -387,7 +387,7 @@ struct ZagStoreDesignerView: View {
 	private var resetSection: some View {
 		Section {
 			Button(
-				"Reset Zag Store Designer",
+				ZagAppLanguage.localized("Reset Zag Store Designer"),
 				role: .destructive
 			) {
 				resetDefaults()

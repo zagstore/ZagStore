@@ -329,36 +329,36 @@ struct ZagLiveExperimentView: View {
 		Form {
 			Section {
 				VStack(alignment: .leading, spacing: 4) {
-					Text("LIVE TEST").font(.headline).foregroundStyle(.red)
+					Text(verbatim: ZagAppLanguage.localized("LIVE TEST")).font(.headline).foregroundStyle(.red)
 					Text("\(model.constants.campaignID) · \(String(ZagLiveExperimentCampaignConstants.branchSHA.prefix(8)))").font(.caption.monospaced())
 					Text("State: \(model.state?.rawValue ?? "none") · Launch: \(model.durability?.rawValue ?? "…")").font(.caption)
 				}
 			} footer: {
 				if model.constants.isNative {
-					Text("Native on-device campaign. Arm it below (within the campaign window), then sign in under Settings › Apple Accounts & Signing. No reinstall and no data loss — installing over the existing app keeps all settings, sources, certificates and Keychain entries.")
+					Text(verbatim: ZagAppLanguage.localized("Native on-device campaign. Arm it below (within the campaign window), then sign in under Settings › Apple Accounts & Signing. No reinstall and no data loss — installing over the existing app keeps all settings, sources, certificates and Keychain entries."))
 				} else {
-					Text("Arming (E5): open this screen once, delete Zag Store, reinstall the same build, and open it again. Only then does the state read armed.")
+					Text(verbatim: ZagAppLanguage.localized("Arming (E5): open this screen once, delete Zag Store, reinstall the same build, and open it again. Only then does the state read armed."))
 				}
 			}
 
 			Section {
-				Button("Arm Campaign") { model.arm() }
+				Button(ZagAppLanguage.localized("Arm Campaign")) { model.arm() }
 					.disabled(model.state == .armed || model.isBusy)
 				if model.state == .armed {
-					Text("Armed. Sign in under Settings › Apple Accounts & Signing.").font(.footnote).foregroundStyle(.green)
+					Text(verbatim: ZagAppLanguage.localized("Armed. Sign in under Settings › Apple Accounts & Signing.")).font(.footnote).foregroundStyle(.green)
 				}
 				if let outcome = model.outcome { Text(outcome).font(.footnote) }
 			} header: {
-				Text("Arm")
+				Text(verbatim: ZagAppLanguage.localized("Arm"))
 			} footer: {
-				Text("Explicit owner authorisation for this one campaign, in place of the delete-and-reinstall proof. It preserves all settings, sources, certificates, databases and Keychain entries, and it arms only within the campaign window.")
+				Text(verbatim: ZagAppLanguage.localized("Explicit owner authorisation for this one campaign, in place of the delete-and-reinstall proof. It preserves all settings, sources, certificates, databases and Keychain entries, and it arms only within the campaign window."))
 			}
 
 			// The bridge install flow and its owner confirmations are obsolete for
 			// a native read-only authentication campaign: it signs and installs
 			// nothing, and its inventory is read on the Apple Account screen.
 			if !model.constants.isNative {
-				Section("Owner confirmations") {
+				Section(ZagAppLanguage.localized("Owner confirmations")) {
 					ForEach(ZagLiveExperimentModel.confirmationsRequired, id: \.0) { item in
 						Toggle(isOn: Binding(
 							get: { model.confirmations.contains(item.0) },
@@ -378,32 +378,32 @@ struct ZagLiveExperimentView: View {
 				#endif
 
 				Section {
-					Button("Read Installed Profiles (P3)") { Task { await model.readPreflight() } }
+					Button(ZagAppLanguage.localized("Read Installed Profiles (P3)")) { Task { await model.readPreflight() } }
 						.disabled(model.isBusy)
 					if let preflight = model.preflight { Text("Read-back: \(preflight.rawValue)").font(.footnote) }
 					Button(model.testApp == nil ? "Choose Test App…" : "Test App: \(model.testApp!.lastPathComponent)") { choosingApp = true }
-					Button("Provision, Sign and Install") { Task { await model.run() } }
+					Button(ZagAppLanguage.localized("Provision, Sign and Install")) { Task { await model.run() } }
 						.disabled(!model.canRun || model.preflight != .verified || model.testApp == nil || model.signIn?.phase != .signedIn || !model.existingAccountReady)
 					if let outcome = model.outcome { Text(outcome).font(.footnote) }
-					Button("The test app opened") { model.confirmLaunch(true) }
-					Button("The test app did not open") { model.confirmLaunch(false) }
+					Button(ZagAppLanguage.localized("The test app opened")) { model.confirmLaunch(true) }
+					Button(ZagAppLanguage.localized("The test app did not open")) { model.confirmLaunch(false) }
 				} header: {
-					Text("Run")
+					Text(verbatim: ZagAppLanguage.localized("Run"))
 				}
 			}
 
 			Section {
-				Button("Stop the Campaign", role: .destructive) { model.stop() }
-				Button("Export Report") {
+				Button(ZagAppLanguage.localized("Stop the Campaign"), role: .destructive) { model.stop() }
+				Button(ZagAppLanguage.localized("Export Report")) {
 					model.export()
 					sharing = !model.exported.isEmpty
 				}
 				if let problem = model.exportProblem { Text(problem).font(.footnote).foregroundStyle(.red) }
 			} footer: {
-				Text("Stopping is permanent for this campaign. The report holds no account details and is shared only by you.")
+				Text(verbatim: ZagAppLanguage.localized("Stopping is permanent for this campaign. The report holds no account details and is shared only by you."))
 			}
 		}
-		.navigationTitle("Live Test")
+		.navigationTitle(ZagAppLanguage.localized("Live Test"))
 		.task { await model.appear() }
 		.fileImporter(isPresented: $choosingApp, allowedContentTypes: [UTType(filenameExtension: "ipa") ?? .data]) { result in
 			model.testApp = try? result.get()
@@ -435,20 +435,20 @@ private struct ZagLiveExperimentSignInSection: View {
 
 	var body: some View {
 		let _ = zagRuntimeTranslationRevision
-		Section("Sign in") {
+		Section(ZagAppLanguage.localized("Sign in")) {
 			switch signIn.phase {
 			case .signedIn:
 				Label(ZagAppLanguage.localized("Signed in"), systemImage: "checkmark.circle")
 			case .awaitingCode:
-				SecureField("Verification code", text: $signIn.code)
+				SecureField(ZagAppLanguage.localized("Verification code"), text: $signIn.code)
 					.textContentType(.oneTimeCode).keyboardType(.numberPad)
-				Button("Submit Code") { Task { await signIn.submitCode() } }
+				Button(ZagAppLanguage.localized("Submit Code")) { Task { await signIn.submitCode() } }
 			default:
 				TextField(ZagAppLanguage.localized("Apple Account"), text: $signIn.appleID)
 					.textContentType(.username).textInputAutocapitalization(.never).autocorrectionDisabled()
 				SecureField(ZagAppLanguage.localized("Password"), text: $signIn.password)
 					.textContentType(.password)
-				Button("Sign In") { Task { await signIn.signIn() } }
+				Button(ZagAppLanguage.localized("Sign In")) { Task { await signIn.signIn() } }
 					.disabled(!enabled || signIn.isBusy)
 			}
 			if let notice = signIn.notice { Text(notice).font(.footnote) }

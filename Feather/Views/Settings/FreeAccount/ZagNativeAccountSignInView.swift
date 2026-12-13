@@ -481,7 +481,7 @@ struct ZagNativeAccountSignInContent: View {
 	}
 
 	private var credentialsSection: some View {
-		Section(requiresOriginalAccount ? "Sign in with the Apple ID that signed this app" : "Sign in with your Apple ID") {
+		Section(requiresOriginalAccount ? ZagAppLanguage.localized("Sign in with the Apple ID that signed this app") : ZagAppLanguage.localized("Sign in with your Apple ID")) {
 			TextField(ZagAppLanguage.localized("Apple Account"), text: $model.appleID)
 				.keyboardType(.emailAddress).textContentType(.username)
 				.textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -497,7 +497,7 @@ struct ZagNativeAccountSignInContent: View {
 				focus = nil
 				Task { await model.signIn() }
 			} label: {
-				HStack { Spacer(); Text("Sign In").fontWeight(.semibold); Spacer() }
+				HStack { Spacer(); Text(verbatim: ZagAppLanguage.localized("Sign In")).fontWeight(.semibold); Spacer() }
 			}
 			.disabled(!model.canSubmitCredentials)
 		}
@@ -516,21 +516,21 @@ struct ZagNativeAccountSignInContent: View {
 					}
 				}
 			} icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange) }
-		} header: { Text("Why sign-in did not complete") }
+		} header: { Text(verbatim: ZagAppLanguage.localized("Why sign-in did not complete")) }
 	}
 
 	private var sessionSection: some View {
-		Section("Session") {
-			Label("Signed in. The developer session is held in this \(ZagDeviceWording.noun)'s Keychain.", systemImage: "checkmark.seal")
+		Section(ZagAppLanguage.localized("Session")) {
+			Label(ZagAppLanguage.template("Signed in. The developer session is held in this {0}'s Keychain.", arguments: [String(describing: ZagDeviceWording.noun)]), systemImage: "checkmark.seal")
 				.font(.footnote).foregroundStyle(.green)
 			if !model.teams.isEmpty {
 				ForEach(model.teams, id: \.identifier) { team in
 					LabeledContent(team.name, value: team.identifier).font(.footnote)
 				}
 			}
-			Button("Reauthenticate") { model.reauthenticate() }
+			Button(ZagAppLanguage.localized("Reauthenticate")) { model.reauthenticate() }
 			if showsSignOut {
-				Button("Sign Out", role: .destructive) { Task { await model.signOut() } }
+				Button(ZagAppLanguage.localized("Sign Out"), role: .destructive) { Task { await model.signOut() } }
 					.disabled(model.isBusy)
 			}
 		}
@@ -538,7 +538,7 @@ struct ZagNativeAccountSignInContent: View {
 
 	private var disclaimerSection: some View {
 		Section {} footer: {
-			Text("Your Apple Account password, two-factor codes and developer token stay on this \(ZagDeviceWording.noun) and are never logged. Authentication is performed on-device; nothing is revoked, signed or installed from this screen.")
+			Text(verbatim: ZagAppLanguage.template("Your Apple Account password, two-factor codes and developer token stay on this {0} and are never logged. Authentication is performed on-device; nothing is revoked, signed or installed from this screen.", arguments: [String(describing: ZagDeviceWording.noun)]))
 		}
 	}
 
@@ -548,20 +548,20 @@ struct ZagNativeAccountSignInContent: View {
 				switch model.phase {
 				case .awaitingConsent:
 					Section {
-						Text("Apple will send a verification code to your trusted devices or phone number.").font(.footnote)
-						Button("Send Code") { model.grantConsent(true) }
+						Text(verbatim: ZagAppLanguage.localized("Apple will send a verification code to your trusted devices or phone number.")).font(.footnote)
+						Button(ZagAppLanguage.localized("Send Code")) { model.grantConsent(true) }
 					}
 				case .selectingPhone:
-					Section("Choose where to receive the code") {
+					Section(ZagAppLanguage.localized("Choose where to receive the code")) {
 						ForEach(model.phoneChoices) { choice in
 							Button(choice.display) { model.selectPhone(choice.id) }
 						}
 					}
 				case .awaitingCode:
 					Section {
-						TextField("Verification code", text: $model.code)
+						TextField(ZagAppLanguage.localized("Verification code"), text: $model.code)
 							.keyboardType(.numberPad).textContentType(.oneTimeCode)
-					} header: { Text("Two-Factor") }
+					} header: { Text(verbatim: ZagAppLanguage.localized("Two-Factor")) }
 
 					Section {
 						Button(ZagAppLanguage.localized("Cancel"), role: .cancel) {
@@ -574,9 +574,9 @@ struct ZagNativeAccountSignInContent: View {
 						HStack(spacing: 12) {
 							ProgressView()
 
-							Text(model.phase == .submitting
-								? "Verifying with Apple…"
-								: "Waiting for Apple…")
+							Text(verbatim: model.phase == .submitting
+								? ZagAppLanguage.localized("Verifying with Apple…")
+								: ZagAppLanguage.localized("Waiting for Apple…"))
 								.font(.subheadline)
 						}
 					}
@@ -585,7 +585,7 @@ struct ZagNativeAccountSignInContent: View {
 					EmptyView()
 				}
 			}
-			.navigationTitle("Verification")
+			.navigationTitle(ZagAppLanguage.localized("Verification"))
 			.navigationBarTitleDisplayMode(.inline)
 			// Cancellation is explicit; phase changes never dismiss the sheet.
 			.zagSetupToolbar(model.phase == .awaitingCode

@@ -29,7 +29,7 @@ struct ZagActivityPage: View {
 	private var zagRuntimeTranslationRevision
 	var body: some View {
 		let _ = zagRuntimeTranslationRevision
-		NBNavigationView("Activity") {
+		NBNavigationView(ZagAppLanguage.localized("Activity")) {
 			ZagActivityScreen()
 		}
 	}
@@ -114,7 +114,7 @@ struct ZagActivityScreen: View {
 		.navigationDestination(for: ZagActivityItemRoute.self) { route in
 			ZagActivityDetailRoute(route: route, model: appModel)
 		}
-		.searchable(text: $searchText, placement: .platform(), prompt: Text("Updated, Installed and More"))
+		.searchable(text: $searchText, placement: .platform(), prompt: Text(verbatim: ZagAppLanguage.localized("Updated, Installed and More")))
 		.modifier(ZagRepositorySearchFocusModifier(isFocused: $searchFieldFocused))
 		.background {
 			ZagNativeSearchMicInstaller(
@@ -152,7 +152,7 @@ struct ZagActivityScreen: View {
 		.sheet(item: $export) { file in
 			ZagActivityShareSheet(items: [file.url])
 		}
-		.alert("Couldn't Export Activity", isPresented: $exportFailed) {
+		.alert(ZagAppLanguage.localized("Couldn't Export Activity"), isPresented: $exportFailed) {
 			Button(ZagAppLanguage.localized("OK"), role: .cancel) {}
 		}
 	}
@@ -194,7 +194,7 @@ struct ZagActivityScreen: View {
 		}
 		.foregroundStyle(.primary)
 		.accessibilityLabel(ZagAppLanguage.localized("Insights"))
-		.accessibilityHint(scope == .app ? "Shows what your app activity adds up to" : "Shows a summary of account activity")
+		.accessibilityHint(scope == .app ? ZagAppLanguage.localized("Shows what your app activity adds up to") : ZagAppLanguage.localized("Shows a summary of account activity"))
 	}
 
 	private var filterMenu: some View {
@@ -215,7 +215,7 @@ struct ZagActivityScreen: View {
 					Button {
 						state.day = nil
 					} label: {
-						Label("Show All Days (\(day.formatted(.dateTime.day().month(.abbreviated))))", systemImage: "calendar.badge.minus")
+						Label(ZagAppLanguage.template("Show All Days ({0})", arguments: [String(describing: day.formatted(.dateTime.day().month(.abbreviated)))]), systemImage: "calendar.badge.minus")
 					}
 				}
 			case .account:
@@ -237,7 +237,7 @@ struct ZagActivityScreen: View {
 		}
 		.foregroundStyle(active ? themeTint : Color.primary)
 		.accessibilityLabel(ZagAppLanguage.localized("Filter Activity"))
-		.accessibilityValue(active ? Text("Filtered") : Text("All Activity"))
+		.accessibilityValue(active ? Text(verbatim: ZagAppLanguage.localized("Filtered")) : Text(verbatim: ZagAppLanguage.localized("All Activity")))
 	}
 
 	private var moreMenu: some View {
@@ -277,7 +277,7 @@ struct ZagActivityScreen: View {
 					}
 					.disabled(!pairingCore.pairingFileExists || pairingCore.installedAppsState == .refreshing)
 				} footer: {
-					Text("Updates which apps are on this \(ZagDeviceWording.noun).")
+					Text(verbatim: ZagAppLanguage.template("Updates which apps are on this {0}.", arguments: [String(describing: ZagDeviceWording.noun)]))
 				}
 			}
 		} label: {

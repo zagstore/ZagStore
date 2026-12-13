@@ -126,7 +126,7 @@ struct VariedTabbarView: View {
                     .safeAreaInset(edge: .top) {
                         HStack {
                             Spacer()
-                            Button("Done") { linkedTab = nil }
+                            Button(ZagAppLanguage.localized("Done")) { linkedTab = nil }
                                 .padding()
                         }
                     }
@@ -517,7 +517,7 @@ struct ZagProfileToolbarButton: View {
 		.modifier(ZagCircularToolbarBorder())
 		.tint(.primary)
 		.contentShape(Circle())
-		.accessibilityLabel("Account and App Updates")
+		.accessibilityLabel(ZagAppLanguage.localized("Account and App Updates"))
 		.onReceive(NotificationCenter.default.publisher(for: .zagProfileAvatarDidChange)) { _ in
 			avatarRevision = UUID()
 		}
@@ -777,7 +777,7 @@ private struct ZagAccountToolbarHeading: View {
                 .scaledToFill()
                 .frame(width: 27, height: 27)
                 .clipShape(Circle())
-            Text("Zag Account")
+            Text(verbatim: ZagAppLanguage.localized("Zag Account"))
                 .font(.headline)
                 .fixedSize(horizontal: true, vertical: false)
         }
@@ -792,7 +792,7 @@ private struct ZagAccountNotificationsView: View {
     var body: some View {
         Form {
             Section {
-                Toggle("Update Notifications", isOn: $updateNotificationsEnabled)
+                Toggle(ZagAppLanguage.localized("Update Notifications"), isOn: $updateNotificationsEnabled)
                     .onChange(of: updateNotificationsEnabled) { enabled in
                         guard enabled else { return }
                         Task {
@@ -803,10 +803,10 @@ private struct ZagAccountNotificationsView: View {
                         }
                     }
             } footer: {
-                Text("Get notified when Zag Store discovers new app versions.")
+                Text(verbatim: ZagAppLanguage.localized("Get notified when Zag Store discovers new app versions."))
             }
         }
-        .navigationTitle("Notifications")
+        .navigationTitle(ZagAppLanguage.localized("Notifications"))
         .navigationBarTitleDisplayMode(.inline)
     }
 }
@@ -830,7 +830,7 @@ private struct ZagAccountAvatarEditor: View {
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
             } header: {
-                Text("Profile Avatar")
+                Text(verbatim: ZagAppLanguage.localized("Profile Avatar"))
             }
 
             // Keep the avatar preview outside the grouped actions so the
@@ -839,7 +839,7 @@ private struct ZagAccountAvatarEditor: View {
             Section {
                 PhotosPicker(selection: $selection, matching: .images) {
                     Label {
-                        Text("Choose Profile Avatar")
+                        Text(verbatim: ZagAppLanguage.localized("Choose Profile Avatar"))
                     } icon: {
                         Image(systemName: "photo").foregroundStyle(themeTint)
                     }
@@ -862,7 +862,7 @@ private struct ZagAccountAvatarEditor: View {
                         revision = UUID()
                     } label: {
                         Label {
-                            Text("Use Default Avatar")
+                            Text(verbatim: ZagAppLanguage.localized("Use Default Avatar"))
                         } icon: {
                             Image(systemName: "arrow.counterclockwise").foregroundStyle(themeTint)
                         }
@@ -870,11 +870,11 @@ private struct ZagAccountAvatarEditor: View {
                 }
             }
         }
-        .navigationTitle("Account Info")
+        .navigationTitle(ZagAppLanguage.localized("Account Info"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .principal) {
-                Text("Account Info")
+                Text(verbatim: ZagAppLanguage.localized("Account Info"))
                     .font(.headline)
             }
         }
@@ -947,7 +947,7 @@ struct ZagLocalVPNToolbarStatus: View {
         } label: {
             HStack(spacing: 1) {
                 ZagVPNGlobe(visual: presentation.visual, tint: tint, size: 34, compact: true)
-                Text(external ? "VPN" : "ZAG")
+                Text(verbatim: external ? ZagAppLanguage.localized("VPN") : ZagAppLanguage.localized("ZAG"))
                     .font(.system(size: 10, weight: .bold, design: .rounded))
                     .tracking(0.35)
                     .foregroundStyle(statusColor)
@@ -967,7 +967,7 @@ struct ZagLocalVPNToolbarStatus: View {
         .buttonStyle(.plain)
         .accessibilityLabel(provider)
         .accessibilityValue("\(presentation.title). \(accessibilityText)")
-        .accessibilityHint("Shows VPN status and diagnostics")
+        .accessibilityHint(ZagAppLanguage.localized("Shows VPN status and diagnostics"))
         .popover(isPresented: $showDetails, arrowEdge: .top) {
             ZagLocalVPNDetailsView()
                 .presentationCompactAdaptation(.popover)
@@ -1041,7 +1041,7 @@ private struct ZagLocalVPNDetailsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Label("Zag VPN", systemImage: "network")
+                Label(ZagAppLanguage.localized("Zag VPN"), systemImage: "network")
                     .font(.headline)
                 Spacer()
                 Button {
@@ -1050,31 +1050,31 @@ private struct ZagLocalVPNDetailsView: View {
                     Image(systemName: "arrow.clockwise")
                 }
                 .disabled(model.checking)
-                .accessibilityLabel("Refresh Zag VPN status")
+                .accessibilityLabel(ZagAppLanguage.localized("Refresh Zag VPN status"))
             }
             Divider()
-            LabeledContent("Zag VPN") {
+            LabeledContent(ZagAppLanguage.localized("Zag VPN")) {
                 Text(verbatim: ZagAppLanguage.localized(vpn.statusTitle)).foregroundStyle(vpn.isConnected ? .green : .secondary)
             }
-            LabeledContent("Tunnel") {
+            LabeledContent(ZagAppLanguage.localized("Tunnel")) {
                 Text(tunnelText.0).foregroundStyle(tunnelText.1)
             }
-            LabeledContent("Device service") {
+            LabeledContent(ZagAppLanguage.localized("Device service")) {
                 Text(serviceText.0)
                     .foregroundStyle(serviceText.1)
                     .multilineTextAlignment(.trailing)
             }
-            LabeledContent("RPPairing") {
+            LabeledContent(ZagAppLanguage.localized("RPPairing")) {
                 Text(pairingText.0).foregroundStyle(pairingText.1)
             }
-            LabeledContent("Last check") {
+            LabeledContent(ZagAppLanguage.localized("Last check")) {
                 if let date = monitor.lastSuccess {
                     Text(date, style: .time)
                 } else {
-                    Text("None").foregroundStyle(.secondary)
+                    Text(verbatim: ZagAppLanguage.localized("None")).foregroundStyle(.secondary)
                 }
             }
-            LabeledContent("Response time") {
+            LabeledContent(ZagAppLanguage.localized("Response time")) {
                 if let milliseconds = model.lastResponseMilliseconds {
                     Text("\(milliseconds) ms")
                 } else {
@@ -1095,7 +1095,7 @@ private struct ZagLocalVPNDetailsView: View {
             } label: {
                 HStack(spacing: 2) {
                     Image(systemName: "globe").accessibilityHidden(true)
-                    Text("Open")
+                    Text(verbatim: ZagAppLanguage.localized("Open"))
                 }
                     .font(.system(.headline).weight(.bold))
                     .frame(maxWidth: .infinity)

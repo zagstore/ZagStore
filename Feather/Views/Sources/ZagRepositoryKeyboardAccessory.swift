@@ -30,7 +30,7 @@ struct ZagRepositoryKeyboardAccessory: View {
 			}
 			.buttonStyle(ZagKeyCapStyle())
 			.disabled(!canPaste)
-			.accessibilityLabel("Paste")
+			.accessibilityLabel(ZagAppLanguage.localized("Paste"))
 			Button(action: done) {
 				Text(verbatim: ZagAppLanguage.localized("Done"))
 					.font(.system(size: 16, weight: .semibold))
@@ -64,7 +64,7 @@ struct ZagRepositoryKeyboardAccessory: View {
 				.frame(minWidth: 44, minHeight: 36)
 		}
 		.buttonStyle(ZagKeyCapStyle())
-		.accessibilityLabel(text == "https://" ? "Insert https colon slash slash" : "Insert \(text)")
+		.accessibilityLabel(text == "https://" ? ZagAppLanguage.localized("Insert https colon slash slash") : ZagAppLanguage.template("Insert {0}", arguments: [String(describing: text)]))
 	}
 
 	private func paste() {

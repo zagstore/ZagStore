@@ -10,11 +10,11 @@ struct ZagExistingAccountSection: View {
 
 	var body: some View {
 		Section {
-			Button("Read Account Inventory (read-only)") { Task { await model.readInventory() } }
+			Button(ZagAppLanguage.localized("Read Account Inventory (read-only)")) { Task { await model.readInventory() } }
 				.disabled(!model.canRun || model.signIn?.phase != .signedIn)
 			if let assessment = model.assessment {
 				ForEach(assessment.report.lines, id: \.self) { Text($0).font(.caption) }
-				Text("Decision: \(Self.describe(assessment.decision))").font(.footnote.bold())
+				Text(verbatim: ZagAppLanguage.template("Decision: {0}", arguments: [String(describing: Self.describe(assessment.decision))])).font(.footnote.bold())
 				ForEach(assessment.required.sorted(), id: \.self) { mutation in
 					Toggle(isOn: Binding(get: { model.approved.contains(mutation) }, set: { if $0 { model.approve(mutation) } })) {
 						Text(Self.title(mutation)).font(.footnote)
@@ -23,9 +23,9 @@ struct ZagExistingAccountSection: View {
 				}
 			}
 		} header: {
-			Text("Existing Account")
+			Text(verbatim: ZagAppLanguage.localized("Existing Account"))
 		} footer: {
-			Text("Each approval allows that one change, once. Nothing is revoked or deleted, and a failed change is not retried.")
+			Text(verbatim: ZagAppLanguage.localized("Each approval allows that one change, once. Nothing is revoked or deleted, and a failed change is not retried."))
 		}
 	}
 

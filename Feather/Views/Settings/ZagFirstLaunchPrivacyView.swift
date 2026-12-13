@@ -19,11 +19,11 @@ struct ZagFirstLaunchPrivacyView: View {
 					get: { !_activityOptedOut },
 					set: { ZagActivityReporter.setSharing($0) }
 				)) {
-					Text("Share Usage Statistics")
+					Text(verbatim: ZagAppLanguage.localized("Share Usage Statistics"))
 				}
 				.toggleStyle(ZagThemeTintToggleStyle())
 			} header: {
-				Text("Usage Statistics")
+				Text(verbatim: ZagAppLanguage.localized("Usage Statistics"))
 			} footer: {
 				Text(ZagActivityDisclosure.summary)
 			}
@@ -31,20 +31,20 @@ struct ZagFirstLaunchPrivacyView: View {
 			Section {
 				ForEach(ZagActivityDisclosure.sent, id: \.self) { Label($0, systemImage: "arrow.up.circle") }
 			} header: {
-				Text("Sent While Zag Store Is Open")
+				Text(verbatim: ZagAppLanguage.localized("Sent While Zag Store Is Open"))
 			} footer: {
 				Text(ZagActivityDisclosure.limits)
 			}
 
 			Section {
 				if _status == .notApplicable {
-					LabeledContent("Share First-Launch Report", value: "Unavailable")
+					LabeledContent(ZagAppLanguage.localized("Share First-Launch Report"), value: "Unavailable")
 				} else {
 					Toggle(isOn: Binding(
 						get: { !_optedOut },
 						set: { ZagFirstLaunchReporter.setSharing($0); _status = ZagFirstLaunchReporter.status() }
 					)) {
-						Text("Share First-Launch Report")
+						Text(verbatim: ZagAppLanguage.localized("Share First-Launch Report"))
 					}
 					.toggleStyle(ZagThemeTintToggleStyle())
 				}
@@ -53,20 +53,20 @@ struct ZagFirstLaunchPrivacyView: View {
 			}
 
 			Section {
-				LabeledContent("Status", value: _statusText)
+				LabeledContent(ZagAppLanguage.localized("Status"), value: _statusText)
 			} footer: {
 				Text(_statusFooter)
 			}
 
 			Section {
 				if _status == .notApplicable {
-					LabeledContent("Share Jailbreak Status", value: "Unavailable")
+					LabeledContent(ZagAppLanguage.localized("Share Jailbreak Status"), value: "Unavailable")
 				} else {
 					Toggle(isOn: Binding(
 						get: { _sharesJailbreak },
 						set: { ZagFirstLaunchReporter.setJailbreakSharing($0) }
 					)) {
-						Text("Share Jailbreak Status")
+						Text(verbatim: ZagAppLanguage.localized("Share Jailbreak Status"))
 					}
 					.toggleStyle(ZagThemeTintToggleStyle())
 					.disabled(_optedOut)
@@ -77,7 +77,7 @@ struct ZagFirstLaunchPrivacyView: View {
 
 			if let marker = ZagFirstLaunchReporter.testBuildMarker {
 				Section {
-					Text("Test build for the preview acceptance. Not for release.")
+					Text(verbatim: ZagAppLanguage.localized("Test build for the preview acceptance. Not for release."))
 				} footer: {
 					Text(marker)
 				}
@@ -86,13 +86,13 @@ struct ZagFirstLaunchPrivacyView: View {
 			Section {
 				ForEach(ZagFirstLaunchDisclosure.sent, id: \.self) { Label($0, systemImage: "arrow.up.circle") }
 			} header: {
-				Text("Sent Once")
+				Text(verbatim: ZagAppLanguage.localized("Sent Once"))
 			}
 
 			Section {
 				ForEach(ZagFirstLaunchDisclosure.neverSent, id: \.self) { Label($0, systemImage: "xmark.circle") }
 			} header: {
-				Text("Never Sent")
+				Text(verbatim: ZagAppLanguage.localized("Never Sent"))
 			} footer: {
 				Text(ZagFirstLaunchDisclosure.limits)
 			}

@@ -174,7 +174,7 @@ struct ZagTodayPageIndicator: View {
 		.animation(reduceMotion ? nil : .spring(response: 0.32, dampingFraction: 0.85), value: current)
 		.frame(maxWidth: .infinity)
 		.accessibilityElement()
-		.accessibilityLabel("Page \(current + 1) of \(count)")
+		.accessibilityLabel(ZagAppLanguage.template("Page {0} of {1}", arguments: [String(describing: current + 1), String(describing: count)]))
 	}
 }
 

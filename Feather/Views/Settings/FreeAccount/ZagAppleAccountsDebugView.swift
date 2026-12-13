@@ -305,7 +305,7 @@ private struct ZagAppleAccountsList: View {
 
 			Section {
 				if lab.rows.isEmpty {
-					Text("No accounts yet").foregroundStyle(.secondary)
+					Text(verbatim: ZagAppLanguage.localized("No accounts yet")).foregroundStyle(.secondary)
 				}
 				ForEach(lab.rows) { row in
 					NavigationLink {
@@ -318,31 +318,31 @@ private struct ZagAppleAccountsList: View {
 				Button {
 					Task { await lab.beginAdd() }
 				} label: {
-					Label("Add Apple Account", systemImage: "person.crop.circle.badge.plus")
+					Label(ZagAppLanguage.localized("Add Apple Account"), systemImage: "person.crop.circle.badge.plus")
 				}
 				.accessibilityIdentifier("accounts.add")
 			} header: {
-				Text("Accounts")
+				Text(verbatim: ZagAppLanguage.localized("Accounts"))
 			} footer: {
-				Text("Each account keeps its own session, signing keys and apps. Apps are always refreshed by the account and team that signed them.")
+				Text(verbatim: ZagAppLanguage.localized("Each account keeps its own session, signing keys and apps. Apps are always refreshed by the account and team that signed them."))
 			}
 
 			Section {
 				NavigationLink {
 					ZagLabStoredAccountData(lab: lab)
 				} label: {
-					Label("Stored Account Data", systemImage: "externaldrive.badge.person.crop")
+					Label(ZagAppLanguage.localized("Stored Account Data"), systemImage: "externaldrive.badge.person.crop")
 				}
 				.accessibilityIdentifier("accounts.storedData")
 			} footer: {
-				Text("Keychain items Zag Store kept for accounts no longer in this list, such as after reinstalling.")
+				Text(verbatim: ZagAppLanguage.localized("Keychain items Zag Store kept for accounts no longer in this list, such as after reinstalling."))
 			}
 
 			Section {
 				Button {
 					Task { await lab.checkSigning(nil) }
 				} label: {
-					Label("Check Default Signing", systemImage: "signature")
+					Label(ZagAppLanguage.localized("Check Default Signing"), systemImage: "signature")
 				}
 				if let check = lab.signingCheck {
 					Text(check).font(.footnote).foregroundStyle(.secondary)
@@ -362,15 +362,15 @@ private struct ZagAppleAccountsList: View {
 				Button {
 					Task { await lab.relaunchAfter31Days() }
 				} label: {
-					Label("Relaunch 31 Days Later", systemImage: "calendar.badge.clock")
+					Label(ZagAppLanguage.localized("Relaunch 31 Days Later"), systemImage: "calendar.badge.clock")
 				}
 			} header: {
-				Label("Simulation", systemImage: "testtube.2")
+				Label(ZagAppLanguage.localized("Simulation"), systemImage: "testtube.2")
 			} footer: {
 				Text("Debug build only. Nothing leaves this device: Apple and anisette are simulated. Only \(ZagFreeAccountSimulation.accountDomain) addresses are accepted, with the password \"\(ZagFreeAccountSimulation.password)\" (try tester@, second@ and paid@). Never enter a real Apple Account here.")
 			}
 		}
-		.navigationTitle("Apple Accounts")
+		.navigationTitle(ZagAppLanguage.localized("Apple Accounts"))
 		.navigationBarTitleDisplayMode(.inline)
 		.zagWallpaperSurface()
 		.navigationDestination(isPresented: $lab.showsStoredData) { ZagLabStoredAccountData(lab: lab) }
@@ -407,7 +407,7 @@ private struct ZagAppleAccountsHeader: View {
 					Text(count == 1 ? "1 Account" : "\(count) Accounts").font(.headline)
 					ZagSimulatedBadge()
 				}
-				Text("Free and paid Apple Accounts, side by side. Signing out of one never affects another.")
+				Text(verbatim: ZagAppLanguage.localized("Free and paid Apple Accounts, side by side. Signing out of one never affects another."))
 					.font(.subheadline)
 					.foregroundStyle(.secondary)
 					.fixedSize(horizontal: false, vertical: true)
@@ -424,7 +424,7 @@ private struct ZagSimulatedBadge: View {
 	private var zagRuntimeTranslationRevision
 	var body: some View {
 		let _ = zagRuntimeTranslationRevision
-		Text("SIMULATED")
+		Text(verbatim: ZagAppLanguage.localized("SIMULATED"))
 			.font(.caption2.weight(.bold))
 			.padding(.horizontal, 6)
 			.padding(.vertical, 2)
@@ -485,7 +485,7 @@ private struct ZagAppleAccountRow: View {
 						.lineLimit(1)
 						.truncationMode(.middle)
 					if defaultScope?.accountID == row.id {
-						Text("DEFAULT")
+						Text(verbatim: ZagAppLanguage.localized("DEFAULT"))
 							.font(.caption2.weight(.bold))
 							.padding(.horizontal, 6)
 							.padding(.vertical, 2)
@@ -522,7 +522,7 @@ private struct ZagAppleAccountDetail: View {
 		if let row = lab.row(accountID) {
 			content(row)
 		} else {
-			Text("This account was removed.").foregroundStyle(.secondary)
+			Text(verbatim: ZagAppLanguage.localized("This account was removed.")).foregroundStyle(.secondary)
 				.onAppear { dismiss() }
 		}
 	}
@@ -533,15 +533,15 @@ private struct ZagAppleAccountDetail: View {
 		let signedIn = status.title == "Signed In"
 		Form {
 			Section {
-				LabeledContent("Apple Account", value: row.record.maskedAppleID)
-				LabeledContent("Status") {
+				LabeledContent(ZagAppLanguage.localized("Apple Account"), value: row.record.maskedAppleID)
+				LabeledContent(ZagAppLanguage.localized("Status")) {
 					Label(status.title, systemImage: status.symbol).foregroundStyle(status.colour)
 				}
 				.accessibilityIdentifier("account.status")
 				if let expiresAt = row.state?.session?.expiresAt {
-					LabeledContent("Session Expires") { Text(expiresAt, style: .date) }
+					LabeledContent(ZagAppLanguage.localized("Session Expires")) { Text(expiresAt, style: .date) }
 				}
-				LabeledContent("Last Signed In") { Text(row.record.lastAuthenticatedAt, style: .date) }
+				LabeledContent(ZagAppLanguage.localized("Last Signed In")) { Text(row.record.lastAuthenticatedAt, style: .date) }
 				if !signedIn {
 					ZagFreeAccountPrimaryButton(title: "Sign In Again", enabled: true) {
 						Task { await lab.beginSignInAgain(accountID) }
@@ -551,9 +551,9 @@ private struct ZagAppleAccountDetail: View {
 					.accessibilityIdentifier("account.signInAgain")
 				}
 			} header: {
-				Text("Account")
+				Text(verbatim: ZagAppLanguage.localized("Account"))
 			} footer: {
-				Text(signedIn ? "Signing with this account works while its session is valid." : "Apps signed by this account wait until it is signed in again. No other account is used for them.")
+				Text(verbatim: signedIn ? ZagAppLanguage.localized("Signing with this account works while its session is valid.") : ZagAppLanguage.localized("Apps signed by this account wait until it is signed in again. No other account is used for them."))
 			}
 
 			ForEach(row.record.teams, id: \.identifier) { team in
@@ -565,33 +565,33 @@ private struct ZagAppleAccountDetail: View {
 					Button(role: .destructive) {
 						Task { await lab.signOut(accountID) }
 					} label: {
-						Label("Sign Out", systemImage: "rectangle.portrait.and.arrow.right")
+						Label(ZagAppLanguage.localized("Sign Out"), systemImage: "rectangle.portrait.and.arrow.right")
 					}
 					.accessibilityIdentifier("account.signOut")
 				}
 				Button(role: .destructive) {
 					Task { await lab.prepareRemoval(accountID) }
 				} label: {
-					Label("Remove Account…", systemImage: "trash")
+					Label(ZagAppLanguage.localized("Remove Account…"), systemImage: "trash")
 				}
 				.accessibilityIdentifier("account.remove")
 			} footer: {
-				Text("Signing out removes only this account's session; its signing keys and apps stay. Removing deletes everything this account stored on this device. Certificates are never revoked.")
+				Text(verbatim: ZagAppLanguage.localized("Signing out removes only this account's session; its signing keys and apps stay. Removing deletes everything this account stored on this device. Certificates are never revoked."))
 			}
 
 			Section {
-				TextField("Simulated address", text: $simulatedAppleID, prompt: Text("tester\(ZagFreeAccountSimulation.accountDomain)"))
+				TextField(ZagAppLanguage.localized("Simulated address"), text: $simulatedAppleID, prompt: Text("tester\(ZagFreeAccountSimulation.accountDomain)"))
 					.keyboardType(.emailAddress)
 					.textInputAutocapitalization(.never)
 					.autocorrectionDisabled()
 				Button {
 					Task { await lab.revokeSession(accountID, appleID: simulatedAppleID) }
 				} label: {
-					Label("Revoke This Session", systemImage: "xmark.seal")
+					Label(ZagAppLanguage.localized("Revoke This Session"), systemImage: "xmark.seal")
 				}
 				.disabled(!signedIn || !simulatedAppleID.hasSuffix(ZagFreeAccountSimulation.accountDomain))
 			} header: {
-				Label("Simulation", systemImage: "testtube.2")
+				Label(ZagAppLanguage.localized("Simulation"), systemImage: "testtube.2")
 			}
 		}
 		.navigationTitle(row.record.maskedAppleID)
@@ -604,10 +604,10 @@ private struct ZagAppleAccountDetail: View {
 		) {
 			let count = lab.removal?.dependentApps.count ?? 0
 			if count > 0 {
-				Button("Remove, Keep Apps Until They Expire", role: .destructive) { Task { await lab.confirmRemoval(.keepUntilExpiry) } }
-				Button("Remove and Forget Its Apps", role: .destructive) { Task { await lab.confirmRemoval(.forgetRecords) } }
+				Button(ZagAppLanguage.localized("Remove, Keep Apps Until They Expire"), role: .destructive) { Task { await lab.confirmRemoval(.keepUntilExpiry) } }
+				Button(ZagAppLanguage.localized("Remove and Forget Its Apps"), role: .destructive) { Task { await lab.confirmRemoval(.forgetRecords) } }
 			} else {
-				Button("Remove Account", role: .destructive) { Task { await lab.confirmRemoval(.keepUntilExpiry) } }
+				Button(ZagAppLanguage.localized("Remove Account"), role: .destructive) { Task { await lab.confirmRemoval(.keepUntilExpiry) } }
 			}
 			Button(ZagAppLanguage.localized("Cancel"), role: .cancel) { lab.removal = nil }
 		} message: {
@@ -624,29 +624,29 @@ private struct ZagAppleAccountDetail: View {
 		let limits = ZagTeamLimits.forTeam(team.kind)
 		let apps = lab.apps(of: accountID).filter { $0.owner?.scope == scope }
 		Section {
-			LabeledContent("Team ID", value: team.identifier)
-			LabeledContent("Type", value: team.hasFreeLimits ? "Free" : "Paid")
-			LabeledContent("Profiles Last", value: "\(Int(limits.profileLifetime / 86_400)) days")
+			LabeledContent(ZagAppLanguage.localized("Team ID"), value: team.identifier)
+			LabeledContent(ZagAppLanguage.localized("Type"), value: team.hasFreeLimits ? "Free" : "Paid")
+			LabeledContent(ZagAppLanguage.localized("Profiles Last"), value: "\(Int(limits.profileLifetime / 86_400)) days")
 			if lab.defaultScope == scope {
-				Label("Default for Signing", systemImage: "checkmark.circle.fill").foregroundStyle(tint)
+				Label(ZagAppLanguage.localized("Default for Signing"), systemImage: "checkmark.circle.fill").foregroundStyle(tint)
 			} else {
 				Button {
 					Task { await lab.setDefault(scope) }
 				} label: {
-					Label("Use by Default", systemImage: "star")
+					Label(ZagAppLanguage.localized("Use by Default"), systemImage: "star")
 				}
 				.accessibilityIdentifier("team.setDefault.\(team.identifier)")
 			}
 			Button {
 				Task { await lab.checkSigning(scope) }
 			} label: {
-				Label("Check Signing With This Team", systemImage: "signature")
+				Label(ZagAppLanguage.localized("Check Signing With This Team"), systemImage: "signature")
 			}
 			if lab.unresolved.contains(scope) {
 				Button {
 					lab.openRecovery(scope)
 				} label: {
-					Label("Certificate Request Unresolved", systemImage: "questionmark.diamond").foregroundStyle(.orange)
+					Label(ZagAppLanguage.localized("Certificate Request Unresolved"), systemImage: "questionmark.diamond").foregroundStyle(.orange)
 				}
 				.accessibilityIdentifier("team.certificateUnresolved.\(team.identifier)")
 			}
@@ -656,21 +656,21 @@ private struct ZagAppleAccountDetail: View {
 			Button {
 				lab.addSimulatedApp(scope)
 			} label: {
-				Label("Add Simulated App", systemImage: "plus.app")
+				Label(ZagAppLanguage.localized("Add Simulated App"), systemImage: "plus.app")
 			}
 			if team.identifier == lab.portal.team, signedIn {
 				Button {
 					Task { await lab.interruptCertificateRequest(scope) }
 				} label: {
-					Label("Lose a Certificate Response (Simulation)", systemImage: "wifi.exclamationmark")
+					Label(ZagAppLanguage.localized("Lose a Certificate Response (Simulation)"), systemImage: "wifi.exclamationmark")
 				}
 			}
 		} header: {
 			Text(team.name)
 		} footer: {
-			Text(team.hasFreeLimits
-				 ? "Free teams: 3 apps per device across all free accounts, 10 App IDs a week, profiles for 7 days."
-				 : "Paid teams: profiles for up to a year; 100 devices per type each membership year.")
+			Text(verbatim: team.hasFreeLimits
+				 ? ZagAppLanguage.localized("Free teams: 3 apps per device across all free accounts, 10 App IDs a week, profiles for 7 days.")
+				 : ZagAppLanguage.localized("Paid teams: profiles for up to a year; 100 devices per type each membership year."))
 		}
 	}
 }
@@ -689,7 +689,7 @@ private struct ZagLabStoredAccountData: View {
 				lab.simulateEarlierInstallation()
 				Task { await lab.storedData.load() }
 			} label: {
-				Label("Leave Items From an Earlier Installation (Simulation)", systemImage: "testtube.2")
+				Label(ZagAppLanguage.localized("Leave Items From an Earlier Installation (Simulation)"), systemImage: "testtube.2")
 			}
 		}
 	}
@@ -745,7 +745,7 @@ private struct ZagAppleAccountSignInSheet: View {
 						.disabled(model.isBusy)
 						.accessibilityIdentifier("accounts.signIn.password")
 				} header: {
-					HStack { Text("Apple Account"); ZagSimulatedBadge() }
+					HStack { Text(verbatim: ZagAppLanguage.localized("Apple Account")); ZagSimulatedBadge() }
 				} footer: {
 					Text("Your password is used only while signing in and is never stored. Simulated: only \(ZagFreeAccountSimulation.accountDomain) addresses work.")
 				}
@@ -759,7 +759,7 @@ private struct ZagAppleAccountSignInSheet: View {
 				}
 				Section {
 					if model.isBusy {
-						HStack(spacing: 12) { ProgressView(); Text("Signing In…").foregroundStyle(.secondary) }
+						HStack(spacing: 12) { ProgressView(); Text(verbatim: ZagAppLanguage.localized("Signing In…")).foregroundStyle(.secondary) }
 					} else {
 						ZagFreeAccountPrimaryButton(title: "Sign In", enabled: model.canSubmitCredentials) {
 							Task {
@@ -772,7 +772,7 @@ private struct ZagAppleAccountSignInSheet: View {
 					}
 				}
 			}
-			.navigationTitle(lab.signInTarget == nil ? "Add Apple Account" : "Sign In Again")
+			.navigationTitle(lab.signInTarget == nil ? ZagAppLanguage.localized("Add Apple Account") : ZagAppLanguage.localized("Sign In Again"))
 			.navigationBarTitleDisplayMode(.inline)
 			.toolbar {
 				ToolbarItem(placement: .cancellationAction) {

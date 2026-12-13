@@ -450,7 +450,7 @@ private struct ZagFeaturedCardSkeleton: View {
         .compositingGroup()
         .clipShape(RoundedRectangle(cornerRadius: metrics.cornerRadius, style: .continuous))
         .accessibilityElement()
-        .accessibilityLabel("Loading")
+        .accessibilityLabel(ZagAppLanguage.localized("Loading"))
     }
 }
 
@@ -798,9 +798,9 @@ private struct ZagGamesPage: View {
             }
             .transition(.opacity)
         } else if list.isEmpty {
-            Text(selectedGameRepository != "All" || selectedGameGenre != "All" ? "No games match these filters."
-                 : catalogueFailed ? "Your repositories couldn't be loaded. Refresh Sources to try again."
-                 : "No games identified in loaded repositories yet.")
+            Text(verbatim: selectedGameRepository != "All" || selectedGameGenre != "All" ? ZagAppLanguage.localized("No games match these filters.")
+                 : catalogueFailed ? ZagAppLanguage.localized("Your repositories couldn't be loaded. Refresh Sources to try again.")
+                 : ZagAppLanguage.localized("No games identified in loaded repositories yet."))
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -861,12 +861,12 @@ private struct ZagGamesPage: View {
     private var gameFiltersMenu: some View {
         Menu {
             Picker(ZagAppLanguage.localized("Repository"), selection: $selectedGameRepository) {
-                Text("All Sources").tag("All")
+                Text(verbatim: ZagAppLanguage.localized("All Sources")).tag("All")
                 ForEach(gameRepositories, id: \.self) { name in Text(name).tag(name) }
             }
             .pickerStyle(.menu)
-            Picker("Genre", selection: $selectedGameGenre) {
-                Text("All Genres").tag("All")
+            Picker(ZagAppLanguage.localized("Genre"), selection: $selectedGameGenre) {
+                Text(verbatim: ZagAppLanguage.localized("All Genres")).tag("All")
                 ForEach(gameGenres, id: \.self) { genre in Text(genre).tag(genre) }
             }
             .pickerStyle(.menu)
@@ -881,7 +881,7 @@ private struct ZagGamesPage: View {
             ZagNavigationZSlidersGlyph()
         }
         .foregroundStyle(.primary)
-        .accessibilityLabel("Game Filters")
+        .accessibilityLabel(ZagAppLanguage.localized("Game Filters"))
     }
 
     /// The Games page's side margin, as on the App Store.
@@ -899,7 +899,7 @@ private struct ZagGamesPage: View {
                 ZagRepositoryAppIconView(app: entry.app, size: 48)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(entry.app.currentName).font(.headline).foregroundStyle(.primary)
-                    Text(entry.source.name ?? "Repository")
+                    Text(verbatim: entry.source.name ?? ZagAppLanguage.localized("Repository"))
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -982,9 +982,9 @@ private struct ZagGamesPage: View {
                             .foregroundStyle(.white)
                             .lineLimit(1)
                         // Emulators name their platform, as in the list.
-                        Text(shelf == .emulators
+                        Text(verbatim: shelf == .emulators
                              ? emulatorPlatform(entry.app.currentName)
-                             : (entry.source.name ?? "Repository"))
+                             : (entry.source.name ?? ZagAppLanguage.localized("Repository")))
                             .font(.caption)
                             .foregroundStyle(.white.opacity(0.82))
                             .lineLimit(1)
@@ -1021,8 +1021,8 @@ private struct ZagGamesPage: View {
         }
         .buttonStyle(.plain)
         .accessibilityHint(shelf == .emulators
-            ? "Opens emulator details and installation options"
-            : "Opens game details and installation options")
+            ? ZagAppLanguage.localized("Opens emulator details and installation options")
+            : ZagAppLanguage.localized("Opens game details and installation options"))
     }
 
     // Process only a few candidates concurrently so giant repositories never
@@ -1146,15 +1146,15 @@ private struct ZagGamesPage: View {
             HStack(alignment: .firstTextBaseline) {
                 ZagGamesSectionTitle(title: "Featured")
                 Spacer()
-                Text("From your sources")
+                Text(verbatim: ZagAppLanguage.localized("From your sources"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
 
             if cards.isEmpty && skeletons == 0 {
-                Text(shelf == .games
-                     ? "No verified game screenshots are available from the current repositories or Apple catalogue."
-                     : "No verified emulator screenshots are available from the current repositories or Apple catalogue.")
+                Text(verbatim: shelf == .games
+                     ? ZagAppLanguage.localized("No verified game screenshots are available from the current repositories or Apple catalogue.")
+                     : ZagAppLanguage.localized("No verified emulator screenshots are available from the current repositories or Apple catalogue."))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -1306,12 +1306,12 @@ private struct ZagGamesPage: View {
         .frame(maxWidth: .infinity)
         // A little taller than the control, so clipping never trims it.
         .frame(height: ZagScopeBar.controlHeight + 4)
-        .accessibilityLabel("Gaming Category")
+        .accessibilityLabel(ZagAppLanguage.localized("Gaming Category"))
     }
 
     var body: some View {
         let _ = zagRuntimeTranslationRevision
-        NBNavigationView("Games") {
+        NBNavigationView(ZagAppLanguage.localized("Games")) {
             ScrollView {
                 // Genre links in place of a search bar, edge to edge.
                 ZagGameGenrePills(margin: Self.pageMargin, counts: gameGenreCounts, loading: catalogueLoading) { genre in
@@ -1327,7 +1327,7 @@ private struct ZagGamesPage: View {
                     VStack(alignment: .leading, spacing: 6) {
                         // Fixed at 13-point semibold like PRE-ORDER, which
                         // does not grow with the reader's text size.
-                        Text("PLAY NATIVE OR EMULATE")
+                        Text(verbatim: ZagAppLanguage.localized("PLAY NATIVE OR EMULATE"))
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(ZagWideGamutTint.color(hex: userTintColor))
                         gamesCategorySwitcher
@@ -1353,7 +1353,7 @@ private struct ZagGamesPage: View {
                     if searchFieldFocused ? (searchScope == "All" || searchScope == "Emulators") : selectedCategory == "Emulators" {
                     VStack(alignment: .leading, spacing: 10) {
                         ZagGamesSectionTitle(title: "Emulators", count: emulators.count)
-                        Text("Explore platforms from your sources")
+                        Text(verbatim: ZagAppLanguage.localized("Explore platforms from your sources"))
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
 
@@ -1365,10 +1365,10 @@ private struct ZagGamesPage: View {
                                 Image(systemName: "gamecontroller")
                                     .font(.system(size: 35, weight: .light))
                                     .foregroundStyle(.secondary)
-                                Text(!searchText.isEmpty ? "No matching emulators"
-                                     : catalogueFailed ? "Repositories couldn't be loaded" : "No emulators indexed yet")
+                                Text(verbatim: !searchText.isEmpty ? ZagAppLanguage.localized("No matching emulators")
+                                     : catalogueFailed ? ZagAppLanguage.localized("Repositories couldn't be loaded") : ZagAppLanguage.localized("No emulators indexed yet"))
                                     .font(.headline)
-                                Text("Add or refresh a repository containing emulators to see them here.")
+                                Text(verbatim: ZagAppLanguage.localized("Add or refresh a repository containing emulators to see them here."))
                                     .font(.subheadline)
                                     .foregroundStyle(.secondary)
                                     .multilineTextAlignment(.center)
@@ -1512,7 +1512,7 @@ private struct ZagGamesPage: View {
                             .frame(width: 30, height: 30)
                     }
                         .foregroundStyle(.primary)
-                        .accessibilityLabel("Game Collections")
+                        .accessibilityLabel(ZagAppLanguage.localized("Game Collections"))
                 }
                 ToolbarItem(placement: .principal) { ZagLocalVPNToolbarStatus() }
                 ToolbarItemGroup(placement: .topBarTrailing) {
@@ -1524,7 +1524,7 @@ private struct ZagGamesPage: View {
                             .frame(width: 30, height: 30)
                     }
                         .foregroundStyle(.primary)
-                        .accessibilityLabel("Game Library")
+                        .accessibilityLabel(ZagAppLanguage.localized("Game Library"))
                     ZagProfileToolbarButton()
                         .tint(.primary)
                         .padding(.trailing, -2)
@@ -1543,8 +1543,8 @@ private struct ZagGamesPage: View {
                                 Image(systemName: "gamecontroller")
                                     .font(.system(size: 32, weight: .light))
                                     .foregroundStyle(.secondary)
-                                Text("No Installed Games").font(.headline)
-                                Text("Installed games from your loaded repositories will appear here.")
+                                Text(verbatim: ZagAppLanguage.localized("No Installed Games")).font(.headline)
+                                Text(verbatim: ZagAppLanguage.localized("Installed games from your loaded repositories will appear here."))
                                     .font(.subheadline)
                                     .foregroundStyle(.secondary)
                                     .multilineTextAlignment(.center)
@@ -1553,7 +1553,7 @@ private struct ZagGamesPage: View {
                         }
                     }
                     .task(id: indexRevision) { await refreshInstalledGames() }
-                    .navigationTitle("Game Library")
+                    .navigationTitle(ZagAppLanguage.localized("Game Library"))
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) {
                             Button(ZagAppLanguage.localized("Done")) { showGameLibrary = false }
@@ -1579,8 +1579,8 @@ private struct ZagGamesPage: View {
                                 Image(systemName: "trophy")
                                     .font(.system(size: 32, weight: .light))
                                     .foregroundStyle(.secondary)
-                                Text("No Collections Yet").font(.headline)
-                                Text("Collections are assembled from games in your repositories.")
+                                Text(verbatim: ZagAppLanguage.localized("No Collections Yet")).font(.headline)
+                                Text(verbatim: ZagAppLanguage.localized("Collections are assembled from games in your repositories."))
                                     .font(.subheadline)
                                     .foregroundStyle(.secondary)
                                     .multilineTextAlignment(.center)
@@ -1588,7 +1588,7 @@ private struct ZagGamesPage: View {
                             .padding(24)
                         }
                     }
-                    .navigationTitle("Collections")
+                    .navigationTitle(ZagAppLanguage.localized("Collections"))
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) {
                             Button(ZagAppLanguage.localized("Done")) { showCollections = false }
@@ -1603,8 +1603,8 @@ private struct ZagGamesPage: View {
                             Text(verbatim: ZagAppLanguage.localized("All Repositories")).tag("All")
                             ForEach(gameRepositories, id: \.self) { name in Text(name).tag(name) }
                         }
-                        Picker("Genre", selection: $selectedGameGenre) {
-                            Text("All Genres").tag("All")
+                        Picker(ZagAppLanguage.localized("Genre"), selection: $selectedGameGenre) {
+                            Text(verbatim: ZagAppLanguage.localized("All Genres")).tag("All")
                             ForEach(gameGenres, id: \.self) { genre in Text(genre).tag(genre) }
                         }
                         Button(ZagAppLanguage.localized("Reset Filters")) {
@@ -1612,7 +1612,7 @@ private struct ZagGamesPage: View {
                             selectedGameGenre = "All"
                         }
                     }
-                    .navigationTitle("Game Filters")
+                    .navigationTitle(ZagAppLanguage.localized("Game Filters"))
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) {
                             Button(ZagAppLanguage.localized("Done")) { showGameFilters = false }
@@ -1847,14 +1847,14 @@ struct ZagDockCustomizationView: View {
         let _ = zagRuntimeTranslationRevision
         List {
             Section {
-                Toggle("Shrink on Scroll", isOn: $shrinkOnScroll)
+                Toggle(ZagAppLanguage.localized("Shrink on Scroll"), isOn: $shrinkOnScroll)
                     .disabled(!shrinkSupported)
             } header: {
-                Text("Behaviour")
+                Text(verbatim: ZagAppLanguage.localized("Behaviour"))
             } footer: {
-                Text(shrinkSupported
-                    ? "The dock shrinks to the current page's icon as you scroll down. Tap it to expand the dock again."
-                    : "Shrink on Scroll requires iOS 26.")
+                Text(verbatim: shrinkSupported
+                    ? ZagAppLanguage.localized("The dock shrinks to the current page's icon as you scroll down. Tap it to expand the dock again.")
+                    : ZagAppLanguage.localized("Shrink on Scroll requires iOS 26."))
             }
             Section {
                 ForEach(ZagDockConfiguration.choices, id: \.rawValue) { tab in
@@ -1878,7 +1878,7 @@ struct ZagDockCustomizationView: View {
                 }
             } header: {
                 HStack {
-                    Text("Visible Tabs")
+                    Text(verbatim: ZagAppLanguage.localized("Visible Tabs"))
                     Spacer()
                     Text("\(active.count) / 5")
                         .font(.system(size: 15, weight: .medium))
@@ -1892,7 +1892,7 @@ struct ZagDockCustomizationView: View {
                         }
                 }
             } footer: {
-                Text("Choose up to five destinations. Hidden pages remain accessible through the account menu.")
+                Text(verbatim: ZagAppLanguage.localized("Choose up to five destinations. Hidden pages remain accessible through the account menu."))
             }
             Section {
                 ForEach(active, id: \.rawValue) { tab in
@@ -1905,30 +1905,30 @@ struct ZagDockCustomizationView: View {
                     storedTabs = tabs.map(\.rawValue).joined(separator: ",")
                 }
             } header: {
-                Text("Dock Order")
+                Text(verbatim: ZagAppLanguage.localized("Dock Order"))
             } footer: {
-                Text("Drag the handles to rearrange the dock.")
+                Text(verbatim: ZagAppLanguage.localized("Drag the handles to rearrange the dock."))
             }
             Section {
                 Button {
                     ZagDockConfiguration.reset()
                     storedTabs = ZagDockConfiguration.defaults.map(\.rawValue).joined(separator: ",")
                 } label: {
-                    Label { Text("Reset to Default") } icon: { Image(systemName: "arrow.counterclockwise").foregroundStyle(themeTint) }
+                    Label { Text(verbatim: ZagAppLanguage.localized("Reset to Default")) } icon: { Image(systemName: "arrow.counterclockwise").foregroundStyle(themeTint) }
                 }
             }
         }
         .environment(\.editMode, .constant(.active))
         .navigationTitle(ZagAppLanguage.localized("Bottom Dock"))
-        .alert("Dock Limit Reached", isPresented: $showLimitAlert) {
+        .alert(ZagAppLanguage.localized("Dock Limit Reached"), isPresented: $showLimitAlert) {
             Button(ZagAppLanguage.localized("OK"), role: .cancel) {}
         } message: {
-            Text("You can display up to five tabs. Disable another tab before enabling this one.")
+            Text(verbatim: ZagAppLanguage.localized("You can display up to five tabs. Disable another tab before enabling this one."))
         }
-        .alert("Keep One Tab", isPresented: $showLastTabAlert) {
+        .alert(ZagAppLanguage.localized("Keep One Tab"), isPresented: $showLastTabAlert) {
             Button(ZagAppLanguage.localized("OK"), role: .cancel) {}
         } message: {
-            Text("At least one destination must remain in the dock.")
+            Text(verbatim: ZagAppLanguage.localized("At least one destination must remain in the dock."))
         }
     }
 }

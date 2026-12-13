@@ -102,7 +102,8 @@ final class ZagPersonalTranslations: @unchecked Sendable {
     /// Only unformatted, existing plain wording may be edited in this phase.
     /// Native stringsdict/substitution entries are preserved exactly.
     private static func allowed(_ key: String, _ reference: String, _ value: String) -> Bool {
-        guard !key.contains("%"), !reference.contains("%"), !value.contains("%"),
+        guard ZagTranslationTemplate.compatible(key, value),
+              !key.contains("%"), !reference.contains("%"), !value.contains("%"),
               !key.contains("\\"), !reference.contains("http://"), !reference.contains("https://"),
               !key.contains("http://"), !key.contains("https://"),
               !value.contains("http://"), !value.contains("https://"),
@@ -112,6 +113,14 @@ final class ZagPersonalTranslations: @unchecked Sendable {
               reference.hasPrefix(" ") == value.hasPrefix(" "), reference.hasSuffix(" ") == value.hasSuffix(" ") else { return false }
         return true
     }
+    // A missing translation can be supplied by the user, provided the
+    // English source is an ordinary string, not a plural/substitution.
+    private func plainReference(_ key: String, in base: [String: Any]) -> String? {
+        if let value = base[key] as? String { return value }
+        guard base[key] is NSNull else { return nil }
+        return (try? baseline("en-GB"))?[key] as? String
+    }
+
     private func load(_ language: String) throws -> [String: String] {
         if let value = cache[language] { return value }
         let base = try baseline(language), url = try path(language)
@@ -121,7 +130,7 @@ final class ZagPersonalTranslations: @unchecked Sendable {
             // App updates may remove keys or change their structure. Keep the
             // file untouched but ignore incompatible entries for display.
             for (key, item) in saved {
-                if let reference = base[key] as? String, let value = item as? String,
+                if let reference = plainReference(key, in: base), let value = item as? String,
                    Self.allowed(key, reference, value) { result[key] = value }
             }
         }
@@ -147,7 +156,7 @@ final class ZagPersonalTranslations: @unchecked Sendable {
         for (key, item) in input {
             guard let reference = base[key] else { throw Failure.invalidKey(key) }
             if item is NSNull { continue }
-            if let value = item as? String, let original = reference as? String {
+            if let value = item as? String, let original = plainReference(key, in: base) {
                 if value == original { next.removeValue(forKey: key); continue }
                 guard Self.allowed(key, original, value) else { throw Failure.unsupportedEdit(key) }
                 next[key] = value
@@ -177,5 +186,39 @@ final class ZagPersonalTranslations: @unchecked Sendable {
         let url = try path(language)
         if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
         cache.removeValue(forKey: language)
+    }
+}
+
+// Numbered, data-only placeholders. Unlike printf, replacement values are
+// never interpreted as a format string or scanned again.
+enum ZagTranslationTemplate {
+    private static let pattern = try! NSRegularExpression(pattern: #"\{([0-9]+)\}"#)
+
+    static func markers(_ value: String) -> [String] {
+        let ns = value as NSString
+        return pattern.matches(in: value, range: NSRange(location: 0, length: ns.length))
+            .map { ns.substring(with: $0.range(at: 1)) }.sorted()
+    }
+
+    static func compatible(_ key: String, _ value: String) -> Bool {
+        markers(key) == markers(value)
+    }
+
+    static func render(_ key: String, translation: String, arguments: [String]) -> String {
+        let expected = arguments.indices.map(String.init).sorted()
+        guard markers(key) == expected else { return key }
+        let chosen = compatible(key, translation) ? translation : key
+        let ns = chosen as NSString
+        var output = ""
+        var cursor = 0
+        for match in pattern.matches(in: chosen, range: NSRange(location: 0, length: ns.length)) {
+            guard let index = Int(ns.substring(with: match.range(at: 1))),
+                  arguments.indices.contains(index) else { return key }
+            output += ns.substring(with: NSRange(location: cursor, length: match.range.location - cursor))
+            output += arguments[index]
+            cursor = NSMaxRange(match.range)
+        }
+        output += ns.substring(from: cursor)
+        return output
     }
 }

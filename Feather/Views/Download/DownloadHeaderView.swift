@@ -137,7 +137,7 @@ private struct ZagImportGradientProgress: View {
                 shimmer = true
             }
         }
-        .accessibilityLabel("Import progress")
+        .accessibilityLabel(ZagAppLanguage.localized("Import progress"))
         .accessibilityValue("\(Int(min(max(progress, 0), 1) * 100)) percent")
     }
 }

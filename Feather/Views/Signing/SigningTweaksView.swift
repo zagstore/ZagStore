@@ -45,7 +45,7 @@ struct SigningTweaksView: View {
 						_file(tweak: tweak)
 					}
 				} else {
-					Text(verbatim: .localized("No files chosen."))
+					Text(verbatim: ZagAppLanguage.localized("No files chosen."))
 						.font(.footnote)
 						.foregroundColor(.disabled())
 				}

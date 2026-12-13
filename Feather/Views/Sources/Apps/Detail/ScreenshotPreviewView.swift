@@ -50,7 +50,7 @@ struct ScreenshotPreviewView: View {
                         .fixedSize(horizontal: true, vertical: false)
                         .frame(width: 92, height: 36)
                         .accessibilityLabel(
-                            "Screenshot \(currentIndex + 1) of \(screenshotURLs.count)"
+                            ZagAppLanguage.template("Screenshot {0} of {1}", arguments: [String(describing: currentIndex + 1), String(describing: screenshotURLs.count)])
                         )
                 }
             }

@@ -146,7 +146,7 @@ struct ZagActivityStatTile: View {
 		.buttonStyle(ZagActivityTileButtonStyle())
 		.accessibilityElement(children: .ignore)
 		.accessibilityLabel(Text(accessibilityText))
-		.accessibilityHint(isSelected ? Text("Shows all activity") : Text("Shows only these entries"))
+		.accessibilityHint(isSelected ? Text(verbatim: ZagAppLanguage.localized("Shows all activity")) : Text(verbatim: ZagAppLanguage.localized("Shows only these entries")))
 		.accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
 	}
 
@@ -565,7 +565,7 @@ struct ZagAppActivityContent: View {
 
 	private var inProgress: some View {
 		VStack(alignment: .leading, spacing: 8) {
-			ZagSectionHeading(title: "In Progress", count: transactions.stages.count)
+			ZagSectionHeading(title: ZagAppLanguage.localized("In Progress"), count: transactions.stages.count)
 			ZagActivityGroup {
 				let identifiers = transactions.stages.keys.sorted()
 				ForEach(Array(identifiers.enumerated()), id: \.element) { index, identifier in
@@ -629,7 +629,7 @@ struct ZagAppActivityContent: View {
 				Image(systemName: query.isEmpty ? "line.3.horizontal.decrease" : "magnifyingglass")
 					.font(.system(size: 30, weight: .light))
 					.foregroundStyle(.secondary)
-				Text(query.isEmpty ? "Nothing to Show" : "No Results")
+				Text(verbatim: query.isEmpty ? ZagAppLanguage.localized("Nothing to Show") : ZagAppLanguage.localized("No Results"))
 					.font(.headline)
 				Text(query.isEmpty
 					 ? ZagAppLanguage.localized("No activity matches these filters.")
@@ -771,7 +771,7 @@ private struct ZagActivityPulseCard: View {
 					.fixedSize()
 			}
 			.buttonStyle(.plain)
-			.accessibilityHint("Shows only problems")
+			.accessibilityHint(ZagAppLanguage.localized("Shows only problems"))
 		} else if expiring > 0 {
 			Label(ZagAppLanguage.formatted("\(expiring) Expiring"), systemImage: "clock.badge.exclamationmark")
 				.font(.footnote.weight(.semibold))
@@ -835,7 +835,7 @@ private struct ZagActivityPulseCard: View {
 		.buttonStyle(.plain)
 		.disabled(day.total == 0 && !isSelected)
 		.accessibilityLabel(accessibilityLabel(day))
-		.accessibilityHint(isSelected ? Text("Shows all days") : Text("Shows only this day"))
+		.accessibilityHint(isSelected ? Text(verbatim: ZagAppLanguage.localized("Shows all days")) : Text(verbatim: ZagAppLanguage.localized("Shows only this day")))
 		.accessibilityAddTraits(isSelected ? .isSelected : [])
 	}
 
@@ -867,7 +867,7 @@ private struct ZagActivityPulseCard: View {
 	private func accessibilityLabel(_ day: ZagActivityPulse.Day) -> Text {
 		let date = day.start.formatted(date: .complete, time: .omitted)
 		let phrases = ZagActivityPulse.Kind.allCases.filter { day.count($0) > 0 }.map { $0.phrase(day.count($0)) }
-		return Text(phrases.isEmpty ? "\(date), no activity" : "\(date), \(ListFormatter.localizedString(byJoining: phrases))")
+		return Text(verbatim: phrases.isEmpty ? ZagAppLanguage.template("{0}, no activity", arguments: [String(describing: date)]) : "\(date), \(ListFormatter.localizedString(byJoining: phrases))")
 	}
 }
 
@@ -931,7 +931,7 @@ private struct ZagActivityFocusBar: View {
 			.overlay { Capsule(style: .continuous).strokeBorder(color.opacity(0.3), lineWidth: 0.75) }
 		}
 		.buttonStyle(.plain)
-		.accessibilityLabel(Text("Remove filter \(title)"))
+		.accessibilityLabel(Text(verbatim: ZagAppLanguage.template("Remove filter {0}", arguments: [String(describing: title)])))
 	}
 }
 
@@ -948,14 +948,14 @@ private struct ZagActivityAttentionStrip: View {
 	var body: some View {
 		let _ = zagRuntimeTranslationRevision
 		VStack(alignment: .leading, spacing: 10) {
-			ZagSectionHeading(title: "Needs Attention", count: items.count)
+			ZagSectionHeading(title: ZagAppLanguage.localized("Needs Attention"), count: items.count)
 			ScrollView(.horizontal, showsIndicators: false) {
 				HStack(spacing: 10) {
 					ForEach(items) { item in
 						Button(action: open) { tile(item) }
 							.buttonStyle(.plain)
 							.accessibilityElement(children: .combine)
-							.accessibilityHint("Opens Apps to refresh or re-sign it")
+							.accessibilityHint(ZagAppLanguage.localized("Opens Apps to refresh or re-sign it"))
 					}
 				}
 				.padding(.horizontal, ZagListLayout.horizontalInset)
@@ -990,7 +990,7 @@ private struct ZagActivityAttentionStrip: View {
 					} else {
 						Image(systemName: "shield").accessibilityHidden(true)
 					}
-					Text(item.input.installation == .verified ? "On this device" : "When last checked")
+					Text(verbatim: item.input.installation == .verified ? ZagAppLanguage.localized("On this device") : ZagAppLanguage.localized("When last checked"))
 				}
 				.font(.caption2)
 				.foregroundStyle(.secondary)
@@ -1193,7 +1193,7 @@ private struct ZagActivityEntry: View {
 								  onDevice ? ZagAppLanguage.localized("On this device now") : nil,
 								  ZagActivityTimestamp.full(item.date, calendar: .autoupdatingCurrent, locale: .autoupdatingCurrent)]
 			.compactMap { $0 }.joined(separator: ", ")))
-		.accessibilityHint("Shows details")
+		.accessibilityHint(ZagAppLanguage.localized("Shows details"))
 	}
 
 	/// "Updated · To 1.2.3": the outcome in its colour, then the detail.
@@ -1641,24 +1641,24 @@ struct ZagActivityActionButtons: View {
 		   transactions.isRetryable(update) || transactions.stage(for: update) == nil {
 			Button {
 				retry(update)
-			} label: { Label("Retry Update", systemImage: "arrow.clockwise") }
+			} label: { Label(ZagAppLanguage.localized("Retry Update"), systemImage: "arrow.clockwise") }
 		}
 		if let bundle = item.bundleIdentifier, item.members.isEmpty, !item.isZagStore,
 		   [.installed, .updated, .refreshed].contains(item.outcome) {
 			Button {
 				UIApplication.openApp(with: bundle)
-			} label: { Label("Open App", systemImage: "arrow.up.forward.app") }
+			} label: { Label(ZagAppLanguage.localized("Open App"), systemImage: "arrow.up.forward.app") }
 		}
 		if item.isProblem, item.attribution != nil || item.outcome == .failed && item.updateID == nil {
 			Button {
 				closeAccount?()
 				_ = ZagStoreRouter.open(ZagStoreRoute.apps.url)
-			} label: { Label("Resolve in Apps", systemImage: "wrench.and.screwdriver") }
+			} label: { Label(ZagAppLanguage.localized("Resolve in Apps"), systemImage: "wrench.and.screwdriver") }
 		}
 		if let message = item.failureMessage {
 			Button {
 				UIPasteboard.general.string = "\(item.appName): \(message)"
-			} label: { Label("Copy Error", systemImage: "doc.on.doc") }
+			} label: { Label(ZagAppLanguage.localized("Copy Error"), systemImage: "doc.on.doc") }
 		}
 	}
 
@@ -1743,47 +1743,47 @@ private struct ZagActivityDetailView: View {
 			}
 			Section(ZagAppLanguage.localized("Details")) {
 				// "Thu, 10 Dec 2026 at 12:36 am"; VoiceOver reads the whole date.
-				LabeledContent("Date", value: ZagActivityTimestamp.detail(item.date, calendar: .autoupdatingCurrent,
+				LabeledContent(ZagAppLanguage.localized("Date"), value: ZagActivityTimestamp.detail(item.date, calendar: .autoupdatingCurrent,
 																		   locale: .autoupdatingCurrent))
 					.accessibilityElement(children: .ignore)
-					.accessibilityLabel(Text("Date"))
+					.accessibilityLabel(Text(verbatim: ZagAppLanguage.localized("Date")))
 					.accessibilityValue(Text(ZagActivityTimestamp.full(item.date, calendar: .autoupdatingCurrent,
 																	   locale: .autoupdatingCurrent)))
 				if let version = item.version {
-					LabeledContent(item.outcome == .updated ? "New Version" : "Version", value: version)
+					LabeledContent(item.outcome == .updated ? ZagAppLanguage.localized("New Version") : ZagAppLanguage.localized("Version"), value: version)
 				}
 				if let previous = item.previousVersion, item.outcome == .updated {
-					LabeledContent("Previous Version", value: previous)
+					LabeledContent(ZagAppLanguage.localized("Previous Version"), value: previous)
 				}
 				if let source = item.source, item.outcome.isAppOutcome {
-					LabeledContent("Source", value: source.name)
+					LabeledContent(ZagAppLanguage.localized("Source"), value: source.name)
 				}
 				if let attribution = item.attribution {
-					LabeledContent("Signed With", value: attribution)
+					LabeledContent(ZagAppLanguage.localized("Signed With"), value: attribution)
 				}
 				if let bytes = item.bytes {
-					LabeledContent("Space Freed", value: ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))
+					LabeledContent(ZagAppLanguage.localized("Space Freed"), value: ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))
 				}
 				if let bundle = item.bundleIdentifier, item.members.isEmpty {
-					LabeledContent("Bundle ID") { Text(bundle).textSelection(.enabled) }
+					LabeledContent(ZagAppLanguage.localized("Bundle ID")) { Text(bundle).textSelection(.enabled) }
 				}
 				if item.outcome.isAppOutcome, item.members.isEmpty, item.bundleIdentifier != nil, !item.isZagStore {
-					LabeledContent("On This Device Now", value: onDevice
+					LabeledContent(ZagAppLanguage.localized("On This Device Now"), value: onDevice
 								   ? (onDeviceIsLive ? ZagAppLanguage.localized("Yes") : ZagAppLanguage.localized("Yes, when last checked"))
 								   : ZagAppLanguage.localized("Not that Zag Store knows"))
 				}
 			}
 			if item.isLegacy {
 				Section {
-					Text(item.outcome == .signed
-						 ? "Recorded by an earlier version of Zag Store, which didn't record installations. Whether this copy was installed then isn't known."
-						 : "Recorded by an earlier version of Zag Store, which kept less detail.")
+					Text(verbatim: item.outcome == .signed
+						 ? ZagAppLanguage.localized("Recorded by an earlier version of Zag Store, which didn't record installations. Whether this copy was installed then isn't known.")
+						 : ZagAppLanguage.localized("Recorded by an earlier version of Zag Store, which kept less detail."))
 						.font(.footnote)
 						.foregroundStyle(.secondary)
 				}
 			}
 			if !item.members.isEmpty {
-				Section(item.outcome.isAppOutcome ? "Apps" : "Items") {
+				Section(item.outcome.isAppOutcome ? ZagAppLanguage.localized("Apps") : ZagAppLanguage.localized("Items")) {
 					ForEach(item.members) { member in
 						HStack(spacing: 12) {
 							ZagActivityArtworkView(artwork: member.artwork, symbol: "app.dashed", size: 32)

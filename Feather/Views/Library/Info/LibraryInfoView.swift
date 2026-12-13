@@ -53,7 +53,7 @@ struct LibraryInfoView: View {
 								.frame(height: 190)
 								.clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
 								.padding(.horizontal, 6)
-								.accessibilityLabel("Verified app screenshot")
+								.accessibilityLabel(ZagAppLanguage.localized("Verified app screenshot"))
 						}
 						FRAppIconView(app: app is ZagRunningApp ? nil : app)
 							.frame(maxWidth: .infinity, alignment: .center)
@@ -63,11 +63,11 @@ struct LibraryInfoView: View {
 
 				if let running = app as? ZagRunningApp {
 					Section(ZagAppLanguage.localized("Installation")) {
-						LabeledContent("Version", value: running.version ?? "Unknown")
-						LabeledContent("Build", value: running.build ?? "Unknown")
-						LabeledContent("Bundle Identifier", value: running.identifier ?? "Unknown")
-						LabeledContent("Signing Method", value: runningInstallation.method.rawValue)
-						LabeledContent("Verified expiration", value: runningInstallation.expiry?.formatted() ?? "Unknown")
+						LabeledContent(ZagAppLanguage.localized("Version"), value: running.version ?? "Unknown")
+						LabeledContent(ZagAppLanguage.localized("Build"), value: running.build ?? "Unknown")
+						LabeledContent(ZagAppLanguage.localized("Bundle Identifier"), value: running.identifier ?? "Unknown")
+						LabeledContent(ZagAppLanguage.localized("Signing Method"), value: runningInstallation.method.rawValue)
+						LabeledContent(ZagAppLanguage.localized("Verified expiration"), value: runningInstallation.expiry?.formatted() ?? "Unknown")
 						if let recovery = runningInstallation.recovery {
 							Text(recovery).font(.footnote).foregroundStyle(.secondary)
 						}
@@ -184,7 +184,7 @@ extension LibraryInfoView {
 							.frame(width: 34, height: 34)
 						}
 
-						Text(origin.1.name ?? .localized("Repository"))
+						Text(verbatim: origin.1.name ?? ZagAppLanguage.localized("Repository"))
 							.foregroundStyle(.primary)
 						Spacer()
 						Image(systemName: "chevron.right")
@@ -203,11 +203,11 @@ extension LibraryInfoView {
 		if let entry = ZagNativeAppInventory.entry(app), let scope = entry.installation.record.owner?.scope {
 			let account = (try? ZagNativeAppleIDs.shared.catalog().accounts)?.first { $0.id == scope.accountID }
 			NBSection("Signing Identity") {
-				LabeledContent("Apple ID", value: account?.label ?? "Account unavailable")
-				LabeledContent("Team", value: scope.teamID)
+				LabeledContent(ZagAppLanguage.localized("Apple ID"), value: account?.label ?? "Account unavailable")
+				LabeledContent(ZagAppLanguage.localized("Team"), value: scope.teamID)
 			}
 		} else if app.isSigned, Storage.shared.getCertificate(from: app) == nil {
-			NBSection("Signing Identity") { Text("Signing identity unavailable").foregroundStyle(.secondary) }
+			NBSection("Signing Identity") { Text(verbatim: ZagAppLanguage.localized("Signing identity unavailable")).foregroundStyle(.secondary) }
 		}
 		#endif
 		if let cert = Storage.shared.getCertificate(from: app) {

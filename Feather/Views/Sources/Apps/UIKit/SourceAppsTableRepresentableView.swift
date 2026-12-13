@@ -561,7 +561,7 @@ extension SourceAppsTableRepresentableView { class Coordinator: NSObject, UITabl
 			ZagGitHubHistoryResolver.shared.resolve(app) { discovered in
 				if discovered.isEmpty {
 					completion([
-						UIAction(title: .localized("No previous versions found"), attributes: [.disabled]) { _ in }
+						UIAction(title: ZagAppLanguage.localized("No previous versions found"), attributes: [.disabled]) { _ in }
 					])
 					return
 				}

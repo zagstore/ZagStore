@@ -202,7 +202,7 @@ struct ZagActivityInsightsView: View {
 		.buttonStyle(ZagActivityTileButtonStyle())
 		.accessibilityElement(children: .ignore)
 		.accessibilityLabel(Text("\(filter.title), \(count.formatted())"))
-		.accessibilityHint("Shows these entries")
+		.accessibilityHint(ZagAppLanguage.localized("Shows these entries"))
 	}
 
 	/// Stacked bars in the outcome colours: a day each, or a month each for
@@ -269,7 +269,7 @@ struct ZagActivityInsightsView: View {
 					if insights.failures > 0 {
 						Button(ZagAppLanguage.localized("Show Problems")) { show(.problems) }
 							.font(.subheadline.weight(.semibold))
-							.accessibilityHint("Shows these entries")
+							.accessibilityHint(ZagAppLanguage.localized("Shows these entries"))
 					}
 				}
 				Spacer(minLength: 0)
@@ -347,7 +347,7 @@ struct ZagActivityInsightsView: View {
 				}
 				ZagInsightsShareBar(part: complete, whole: figures.total, tint: .accentColor)
 				if figures.insights.earlierSigned > 0 {
-					LabeledContent("Signed in earlier records", value: figures.insights.earlierSigned.formatted())
+					LabeledContent(ZagAppLanguage.localized("Signed in earlier records"), value: figures.insights.earlierSigned.formatted())
 						.font(.subheadline)
 				}
 			}
@@ -366,16 +366,16 @@ struct ZagActivityInsightsView: View {
 		let events = accountModel.events
 		ZagInsightsPanel(title: "Profile") {
 			VStack(spacing: 10) {
-				LabeledContent("Profile", value: ZagAppLanguage.localized("Guest"))
-				LabeledContent("Stored", value: ZagAppLanguage.formatted("On this \(ZagDeviceWording.noun) only"))
-				LabeledContent("Events", value: events.count.formatted())
+				LabeledContent(ZagAppLanguage.localized("Profile"), value: ZagAppLanguage.localized("Guest"))
+				LabeledContent(ZagAppLanguage.localized("Stored"), value: ZagAppLanguage.formatted("On this \(ZagDeviceWording.noun) only"))
+				LabeledContent(ZagAppLanguage.localized("Events"), value: events.count.formatted())
 				if let first = events.map(\.occurredAt).min() {
-					LabeledContent("First Recorded", value: first.formatted(date: .abbreviated, time: .omitted))
+					LabeledContent(ZagAppLanguage.localized("First Recorded"), value: first.formatted(date: .abbreviated, time: .omitted))
 				}
 			}
 			.font(.subheadline)
 		} footer: {
-			Text("Account history is kept apart from app history and never leaves this \(ZagDeviceWording.noun).")
+			Text(verbatim: ZagAppLanguage.template("Account history is kept apart from app history and never leaves this {0}.", arguments: [String(describing: ZagDeviceWording.noun)]))
 		}
 		if !accountModel.categories.isEmpty {
 			let counts = Dictionary(grouping: events, by: \.category).mapValues(\.count)
@@ -408,7 +408,7 @@ struct ZagActivityInsightsView: View {
 						.buttonStyle(.plain)
 						.accessibilityElement(children: .ignore)
 						.accessibilityLabel(Text("\(category.title), \(count.formatted())"))
-						.accessibilityHint("Shows these entries")
+						.accessibilityHint(ZagAppLanguage.localized("Shows these entries"))
 					}
 				}
 			}

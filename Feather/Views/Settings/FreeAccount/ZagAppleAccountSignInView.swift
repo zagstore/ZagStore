@@ -89,11 +89,11 @@ struct ZagAppleAccountSignInView: View {
 			} else {
 				List {
 					Section {
-						Label(controller.unavailableReason ?? "Preparing…",
+						Label(controller.unavailableReason ?? ZagAppLanguage.localized("Preparing…"),
 							  systemImage: controller.unavailableReason == nil ? "hourglass" : "exclamationmark.triangle")
 							.font(.footnote).foregroundStyle(.secondary)
 					} footer: {
-						Text("The sign-in engine, anisette provider and developer-token store are all present; a one-time account provisioning and your interactive sign-in are what remain before a live session can be obtained.")
+						Text(verbatim: ZagAppLanguage.localized("The sign-in engine, anisette provider and developer-token store are all present; a one-time account provisioning and your interactive sign-in are what remain before a live session can be obtained."))
 					}
 				}
 			}
@@ -162,7 +162,7 @@ private struct ZagAppleAccountSignInContent: View {
 	}
 
 	private var credentialsSection: some View {
-		Section("Sign in") {
+		Section(ZagAppLanguage.localized("Sign in")) {
 			TextField(ZagAppLanguage.localized("Apple Account"), text: $model.appleID)
 				.keyboardType(.emailAddress).textContentType(.username)
 				.textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -176,7 +176,7 @@ private struct ZagAppleAccountSignInContent: View {
 				focus = nil
 				Task { await model.signIn() }
 			} label: {
-				HStack { Spacer(); Text("Sign In").fontWeight(.semibold); Spacer() }
+				HStack { Spacer(); Text(verbatim: ZagAppLanguage.localized("Sign In")).fontWeight(.semibold); Spacer() }
 			}
 			.disabled(!model.canSubmitCredentials || !liveAuthAvailable)
 		}
@@ -186,8 +186,8 @@ private struct ZagAppleAccountSignInContent: View {
 		Section {
 			Label {
 				VStack(alignment: .leading, spacing: 3) {
-					Text("Sign-in unavailable in this build").font(.subheadline.weight(.medium))
-					Text("Native Apple Account sign-in is not enabled in this build. It requires the supervised live-test build; until then, sign-in here cannot reach Apple. You can still install apps with an imported certificate.")
+					Text(verbatim: ZagAppLanguage.localized("Sign-in unavailable in this build")).font(.subheadline.weight(.medium))
+					Text(verbatim: ZagAppLanguage.localized("Native Apple Account sign-in is not enabled in this build. It requires the supervised live-test build; until then, sign-in here cannot reach Apple. You can still install apps with an imported certificate."))
 						.font(.caption).foregroundStyle(.secondary)
 				}
 			} icon: { Image(systemName: "lock.slash").foregroundStyle(.orange) }
@@ -203,7 +203,7 @@ private struct ZagAppleAccountSignInContent: View {
 				}
 			} icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange) }
 		} header: {
-			Text("Why sign-in did not complete")
+			Text(verbatim: ZagAppLanguage.localized("Why sign-in did not complete"))
 		}
 	}
 
@@ -214,23 +214,23 @@ private struct ZagAppleAccountSignInContent: View {
 					.textSelection(.enabled)
 			}
 		} header: {
-			Text("Diagnostics (no secrets)")
+			Text(verbatim: ZagAppLanguage.localized("Diagnostics (no secrets)"))
 		} footer: {
-			Text("Local only. Identifies the stage that failed — bridge, anisette/ADI, GrandSlam, two-factor, token or Keychain — without recording passwords, codes, tokens or device identifiers.")
+			Text(verbatim: ZagAppLanguage.localized("Local only. Identifies the stage that failed — bridge, anisette/ADI, GrandSlam, two-factor, token or Keychain — without recording passwords, codes, tokens or device identifiers."))
 		}
 	}
 
 	private var sessionSection: some View {
-		Section("Session") {
+		Section(ZagAppLanguage.localized("Session")) {
 			if model.phase == .expired {
-				Label("This session has expired. Sign in again.", systemImage: "clock.badge.exclamationmark")
+				Label(ZagAppLanguage.localized("This session has expired. Sign in again."), systemImage: "clock.badge.exclamationmark")
 					.font(.footnote).foregroundStyle(.orange)
 			} else {
-				Label("Signed in. A developer session is held in Zag Store's Keychain.", systemImage: "checkmark.seal")
+				Label(ZagAppLanguage.localized("Signed in. A developer session is held in Zag Store's Keychain."), systemImage: "checkmark.seal")
 					.font(.footnote).foregroundStyle(.green)
 			}
 			Button(role: .destructive) { Task { await model.signOut() } } label: {
-				Text("Sign Out")
+				Text(verbatim: ZagAppLanguage.localized("Sign Out"))
 			}.disabled(model.isBusy)
 		}
 	}
@@ -249,7 +249,7 @@ private struct ZagAppleAccountSignInContent: View {
 				if let prompt = model.prompt {
 					Section {
 						Text(prompt.message).font(.footnote).foregroundStyle(.secondary)
-						TextField("Code", text: $model.code)
+						TextField(ZagAppLanguage.localized("Code"), text: $model.code)
 							.keyboardType(.numberPad).textContentType(.oneTimeCode)
 						if let alt = prompt.alternativeAction {
 							Button(alt) { Task { await model.requestCodeBySMS() } }.disabled(model.isBusy)
@@ -263,14 +263,14 @@ private struct ZagAppleAccountSignInContent: View {
 					}
 				}
 			}
-			.navigationTitle("Two-Factor")
+			.navigationTitle(ZagAppLanguage.localized("Two-Factor"))
 			.navigationBarTitleDisplayMode(.inline)
 			.toolbar {
 				ToolbarItem(placement: .cancellationAction) {
 					Button(ZagAppLanguage.localized("Cancel")) { Task { await model.cancel() } }
 				}
 				ToolbarItem(placement: .confirmationAction) {
-					Button("Verify") { Task { await model.submitCode() } }.disabled(!model.canSubmitCode)
+					Button(ZagAppLanguage.localized("Verify")) { Task { await model.submitCode() } }.disabled(!model.canSubmitCode)
 				}
 			}
 		}

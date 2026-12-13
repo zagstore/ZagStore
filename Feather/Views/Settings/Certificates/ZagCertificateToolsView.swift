@@ -17,30 +17,30 @@ struct ZagCertificateToolsView: View {
                 ZagDeferredNavigationLink(scope: Self.self) {
                     ZagCertificateHealthView()
                 } label: {
-                    Label("Certificate Health & Reminders", systemImage: "heart.text.square")
+                    Label(ZagAppLanguage.localized("Certificate Health & Reminders"), systemImage: "heart.text.square")
                 }
             } header: {
                 Text(verbatim: ZagAppLanguage.localized("Health"))
             } footer: {
-                Text("Review local signing-file status and manage optional expiry notifications.")
+                Text(verbatim: ZagAppLanguage.localized("Review local signing-file status and manage optional expiry notifications."))
             }
 
             Section {
                 ZagDeferredNavigationLink(scope: Self.self) {
                     ZagProvisioningProfileInspectorView()
                 } label: {
-                    Label("Inspect Provisioning Profile", systemImage: "doc.text.magnifyingglass")
+                    Label(ZagAppLanguage.localized("Inspect Provisioning Profile"), systemImage: "doc.text.magnifyingglass")
                 }
 
                 ZagDeferredNavigationLink(scope: Self.self) {
                     ZagStoredProfileComparisonView()
                 } label: {
-                    Label("Compare Stored Profiles", systemImage: "arrow.left.arrow.right")
+                    Label(ZagAppLanguage.localized("Compare Stored Profiles"), systemImage: "arrow.left.arrow.right")
                 }
             } header: {
-                Text("Provisioning Profiles")
+                Text(verbatim: ZagAppLanguage.localized("Provisioning Profiles"))
             } footer: {
-                Text("Inspect or compare profiles without changing the stored signing identities.")
+                Text(verbatim: ZagAppLanguage.localized("Inspect or compare profiles without changing the stored signing identities."))
             }
 
             #if ZAG_PKCS12_DIAGNOSTICS
@@ -48,15 +48,15 @@ struct ZagCertificateToolsView: View {
                 NavigationLink {
                     ZagPKCS12DiagnosticsView()
                 } label: {
-                    Label("PKCS#12 Diagnostics", systemImage: "testtube.2")
+                    Label(ZagAppLanguage.localized("PKCS#12 Diagnostics"), systemImage: "testtube.2")
                 }
             } header: {
-                Text("Diagnostics Build")
+                Text(verbatim: ZagAppLanguage.localized("Diagnostics Build"))
             }
             #endif
         }
         .zagDeferredDestinations(for: Self.self)
-        .navigationTitle("Certificate Health & Tools")
+        .navigationTitle(ZagAppLanguage.localized("Certificate Health & Tools"))
         .navigationBarTitleDisplayMode(.inline)
     }
 }

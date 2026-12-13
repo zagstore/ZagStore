@@ -55,7 +55,7 @@ struct ZagOnboardingView: View {
 			.toolbar(.hidden, for: .navigationBar)
 			.navigationDestination(isPresented: $showsAppleIDSignIn) {
 				ZagAppleAccountSignInView()
-					.navigationTitle("Apple ID")
+					.navigationTitle(ZagAppLanguage.localized("Apple ID"))
 			}
 			.navigationDestination(isPresented: $showsPairingSetup) {
 				InstallationView()
@@ -103,7 +103,7 @@ struct ZagOnboardingView: View {
 							.font(.system(size: 17, weight: .semibold))
 							.frame(width: 44, height: 44)
 					}
-					.accessibilityLabel("Back")
+					.accessibilityLabel(ZagAppLanguage.localized("Back"))
 				}
 			}
 			.frame(width: 44, height: 44)
@@ -122,7 +122,7 @@ struct ZagOnboardingView: View {
 							.background(Color(uiColor: .tertiarySystemFill), in: Circle())
 							.frame(width: 44, height: 44)
 					}
-					.accessibilityLabel("Close")
+					.accessibilityLabel(ZagAppLanguage.localized("Close"))
 				}
 			}
 			.frame(width: 44, height: 44)
@@ -226,15 +226,15 @@ struct ZagOnboardingView: View {
 		VStack(spacing: compact ? 16 : 30) {
 			ZagOnboardingArtwork(compact: compact)
 			VStack(spacing: 10) {
-				Text("Initial Setup")
+				Text(verbatim: ZagAppLanguage.localized("Initial Setup"))
 					.font(.largeTitle.weight(.bold))
 					.multilineTextAlignment(.center)
 					.accessibilityAddTraits(.isHeader)
 				VStack(spacing: 2) {
-					Text("Discover, sign and install apps")
+					Text(verbatim: ZagAppLanguage.localized("Discover, sign and install apps"))
 						.lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
 						.minimumScaleFactor(0.8)
-					Text("from your favourite repositories")
+					Text(verbatim: ZagAppLanguage.localized("from your favourite repositories"))
 						.lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
 						.minimumScaleFactor(0.8)
 				}
@@ -260,10 +260,10 @@ struct ZagOnboardingView: View {
 			VStack(spacing: 8) {
 				ZagSetupHeader(symbol: "signature", title: "Choose How to Sign")
 				VStack(spacing: 4) {
-					Text("Apps must be signed before they install.")
+					Text(verbatim: ZagAppLanguage.localized("Apps must be signed before they install."))
 						.lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
 						.minimumScaleFactor(0.72)
-					Text("You can change this anytime in Settings.")
+					Text(verbatim: ZagAppLanguage.localized("You can change this anytime in Settings."))
 				}
 				.font(.callout)
 				.foregroundStyle(.secondary)
@@ -512,7 +512,7 @@ struct ZagOnboardingView: View {
 				.fixedSize(horizontal: false, vertical: true)
 		}
 		.accessibilityElement(children: .combine)
-		.accessibilityLabel("Step \(number). \(text)")
+		.accessibilityLabel(ZagAppLanguage.template("Step {0}. {1}", arguments: [String(describing: number), String(describing: text)]))
 	}
 
 	private func summaryRow(_ symbol: String, _ title: String, value: String, ready: Bool) -> some View {
@@ -565,7 +565,7 @@ private struct ZagOnboardingArtwork: View {
 			.onAppear {
 				withAnimation(.spring(response: 0.6, dampingFraction: 0.78).delay(0.1)) { shown = true }
 			}
-			.accessibilityLabel("Zag Store")
+			.accessibilityLabel(ZagAppLanguage.localized("Zag Store"))
 	}
 }
 
@@ -585,6 +585,6 @@ private struct ZagOnboardingProgressDots: View {
 		}
 		.animation(.easeInOut(duration: 0.25), value: current)
 		.accessibilityElement()
-		.accessibilityLabel("Step \((steps.firstIndex(of: current) ?? 0) + 1) of \(steps.count)")
+		.accessibilityLabel(ZagAppLanguage.template("Step {0} of {1}", arguments: [String(describing: (steps.firstIndex(of: current) ?? 0) + 1), String(describing: steps.count)]))
 	}
 }

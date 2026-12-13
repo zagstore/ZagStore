@@ -30,15 +30,15 @@ struct ZagPKCS12DiagnosticsView: View {
 	var body: some View {
 		List {
 			Section {
-				Button("Choose Fixture Folder…") { _picking = true }
+				Button(ZagAppLanguage.localized("Choose Fixture Folder…")) { _picking = true }
 					.disabled(_running)
 				if _running { ProgressView() }
 				if !_summary.isEmpty {
 					Text(_summary).font(.headline)
-					ShareLink(item: report()) { Label("Share Report", systemImage: "square.and.arrow.up") }
+					ShareLink(item: report()) { Label(ZagAppLanguage.localized("Share Report"), systemImage: "square.and.arrow.up") }
 				}
 			} footer: {
-				Text("Synthetic fixtures only: the folder made by generate-fixtures.sh, with expected.tsv copied into it.")
+				Text(verbatim: ZagAppLanguage.localized("Synthetic fixtures only: the folder made by generate-fixtures.sh, with expected.tsv copied into it."))
 			}
 			Section {
 				ForEach(_outcomes.filter { !$0.passed } + _outcomes.filter(\.passed)) { outcome in
@@ -50,7 +50,7 @@ struct ZagPKCS12DiagnosticsView: View {
 				}
 			}
 		}
-		.navigationTitle("PKCS#12 Diagnostics")
+		.navigationTitle(ZagAppLanguage.localized("PKCS#12 Diagnostics"))
 		.fileImporter(isPresented: $_picking, allowedContentTypes: [.folder]) { result in
 			guard case let .success(folder) = result else { return }
 			_running = true

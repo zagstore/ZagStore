@@ -48,7 +48,7 @@ struct ZagTodayPage: View {
 						   appRow: { app, separator in AnyView(row(app, separator: separator)) },
 						   loadDocument: { try await ZagNewsStore.shared.document(for: $0) },
 						   refresh: refresh, addRepository: addRepository, isActive: isSelected)
-				.navigationTitle("Today")
+				.navigationTitle(ZagAppLanguage.localized("Today"))
 				.navigationBarTitleDisplayMode(.automatic)
 				// The same transparent, progressively blurred header as Games, Apps and Sources.
 				.modifier(ZagSoftTopEdge())
@@ -90,13 +90,13 @@ struct ZagTodayPage: View {
 				ZagNavigationZSlidersGlyph()
 			}
 			.foregroundStyle(.primary)
-			.accessibilityLabel("Today Filters")
+			.accessibilityLabel(ZagAppLanguage.localized("Today Filters"))
 			Button(action: surpriseMe) {
 				Image(systemName: "shuffle")
 			}
 			.disabled(index?.isEmpty ?? true)
 			.foregroundStyle(.primary)
-			.accessibilityLabel("Surprise Me")
+			.accessibilityLabel(ZagAppLanguage.localized("Surprise Me"))
 		}
 		ToolbarItem(placement: .principal) { ZagLocalVPNToolbarStatus() }
 		ToolbarItemGroup(placement: .topBarTrailing) {
@@ -106,7 +106,7 @@ struct ZagTodayPage: View {
 					.frame(width: 24, height: 24)
 			}
 			.foregroundStyle(.primary)
-			.accessibilityLabel("Saved Apps")
+			.accessibilityLabel(ZagAppLanguage.localized("Saved Apps"))
 			ZagProfileToolbarButton()
 				.tint(.primary)
 				.padding(.trailing, -2)
@@ -116,15 +116,15 @@ struct ZagTodayPage: View {
 	private var filtersSheet: some View {
 		NavigationStack {
 			Form {
-				Picker("Repository", selection: $selectedRepository) {
-					Text("All Repositories").tag("All")
+				Picker(ZagAppLanguage.localized("Repository"), selection: $selectedRepository) {
+					Text(verbatim: ZagAppLanguage.localized("All Repositories")).tag("All")
 					ForEach(repositoryNames, id: \.self) { Text($0).tag($0) }
 				}
-				Button("Clear Filters") { selectedRepository = "All" }
+				Button(ZagAppLanguage.localized("Clear Filters")) { selectedRepository = "All" }
 			}
-			.navigationTitle("Today Filters")
+			.navigationTitle(ZagAppLanguage.localized("Today Filters"))
 			.toolbar {
-				ToolbarItem(placement: .confirmationAction) { Button("Done") { showFilters = false } }
+				ToolbarItem(placement: .confirmationAction) { Button(ZagAppLanguage.localized("Done")) { showFilters = false } }
 			}
 		}
 		.presentationDetents([.medium])
@@ -147,7 +147,7 @@ struct ZagTodayPage: View {
 
 	private func saveButton(_ id: String) -> some View {
 		let saved = index?.saveKey(id).map { savedKeys.contains($0) } ?? false
-		return Button(saved ? "Remove from Saved" : "Save", systemImage: saved ? "bookmark.slash" : "bookmark") { toggleSaved(id) }
+		return Button(saved ? ZagAppLanguage.localized("Remove from Saved") : ZagAppLanguage.localized("Save"), systemImage: saved ? "bookmark.slash" : "bookmark") { toggleSaved(id) }
 	}
 
 	// MARK: Navigation
@@ -305,21 +305,21 @@ struct ZagTodayPage: View {
 					}
 				}
 				.contextMenu {
-					Button("Remove from Saved", systemImage: "bookmark.slash") { toggleSaved(app.id) }
+					Button(ZagAppLanguage.localized("Remove from Saved"), systemImage: "bookmark.slash") { toggleSaved(app.id) }
 				}
 			}
 			.overlay {
 				if savedApps.isEmpty {
-					Text("No saved apps yet. Touch and hold an app in Today to save it.")
+					Text(verbatim: ZagAppLanguage.localized("No saved apps yet. Touch and hold an app in Today to save it."))
 						.font(.subheadline)
 						.foregroundStyle(.secondary)
 						.multilineTextAlignment(.center)
 						.padding()
 				}
 			}
-			.navigationTitle("Saved Apps")
+			.navigationTitle(ZagAppLanguage.localized("Saved Apps"))
 			.toolbar {
-				ToolbarItem(placement: .confirmationAction) { Button("Done") { showSaved = false } }
+				ToolbarItem(placement: .confirmationAction) { Button(ZagAppLanguage.localized("Done")) { showSaved = false } }
 			}
 		}
 		.task(id: savedAppIDs) {

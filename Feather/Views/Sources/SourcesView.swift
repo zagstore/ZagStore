@@ -260,7 +260,7 @@ struct SourcesView: View {
 			.searchable(
 				text: $_searchText,
 				placement: .platform(),
-				prompt: Text("Repos, Apps, Games and More")
+				prompt: Text(verbatim: ZagAppLanguage.localized("Repos, Apps, Games and More"))
 			)
 			.modifier(
 				ZagRepositorySearchFocusModifier(
@@ -398,7 +398,7 @@ struct SourcesView: View {
 				return
 			}
 			let github = UIAlertAction(
-				title: "GitHub",
+				title: ZagAppLanguage.localized("GitHub"),
 				style: .default
 			) { _ in
 				UIApplication.open(
@@ -406,7 +406,7 @@ struct SourcesView: View {
 				)
 			}
 			let cancel = UIAlertAction(
-				title: .localized("Dismiss"),
+				title: ZagAppLanguage.localized("Dismiss"),
 				style: .cancel
 			)
 			UIAlertController.showAlert(
@@ -479,7 +479,7 @@ struct SourcesView: View {
 		}
 		.disabled(_addingSourceLoading)
 		.accessibilityLabel(
-			"Add Repository"
+			ZagAppLanguage.localized("Add Repository")
 		)
 	}
 	// MARK: Repository Menu
@@ -920,7 +920,7 @@ struct SourcesView: View {
 						_isAddingPresenting =
 							true
 					} label: {
-						ZagActionPill(title: .localized("Add Source"), width: nil) {
+						ZagActionPill(title: ZagAppLanguage.localized("Add Source"), width: nil) {
 							_isAddingPresenting = true
 						}
 					}
@@ -1016,8 +1016,8 @@ struct ZagLiquidGlassSearchBar: View {
 				.buttonStyle(.plain)
 				.accessibilityLabel(
 					speech.isListening
-						? "Stop Dictation"
-						: "Start Dictation"
+						? ZagAppLanguage.localized("Stop Dictation")
+						: ZagAppLanguage.localized("Start Dictation")
 				)
 
 				if isActive && !text.isEmpty {
@@ -1432,7 +1432,7 @@ private struct ZagRepositoryHealthView: View {
                 Capsule()
                     .strokeBorder(ZagWideGamutTint.color(hex: themeColorHex).opacity(0.5), lineWidth: 1)
             }
-            .accessibilityLabel("\(count) repositories")
+            .accessibilityLabel(ZagAppLanguage.formatted("\(count) repositories"))
     }
 
     private func repositoryRow(_ source: AltSource) -> some View {
@@ -1443,8 +1443,8 @@ private struct ZagRepositoryHealthView: View {
                 .frame(width: 28, height: 28)
                 .foregroundStyle(loaded ? Color.green : Color.secondary)
             VStack(alignment: .leading, spacing: 3) {
-                Text(source.name ?? "Unnamed Repository")
-                Text(loaded ? "Repository data available" : "Not loaded in this session")
+                Text(verbatim: source.name ?? ZagAppLanguage.localized("Unnamed Repository"))
+                Text(verbatim: loaded ? ZagAppLanguage.localized("Repository data available") : ZagAppLanguage.localized("Not loaded in this session"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

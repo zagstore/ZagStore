@@ -35,7 +35,7 @@ struct ResetView: View {
 		action: @escaping () -> Void
 	) {
 		let action = UIAlertAction(
-			title: .localized("Proceed"),
+			title: ZagAppLanguage.localized("Proceed"),
 			style: .destructive
 		) { _ in
 			action()

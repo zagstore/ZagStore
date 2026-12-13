@@ -123,9 +123,9 @@ struct ZagSigningIdentityEmptyState: View {
 				.frame(width: 46, height: 46)
 				.background(Color(hex: themeColorHex).opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
 			VStack(alignment: .leading, spacing: 2) {
-				Text("No Signing Identity")
+				Text(verbatim: ZagAppLanguage.localized("No Signing Identity"))
 					.font(.subheadline.weight(.semibold))
-				Text("Import a certificate in Certificates, or sign in to an Apple ID.")
+				Text(verbatim: ZagAppLanguage.localized("Import a certificate in Certificates, or sign in to an Apple ID."))
 					.font(.footnote)
 					.foregroundStyle(.secondary)
 					.fixedSize(horizontal: false, vertical: true)

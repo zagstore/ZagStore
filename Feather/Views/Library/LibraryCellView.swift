@@ -209,12 +209,12 @@ struct LibraryCellView: View {
 				if isRemoving {
 					ProgressView()
 						.controlSize(.small)
-						.accessibilityLabel(Text(.localized("Removing App")))
+						.accessibilityLabel(Text(verbatim: ZagAppLanguage.localized("Removing App")))
 				} else if _awaitingPresentation {
 					ProgressView()
 						.controlSize(.small)
 						.frame(width: ZagListLayout.actionWidth, height: ZagListLayout.actionHeight)
-						.accessibilityLabel("Loading")
+						.accessibilityLabel(ZagAppLanguage.localized("Loading"))
 				} else {
 					_buttonActions(for: app)
 				}
@@ -256,7 +256,7 @@ struct LibraryCellView: View {
 							Task { await ZagBatchCoordinator.shared.refreshRunning() }
 						}
 					}
-					if runningHasUpdate { Button("Update", systemImage: "arrow.down.circle") { onRunningUpdate?() } }
+					if runningHasUpdate { Button(ZagAppLanguage.localized("Update"), systemImage: "arrow.down.circle") { onRunningUpdate?() } }
 				} else {
 					ZagLibraryRepositorySourceLabel(bundleID: app.identifier)
 					Divider()
@@ -266,13 +266,13 @@ struct LibraryCellView: View {
 				}
 			}
 		}
-		.alert("Sign With a Different Apple ID?", isPresented: $confirmSeparateSigning) {
-			Button("Choose Apple ID") { _signSeparateCopy() }
+		.alert(ZagAppLanguage.localized("Sign With a Different Apple ID?"), isPresented: $confirmSeparateSigning) {
+			Button(ZagAppLanguage.localized("Choose Apple ID")) { _signSeparateCopy() }
 			Button(ZagAppLanguage.localized("Cancel"), role: .cancel) {}
 		} message: {
-			Text("The new Apple ID signs a separate copy with different identifiers. The original stays installed. App data, App Groups and Keychain access may not carry over. iOS may require a free installation slot.")
+			Text(verbatim: ZagAppLanguage.localized("The new Apple ID signs a separate copy with different identifiers. The original stays installed. App data, App Groups and Keychain access may not carry over. iOS may require a free installation slot."))
 		}
-		.alert(.localized("Delete Stored Copy?"), isPresented: $isDeleteConfirmationPresented) {
+		.alert(ZagAppLanguage.localized("Delete Stored Copy?"), isPresented: $isDeleteConfirmationPresented) {
 			Button(ZagAppLanguage.localized("Delete"), role: .destructive) {
 				onDeleteApp?(app)
 			}
@@ -358,7 +358,7 @@ extension LibraryCellView {
 				onRemoveManagedApp?(app)
 			} label: {
 				Label(
-					isRemoving ? .localized("Removing…") : .localized("Remove App"),
+					isRemoving ? ZagAppLanguage.localized("Removing…") : ZagAppLanguage.localized("Remove App"),
 					systemImage: isRemoving ? "hourglass" : "minus.circle"
 				)
 			}
@@ -380,7 +380,7 @@ extension LibraryCellView {
 
 		if isManagedInstalled {
 			Button(
-				isRemoving ? .localized("Removing…") : .localized("Remove App"),
+				isRemoving ? ZagAppLanguage.localized("Removing…") : ZagAppLanguage.localized("Remove App"),
 				systemImage: isRemoving ? "hourglass" : "minus.circle",
 				role: .destructive
 			) {
@@ -416,9 +416,9 @@ extension LibraryCellView {
 				Button(ZagAppLanguage.localized("Install"), systemImage: "square.and.arrow.down") { _startNative(installSaved: true) }
 			}
 			if _hasPendingNativeInstall {
-				Button("Export IPA", systemImage: "square.and.arrow.up") { _exportNativeIPA() }
+				Button(ZagAppLanguage.localized("Export IPA"), systemImage: "square.and.arrow.up") { _exportNativeIPA() }
 			}
-			Button("Sign Separate Copy", systemImage: "person.crop.circle.badge.plus") { confirmSeparateSigning = true }
+			Button(ZagAppLanguage.localized("Sign Separate Copy"), systemImage: "person.crop.circle.badge.plus") { confirmSeparateSigning = true }
 		} else if app.isSigned {
 			if isManagedInstalled, let id = app.identifier, _signedAction(update: nil) == .open {
 				Button(ZagAppLanguage.localized("Open"),
@@ -436,7 +436,7 @@ extension LibraryCellView {
 
 			if isManagedInstalled, _signedAction(update: nil) == .open {
 				Button(
-					.localized("Re-install"),
+					ZagAppLanguage.localized("Re-install"),
 					systemImage: "square.and.arrow.down"
 				) {
 					_installImmediately(app)
@@ -464,7 +464,7 @@ extension LibraryCellView {
 				selectedInstallAppPresenting = AnyApp(base: app)
 			}
 		}
-		Button("Customise", systemImage: "slider.horizontal.3") { selectedSigningAppPresenting = AnyApp(base: app) }
+		Button(ZagAppLanguage.localized("Customise"), systemImage: "slider.horizontal.3") { selectedSigningAppPresenting = AnyApp(base: app) }
 	}
 
 	// MARK: - App Store Style Action
@@ -604,7 +604,7 @@ extension LibraryCellView {
 		.lineLimit(1)
 		.offset(y: 26)
 		.accessibilityElement(children: .ignore)
-		.accessibilityLabel(Text(showIdentity ? "\(appleID ? "Apple ID" : "Certificate"), \(info.formatted)" : info.formatted))
+		.accessibilityLabel(Text(verbatim: showIdentity ? ZagAppLanguage.template("{0}, {1}", arguments: [String(describing: appleID ? ZagAppLanguage.localized("Apple ID") : ZagAppLanguage.localized("Certificate")), String(describing: info.formatted)]) : info.formatted))
 	}
 
 	private func _exportNativeIPA() {
@@ -1129,7 +1129,7 @@ private struct ZagLibraryRepositoryBadge: View {
 			}
 			.buttonStyle(.plain)
 			.accessibilityLabel(
-				Text("\(origin?.1.name ?? "Repository") repository")
+				Text(verbatim: ZagAppLanguage.template("{0} repository", arguments: [String(describing: origin?.1.name ?? ZagAppLanguage.localized("Repository"))]))
 			)
 			.accessibilityHint(
 				Text(verbatim: ZagAppLanguage.localized("Opens this app's source repository"))
@@ -1153,7 +1153,7 @@ private struct ZagLibraryRepositorySourceLabel: View {
 			in: sourcesViewModel.sources
 		)?.1.name {
 			Label(
-				"Source: \(repositoryName)",
+				ZagAppLanguage.template("Source: {0}", arguments: [String(describing: repositoryName)]),
 				systemImage: "shippingbox"
 			)
 			.disabled(true)
@@ -1181,28 +1181,28 @@ private struct ZagRunningDetailsSheet: View {
 							Text("\(installation.runningApp.version ?? "Unknown") (\(installation.runningApp.build ?? "Unknown"))").foregroundStyle(.secondary)
 						}
 					}
-					LabeledContent("Signing Method", value: installation.method == .imported ? "Certificate" : installation.method.rawValue)
+					LabeledContent(ZagAppLanguage.localized("Signing Method"), value: installation.method == .imported ? "Certificate" : installation.method.rawValue)
 					if let pair = installation.importedCertificate,
 					   let name = pair.nickname ?? Storage.shared.getProvisionFileDecoded(for: pair)?.Name {
-						LabeledContent("Certificate", value: name)
+						LabeledContent(ZagAppLanguage.localized("Certificate"), value: name)
 					}
 					if let expiry = installation.expiry {
-						LabeledContent("Expiration", value: expiry.formatted(date: .abbreviated, time: .omitted))
-						LabeledContent("Validity") { Text(expiry.expirationInfo(from: Date()).formatted).foregroundStyle(expiry.expirationInfo(from: Date()).color) }
+						LabeledContent(ZagAppLanguage.localized("Expiration"), value: expiry.formatted(date: .abbreviated, time: .omitted))
+						LabeledContent(ZagAppLanguage.localized("Validity")) { Text(expiry.expirationInfo(from: Date()).formatted).foregroundStyle(expiry.expirationInfo(from: Date()).color) }
 					}
 				}
 				if let recovery = installation.recovery {
 					Section { Text(recovery).foregroundStyle(.secondary)
-						Button("Verify Installation") { Task { await installation.inspect(verifyPersonal: true, retry: true) } }.disabled(installation.inspecting)
+						Button(ZagAppLanguage.localized("Verify Installation")) { Task { await installation.inspect(verifyPersonal: true, retry: true) } }.disabled(installation.inspecting)
 					}
 				}
 				if ZagBatchCoordinator.shared.canRefreshRunning() {
-					Section { Button("Refresh") { Task { await ZagBatchCoordinator.shared.refreshRunning() } } }
+					Section { Button(ZagAppLanguage.localized("Refresh")) { Task { await ZagBatchCoordinator.shared.refreshRunning() } } }
 				}
 			}
 			.navigationTitle(ZagAppLanguage.localized("Zag Store"))
 			.navigationBarTitleDisplayMode(.inline)
-			.toolbar { ToolbarItem(placement: .confirmationAction) { Button { dismiss() } label: { Image(systemName: "xmark") }.accessibilityLabel("Close") } }
+			.toolbar { ToolbarItem(placement: .confirmationAction) { Button { dismiss() } label: { Image(systemName: "xmark") }.accessibilityLabel(ZagAppLanguage.localized("Close")) } }
 		}
 	}
 }

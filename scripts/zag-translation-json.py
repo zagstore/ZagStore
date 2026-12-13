@@ -110,6 +110,7 @@ def validate_value(reference, value, key):
     require(not any(ord(c) < 32 and c not in '\n\r\t' or 0xD800 <= ord(c) <= 0xDFFF for c in value), f'{key!r}: invalid control character')
     require(not re.search(r'%(?:\d+\$)?[-+ #0]*(?:\*|\d+\.\*)', reference + value), f'{key!r}: dynamic-width formatting requires manual review')
     require(signature(reference) == signature(value), f'{key!r}: formatting arguments changed')
+    require(sorted(re.findall(r'\{([0-9]+)\}', reference)) == sorted(re.findall(r'\{([0-9]+)\}', value)), f'{key!r}: numbered placeholders changed')
     urls = lambda s: sorted(re.findall(r'https?://[^\s)<>\]"\']+', s))
     require(urls(reference) == urls(value), f'{key!r}: URL changed')
     require(reference.startswith(' ') == value.startswith(' ') and reference.endswith(' ') == value.endswith(' '), f'{key!r}: leading/trailing space changed')

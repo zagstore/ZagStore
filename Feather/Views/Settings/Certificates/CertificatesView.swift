@@ -93,7 +93,7 @@ struct CertificatesView: View {
         if _hasNativeCertificates {
             Section {
                 HStack(spacing: 8) {
-                    Text("Apple ID Certificates")
+                    Text(verbatim: ZagAppLanguage.localized("Apple ID Certificates"))
                     _certificateCountBadge(_nativeCertificates.count)
                 }
                 .modifier(ZagCertificateSectionTitleRow())
@@ -102,10 +102,10 @@ struct CertificatesView: View {
                         .listRowSeparator(.hidden).listRowBackground(Color.clear)
                 }
                 if _visibleNative.isEmpty {
-                    Text("No certificates match your search or filter.").foregroundStyle(.secondary)
+                    Text(verbatim: ZagAppLanguage.localized("No certificates match your search or filter.")).foregroundStyle(.secondary)
                 }
                 ForEach(_visibleNative) { certificate in _nativeCard(certificate) }
-                Text("App provisioning profile expiry appears on the Apps page.")
+                Text(verbatim: ZagAppLanguage.localized("App provisioning profile expiry appears on the Apps page."))
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }
@@ -180,7 +180,7 @@ struct CertificatesView: View {
             if !_certificates.isEmpty {
                 Section {
                     HStack(spacing: 8) {
-                        Text("Imported Certificates")
+                        Text(verbatim: ZagAppLanguage.localized("Imported Certificates"))
                         _certificateCountBadge(_certificates.count)
                     }
                     .modifier(ZagCertificateSectionTitleRow())
@@ -192,7 +192,7 @@ struct CertificatesView: View {
                     }
 
                     if _visible.isEmpty {
-                        Text("No certificates match your search or filter.")
+                        Text(verbatim: ZagAppLanguage.localized("No certificates match your search or filter."))
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     } else {
@@ -215,7 +215,7 @@ struct CertificatesView: View {
                         ZagCertificateToolsView()
                     } label: {
                         Label {
-                            Text("Certificate Health & Tools")
+                            Text(verbatim: ZagAppLanguage.localized("Certificate Health & Tools"))
                                 .foregroundStyle(.primary)
                         } icon: {
                             Image(systemName: "checkmark.seal.fill")
@@ -283,7 +283,7 @@ struct CertificatesView: View {
                     } label: {
                         Image(systemName: "plus")
                     }
-                    .accessibilityLabel("Import Certificate")
+                    .accessibilityLabel(ZagAppLanguage.localized("Import Certificate"))
                 }
                 if insideAccountPopup || openedFromSettings {
                     Button {
@@ -328,7 +328,7 @@ struct CertificatesView: View {
                 ZagCertificateExportView(cert: cert)
             }
         }
-		.alert(.localized("Change Name"), isPresented: $_isRenamingPresenting, presenting: _certToRename) { cert in
+		.alert(ZagAppLanguage.localized("Change Name"), isPresented: $_isRenamingPresenting, presenting: _certToRename) { cert in
 			TextField(ZagAppLanguage.localized("Name"), text: $_newNickname)
 			Button(ZagAppLanguage.localized("Cancel"), role: .cancel) { }
 			Button(ZagAppLanguage.localized("OK")) {
@@ -337,7 +337,7 @@ struct CertificatesView: View {
 			}
 		}
 		.alert(
-			.localized("Delete Certificate?"),
+			ZagAppLanguage.localized("Delete Certificate?"),
 			isPresented: Binding(
 				get: { _pendingCertificateDelete != nil },
 				set: { if !$0 { _pendingCertificateDelete = nil } }
@@ -448,7 +448,7 @@ extension CertificatesView {
     }
 
     private var _libraryControls: some View {
-        Picker("Certificate Filter", selection: $_filter) {
+        Picker(ZagAppLanguage.localized("Certificate Filter"), selection: $_filter) {
             ForEach(LibraryFilter.allCases, id: \.self) { filter in
                 Text(filter.rawValue).tag(filter)
             }
@@ -501,16 +501,16 @@ extension CertificatesView {
                                 in: RoundedRectangle(cornerRadius: 14))
 
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(cert.nickname ?? profile?.Name ?? "Signing Certificate")
+                    Text(verbatim: cert.nickname ?? profile?.Name ?? ZagAppLanguage.localized("Signing Certificate"))
                         .font(.system(size: 20, weight: .semibold))
                         .lineLimit(2)
-                    Text("SN: \(profile?.Name ?? "Unavailable")")
+                    Text(verbatim: ZagAppLanguage.template("SN: {0}", arguments: [String(describing: profile?.Name ?? ZagAppLanguage.localized("Unavailable"))]))
                         .font(.system(size: 11, weight: .bold, design: .rounded))
                         .tracking(0.6)
                         .foregroundStyle(_themeTint)
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)
-                    Text(profile?.TeamName ?? "Unknown signing team")
+                    Text(verbatim: profile?.TeamName ?? ZagAppLanguage.localized("Unknown signing team"))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -536,7 +536,7 @@ extension CertificatesView {
                         let days = Calendar.current.dateComponents([.day], from: Date(), to: expiry).day ?? 0
                         HStack(spacing: 5) {
                             Image(systemName: "clock")
-                            Text(days < 0 ? "Expired" : days == 0 ? "0 days" : "\(days) days")
+                            Text(verbatim: days < 0 ? ZagAppLanguage.localized("Expired") : days == 0 ? ZagAppLanguage.localized("0 days") : ZagAppLanguage.template("Days remaining: {0}", arguments: [String(describing: days)]))
                                 .monospacedDigit()
                         }
                         .foregroundStyle(days <= 30 || attention ? Color.red : _positiveGreen)
@@ -547,7 +547,7 @@ extension CertificatesView {
                 .minimumScaleFactor(0.75)
             }
             .buttonStyle(.plain)
-            .accessibilityHint("Open certificate health and expiry reminders")
+            .accessibilityHint(ZagAppLanguage.localized("Open certificate health and expiry reminders"))
 
             Button {
                 _newNickname = cert.nickname ?? ""
@@ -557,7 +557,7 @@ extension CertificatesView {
                 HStack {
                     Image(systemName: "pencil")
                         .frame(width: 24, alignment: .center)
-                    Text("Rename Certificate")
+                    Text(verbatim: ZagAppLanguage.localized("Rename Certificate"))
                     Spacer()
                 }
                 .font(.system(size: 13, weight: .semibold))
@@ -572,7 +572,7 @@ extension CertificatesView {
                 HStack {
                     Image(systemName: "slider.horizontal.3")
                         .frame(width: 24, alignment: .center)
-                    Text("Inspect Certificate")
+                    Text(verbatim: ZagAppLanguage.localized("Inspect Certificate"))
                     Spacer()
                     Image(systemName: "arrow.up.right")
                 }
@@ -680,16 +680,16 @@ extension CertificatesView {
 		Button(ZagAppLanguage.localized("Get Info"), systemImage: "info.circle") {
 			_isSelectedInfoPresenting = cert
 		}
-        Button("Export Signing Files", systemImage: "square.and.arrow.up") {
+        Button(ZagAppLanguage.localized("Export Signing Files"), systemImage: "square.and.arrow.up") {
             _certToExport = cert
         }
-		Button(.localized("Change Name"), systemImage: "pencil") {
+		Button(ZagAppLanguage.localized("Change Name"), systemImage: "pencil") {
 			_newNickname = cert.nickname ?? ""
 			_certToRename = cert
 			_isRenamingPresenting = true
 		}
 		if cert.nickname != nil {
-			Button(.localized("Remove Name"), systemImage: "minus.circle", role: .destructive) {
+			Button(ZagAppLanguage.localized("Remove Name"), systemImage: "minus.circle", role: .destructive) {
 				cert.nickname = nil
 				Storage.shared.saveContext()
 			}
