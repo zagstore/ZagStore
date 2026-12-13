@@ -2507,7 +2507,22 @@
         }
       }
     },
-    "Centre" : {},
+    "Centre" : {
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Centre"
+          }
+        },
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Center"
+          }
+        }
+      }
+    },
     "Certificate" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3681,6 +3696,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "맞춤 설정"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Customisation"
+          }
+        },
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Customization"
           }
         }
       }
@@ -14477,11 +14504,71 @@
     },
     "Restore repositories?" : {},
     "Restore Settings" : {},
-    "Restore theme colour" : {},
-    "Restore Theme Colour" : {},
-    "Restore theme colour?" : {},
+    "Restore theme colour" : {
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore theme colour"
+          }
+        },
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore theme color"
+          }
+        }
+      }
+    },
+    "Restore Theme Colour" : {
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore Theme Colour"
+          }
+        },
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore Theme Color"
+          }
+        }
+      }
+    },
+    "Restore theme colour?" : {
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore theme colour?"
+          }
+        },
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore theme color?"
+          }
+        }
+      }
+    },
     "Restore Validated Repositories" : {},
-    "Restore Validated Theme Colour" : {},
+    "Restore Validated Theme Colour" : {
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore Validated Theme Colour"
+          }
+        },
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore Validated Theme Color"
+          }
+        }
+      }
+    },
     "Restores all settings contained in a Zag Store settings backup." : {},
     "Retry installing %@" : {},
     "Retry signing %@" : {},
@@ -16756,7 +16843,22 @@
       }
     },
     "Status" : {},
-    "Status Dot Colour" : {},
+    "Status Dot Colour" : {
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Status Dot Colour"
+          }
+        },
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Status Dot Color"
+          }
+        }
+      }
+    },
     "Stop Dictation" : {},
     "Store Cell Appearance" : {
       "extractionState" : "manual",
@@ -19231,7 +19333,95 @@
     "%@ · most recent %@" : {},
     "%lld days ago" : {},
     "Sort By" : {},
-    "Repository Options" : {}
+    "Repository Options" : {},
+    "Language" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "언어"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Language"
+          }
+        },
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Language"
+          }
+        }
+      }
+    },
+    "System Default" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "시스템 기본값"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System Default"
+          }
+        },
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System Default"
+          }
+        }
+      }
+    },
+    "Choose the language used in Zag Store independently of your device language." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "기기 언어와 별개로 Zag Store에서 사용할 언어를 선택하세요."
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose the language used in Zag Store independently of your device language."
+          }
+        },
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose the language used in Zag Store independently of your device language."
+          }
+        }
+      }
+    },
+    "Preview — incomplete translation" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "미리보기 — 번역 미완료"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preview — incomplete translation"
+          }
+        },
+        "en-US" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preview — incomplete translation"
+          }
+        }
+      }
+    }
   },
   "version" : "1.0"
 }

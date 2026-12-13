@@ -20,6 +20,17 @@ struct FeatherApp: App {
 	@UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
 	private let storage = Storage.shared
 
+	@AppStorage(ZagAppLanguage.preferenceKey)
+	private var appLanguagePreference =
+		ZagAppLanguage.defaultLanguage.rawValue
+
+	private var appLanguage: ZagAppLanguage {
+		ZagAppLanguage.effective(
+			ZagAppLanguage(rawValue: appLanguagePreference)
+				?? .defaultLanguage
+		)
+	}
+
 	init() {
 		// Before any view or update check reads the channel.
 		ZagUpdateChannelPreference.migrateToStableDefaultIfNeeded()
@@ -28,21 +39,28 @@ struct FeatherApp: App {
 
 	var body: some Scene {
 		WindowGroup {
-			if storage.storeLoadSucceeded {
-				FeatherOperationalRoot(storage: storage)
-			} else {
-				VStack(spacing: 18) {
-					Image(systemName: "externaldrive.badge.exclamationmark")
-						.font(.system(size: 44)).foregroundStyle(.secondary)
-					Text("Library Unavailable").font(.title2.bold())
-					Text("Zag Store could not open its local library. Your existing apps, certificates and library files have not been automatically deleted. Unlock your device, check available storage, then close and reopen Zag Store. If the issue persists, contact support before deleting the app.")
-						.font(.body).foregroundStyle(.secondary).multilineTextAlignment(.center)
+			Group {
+				if storage.storeLoadSucceeded {
+					FeatherOperationalRoot(storage: storage)
+				} else {
+					VStack(spacing: 18) {
+						Image(systemName: "externaldrive.badge.exclamationmark")
+							.font(.system(size: 44)).foregroundStyle(.secondary)
+						Text("Library Unavailable").font(.title2.bold())
+						Text("Zag Store could not open its local library. Your existing apps, certificates and library files have not been automatically deleted. Unlock your device, check available storage, then close and reopen Zag Store. If the issue persists, contact support before deleting the app.")
+							.font(.body).foregroundStyle(.secondary).multilineTextAlignment(.center)
+					}
+					.padding(28)
+					.frame(maxWidth: 480)
+					.frame(maxWidth: .infinity, maxHeight: .infinity)
+					.onAppear { ZagStartupDiagnostics.mark("ui.storage-recovery") }
 				}
-				.padding(28)
-				.frame(maxWidth: 480)
-				.frame(maxWidth: .infinity, maxHeight: .infinity)
-				.onAppear { ZagStartupDiagnostics.mark("ui.storage-recovery") }
 			}
+			.environment(\.locale, appLanguage.locale)
+			.environment(
+				\.layoutDirection,
+				appLanguage.isRightToLeft ? .rightToLeft : .leftToRight
+			)
 		}
 	}
 }

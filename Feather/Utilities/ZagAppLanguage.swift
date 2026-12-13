@@ -1,0 +1,305 @@
+import Foundation
+
+enum ZagAppLanguage: String, CaseIterable, Identifiable {
+
+    case system = "system"
+    case englishUK = "en-GB"
+    case englishUS = "en-US"
+    case bulgarian = "bg"
+    case arabic = "ar"
+    case czech = "cs"
+    case german = "de"
+    case spanish = "es"
+    case french = "fr"
+    case indonesian = "id"
+    case italian = "it"
+    case korean = "ko"
+    case polish = "pl"
+    case russian = "ru"
+    case turkish = "tr"
+    case vietnamese = "vi"
+    case simplifiedChinese = "zh-Hans"
+
+    static let preferenceKey = "ZagStore.appLanguage"
+    static let defaultLanguage: Self = .englishUK
+
+    // Enable additional languages only after catalogue and
+    // actual interface validation.
+    static let releaseReady: [Self] = [
+        .englishUK, .englishUS
+    ]
+
+    static var previewLanguages: [Self] {
+        #if DEBUG && os(iOS)
+        return [.korean]
+        #else
+        return []
+        #endif
+    }
+
+    var id: String { rawValue }
+
+    var nativeName: String {
+        switch self {
+        case .system: return "System Default"
+        case .englishUK: return "English (UK)"
+        case .englishUS: return "English (US)"
+        case .bulgarian: return "Български"
+        case .arabic: return "العربية"
+        case .czech: return "Čeština"
+        case .german: return "Deutsch"
+        case .spanish: return "Español"
+        case .french: return "Français"
+        case .indonesian: return "Bahasa Indonesia"
+        case .italian: return "Italiano"
+        case .korean: return "한국어"
+        case .polish: return "Polski"
+        case .russian: return "Русский"
+        case .turkish: return "Türkçe"
+        case .vietnamese: return "Tiếng Việt"
+        case .simplifiedChinese: return "中文（简体）"
+        }
+    }
+
+    var isRightToLeft: Bool {
+        self == .arabic
+    }
+
+    static var available: [Self] {
+        [.system] + releaseReady + previewLanguages
+    }
+
+    static func preference(
+        defaults: UserDefaults = .standard
+    ) -> Self {
+        guard let value = defaults.string(
+            forKey: preferenceKey
+        ),
+        let language = Self(rawValue: value),
+        available.contains(language)
+        else {
+            return defaultLanguage
+        }
+
+        return language
+    }
+
+    static func select(
+        _ language: Self,
+        defaults: UserDefaults = .standard
+    ) {
+        guard available.contains(language) else { return }
+
+        defaults.set(
+            language.rawValue,
+            forKey: preferenceKey
+        )
+    }
+
+    static func resolve(
+        _ preference: Self,
+        preferredLanguages: [String] = Locale.preferredLanguages,
+        enabled: [Self] = releaseReady
+    ) -> Self {
+
+        if preference != .system {
+            return enabled.contains(preference)
+                ? preference
+                : defaultLanguage
+        }
+
+        for identifier in preferredLanguages {
+            let value = identifier
+                .replacingOccurrences(of: "_", with: "-")
+                .lowercased()
+
+            if let exact = enabled.first(where: {
+                $0.rawValue.lowercased() == value
+            }) {
+                return exact
+            }
+
+            let parts = value.split(separator: "-")
+            guard let base = parts.first else { continue }
+
+            if base == "zh" {
+                let simplified =
+                    parts.contains("hans") ||
+                    parts.contains("cn") ||
+                    parts.contains("sg")
+
+                let traditional =
+                    parts.contains("hant") ||
+                    parts.contains("tw") ||
+                    parts.contains("hk") ||
+                    parts.contains("mo")
+
+                if simplified,
+                   !traditional,
+                   enabled.contains(.simplifiedChinese) {
+                    return .simplifiedChinese
+                }
+
+                continue
+            }
+
+            if base == "en" {
+                if enabled.contains(.englishUK) {
+                    return .englishUK
+                }
+
+                continue
+            }
+
+            if let match = enabled.first(where: {
+                $0 != .system &&
+                $0.rawValue.lowercased() == String(base)
+            }) {
+                return match
+            }
+        }
+
+        return defaultLanguage
+    }
+
+    static func effective(_ preference: Self) -> Self {
+        // Incomplete languages may be manually previewed
+        // in debug builds, but are never selected automatically.
+        if previewLanguages.contains(preference) {
+            return preference
+        }
+
+        return resolve(preference)
+    }
+
+    static var current: Self {
+        effective(preference())
+    }
+
+    var locale: Locale {
+        Locale(
+            identifier: self == .system
+                ? Self.resolve(.system).rawValue
+                : rawValue
+        )
+    }
+
+    var resourceIdentifiers: [String] {
+        switch self {
+        case .system:
+            return Self.resolve(.system).resourceIdentifiers
+        case .englishUK:
+            return ["en-GB", "en_GB", "en"]
+        case .englishUS:
+            return ["en-US", "en_US", "en"]
+        default:
+            return [rawValue]
+        }
+    }
+
+    static func localized(
+        _ key: String,
+        fallback: String? = nil,
+        table: String? = nil,
+        language: Self = current,
+        bundle: Bundle = .main
+    ) -> String {
+
+        let selected = language == .system
+            ? resolve(.system)
+            : language
+
+        var identifiers = selected.resourceIdentifiers
+
+        identifiers += defaultLanguage.resourceIdentifiers
+
+        var visited = Set<String>()
+
+        let missing = "__ZAG_MISSING_LOCALISATION__"
+
+        for identifier in identifiers {
+            guard visited.insert(identifier).inserted,
+                  let resourceURL = bundle.resourceURL,
+                  let localizedBundle = Bundle(
+                    url: resourceURL.appendingPathComponent(
+                        identifier + ".lproj",
+                        isDirectory: true
+                    )
+                  )
+            else { continue }
+
+            let value = localizedBundle.localizedString(
+                forKey: key,
+                value: missing,
+                table: table
+            )
+
+            if value != missing {
+                return value
+            }
+        }
+
+        return fallback ?? key
+    }
+}
+
+#if os(iOS)
+
+import SwiftUI
+
+struct ZagAppLanguageSettingsView: View {
+
+    @AppStorage(ZagAppLanguage.preferenceKey)
+    private var selection = ZagAppLanguage.defaultLanguage.rawValue
+
+    var body: some View {
+        List {
+            Section {
+                ForEach(ZagAppLanguage.available) { language in
+                    Button {
+                        selection = language.rawValue
+                    } label: {
+                        HStack {
+                            if language == .system {
+                                Text("System Default")
+                            } else {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(verbatim: language.nativeName)
+
+                                    if ZagAppLanguage.previewLanguages.contains(language) {
+                                        Text("Preview — incomplete translation")
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+                            }
+
+                            Spacer()
+
+                            if selection == language.rawValue {
+                                Image(systemName: "checkmark")
+                                    .foregroundStyle(Color.accentColor)
+                                    .font(.body.weight(.semibold))
+                            }
+                        }
+                        .foregroundStyle(.primary)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(
+                        selection == language.rawValue
+                            ? .isSelected : []
+                    )
+                }
+            } footer: {
+                Text(
+                    "Choose the language used in Zag Store independently of your device language."
+                )
+            }
+        }
+        .navigationTitle("Language")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+#endif

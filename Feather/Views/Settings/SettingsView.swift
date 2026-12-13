@@ -145,6 +145,7 @@ enum ZagSettingsDestination: Hashable {
     #endif
     case logging
     case appearance
+    case language
     case dock
     case splash
     case pages
@@ -205,6 +206,9 @@ enum ZagSettingsDestination: Hashable {
             ZagLoggingSettingsView().zagSettingsDestinationAvatar()
         case .appearance:
             AppearanceView().zagSettingsDestinationAvatar()
+        case .language:
+            ZagAppLanguageSettingsView()
+                .zagSettingsDestinationAvatar()
         case .dock:
             ZagDockCustomizationView().zagSettingsDestinationAvatar()
         case .splash:
@@ -326,6 +330,19 @@ struct SettingsView: View {
     var onAccountBack: (() -> Void)? = nil
     var onAccountNavigate: ((ZagSettingsDestination) -> Void)? = nil
 	@AppStorage("Feather.userTintColor") private var userTintColor = "#0090FF"
+
+    @AppStorage(ZagAppLanguage.preferenceKey)
+    private var appLanguagePreference =
+        ZagAppLanguage.defaultLanguage.rawValue
+
+    private var selectedAppLanguage: ZagAppLanguage {
+        let language = ZagAppLanguage(
+            rawValue: appLanguagePreference
+        ) ?? .defaultLanguage
+
+        return ZagAppLanguage.available.contains(language)
+            ? language : .defaultLanguage
+    }
 	@AppStorage("feather.selectedCert") private var _storedSelectedCert: Int = 0
 	@AppStorage(ZagPageStartupPolicy.rememberLastPageKey) private var _rememberLastPage = true
 	@AppStorage(ZagPageStartupPolicy.defaultStartPageKey) private var _defaultStartPage = TabEnum.sources.rawValue
@@ -976,7 +993,7 @@ extension SettingsView {
             ForEach(_settingsSectionOrder.filter { section in
                 switch section {
                 case .display:
-                    return _settingsSearchMatches("Zag Store Appearance App Icon Bottom Dock Customise Dock Shrink on Scroll Splash Screen Animated Splash Screen Splash Sound Main Pages Pages Remember Last Page Default Start Page Sliding Pages")
+                    return _settingsSearchMatches("Zag Store Appearance Language Languages App Language App Icon Bottom Dock Customise Dock Shrink on Scroll Splash Screen Animated Splash Screen Splash Sound Main Pages Pages Remember Last Page Default Start Page Sliding Pages")
                 case .certificates:
                     return _settingsSearchMatches("Certificates Active Certificate Ask every time Allow Customisation Signing")
                 case .features:
@@ -1017,6 +1034,19 @@ extension SettingsView {
             Section {
                 NavigationLink(value: ZagSettingsDestination.appearance) {
                     Label("Appearance", systemImage: "circle.lefthalf.filled")
+                }
+
+                NavigationLink(value: ZagSettingsDestination.language) {
+                    HStack {
+                        Label("Language", systemImage: "globe")
+
+                        Spacer()
+
+                        Text(verbatim: selectedAppLanguage == .system
+                            ? ZagAppLanguage.localized("System Default")
+                            : selectedAppLanguage.nativeName)
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 NavigationLink(value: ZagSettingsDestination.dock) {
                     Label {
