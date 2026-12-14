@@ -568,8 +568,8 @@ final class ZagPairingHandoffReceiver: ObservableObject {
 		case .expired: return host.pick(mac: "The setup expired. Start setup again on the Mac.",
 			pc: "The setup expired. Start setup again on the PC.",
 			computer: "The setup expired. Start setup again on the computer.")
-		case .library: return "This pairing record could not be loaded. Nothing was changed."
-		case .storage: return "The pairing could not be saved. Nothing was changed."
+		case .library: return ZagAppLanguage.localized("This pairing record could not be loaded. Nothing was changed.")
+		case .storage: return ZagAppLanguage.localized("The pairing could not be saved. Nothing was changed.")
 		}
 	}
 
@@ -582,9 +582,9 @@ final class ZagPairingHandoffReceiver: ObservableObject {
 				? "The pairing was received and checked, but this device's services could not be reached, so it is not active yet. Connect your VPN app, then tap Retry Activation."
 				: "The pairing was received and checked, but this device's services could not be reached, so it is not active yet. Connect Zag VPN, then tap Retry Activation."
 		case .sessionSetup:
-			return "The pairing was received, but the secure session with this device could not be set up. Nothing was changed. Check the VPN connection, then tap Retry Activation."
+			return ZagAppLanguage.localized("The pairing was received, but the secure session with this device could not be set up. Nothing was changed. Check the VPN connection, then tap Retry Activation.")
 		case .busy:
-			return "Another device operation was running, so the pairing is not active yet. Nothing was changed. Wait a moment, then tap Retry Activation."
+			return ZagAppLanguage.localized("Another device operation was running, so the pairing is not active yet. Nothing was changed. Wait a moment, then tap Retry Activation.")
 		case .pairingRejected:
 			return host.pick(mac: "This device refused the pairing created by the Mac. Nothing was changed. Keep the device connected to the Mac and start Signing Setup again.",
 				pc: "This device refused the pairing created by the PC. Nothing was changed. Keep the device connected to the PC and start Signing Setup again.",
@@ -598,11 +598,11 @@ final class ZagPairingHandoffReceiver: ObservableObject {
 				pc: "The pairing from the PC is not a valid pairing record. Nothing was changed.",
 				computer: "The pairing from the computer is not a valid pairing record. Nothing was changed.")
 		case .legacyTransport:
-			return "This device uses a pairing file instead of computer pairing. Set it up in Settings › Installation."
+			return ZagAppLanguage.localized("This device uses a pairing file instead of computer pairing. Set it up in Settings › Installation.")
 		case .existingPairing:
-			return "This device already has an installation pairing, so it was kept. Nothing was changed."
+			return ZagAppLanguage.localized("This device already has an installation pairing, so it was kept. Nothing was changed.")
 		case .storage:
-			return "The pairing was checked but could not be saved on this device. Nothing was changed."
+			return ZagAppLanguage.localized("The pairing was checked but could not be saved on this device. Nothing was changed.")
 		case .cancelled:
 			return host.pick(mac: "The setup expired. Start setup again on the Mac.",
 				pc: "The setup expired. Start setup again on the PC.",

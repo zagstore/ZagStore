@@ -92,11 +92,11 @@ enum ZagPairingHandoff {
 
 		var errorDescription: String? {
 			switch self {
-			case .invalid: return "The pairing transfer is invalid."
-			case .expired: return "The pairing transfer expired. Start setup again on the Mac."
-			case .binding: return "The pairing transfer does not match this device or app."
-			case .unsupportedFormat: return "The Mac sent a pairing format this device cannot use."
-			case .recordTooLarge: return "The pairing record from the Mac is too large."
+			case .invalid: return ZagAppLanguage.localized("The pairing transfer is invalid.")
+			case .expired: return ZagAppLanguage.localized("The pairing transfer expired. Start setup again on the Mac.")
+			case .binding: return ZagAppLanguage.localized("The pairing transfer does not match this device or app.")
+			case .unsupportedFormat: return ZagAppLanguage.localized("The Mac sent a pairing format this device cannot use.")
+			case .recordTooLarge: return ZagAppLanguage.localized("The pairing record from the Mac is too large.")
 			}
 		}
 	}

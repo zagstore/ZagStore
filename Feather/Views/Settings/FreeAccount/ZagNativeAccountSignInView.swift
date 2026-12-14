@@ -633,7 +633,7 @@ struct ZagNativeAccountSignInContent: View {
 		switch model.phase {
 		case .signedIn: return "Personal Team and certificate inventory are available."
 		case .failed:   return model.failure?.message ?? "Sign-in did not complete."
-		default:        return "Sign in to your Apple Account on this device."
+		default:        return ZagAppLanguage.localized("Sign in to your Apple Account on this device.")
 		}
 	}
 }

@@ -10,7 +10,7 @@ enum ZagEntitlementCompatibility {
         let error: String?
 
         var title: String {
-            if error != nil { return "Cannot compare entitlements" }
+            if error != nil { return ZagAppLanguage.localized("Cannot compare entitlements") }
             return issues.isEmpty ? "No mismatches detected" : "Potential entitlement conflicts"
         }
         var summary: String {

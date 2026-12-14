@@ -112,8 +112,8 @@ struct ZagLegacyInstallationDiagnosticsView: View {
 	}
 
 	private func claimText(_ record: ZagLegacyPairingRecord) -> String {
-		guard let claimed = record.claimedUDID else { return "Not Stated" }
-		guard let verified = core.pairedIdentity?.udid else { return "Not Yet Checked" }
+		guard let claimed = record.claimedUDID else { return ZagAppLanguage.localized("Not Stated") }
+		guard let verified = core.pairedIdentity?.udid else { return ZagAppLanguage.localized("Not Yet Checked") }
 		return claimed.caseInsensitiveCompare(verified) == .orderedSame ? "Matches" : "Different Device"
 	}
 

@@ -74,23 +74,23 @@ enum ZagDeviceOperationError: LocalizedError, Equatable {
 	var errorDescription: String? {
 		switch self {
 		case .alreadyRunning:
-			return "Another installation or removal is in progress. Try again when it finishes."
+			return ZagAppLanguage.localized("Another installation or removal is in progress. Try again when it finishes.")
 		case .cancelled:
-			return "Cancelled. Nothing was installed or removed."
+			return ZagAppLanguage.localized("Cancelled. Nothing was installed or removed.")
 		case .vpnUnavailable(.notInBuild):
-			return "This copy of Zag Store can't use Zag VPN. Connect a compatible local tunnel, then try again."
+			return ZagAppLanguage.localized("This copy of Zag Store can't use Zag VPN. Connect a compatible local tunnel, then try again.")
 		case .vpnUnavailable(.permissionDenied):
-			return "Zag VPN isn't allowed on this iPhone. Open Zag VPN in Settings and tap Allow, then try again."
+			return ZagAppLanguage.localized("Zag VPN isn't allowed on this iPhone. Open Zag VPN in Settings and tap Allow, then try again.")
 		case .vpnUnavailable(.automaticConnectionOff):
-			return "Zag VPN isn't connected, and automatic connection is off. Connect Zag VPN, then try again."
+			return ZagAppLanguage.localized("Zag VPN isn't connected, and automatic connection is off. Connect Zag VPN, then try again.")
 		case .vpnUnavailable(.otherVPNActive):
-			return "Another VPN is connected. Zag Store won't replace it. Disconnect it, then try again."
+			return ZagAppLanguage.localized("Another VPN is connected. Zag Store won't replace it. Disconnect it, then try again.")
 		case .vpnDidNotConnect:
-			return "Zag VPN didn't connect. Nothing was installed or removed. Try again, or open Zag VPN for details."
+			return ZagAppLanguage.localized("Zag VPN didn't connect. Nothing was installed or removed. Try again, or open Zag VPN for details.")
 		case .cellularBlocked:
 			return "iOS refuses device services through Zag VPN while Mobile Data is the active connection. Connect to Wi-Fi, or switch Mobile Data off in Control Center (Wi-Fi can stay off), then try again. Nothing was installed or removed."
 		case .deviceUnreachable:
-			return "Zag Store couldn't reach this iPhone's device services through Zag VPN. Nothing was installed or removed."
+			return ZagAppLanguage.localized("Zag Store couldn't reach this iPhone's device services through Zag VPN. Nothing was installed or removed.")
 		}
 	}
 }

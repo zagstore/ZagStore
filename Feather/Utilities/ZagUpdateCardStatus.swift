@@ -14,10 +14,10 @@ enum ZagUpdateDownloadSize: Equatable {
 
     var text: String {
         switch self {
-        case .checking: return "Checking download size…"
+        case .checking: return ZagAppLanguage.localized("Checking download size…")
         case .bytes(let bytes): return ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
-        case .fileUnavailable: return "Update file unavailable"
-        case .unknown: return "Download size unavailable"
+        case .fileUnavailable: return ZagAppLanguage.localized("Update file unavailable")
+        case .unknown: return ZagAppLanguage.localized("Download size unavailable")
         }
     }
 
@@ -78,14 +78,14 @@ enum ZagUpdateCardStatus {
         switch action {
         // The same transition that turns the control into the green
         // `Restart to Complete...` pill: verified staging or native completion.
-        case .handedOff: return "Update successful."
-        case .vpnRestartReady: return "Ready to restart."
-        case .awaitingVerification: return "Update not verified."
-        case .progress: return "Update requested..."
+        case .handedOff: return ZagAppLanguage.localized("Update successful.")
+        case .vpnRestartReady: return ZagAppLanguage.localized("Ready to restart.")
+        case .awaitingVerification: return ZagAppLanguage.localized("Update not verified.")
+        case .progress: return ZagAppLanguage.localized("Update requested...")
         case .idle:
             switch failure {
-            case .failed: return "Update failed."
-            case .cancelled: return "Update cancelled."
+            case .failed: return ZagAppLanguage.localized("Update failed.")
+            case .cancelled: return ZagAppLanguage.localized("Update cancelled.")
             case nil: return size.text
             }
         }

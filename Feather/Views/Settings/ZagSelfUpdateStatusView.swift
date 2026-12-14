@@ -397,17 +397,17 @@ struct ZagSelfUpdateStatusView: View {
 
     private var gate4ProgressTitle: String {
         switch gate4.gate4State {
-        case .idle: return "Waiting to start"
-        case .starting: return "Preparing installation..."
-        case .pairVerified: return "Device pairing verified"
-        case .tunnel: return "Connecting to device..."
-        case .rsd: return "Connecting to installation service..."
+        case .idle: return ZagAppLanguage.localized("Waiting to start")
+        case .starting: return ZagAppLanguage.localized("Preparing installation...")
+        case .pairVerified: return ZagAppLanguage.localized("Device pairing verified")
+        case .tunnel: return ZagAppLanguage.localized("Connecting to device...")
+        case .rsd: return ZagAppLanguage.localized("Connecting to installation service...")
         case .installing: return "Transferring signed IPA..."
         case .uploading: return "Transferring signed IPA..."
         case .staged: return "IPA verified - waiting for iOS handoff"
-        case .upgradeSubmitted: return "Update handed off to iOS. Reopen Zag Store after installation."
-        case .progress: return "Installing update..."
-        case .complete: return "Installer reported completion — verify after relaunch"
+        case .upgradeSubmitted: return ZagAppLanguage.localized("Update handed off to iOS. Reopen Zag Store after installation.")
+        case .progress: return ZagAppLanguage.localized("Installing update...")
+        case .complete: return ZagAppLanguage.localized("Installer reported completion — verify after relaunch")
         case .failed(let reason): return "Installation error: \(reason)"
         }
     }
@@ -425,11 +425,11 @@ struct ZagSelfUpdateStatusView: View {
 
     private var gate4PhaseLabel: String {
         switch gate4.gate4State {
-        case .uploading: return "Uploading update"
+        case .uploading: return ZagAppLanguage.localized("Uploading update")
         case .staged, .upgradeSubmitted, .progress, .complete:
-            return "Finishing installation"
-        case .failed: return "Installation interrupted"
-        default: return "Preparing update"
+            return ZagAppLanguage.localized("Finishing installation")
+        case .failed: return ZagAppLanguage.localized("Installation interrupted")
+        default: return ZagAppLanguage.localized("Preparing update")
         }
     }
 
@@ -438,13 +438,13 @@ struct ZagSelfUpdateStatusView: View {
         case .uploading:
             return "Transferring the signed update to your \(ZagDeviceWording.noun)"
         case .staged, .upgradeSubmitted:
-            return "Update transferred. iOS is preparing to replace Zag Store."
+            return ZagAppLanguage.localized("Update transferred. iOS is preparing to replace Zag Store.")
         case .progress:
             return "iOS is installing the update"
         case .complete:
-            return "Installation reported complete. Reopen Zag Store to verify it."
+            return ZagAppLanguage.localized("Installation reported complete. Reopen Zag Store to verify it.")
         default:
-            return "Establishing a secure connection"
+            return ZagAppLanguage.localized("Establishing a secure connection")
         }
     }
 
@@ -595,20 +595,20 @@ struct ZagSelfUpdateStatusView: View {
         let request: NSFetchRequest<Signed> = Signed.fetchRequest()
         request.predicate = NSPredicate(format: "identifier == %@", Bundle.main.bundleIdentifier ?? "")
         guard let matches = try? Storage.shared.context.fetch(request) else {
-            return "Unable to inspect signed updates"
+            return ZagAppLanguage.localized("Unable to inspect signed updates")
         }
         if let uuid = preparedCandidateUUID {
             guard let selected = matches.first(where: { $0.uuid == uuid }) else {
-                return "Prepared candidate no longer exists"
+                return ZagAppLanguage.localized("Prepared candidate no longer exists")
             }
             return "Signed candidate: " + (selected.version ?? "Unknown version")
         }
         switch matches.count {
-        case 0: return "No signed Zag Store update prepared"
+        case 0: return ZagAppLanguage.localized("No signed Zag Store update prepared")
         case 1:
             let candidate = matches[0]
             return "Signed candidate: " + (candidate.version ?? "Unknown version")
-        default: return "Multiple signed candidates — selection required"
+        default: return ZagAppLanguage.localized("Multiple signed candidates — selection required")
         }
     }
 

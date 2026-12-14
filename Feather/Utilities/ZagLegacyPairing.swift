@@ -22,11 +22,11 @@ struct ZagLegacyPairingRecord: Equatable, Sendable {
 
 		var errorDescription: String? {
 			switch self {
-			case .tooLarge: return "The file is too large to be a pairing file."
-			case .notPropertyList: return "The file is not a pairing file (it is not a property list)."
-			case .notPairingRecord: return "The file is not a pairing record."
+			case .tooLarge: return ZagAppLanguage.localized("The file is too large to be a pairing file.")
+			case .notPropertyList: return ZagAppLanguage.localized("The file is not a pairing file (it is not a property list).")
+			case .notPairingRecord: return ZagAppLanguage.localized("The file is not a pairing record.")
 			case .remotePairingRecord:
-				return "This is an RPPairing record for iOS 17 or later. iOS 16 needs a lockdown pairing file (.mobiledevicepairing or .plist) created by a computer."
+				return ZagAppLanguage.localized("This is an RPPairing record for iOS 17 or later. iOS 16 needs a lockdown pairing file (.mobiledevicepairing or .plist) created by a computer.")
 			case .incomplete(let keys): return "The pairing file is incomplete (missing \(keys.joined(separator: ", ")))."
 			}
 		}
@@ -76,7 +76,7 @@ struct ZagLegacyPairingStore {
 			switch self {
 			case .unreadable: return "The selected file could not be read."
 			case .invalid(let failure): return failure.localizedDescription
-			case .rejectedByLibrary: return "The device library could not load this pairing file."
+			case .rejectedByLibrary: return ZagAppLanguage.localized("The device library could not load this pairing file.")
 			case .couldNotSave(let reason): return "The pairing file could not be saved: \(reason)"
 			}
 		}

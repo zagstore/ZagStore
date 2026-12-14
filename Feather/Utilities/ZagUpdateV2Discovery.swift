@@ -10,13 +10,13 @@ enum ZagUpdateV2Discovery {
 
         var errorDescription: String? {
             switch self {
-            case .unprovisionedTrust: return "This version of Zag Store has no update signing key."
+            case .unprovisionedTrust: return ZagAppLanguage.localized("This version of Zag Store has no update signing key.")
             case .invalidChannel: return "This update channel isn't supported."
-            case .insecureURL: return "The update address isn't secure."
-            case .invalidResponse: return "The update server sent an unexpected response."
+            case .insecureURL: return ZagAppLanguage.localized("The update address isn't secure.")
+            case .invalidResponse: return ZagAppLanguage.localized("The update server sent an unexpected response.")
             case .httpStatus(404): return "No update information is published for this channel yet."
             case .httpStatus(let code): return "The update server responded with HTTP \(code)."
-            case .oversizedResponse: return "The update information is too large."
+            case .oversizedResponse: return ZagAppLanguage.localized("The update information is too large.")
             }
         }
     }

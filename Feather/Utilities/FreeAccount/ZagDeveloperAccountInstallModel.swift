@@ -65,11 +65,11 @@ final class ZagDeveloperAccountInstallModel: ObservableObject {
 		case .installed(let record):
 			return "Installed and verified on the device. It is signed until \(record.profileExpiresAt.formatted(date: .abbreviated, time: .omitted))."
 		case .installedUnverified:
-			return "Installed, but the device's profile could not be read back to confirm it."
+			return ZagAppLanguage.localized("Installed, but the device's profile could not be read back to confirm it.")
 		case .notConnected:
-			return "Connect your App Store Connect API key first."
+			return ZagAppLanguage.localized("Connect your App Store Connect API key first.")
 		case .unsupportedApp:
-			return "This app has extensions or app groups, which Developer Account signing does not support yet."
+			return ZagAppLanguage.localized("This app has extensions or app groups, which Developer Account signing does not support yet.")
 		case .failed(let error):
 			return message(for: error)
 		}
@@ -79,26 +79,26 @@ final class ZagDeveloperAccountInstallModel: ObservableObject {
 		switch error {
 		case .disabled: return "Developer Account signing is not available in this version of Zag Store."
 		case .cancelled: return "Cancelled. Nothing was installed; the next attempt continues where this one stopped."
-		case .noIdentity: return "The signing certificate could not be read from this device's Keychain."
-		case .signing: return "The app could not be signed."
-		case .install: return "The device did not accept the app. Check that it is paired, unlocked and in Developer Mode."
-		case .notVerified: return "The app was installed, but the device reports a different profile. Try again."
+		case .noIdentity: return ZagAppLanguage.localized("The signing certificate could not be read from this device's Keychain.")
+		case .signing: return ZagAppLanguage.localized("The app could not be signed.")
+		case .install: return ZagAppLanguage.localized("The device did not accept the app. Check that it is paired, unlocked and in Developer Mode.")
+		case .notVerified: return ZagAppLanguage.localized("The app was installed, but the device reports a different profile. Try again.")
 		case .profileReplacementBlocked(let names):
-			return "Apple would not create a new profile while both of Zag Store's profiles for this app still exist. Nothing was deleted. "
+			return ZagAppLanguage.localized("Apple would not create a new profile while both of Zag Store's profiles for this app still exist. Nothing was deleted. ")
 				+ "Remove one of them (\(names.joined(separator: " or "))) under Profiles in the Apple Developer website, then try again."
 		case .provisioning(let kind):
 			switch kind {
 			case .sessionRejected:
-				return "App Store Connect refused this key. It may have been revoked, or it lacks the Admin role (Certificates, Identifiers & Profiles)."
+				return ZagAppLanguage.localized("App Store Connect refused this key. It may have been revoked, or it lacks the Admin role (Certificates, Identifiers & Profiles).")
 			case .network, .timedOut: return "Zag Store could not reach App Store Connect. Check your connection and try again."
 			case .rateLimited: return "App Store Connect is rate-limiting this key. Try again in a little while."
 			case .cancelled: return "Cancelled. Nothing was installed; the next attempt continues where this one stopped."
-			case .deviceLimitReached: return "Your team has reached its device limit for this membership year."
+			case .deviceLimitReached: return ZagAppLanguage.localized("Your team has reached its device limit for this membership year.")
 			case .certificateMustBeRevoked:
-				return "Your team has reached its development certificate limit. Revoke one in the Apple Developer website, then try again."
+				return ZagAppLanguage.localized("Your team has reached its development certificate limit. Revoke one in the Apple Developer website, then try again.")
 			case .identifierUnavailable(let identifier): return "The bundle ID \(identifier) belongs to another team."
 			case .keyStorage: return "The signing key could not be stored in this device's Keychain."
-			case .invalidProfile: return "Apple issued a profile that does not match this app, device or certificate."
+			case .invalidProfile: return ZagAppLanguage.localized("Apple issued a profile that does not match this app, device or certificate.")
 			default: return "App Store Connect returned something Zag Store does not understand."
 			}
 		}

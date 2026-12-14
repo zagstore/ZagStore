@@ -30,13 +30,13 @@ enum ZagRPPairingUninstallFailure: LocalizedError, Equatable {
 	var errorDescription: String? {
 		switch self {
 		case .connectionBusy:
-			return "Zag Store's device connection stayed busy, so the app was not removed. Try again in a moment."
+			return ZagAppLanguage.localized("Zag Store's device connection stayed busy, so the app was not removed. Try again in a moment.")
 		case .requestFailed(let message):
 			return "The app was not removed. \(message)"
 		case .stillInstalled:
 			return "iOS accepted the removal request, but the app is still installed."
 		case .cancelled:
-			return "Cancelled. The app was not removed."
+			return ZagAppLanguage.localized("Cancelled. The app was not removed.")
 		}
 	}
 }

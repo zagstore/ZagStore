@@ -99,30 +99,30 @@ struct ZagFreeAccountFailure: Codable, Equatable, Sendable {
 
 	var message: String {
 		switch kind {
-		case .invalidCredentials: return "Your Apple Account email or password was not accepted."
+		case .invalidCredentials: return ZagAppLanguage.localized("Your Apple Account email or password was not accepted.")
 		case .twoFactorRejected: return "The verification code was not accepted."
-		case .accountLocked: return "Apple has locked or restricted this Apple Account."
-		case .rateLimited: return "Apple is limiting sign-in attempts for now."
-		case .network: return "Apple's servers could not be reached."
-		case .anisetteUnavailable: return "Sign-in data from the anisette service is unavailable."
-		case .unexpectedResponse: return "Apple returned a response Zag Store does not recognise."
-		case .cancelled: return "Sign-in was cancelled."
-		case .differentAccount: return "You signed in with a different Apple Account. This account was not changed."
-		case .unavailable: return "Apple Account sign-in is not available in this version of Zag Store."
-		case .addressNotRecognised: return "This Apple Account is already in Zag Store under a different address. Nothing was changed."
+		case .accountLocked: return ZagAppLanguage.localized("Apple has locked or restricted this Apple Account.")
+		case .rateLimited: return ZagAppLanguage.localized("Apple is limiting sign-in attempts for now.")
+		case .network: return ZagAppLanguage.localized("Apple's servers could not be reached.")
+		case .anisetteUnavailable: return ZagAppLanguage.localized("Sign-in data from the anisette service is unavailable.")
+		case .unexpectedResponse: return ZagAppLanguage.localized("Apple returned a response Zag Store does not recognise.")
+		case .cancelled: return ZagAppLanguage.localized("Sign-in was cancelled.")
+		case .differentAccount: return ZagAppLanguage.localized("You signed in with a different Apple Account. This account was not changed.")
+		case .unavailable: return ZagAppLanguage.localized("Apple Account sign-in is not available in this version of Zag Store.")
+		case .addressNotRecognised: return ZagAppLanguage.localized("This Apple Account is already in Zag Store under a different address. Nothing was changed.")
 		}
 	}
 
 	var recovery: String {
 		switch kind {
 		case .invalidCredentials, .twoFactorRejected, .cancelled: return "Sign in again"
-		case .accountLocked: return "Unlock your account at account.apple.com"
-		case .rateLimited: return "Try again later"
-		case .network, .anisetteUnavailable: return "Check your connection and try again"
-		case .unexpectedResponse: return "Update Zag Store"
-		case .differentAccount: return "Sign in with this account's Apple ID, or add the other account separately"
-		case .unavailable: return "Use an imported certificate for now"
-		case .addressNotRecognised: return "Sign in with the address you first used for this account"
+		case .accountLocked: return ZagAppLanguage.localized("Unlock your account at account.apple.com")
+		case .rateLimited: return ZagAppLanguage.localized("Try again later")
+		case .network, .anisetteUnavailable: return ZagAppLanguage.localized("Check your connection and try again")
+		case .unexpectedResponse: return ZagAppLanguage.localized("Update Zag Store")
+		case .differentAccount: return ZagAppLanguage.localized("Sign in with this account's Apple ID, or add the other account separately")
+		case .unavailable: return ZagAppLanguage.localized("Use an imported certificate for now")
+		case .addressNotRecognised: return ZagAppLanguage.localized("Sign in with the address you first used for this account")
 		}
 	}
 

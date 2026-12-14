@@ -104,28 +104,28 @@ struct ZagAccountActivityKind: RawRepresentable, Hashable, Codable, Sendable {
 	/// category so a newer event is never shown as raw text.
 	func title(category: ZagAccountActivityCategory) -> String {
 		switch self {
-		case .avatarChanged: return "Profile photo changed"
-		case .avatarRemoved: return "Profile photo removed"
-		case .settingsBackupExported: return "Settings backup exported"
-		case .settingsBackupRestored: return "Settings restored from backup"
-		case .settingsBackupFailed: return "Settings backup could not be restored"
-		case .accountCreated: return "Account created"
-		case .profileUpdated: return "Profile updated"
-		case .preferencesUpdated: return "Preferences updated"
-		case .backupCreated: return "Backup created"
-		case .backupSynchronised: return "Backup synchronised"
-		case .backupRestored: return "Backup restored"
-		case .backupSyncFailed: return "Backup synchronisation failed"
-		case .repositoryImported: return "Repository imported"
-		case .repositoriesSynchronised: return "Repositories synchronised"
-		case .deviceLinked: return "Device linked"
-		case .deviceRemoved: return "Device removed"
-		case .membershipActivated: return "Membership activated"
-		case .membershipChanged: return "Membership changed"
-		case .membershipProviderLinked: return "Membership account linked"
-		case .membershipProviderDisconnected: return "Membership account disconnected"
+		case .avatarChanged: return ZagAppLanguage.localized("Profile photo changed")
+		case .avatarRemoved: return ZagAppLanguage.localized("Profile photo removed")
+		case .settingsBackupExported: return ZagAppLanguage.localized("Settings backup exported")
+		case .settingsBackupRestored: return ZagAppLanguage.localized("Settings restored from backup")
+		case .settingsBackupFailed: return ZagAppLanguage.localized("Settings backup could not be restored")
+		case .accountCreated: return ZagAppLanguage.localized("Account created")
+		case .profileUpdated: return ZagAppLanguage.localized("Profile updated")
+		case .preferencesUpdated: return ZagAppLanguage.localized("Preferences updated")
+		case .backupCreated: return ZagAppLanguage.localized("Backup created")
+		case .backupSynchronised: return ZagAppLanguage.localized("Backup synchronised")
+		case .backupRestored: return ZagAppLanguage.localized("Backup restored")
+		case .backupSyncFailed: return ZagAppLanguage.localized("Backup synchronisation failed")
+		case .repositoryImported: return ZagAppLanguage.localized("Repository imported")
+		case .repositoriesSynchronised: return ZagAppLanguage.localized("Repositories synchronised")
+		case .deviceLinked: return ZagAppLanguage.localized("Device linked")
+		case .deviceRemoved: return ZagAppLanguage.localized("Device removed")
+		case .membershipActivated: return ZagAppLanguage.localized("Membership activated")
+		case .membershipChanged: return ZagAppLanguage.localized("Membership changed")
+		case .membershipProviderLinked: return ZagAppLanguage.localized("Membership account linked")
+		case .membershipProviderDisconnected: return ZagAppLanguage.localized("Membership account disconnected")
 		case .securitySignIn: return "Signed in"
-		case .securityPasswordChanged: return "Password changed"
+		case .securityPasswordChanged: return ZagAppLanguage.localized("Password changed")
 		default: return "\(category.title) activity"
 		}
 	}

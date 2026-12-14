@@ -24,17 +24,17 @@ enum ZagUpdateMetadataV2 {
             var errorDescription: String? {
                 switch self {
                 case .invalidEnvelope:
-                    return "The update information is malformed."
+                    return ZagAppLanguage.localized("The update information is malformed.")
                 case .untrustedKey:
-                    return "The update information is signed with a key this version of Zag Store doesn't trust."
+                    return ZagAppLanguage.localized("The update information is signed with a key this version of Zag Store doesn't trust.")
                 case .invalidSignature:
-                    return "The update information's signature is invalid."
+                    return ZagAppLanguage.localized("The update information's signature is invalid.")
                 case .invalidPayload:
-                    return "The update information doesn't match this app or channel."
+                    return ZagAppLanguage.localized("The update information doesn't match this app or channel.")
                 case .expired:
-                    return "The published update information has expired. Zag Store will find updates again once it is renewed."
+                    return ZagAppLanguage.localized("The published update information has expired. Zag Store will find updates again once it is renewed.")
                 case .notYetValid:
-                    return "The update information isn't valid yet. Check that this device's date and time are correct."
+                    return ZagAppLanguage.localized("The update information isn't valid yet. Check that this device's date and time are correct.")
                 }
             }
         }

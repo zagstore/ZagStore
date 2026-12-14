@@ -2133,9 +2133,9 @@ private enum InstalledAppsError: LocalizedError {
 
 	var errorDescription: String? {
 		switch self {
-		case .alreadyRunning: return "An installed-app refresh is already running."
+		case .alreadyRunning: return ZagAppLanguage.localized("An installed-app refresh is already running.")
 		case .notPaired: return "Pair this \(ZagDeviceWording.noun) with Zag Store before refreshing installed apps."
-		case .couldNotStart: return "The installed-app refresh could not be started."
+		case .couldNotStart: return ZagAppLanguage.localized("The installed-app refresh could not be started.")
 		case .refreshFailed(let message): return message
 		}
 	}
@@ -2169,7 +2169,7 @@ private enum Gate4InstallError: LocalizedError, CustomNSError {
 		case .alreadyRunning:
 			return "Another RPPairing installation is already running."
 		case .couldNotStart:
-			return "The RPPairing installer could not be started."
+			return ZagAppLanguage.localized("The RPPairing installer could not be started.")
 		case .installFailed(let message):
 			if message.localizedCaseInsensitiveContains("pair-verify failed") &&
 				message.localizedCaseInsensitiveContains("socket io failed") {
@@ -2202,11 +2202,11 @@ private enum Gate4UninstallError: LocalizedError {
 	var errorDescription: String? {
 		switch self {
 		case .alreadyRunning:
-			return "Another RPPairing uninstall is already running."
+			return ZagAppLanguage.localized("Another RPPairing uninstall is already running.")
 		case .invalidBundleID:
 			return "The app does not have a valid bundle identifier."
 		case .couldNotStart:
-			return "The RPPairing uninstaller could not be started."
+			return ZagAppLanguage.localized("The RPPairing uninstaller could not be started.")
 		case .uninstallFailed(let message):
 			return message
 		}

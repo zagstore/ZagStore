@@ -235,9 +235,9 @@ struct ZagDeviceReadiness: Equatable, Sendable {
 	/// One line for the overview; the rows below give the details.
 	var headline: String {
 		switch pairing {
-		case .missing: return "Pair this device to install apps"
-		case .cleanupPending: return "Finish removing the old pairing"
-		case .invalid: return "Pairing needs to be renewed"
+		case .missing: return ZagAppLanguage.localized("Pair this device to install apps")
+		case .cleanupPending: return ZagAppLanguage.localized("Finish removing the old pairing")
+		case .invalid: return ZagAppLanguage.localized("Pairing needs to be renewed")
 		default: break
 		}
 		if !signing.isReady {
@@ -245,8 +245,8 @@ struct ZagDeviceReadiness: Equatable, Sendable {
 		}
 		switch connection {
 		case .connected: return "Ready to sign and install"
-		case .checking: return "Checking connection…"
-		case .problem: return "Connection needs attention"
+		case .checking: return ZagAppLanguage.localized("Checking connection…")
+		case .problem: return ZagAppLanguage.localized("Connection needs attention")
 		case .notChecked, .disconnected:
 			return connectsAutomatically ? "Ready to sign and install" : "Ready to sign · connect Zag VPN to install"
 		}
@@ -254,12 +254,12 @@ struct ZagDeviceReadiness: Equatable, Sendable {
 
 	var pairingText: String {
 		switch pairing {
-		case .missing: return "Not paired"
-		case .cleanupPending: return "Cleanup required"
+		case .missing: return ZagAppLanguage.localized("Not paired")
+		case .cleanupPending: return ZagAppLanguage.localized("Cleanup required")
 		case .saved: return "Saved"
 		case .verified: return "Verified"
-		case .invalid: return "Needs renewal"
-		case .unverified: return "Saved, not verified"
+		case .invalid: return ZagAppLanguage.localized("Needs renewal")
+		case .unverified: return ZagAppLanguage.localized("Saved, not verified")
 		}
 	}
 
@@ -268,7 +268,7 @@ struct ZagDeviceReadiness: Equatable, Sendable {
 		case .notChecked: return "Not checked"
 		case .checking: return "Checking…"
 		case .connected: return "Reachable"
-		case .problem: return "Not responding"
+		case .problem: return ZagAppLanguage.localized("Not responding")
 		case .disconnected: return connectsAutomatically ? "On demand" : "Not connected"
 		}
 	}

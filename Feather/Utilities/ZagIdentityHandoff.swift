@@ -757,12 +757,12 @@ private struct ZagAutomaticIdentitySetupView: View {
     }
 
     private var identityTitle: String {
-        if setupComplete { return "Signing Setup Complete" }
-        if verifiedExisting || handoff.identityVerified { return "Signing Identity Ready" }
+        if setupComplete { return ZagAppLanguage.localized("Signing Setup Complete") }
+        if verifiedExisting || handoff.identityVerified { return ZagAppLanguage.localized("Signing Identity Ready") }
         if pairingOnly { return pairingReceiver.installationVerified ? "Installation Pairing Ready" : "Installation Pairing" }
-        if handoff.identityImported { return "Signing Identity Received" }
-        if handoff.identityKept { return "Existing Signing Identity Kept" }
-        if notice != nil || handoff.message != nil { return "Signing Setup Incomplete" }
+        if handoff.identityImported { return ZagAppLanguage.localized("Signing Identity Received") }
+        if handoff.identityKept { return ZagAppLanguage.localized("Existing Signing Identity Kept") }
+        if notice != nil || handoff.message != nil { return ZagAppLanguage.localized("Signing Setup Incomplete") }
         if checkingExisting { return host.pick(mac: "Apple ID from Your Mac",
                 pc: "Apple ID from Your PC",
                 computer: "Apple ID from Your Computer") }
@@ -778,15 +778,15 @@ private struct ZagAutomaticIdentitySetupView: View {
         return ("person.badge.key.fill", .accent)
     }
     private var headerMessage: String {
-        if setupComplete { return "Your signing identity is ready. This installation is verified for renewal." }
-        if pairingOnly { return "Set up installation pairing without changing your signing identity." }
+        if setupComplete { return ZagAppLanguage.localized("Your signing identity is ready. This installation is verified for renewal.") }
+        if pairingOnly { return ZagAppLanguage.localized("Set up installation pairing without changing your signing identity.") }
         if handoff.identityImported && handoff.setupAcknowledged {
-            return "Your signing identity has been transferred successfully."
+            return ZagAppLanguage.localized("Your signing identity has been transferred successfully.")
         }
         if handoff.identityKept {
-            return "Apple ID signed in. This device keeps its own working signing identity."
+            return ZagAppLanguage.localized("Apple ID signed in. This device keeps its own working signing identity.")
         }
-        return "Use the signing identity from your trusted USB connection. This copy keeps the certificate it was installed with."
+        return ZagAppLanguage.localized("Use the signing identity from your trusted USB connection. This copy keeps the certificate it was installed with.")
     }
 
     private var offersPairing: Bool {

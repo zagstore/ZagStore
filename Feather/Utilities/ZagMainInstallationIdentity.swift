@@ -15,15 +15,15 @@ struct ZagMainInstallationIdentity: Sendable {
 		var diagnostic: String {
 			switch self {
 			case .executable: return "The main app executable or bundle identifier is unavailable."
-			case .signer: return "The signing certificate could not be read from the main executable."
-			case .missingProfile: return "The main app has no embedded provisioning profile."
-			case .unreadableProfile: return "The main app’s embedded provisioning profile could not be read."
+			case .signer: return ZagAppLanguage.localized("The signing certificate could not be read from the main executable.")
+			case .missingProfile: return ZagAppLanguage.localized("The main app has no embedded provisioning profile.")
+			case .unreadableProfile: return ZagAppLanguage.localized("The main app’s embedded provisioning profile could not be read.")
 			case .cms(let reason): return "The main profile failed CMS verification (\(reason))."
-			case .malformedProfile: return "The authenticated main profile is missing required provisioning fields."
-			case .certificate: return "The main app’s signing certificate is absent from its profile."
-			case .team: return "The main app’s signing team and profile do not match."
+			case .malformedProfile: return ZagAppLanguage.localized("The authenticated main profile is missing required provisioning fields.")
+			case .certificate: return ZagAppLanguage.localized("The main app’s signing certificate is absent from its profile.")
+			case .team: return ZagAppLanguage.localized("The main app’s signing team and profile do not match.")
 			case .application: return "The signed application identifier does not match the main bundle and profile."
-			case .entitlements: return "The main app’s signed entitlements could not be read or exceed its profile’s grants."
+			case .entitlements: return ZagAppLanguage.localized("The main app’s signed entitlements could not be read or exceed its profile’s grants.")
 			}
 		}
 	}

@@ -26,15 +26,15 @@ enum ZagCertificateExpiryNotifications {
                 let accepted = try await center.requestAuthorization(options: [.alert, .badge, .sound])
                 if !accepted {
                     UserDefaults.standard.set(false, forKey: enabledKey)
-                    return "Notifications were not authorised. You can enable them in iOS Settings."
+                    return ZagAppLanguage.localized("Notifications were not authorised. You can enable them in iOS Settings.")
                 }
             } catch {
                 UserDefaults.standard.set(false, forKey: enabledKey)
-                return "Notification permission could not be requested."
+                return ZagAppLanguage.localized("Notification permission could not be requested.")
             }
         } else if settings.authorizationStatus == .denied {
             UserDefaults.standard.set(false, forKey: enabledKey)
-            return "Notifications are disabled for Zag Store in iOS Settings."
+            return ZagAppLanguage.localized("Notifications are disabled for Zag Store in iOS Settings.")
         }
 
         await refresh()

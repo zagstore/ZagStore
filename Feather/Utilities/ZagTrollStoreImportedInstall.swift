@@ -8,10 +8,10 @@ enum ZagTrollStoreImportedInstall {
         case unavailable, protectedInstallation, missingApp, busy
         var errorDescription: String? {
             switch self {
-            case .unavailable: return "Enable TrollStore in Signing Options first."
-            case .protectedInstallation: return "This route is for imported apps, not for replacing a managed Apple ID or certificate installation. Use the original signing method for that app."
-            case .missingApp: return "The original imported app is unavailable."
-            case .busy: return "Finish the current TrollStore handoff first."
+            case .unavailable: return ZagAppLanguage.localized("Enable TrollStore in Signing Options first.")
+            case .protectedInstallation: return ZagAppLanguage.localized("This route is for imported apps, not for replacing a managed Apple ID or certificate installation. Use the original signing method for that app.")
+            case .missingApp: return ZagAppLanguage.localized("The original imported app is unavailable.")
+            case .busy: return ZagAppLanguage.localized("Finish the current TrollStore handoff first.")
             }
         }
     }

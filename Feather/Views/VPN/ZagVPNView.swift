@@ -346,7 +346,7 @@ struct ZagVPNView: View {
 			case .none: return "Off"
 			}
 		}
-		if vpn.otherVPN == .compatibleTunnel && !vpn.isActive { return "Other app" }
+		if vpn.otherVPN == .compatibleTunnel && !vpn.isActive { return ZagAppLanguage.localized("Other app") }
 		return ZagAppLanguage.localized(vpn.statusTitle)
 	}
 
@@ -491,9 +491,9 @@ struct ZagVPNView: View {
 	private var stageText: String {
 		switch operations.stage {
 		case .idle: return ""
-		case .connecting: return "Connecting for a device operation…"
-		case .checkingDevice: return "Checking device services…"
-		case .adaptingConnection: return "Adapting the tunnel for Mobile Data…"
+		case .connecting: return ZagAppLanguage.localized("Connecting for a device operation…")
+		case .checkingDevice: return ZagAppLanguage.localized("Checking device services…")
+		case .adaptingConnection: return ZagAppLanguage.localized("Adapting the tunnel for Mobile Data…")
 		case .running: return "Device operation in progress"
 		}
 	}
@@ -559,7 +559,7 @@ struct ZagVPNView: View {
 	}
 
 	private var sessionPlaceholder: String {
-		if !vpn.isConnected { return "Counters appear while Zag VPN is connected." }
+		if !vpn.isConnected { return ZagAppLanguage.localized("Counters appear while Zag VPN is connected.") }
 		return vpn.statisticsUnavailable ? "The tunnel didn't report its counters." : "Reading counters…"
 	}
 
@@ -877,16 +877,16 @@ struct ZagVPNDiagnosticsView: View {
 	private var capabilityText: String {
 		switch vpn.capability {
 		case .available: return "Available"
-		case .notInBuild: return "Not in this build"
-		case .notEntitled: return "Packet Tunnel not granted"
+		case .notInBuild: return ZagAppLanguage.localized("Not in this build")
+		case .notEntitled: return ZagAppLanguage.localized("Packet Tunnel not granted")
 		}
 	}
 
 	private var otherText: String {
 		switch vpn.otherVPN {
 		case .none: return "None"
-		case .compatibleTunnel: return "Compatible local tunnel"
-		case .different: return "Another VPN"
+		case .compatibleTunnel: return ZagAppLanguage.localized("Compatible local tunnel")
+		case .different: return ZagAppLanguage.localized("Another VPN")
 		}
 	}
 }
@@ -1036,10 +1036,10 @@ struct ZagVPNConfigurationView: View {
 
 	private func resultText(_ result: ZagVPNController.ApplyResult) -> String {
 		switch result {
-		case .saved: return "Saved. It applies the next time Zag VPN connects."
-		case .applied: return "Saved and applied. Zag VPN reconnected with the new configuration."
-		case .deferred: return "Saved. Zag VPN reconnects with it when the current device operation finishes."
-		case .invalid: return "Not saved: the configuration isn't valid."
+		case .saved: return ZagAppLanguage.localized("Saved. It applies the next time Zag VPN connects.")
+		case .applied: return ZagAppLanguage.localized("Saved and applied. Zag VPN reconnected with the new configuration.")
+		case .deferred: return ZagAppLanguage.localized("Saved. Zag VPN reconnects with it when the current device operation finishes.")
+		case .invalid: return ZagAppLanguage.localized("Not saved: the configuration isn't valid.")
 		}
 	}
 

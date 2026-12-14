@@ -34,12 +34,12 @@ enum ZagStorageCategory: String, CaseIterable, Codable, Sendable {
 		switch self {
 		case .appBundle: return "Zag Store App"
 		case .importedApps: return "Downloaded Apps"
-		case .signedApps: return "Signed Apps"
+		case .signedApps: return ZagAppLanguage.localized("Signed Apps")
 		case .exportedPackages: return "Exported Packages"
 		case .temporary: return "Temporary Files"
-		case .artworkCaches: return "Artwork & Image Cache"
-		case .repositoryCaches: return "Repository & News Cache"
-		case .otherCaches: return "Other Caches"
+		case .artworkCaches: return ZagAppLanguage.localized("Artwork & Image Cache")
+		case .repositoryCaches: return ZagAppLanguage.localized("Repository & News Cache")
+		case .otherCaches: return ZagAppLanguage.localized("Other Caches")
 		case .logs: return "Logs & Diagnostics"
 		case .signingAndPairing: return "Certificates & Pairing"
 		case .appData: return "Settings & Databases"
@@ -48,17 +48,17 @@ enum ZagStorageCategory: String, CaseIterable, Codable, Sendable {
 
 	var explanation: String {
 		switch self {
-		case .appBundle: return "Zag Store itself, as installed by iOS."
-		case .importedApps: return "Apps downloaded or imported into Zag Store, kept so they can be signed again."
-		case .signedApps: return "Signed copies Zag Store keeps for installing and renewing apps. Manage them in Apps."
-		case .exportedPackages: return "IPA files you exported from Zag Store."
-		case .temporary: return "Working files from downloads, extraction and signing."
-		case .artworkCaches: return "App icons, screenshots and artwork. Downloaded again when needed."
-		case .repositoryCaches: return "Saved repository responses and news. Downloaded again when needed."
-		case .otherCaches: return "Other data iOS may also remove when storage is low."
-		case .logs: return "Diagnostic logs kept on this device."
-		case .signingAndPairing: return "Certificates, pairing records and signing state. Required for signing and installing."
-		case .appData: return "Settings, repository lists, activity history and other Zag Store data."
+		case .appBundle: return ZagAppLanguage.localized("Zag Store itself, as installed by iOS.")
+		case .importedApps: return ZagAppLanguage.localized("Apps downloaded or imported into Zag Store, kept so they can be signed again.")
+		case .signedApps: return ZagAppLanguage.localized("Signed copies Zag Store keeps for installing and renewing apps. Manage them in Apps.")
+		case .exportedPackages: return ZagAppLanguage.localized("IPA files you exported from Zag Store.")
+		case .temporary: return ZagAppLanguage.localized("Working files from downloads, extraction and signing.")
+		case .artworkCaches: return ZagAppLanguage.localized("App icons, screenshots and artwork. Downloaded again when needed.")
+		case .repositoryCaches: return ZagAppLanguage.localized("Saved repository responses and news. Downloaded again when needed.")
+		case .otherCaches: return ZagAppLanguage.localized("Other data iOS may also remove when storage is low.")
+		case .logs: return ZagAppLanguage.localized("Diagnostic logs kept on this device.")
+		case .signingAndPairing: return ZagAppLanguage.localized("Certificates, pairing records and signing state. Required for signing and installing.")
+		case .appData: return ZagAppLanguage.localized("Settings, repository lists, activity history and other Zag Store data.")
 		}
 	}
 }

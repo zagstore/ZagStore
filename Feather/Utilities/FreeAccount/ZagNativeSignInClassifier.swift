@@ -53,12 +53,12 @@ struct ZagNativeSignInFailure: Equatable, Sendable {
 
 	var recoveryText: String {
 		switch recovery {
-		case .retry:            return "Please try signing in again."
-		case .checkCredentials: return "Check your Apple Account, password or code, then try again."
-		case .provisionADI:     return "Complete on-device provisioning first, then sign in."
-		case .unsupportedBuild: return "This build does not include the native sign-in engine."
-		case .waitAndRetry:     return "Wait a moment and try again."
-		case .deviceIdentity:   return "Apple did not accept this device's identity. Re-provision on-device ADI, then try again."
+		case .retry:            return ZagAppLanguage.localized("Please try signing in again.")
+		case .checkCredentials: return ZagAppLanguage.localized("Check your Apple Account, password or code, then try again.")
+		case .provisionADI:     return ZagAppLanguage.localized("Complete on-device provisioning first, then sign in.")
+		case .unsupportedBuild: return ZagAppLanguage.localized("This build does not include the native sign-in engine.")
+		case .waitAndRetry:     return ZagAppLanguage.localized("Wait a moment and try again.")
+		case .deviceIdentity:   return ZagAppLanguage.localized("Apple did not accept this device's identity. Re-provision on-device ADI, then try again.")
 		}
 	}
 }

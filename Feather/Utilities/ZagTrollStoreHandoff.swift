@@ -8,11 +8,11 @@ struct ZagTrollStoreArchive: Equatable, Sendable {
         case notLocal, unsupportedType, unavailable, empty, insufficientSpace
         var errorDescription: String? {
             switch self {
-            case .notLocal: return "Choose a local app archive first."
-            case .unsupportedType: return "Choose an IPA or TIPA file."
-            case .unavailable: return "The app archive is unavailable."
-            case .empty: return "The app archive is empty."
-            case .insufficientSpace: return "There isn’t enough free storage to prepare this app. Free some space and try again."
+            case .notLocal: return ZagAppLanguage.localized("Choose a local app archive first.")
+            case .unsupportedType: return ZagAppLanguage.localized("Choose an IPA or TIPA file.")
+            case .unavailable: return ZagAppLanguage.localized("The app archive is unavailable.")
+            case .empty: return ZagAppLanguage.localized("The app archive is empty.")
+            case .insufficientSpace: return ZagAppLanguage.localized("There isn’t enough free storage to prepare this app. Free some space and try again.")
             }
         }
     }
@@ -119,9 +119,9 @@ final class ZagTrollStoreHandoff: NSObject, UIDocumentInteractionControllerDeleg
         case noImporter, presenterUnavailable, busy
         var errorDescription: String? {
             switch self {
-            case .noImporter: return "No compatible app importer is available. Make sure TrollStore or TrollStore Lite is installed."
-            case .presenterUnavailable: return "Return to Zag Store and try again."
-            case .busy: return "Finish the current app handoff first."
+            case .noImporter: return ZagAppLanguage.localized("No compatible app importer is available. Make sure TrollStore or TrollStore Lite is installed.")
+            case .presenterUnavailable: return ZagAppLanguage.localized("Return to Zag Store and try again.")
+            case .busy: return ZagAppLanguage.localized("Finish the current app handoff first.")
             }
         }
     }

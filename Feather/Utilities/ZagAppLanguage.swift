@@ -51,7 +51,7 @@ enum ZagAppLanguage: String, CaseIterable, Identifiable {
 
     var nativeName: String {
         switch self {
-        case .system: return "System Default"
+        case .system: return ZagAppLanguage.localized("System Default")
         case .englishUK: return "English (UK)"
         case .englishUS: return "English (US)"
         case .bulgarian: return "Български"
@@ -60,7 +60,7 @@ enum ZagAppLanguage: String, CaseIterable, Identifiable {
         case .german: return "Deutsch"
         case .spanish: return "Español"
         case .french: return "Français"
-        case .indonesian: return "Bahasa Indonesia"
+        case .indonesian: return ZagAppLanguage.localized("Bahasa Indonesia")
         case .italian: return "Italiano"
         case .korean: return "한국어"
         case .polish: return "Polski"

@@ -395,7 +395,7 @@ extension CertificatesInfoView {
             return "Development"
         }
         if let devices = data.ProvisionedDevices, !devices.isEmpty {
-            return "Ad Hoc Distribution"
+            return ZagAppLanguage.localized("Ad Hoc Distribution")
         }
         return "Distribution / Other"
     }
@@ -454,12 +454,12 @@ extension CertificatesInfoView {
 
     private func _deviceScope(_ data: Certificate) -> String {
         if data.ProvisionsAllDevices == true {
-            return "All devices (in-house profile)"
+            return ZagAppLanguage.localized("All devices (in-house profile)")
         }
         if let devices = data.ProvisionedDevices {
             return "\(devices.count) registered device(s)"
         }
-        return "No device list (distribution profile)"
+        return ZagAppLanguage.localized("No device list (distribution profile)")
     }
 
     private func _checkBundleIdentifier(
@@ -867,33 +867,33 @@ enum ZagP12IdentityCheck {
 
         var title: String {
             switch self {
-            case .matched: return "P12 and Profile Match"
-            case .missingFile: return "P12 File Unavailable"
-            case .incorrectPassword: return "P12 Password Rejected"
-            case .invalidArchive: return "Unable to Read P12"
-            case .missingIdentity: return "Signing Identity Missing"
-            case .missingPrivateKey: return "Private Key Missing"
-            case .mismatch: return "Certificate Mismatch"
-            case .notAccepted: return "P12 Not Accepted"
+            case .matched: return ZagAppLanguage.localized("P12 and Profile Match")
+            case .missingFile: return ZagAppLanguage.localized("P12 File Unavailable")
+            case .incorrectPassword: return ZagAppLanguage.localized("P12 Password Rejected")
+            case .invalidArchive: return ZagAppLanguage.localized("Unable to Read P12")
+            case .missingIdentity: return ZagAppLanguage.localized("Signing Identity Missing")
+            case .missingPrivateKey: return ZagAppLanguage.localized("Private Key Missing")
+            case .mismatch: return ZagAppLanguage.localized("Certificate Mismatch")
+            case .notAccepted: return ZagAppLanguage.localized("P12 Not Accepted")
             }
         }
 
         var explanation: String {
             switch self {
             case .matched:
-                return "The P12 was unlocked, contains a private key and its public certificate is embedded in this provisioning profile. This does not establish Apple revocation or device eligibility."
+                return ZagAppLanguage.localized("The P12 was unlocked, contains a private key and its public certificate is embedded in this provisioning profile. This does not establish Apple revocation or device eligibility.")
             case .missingFile:
-                return "The imported P12 file could not be read."
+                return ZagAppLanguage.localized("The imported P12 file could not be read.")
             case .incorrectPassword:
-                return "The saved P12 password was rejected. Reimport the certificate with the correct password."
+                return ZagAppLanguage.localized("The saved P12 password was rejected. Reimport the certificate with the correct password.")
             case .invalidArchive:
-                return "This P12 archive could not be decoded. It may be damaged or not a PKCS#12 file."
+                return ZagAppLanguage.localized("This P12 archive could not be decoded. It may be damaged or not a PKCS#12 file.")
             case .missingIdentity:
-                return "No signing identity was found in the P12 archive."
+                return ZagAppLanguage.localized("No signing identity was found in the P12 archive.")
             case .missingPrivateKey:
-                return "The P12 identity does not contain an accessible private key."
+                return ZagAppLanguage.localized("The P12 identity does not contain an accessible private key.")
             case .mismatch:
-                return "The P12 signing certificate is not among the developer certificates authorized by this provisioning profile."
+                return ZagAppLanguage.localized("The P12 signing certificate is not among the developer certificates authorized by this provisioning profile.")
             case .notAccepted(let reason):
                 return reason
             }

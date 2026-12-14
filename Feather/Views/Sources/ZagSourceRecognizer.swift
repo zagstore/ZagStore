@@ -190,22 +190,22 @@ final class ZagSourceRecognizer: ObservableObject {
 		if let error = error as? URLError {
 			switch error.code {
 			case .notConnectedToInternet, .networkConnectionLost, .dataNotAllowed:
-				return "You're offline. Connect to the internet to check this repository."
+				return ZagAppLanguage.localized("You're offline. Connect to the internet to check this repository.")
 			case .timedOut:
-				return "The server took too long to respond."
+				return ZagAppLanguage.localized("The server took too long to respond.")
 			case .cannotFindHost, .dnsLookupFailed:
-				return "Zag Store couldn't find this server."
+				return ZagAppLanguage.localized("Zag Store couldn't find this server.")
 			case .secureConnectionFailed, .serverCertificateUntrusted, .serverCertificateHasBadDate,
 				 .serverCertificateNotYetValid, .serverCertificateHasUnknownRoot, .clientCertificateRejected:
-				return "This server's secure connection couldn't be verified."
+				return ZagAppLanguage.localized("This server's secure connection couldn't be verified.")
 			default:
-				return "Zag Store couldn't reach this repository."
+				return ZagAppLanguage.localized("Zag Store couldn't reach this repository.")
 			}
 		}
 		if (error as NSError).domain == "FeatherSources", (error as NSError).code == 44521 {
-			return "This repository doesn't list any apps."
+			return ZagAppLanguage.localized("This repository doesn't list any apps.")
 		}
-		return "This address doesn't contain an AltStore-compatible repository."
+		return ZagAppLanguage.localized("This address doesn't contain an AltStore-compatible repository.")
 	}
 
 	private final class RedirectGuard: NSObject, URLSessionTaskDelegate {

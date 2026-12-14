@@ -158,17 +158,17 @@ final class ZagCertificateReplacementModel: ObservableObject {
 	static func describe(_ error: Error) -> String {
 		guard let e = error as? ZagReplacementError else { return error.localizedDescription }
 		switch e {
-		case .notSelectable:          return "That step is not available from the current state."
-		case .targetNoLongerPresent:  return "That certificate is no longer listed; the list was refreshed. Nothing was changed."
-		case .fingerprintMismatch:    return "The certificate on file no longer matches what you selected. Revocation was refused. Nothing was changed."
-		case .targetNowActive:        return "That certificate is now the one used for local signing, which is protected. Nothing was changed."
-		case .listingUnavailable:     return "The certificate list could not be read, so no change was made."
-		case .consentMissing:         return "The authorization for this step was not given."
-		case .repeatedConflict:       return "Apple still reports an existing or pending certificate after the change. Freeing a slot did not resolve it."
-		case .certificateLimitReached:return "Apple reports a certificate limit on this account."
-		case .ambiguousRevoke:        return "The revocation result is unclear. Re-check the certificate list before doing anything else."
-		case .ambiguousSubmission:    return "The request result is unclear. Re-check the certificate list before doing anything else."
-		case .sessionRejected:        return "The Apple session was rejected. Sign in again."
+		case .notSelectable:          return ZagAppLanguage.localized("That step is not available from the current state.")
+		case .targetNoLongerPresent:  return ZagAppLanguage.localized("That certificate is no longer listed; the list was refreshed. Nothing was changed.")
+		case .fingerprintMismatch:    return ZagAppLanguage.localized("The certificate on file no longer matches what you selected. Revocation was refused. Nothing was changed.")
+		case .targetNowActive:        return ZagAppLanguage.localized("That certificate is now the one used for local signing, which is protected. Nothing was changed.")
+		case .listingUnavailable:     return ZagAppLanguage.localized("The certificate list could not be read, so no change was made.")
+		case .consentMissing:         return ZagAppLanguage.localized("The authorization for this step was not given.")
+		case .repeatedConflict:       return ZagAppLanguage.localized("Apple still reports an existing or pending certificate after the change. Freeing a slot did not resolve it.")
+		case .certificateLimitReached:return ZagAppLanguage.localized("Apple reports a certificate limit on this account.")
+		case .ambiguousRevoke:        return ZagAppLanguage.localized("The revocation result is unclear. Re-check the certificate list before doing anything else.")
+		case .ambiguousSubmission:    return ZagAppLanguage.localized("The request result is unclear. Re-check the certificate list before doing anything else.")
+		case .sessionRejected:        return ZagAppLanguage.localized("The Apple session was rejected. Sign in again.")
 		case .network(let reason):
 			return reason.map { "The certificate list could not be read (\($0)). Nothing was changed." }
 				?? "A network problem occurred. Nothing was changed."

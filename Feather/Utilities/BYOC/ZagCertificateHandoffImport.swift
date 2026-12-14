@@ -103,12 +103,12 @@ enum ZagHandoffProfileCheck {
 	static func result() -> String {
 		guard let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
 			  let data = try? Data(contentsOf: url) else {
-			return "No embedded provisioning profile was found."
+			return ZagAppLanguage.localized("No embedded provisioning profile was found.")
 		}
 		switch ZagCMSVerifier.verify(data) {
 		case .success(let payload):
 			guard (try? PropertyListDecoder().decode(Certificate.self, from: payload)) != nil else {
-				return "Apple CMS verified, but the profile payload could not be decoded."
+				return ZagAppLanguage.localized("Apple CMS verified, but the profile payload could not be decoded.")
 			}
 			return "Apple profile verified on this \(ZagDeviceWording.noun)."
 		case .failure(let reason):

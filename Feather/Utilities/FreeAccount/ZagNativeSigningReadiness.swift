@@ -20,11 +20,11 @@ enum ZagNativeSigningStage: Int, CaseIterable, Sendable {
 
 	var title: String {
 		switch self {
-		case .buildSupport: return "On-device sign-in support"
+		case .buildSupport: return ZagAppLanguage.localized("On-device sign-in support")
 		case .authentication: return "Apple Account"
-		case .adiProvisioning: return "Device provisioning (ADI)"
-		case .certificate: return "Signing certificate"
-		case .signing: return "Signing readiness"
+		case .adiProvisioning: return ZagAppLanguage.localized("Device provisioning (ADI)")
+		case .certificate: return ZagAppLanguage.localized("Signing certificate")
+		case .signing: return ZagAppLanguage.localized("Signing readiness")
 		}
 	}
 
@@ -55,22 +55,22 @@ enum ZagNativeSigningRecovery: Equatable, Sendable {
 	var actionTitle: String {
 		switch self {
 		case .enableLiveBuild:       return "Sign-in unavailable in this build"
-		case .signIn:                return "Connect Apple Account"
-		case .confirmADIProvisioning:return "Set up this device"
+		case .signIn:                return ZagAppLanguage.localized("Connect Apple Account")
+		case .confirmADIProvisioning:return ZagAppLanguage.localized("Set up this device")
 		case .provisionCertificate:  return "Provision a certificate"
-		case .enableSigningBuild:    return "Signing not enabled in this build"
-		case .ready:                 return "Ready to sign"
+		case .enableSigningBuild:    return ZagAppLanguage.localized("Signing not enabled in this build")
+		case .ready:                 return ZagAppLanguage.localized("Ready to sign")
 		}
 	}
 
 	var detail: String {
 		switch self {
-		case .enableLiveBuild:        return "Native Apple Account sign-in is not enabled in this build; it requires the supervised live-test build. Use an imported certificate for now."
-		case .signIn:                 return "Sign in with your free Apple Account to begin."
-		case .confirmADIProvisioning: return "Register this device with Apple once. You confirm before anything is sent."
+		case .enableLiveBuild:        return ZagAppLanguage.localized("Native Apple Account sign-in is not enabled in this build; it requires the supervised live-test build. Use an imported certificate for now.")
+		case .signIn:                 return ZagAppLanguage.localized("Sign in with your free Apple Account to begin.")
+		case .confirmADIProvisioning: return ZagAppLanguage.localized("Register this device with Apple once. You confirm before anything is sent.")
 		case .provisionCertificate:   return "Request a development certificate for this \(ZagDeviceWording.noun)'s signing key."
-		case .enableSigningBuild:     return "This build does not enable native signing execution."
-		case .ready:                  return "A certificate and provisioning are in place; apps can be signed on-device."
+		case .enableSigningBuild:     return ZagAppLanguage.localized("This build does not enable native signing execution.")
+		case .ready:                  return ZagAppLanguage.localized("A certificate and provisioning are in place; apps can be signed on-device.")
 		}
 	}
 }

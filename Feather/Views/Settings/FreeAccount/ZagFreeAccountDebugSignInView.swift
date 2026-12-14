@@ -310,9 +310,9 @@ private struct ZagFreeAccountStatusCard: View {
 	private var title: String {
 		if model.isBusy, model.phase != .awaitingCode { return "Signing In…" }
 		switch model.phase {
-		case .signedOut: return "Not Signed In"
+		case .signedOut: return ZagAppLanguage.localized("Not Signed In")
 		case .working: return "Signing In…"
-		case .awaitingCode: return "Verification Required"
+		case .awaitingCode: return ZagAppLanguage.localized("Verification Required")
 		case .signedIn: return "Signed In"
 		case .expired: return "Session Expired"
 		case .failed: return "Sign-In Failed"
@@ -321,11 +321,11 @@ private struct ZagFreeAccountStatusCard: View {
 
 	private var detail: String {
 		switch model.state {
-		case .signedOut: return "Sign in with a free Apple Account to sign apps with your Personal Team."
-		case .authenticating: return "Contacting the simulated Apple service."
-		case .awaitingTwoFactor: return "Enter the verification code to finish signing in."
+		case .signedOut: return ZagAppLanguage.localized("Sign in with a free Apple Account to sign apps with your Personal Team.")
+		case .authenticating: return ZagAppLanguage.localized("Contacting the simulated Apple service.")
+		case .awaitingTwoFactor: return ZagAppLanguage.localized("Enter the verification code to finish signing in.")
 		case .signedIn(let session): return "\(session.maskedAppleID) · \(session.team.name)"
-		case .sessionExpired: return "Apple no longer accepts this session. Sign in again to keep signing apps."
+		case .sessionExpired: return ZagAppLanguage.localized("Apple no longer accepts this session. Sign in again to keep signing apps.")
 		case .failed(let failure): return "\(failure.message) \(failure.recovery)."
 		}
 	}

@@ -20,11 +20,11 @@ struct ZagSelfUpdateProfileContinuity {
         var errorDescription: String? {
             switch self {
             case .unreadable(let role): return "Cannot read the \(role) provisioning profile's required identity fields."
-            case .team: return "The signed executable and provisioning teams do not match the installed team."
-            case .expired: return "The update provisioning profile has expired."
+            case .team: return ZagAppLanguage.localized("The signed executable and provisioning teams do not match the installed team.")
+            case .expired: return ZagAppLanguage.localized("The update provisioning profile has expired.")
             case .appID: return "The provisioning profile does not authorize the existing signed application identifier."
-            case .groups: return "The provisioning profiles do not authorize the signed keychain groups, or the update would lose existing keychain access."
-            case .mode: return "The update would change the signing development/distribution mode."
+            case .groups: return ZagAppLanguage.localized("The provisioning profiles do not authorize the signed keychain groups, or the update would lose existing keychain access.")
+            case .mode: return ZagAppLanguage.localized("The update would change the signing development/distribution mode.")
             }
         }
     }
@@ -314,26 +314,26 @@ final class ZagSelfUpdateCoordinator: ObservableObject {
 
         var errorDescription: String? {
             switch self {
-            case .incompatibleDeviceFamily: return "This update is built for a different device type (iPhone or iPad) and would not run natively on this device."
-            case .previousAttemptUnverified: return "A previous update attempt has not been confirmed yet. Reopen Zag Store to verify it, or clear it in Zag Store Update and try again."
-            case .keychainContinuityMismatch: return "The signed update would lose access to Zag Store's saved keychain data. Sign it with a certificate from the same team as the installed app."
-            case .invalidRelease: return "The release metadata is incomplete or invalid."
-            case .channelNotPublished: return "No release manifest has been published for this channel yet."
-            case .incompatibleBundleIdentifier: return "The update does not match this Zag Store installation."
+            case .incompatibleDeviceFamily: return ZagAppLanguage.localized("This update is built for a different device type (iPhone or iPad) and would not run natively on this device.")
+            case .previousAttemptUnverified: return ZagAppLanguage.localized("A previous update attempt has not been confirmed yet. Reopen Zag Store to verify it, or clear it in Zag Store Update and try again.")
+            case .keychainContinuityMismatch: return ZagAppLanguage.localized("The signed update would lose access to Zag Store's saved keychain data. Sign it with a certificate from the same team as the installed app.")
+            case .invalidRelease: return ZagAppLanguage.localized("The release metadata is incomplete or invalid.")
+            case .channelNotPublished: return ZagAppLanguage.localized("No release manifest has been published for this channel yet.")
+            case .incompatibleBundleIdentifier: return ZagAppLanguage.localized("The update does not match this Zag Store installation.")
             case .vpnEditionNotPublished:
-                return "The Zag VPN edition of this update isn't available yet. Your current installation will be preserved."
+                return ZagAppLanguage.localized("The Zag VPN edition of this update isn't available yet. Your current installation will be preserved.")
             case .vpnSigningCapabilityMissing:
-                return "The selected signing identity cannot preserve Zag VPN. Choose a compatible certificate."
-            case .wouldRemoveZagVPN: return "This update doesn't include Zag VPN, which this installation uses. Install the Zag VPN edition of this release instead."
-            case .insecureDownload: return "Zag Store updates require HTTPS downloads."
-            case .checksumMismatch: return "The downloaded IPA failed its SHA-256 verification."
-            case .noUpdateAvailable: return "This Zag Store version is already up to date."
-            case .signedIdentityMismatch: return "The signed update does not match the current Zag Store identity and version."
-            case .pairingUnavailable: return "RPPairing must be configured before installing this update."
-            case .downloadAlreadyRunning: return "An update download is already running. Wait for it to finish, then try again."
+                return ZagAppLanguage.localized("The selected signing identity cannot preserve Zag VPN. Choose a compatible certificate.")
+            case .wouldRemoveZagVPN: return ZagAppLanguage.localized("This update doesn't include Zag VPN, which this installation uses. Install the Zag VPN edition of this release instead.")
+            case .insecureDownload: return ZagAppLanguage.localized("Zag Store updates require HTTPS downloads.")
+            case .checksumMismatch: return ZagAppLanguage.localized("The downloaded IPA failed its SHA-256 verification.")
+            case .noUpdateAvailable: return ZagAppLanguage.localized("This Zag Store version is already up to date.")
+            case .signedIdentityMismatch: return ZagAppLanguage.localized("The signed update does not match the current Zag Store identity and version.")
+            case .pairingUnavailable: return ZagAppLanguage.localized("RPPairing must be configured before installing this update.")
+            case .downloadAlreadyRunning: return ZagAppLanguage.localized("An update download is already running. Wait for it to finish, then try again.")
             case .installationAlreadyRunning: return "Another RPPairing installation is already running."
-            case .unsupportedIOSVersion: return "This release requires a newer version of iOS."
-            case .incompatibleSigningTeam: return "The update is signed by a different team. In-place replacement may not preserve app data."
+            case .unsupportedIOSVersion: return ZagAppLanguage.localized("This release requires a newer version of iOS.")
+            case .incompatibleSigningTeam: return ZagAppLanguage.localized("The update is signed by a different team. In-place replacement may not preserve app data.")
             }
         }
     }

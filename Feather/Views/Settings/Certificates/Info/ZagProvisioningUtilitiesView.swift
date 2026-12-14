@@ -259,9 +259,9 @@ private enum ZagProfileComparison {
     }
 
     static func scope(_ profile: Certificate) -> String {
-        if profile.ProvisionsAllDevices == true { return "Enterprise / all devices" }
+        if profile.ProvisionsAllDevices == true { return ZagAppLanguage.localized("Enterprise / all devices") }
         if let devices = profile.ProvisionedDevices { return "\(devices.count) listed devices" }
-        return "No embedded device list"
+        return ZagAppLanguage.localized("No embedded device list")
     }
 }
 

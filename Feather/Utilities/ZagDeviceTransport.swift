@@ -34,7 +34,7 @@ enum ZagDeviceTransport: String, Sendable, CaseIterable {
 
 	var displayName: String {
 		switch self {
-		case .legacyLockdown: return "Lockdown Pairing File"
+		case .legacyLockdown: return ZagAppLanguage.localized("Lockdown Pairing File")
 		case .rpPairing: return "RPPairing"
 		}
 	}
@@ -54,7 +54,7 @@ enum ZagDeviceTransport: String, Sendable, CaseIterable {
 		case (.legacyLockdown, .createPairing):
 			return "iOS 16 cannot create a pairing on this device. Generate a pairing file on a computer and import it."
 		case (.legacyLockdown, .sharedDocuments), (.legacyLockdown, .sideStorePairingTransfer):
-			return "This diagnostic is available only with RPPairing on iOS 17 or later."
+			return ZagAppLanguage.localized("This diagnostic is available only with RPPairing on iOS 17 or later.")
 		default:
 			return nil
 		}

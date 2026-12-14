@@ -1379,10 +1379,10 @@ struct DownloadButtonView: View {
 
 		var errorDescription: String? {
 			switch self {
-			case .semiLocalRequiresPreview: return "Semi Local installation still requires the installation preview. Choose Fully Local, idevice, or RPPairing for inline repository installs."
-			case .invalidInstallURL: return "Zag Store could not create the local installation URL."
+			case .semiLocalRequiresPreview: return ZagAppLanguage.localized("Semi Local installation still requires the installation preview. Choose Fully Local, idevice, or RPPairing for inline repository installs.")
+			case .invalidInstallURL: return ZagAppLanguage.localized("Zag Store could not create the local installation URL.")
 			case .missingBundleIdentifier: return "The signed app has no bundle identifier."
-			case .installTimedOut: return "Zag Store could not confirm that installation completed."
+			case .installTimedOut: return ZagAppLanguage.localized("Zag Store could not confirm that installation completed.")
 			}
 		}
 	}

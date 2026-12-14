@@ -732,18 +732,18 @@ private struct ZagGamesPage: View {
         if key.hasPrefix("delta") || key.hasPrefix("ignited") { return "Nintendo systems" }
         if key.hasPrefix("retroarch") { return "Multi-system" }
         if key.hasPrefix("provenance") { return "Multi-system" }
-        if key.hasPrefix("ppsspp") { return "PlayStation Portable" }
+        if key.hasPrefix("ppsspp") { return ZagAppLanguage.localized("PlayStation Portable") }
         if key.hasPrefix("dolphinios") { return "GameCube · Wii" }
         if key.hasPrefix("flycast") { return "Dreamcast" }
         if key.hasPrefix("folium") { return "Nintendo systems" }
         if key.hasPrefix("gamma") { return "PlayStation" }
-        if key.hasPrefix("sameboy") || key.hasPrefix("gearboy") { return "Game Boy" }
-        if key.hasPrefix("gearsystem") { return "Master System · Game Gear" }
-        if key.hasPrefix("melonds") || key.hasPrefix("inds") { return "Nintendo DS" }
+        if key.hasPrefix("sameboy") || key.hasPrefix("gearboy") { return ZagAppLanguage.localized("Game Boy") }
+        if key.hasPrefix("gearsystem") { return ZagAppLanguage.localized("Master System · Game Gear") }
+        if key.hasPrefix("melonds") || key.hasPrefix("inds") { return ZagAppLanguage.localized("Nintendo DS") }
         if key.hasPrefix("mame") { return "Arcade" }
-        if key.hasPrefix("snes9x") { return "Super Nintendo" }
-        if key.hasPrefix("gba4ios") || key.hasPrefix("gpsphone") { return "Game Boy Advance" }
-        if key.hasPrefix("scummvm") { return "Classic adventure games" }
+        if key.hasPrefix("snes9x") { return ZagAppLanguage.localized("Super Nintendo") }
+        if key.hasPrefix("gba4ios") || key.hasPrefix("gpsphone") { return ZagAppLanguage.localized("Game Boy Advance") }
+        if key.hasPrefix("scummvm") { return ZagAppLanguage.localized("Classic adventure games") }
         if key.hasPrefix("play") { return "PlayStation 2" }
         return "Emulator"
     }

@@ -112,9 +112,9 @@ struct ZagFirstLaunchPrivacyView: View {
 		switch _status {
 		case .notApplicable: return "Unavailable"
 		case .off: return "Off"
-		case .pending: return "Waiting to Send"
+		case .pending: return ZagAppLanguage.localized("Waiting to Send")
 		case .sent: return "Sent"
-		case .stopped: return "Not Sent"
+		case .stopped: return ZagAppLanguage.localized("Not Sent")
 		}
 	}
 
@@ -123,13 +123,13 @@ struct ZagFirstLaunchPrivacyView: View {
 		case .notApplicable:
 			return ZagFirstLaunchDisclosure.unavailable
 		case .off:
-			return "Nothing is sent while this is off."
+			return ZagAppLanguage.localized("Nothing is sent while this is off.")
 		case .pending:
-			return "The report is sent shortly after Zag Store opens with a network connection. Turning this off stops it."
+			return ZagAppLanguage.localized("The report is sent shortly after Zag Store opens with a network connection. Turning this off stops it.")
 		case .sent:
-			return "The report has been sent. It is never sent again, and turning this off changes nothing already sent."
+			return ZagAppLanguage.localized("The report has been sent. It is never sent again, and turning this off changes nothing already sent.")
 		case .stopped:
-			return "The report could not be delivered and will not be retried."
+			return ZagAppLanguage.localized("The report could not be delivered and will not be retried.")
 		}
 	}
 }

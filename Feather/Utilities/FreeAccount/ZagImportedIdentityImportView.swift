@@ -81,12 +81,12 @@ final class ZagImportedIdentityImportModel: ObservableObject {
 	static func describe(_ e: ZagImportedIdentityError) -> String {
 		switch e {
 		case .wrongPasswordOrCorrupt: return "The password was incorrect or the file is not a valid identity."
-		case .noIdentity: return "The file does not contain a usable signing identity."
-		case .keyCertMismatch: return "The private key does not match its certificate."
-		case .certExpired: return "This certificate has expired."
-		case .notDevelopmentCertificate: return "This is not an Apple Development signing certificate."
-		case .teamMismatch: return "This certificate belongs to a different team than this account."
-		case .signFailed: return "The imported key could not produce a signature."
+		case .noIdentity: return ZagAppLanguage.localized("The file does not contain a usable signing identity.")
+		case .keyCertMismatch: return ZagAppLanguage.localized("The private key does not match its certificate.")
+		case .certExpired: return ZagAppLanguage.localized("This certificate has expired.")
+		case .notDevelopmentCertificate: return ZagAppLanguage.localized("This is not an Apple Development signing certificate.")
+		case .teamMismatch: return ZagAppLanguage.localized("This certificate belongs to a different team than this account.")
+		case .signFailed: return ZagAppLanguage.localized("The imported key could not produce a signature.")
 		case .keychainStoreFailed(let s): return "The identity could not be stored (\(s))."
 		}
 	}

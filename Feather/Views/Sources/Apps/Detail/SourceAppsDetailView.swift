@@ -528,7 +528,7 @@ private extension SourceAppsDetailView {
 	func _deviceInventoryValue() -> String {
 		guard let bundleID = app.id else { return "Unknown" }
 		guard let installed = pairingCore.installedAppInfo(bundleID: bundleID) else {
-			return "Not present"
+			return ZagAppLanguage.localized("Not present")
 		}
 		return installed.build.isEmpty
 			? "Installed • \(installed.version)"

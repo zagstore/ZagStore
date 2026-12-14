@@ -27,8 +27,8 @@ final class ZagPersonalTranslations: @unchecked Sendable {
         case unavailable, invalidJSON, invalidKey(String), unsupportedEdit(String)
         var errorDescription: String? {
             switch self {
-            case .unavailable: return "Translation resources are unavailable."
-            case .invalidJSON: return "Invalid or oversized translation JSON file."
+            case .unavailable: return ZagAppLanguage.localized("Translation resources are unavailable.")
+            case .invalidJSON: return ZagAppLanguage.localized("Invalid or oversized translation JSON file.")
             case .invalidKey(let key): return "Unknown translation key: \(key)"
             case .unsupportedEdit(let key): return "This translation cannot be changed at runtime: \(key)"
             }

@@ -36,31 +36,31 @@ enum ZagCertificateArchive {
 	static func message(for failure: String?) -> String {
 		switch failure {
 		case "integrity-failed":
-			return "The P12 password is incorrect. Passwords are case-sensitive and used exactly as entered, including spaces."
+			return ZagAppLanguage.localized("The P12 password is incorrect. Passwords are case-sensitive and used exactly as entered, including spaces.")
 		case "no-integrity":
-			return "This P12 has no password-based integrity protection, so it cannot be verified. Export it again with a password."
+			return ZagAppLanguage.localized("This P12 has no password-based integrity protection, so it cannot be verified. Export it again with a password.")
 		case "unsupported-algorithm":
-			return "This P12 uses encryption Zag Store does not support. Export it again from your provider, or with AES-256 encryption."
+			return ZagAppLanguage.localized("This P12 uses encryption Zag Store does not support. Export it again from your provider, or with AES-256 encryption.")
 		case "iteration-limit":
-			return "This P12 uses an unusually expensive key derivation. Export it again with standard settings."
+			return ZagAppLanguage.localized("This P12 uses an unusually expensive key derivation. Export it again with standard settings.")
 		case "password-encoding":
-			return "The password contains a character that cannot be used."
+			return ZagAppLanguage.localized("The password contains a character that cannot be used.")
 		case "multiple-identities":
-			return "This P12 contains more than one signing identity. Export only the certificate you want to use."
+			return ZagAppLanguage.localized("This P12 contains more than one signing identity. Export only the certificate you want to use.")
 		case "no-identity":
-			return "This P12 does not contain both a signing certificate and its private key."
+			return ZagAppLanguage.localized("This P12 does not contain both a signing certificate and its private key.")
 		case "key-mismatch":
-			return "The private key in this P12 does not belong to any certificate in it."
+			return ZagAppLanguage.localized("The private key in this P12 does not belong to any certificate in it.")
 		case "ambiguous-certificate":
-			return "This P12 contains several certificates for the same key. Export only the current certificate."
+			return ZagAppLanguage.localized("This P12 contains several certificates for the same key. Export only the current certificate.")
 		case "trailing-data":
-			return "This P12 has unexpected data appended to it. Download or export it again."
+			return ZagAppLanguage.localized("This P12 has unexpected data appended to it. Download or export it again.")
 		case "too-large":
-			return "This file is too large to be a signing certificate."
+			return ZagAppLanguage.localized("This file is too large to be a signing certificate.")
 		case "malformed", "decode-failed":
-			return "This file is damaged or is not a PKCS#12 (.p12 or .pfx) certificate."
+			return ZagAppLanguage.localized("This file is damaged or is not a PKCS#12 (.p12 or .pfx) certificate.")
 		default:
-			return "The P12 could not be checked. Try again, or export the certificate again."
+			return ZagAppLanguage.localized("The P12 could not be checked. Try again, or export the certificate again.")
 		}
 	}
 

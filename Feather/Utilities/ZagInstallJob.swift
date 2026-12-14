@@ -210,9 +210,9 @@ enum ZagDownloadPauseError: LocalizedError, Equatable {
 	var errorDescription: String? {
 		switch self {
 		case .notResumable:
-			return "The download stopped and can't be continued. Tap Retry to download it again."
+			return ZagAppLanguage.localized("The download stopped and can't be continued. Tap Retry to download it again.")
 		case .serverRestarted:
-			return "The server couldn't continue the paused download. Tap Retry to download it again from the start."
+			return ZagAppLanguage.localized("The server couldn't continue the paused download. Tap Retry to download it again from the start.")
 		}
 	}
 }

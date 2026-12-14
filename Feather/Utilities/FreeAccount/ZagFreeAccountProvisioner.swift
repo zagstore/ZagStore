@@ -177,30 +177,30 @@ struct ZagProvisioningFailure: LocalizedError, Equatable, Sendable {
 
 	private var summary: String {
 		switch kind {
-		case .invalidRequest: return "This app cannot be signed with a free Apple Account."
-		case .notAuthorized: return "This Apple Account is not signed in. Sign in to it to sign or refresh its apps."
+		case .invalidRequest: return ZagAppLanguage.localized("This app cannot be signed with a free Apple Account.")
+		case .notAuthorized: return ZagAppLanguage.localized("This Apple Account is not signed in. Sign in to it to sign or refresh its apps.")
 		case .installSlotsFull: return ZagFreeAppLimitReached.message
-		case .deviceLimitReached: return "This Apple Account already has three registered devices."
+		case .deviceLimitReached: return ZagAppLanguage.localized("This Apple Account already has three registered devices.")
 		case .appIDCapacityExhausted(let needed, let available, _):
 			return "This app needs \(needed) new App IDs. Zag Store counted \(available) available slots for this team."
-		case .appIDServerLimitReached: return "Apple refused to register another App ID because this team reached its limit."
+		case .appIDServerLimitReached: return ZagAppLanguage.localized("Apple refused to register another App ID because this team reached its limit.")
 		case .identifierUnavailable: return "Another developer owns this app's identifier."
 		case .certificateMustBeRevoked(let candidates):
 			return candidates.isEmpty
 				? "Apple refused the certificate request. An existing certificate or a pending request may be blocking issuance. Review the team’s certificates before retrying."
 				: "Apple refused to issue a certificate. Review the team’s certificates before deciding whether to replace one."
-		case .certificateRequestUnresolved: return "An earlier certificate request may have succeeded, but Zag Store cannot confirm it. Check this Apple Account's certificates before requesting another."
+		case .certificateRequestUnresolved: return ZagAppLanguage.localized("An earlier certificate request may have succeeded, but Zag Store cannot confirm it. Check this Apple Account's certificates before requesting another.")
 		case .invalidProfile(let problem): return "The provisioning profile failed validation (\(problem.rawValue))."
 		case .keyStorage: return "The signing key could not be stored in this device's Keychain."
-		case .sessionRejected: return "Your Apple Account session has expired. Sign in again."
-		case .network: return "Apple's developer services could not be reached."
-		case .rateLimited: return "Apple is limiting requests for now. Try again later."
+		case .sessionRejected: return ZagAppLanguage.localized("Your Apple Account session has expired. Sign in again.")
+		case .network: return ZagAppLanguage.localized("Apple's developer services could not be reached.")
+		case .rateLimited: return ZagAppLanguage.localized("Apple is limiting requests for now. Try again later.")
 		case .unexpectedResponse:
 			let stage = "Signing could not complete the \(step.rawValue) stage."
 			return invalidField.map { "\(stage) Missing or invalid: \($0)." } ?? stage
-		case .timedOut: return "Apple's developer services did not respond in time."
-		case .cancelled: return "Provisioning was cancelled."
-		case .unavailable: return "Free Apple Account signing is not available in this version of Zag Store."
+		case .timedOut: return ZagAppLanguage.localized("Apple's developer services did not respond in time.")
+		case .cancelled: return ZagAppLanguage.localized("Provisioning was cancelled.")
+		case .unavailable: return ZagAppLanguage.localized("Free Apple Account signing is not available in this version of Zag Store.")
 		}
 	}
 }

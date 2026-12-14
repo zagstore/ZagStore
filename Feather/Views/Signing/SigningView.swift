@@ -894,7 +894,7 @@ private enum ZagOriginalEntitlementAudit {
         let error: String?
 
         var title: String {
-            if error != nil { return "Original signature not inspected" }
+            if error != nil { return ZagAppLanguage.localized("Original signature not inspected") }
             return issues.isEmpty ? "Original capabilities inspected" : "Original capabilities need review"
         }
         var summary: String {
@@ -984,9 +984,9 @@ extension SigningView {
 		if _signingMethod == .trollStore { return _isSigning ? "Preparing App" : "Install" }
 		if _signingMethod == .freeAppleAccount {
 			if _isSigning { return _nativeProgress?.title ?? "Preparing App" }
-			if _renewing != nil { return "Resign and Install" }
+			if _renewing != nil { return ZagAppLanguage.localized("Resign and Install") }
 			if let issue = _certificateIssue, ZagNativeAccountInstall.hasConnectedAccount(issue.scope.accountID) {
-				return "Resume Sign and Install"
+				return ZagAppLanguage.localized("Resume Sign and Install")
 			}
 			return _appleIDOptions.installAfterSigning ? "Sign and Install" : "Sign"
 		}

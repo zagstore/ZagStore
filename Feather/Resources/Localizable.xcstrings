@@ -50262,6 +50262,1116 @@
           }
         }
       }
+    },
+    "A previous pairing is still being removed. Open Manage Pairing to finish." : {
+      "extractionState" : "manual"
+    },
+    "A previous update attempt has not been confirmed yet. Reopen Zag Store to verify it, or clear it in Zag Store Update and try again." : {
+      "extractionState" : "manual"
+    },
+    "Account Locked" : {
+      "extractionState" : "manual"
+    },
+    "Ad Hoc Distribution" : {
+      "extractionState" : "manual"
+    },
+    "Adapting the tunnel for Mobile Data…" : {
+      "extractionState" : "manual"
+    },
+    "All devices (in-house profile)" : {
+      "extractionState" : "manual"
+    },
+    "An earlier certificate request may have succeeded, but Zag Store cannot confirm it. Check this Apple Account's certificates before requesting another." : {
+      "extractionState" : "manual"
+    },
+    "An installed-app refresh is already running." : {
+      "extractionState" : "manual"
+    },
+    "An update download is already running. Wait for it to finish, then try again." : {
+      "extractionState" : "manual"
+    },
+    "Anisette Provider Unavailable" : {
+      "extractionState" : "manual"
+    },
+    "Another RPPairing uninstall is already running." : {
+      "extractionState" : "manual"
+    },
+    "Another VPN" : {
+      "extractionState" : "manual"
+    },
+    "Another VPN is connected. Zag Store won't replace it. Disconnect it, then try again." : {
+      "extractionState" : "manual"
+    },
+    "Another installation or removal is in progress. Try again when it finishes." : {
+      "extractionState" : "manual"
+    },
+    "App Store Connect refused this key. It may have been revoked, or it lacks the Admin role (Certificates, Identifiers & Profiles)." : {
+      "extractionState" : "manual"
+    },
+    "Apple Account sign-in is not available in this version of Zag Store." : {
+      "extractionState" : "manual"
+    },
+    "Apple CMS verified, but the profile payload could not be decoded." : {
+      "extractionState" : "manual"
+    },
+    "Apple did not accept this device's identity. Re-provision on-device ADI, then try again." : {
+      "extractionState" : "manual"
+    },
+    "Apple has locked or restricted this Apple Account." : {
+      "extractionState" : "manual"
+    },
+    "Apple is limiting requests for now. Try again later." : {
+      "extractionState" : "manual"
+    },
+    "Apple is limiting sign-in attempts for now." : {
+      "extractionState" : "manual"
+    },
+    "Apple issued a profile that does not match this app, device or certificate." : {
+      "extractionState" : "manual"
+    },
+    "Apple no longer accepts this session. Sign in again to keep signing apps." : {
+      "extractionState" : "manual"
+    },
+    "Apple refused to register another App ID because this team reached its limit." : {
+      "extractionState" : "manual"
+    },
+    "Apple reports a certificate limit on this account." : {
+      "extractionState" : "manual"
+    },
+    "Apple reports an existing or pending development-certificate request, but this team lists no current certificate. An earlier request may still be outstanding — check again before requesting another. Nothing is revoked." : {
+      "extractionState" : "manual"
+    },
+    "Apple returned a response Zag Store does not recognise." : {
+      "extractionState" : "manual"
+    },
+    "Apple still reports an existing or pending certificate after the change. Freeing a slot did not resolve it." : {
+      "extractionState" : "manual"
+    },
+    "Apple would not create a new profile while both of Zag Store's profiles for this app still exist. Nothing was deleted. " : {
+      "extractionState" : "manual"
+    },
+    "Apple's developer services could not be reached." : {
+      "extractionState" : "manual"
+    },
+    "Apple's developer services did not respond in time." : {
+      "extractionState" : "manual"
+    },
+    "Apple's servers could not be reached." : {
+      "extractionState" : "manual"
+    },
+    "Apps signed with an Apple ID need Developer Mode: Settings → Privacy & Security → Developer Mode." : {
+      "extractionState" : "manual"
+    },
+    "Asks for Verification Code" : {
+      "extractionState" : "manual"
+    },
+    "Awaiting PIN" : {
+      "extractionState" : "manual"
+    },
+    "Bahasa Indonesia" : {
+      "extractionState" : "manual"
+    },
+    "Bring your own certificate to the Zag Store website and install from there." : {
+      "extractionState" : "manual"
+    },
+    "Cancelled. Nothing was installed or removed." : {
+      "extractionState" : "manual"
+    },
+    "Cancelled. The app was not removed." : {
+      "extractionState" : "manual"
+    },
+    "Cannot compare entitlements" : {
+      "extractionState" : "manual"
+    },
+    "Certificate Mismatch" : {
+      "extractionState" : "manual"
+    },
+    "Check cancelled. Nothing was changed." : {
+      "extractionState" : "manual"
+    },
+    "Check your Apple Account, password or code, then try again." : {
+      "extractionState" : "manual"
+    },
+    "Check your connection and try again" : {
+      "extractionState" : "manual"
+    },
+    "Checking connection…" : {
+      "extractionState" : "manual"
+    },
+    "Checking device services…" : {
+      "extractionState" : "manual"
+    },
+    "Choose a local app archive first." : {
+      "extractionState" : "manual"
+    },
+    "Choose an IPA or TIPA file." : {
+      "extractionState" : "manual"
+    },
+    "Classic adventure games" : {
+      "extractionState" : "manual"
+    },
+    "Cleanup required" : {
+      "extractionState" : "manual"
+    },
+    "Clear Artwork & Repository Cache" : {
+      "extractionState" : "manual"
+    },
+    "Clear Diagnostic Log" : {
+      "extractionState" : "manual"
+    },
+    "Compatible local tunnel" : {
+      "extractionState" : "manual"
+    },
+    "Complete on-device provisioning first, then sign in." : {
+      "extractionState" : "manual"
+    },
+    "Connect Zag VPN to reach this device's services, then tap Reconnect." : {
+      "extractionState" : "manual"
+    },
+    "Connect your App Store Connect API key first." : {
+      "extractionState" : "manual"
+    },
+    "Connecting for a device operation…" : {
+      "extractionState" : "manual"
+    },
+    "Connecting to device..." : {
+      "extractionState" : "manual"
+    },
+    "Connecting to installation service..." : {
+      "extractionState" : "manual"
+    },
+    "Connection needs attention" : {
+      "extractionState" : "manual"
+    },
+    "Connection refused" : {
+      "extractionState" : "manual"
+    },
+    "Connection reset" : {
+      "extractionState" : "manual"
+    },
+    "Contacting the simulated Apple service." : {
+      "extractionState" : "manual"
+    },
+    "Could not check: sign in to this Apple Account first. Nothing was changed." : {
+      "extractionState" : "manual"
+    },
+    "Counters appear while Zag VPN is connected." : {
+      "extractionState" : "manual"
+    },
+    "Device Info" : {
+      "extractionState" : "manual"
+    },
+    "Device pairing verified" : {
+      "extractionState" : "manual"
+    },
+    "Downloaded again when needed." : {
+      "extractionState" : "manual"
+    },
+    "Enable TrollStore in Signing Options first." : {
+      "extractionState" : "manual"
+    },
+    "Enter the code when iOS asks" : {
+      "extractionState" : "manual"
+    },
+    "Enter the verification code to finish signing in." : {
+      "extractionState" : "manual"
+    },
+    "Enterprise / all devices" : {
+      "extractionState" : "manual"
+    },
+    "Establishing a secure connection" : {
+      "extractionState" : "manual"
+    },
+    "FAIL — installed executable unavailable" : {
+      "extractionState" : "manual"
+    },
+    "Files appear ready" : {
+      "extractionState" : "manual"
+    },
+    "Finish removing the old pairing" : {
+      "extractionState" : "manual"
+    },
+    "Finish the current TrollStore handoff first." : {
+      "extractionState" : "manual"
+    },
+    "Finish the current app handoff first." : {
+      "extractionState" : "manual"
+    },
+    "Finishing installation" : {
+      "extractionState" : "manual"
+    },
+    "Free Apple Account signing is not available in this version of Zag Store." : {
+      "extractionState" : "manual"
+    },
+    "Game Boy" : {
+      "extractionState" : "manual"
+    },
+    "Game Boy Advance" : {
+      "extractionState" : "manual"
+    },
+    "Hand off apps to TrollStore or TrollStore Lite without Zag Store signing them." : {
+      "extractionState" : "manual"
+    },
+    "IPA Staged" : {
+      "extractionState" : "manual"
+    },
+    "IPA files you exported to Files." : {
+      "extractionState" : "manual"
+    },
+    "Import a pairing file created on a computer for this device, then connect Zag VPN." : {
+      "extractionState" : "manual"
+    },
+    "Imported and downloaded apps. Signed copies stay in Apps." : {
+      "extractionState" : "manual"
+    },
+    "Installation didn't finish." : {
+      "extractionState" : "manual"
+    },
+    "Installation failed" : {
+      "extractionState" : "manual"
+    },
+    "Installation interrupted" : {
+      "extractionState" : "manual"
+    },
+    "Installation reported complete. Reopen Zag Store to verify it." : {
+      "extractionState" : "manual"
+    },
+    "Installed, but the device's profile could not be read back to confirm it." : {
+      "extractionState" : "manual"
+    },
+    "Installer reported completion — verify after relaunch" : {
+      "extractionState" : "manual"
+    },
+    "Installing update..." : {
+      "extractionState" : "manual"
+    },
+    "Interface detected, no answer yet" : {
+      "extractionState" : "manual"
+    },
+    "Invalid or oversized translation JSON file." : {
+      "extractionState" : "manual"
+    },
+    "Lockdown Pairing File" : {
+      "extractionState" : "manual"
+    },
+    "Malformed Response" : {
+      "extractionState" : "manual"
+    },
+    "Master System · Game Gear" : {
+      "extractionState" : "manual"
+    },
+    "Multiple signed candidates — selection required" : {
+      "extractionState" : "manual"
+    },
+    "NOT INSTALLED" : {
+      "extractionState" : "manual"
+    },
+    "Needs renewal" : {
+      "extractionState" : "manual"
+    },
+    "Network Failure" : {
+      "extractionState" : "manual"
+    },
+    "Nintendo DS" : {
+      "extractionState" : "manual"
+    },
+    "No Response (Timeout)" : {
+      "extractionState" : "manual"
+    },
+    "No categorized events." : {
+      "extractionState" : "manual"
+    },
+    "No compatible app importer is available. Make sure TrollStore or TrollStore Lite is installed." : {
+      "extractionState" : "manual"
+    },
+    "No continuity marker exists. Create one before the update." : {
+      "extractionState" : "manual"
+    },
+    "No device list (distribution profile)" : {
+      "extractionState" : "manual"
+    },
+    "No embedded device list" : {
+      "extractionState" : "manual"
+    },
+    "No embedded provisioning profile was found." : {
+      "extractionState" : "manual"
+    },
+    "No release manifest has been published for this channel yet." : {
+      "extractionState" : "manual"
+    },
+    "No repository performance measurements yet." : {
+      "extractionState" : "manual"
+    },
+    "No signed Zag Store update prepared" : {
+      "extractionState" : "manual"
+    },
+    "No signing certificate is selected." : {
+      "extractionState" : "manual"
+    },
+    "No signing identity was found in the P12 archive." : {
+      "extractionState" : "manual"
+    },
+    "Not Needed" : {
+      "extractionState" : "manual"
+    },
+    "Not Sent" : {
+      "extractionState" : "manual"
+    },
+    "Not Signed In" : {
+      "extractionState" : "manual"
+    },
+    "Not Stated" : {
+      "extractionState" : "manual"
+    },
+    "Not Yet Checked" : {
+      "extractionState" : "manual"
+    },
+    "Not allowed" : {
+      "extractionState" : "manual"
+    },
+    "Not in this build" : {
+      "extractionState" : "manual"
+    },
+    "Not paired" : {
+      "extractionState" : "manual"
+    },
+    "Not present" : {
+      "extractionState" : "manual"
+    },
+    "Not responding" : {
+      "extractionState" : "manual"
+    },
+    "Not saved: the configuration isn't valid." : {
+      "extractionState" : "manual"
+    },
+    "Nothing is sent while this is off." : {
+      "extractionState" : "manual"
+    },
+    "Notification permission could not be requested." : {
+      "extractionState" : "manual"
+    },
+    "Notifications are disabled for Zag Store in iOS Settings." : {
+      "extractionState" : "manual"
+    },
+    "Notifications were not authorised. You can enable them in iOS Settings." : {
+      "extractionState" : "manual"
+    },
+    "Open Zag VPN and tap Allow." : {
+      "extractionState" : "manual"
+    },
+    "Original signature not inspected" : {
+      "extractionState" : "manual"
+    },
+    "Other app" : {
+      "extractionState" : "manual"
+    },
+    "P12 File Unavailable" : {
+      "extractionState" : "manual"
+    },
+    "P12 Not Accepted" : {
+      "extractionState" : "manual"
+    },
+    "P12 Password Rejected" : {
+      "extractionState" : "manual"
+    },
+    "P12 and Profile Match" : {
+      "extractionState" : "manual"
+    },
+    "Packet Tunnel not granted" : {
+      "extractionState" : "manual"
+    },
+    "Pair Record" : {
+      "extractionState" : "manual"
+    },
+    "Pair Verified" : {
+      "extractionState" : "manual"
+    },
+    "Pair this device in Manage Pairing to install apps." : {
+      "extractionState" : "manual"
+    },
+    "Pair this device to install apps" : {
+      "extractionState" : "manual"
+    },
+    "Pair-Verify complete" : {
+      "extractionState" : "manual"
+    },
+    "Pairing needs to be renewed" : {
+      "extractionState" : "manual"
+    },
+    "PlayStation Portable" : {
+      "extractionState" : "manual"
+    },
+    "Please try signing in again." : {
+      "extractionState" : "manual"
+    },
+    "Prepared candidate no longer exists" : {
+      "extractionState" : "manual"
+    },
+    "Preparing installation..." : {
+      "extractionState" : "manual"
+    },
+    "Preparing update" : {
+      "extractionState" : "manual"
+    },
+    "Private Key Missing" : {
+      "extractionState" : "manual"
+    },
+    "Profile expired" : {
+      "extractionState" : "manual"
+    },
+    "Profile not yet valid" : {
+      "extractionState" : "manual"
+    },
+    "Provisioning was cancelled." : {
+      "extractionState" : "manual"
+    },
+    "RPPairing must be configured before installing this update." : {
+      "extractionState" : "manual"
+    },
+    "RSD established" : {
+      "extractionState" : "manual"
+    },
+    "Reachable (connection accepted)" : {
+      "extractionState" : "manual"
+    },
+    "Ready for installation test" : {
+      "extractionState" : "manual"
+    },
+    "Ready for on-device Remote Pairing" : {
+      "extractionState" : "manual"
+    },
+    "Ready to install. Zag VPN connects by itself while apps install or renew." : {
+      "extractionState" : "manual"
+    },
+    "Recovered. The certificate Apple issued for the interrupted request is now used. No new certificate was requested." : {
+      "extractionState" : "manual"
+    },
+    "Remote Pairing complete" : {
+      "extractionState" : "manual"
+    },
+    "Remote Pairing failed" : {
+      "extractionState" : "manual"
+    },
+    "Remove Downloaded Apps" : {
+      "extractionState" : "manual"
+    },
+    "Remove Exported Packages" : {
+      "extractionState" : "manual"
+    },
+    "Remove Leftover Temporary Files" : {
+      "extractionState" : "manual"
+    },
+    "Request abandoned. The next signing requests a new certificate. If Apple issued one for the abandoned request, it still uses a certificate slot until it expires or you revoke it." : {
+      "extractionState" : "manual"
+    },
+    "Resign and Install" : {
+      "extractionState" : "manual"
+    },
+    "Resolved. Apple did not issue a certificate for that request, so signing can send it again." : {
+      "extractionState" : "manual"
+    },
+    "Resume Sign and Install" : {
+      "extractionState" : "manual"
+    },
+    "Return to Zag Store and try again." : {
+      "extractionState" : "manual"
+    },
+    "Saved and applied. Zag VPN reconnected with the new configuration." : {
+      "extractionState" : "manual"
+    },
+    "Saved on this device. Check Now verifies it." : {
+      "extractionState" : "manual"
+    },
+    "Saved, not verified" : {
+      "extractionState" : "manual"
+    },
+    "Saved. It applies the next time Zag VPN connects." : {
+      "extractionState" : "manual"
+    },
+    "Saved. Zag VPN reconnects with it when the current device operation finishes." : {
+      "extractionState" : "manual"
+    },
+    "Semi Local installation still requires the installation preview. Choose Fully Local, idevice, or RPPairing for inline repository installs." : {
+      "extractionState" : "manual"
+    },
+    "Sign in with a free Apple Account to sign apps with your Personal Team." : {
+      "extractionState" : "manual"
+    },
+    "Sign in with the address you first used for this account" : {
+      "extractionState" : "manual"
+    },
+    "Sign in with this account's Apple ID, or add the other account separately" : {
+      "extractionState" : "manual"
+    },
+    "Sign with a .p12 certificate and provisioning profile you already have." : {
+      "extractionState" : "manual"
+    },
+    "Sign with your own Apple Account and renew apps before their provisioning profiles expire." : {
+      "extractionState" : "manual"
+    },
+    "Sign with your own paid Apple Developer account, using an App Store Connect API key kept on this device." : {
+      "extractionState" : "manual"
+    },
+    "Sign-in data from the anisette service is unavailable." : {
+      "extractionState" : "manual"
+    },
+    "Sign-in was cancelled." : {
+      "extractionState" : "manual"
+    },
+    "Signed IPA staged and verified" : {
+      "extractionState" : "manual"
+    },
+    "Signing Identity Missing" : {
+      "extractionState" : "manual"
+    },
+    "Signing didn't finish." : {
+      "extractionState" : "manual"
+    },
+    "Signs In Directly" : {
+      "extractionState" : "manual"
+    },
+    "Staging Verify" : {
+      "extractionState" : "manual"
+    },
+    "Staging Write" : {
+      "extractionState" : "manual"
+    },
+    "Staging and installing…" : {
+      "extractionState" : "manual"
+    },
+    "Starting RPPairing…" : {
+      "extractionState" : "manual"
+    },
+    "Starting pairing host…" : {
+      "extractionState" : "manual"
+    },
+    "Startup history used for crash investigation is kept." : {
+      "extractionState" : "manual"
+    },
+    "Still unresolved. Apple's certificate list does not show whether the request succeeded. Nothing was requested or revoked." : {
+      "extractionState" : "manual"
+    },
+    "Super Nintendo" : {
+      "extractionState" : "manual"
+    },
+    "TLS-PSK tunnel established" : {
+      "extractionState" : "manual"
+    },
+    "That certificate is no longer listed; the list was refreshed. Nothing was changed." : {
+      "extractionState" : "manual"
+    },
+    "That certificate is now the one used for local signing, which is protected. Nothing was changed." : {
+      "extractionState" : "manual"
+    },
+    "That step is not available from the current state." : {
+      "extractionState" : "manual"
+    },
+    "The Apple Account has no free app slots on this device." : {
+      "extractionState" : "manual"
+    },
+    "The Apple Account has reached its App ID limit." : {
+      "extractionState" : "manual"
+    },
+    "The Apple Account is signed out. Sign in again to refresh." : {
+      "extractionState" : "manual"
+    },
+    "The Apple Account that signed this app was removed." : {
+      "extractionState" : "manual"
+    },
+    "The Apple session was rejected. Sign in again." : {
+      "extractionState" : "manual"
+    },
+    "The Mac sent a pairing format this device cannot use." : {
+      "extractionState" : "manual"
+    },
+    "The P12 could not be checked. Try again, or export the certificate again." : {
+      "extractionState" : "manual"
+    },
+    "The P12 identity does not contain an accessible private key." : {
+      "extractionState" : "manual"
+    },
+    "The P12 password is incorrect. Passwords are case-sensitive and used exactly as entered, including spaces." : {
+      "extractionState" : "manual"
+    },
+    "The P12 signing certificate is not among the developer certificates authorized by this provisioning profile." : {
+      "extractionState" : "manual"
+    },
+    "The P12 was unlocked, contains a private key and its public certificate is embedded in this provisioning profile. This does not establish Apple revocation or device eligibility." : {
+      "extractionState" : "manual"
+    },
+    "The RPPairing installer could not be started." : {
+      "extractionState" : "manual"
+    },
+    "The RPPairing uninstaller could not be started." : {
+      "extractionState" : "manual"
+    },
+    "The Zag VPN edition of this update isn't available yet. Your current installation will be preserved." : {
+      "extractionState" : "manual"
+    },
+    "The account no longer belongs to the team that signed this app." : {
+      "extractionState" : "manual"
+    },
+    "The app archive is empty." : {
+      "extractionState" : "manual"
+    },
+    "The app archive is unavailable." : {
+      "extractionState" : "manual"
+    },
+    "The app could not be signed." : {
+      "extractionState" : "manual"
+    },
+    "The app was installed, but the device reports a different profile. Try again." : {
+      "extractionState" : "manual"
+    },
+    "The authenticated main profile is missing required provisioning fields." : {
+      "extractionState" : "manual"
+    },
+    "The authorization for this step was not given." : {
+      "extractionState" : "manual"
+    },
+    "The certificate list could not be read, so no change was made." : {
+      "extractionState" : "manual"
+    },
+    "The certificate list could not be read, so no decision was made. Nothing was requested or revoked." : {
+      "extractionState" : "manual"
+    },
+    "The certificate on file no longer matches what you selected. Revocation was refused. Nothing was changed." : {
+      "extractionState" : "manual"
+    },
+    "The device did not accept the app. Check that it is paired, unlocked and in Developer Mode." : {
+      "extractionState" : "manual"
+    },
+    "The device did not verify the updated app version." : {
+      "extractionState" : "manual"
+    },
+    "The device library could not load this pairing file." : {
+      "extractionState" : "manual"
+    },
+    "The download stopped and can't be continued. Tap Retry to download it again." : {
+      "extractionState" : "manual"
+    },
+    "The downloaded IPA failed its SHA-256 verification." : {
+      "extractionState" : "manual"
+    },
+    "The file does not contain a usable signing identity." : {
+      "extractionState" : "manual"
+    },
+    "The file is not a pairing file (it is not a property list)." : {
+      "extractionState" : "manual"
+    },
+    "The file is not a pairing record." : {
+      "extractionState" : "manual"
+    },
+    "The file is too large to be a pairing file." : {
+      "extractionState" : "manual"
+    },
+    "The imported P12 file could not be read." : {
+      "extractionState" : "manual"
+    },
+    "The imported key could not produce a signature." : {
+      "extractionState" : "manual"
+    },
+    "The imported update could not be found." : {
+      "extractionState" : "manual"
+    },
+    "The installation could not be completed." : {
+      "extractionState" : "manual"
+    },
+    "The installed app’s signing identity could not be confirmed. Use Customise to sign a separate copy." : {
+      "extractionState" : "manual"
+    },
+    "The installed-app refresh could not be started." : {
+      "extractionState" : "manual"
+    },
+    "The main app has no embedded provisioning profile." : {
+      "extractionState" : "manual"
+    },
+    "The main app’s embedded provisioning profile could not be read." : {
+      "extractionState" : "manual"
+    },
+    "The main app’s signed entitlements could not be read or exceed its profile’s grants." : {
+      "extractionState" : "manual"
+    },
+    "The main app’s signing certificate is absent from its profile." : {
+      "extractionState" : "manual"
+    },
+    "The main app’s signing team and profile do not match." : {
+      "extractionState" : "manual"
+    },
+    "The network was unavailable." : {
+      "extractionState" : "manual"
+    },
+    "The only existing development certificate is the one currently used for local signing, which Zag Store protects. Replacing it needs a separate, explicit authorization." : {
+      "extractionState" : "manual"
+    },
+    "The original imported app is unavailable." : {
+      "extractionState" : "manual"
+    },
+    "The pairing record from the Mac is too large." : {
+      "extractionState" : "manual"
+    },
+    "The pairing transfer does not match this device or app." : {
+      "extractionState" : "manual"
+    },
+    "The pairing transfer expired. Start setup again on the Mac." : {
+      "extractionState" : "manual"
+    },
+    "The pairing transfer is invalid." : {
+      "extractionState" : "manual"
+    },
+    "The password contains a character that cannot be used." : {
+      "extractionState" : "manual"
+    },
+    "The private key does not match its certificate." : {
+      "extractionState" : "manual"
+    },
+    "The private key in this P12 does not belong to any certificate in it." : {
+      "extractionState" : "manual"
+    },
+    "The provisioning profiles do not authorize the signed keychain groups, or the update would lose existing keychain access." : {
+      "extractionState" : "manual"
+    },
+    "The published update information conflicts with information this device has already accepted." : {
+      "extractionState" : "manual"
+    },
+    "The published update information has expired. Zag Store will find updates again once it is renewed." : {
+      "extractionState" : "manual"
+    },
+    "The published update information is older than information this device has already accepted." : {
+      "extractionState" : "manual"
+    },
+    "The refresh was cancelled." : {
+      "extractionState" : "manual"
+    },
+    "The release metadata is incomplete or invalid." : {
+      "extractionState" : "manual"
+    },
+    "The report could not be delivered and will not be retried." : {
+      "extractionState" : "manual"
+    },
+    "The report has been sent. It is never sent again, and turning this off changes nothing already sent." : {
+      "extractionState" : "manual"
+    },
+    "The report is sent shortly after Zag Store opens with a network connection. Turning this off stops it." : {
+      "extractionState" : "manual"
+    },
+    "The repository did not provide a download URL." : {
+      "extractionState" : "manual"
+    },
+    "The request result is unclear. Re-check the certificate list before doing anything else." : {
+      "extractionState" : "manual"
+    },
+    "The revocation result is unclear. Re-check the certificate list before doing anything else." : {
+      "extractionState" : "manual"
+    },
+    "The saved P12 password was rejected. Reimport the certificate with the correct password." : {
+      "extractionState" : "manual"
+    },
+    "The saved marker could not be decoded." : {
+      "extractionState" : "manual"
+    },
+    "The saved pairing file is missing or unreadable. Import or create a pairing file, then try again." : {
+      "extractionState" : "manual"
+    },
+    "The saved pairing was not accepted. Open Manage Pairing to pair again." : {
+      "extractionState" : "manual"
+    },
+    "The secure device session could not be set up. Nothing was installed. Try again; if it persists, open Zag VPN." : {
+      "extractionState" : "manual"
+    },
+    "The selected signing identity cannot preserve Zag VPN. Choose a compatible certificate." : {
+      "extractionState" : "manual"
+    },
+    "The server couldn't continue the paused download. Tap Retry to download it again from the start." : {
+      "extractionState" : "manual"
+    },
+    "The server took too long to respond." : {
+      "extractionState" : "manual"
+    },
+    "The signed executable and provisioning teams do not match the installed team." : {
+      "extractionState" : "manual"
+    },
+    "The signed update could not be found." : {
+      "extractionState" : "manual"
+    },
+    "The signed update does not match the current Zag Store identity and version." : {
+      "extractionState" : "manual"
+    },
+    "The signed update would lose access to Zag Store's saved keychain data. Sign it with a certificate from the same team as the installed app." : {
+      "extractionState" : "manual"
+    },
+    "The signing certificate could not be read from the main executable." : {
+      "extractionState" : "manual"
+    },
+    "The signing certificate could not be read from this device's Keychain." : {
+      "extractionState" : "manual"
+    },
+    "The update address isn't secure." : {
+      "extractionState" : "manual"
+    },
+    "The update does not match this Zag Store installation." : {
+      "extractionState" : "manual"
+    },
+    "The update information doesn't match this app or channel." : {
+      "extractionState" : "manual"
+    },
+    "The update information has an invalid sequence number." : {
+      "extractionState" : "manual"
+    },
+    "The update information is malformed." : {
+      "extractionState" : "manual"
+    },
+    "The update information is signed with a key this version of Zag Store doesn't trust." : {
+      "extractionState" : "manual"
+    },
+    "The update information is too large." : {
+      "extractionState" : "manual"
+    },
+    "The update information isn't valid yet. Check that this device's date and time are correct." : {
+      "extractionState" : "manual"
+    },
+    "The update information's signature is invalid." : {
+      "extractionState" : "manual"
+    },
+    "The update is signed by a different team. In-place replacement may not preserve app data." : {
+      "extractionState" : "manual"
+    },
+    "The update provisioning profile has expired." : {
+      "extractionState" : "manual"
+    },
+    "The update server sent an unexpected response." : {
+      "extractionState" : "manual"
+    },
+    "The update would change the signing development/distribution mode." : {
+      "extractionState" : "manual"
+    },
+    "There is no unresolved certificate request for this team." : {
+      "extractionState" : "manual"
+    },
+    "There isn’t enough free storage to prepare this app. Free some space and try again." : {
+      "extractionState" : "manual"
+    },
+    "This Apple Account already has three registered devices." : {
+      "extractionState" : "manual"
+    },
+    "This Apple Account is already in Zag Store under a different address. Nothing was changed." : {
+      "extractionState" : "manual"
+    },
+    "This Apple Account is not signed in. Sign in to it to sign or refresh its apps." : {
+      "extractionState" : "manual"
+    },
+    "This P12 archive could not be decoded. It may be damaged or not a PKCS#12 file." : {
+      "extractionState" : "manual"
+    },
+    "This P12 contains more than one signing identity. Export only the certificate you want to use." : {
+      "extractionState" : "manual"
+    },
+    "This P12 contains several certificates for the same key. Export only the current certificate." : {
+      "extractionState" : "manual"
+    },
+    "This P12 does not contain both a signing certificate and its private key." : {
+      "extractionState" : "manual"
+    },
+    "This P12 has no password-based integrity protection, so it cannot be verified. Export it again with a password." : {
+      "extractionState" : "manual"
+    },
+    "This P12 has unexpected data appended to it. Download or export it again." : {
+      "extractionState" : "manual"
+    },
+    "This P12 uses an unusually expensive key derivation. Export it again with standard settings." : {
+      "extractionState" : "manual"
+    },
+    "This P12 uses encryption Zag Store does not support. Export it again from your provider, or with AES-256 encryption." : {
+      "extractionState" : "manual"
+    },
+    "This Zag Store version is already up to date." : {
+      "extractionState" : "manual"
+    },
+    "This address doesn't contain an AltStore-compatible repository." : {
+      "extractionState" : "manual"
+    },
+    "This app cannot be signed with a free Apple Account." : {
+      "extractionState" : "manual"
+    },
+    "This app has extensions or app groups, which Developer Account signing does not support yet." : {
+      "extractionState" : "manual"
+    },
+    "This app has no signing account. Sign it again to enable refreshing." : {
+      "extractionState" : "manual"
+    },
+    "This app needs to be signed again." : {
+      "extractionState" : "manual"
+    },
+    "This build does not include the native sign-in engine." : {
+      "extractionState" : "manual"
+    },
+    "This certificate belongs to a different team than this account." : {
+      "extractionState" : "manual"
+    },
+    "This certificate has expired." : {
+      "extractionState" : "manual"
+    },
+    "This copy of Zag Store can't use Zag VPN. Connect a compatible local tunnel, then try again." : {
+      "extractionState" : "manual"
+    },
+    "This device didn't respond. Check Zag VPN." : {
+      "extractionState" : "manual"
+    },
+    "This diagnostic is available only with RPPairing on iOS 17 or later." : {
+      "extractionState" : "manual"
+    },
+    "This file is damaged or is not a PKCS#12 (.p12 or .pfx) certificate." : {
+      "extractionState" : "manual"
+    },
+    "This file is too large to be a signing certificate." : {
+      "extractionState" : "manual"
+    },
+    "This is an RPPairing record for iOS 17 or later. iOS 16 needs a lockdown pairing file (.mobiledevicepairing or .plist) created by a computer." : {
+      "extractionState" : "manual"
+    },
+    "This is not an Apple Development signing certificate." : {
+      "extractionState" : "manual"
+    },
+    "This release requires a newer version of iOS." : {
+      "extractionState" : "manual"
+    },
+    "This repository doesn't list any apps." : {
+      "extractionState" : "manual"
+    },
+    "This route is for imported apps, not for replacing a managed Apple ID or certificate installation. Use the original signing method for that app." : {
+      "extractionState" : "manual"
+    },
+    "This server's secure connection couldn't be verified." : {
+      "extractionState" : "manual"
+    },
+    "This update doesn't include Zag VPN, which this installation uses. Install the Zag VPN edition of this release instead." : {
+      "extractionState" : "manual"
+    },
+    "This update is built for a different device type (iPhone or iPad) and would not run natively on this device." : {
+      "extractionState" : "manual"
+    },
+    "This version of Zag Store has no update signing key." : {
+      "extractionState" : "manual"
+    },
+    "Too Many Attempts" : {
+      "extractionState" : "manual"
+    },
+    "Translation resources are unavailable." : {
+      "extractionState" : "manual"
+    },
+    "Try again later" : {
+      "extractionState" : "manual"
+    },
+    "UNVERIFIED — CodeDirectory fields: " : {
+      "extractionState" : "manual"
+    },
+    "UNVERIFIED — malformed signature at " : {
+      "extractionState" : "manual"
+    },
+    "UNVERIFIED — unsupported format at " : {
+      "extractionState" : "manual"
+    },
+    "Unable to Read P12" : {
+      "extractionState" : "manual"
+    },
+    "Unable to inspect signed updates" : {
+      "extractionState" : "manual"
+    },
+    "Unlock your account at account.apple.com" : {
+      "extractionState" : "manual"
+    },
+    "Update Zag Store" : {
+      "extractionState" : "manual"
+    },
+    "Update handed off to iOS. Reopen Zag Store after installation." : {
+      "extractionState" : "manual"
+    },
+    "Update transferred. iOS is preparing to replace Zag Store." : {
+      "extractionState" : "manual"
+    },
+    "Upgrade Submitted" : {
+      "extractionState" : "manual"
+    },
+    "Upgrade submitted to iOS" : {
+      "extractionState" : "manual"
+    },
+    "Uploading update" : {
+      "extractionState" : "manual"
+    },
+    "Use an imported certificate for now" : {
+      "extractionState" : "manual"
+    },
+    "Verification Required" : {
+      "extractionState" : "manual"
+    },
+    "Wait a moment and try again." : {
+      "extractionState" : "manual"
+    },
+    "Waiting to Send" : {
+      "extractionState" : "manual"
+    },
+    "Waiting to start" : {
+      "extractionState" : "manual"
+    },
+    "Working files untouched for over 6 hours." : {
+      "extractionState" : "manual"
+    },
+    "You signed in with a different Apple Account. This account was not changed." : {
+      "extractionState" : "manual"
+    },
+    "You're offline. Connect to the internet to check this repository." : {
+      "extractionState" : "manual"
+    },
+    "Your Apple Account email or password was not accepted." : {
+      "extractionState" : "manual"
+    },
+    "Your Apple Account session has expired. Sign in again." : {
+      "extractionState" : "manual"
+    },
+    "Your team has reached its development certificate limit. Revoke one in the Apple Developer website, then try again." : {
+      "extractionState" : "manual"
+    },
+    "Your team has reached its device limit for this membership year." : {
+      "extractionState" : "manual"
+    },
+    "Zag Store closed while the refresh was running." : {
+      "extractionState" : "manual"
+    },
+    "Zag Store could not confirm that installation completed." : {
+      "extractionState" : "manual"
+    },
+    "Zag Store could not create the local installation URL." : {
+      "extractionState" : "manual"
+    },
+    "Zag Store couldn't find this server." : {
+      "extractionState" : "manual"
+    },
+    "Zag Store couldn't reach this iPhone's device services through Zag VPN. Nothing was installed or removed." : {
+      "extractionState" : "manual"
+    },
+    "Zag Store couldn't reach this repository." : {
+      "extractionState" : "manual"
+    },
+    "Zag Store updates require HTTPS downloads." : {
+      "extractionState" : "manual"
+    },
+    "Zag Store's device connection stayed busy, so the app was not removed. Try again in a moment." : {
+      "extractionState" : "manual"
+    },
+    "Zag Store's saved update history is unreadable." : {
+      "extractionState" : "manual"
+    },
+    "Zag VPN didn't connect. Nothing was installed or removed. Try again, or open Zag VPN for details." : {
+      "extractionState" : "manual"
+    },
+    "Zag VPN is connected. Tap Reconnect to check the device services." : {
+      "extractionState" : "manual"
+    },
+    "Zag VPN isn't allowed on this iPhone. Open Zag VPN in Settings and tap Allow, then try again." : {
+      "extractionState" : "manual"
+    },
+    "Zag VPN isn't connected, and automatic connection is off. Connect Zag VPN, then try again." : {
+      "extractionState" : "manual"
     }
   },
   "version" : "1.0"

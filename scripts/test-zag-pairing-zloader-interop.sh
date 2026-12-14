@@ -26,7 +26,7 @@ grep -q 'def pairing_exchange' "$WORK/zloader/tools/zag-installer/handoff.py" ||
 	echo "FAIL  zLoader revision $REVISION has no pairing sender"
 	exit 1
 }
-if ! xcrun swiftc -parse-as-library \
+if ! xcrun swiftc "$(dirname "$0")/ZagLocalizationStub.swift" -parse-as-library \
 	"$ROOT/Feather/Utilities/ZagIdentityHandoffEnvelope.swift" \
 	"$ROOT/Feather/Utilities/ZagPairingHandoff.swift" \
 	"$ROOT/Feather/Utilities/ZagLegacyPairing.swift" \

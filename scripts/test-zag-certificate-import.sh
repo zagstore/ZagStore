@@ -52,7 +52,7 @@ for f in Feather/Utilities/CertificateReader/ZagCertificateArchive.swift \
 	Feather/Utilities/CertificateReader/ZagCertificateImportValidation.swift; do
 	sed '/^import ZsignSwift$/d' "$ROOT/$f" > "$WORK/src/$(basename "$f")"
 done
-swiftc -parse-as-library -target "$TARGET" -I "$WORK/zsign/include" "$ROOT/Zsign/Sources/zsign.swift" \
+swiftc "$(dirname "$0")/ZagLocalizationStub.swift" -parse-as-library -target "$TARGET" -I "$WORK/zsign/include" "$ROOT/Zsign/Sources/zsign.swift" \
 	"$WORK/src/ZagCertificateArchive.swift" "$WORK/src/ZagCertificateImportValidation.swift" \
 	"$ROOT/Feather/Utilities/CertificateReader/ZagSigningAssetPassword.swift" \
 	"$ROOT/Feather/Utilities/CertificateReader/ZagCertificateImportQueue.swift" \

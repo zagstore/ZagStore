@@ -13,7 +13,7 @@ enum ZagLegacyInstallationText {
 			switch self {
 			case .verified: return "Ready"
 			case .pairingOnly: return "Not Verified"
-			case .notApplicable: return "Not Needed"
+			case .notApplicable: return ZagAppLanguage.localized("Not Needed")
 			}
 		}
 	}
@@ -27,18 +27,18 @@ enum ZagLegacyInstallationText {
 
 	static func troubleshooting(hasPairing: Bool, pairingRejected: Bool, tunnelUp: Bool, servicesVerified: Bool, developerMode: Bool?) -> String {
 		if !hasPairing {
-			return "Import a pairing file created on a computer for this device, then connect Zag VPN."
+			return ZagAppLanguage.localized("Import a pairing file created on a computer for this device, then connect Zag VPN.")
 		}
 		if pairingRejected { return rejected }
 		if !tunnelUp {
-			return "Connect Zag VPN to reach this device's services, then tap Reconnect."
+			return ZagAppLanguage.localized("Connect Zag VPN to reach this device's services, then tap Reconnect.")
 		}
 		if !servicesVerified {
-			return "Zag VPN is connected. Tap Reconnect to check the device services."
+			return ZagAppLanguage.localized("Zag VPN is connected. Tap Reconnect to check the device services.")
 		}
 		if developerMode == false {
-			return "Apps signed with an Apple ID need Developer Mode: Settings → Privacy & Security → Developer Mode."
+			return ZagAppLanguage.localized("Apps signed with an Apple ID need Developer Mode: Settings → Privacy & Security → Developer Mode.")
 		}
-		return "Ready to install. Zag VPN connects by itself while apps install or renew."
+		return ZagAppLanguage.localized("Ready to install. Zag VPN connects by itself while apps install or renew.")
 	}
 }

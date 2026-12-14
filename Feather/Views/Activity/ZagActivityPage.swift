@@ -572,20 +572,20 @@ final class ZagAppActivityModel: ObservableObject {
 
 	static func failureText(_ reason: ZagRefreshFailureReason) -> String {
 		switch reason {
-		case .signedOut: return "The Apple Account is signed out. Sign in again to refresh."
-		case .network: return "The network was unavailable."
-		case .deviceUnreachable: return "This device didn't respond. Check Zag VPN."
-		case .appIDCapacity: return "The Apple Account has reached its App ID limit."
-		case .installSlots: return "The Apple Account has no free app slots on this device."
-		case .signingFailed: return "Signing didn't finish."
-		case .installFailed: return "Installation didn't finish."
+		case .signedOut: return ZagAppLanguage.localized("The Apple Account is signed out. Sign in again to refresh.")
+		case .network: return ZagAppLanguage.localized("The network was unavailable.")
+		case .deviceUnreachable: return ZagAppLanguage.localized("This device didn't respond. Check Zag VPN.")
+		case .appIDCapacity: return ZagAppLanguage.localized("The Apple Account has reached its App ID limit.")
+		case .installSlots: return ZagAppLanguage.localized("The Apple Account has no free app slots on this device.")
+		case .signingFailed: return ZagAppLanguage.localized("Signing didn't finish.")
+		case .installFailed: return ZagAppLanguage.localized("Installation didn't finish.")
 		case .notVerified: return "iOS didn't confirm the new expiry date."
-		case .cancelled: return "The refresh was cancelled."
-		case .interrupted: return "Zag Store closed while the refresh was running."
-		case .noOwner: return "This app has no signing account. Sign it again to enable refreshing."
-		case .accountRemoved: return "The Apple Account that signed this app was removed."
-		case .teamUnavailable: return "The account no longer belongs to the team that signed this app."
-		case .manualRecovery: return "This app needs to be signed again."
+		case .cancelled: return ZagAppLanguage.localized("The refresh was cancelled.")
+		case .interrupted: return ZagAppLanguage.localized("Zag Store closed while the refresh was running.")
+		case .noOwner: return ZagAppLanguage.localized("This app has no signing account. Sign it again to enable refreshing.")
+		case .accountRemoved: return ZagAppLanguage.localized("The Apple Account that signed this app was removed.")
+		case .teamUnavailable: return ZagAppLanguage.localized("The account no longer belongs to the team that signed this app.")
+		case .manualRecovery: return ZagAppLanguage.localized("This app needs to be signed again.")
 		}
 	}
 }

@@ -222,19 +222,19 @@ final class ZagCertificateRecoveryModel: ObservableObject {
 		guard let outcome else { return nil }
 		switch outcome {
 		case .recovered:
-			return "Recovered. The certificate Apple issued for the interrupted request is now used. No new certificate was requested."
+			return ZagAppLanguage.localized("Recovered. The certificate Apple issued for the interrupted request is now used. No new certificate was requested.")
 		case .notIssued:
-			return "Resolved. Apple did not issue a certificate for that request, so signing can send it again."
+			return ZagAppLanguage.localized("Resolved. Apple did not issue a certificate for that request, so signing can send it again.")
 		case .unresolved:
-			return "Still unresolved. Apple's certificate list does not show whether the request succeeded. Nothing was requested or revoked."
+			return ZagAppLanguage.localized("Still unresolved. Apple's certificate list does not show whether the request succeeded. Nothing was requested or revoked.")
 		case .abandoned:
-			return "Request abandoned. The next signing requests a new certificate. If Apple issued one for the abandoned request, it still uses a certificate slot until it expires or you revoke it."
+			return ZagAppLanguage.localized("Request abandoned. The next signing requests a new certificate. If Apple issued one for the abandoned request, it still uses a certificate slot until it expires or you revoke it.")
 		case .nothingPending:
-			return "There is no unresolved certificate request for this team."
+			return ZagAppLanguage.localized("There is no unresolved certificate request for this team.")
 		case .checkFailed(.notAuthorized), .checkFailed(.sessionRejected):
-			return "Could not check: sign in to this Apple Account first. Nothing was changed."
+			return ZagAppLanguage.localized("Could not check: sign in to this Apple Account first. Nothing was changed.")
 		case .checkFailed(.cancelled):
-			return "Check cancelled. Nothing was changed."
+			return ZagAppLanguage.localized("Check cancelled. Nothing was changed.")
 		case .checkFailed(let kind):
 			return "Could not check. \(ZagProvisioningFailure(kind: kind, step: .certificate).message) Nothing was changed."
 		}

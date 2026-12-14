@@ -1267,11 +1267,11 @@ extension SettingsView {
 
 	private var _photoAuthorizationTitle: String {
 		switch _photoAuthorizationStatus {
-		case .authorized: return "Full Access"
-		case .limited: return "Limited Access"
+		case .authorized: return ZagAppLanguage.localized("Full Access")
+		case .limited: return ZagAppLanguage.localized("Limited Access")
 		case .denied: return "Denied"
 		case .restricted: return "Restricted"
-		case .notDetermined: return "Allow Access"
+		case .notDetermined: return ZagAppLanguage.localized("Allow Access")
 		@unknown default: return "Unknown"
 		}
 	}
@@ -2064,7 +2064,7 @@ private struct ZagLoggingSettingsView: View {
 	}
 
 	private func _categorySummary(snapshot: ZagLogger.Snapshot) -> String {
-		guard !snapshot.categoryCounts.isEmpty else { return "No categorized events." }
+		guard !snapshot.categoryCounts.isEmpty else { return ZagAppLanguage.localized("No categorized events.") }
 		return snapshot.categoryCounts
 			.sorted {
 				if $0.value == $1.value { return $0.key.localizedCaseInsensitiveCompare($1.key) == .orderedAscending }
@@ -2117,7 +2117,7 @@ private struct ZagLoggingSettingsView: View {
 		case .starting: return "Starting"
 		case .advertising: return "Advertising"
 		case .connected: return "Connected"
-		case .pin: return "Awaiting PIN"
+		case .pin: return ZagAppLanguage.localized("Awaiting PIN")
 		case .paired: return "Paired"
 		case .failed(let message): return "Failed: \(message)"
 		}
@@ -2129,15 +2129,15 @@ private struct ZagLoggingSettingsView: View {
 		case .starting: return "Starting"
 		case .lockdown: return "Lockdown"
 		case .pairing: return "Pairing"
-		case .pairRecord: return "Pair Record"
+		case .pairRecord: return ZagAppLanguage.localized("Pair Record")
 		case .coreDevice: return "CoreDevice"
 		case .rsd: return "RSD"
-		case .deviceInfo: return "Device Info"
+		case .deviceInfo: return ZagAppLanguage.localized("Device Info")
 		case .installationProxy: return "Installation Proxy"
 		case .installedApps: return "Installed Apps"
 		case .afc: return "AFC"
-		case .stagingWrite: return "Staging Write"
-		case .stagingVerify: return "Staging Verify"
+		case .stagingWrite: return ZagAppLanguage.localized("Staging Write")
+		case .stagingVerify: return ZagAppLanguage.localized("Staging Verify")
 		case .complete: return "Complete"
 		case .failed(let message): return "Failed: \(message)"
 		}
@@ -2147,13 +2147,13 @@ private struct ZagLoggingSettingsView: View {
 		switch pairingCore.gate4State {
 		case .idle: return "Idle"
 		case .starting: return "Starting"
-		case .pairVerified: return "Pair Verified"
+		case .pairVerified: return ZagAppLanguage.localized("Pair Verified")
 		case .tunnel: return "Tunnel"
 		case .rsd: return "RSD"
 		case .installing: return "Installing"
 		case .uploading(let percent): return "Uploading \(percent)%"
-		case .staged: return "IPA Staged"
-		case .upgradeSubmitted: return "Upgrade Submitted"
+		case .staged: return ZagAppLanguage.localized("IPA Staged")
+		case .upgradeSubmitted: return ZagAppLanguage.localized("Upgrade Submitted")
 		case .progress(let percent): return "Installing \(percent)%"
 		case .complete: return "Complete"
 		case .failed(let message): return "Failed: \(message)"
@@ -2959,7 +2959,7 @@ struct ZagRepositoryPerformanceView: View {
 
 	private var report: String {
 		if metrics.isEmpty {
-			return "No repository performance measurements yet."
+			return ZagAppLanguage.localized("No repository performance measurements yet.")
 		}
 		return metrics.map { metric in
 			[

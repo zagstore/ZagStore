@@ -79,14 +79,14 @@ enum ZagFreeAccountSimulation {
 
 		var title: String {
 			switch self {
-			case .signInSucceeds: return "Signs In Directly"
-			case .trustedDeviceCode: return "Asks for Verification Code"
-			case .accountLocked: return "Account Locked"
-			case .rateLimited: return "Too Many Attempts"
-			case .networkFailure: return "Network Failure"
-			case .noResponse: return "No Response (Timeout)"
-			case .malformedResponse: return "Malformed Response"
-			case .anisetteUnavailable: return "Anisette Provider Unavailable"
+			case .signInSucceeds: return ZagAppLanguage.localized("Signs In Directly")
+			case .trustedDeviceCode: return ZagAppLanguage.localized("Asks for Verification Code")
+			case .accountLocked: return ZagAppLanguage.localized("Account Locked")
+			case .rateLimited: return ZagAppLanguage.localized("Too Many Attempts")
+			case .networkFailure: return ZagAppLanguage.localized("Network Failure")
+			case .noResponse: return ZagAppLanguage.localized("No Response (Timeout)")
+			case .malformedResponse: return ZagAppLanguage.localized("Malformed Response")
+			case .anisetteUnavailable: return ZagAppLanguage.localized("Anisette Provider Unavailable")
 			}
 		}
 	}

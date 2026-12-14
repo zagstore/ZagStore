@@ -275,7 +275,7 @@ struct ZagDevicesPage: View {
 		case .available:
 			if vpn.isActive { return ZagAppLanguage.localized(vpn.statusTitle) }
 			if vpn.otherVPN == .compatibleTunnel { return "Compatible tunnel" }
-			if vpn.permission == .denied { return "Not allowed" }
+			if vpn.permission == .denied { return ZagAppLanguage.localized("Not allowed") }
 			return vpn.connectsAutomatically ? "Connects when needed" : "Off"
 		}
 	}
@@ -286,7 +286,7 @@ struct ZagDevicesPage: View {
 				? "Another local tunnel is connected; Zag Store uses it as it is."
 				: "This copy of Zag Store was installed without Zag VPN."
 		}
-		if vpn.permission == .denied { return "Open Zag VPN and tap Allow." }
+		if vpn.permission == .denied { return ZagAppLanguage.localized("Open Zag VPN and tap Allow.") }
 		if !vpn.inUseBy.isEmpty { return "In use: " + vpn.inUseBy.joined(separator: ", ") }
 		return nil
 	}
@@ -310,11 +310,11 @@ struct ZagDevicesPage: View {
 
 	private func pairingDetail(_ readiness: ZagDeviceReadiness, now: Date) -> String? {
 		switch readiness.pairing {
-		case .missing: return "Pair this device in Manage Pairing to install apps."
-		case .cleanupPending: return "A previous pairing is still being removed. Open Manage Pairing to finish."
-		case .invalid: return "The saved pairing was not accepted. Open Manage Pairing to pair again."
+		case .missing: return ZagAppLanguage.localized("Pair this device in Manage Pairing to install apps.")
+		case .cleanupPending: return ZagAppLanguage.localized("A previous pairing is still being removed. Open Manage Pairing to finish.")
+		case .invalid: return ZagAppLanguage.localized("The saved pairing was not accepted. Open Manage Pairing to pair again.")
 		case .verified(let date): return ZagDeviceReadiness.freshness(of: date, now: now).map { "Verified \($0)" }
-		case .saved: return "Saved on this device. Check Now verifies it."
+		case .saved: return ZagAppLanguage.localized("Saved on this device. Check Now verifies it.")
 		case .unverified(let reason): return reason
 		}
 	}
@@ -844,21 +844,21 @@ enum ZagStorageCleanupAction: CaseIterable, Hashable {
 
 	var title: String {
 		switch self {
-		case .caches: return "Clear Artwork & Repository Cache"
-		case .temporary: return "Remove Leftover Temporary Files"
-		case .logs: return "Clear Diagnostic Log"
-		case .downloadedApps: return "Remove Downloaded Apps"
-		case .exportedPackages: return "Remove Exported Packages"
+		case .caches: return ZagAppLanguage.localized("Clear Artwork & Repository Cache")
+		case .temporary: return ZagAppLanguage.localized("Remove Leftover Temporary Files")
+		case .logs: return ZagAppLanguage.localized("Clear Diagnostic Log")
+		case .downloadedApps: return ZagAppLanguage.localized("Remove Downloaded Apps")
+		case .exportedPackages: return ZagAppLanguage.localized("Remove Exported Packages")
 		}
 	}
 
 	var subtitle: String {
 		switch self {
-		case .caches: return "Downloaded again when needed."
-		case .temporary: return "Working files untouched for over 6 hours."
-		case .logs: return "Startup history used for crash investigation is kept."
-		case .downloadedApps: return "Imported and downloaded apps. Signed copies stay in Apps."
-		case .exportedPackages: return "IPA files you exported to Files."
+		case .caches: return ZagAppLanguage.localized("Downloaded again when needed.")
+		case .temporary: return ZagAppLanguage.localized("Working files untouched for over 6 hours.")
+		case .logs: return ZagAppLanguage.localized("Startup history used for crash investigation is kept.")
+		case .downloadedApps: return ZagAppLanguage.localized("Imported and downloaded apps. Signed copies stay in Apps.")
+		case .exportedPackages: return ZagAppLanguage.localized("IPA files you exported to Files.")
 		}
 	}
 

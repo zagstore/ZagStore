@@ -440,19 +440,19 @@ private struct RPPairingView: View {
 	private var statusText: String {
 		switch pairingCore.state {
 		case .idle:
-			return "Ready for on-device Remote Pairing"
+			return ZagAppLanguage.localized("Ready for on-device Remote Pairing")
 		case .starting:
-			return "Starting pairing host…"
+			return ZagAppLanguage.localized("Starting pairing host…")
 		case .advertising:
 			return "Advertising — waiting for this \(ZagDeviceWording.noun)"
 		case .connected:
 			return "This \(ZagDeviceWording.noun) connected"
 		case .pin:
-			return "Enter the code when iOS asks"
+			return ZagAppLanguage.localized("Enter the code when iOS asks")
 		case .paired:
-			return "Remote Pairing complete"
+			return ZagAppLanguage.localized("Remote Pairing complete")
 		case .failed:
-			return "Remote Pairing failed"
+			return ZagAppLanguage.localized("Remote Pairing failed")
 		}
 	}
 
@@ -953,18 +953,18 @@ struct RPPairingDiagnosticsView: View {
 
 	private var gate4StatusText: String {
 		switch pairingCore.gate4State {
-		case .idle: return "Ready for installation test"
-		case .starting: return "Starting RPPairing…"
-		case .pairVerified: return "Pair-Verify complete"
-		case .tunnel: return "TLS-PSK tunnel established"
-		case .rsd: return "RSD established"
-		case .installing: return "Staging and installing…"
+		case .idle: return ZagAppLanguage.localized("Ready for installation test")
+		case .starting: return ZagAppLanguage.localized("Starting RPPairing…")
+		case .pairVerified: return ZagAppLanguage.localized("Pair-Verify complete")
+		case .tunnel: return ZagAppLanguage.localized("TLS-PSK tunnel established")
+		case .rsd: return ZagAppLanguage.localized("RSD established")
+		case .installing: return ZagAppLanguage.localized("Staging and installing…")
 		case .uploading(let percent): return "Uploading signed IPA — \(percent)%"
-		case .staged: return "Signed IPA staged and verified"
-		case .upgradeSubmitted: return "Upgrade submitted to iOS"
+		case .staged: return ZagAppLanguage.localized("Signed IPA staged and verified")
+		case .upgradeSubmitted: return ZagAppLanguage.localized("Upgrade submitted to iOS")
 		case .progress(let percent): return "Installing — \(percent)%"
 		case .complete: return "Installation complete"
-		case .failed: return "Installation failed"
+		case .failed: return ZagAppLanguage.localized("Installation failed")
 		}
 	}
 

@@ -47,18 +47,18 @@ enum ZagUpdatePreparationState: Equatable {
 
     var message: String {
         switch self {
-        case .idle: return "Preparing update..."
-        case .downloading: return "Downloading update..."
-        case .verifying: return "Verifying IPA..."
-        case .importing: return "Verifying and importing IPA..."
-        case .signing: return "Preparing signed update..."
+        case .idle: return ZagAppLanguage.localized("Preparing update...")
+        case .downloading: return ZagAppLanguage.localized("Downloading update...")
+        case .verifying: return ZagAppLanguage.localized("Verifying IPA...")
+        case .importing: return ZagAppLanguage.localized("Verifying and importing IPA...")
+        case .signing: return ZagAppLanguage.localized("Preparing signed update...")
         case .signingWithAppleID(let stage):
             switch stage {
-            case 0: return "Preparing Apple ID signing..."
-            case 1: return "Renewing Personal Team profiles..."
-            default: return "Signing with your Apple ID..."
+            case 0: return ZagAppLanguage.localized("Preparing Apple ID signing...")
+            case 1: return ZagAppLanguage.localized("Renewing Personal Team profiles...")
+            default: return ZagAppLanguage.localized("Signing with your Apple ID...")
             }
-        case .readyForHandoff: return "Preparing installation handoff..."
+        case .readyForHandoff: return ZagAppLanguage.localized("Preparing installation handoff...")
         }
     }
     var fraction: Double? {
@@ -85,8 +85,8 @@ enum ZagSelfUpdateActionState: Equatable {
         switch self {
         case .idle: return "Update Now"
         case .progress(let message, _): return message
-        case .awaitingVerification: return "Installation not verified. Reopen Zag Store to check."
-        case .handedOff, .vpnRestartReady: return "Restart to Complete..."
+        case .awaitingVerification: return ZagAppLanguage.localized("Installation not verified. Reopen Zag Store to check.")
+        case .handedOff, .vpnRestartReady: return ZagAppLanguage.localized("Restart to Complete...")
         }
     }
     /// The line below the control: a stage message and, for byte transfers
@@ -112,11 +112,11 @@ enum ZagSelfUpdateActionState: Equatable {
     var guidance: String {
         switch self {
         case .vpnRestartReady:
-            return "The Upgrade request was sent and Zag VPN is disconnected. Tap Restart to Complete, then reopen Zag Store to verify the installed version."
+            return ZagAppLanguage.localized("The Upgrade request was sent and Zag VPN is disconnected. Tap Restart to Complete, then reopen Zag Store to verify the installed version.")
         case .handedOff:
-            return "The signed IPA is staged on the device at its verified size and Zag Store then sends the Upgrade request, or the installer reported completion. This running app cannot verify its replacement. Close Zag Store in the App Switcher and open it again to verify the installed update."
+            return ZagAppLanguage.localized("The signed IPA is staged on the device at its verified size and Zag Store then sends the Upgrade request, or the installer reported completion. This running app cannot verify its replacement. Close Zag Store in the App Switcher and open it again to verify the installed update.")
         default:
-            return "The earlier installation attempt is unverified. Check the Zag Store icon on the Home Screen. Wait if installation is in progress, then reopen Zag Store to verify the installed version. If it did not install, use Clear and Try Again in recovery."
+            return ZagAppLanguage.localized("The earlier installation attempt is unverified. Check the Zag Store icon on the Home Screen. Wait if installation is in progress, then reopen Zag Store to verify the installed version. If it did not install, use Clear and Try Again in recovery.")
         }
     }
     var showsProgress: Bool {

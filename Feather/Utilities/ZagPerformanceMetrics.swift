@@ -42,24 +42,24 @@ enum ZagPerformanceCategory: String, CaseIterable, Codable, Sendable {
         switch self {
         case .launchInteractive: return "Launch → Interactive"
         case .launchSources: return "Launch → Sources"
-        case .sourcesRefresh: return "Repositories Refresh"
-        case .repositoriesFetch: return "Repositories Fetch + Decode"
-        case .repositoryOrigins: return "Repository Origin Reconciliation"
-        case .repositoryInventory: return "Installed Apps + Updates"
-        case .updateReconciliation: return "Update Reconciliation (CPU)"
-        case .appsListPreparation: return "Apps List Preparation"
-        case .gamesCatalogueIndex: return "Games Catalogue Index"
-        case .todayIndex: return "Today Discovery Index"
-        case .promotionalArtwork: return "Promotional Artwork"
-        case .catalogueLookup: return "Apple Catalogue"
-        case .featuredArtwork: return "Featured Artwork"
+        case .sourcesRefresh: return ZagAppLanguage.localized("Repositories Refresh")
+        case .repositoriesFetch: return ZagAppLanguage.localized("Repositories Fetch + Decode")
+        case .repositoryOrigins: return ZagAppLanguage.localized("Repository Origin Reconciliation")
+        case .repositoryInventory: return ZagAppLanguage.localized("Installed Apps + Updates")
+        case .updateReconciliation: return ZagAppLanguage.localized("Update Reconciliation (CPU)")
+        case .appsListPreparation: return ZagAppLanguage.localized("Apps List Preparation")
+        case .gamesCatalogueIndex: return ZagAppLanguage.localized("Games Catalogue Index")
+        case .todayIndex: return ZagAppLanguage.localized("Today Discovery Index")
+        case .promotionalArtwork: return ZagAppLanguage.localized("Promotional Artwork")
+        case .catalogueLookup: return ZagAppLanguage.localized("Apple Catalogue")
+        case .featuredArtwork: return ZagAppLanguage.localized("Featured Artwork")
         case .galleryFirst: return "First 3 Screenshots"
-        case .galleryComplete: return "Screenshot Gallery"
-        case .previewFullResolution: return "Full-Resolution Preview"
-        case .galleryScroll: return "Screenshot Scrolling"
-        case .tabSwitchCold: return "Tab Switch (First Visit)"
-        case .tabSwitchWarm: return "Tab Switch (Revisit)"
-        case .selfUpdateStage: return "Software Update Stage"
+        case .galleryComplete: return ZagAppLanguage.localized("Screenshot Gallery")
+        case .previewFullResolution: return ZagAppLanguage.localized("Full-Resolution Preview")
+        case .galleryScroll: return ZagAppLanguage.localized("Screenshot Scrolling")
+        case .tabSwitchCold: return ZagAppLanguage.localized("Tab Switch (First Visit)")
+        case .tabSwitchWarm: return ZagAppLanguage.localized("Tab Switch (Revisit)")
+        case .selfUpdateStage: return ZagAppLanguage.localized("Software Update Stage")
         }
     }
 }

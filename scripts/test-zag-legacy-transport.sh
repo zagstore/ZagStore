@@ -21,7 +21,7 @@ HEARTBEAT="$ROOT/IDeviceKitten/Sources/IDeviceSwift/Heartbeat"
 PREVIEW="$ROOT/Feather/Views/Library/Install/InstallPreviewView.swift"
 DOWNLOAD="$ROOT/Feather/Views/Sources/Apps/DownloadButtonView.swift"
 
-if xcrun swiftc -parse-as-library "$ROOT/Feather/Utilities/ZagDeviceWording.swift" "$ROOT/Feather/Utilities/ZagDeviceFamilyPolicy.swift" \
+if xcrun swiftc "$(dirname "$0")/ZagLocalizationStub.swift" -parse-as-library "$ROOT/Feather/Utilities/ZagDeviceWording.swift" "$ROOT/Feather/Utilities/ZagDeviceFamilyPolicy.swift" \
 	"$ROOT/Feather/Utilities/ZagDeviceTransport.swift" \
 	"$ROOT/Feather/Utilities/ZagLegacyPairing.swift" \
 	"$ROOT/Feather/RPPairing/ZagLegacyLockdownWorker.swift" \

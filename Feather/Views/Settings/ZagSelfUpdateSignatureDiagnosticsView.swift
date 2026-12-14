@@ -229,7 +229,7 @@ Button(ZagAppLanguage.localized("Inspect Entitlements")) {
         let bundleID = bundle.bundleIdentifier ?? "UNKNOWN"
 
         guard let executable = bundle.executableURL else {
-            return "FAIL — installed executable unavailable"
+            return ZagAppLanguage.localized("FAIL — installed executable unavailable")
         }
 
         var lines = [

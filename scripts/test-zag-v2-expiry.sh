@@ -12,7 +12,7 @@ SOURCES=(
 	"$ROOT/Feather/Utilities/ZagUpdateRollbackStore.swift"
 	"$ROOT/Feather/Utilities/ZagUpdateVerifiedPipeline.swift"
 )
-swiftc -warnings-as-errors -parse-as-library -module-name Feather "${SOURCES[@]}" \
+swiftc "$(dirname "$0")/ZagLocalizationStub.swift" -warnings-as-errors -parse-as-library -module-name Feather "${SOURCES[@]}" \
 	"$ROOT/scripts/test-zag-v2-expiry.swift" -o "$WORK/test" 2>"$WORK/build.log" \
 	|| { cat "$WORK/build.log"; echo "FAIL  build"; exit 1; }
 "$WORK/test" || exit 1
@@ -35,6 +35,6 @@ import Foundation
 	}
 }
 SWIFT
-swiftc -parse-as-library -module-name Feather "${SOURCES[0]}" "${SOURCES[1]}" "$WORK/live.swift" -o "$WORK/live" 2>"$WORK/live.log" \
+swiftc "$(dirname "$0")/ZagLocalizationStub.swift" -parse-as-library -module-name Feather "${SOURCES[0]}" "${SOURCES[1]}" "$WORK/live.swift" -o "$WORK/live" 2>"$WORK/live.log" \
 	|| { cat "$WORK/live.log"; echo "FAIL  live build"; exit 1; }
 "$WORK/live"

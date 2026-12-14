@@ -26,15 +26,15 @@ enum ZagSigningMethod: String, CaseIterable, Codable, Sendable {
 	var summary: String {
 		switch self {
 		case .freeAppleAccount:
-			return "Sign with your own Apple Account and renew apps before their provisioning profiles expire."
+			return ZagAppLanguage.localized("Sign with your own Apple Account and renew apps before their provisioning profiles expire.")
 		case .importedCertificate:
-			return "Sign with a .p12 certificate and provisioning profile you already have."
+			return ZagAppLanguage.localized("Sign with a .p12 certificate and provisioning profile you already have.")
 		case .byoc:
-			return "Bring your own certificate to the Zag Store website and install from there."
+			return ZagAppLanguage.localized("Bring your own certificate to the Zag Store website and install from there.")
 		case .trollStore:
-			return "Hand off apps to TrollStore or TrollStore Lite without Zag Store signing them."
+			return ZagAppLanguage.localized("Hand off apps to TrollStore or TrollStore Lite without Zag Store signing them.")
 		case .developerAccount:
-			return "Sign with your own paid Apple Developer account, using an App Store Connect API key kept on this device."
+			return ZagAppLanguage.localized("Sign with your own paid Apple Developer account, using an App Store Connect API key kept on this device.")
 		}
 	}
 

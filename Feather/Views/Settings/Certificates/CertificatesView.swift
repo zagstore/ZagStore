@@ -604,12 +604,12 @@ extension CertificatesView {
         if cert.revoked { return "Marked revoked" }
         if Storage.shared.getFile(.certificate, from: cert) == nil { return "P12 missing" }
         let now = Date()
-        if profile.CreationDate > now { return "Profile not yet valid" }
-        if profile.ExpirationDate <= now { return "Profile expired" }
+        if profile.CreationDate > now { return ZagAppLanguage.localized("Profile not yet valid") }
+        if profile.ExpirationDate <= now { return ZagAppLanguage.localized("Profile expired") }
         if profile.ExpirationDate <= now.addingTimeInterval(30 * 24 * 60 * 60) {
             return "Expiring soon"
         }
-        return "Files appear ready"
+        return ZagAppLanguage.localized("Files appear ready")
     }
 
 }

@@ -109,10 +109,10 @@ enum ZagDeviceProbeFailure: Equatable {
 
 	var summary: String {
 		switch self {
-		case .refused: return "Connection refused"
+		case .refused: return ZagAppLanguage.localized("Connection refused")
 		case .timedOut: return "No response"
 		case .waiting(let reason): return "Connection waiting: \(reason)"
-		case .reset: return "Connection reset"
+		case .reset: return ZagAppLanguage.localized("Connection reset")
 		case .invalidResponse(let reason): return "Unexpected response: \(reason)"
 		case .failed(let reason): return reason
 		}
@@ -562,7 +562,7 @@ enum ZagRPPairingFailure {
 	static func explanation(_ kind: ZagRPPairingFailureKind) -> String {
 		switch kind {
 		case .pairingFile:
-			return "The saved pairing file is missing or unreadable. Import or create a pairing file, then try again."
+			return ZagAppLanguage.localized("The saved pairing file is missing or unreadable. Import or create a pairing file, then try again.")
 		case .deviceUnreachable:
 			return "Zag Store could not reach the \(ZagDeviceWording.noun)'s device services at \(ZagDeviceLink.peerAddress). Check Zag VPN, then try again."
 		case .connectionInterrupted:
@@ -570,11 +570,11 @@ enum ZagRPPairingFailure {
 		case .pairingRejected:
 			return "The \(ZagDeviceWording.noun) rejected the saved pairing credentials. You may need to pair Zag Store again."
 		case .sessionSetup:
-			return "The secure device session could not be set up. Nothing was installed. Try again; if it persists, open Zag VPN."
+			return ZagAppLanguage.localized("The secure device session could not be set up. Nothing was installed. Try again; if it persists, open Zag VPN.")
 		case .installation:
 			return "The connection failed after installation began on the \(ZagDeviceWording.noun). Zag Store does not retry this automatically; check whether the app installed, then try again."
 		case .other:
-			return "The installation could not be completed."
+			return ZagAppLanguage.localized("The installation could not be completed.")
 		}
 	}
 
@@ -758,7 +758,7 @@ enum ZagDiagnosticReport {
 	static func describe(_ tunnel: ZagTunnelState) -> String {
 		switch tunnel {
 		case .unknown: return "Unknown"
-		case .interfaceDetected: return "Interface detected, no answer yet"
+		case .interfaceDetected: return ZagAppLanguage.localized("Interface detected, no answer yet")
 		case .operational: return "Operational (the \(ZagDeviceWording.noun) answered through it)"
 		case .disconnected: return "Disconnected"
 		}
@@ -767,7 +767,7 @@ enum ZagDiagnosticReport {
 	static func describe(_ service: ZagServiceState) -> String {
 		switch service {
 		case .notChecked: return "Not checked"
-		case .reachable: return "Reachable (connection accepted)"
+		case .reachable: return ZagAppLanguage.localized("Reachable (connection accepted)")
 		case .unreachable(let failure, _): return "Unreachable: \(failure.summary)"
 		case .noResponse(let failure, _): return "No response: \(failure.summary)"
 		}

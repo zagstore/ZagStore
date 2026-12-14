@@ -316,7 +316,7 @@ enum ZagMachOSignatureInspector {
               codeSlots <= (size - hashOffset) / hashSize,
               codeLimit <= offset,
               (codeLimit + pageSize - 1) / pageSize == codeSlots else {
-            return "UNVERIFIED — CodeDirectory fields: " + fieldSummary
+            return ZagAppLanguage.localized("UNVERIFIED — CodeDirectory fields: ") + fieldSummary
         }
         stage = "code-page hash comparison"
         for i in 0..<codeSlots {
@@ -331,9 +331,9 @@ enum ZagMachOSignatureInspector {
         }
         return "PASS — \(codeSlots) \(hashType == 1 ? "SHA-1" : "SHA-256") code pages (integrity only; unauthenticated; NOT installation authorization)"
         } catch InspectionError.unsupportedFormat {
-            return "UNVERIFIED — unsupported format at " + stage
+            return ZagAppLanguage.localized("UNVERIFIED — unsupported format at ") + stage
         } catch InspectionError.malformedSignature {
-            return "UNVERIFIED — malformed signature at " + stage
+            return ZagAppLanguage.localized("UNVERIFIED — malformed signature at ") + stage
         } catch {
             return "UNVERIFIED — " + stage + ": " + error.localizedDescription
         }

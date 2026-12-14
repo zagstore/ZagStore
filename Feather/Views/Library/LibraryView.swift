@@ -4237,17 +4237,17 @@ private enum ZagUpdateTransactionError: LocalizedError {
 	var errorDescription: String? {
 		switch self {
 		case .alreadyUpdating(let name): return "\(name) is already being updated. Wait for that update to finish."
-		case .signingIdentityUnavailable: return "The installed app’s signing identity could not be confirmed. Use Customise to sign a separate copy."
+		case .signingIdentityUnavailable: return ZagAppLanguage.localized("The installed app’s signing identity could not be confirmed. Use Customise to sign a separate copy.")
 		case .installedVersionUnverified:
-			return "The device did not verify the updated app version."
+			return ZagAppLanguage.localized("The device did not verify the updated app version.")
 		case .missingDownloadURL:
-			return "The repository did not provide a download URL."
+			return ZagAppLanguage.localized("The repository did not provide a download URL.")
 		case .missingCertificate:
-			return "No signing certificate is selected."
+			return ZagAppLanguage.localized("No signing certificate is selected.")
 		case .importedRecordNotFound:
-			return "The imported update could not be found."
+			return ZagAppLanguage.localized("The imported update could not be found.")
 		case .signedRecordNotFound:
-			return "The signed update could not be found."
+			return ZagAppLanguage.localized("The signed update could not be found.")
 		}
 	}
 }
