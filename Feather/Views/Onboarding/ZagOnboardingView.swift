@@ -296,7 +296,7 @@ struct ZagOnboardingView: View {
 							   message: model.appleIDName.map { ZagAppLanguage.template("Signed in as {0}. Zag Store signs and renews your apps with it.", arguments: [ZagAppLanguage.argument($0)]) }
 								?? ZagAppLanguage.template("Your password and codes stay on this {0}. Zag Store uses your Personal Team to sign apps.", arguments: [ZagAppLanguage.argument(ZagDeviceWording.noun)]))
 				if !model.appleIDReady {
-					note("macbook.and.iphone", "Installed Zag Store with Zag Loader? Your Apple ID transfers from your Mac automatically when you open Zag Store.")
+					note("laptopcomputer.and.iphone", "Installed Zag Store with Zag Loader? Your Apple ID transfers from your computer automatically when you open Zag Store.")
 				}
 			}
 		} else {

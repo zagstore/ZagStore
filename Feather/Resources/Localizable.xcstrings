@@ -48035,112 +48035,400 @@
       }
     },
     "Activate the Apple ID that signed this copy and pair this {0}. Connect it to the trusted Mac that holds the signing key." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Активирайте Apple ID, с който е подписано това копие, и сдвоете този {0}. Свържете го към доверения Mac, на който е ключът за подписване."
+          }
+        }
+      }
     },
     "Prepare Signing Identity Transfer" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подготовка за прехвърляне на идентичността за подписване"
+          }
+        }
+      }
     },
     "Enter this verification code in Zag Installer on the Mac. Keep this screen open. The code expires after ten minutes." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Въведете този код за потвърждение в Zag Installer на Mac. Оставете този екран отворен. Кодът изтича след десет минути."
+          }
+        }
+      }
     },
     "Import Desktop Signing Identity" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Импортиране на идентичност за подписване от компютър"
+          }
+        }
+      }
     },
     "Cancel Transfer" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Откажи Трансфера"
+          }
+        }
+      }
     },
     "Desktop Signing Identity" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Идентичност за подписване от компютър"
+          }
+        }
+      }
     },
     "Sign In with the Original Apple ID" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Влезте с първоначалния Apple ID"
+          }
+        }
+      }
     },
     "Authorise Signing Identity" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Разрешаване на идентичността за подписване"
+          }
+        }
+      }
     },
     "Continue with Pairing" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Продължаване със сдвояването"
+          }
+        }
+      }
     },
     "Signing identity received" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Идентичността за подписване е получена"
+          }
+        }
+      }
     },
     "Signing setup was left unchanged. You can configure signing later in Settings." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Настройката на подписването остана непроменена. Можете да настроите подписването по-късно от Настройки."
+          }
+        }
+      }
     },
     "Set Up Installation Pairing" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Настройка на сдвояването за инсталиране"
+          }
+        }
+      }
     },
     "Checking the current pairing…" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверка на текущото сдвояване…"
+          }
+        }
+      }
     },
     "Installation pairing with {0} is already working. Keep it, and the Mac creates nothing new." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сдвояването за инсталиране с {0} вече работи. Запазете го и Mac няма да създава нищо ново."
+          }
+        }
+      }
     },
     "Keep Current Pairing" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запазване на текущото сдвояване"
+          }
+        }
+      }
     },
     "Request a New Pairing…" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Поискване на ново сдвояване…"
+          }
+        }
+      }
     },
     "This device has an installation pairing that could not be confirmed now. Connect Zag VPN and check again, or ask the Mac for a new one." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Това устройство има сдвояване за инсталиране, което не можа да бъде потвърдено сега. Свържете Zag VPN и проверете отново или поискайте ново от Mac."
+          }
+        }
+      }
     },
     "The Mac can also set up installation pairing, so Zag Store can install and renew apps without a computer. Connect Zag VPN before requesting the pairing." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac може също да настрои сдвояване за инсталиране, така че Zag Store да инсталира и подновява приложения без компютър. Свържете Zag VPN, преди да поискате сдвояването."
+          }
+        }
+      }
     },
     "Use Pairing from This Mac" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сдвояване от този Mac"
+          }
+        }
+      }
     },
     "Waiting for the Mac…" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изчакване на Mac…"
+          }
+        }
+      }
     },
     "If this device asks whether to trust the computer, tap Trust and enter the passcode." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ако устройството попита дали да се довери на компютъра, докоснете „Доверие“ и въведете кода за достъп."
+          }
+        }
+      }
     },
     "This device already has a different installation pairing{0}. Replacing it is checked with the device first; if the check fails, the current pairing is kept." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Това устройство вече има друго сдвояване за инсталиране{0}. Замяната първо се проверява с устройството; ако проверката не успее, текущото сдвояване се запазва."
+          }
+        }
+      }
     },
     "Replace Current Pairing" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Замяна на текущото сдвояване"
+          }
+        }
+      }
     },
     "Confirming pairing with this device…" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Потвърждаване на сдвояването с това устройство…"
+          }
+        }
+      }
     },
     "Pairing active for {0}" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сдвояването е активно за {0}"
+          }
+        }
+      }
     },
     "Pairing received and validated. Connect Zag VPN so this device can confirm it; until then installation is not available." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сдвояването е получено и проверено. Свържете Zag VPN, за да може устройството да го потвърди; дотогава инсталирането не е достъпно."
+          }
+        }
+      }
     },
     "The current pairing was kept." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Текущото сдвояване беше запазено."
+          }
+        }
+      }
     },
     "Pairing was not transferred. You can import a pairing file in Settings › Installation." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сдвояването не беше прехвърлено. Можете да импортирате файл за сдвояване от Настройки › Инсталиране."
+          }
+        }
+      }
     },
     "This device pairs on the device itself. Set it up in Settings › Installation." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Това устройство се сдвоява самостоятелно. Настройте го от Настройки › Инсталиране."
+          }
+        }
+      }
     },
     "Installation Pairing" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сдвояване за инсталиране"
+          }
+        }
+      }
     },
     "Request a new pairing?" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Да се поиска ли ново сдвояване?"
+          }
+        }
+      }
     },
     "Request New Pairing" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Поискване на ново сдвояване"
+          }
+        }
+      }
     },
     "The Mac creates a new trusted host for this device. It replaces the current pairing only after this device confirms it; otherwise the current pairing is kept. Installed apps stay installed." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac създава нов доверен хост за това устройство. Той заменя текущото сдвояване само след като устройството го потвърди; в противен случай текущото сдвояване се запазва. Инсталираните приложения остават инсталирани."
+          }
+        }
+      }
     },
     "Replace the current pairing?" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Да се замени ли текущото сдвояване?"
+          }
+        }
+      }
     },
     "Replace" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Замени"
+          }
+        }
+      }
     },
     "Apps installed with the current pairing stay installed." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Приложенията, инсталирани с текущото сдвояване, остават инсталирани."
+          }
+        }
+      }
     },
     "{0} certificates" : {
       "extractionState" : "manual",
@@ -48550,6 +48838,1370 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Изпращане на {0} проверени адреса към инструмента за импортиране на хранилища. Съществуващите източници не се изтриват умишлено."
+          }
+        }
+      }
+    },
+    "Zag Store could not ask the Mac for the pairing. Start setup again on the Mac." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zag Store не успя да поиска сдвояването от Mac. Започнете настройката отново на Mac."
+          }
+        }
+      }
+    },
+    "Zag Store could not ask the PC for the pairing. Start setup again on the PC." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zag Store не успя да поиска сдвояването от компютъра. Започнете настройката отново на компютъра."
+          }
+        }
+      }
+    },
+    "Zag Store could not ask the computer for the pairing. Start setup again on the computer." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zag Store не успя да поиска сдвояването от компютъра. Започнете настройката отново на компютъра."
+          }
+        }
+      }
+    },
+    "The Mac did not send the pairing in time. Start setup again on the Mac, or import a pairing file manually." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac не изпрати сдвояването навреме. Започнете настройката отново на Mac или импортирайте файл за сдвояване ръчно."
+          }
+        }
+      }
+    },
+    "The PC did not send the pairing in time. Start setup again on the PC, or import a pairing file manually." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Компютърът не изпрати сдвояването навреме. Започнете настройката отново на компютъра или импортирайте файл за сдвояване ръчно."
+          }
+        }
+      }
+    },
+    "The computer did not send the pairing in time. Start setup again on the computer, or import a pairing file manually." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Компютърът не изпрати сдвояването навреме. Започнете настройката отново на компютъра или импортирайте файл за сдвояване ръчно."
+          }
+        }
+      }
+    },
+    "The pairing from the Mac is for a different device." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сдвояването от Mac е за друго устройство."
+          }
+        }
+      }
+    },
+    "The pairing from the PC is for a different device." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сдвояването от компютъра е за друго устройство."
+          }
+        }
+      }
+    },
+    "The pairing from the computer is for a different device." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сдвояването от компютъра е за друго устройство."
+          }
+        }
+      }
+    },
+    "The pairing from the Mac is not a valid pairing record." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сдвояването от Mac не е валиден запис за сдвояване."
+          }
+        }
+      }
+    },
+    "The pairing from the PC is not a valid pairing record." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сдвояването от компютъра не е валиден запис за сдвояване."
+          }
+        }
+      }
+    },
+    "The pairing from the computer is not a valid pairing record." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сдвояването от компютъра не е валиден запис за сдвояване."
+          }
+        }
+      }
+    },
+    "The Mac could not set up a pairing for this device, so nothing was changed. Reconnect the device to the Mac, tap Trust if asked, and start setup again, or import a pairing file in Settings › Installation." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac не успя да настрои сдвояване за това устройство, затова нищо не беше променено. Свържете устройството отново към Mac, докоснете „Доверие“, ако бъдете попитани, и започнете настройката отново или импортирайте файл за сдвояване от Настройки › Инсталиране."
+          }
+        }
+      }
+    },
+    "The PC could not set up a pairing for this device, so nothing was changed. Reconnect the device to the PC, tap Trust if asked, and start setup again, or import a pairing file in Settings › Installation." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Компютърът не успя да настрои сдвояване за това устройство, затова нищо не беше променено. Свържете устройството отново към компютъра, докоснете „Доверие“, ако бъдете попитани, и започнете настройката отново или импортирайте файл за сдвояване от Настройки › Инсталиране."
+          }
+        }
+      }
+    },
+    "The computer could not set up a pairing for this device, so nothing was changed. Reconnect the device to the computer, tap Trust if asked, and start setup again, or import a pairing file in Settings › Installation." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Компютърът не успя да настрои сдвояване за това устройство, затова нищо не беше променено. Свържете устройството отново към компютъра, докоснете „Доверие“, ако бъдете попитани, и започнете настройката отново или импортирайте файл за сдвояване от Настройки › Инсталиране."
+          }
+        }
+      }
+    },
+    "The pairing from the Mac does not match this device. Nothing was changed." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сдвояването от Mac не съответства на това устройство. Нищо не беше променено."
+          }
+        }
+      }
+    },
+    "The pairing from the PC does not match this device. Nothing was changed." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сдвояването от компютъра не съответства на това устройство. Нищо не беше променено."
+          }
+        }
+      }
+    },
+    "The pairing from the computer does not match this device. Nothing was changed." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сдвояването от компютъра не съответства на това устройство. Нищо не беше променено."
+          }
+        }
+      }
+    },
+    "The pairing from the Mac is not a valid pairing record. Nothing was changed." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сдвояването от Mac не е валиден запис за сдвояване. Нищо не беше променено."
+          }
+        }
+      }
+    },
+    "The pairing from the PC is not a valid pairing record. Nothing was changed." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сдвояването от компютъра не е валиден запис за сдвояване. Нищо не беше променено."
+          }
+        }
+      }
+    },
+    "The pairing from the computer is not a valid pairing record. Nothing was changed." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сдвояването от компютъра не е валиден запис за сдвояване. Нищо не беше променено."
+          }
+        }
+      }
+    },
+    "This device does not trust the pairing from the Mac. Reconnect it to the Mac, tap Trust, and start setup again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Това устройство няма доверие на сдвояването от Mac. Свържете го отново към Mac, докоснете „Доверие“ и започнете настройката отново."
+          }
+        }
+      }
+    },
+    "This device does not trust the pairing from the PC. Reconnect it to the PC, tap Trust, and start setup again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Това устройство няма доверие на сдвояването от компютъра. Свържете го отново към компютъра, докоснете „Доверие“ и започнете настройката отново."
+          }
+        }
+      }
+    },
+    "This device does not trust the pairing from the computer. Reconnect it to the computer, tap Trust, and start setup again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Това устройство няма доверие на сдвояването от компютъра. Свържете го отново към компютъра, докоснете „Доверие“ и започнете настройката отново."
+          }
+        }
+      }
+    },
+    "The device could not confirm the new pairing, so the current pairing was kept. Connect your VPN app and start setup again on the Mac." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Устройството не успя да потвърди новото сдвояване, затова текущото беше запазено. Свържете своето VPN приложение и започнете настройката отново на Mac."
+          }
+        }
+      }
+    },
+    "The device could not confirm the new pairing, so the current pairing was kept. Connect your VPN app and start setup again on the PC." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Устройството не успя да потвърди новото сдвояване, затова текущото беше запазено. Свържете своето VPN приложение и започнете настройката отново на компютъра."
+          }
+        }
+      }
+    },
+    "The device could not confirm the new pairing, so the current pairing was kept. Connect your VPN app and start setup again on the computer." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Устройството не успя да потвърди новото сдвояване, затова текущото беше запазено. Свържете своето VPN приложение и започнете настройката отново на компютъра."
+          }
+        }
+      }
+    },
+    "The device could not confirm the new pairing, so the current pairing was kept. Connect Zag VPN and start setup again on the Mac." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Устройството не успя да потвърди новото сдвояване, затова текущото беше запазено. Свържете Zag VPN и започнете настройката отново на Mac."
+          }
+        }
+      }
+    },
+    "The device could not confirm the new pairing, so the current pairing was kept. Connect Zag VPN and start setup again on the PC." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Устройството не успя да потвърди новото сдвояване, затова текущото беше запазено. Свържете Zag VPN и започнете настройката отново на компютъра."
+          }
+        }
+      }
+    },
+    "The device could not confirm the new pairing, so the current pairing was kept. Connect Zag VPN and start setup again on the computer." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Устройството не успя да потвърди новото сдвояване, затова текущото беше запазено. Свържете Zag VPN и започнете настройката отново на компютъра."
+          }
+        }
+      }
+    },
+    "The setup expired. Start setup again on the Mac." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Настройката изтече. Започнете я отново на Mac."
+          }
+        }
+      }
+    },
+    "The setup expired. Start setup again on the PC." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Настройката изтече. Започнете я отново на компютъра."
+          }
+        }
+      }
+    },
+    "The setup expired. Start setup again on the computer." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Настройката изтече. Започнете я отново на компютъра."
+          }
+        }
+      }
+    },
+    "This pairing record could not be loaded. Nothing was changed." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Този запис за сдвояване не можа да бъде зареден. Нищо не беше променено."
+          }
+        }
+      }
+    },
+    "The pairing could not be saved. Nothing was changed." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сдвояването не можа да бъде запазено. Нищо не беше променено."
+          }
+        }
+      }
+    },
+    "The pairing was received and checked, but this device's services could not be reached, so it is not active yet. Connect your VPN app, then tap Retry Activation." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сдвояването беше получено и проверено, но услугите на устройството не са достъпни, затова то още не е активно. Свържете своето VPN приложение и докоснете „Повторно активиране“."
+          }
+        }
+      }
+    },
+    "The pairing was received and checked, but this device's services could not be reached, so it is not active yet. Connect Zag VPN, then tap Retry Activation." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сдвояването беше получено и проверено, но услугите на устройството не са достъпни, затова то още не е активно. Свържете Zag VPN и докоснете „Повторно активиране“."
+          }
+        }
+      }
+    },
+    "The pairing was received, but the secure session with this device could not be set up. Nothing was changed. Check the VPN connection, then tap Retry Activation." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сдвояването беше получено, но защитената сесия с устройството не можа да бъде установена. Нищо не беше променено. Проверете VPN връзката и докоснете „Повторно активиране“."
+          }
+        }
+      }
+    },
+    "Another device operation was running, so the pairing is not active yet. Nothing was changed. Wait a moment, then tap Retry Activation." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Друга операция с устройството беше в ход, затова сдвояването още не е активно. Нищо не беше променено. Изчакайте малко и докоснете „Повторно активиране“."
+          }
+        }
+      }
+    },
+    "This device refused the pairing created by the Mac. Nothing was changed. Keep the device connected to the Mac and start Signing Setup again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Това устройство отказа сдвояването, създадено от Mac. Нищо не беше променено. Оставете устройството свързано към Mac и започнете настройката на подписването отново."
+          }
+        }
+      }
+    },
+    "This device refused the pairing created by the PC. Nothing was changed. Keep the device connected to the PC and start Signing Setup again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Това устройство отказа сдвояването, създадено от компютъра. Нищо не беше променено. Оставете устройството свързано към компютъра и започнете настройката на подписването отново."
+          }
+        }
+      }
+    },
+    "This device refused the pairing created by the computer. Nothing was changed. Keep the device connected to the computer and start Signing Setup again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Това устройство отказа сдвояването, създадено от компютъра. Нищо не беше променено. Оставете устройството свързано към компютъра и започнете настройката на подписването отново."
+          }
+        }
+      }
+    },
+    "This device uses a pairing file instead of computer pairing. Set it up in Settings › Installation." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Това устройство използва файл за сдвояване вместо сдвояване с компютър. Настройте го от Настройки › Инсталиране."
+          }
+        }
+      }
+    },
+    "This device already has an installation pairing, so it was kept. Nothing was changed." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Устройството вече има сдвояване за инсталиране, затова то беше запазено. Нищо не беше променено."
+          }
+        }
+      }
+    },
+    "The pairing was checked but could not be saved on this device. Nothing was changed." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сдвояването беше проверено, но не можа да бъде запазено на това устройство. Нищо не беше променено."
+          }
+        }
+      }
+    },
+    "The pairing could not be activated. Nothing was changed. Start Signing Setup again on the Mac." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сдвояването не можа да бъде активирано. Нищо не беше променено. Започнете настройката на подписването отново на Mac."
+          }
+        }
+      }
+    },
+    "The pairing could not be activated. Nothing was changed. Start Signing Setup again on the PC." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сдвояването не можа да бъде активирано. Нищо не беше променено. Започнете настройката на подписването отново на компютъра."
+          }
+        }
+      }
+    },
+    "The pairing could not be activated. Nothing was changed. Start Signing Setup again on the computer." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сдвояването не можа да бъде активирано. Нищо не беше променено. Започнете настройката на подписването отново на компютъра."
+          }
+        }
+      }
+    },
+    "Installation pairing with {0} is already working. Keep it, and the PC creates nothing new." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сдвояването за инсталиране с {0} вече работи. Запазете го и компютърът няма да създава нищо ново."
+          }
+        }
+      }
+    },
+    "Installation pairing with {0} is already working. Keep it, and the computer creates nothing new." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сдвояването за инсталиране с {0} вече работи. Запазете го и компютърът няма да създава нищо ново."
+          }
+        }
+      }
+    },
+    "This device has an installation pairing that could not be confirmed now. Connect your VPN app and check again, or ask the Mac for a new one." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Това устройство има сдвояване за инсталиране, което не можа да бъде потвърдено сега. Свържете своето VPN приложение и проверете отново или поискайте ново от Mac."
+          }
+        }
+      }
+    },
+    "This device has an installation pairing that could not be confirmed now. Connect your VPN app and check again, or ask the PC for a new one." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Това устройство има сдвояване за инсталиране, което не можа да бъде потвърдено сега. Свържете своето VPN приложение и проверете отново или поискайте ново от компютъра."
+          }
+        }
+      }
+    },
+    "This device has an installation pairing that could not be confirmed now. Connect your VPN app and check again, or ask the computer for a new one." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Това устройство има сдвояване за инсталиране, което не можа да бъде потвърдено сега. Свържете своето VPN приложение и проверете отново или поискайте ново от компютъра."
+          }
+        }
+      }
+    },
+    "This device has an installation pairing that could not be confirmed now. Connect Zag VPN and check again, or ask the PC for a new one." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Това устройство има сдвояване за инсталиране, което не можа да бъде потвърдено сега. Свържете Zag VPN и проверете отново или поискайте ново от компютъра."
+          }
+        }
+      }
+    },
+    "This device has an installation pairing that could not be confirmed now. Connect Zag VPN and check again, or ask the computer for a new one." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Това устройство има сдвояване за инсталиране, което не можа да бъде потвърдено сега. Свържете Zag VPN и проверете отново или поискайте ново от компютъра."
+          }
+        }
+      }
+    },
+    "The Mac can also set up installation pairing, so Zag Store can install and renew apps without a computer. Connect your VPN app before requesting the pairing." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac може също да настрои сдвояване за инсталиране, така че Zag Store да инсталира и подновява приложения без компютър. Свържете своето VPN приложение, преди да поискате сдвояването."
+          }
+        }
+      }
+    },
+    "This PC can also set up installation pairing, so Zag Store can install and renew apps on its own. Connect your VPN app before requesting the pairing." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Този компютър може също да настрои сдвояване за инсталиране, така че Zag Store да инсталира и подновява приложения самостоятелно. Свържете своето VPN приложение, преди да поискате сдвояването."
+          }
+        }
+      }
+    },
+    "This computer can also set up installation pairing, so Zag Store can install and renew apps on its own. Connect your VPN app before requesting the pairing." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Този компютър може също да настрои сдвояване за инсталиране, така че Zag Store да инсталира и подновява приложения самостоятелно. Свържете своето VPN приложение, преди да поискате сдвояването."
+          }
+        }
+      }
+    },
+    "This PC can also set up installation pairing, so Zag Store can install and renew apps on its own. Connect Zag VPN before requesting the pairing." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Този компютър може също да настрои сдвояване за инсталиране, така че Zag Store да инсталира и подновява приложения самостоятелно. Свържете Zag VPN, преди да поискате сдвояването."
+          }
+        }
+      }
+    },
+    "This computer can also set up installation pairing, so Zag Store can install and renew apps on its own. Connect Zag VPN before requesting the pairing." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Този компютър може също да настрои сдвояване за инсталиране, така че Zag Store да инсталира и подновява приложения самостоятелно. Свържете Zag VPN, преди да поискате сдвояването."
+          }
+        }
+      }
+    },
+    "Use Pairing from This PC" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сдвояване от този компютър"
+          }
+        }
+      }
+    },
+    "Use Pairing from This Computer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сдвояване от този компютър"
+          }
+        }
+      }
+    },
+    "Waiting for the PC…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изчакване на компютъра…"
+          }
+        }
+      }
+    },
+    "Waiting for the computer…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изчакване на компютъра…"
+          }
+        }
+      }
+    },
+    "Pairing received and validated. Connect your VPN app so this device can confirm it; until then installation is not available." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сдвояването е получено и проверено. Свържете своето VPN приложение, за да може устройството да го потвърди; дотогава инсталирането не е достъпно."
+          }
+        }
+      }
+    },
+    "This pairing is already active. Nothing was changed." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Това сдвояване вече е активно. Нищо не беше променено."
+          }
+        }
+      }
+    },
+    "This pairing is already installed. Connect your VPN app to confirm it." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Това сдвояване вече е инсталирано. Свържете своето VPN приложение, за да го потвърдите."
+          }
+        }
+      }
+    },
+    "This pairing is already installed. Connect Zag VPN to confirm it." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Това сдвояване вече е инсталирано. Свържете Zag VPN, за да го потвърдите."
+          }
+        }
+      }
+    },
+    "Retry Activation" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Повторно активиране"
+          }
+        }
+      }
+    },
+    "The PC creates a new trusted host for this device. It replaces the current pairing only after this device confirms it; otherwise the current pairing is kept. Installed apps stay installed." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Компютърът създава нов доверен хост за това устройство. Той заменя текущото сдвояване само след като устройството го потвърди; в противен случай текущото сдвояване се запазва. Инсталираните приложения остават инсталирани."
+          }
+        }
+      }
+    },
+    "The computer creates a new trusted host for this device. It replaces the current pairing only after this device confirms it; otherwise the current pairing is kept. Installed apps stay installed." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Компютърът създава нов доверен хост за това устройство. Той заменя текущото сдвояване само след като устройството го потвърди; в противен случай текущото сдвояване се запазва. Инсталираните приложения остават инсталирани."
+          }
+        }
+      }
+    },
+    "This copy is verified for renewal on this device." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Това копие е проверено за подновяване на това устройство."
+          }
+        }
+      }
+    },
+    "Installation ownership is not verified yet. Renewal of this copy needs a verified installation." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Собствеността на инсталацията още не е проверена. Подновяването на това копие изисква проверена инсталация."
+          }
+        }
+      }
+    },
+    "The Mac has not delivered the response yet. Keep this screen open and try again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac още не е изпратил отговора. Оставете този екран отворен и опитайте отново."
+          }
+        }
+      }
+    },
+    "This account already has a different signing identity or an unresolved certificate request." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Този акаунт вече има друга идентичност за подписване или неразрешена заявка за сертификат."
+          }
+        }
+      }
+    },
+    "Apple did not confirm the running certificate for this Personal Team." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple не потвърди текущия сертификат за този личен екип."
+          }
+        }
+      }
+    },
+    "Zag Store could not verify or securely store the identity. Check pairing and your Apple session, then start a new transfer." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zag Store не успя да провери или да съхрани сигурно идентичността. Проверете сдвояването и сесията си в Apple и започнете ново прехвърляне."
+          }
+        }
+      }
+    },
+    "Zag Store already uses a different signing certificate for this Apple ID, and Apple still lists it. Use the computer that holds that certificate, or import its PKCS#12 export in Zag Loader. Without it, revoke the older certificate in Zag Loader's Manage Certificates, then retry Signing Setup and confirm the replacement here. Nothing was changed." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zag Store вече използва друг сертификат за подписване за този Apple ID и Apple все още го показва. Използвайте компютъра, на който е този сертификат, или импортирайте неговия PKCS#12 експорт в Zag Loader. Без него отменете по-стария сертификат от „Управление на сертификати“ в Zag Loader, повторете настройката на подписването и потвърдете замяната тук. Нищо не беше променено."
+          }
+        }
+      }
+    },
+    "Zag Store holds a different signing certificate and could not confirm with Apple whether it is still active. Nothing was changed. Check the connection and retry Signing Setup." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zag Store съхранява друг сертификат за подписване и не можа да потвърди с Apple дали той все още е активен. Нищо не беше променено. Проверете връзката и повторете настройката на подписването."
+          }
+        }
+      }
+    },
+    "Zag Store still holds an older signing identity whose certificate Apple no longer lists. You can replace it with the certificate this copy was installed with. The older record is kept." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zag Store все още съхранява по-стара идентичност за подписване, чийто сертификат Apple вече не показва. Можете да я замените със сертификата, с който е инсталирано това копие. По-старият запис се запазва."
+          }
+        }
+      }
+    },
+    "This certificate is stored in an older format. Open Settings to complete the signing identity migration, then retry Signing Setup." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Този сертификат е съхранен в по-стар формат. Отворете Настройки, за да завършите преноса на идентичността за подписване, и повторете настройката на подписването."
+          }
+        }
+      }
+    },
+    "A certificate request for this Apple ID is still unresolved. Let it finish or cancel it, then retry Signing Setup." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Заявка за сертификат за този Apple ID все още не е разрешена. Изчакайте я да завърши или я отменете и повторете настройката на подписването."
+          }
+        }
+      }
+    },
+    "This copy has an unfinished installation record. Open Zag Store until the installation is confirmed, then retry Signing Setup." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Това копие има незавършен запис за инсталиране. Отворете Zag Store, докато инсталирането бъде потвърдено, и повторете настройката на подписването."
+          }
+        }
+      }
+    },
+    "This copy is recorded for a different Apple ID or Personal Team. Sign in with the Apple ID that installed it." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Това копие е записано за друг Apple ID или личен екип. Влезте с Apple ID, с който е инсталирано."
+          }
+        }
+      }
+    },
+    "Signing identity is already verified for this installation." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Идентичността за подписване вече е проверена за тази инсталация."
+          }
+        }
+      }
+    },
+    "Signing identity received. Installation pairing is only needed to enable local installation and renewal." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Идентичността за подписване е получена. Сдвояването за инсталиране е нужно само за локално инсталиране и подновяване."
+          }
+        }
+      }
+    },
+    "Signing identity received and this installation is verified for renewal." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Идентичността за подписване е получена и тази инсталация е проверена за подновяване."
+          }
+        }
+      }
+    },
+    "Signing identity received. Installation ownership could not be confirmed. Reconnect and retry Signing Setup." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Идентичността за подписване е получена. Собствеността на инсталацията не можа да бъде потвърдена. Свържете отново и повторете настройката на подписването."
+          }
+        }
+      }
+    },
+    "Signing identity received. Retry installation verification to enable self-renewal." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Идентичността за подписване е получена. Повторете проверката на инсталацията, за да включите самостоятелното подновяване."
+          }
+        }
+      }
+    },
+    "Signing Setup Complete" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Настройката на подписването е завършена"
+          }
+        }
+      }
+    },
+    "Signing Identity Ready" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Идентичността за подписване е готова"
+          }
+        }
+      }
+    },
+    "Installation Pairing Ready" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сдвояването за инсталиране е готово"
+          }
+        }
+      }
+    },
+    "Signing Identity Received" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Идентичността за подписване е получена"
+          }
+        }
+      }
+    },
+    "Signing Setup Incomplete" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Настройката на подписването не е завършена"
+          }
+        }
+      }
+    },
+    "Apple ID from Your Mac" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple ID от вашия Mac"
+          }
+        }
+      }
+    },
+    "Apple ID from Your PC" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple ID от вашия компютър"
+          }
+        }
+      }
+    },
+    "Apple ID from Your Computer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple ID от вашия компютър"
+          }
+        }
+      }
+    },
+    "Your signing identity is ready. This installation is verified for renewal." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Идентичността ви за подписване е готова. Тази инсталация е проверена за подновяване."
+          }
+        }
+      }
+    },
+    "Set up installation pairing without changing your signing identity." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Настройте сдвояване за инсталиране, без да променяте идентичността си за подписване."
+          }
+        }
+      }
+    },
+    "Your signing identity has been transferred successfully." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Идентичността ви за подписване беше прехвърлена успешно."
+          }
+        }
+      }
+    },
+    "Use the signing identity from your trusted USB connection. This copy keeps the certificate it was installed with." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Използвайте идентичността за подписване от доверената USB връзка. Това копие запазва сертификата, с който е инсталирано."
+          }
+        }
+      }
+    },
+    "Use the same Apple ID that signed this copy on the Mac." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Използвайте същия Apple ID, с който това копие е подписано на Mac."
+          }
+        }
+      }
+    },
+    "Use the same Apple ID that signed this copy on the PC." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Използвайте същия Apple ID, с който това копие е подписано на компютъра."
+          }
+        }
+      }
+    },
+    "Use the same Apple ID that signed this copy on the computer." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Използвайте същия Apple ID, с който това копие е подписано на компютъра."
+          }
+        }
+      }
+    },
+    "Sign in with the original Apple ID before authorising setup." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Влезте с първоначалния Apple ID, преди да разрешите настройката."
+          }
+        }
+      }
+    },
+    "Zag Store could not activate the original Apple ID." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zag Store не успя да активира първоначалния Apple ID."
+          }
+        }
+      }
+    },
+    "Verifying Apple ID from Mac…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверка на Apple ID от Mac…"
+          }
+        }
+      }
+    },
+    "Verifying Apple ID from PC…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверка на Apple ID от компютъра…"
+          }
+        }
+      }
+    },
+    "Verifying Apple ID from Computer…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверка на Apple ID от компютъра…"
+          }
+        }
+      }
+    },
+    "Checking existing signing identity…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверка на съществуващата идентичност за подписване…"
+          }
+        }
+      }
+    },
+    "Verifying signing setup…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверка на настройката на подписването…"
+          }
+        }
+      }
+    },
+    "Could not continue with pairing. Restart setup on the Mac." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не може да се продължи със сдвояването. Започнете настройката отново на Mac."
+          }
+        }
+      }
+    },
+    "Could not continue with pairing. Restart setup on the PC." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не може да се продължи със сдвояването. Започнете настройката отново на компютъра."
+          }
+        }
+      }
+    },
+    "Could not continue with pairing. Restart setup on the computer." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не може да се продължи със сдвояването. Започнете настройката отново на компютъра."
+          }
+        }
+      }
+    },
+    "Apple ID signed in. The signing identity was not adopted." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple ID е влязъл. Идентичността за подписване не беше приета."
+          }
+        }
+      }
+    },
+    "Replace Older Signing Identity" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Замяна на по-старата идентичност за подписване"
+          }
+        }
+      }
+    },
+    "Replace the older signing identity?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Да се замени ли по-старата идентичност за подписване?"
+          }
+        }
+      }
+    },
+    "Replacement authorised for 15 minutes. Retry Signing Setup on the computer. The older record is kept." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Замяната е разрешена за 15 минути. Повторете настройката на подписването на компютъра. По-старият запис се запазва."
+          }
+        }
+      }
+    },
+    "Apple no longer lists the older certificate. Zag Store will use the certificate this copy was installed with. The older record is archived, not deleted, and no certificate is revoked." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple вече не показва по-стария сертификат. Zag Store ще използва сертификата, с който е инсталирано това копие. По-старият запис се архивира, не се изтрива, и нито един сертификат не се отменя."
+          }
+        }
+      }
+    },
+    "Apple ID transfer was interrupted." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Прехвърлянето на Apple ID беше прекъснато."
+          }
+        }
+      }
+    },
+    "Signing Setup expired. Reconnect the {0} and retry setup on the Mac." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Настройката на подписването изтече. Свържете отново {0} и повторете настройката на Mac."
+          }
+        }
+      }
+    },
+    "Signing Setup expired. Reconnect the {0} and retry setup on the PC." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Настройката на подписването изтече. Свържете отново {0} и повторете настройката на компютъра."
+          }
+        }
+      }
+    },
+    "Signing Setup expired. Reconnect the {0} and retry setup on the computer." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Настройката на подписването изтече. Свържете отново {0} и повторете настройката на компютъра."
+          }
+        }
+      }
+    },
+    "Installed Zag Store with Zag Loader? Your Apple ID transfers from your computer automatically when you open Zag Store." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Инсталирали сте Zag Store със Zag Loader? Вашият Apple ID се прехвърля автоматично от компютъра при отваряне на Zag Store."
           }
         }
       }

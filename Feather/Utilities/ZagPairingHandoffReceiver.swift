@@ -26,6 +26,10 @@ final class ZagPairingHandoffReceiver: ObservableObject {
 		case kept
 		case declined
 		case failed(String)
+		/// The record was received and checked, but the device services
+		/// could not be reached. The same record can be activated again
+		/// until setup expires, without a new request to the computer.
+		case activationPaused(ZagRPPairingCore.ModernDesktopActivationFailure)
 		case unsupported
 	}
 
@@ -34,6 +38,8 @@ final class ZagPairingHandoffReceiver: ObservableObject {
 	/// The installed pairing as checked when the offer was shown.
 	@Published private(set) var existing: Existing = .none
 	let bootstrap: Bootstrap
+	/// Mac, PC or neutral wording, from the bootstrap. Presentation only.
+	let host: ZagHostComputer
 
 	enum Existing: Equatable {
 		case none
@@ -56,6 +62,9 @@ final class ZagPairingHandoffReceiver: ObservableObject {
 	private var requestCurrent: Handoff.Current?
 	private var offersDisposition = false
 	private var candidateHostIDDigest: String?
+	/// A received modern record waiting for the tunnel. Memory only, wiped
+	/// with `received`, and usable only while the bootstrap is valid.
+	private var pendingModern: (payload: Handoff.Payload, digest: String)?
 
 	/// The Mac lists pairing-retained-v1 in the bootstrap.
 	private var offersRetainedOutcome: Bool {
@@ -70,6 +79,7 @@ final class ZagPairingHandoffReceiver: ObservableObject {
 
 	init(bootstrap: Bootstrap) {
 		self.bootstrap = bootstrap
+		self.host = ZagHostComputer(platform: bootstrap.hostPlatform)
 		let version = ProcessInfo.processInfo.operatingSystemVersion
 		let modernSupported = (version.majorVersion == 17 && version.minorVersion >= 4 || (18...26).contains(version.majorVersion))
 			&& bootstrap.pairingCapabilities?.contains(Handoff.modernCapability) == true
@@ -155,6 +165,11 @@ final class ZagPairingHandoffReceiver: ObservableObject {
 			cancel()
 			phase = .declined
 			acknowledge(.declined, reason: nil)
+		case .activationPaused:
+			// The record was never activated; the computer is told so.
+			wipeReceived()
+			if transaction != nil { acknowledge(.rejected, reason: Handoff.RejectReason.busy.rawValue) }
+			cancel()
 		case .failed where transaction == nil:
 			// No request reached the Mac; tell a Mac that understands it.
 			cancel()
@@ -222,7 +237,9 @@ final class ZagPairingHandoffReceiver: ObservableObject {
 			phase = .waiting
 			ZagLogger.shared.info("Pairing Handoff", "Pairing requested from the Mac")
 		} catch {
-			fail("Zag Store could not ask the Mac for the pairing. Start setup again on the Mac.", reason: .storage)
+			fail(host.pick(mac: "Zag Store could not ask the Mac for the pairing. Start setup again on the Mac.",
+			pc: "Zag Store could not ask the PC for the pairing. Start setup again on the PC.",
+			computer: "Zag Store could not ask the computer for the pairing. Start setup again on the computer."), reason: .storage)
 			return
 		}
 		await waitForResponse(attempt: attempt, expires: request.expires)
@@ -262,7 +279,7 @@ final class ZagPairingHandoffReceiver: ObservableObject {
 					let payload = try Handoff.open(sealed, request: requestBytes, recipient: key)
 					await handle(payload)
 				} catch let failure as Handoff.Failure {
-					fail(failure.localizedDescription, reason: Self.reason(for: failure))
+					fail(Self.message(for: Self.reason(for: failure), host: host), reason: Self.reason(for: failure))
 				} catch {
 					fail(ZagIdentityHandoffEnvelope.Failure.binding.localizedDescription, reason: .device)
 				}
@@ -271,53 +288,33 @@ final class ZagPairingHandoffReceiver: ObservableObject {
 			do { try await Task.sleep(nanoseconds: 1_000_000_000) } catch { return }
 		}
 		guard generation == attempt, !Task.isCancelled else { return }
-		fail("The Mac did not send the pairing in time. Start setup again on the Mac, or import a pairing file manually.",
+		fail(host.pick(mac: "The Mac did not send the pairing in time. Start setup again on the Mac, or import a pairing file manually.",
+			pc: "The PC did not send the pairing in time. Start setup again on the PC, or import a pairing file manually.",
+			computer: "The computer did not send the pairing in time. Start setup again on the computer, or import a pairing file manually."),
 		     reason: .expired)
 	}
 
 	private func handle(_ payload: Handoff.Payload) async {
 		guard ZagPairingHandoff.sameDevice(payload.udid, bootstrap.udid) else {
-			fail("The pairing from the Mac is for a different device.", reason: .device)
+			fail(host.pick(mac: "The pairing from the Mac is for a different device.",
+			pc: "The pairing from the PC is for a different device.",
+			computer: "The pairing from the computer is for a different device."), reason: .device)
 			return
 		}
 		if modern {
 			guard payload.format == .remotePairRecordV1,
 			      let dict = try? PropertyListSerialization.propertyList(from: payload.record, options: [], format: nil) as? [String: Any],
 			      let identifier = dict["identifier"] as? String, UUID(uuidString: identifier) != nil else {
-				fail(Self.message(for: .record), reason: .record)
+				fail(Self.message(for: .record, host: host), reason: .record)
 				return
 			}
-			let digest = Handoff.digest(hostID: identifier)
-			let attempt = generation
-			phase = .activating
-			let device = await ZagRPPairingCore.shared.activateModernDesktopPairing(payload.record, expectedUDID: bootstrap.udid) { [weak self] in
-				guard let self else { return false }
-				return self.generation == attempt && self.phase == .activating && (try? self.bootstrap.validate()) != nil
-			}
-			guard generation == attempt, phase == .activating else { return }
-			guard let device else {
-				fail("Computer pairing could not be activated. Connect Zag VPN and restart Signing Setup. Existing pairing was preserved.", reason: .busy)
-				return
-			}
-			// Pairing activation and ownership verification are distinct. Allow
-			// the initial health check to release the serialized transport.
-			let deadline = Date().addingTimeInterval(45)
-			while ZagRPPairingCore.shared.isTransportBusy && Date() < deadline &&
-			      generation == attempt && (try? bootstrap.validate()) != nil {
-				try? await Task.sleep(nanoseconds: 100_000_000)
-				if Task.isCancelled { return }
-			}
-			guard generation == attempt, phase == .activating else { return }
-			if !ZagRPPairingCore.shared.isTransportBusy, (try? bootstrap.validate()) != nil {
-				await verifyInstallation()
-			}
-			guard generation == attempt, phase == .activating else { return }
-			phase = .activated(device.name)
-			acknowledge(.activated, reason: nil, hostIDDigest: digest)
+			await activateModern(payload, digest: Handoff.digest(hostID: identifier))
 			return
 		}
 		guard let delivered = try? ZagLegacyPairingRecord.parse(payload.record) else {
-			fail("The pairing from the Mac is not a valid pairing record.", reason: .record)
+			fail(host.pick(mac: "The pairing from the Mac is not a valid pairing record.",
+			pc: "The pairing from the PC is not a valid pairing record.",
+			computer: "The pairing from the computer is not a valid pairing record."), reason: .record)
 			return
 		}
 		candidateHostIDDigest = Handoff.digest(hostID: delivered.hostID)
@@ -332,6 +329,61 @@ final class ZagPairingHandoffReceiver: ObservableObject {
 			return
 		}
 		await activate(payload, replacing: false)
+	}
+
+	private func activateModern(_ payload: Handoff.Payload, digest: String) async {
+		let attempt = generation
+		phase = .activating
+		let outcome = await ZagRPPairingCore.shared.activateModernDesktopPairing(payload.record, expectedUDID: bootstrap.udid) { [weak self] in
+			guard let self else { return false }
+			return self.generation == attempt && self.phase == .activating && (try? self.bootstrap.validate()) != nil
+		}
+		guard generation == attempt, phase == .activating else { return }
+		let device: ZagPairedDeviceIdentity
+		switch outcome {
+		case .activated(let identity):
+			device = identity
+		case .failed(let failure):
+			ZagLogger.shared.warning("Pairing Handoff", "Modern activation stopped at \(failure)")
+			if failure.allowsRetryWithSameRecord, (try? bootstrap.validate()) != nil {
+				// Nothing changed on the device. Keep the checked record so
+				// the user can connect a tunnel and retry this step only.
+				pendingModern = (payload, digest)
+				phase = .activationPaused(failure)
+				return
+			}
+			fail(Self.message(for: failure, host: host), reason: Self.reason(for: failure))
+			return
+		}
+		// Pairing activation and ownership verification are distinct. Allow
+		// the initial health check to release the serialized transport.
+		let deadline = Date().addingTimeInterval(45)
+		while ZagRPPairingCore.shared.isTransportBusy && Date() < deadline &&
+		      generation == attempt && (try? bootstrap.validate()) != nil {
+			try? await Task.sleep(nanoseconds: 100_000_000)
+			if Task.isCancelled { return }
+		}
+		guard generation == attempt, phase == .activating else { return }
+		if !ZagRPPairingCore.shared.isTransportBusy, (try? bootstrap.validate()) != nil {
+			await verifyInstallation()
+		}
+		guard generation == attempt, phase == .activating else { return }
+		phase = .activated(device.name)
+		acknowledge(.activated, reason: nil, hostIDDigest: digest)
+	}
+
+	/// Activates the already received record again, after the user connected
+	/// a tunnel. Never sends a new request, so no new trusted host is created.
+	func retryActivation() async {
+		guard case .activationPaused = phase, let pending = pendingModern else { return }
+		pendingModern = nil
+		guard (try? bootstrap.validate()) != nil else {
+			var record = pending.payload.record
+			record.resetBytes(in: record.startIndex..<record.endIndex)
+			fail(Self.message(for: .expired, host: host), reason: .expired)
+			return
+		}
+		await activateModern(pending.payload, digest: pending.digest)
 	}
 
 	/// The user's answer when a different pairing is already installed.
@@ -370,7 +422,7 @@ final class ZagPairingHandoffReceiver: ObservableObject {
 		case .rejected(let reason):
 			wipeReceived()
 			discardKey()
-			phase = .failed(Self.message(for: reason))
+			phase = .failed(Self.message(for: reason, host: host))
 			await answerWithEvidence(.rejected, reason: reason)
 		}
 	}
@@ -387,9 +439,9 @@ final class ZagPairingHandoffReceiver: ObservableObject {
 			let digest = ZagRPPairingCore.shared.legacyRecord.map { Handoff.digest(hostID: $0.hostID) }
 			acknowledge(.activated, reason: nil, hostIDDigest: digest)
 		case .mismatch:
-			fail(Self.message(for: .device), reason: .device)
+			fail(Self.message(for: .device, host: host), reason: .device)
 		case .rejected:
-			fail(Self.message(for: .trust), reason: .trust)
+			fail(Self.message(for: .trust, host: host), reason: .trust)
 		case .unreachable, .busy, .noPairing:
 			break
 		}
@@ -411,7 +463,9 @@ final class ZagPairingHandoffReceiver: ObservableObject {
 		discardKey()
 		removeTransferFiles(includingAcknowledgement: false)
 		installationVerified = false
-		phase = .failed("The Mac could not set up a pairing for this device, so nothing was changed. Reconnect the device to the Mac, tap Trust if asked, and start setup again, or import a pairing file in Settings › Installation.")
+		phase = .failed(host.pick(mac: "The Mac could not set up a pairing for this device, so nothing was changed. Reconnect the device to the Mac, tap Trust if asked, and start setup again, or import a pairing file in Settings › Installation.",
+			pc: "The PC could not set up a pairing for this device, so nothing was changed. Reconnect the device to the PC, tap Trust if asked, and start setup again, or import a pairing file in Settings › Installation.",
+			computer: "The computer could not set up a pairing for this device, so nothing was changed. Reconnect the device to the computer, tap Trust if asked, and start setup again, or import a pairing file in Settings › Installation."))
 		ZagLogger.shared.info("Pairing Handoff", "Outcome: the Mac could not prepare a pairing")
 	}
 
@@ -471,6 +525,8 @@ final class ZagPairingHandoffReceiver: ObservableObject {
 	private func wipeReceived() {
 		if var record = received?.record { record.resetBytes(in: record.startIndex..<record.endIndex) }
 		received = nil
+		if var record = pendingModern?.payload.record { record.resetBytes(in: record.startIndex..<record.endIndex) }
+		pendingModern = nil
 	}
 
 	private func removeTransferFiles(includingAcknowledgement: Bool) {
@@ -490,15 +546,83 @@ final class ZagPairingHandoffReceiver: ObservableObject {
 		}
 	}
 
-	static func message(for reason: Handoff.RejectReason) -> String {
+	/// English catalogue keys; the view localises them.
+	static func message(for reason: Handoff.RejectReason, host: ZagHostComputer) -> String {
 		switch reason {
-		case .device: return "The pairing from the Mac does not match this device. Nothing was changed."
-		case .record, .format: return "The pairing from the Mac is not a valid pairing record. Nothing was changed."
+		case .device: return host.pick(mac: "The pairing from the Mac does not match this device. Nothing was changed.",
+			pc: "The pairing from the PC does not match this device. Nothing was changed.",
+			computer: "The pairing from the computer does not match this device. Nothing was changed.")
+		case .record, .format: return host.pick(mac: "The pairing from the Mac is not a valid pairing record. Nothing was changed.",
+			pc: "The pairing from the PC is not a valid pairing record. Nothing was changed.",
+			computer: "The pairing from the computer is not a valid pairing record. Nothing was changed.")
+		case .trust: return host.pick(mac: "This device does not trust the pairing from the Mac. Reconnect it to the Mac, tap Trust, and start setup again.",
+			pc: "This device does not trust the pairing from the PC. Reconnect it to the PC, tap Trust, and start setup again.",
+			computer: "This device does not trust the pairing from the computer. Reconnect it to the computer, tap Trust, and start setup again.")
+		case .busy: return ZagVPNController.shared.usesExternalTunnel
+			? host.pick(mac: "The device could not confirm the new pairing, so the current pairing was kept. Connect your VPN app and start setup again on the Mac.",
+				pc: "The device could not confirm the new pairing, so the current pairing was kept. Connect your VPN app and start setup again on the PC.",
+				computer: "The device could not confirm the new pairing, so the current pairing was kept. Connect your VPN app and start setup again on the computer.")
+			: host.pick(mac: "The device could not confirm the new pairing, so the current pairing was kept. Connect Zag VPN and start setup again on the Mac.",
+				pc: "The device could not confirm the new pairing, so the current pairing was kept. Connect Zag VPN and start setup again on the PC.",
+				computer: "The device could not confirm the new pairing, so the current pairing was kept. Connect Zag VPN and start setup again on the computer.")
+		case .expired: return host.pick(mac: "The setup expired. Start setup again on the Mac.",
+			pc: "The setup expired. Start setup again on the PC.",
+			computer: "The setup expired. Start setup again on the computer.")
 		case .library: return "This pairing record could not be loaded. Nothing was changed."
-		case .trust: return "This device does not trust the pairing from the Mac. Reconnect it to the Mac, tap Trust, and start setup again."
 		case .storage: return "The pairing could not be saved. Nothing was changed."
-		case .busy: return "The device could not confirm the new pairing, so the current pairing was kept. Connect Zag VPN and start setup again on the Mac."
-		case .expired: return "The setup expired. Start setup again on the Mac."
+		}
+	}
+
+	/// Why a received modern record could not be activated, by stage.
+	static func message(for failure: ZagRPPairingCore.ModernDesktopActivationFailure, host: ZagHostComputer) -> String {
+		let external = ZagVPNController.shared.usesExternalTunnel
+		switch failure {
+		case .tunnelUnavailable:
+			return external
+				? "The pairing was received and checked, but this device's services could not be reached, so it is not active yet. Connect your VPN app, then tap Retry Activation."
+				: "The pairing was received and checked, but this device's services could not be reached, so it is not active yet. Connect Zag VPN, then tap Retry Activation."
+		case .sessionSetup:
+			return "The pairing was received, but the secure session with this device could not be set up. Nothing was changed. Check the VPN connection, then tap Retry Activation."
+		case .busy:
+			return "Another device operation was running, so the pairing is not active yet. Nothing was changed. Wait a moment, then tap Retry Activation."
+		case .pairingRejected:
+			return host.pick(mac: "This device refused the pairing created by the Mac. Nothing was changed. Keep the device connected to the Mac and start Signing Setup again.",
+				pc: "This device refused the pairing created by the PC. Nothing was changed. Keep the device connected to the PC and start Signing Setup again.",
+				computer: "This device refused the pairing created by the computer. Nothing was changed. Keep the device connected to the computer and start Signing Setup again.")
+		case .identityMismatch:
+			return host.pick(mac: "The pairing from the Mac does not match this device. Nothing was changed.",
+				pc: "The pairing from the PC does not match this device. Nothing was changed.",
+				computer: "The pairing from the computer does not match this device. Nothing was changed.")
+		case .invalidRecord:
+			return host.pick(mac: "The pairing from the Mac is not a valid pairing record. Nothing was changed.",
+				pc: "The pairing from the PC is not a valid pairing record. Nothing was changed.",
+				computer: "The pairing from the computer is not a valid pairing record. Nothing was changed.")
+		case .legacyTransport:
+			return "This device uses a pairing file instead of computer pairing. Set it up in Settings › Installation."
+		case .existingPairing:
+			return "This device already has an installation pairing, so it was kept. Nothing was changed."
+		case .storage:
+			return "The pairing was checked but could not be saved on this device. Nothing was changed."
+		case .cancelled:
+			return host.pick(mac: "The setup expired. Start setup again on the Mac.",
+				pc: "The setup expired. Start setup again on the PC.",
+				computer: "The setup expired. Start setup again on the computer.")
+		case .other:
+			return host.pick(mac: "The pairing could not be activated. Nothing was changed. Start Signing Setup again on the Mac.",
+				pc: "The pairing could not be activated. Nothing was changed. Start Signing Setup again on the PC.",
+				computer: "The pairing could not be activated. Nothing was changed. Start Signing Setup again on the computer.")
+		}
+	}
+
+	static func reason(for failure: ZagRPPairingCore.ModernDesktopActivationFailure) -> Handoff.RejectReason {
+		switch failure {
+		case .busy, .tunnelUnavailable, .sessionSetup, .existingPairing, .other: return .busy
+		case .pairingRejected: return .trust
+		case .identityMismatch: return .device
+		case .invalidRecord: return .record
+		case .legacyTransport: return .format
+		case .storage: return .storage
+		case .cancelled: return .expired
 		}
 	}
 }
@@ -510,6 +634,9 @@ struct ZagPairingHandoffSection: View {
 
 	@ObservedObject var receiver: ZagPairingHandoffReceiver
 	@ObservedObject private var pairing = ZagRPPairingCore.shared
+	@ObservedObject private var vpn = ZagVPNController.shared
+	/// This copy can't run Zag VPN, so device services use the user's own VPN app.
+	private var external: Bool { vpn.usesExternalTunnel }
 	@State private var confirmingReplacement = false
 	@State private var confirmingNewRequest = false
 
@@ -525,18 +652,34 @@ struct ZagPairingHandoffSection: View {
 			case .offer:
 				switch receiver.existing {
 				case .verified(let name):
-					Text(verbatim: ZagAppLanguage.template("Installation pairing with {0} is already working. Keep it, and the Mac creates nothing new.", arguments: [ZagAppLanguage.argument(name)]))
+					Text(verbatim: receiver.host.template(mac: "Installation pairing with {0} is already working. Keep it, and the Mac creates nothing new.",
+						pc: "Installation pairing with {0} is already working. Keep it, and the PC creates nothing new.",
+						computer: "Installation pairing with {0} is already working. Keep it, and the computer creates nothing new.", arguments: [ZagAppLanguage.argument(name)]))
 					Button(ZagAppLanguage.localized("Keep Current Pairing")) { Task { await receiver.keepCurrent() } }
 					Button(ZagAppLanguage.localized("Request a New Pairing…")) { confirmingNewRequest = true }
 				case .unverified:
-					Text(verbatim: ZagAppLanguage.localized("This device has an installation pairing that could not be confirmed now. Connect Zag VPN and check again, or ask the Mac for a new one."))
+					Text(verbatim: (external
+						? receiver.host.localized(mac: "This device has an installation pairing that could not be confirmed now. Connect your VPN app and check again, or ask the Mac for a new one.",
+							pc: "This device has an installation pairing that could not be confirmed now. Connect your VPN app and check again, or ask the PC for a new one.",
+							computer: "This device has an installation pairing that could not be confirmed now. Connect your VPN app and check again, or ask the computer for a new one.")
+						: receiver.host.localized(mac: "This device has an installation pairing that could not be confirmed now. Connect Zag VPN and check again, or ask the Mac for a new one.",
+							pc: "This device has an installation pairing that could not be confirmed now. Connect Zag VPN and check again, or ask the PC for a new one.",
+							computer: "This device has an installation pairing that could not be confirmed now. Connect Zag VPN and check again, or ask the computer for a new one.")))
 					Button(ZagAppLanguage.localized("Check Again")) { Task { await receiver.checkExisting() } }
 					Button(ZagAppLanguage.localized("Request a New Pairing…")) { confirmingNewRequest = true }
 					Button(ZagAppLanguage.localized("Not Now"), role: .cancel) { receiver.decline() }
 				case .none:
-					Text(verbatim: ZagAppLanguage.localized("The Mac can also set up installation pairing, so Zag Store can install and renew apps without a computer. Connect Zag VPN before requesting the pairing."))
+					Text(verbatim: external
+						? receiver.host.localized(mac: "The Mac can also set up installation pairing, so Zag Store can install and renew apps without a computer. Connect your VPN app before requesting the pairing.",
+							pc: "This PC can also set up installation pairing, so Zag Store can install and renew apps on its own. Connect your VPN app before requesting the pairing.",
+							computer: "This computer can also set up installation pairing, so Zag Store can install and renew apps on its own. Connect your VPN app before requesting the pairing.")
+						: receiver.host.localized(mac: "The Mac can also set up installation pairing, so Zag Store can install and renew apps without a computer. Connect Zag VPN before requesting the pairing.",
+							pc: "This PC can also set up installation pairing, so Zag Store can install and renew apps on its own. Connect Zag VPN before requesting the pairing.",
+							computer: "This computer can also set up installation pairing, so Zag Store can install and renew apps on its own. Connect Zag VPN before requesting the pairing."))
 					Button { Task { await receiver.accept() } } label: {
-						Text(verbatim: ZagAppLanguage.localized("Use Pairing from This Mac")).multilineTextAlignment(.center)
+						Text(verbatim: receiver.host.localized(mac: "Use Pairing from This Mac",
+						pc: "Use Pairing from This PC",
+						computer: "Use Pairing from This Computer")).multilineTextAlignment(.center)
 							.frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
 					}
 					Button(role: .cancel) { receiver.decline() } label: {
@@ -548,7 +691,9 @@ struct ZagPairingHandoffSection: View {
 				VStack(alignment: .leading, spacing: 12) {
 					VStack(spacing: 8) {
 						ProgressView()
-						Text(verbatim: ZagAppLanguage.localized("Waiting for the Mac…")).multilineTextAlignment(.center)
+						Text(verbatim: receiver.host.localized(mac: "Waiting for the Mac…",
+						pc: "Waiting for the PC…",
+						computer: "Waiting for the computer…")).multilineTextAlignment(.center)
 					}
 					.frame(maxWidth: .infinity)
 					.padding(.vertical, 4)
@@ -576,11 +721,14 @@ struct ZagPairingHandoffSection: View {
 				}
 				.padding(.vertical, 4)
 			case .staged:
-				Text(verbatim: ZagAppLanguage.localized("Pairing received and validated. Connect Zag VPN so this device can confirm it; until then installation is not available."))
+				Text(verbatim: ZagAppLanguage.localized(external
+					? "Pairing received and validated. Connect your VPN app so this device can confirm it; until then installation is not available."
+					: "Pairing received and validated. Connect Zag VPN so this device can confirm it; until then installation is not available."))
 				Button(ZagAppLanguage.localized("Check Again")) { Task { await receiver.retryVerification() } }
 			case .unchanged(let verified):
-				Text(verified ? "This pairing is already active. Nothing was changed."
-				              : "This pairing is already installed. Connect Zag VPN to confirm it.")
+				Text(verbatim: ZagAppLanguage.localized(verified ? "This pairing is already active. Nothing was changed."
+					: external ? "This pairing is already installed. Connect your VPN app to confirm it."
+					: "This pairing is already installed. Connect Zag VPN to confirm it."))
 				if verified { installationLine } else {
 					Button(ZagAppLanguage.localized("Check Again")) { Task { await receiver.retryVerification() } }
 				}
@@ -588,8 +736,14 @@ struct ZagPairingHandoffSection: View {
 				Text(verbatim: ZagAppLanguage.localized("The current pairing was kept."))
 			case .declined:
 				Text(verbatim: ZagAppLanguage.localized("Pairing was not transferred. You can import a pairing file in Settings › Installation."))
+			case .activationPaused(let failure):
+				Text(verbatim: ZagAppLanguage.localized(ZagPairingHandoffReceiver.message(for: failure, host: receiver.host)))
+				Button { Task { await receiver.retryActivation() } } label: {
+					Text(verbatim: ZagAppLanguage.localized("Retry Activation")).multilineTextAlignment(.center)
+						.frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+				}
 			case .failed(let message):
-				Text(message)
+				Text(verbatim: ZagAppLanguage.localized(message))
 				if receiver.isRetryable {
 					Button(ZagAppLanguage.localized("Try Again")) { Task { await receiver.accept() } }
 				}
@@ -606,7 +760,9 @@ struct ZagPairingHandoffSection: View {
 			Button(ZagAppLanguage.localized("Request New Pairing"), role: .destructive) { Task { await receiver.accept(replacingCurrent: true) } }
 			Button(ZagAppLanguage.localized("Keep Current Pairing"), role: .cancel) { if case .verified = receiver.existing { Task { await receiver.keepCurrent() } } }
 		} message: {
-			Text(verbatim: ZagAppLanguage.localized("The Mac creates a new trusted host for this device. It replaces the current pairing only after this device confirms it; otherwise the current pairing is kept. Installed apps stay installed."))
+			Text(verbatim: receiver.host.localized(mac: "The Mac creates a new trusted host for this device. It replaces the current pairing only after this device confirms it; otherwise the current pairing is kept. Installed apps stay installed.",
+						pc: "The PC creates a new trusted host for this device. It replaces the current pairing only after this device confirms it; otherwise the current pairing is kept. Installed apps stay installed.",
+						computer: "The computer creates a new trusted host for this device. It replaces the current pairing only after this device confirms it; otherwise the current pairing is kept. Installed apps stay installed."))
 		}
 		.confirmationDialog(ZagAppLanguage.localized("Replace the current pairing?"), isPresented: $confirmingReplacement, titleVisibility: .visible) {
 			Button(ZagAppLanguage.localized("Replace"), role: .destructive) { Task { await receiver.confirmReplacement(true) } }
@@ -618,9 +774,9 @@ struct ZagPairingHandoffSection: View {
 
 	@ViewBuilder
 	private var installationLine: some View {
-		Text(receiver.installationVerified
+		Text(verbatim: ZagAppLanguage.localized(receiver.installationVerified
 			? "This copy is verified for renewal on this device."
-			: "Installation ownership is not verified yet. Renewal of this copy needs a verified installation.")
+			: "Installation ownership is not verified yet. Renewal of this copy needs a verified installation."))
 			.font(.footnote).foregroundStyle(.secondary)
 	}
 }

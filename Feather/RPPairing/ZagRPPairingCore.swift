@@ -275,35 +275,98 @@ final class ZagRPPairingCore: ObservableObject {
 
     /// Same validated activation path as manual import. No plaintext handoff
     /// files in Documents and no activation after a cancelled/expired setup.
+    /// The stage at which a desktop pairing could not be activated. Each has
+    /// its own explanation: a missing tunnel is never reported for a record
+    /// the device refused, and the other way round.
+    enum ModernDesktopActivationFailure: Equatable {
+        /// Another device operation owns the transport; nothing was tried.
+        case busy
+        /// A pairing is already installed and is never replaced here.
+        case existingPairing
+        /// This device uses lockdown pairing files, not RemotePairing.
+        case legacyTransport
+        /// The delivered record is malformed or incomplete.
+        case invalidRecord
+        /// The device services address could not be reached: no usable tunnel.
+        case tunnelUnavailable
+        /// The tunnel answered but the secure device session failed.
+        case sessionSetup
+        /// The device refused the delivered pairing credentials (pair-verify).
+        case pairingRejected
+        /// The authenticated device or the running app did not match.
+        case identityMismatch
+        /// Verification passed but the pairing could not be saved or restored.
+        case storage
+        /// Setup was closed or expired while activating.
+        case cancelled
+        case other
+
+        /// Fixing these needs only a working tunnel; the same record can be
+        /// activated again without a new request to the computer.
+        var allowsRetryWithSameRecord: Bool {
+            switch self {
+            case .busy, .tunnelUnavailable, .sessionSetup: return true
+            default: return false
+            }
+        }
+
+        static func from(_ kind: ZagRPPairingFailureKind) -> Self {
+            switch kind {
+            case .deviceUnreachable: return .tunnelUnavailable
+            case .connectionInterrupted, .sessionSetup: return .sessionSetup
+            case .pairingRejected: return .pairingRejected
+            case .pairingFile: return .invalidRecord
+            case .installation, .other: return .other
+            }
+        }
+    }
+
+    enum ModernDesktopActivation {
+        case activated(ZagPairedDeviceIdentity)
+        case failed(ModernDesktopActivationFailure)
+    }
+
+    /// Set with every modern candidate result; read by desktop activation.
+    private var modernCandidateFailure: ModernDesktopActivationFailure?
+
     func activateModernDesktopPairing(_ record: Data, expectedUDID: String,
-                                      permit: @escaping () -> Bool) async -> ZagPairedDeviceIdentity? {
-        guard !isTransportBusy, !isRunning, !isGate2Running, !isGate4Running,
-              !transport.isLegacy, !pairingFileExists, pairedIdentity == nil, !localPairingCleanupPending, permit(),
-              let data = try? PropertyListEncoder().encode(ModernCandidateEnvelope(schema: 1, expectedUDID: expectedUDID, pairing: record)) else { return nil }
+                                      permit: @escaping () -> Bool) async -> ModernDesktopActivation {
+        if transport.isLegacy { return .failed(.legacyTransport) }
+        if pairingFileExists || pairedIdentity != nil || localPairingCleanupPending { return .failed(.existingPairing) }
+        if isTransportBusy || isRunning || isGate2Running || isGate4Running { return .failed(.busy) }
+        guard permit() else { return .failed(.cancelled) }
+        guard let data = try? PropertyListEncoder().encode(ModernCandidateEnvelope(schema: 1, expectedUDID: expectedUDID, pairing: record))
+        else { return .failed(.invalidRecord) }
         modernCandidateActivated = false
+        modernCandidateFailure = nil
         beginModernCandidate(data, activate: true, permit: permit)
         while modernCandidateRunning {
-            if Task.isCancelled { modernCandidatePermit = { false }; return nil }
+            if Task.isCancelled { modernCandidatePermit = { false }; return .failed(.cancelled) }
             do { try await Task.sleep(nanoseconds: 100_000_000) }
-            catch { modernCandidatePermit = { false }; return nil }
+            catch { modernCandidatePermit = { false }; return .failed(.cancelled) }
         }
-        guard modernCandidateActivated, permit(),
-              pairedIdentity?.udid.caseInsensitiveCompare(expectedUDID) == .orderedSame else { return nil }
+        guard modernCandidateActivated else { return .failed(modernCandidateFailure ?? .busy) }
+        guard permit() else { return .failed(.cancelled) }
+        guard let identity = pairedIdentity, identity.udid.caseInsensitiveCompare(expectedUDID) == .orderedSame
+        else { return .failed(.identityMismatch) }
         ZagAppOperationRecorder.record(ZagAppOperationEvent(kind: .devicePaired, name: "This \(ZagDeviceWording.noun)"))
-        return pairedIdentity
+        return .activated(identity)
     }
 
     private func beginModernCandidate(_ data: Data, activate: Bool, permit: (() -> Bool)? = nil) {
         guard !transport.isLegacy, !isRunning, !isGate2Running, !isGate4Running,
               !isTransportBusy, !localPairingCleanupPending else {
             modernCandidateResult = "Finish the current operation before checking a pairing file."
+            modernCandidateFailure = .busy
             return
         }
         guard !activate || (!pairingFileExists && pairedIdentity == nil) else {
             modernCandidateResult = "Existing pairing preserved. Replacement is not available yet."
+            modernCandidateFailure = .existingPairing
             return
         }
-        guard acquireTransport(modernCandidateOwner) else { return }
+        guard acquireTransport(modernCandidateOwner) else { modernCandidateFailure = .busy; return }
+        modernCandidateFailure = nil
         modernCandidateActivate = activate
         modernCandidateDigest = nil
         modernCandidateRunning = true
@@ -326,7 +389,7 @@ final class ZagRPPairingCore: ObservableObject {
                   let irk = dict["alt_irk"] as? Data, irk.count == 16,
                   let privateKey = try? Curve25519.Signing.PrivateKey(rawRepresentation: key),
                   privateKey.publicKey.rawRepresentation == pub else {
-                finishModernCandidate("Invalid or incompatible candidate file. Existing pairing unchanged.")
+                finishModernCandidate("Invalid or incompatible candidate file. Existing pairing unchanged.", failure: .invalidRecord)
                 return
             }
             let directory = FileManager.default.temporaryDirectory.appendingPathComponent("zag-rp-candidate-" + UUID().uuidString, isDirectory: true)
@@ -341,9 +404,9 @@ final class ZagRPPairingCore: ObservableObject {
                     zag_installed_apps(ip, path, zagModernCandidateCallback)
                 }
             }
-            if !started { finishModernCandidate("Could not start candidate verification. Existing pairing unchanged.") }
+            if !started { finishModernCandidate("Could not start candidate verification. Existing pairing unchanged.", failure: .tunnelUnavailable) }
         } catch {
-            finishModernCandidate("Could not read or stage candidate. Existing pairing unchanged.")
+            finishModernCandidate("Could not read or stage candidate. Existing pairing unchanged.", failure: .storage)
         }
     }
 
@@ -365,11 +428,12 @@ final class ZagRPPairingCore: ObservableObject {
                     finishModernCandidate("PASS: RemotePairing, Zag VPN tunnel, authenticated device identity and app inventory verified. Existing pairing unchanged.")
                 }
             } else {
-                finishModernCandidate("FAIL: Device identity or running app did not match. Existing pairing unchanged.")
+                finishModernCandidate("FAIL: Device identity or running app did not match. Existing pairing unchanged.", failure: .identityMismatch)
             }
         case -6:
             let kind = ZagRPPairingFailure.classify(message, installationStarted: false)
-            finishModernCandidate("FAIL: Candidate tunnel or inventory check failed (" + String(describing: kind) + "). Existing pairing unchanged.")
+            finishModernCandidate("FAIL: Candidate tunnel or inventory check failed (" + String(describing: kind) + "). Existing pairing unchanged.",
+                                  failure: .from(kind))
         default:
             break
         }
@@ -385,19 +449,19 @@ final class ZagRPPairingCore: ObservableObject {
               let expected = modernCandidateExpectedUDID,
               let digest = modernCandidateDigest,
               let identity = ZagPairedDeviceIdentity(name: "", model: "", udid: expected) else {
-            finishModernCandidate("FAIL: Initial activation is unavailable. Existing pairing unchanged.")
+            finishModernCandidate("FAIL: Initial activation is unavailable. Existing pairing unchanged.", failure: .busy)
             return
         }
         let candidate = directory.appendingPathComponent("candidate.plist")
         do {
             let data = try Data(contentsOf: candidate)
             guard data.count <= 64 * 1024, SHA256.hash(data: data) == digest else {
-                finishModernCandidate("FAIL: Candidate changed after verification.")
+                finishModernCandidate("FAIL: Candidate changed after verification.", failure: .storage)
                 return
             }
             try Self.savedPairing.installVerifiedInitial(from: candidate, device: identity)
             guard Self.savedPairing.restore(cleanupPending: false) == identity else {
-                finishModernCandidate("FAIL: Saved pairing could not be restored. Do not repeat activation until checked.")
+                finishModernCandidate("FAIL: Saved pairing could not be restored. Do not repeat activation until checked.", failure: .storage)
                 return
             }
             pairedIdentity = identity
@@ -406,11 +470,12 @@ final class ZagRPPairingCore: ObservableObject {
             finishModernCandidate("PASS: Computer pairing verified, saved and activated.")
             startGate2Probe()
         } catch {
-            finishModernCandidate("FAIL: Initial activation could not be completed. Existing pairing was not overwritten.")
+            finishModernCandidate("FAIL: Initial activation could not be completed. Existing pairing was not overwritten.", failure: .storage)
         }
     }
 
-    private func finishModernCandidate(_ result: String) {
+    private func finishModernCandidate(_ result: String, failure: ModernDesktopActivationFailure? = nil) {
+        modernCandidateFailure = failure
         modernCandidateActivate = false
         modernCandidateDigest = nil
         modernCandidatePermit = nil

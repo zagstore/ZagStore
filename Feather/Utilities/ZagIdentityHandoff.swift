@@ -679,6 +679,8 @@ private struct ZagAutomaticIdentitySetupView: View {
 
     typealias Envelope = ZagIdentityHandoffEnvelope
     let bootstrap: Envelope.Bootstrap
+    /// Mac, PC or neutral wording for the sending computer. Presentation only.
+    private var host: ZagHostComputer { ZagHostComputer(platform: bootstrap.hostPlatform) }
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var pairing = ZagRPPairingCore.shared
     @StateObject private var handoff = ZagIdentityHandoff()
@@ -719,7 +721,9 @@ private struct ZagAutomaticIdentitySetupView: View {
         if pairingOnly { return pairingReceiver.installationVerified ? "Installation Pairing Ready" : "Installation Pairing" }
         if handoff.identityImported { return "Signing Identity Received" }
         if notice != nil || handoff.message != nil { return "Signing Setup Incomplete" }
-        if checkingExisting { return "Apple ID from Your Mac" }
+        if checkingExisting { return host.pick(mac: "Apple ID from Your Mac",
+                pc: "Apple ID from Your PC",
+                computer: "Apple ID from Your Computer") }
         return "Authorise Signing Identity"
     }
 
@@ -750,7 +754,9 @@ private struct ZagAutomaticIdentitySetupView: View {
 
     private func selectAccount(_ id: UUID) {
         guard matchingAccount(id) else {
-            notice = "Use the same Apple ID that signed this copy on the Mac."
+            notice = host.pick(mac: "Use the same Apple ID that signed this copy on the Mac.",
+                pc: "Use the same Apple ID that signed this copy on the PC.",
+                computer: "Use the same Apple ID that signed this copy on the computer.")
             return
         }
         selectedAccount = id
@@ -789,7 +795,9 @@ private struct ZagAutomaticIdentitySetupView: View {
                 if checkingExisting {
                     Section {
                         ZagSetupProgressRow(title: bootstrap.accountTransfer == true && selectedAccount == nil
-                            ? "Verifying Apple ID from Mac…" : "Checking existing signing identity…")
+                            ? host.pick(mac: "Verifying Apple ID from Mac…",
+                pc: "Verifying Apple ID from PC…",
+                computer: "Verifying Apple ID from Computer…") : "Checking existing signing identity…")
                             .listRowSeparator(.hidden)
                     }
                 } else if !pairingOnly && !identityStepFinished && authorised && handoff.message == nil && notice == nil {
@@ -827,7 +835,9 @@ private struct ZagAutomaticIdentitySetupView: View {
                                         authorised = false
                                         notice = nil
                                     } catch {
-                                        notice = "Could not continue with pairing. Restart setup on the Mac."
+                                        notice = host.pick(mac: "Could not continue with pairing. Restart setup on the Mac.",
+                pc: "Could not continue with pairing. Restart setup on the PC.",
+                computer: "Could not continue with pairing. Restart setup on the computer.")
                                     }
                                 } label: {
                                     Text(verbatim: ZagAppLanguage.localized("Continue with Pairing"))
@@ -847,7 +857,14 @@ private struct ZagAutomaticIdentitySetupView: View {
                             Label(ZagAppLanguage.localized("Signing identity received"), systemImage: "checkmark.circle.fill")
                                 .foregroundStyle(.green)
                         } else {
-                            Text(notice)
+                            if notice == handoff.message, handoff.rejection != nil, selectedAccount != nil {
+                                // Authentication and identity adoption are separate:
+                                // say which one succeeded.
+                                Label(ZagAppLanguage.localized("Apple ID signed in. The signing identity was not adopted."),
+                                      systemImage: "person.crop.circle.badge.exclamationmark")
+                                    .font(.subheadline.weight(.semibold))
+                            }
+                            Text(verbatim: ZagAppLanguage.localized(notice))
                         }
                         // Only an identity Apple no longer lists can be superseded,
                         // and only with this explicit, short-lived consent.
@@ -942,7 +959,10 @@ private struct ZagAutomaticIdentitySetupView: View {
             guard !Task.isCancelled else { return }
 
             handoff.cancel()
-            notice = "Signing Setup expired. Reconnect the \(ZagDeviceWording.noun) and retry setup on the Mac."
+            notice = host.template(mac: "Signing Setup expired. Reconnect the {0} and retry setup on the Mac.",
+                pc: "Signing Setup expired. Reconnect the {0} and retry setup on the PC.",
+                computer: "Signing Setup expired. Reconnect the {0} and retry setup on the computer.",
+                arguments: [ZagAppLanguage.argument(ZagDeviceWording.noun)])
         }
         .onDisappear {
             handoff.cancel()
