@@ -7460,6 +7460,12 @@
             "state" : "translated",
             "value" : "어떤 보호 기능을 활성화하든, 서명하는 앱의 번들 식별자에 임의의 문자열이 추가됩니다. 이는 사용자의 Apple 계정이 Apple 측에서 의심 대상으로 표시되지 않도록 하기 위함입니다. 하지만 서명 서비스를 이용할 경우에는 이 사항을 무시해도 됩니다."
           }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Включването на която и да е защита ще добави произволен низ към идентификаторите на пакетите (bundle identifiers) на приложенията, които подписвате, за да не бъде Вашият Apple ID маркиран от Apple. Ако обаче използвате услуга за подписване, можете да пренебрегнете това."
+          }
         }
       }
     },
@@ -9870,6 +9876,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "후원을 통해 저희의 비공개 디스코드 서버에 가입하시면, 향후 업데이트, 베타 버전, 그리고 여러분의 이용 경험을 더욱 향상시킬 수 있는 방안에 대해 논의하는 자리에 참여하실 수 있습니다."
+          }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Получете достъп до нашия таен Discord чрез дарение — там обсъждаме бъдещи обновявания, бета версии и възможни начини да направим работата Ви още по-добра."
           }
         }
       }
@@ -15763,6 +15775,12 @@
             "state" : "translated",
             "value" : "开启一个[issue](https://github.com/khcrysalis/Feather/issues)"
           }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отворете [заявка](https://github.com/khcrysalis/Feather/issues) в GitHub, ако искате Вашият източник да бъде представен."
+          }
         }
       }
     },
@@ -18452,6 +18470,12 @@
             "state" : "translated",
             "value" : "베타 이용 권한을 획득한 후, 이와 같은 성가신 알림을 제거하세요!"
           }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Премахнете досадните известия като това, след като получите бета достъп!"
+          }
         }
       }
     },
@@ -18824,6 +18848,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "프로비저닝 파일을 제거하면 서명 시 ‘mobileprovision’ 파일이 애플리케이션 내에 포함되지 않게 되어, 탐지를 방지하는 데 도움이 됩니다."
+          }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Премахването на файла за осигуряване изключва файла mobileprovision от вграждане в приложението при подписване, за да се избегне откриване."
           }
         }
       }
@@ -43617,6 +43647,12 @@
             "state" : "translated",
             "value" : "{0} operations"
           }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} операции"
+          }
         }
       }
     },
@@ -43669,6 +43705,12 @@
             "state" : "translated",
             "value" : "{0} operations"
           }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} операции"
+          }
         }
       }
     },
@@ -43692,6 +43734,12 @@
             "state" : "translated",
             "value" : "{0} operations"
           }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} операции"
+          }
         }
       }
     },
@@ -43714,6 +43762,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "{0} operations"
+          }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} операции"
           }
         }
       }
@@ -44045,6 +44099,12 @@
             "state" : "translated",
             "value" : "{0} Problems"
           }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} проблема"
+          }
         }
       }
     },
@@ -44097,6 +44157,12 @@
             "state" : "translated",
             "value" : "{0} Problems"
           }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} проблема"
+          }
         }
       }
     },
@@ -44120,6 +44186,12 @@
             "state" : "translated",
             "value" : "{0} Problems"
           }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} проблема"
+          }
         }
       }
     },
@@ -44142,6 +44214,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "{0} Problems"
+          }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} проблема"
           }
         }
       }
@@ -44218,6 +44296,12 @@
             "state" : "translated",
             "value" : "{0} entries"
           }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} записа"
+          }
         }
       }
     },
@@ -44270,6 +44354,12 @@
             "state" : "translated",
             "value" : "{0} entries"
           }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} записа"
+          }
         }
       }
     },
@@ -44293,6 +44383,12 @@
             "state" : "translated",
             "value" : "{0} entries"
           }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} записа"
+          }
         }
       }
     },
@@ -44315,6 +44411,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "{0} entries"
+          }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} записа"
           }
         }
       }
@@ -44391,6 +44493,12 @@
             "state" : "translated",
             "value" : "{0} days ago"
           }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "преди {0} дни"
+          }
         }
       }
     },
@@ -44443,6 +44551,12 @@
             "state" : "translated",
             "value" : "{0} days ago"
           }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "преди {0} дни"
+          }
         }
       }
     },
@@ -44466,6 +44580,12 @@
             "state" : "translated",
             "value" : "{0} days ago"
           }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "преди {0} дни"
+          }
         }
       }
     },
@@ -44488,6 +44608,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "{0} days ago"
+          }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "преди {0} дни"
           }
         }
       }
@@ -44564,6 +44690,12 @@
             "state" : "translated",
             "value" : "{0} apps"
           }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} приложения"
+          }
         }
       }
     },
@@ -44616,6 +44748,12 @@
             "state" : "translated",
             "value" : "{0} apps"
           }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} приложения"
+          }
         }
       }
     },
@@ -44639,6 +44777,12 @@
             "state" : "translated",
             "value" : "{0} apps"
           }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} приложения"
+          }
         }
       }
     },
@@ -44661,6 +44805,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "{0} apps"
+          }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} приложения"
           }
         }
       }
@@ -44743,6 +44893,12 @@
             "state" : "translated",
             "value" : "{0} lines"
           }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} реда"
+          }
         }
       }
     },
@@ -44795,6 +44951,12 @@
             "state" : "translated",
             "value" : "{0} lines"
           }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} реда"
+          }
         }
       }
     },
@@ -44818,6 +44980,12 @@
             "state" : "translated",
             "value" : "{0} lines"
           }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} реда"
+          }
         }
       }
     },
@@ -44840,6 +45008,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "{0} lines"
+          }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} реда"
           }
         }
       }
@@ -44898,6 +45072,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "{0} Apps"
+          }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} приложения"
           }
         }
       }
@@ -44987,6 +45167,12 @@
             "state" : "translated",
             "value" : "{0} Apps"
           }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} приложения"
+          }
         }
       }
     },
@@ -45022,6 +45208,12 @@
             "state" : "translated",
             "value" : "{0} aplikacji"
           }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} приложения"
+          }
         }
       }
     },
@@ -45056,6 +45248,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "{0} aplikacji"
+          }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} приложения"
           }
         }
       }
@@ -45169,6 +45367,12 @@
             "state" : "translated",
             "value" : "{0} repositories"
           }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} хранилища"
+          }
         }
       }
     },
@@ -45221,6 +45425,12 @@
             "state" : "translated",
             "value" : "{0} repositories"
           }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} хранилища"
+          }
         }
       }
     },
@@ -45244,6 +45454,12 @@
             "state" : "translated",
             "value" : "{0} repositories"
           }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} хранилища"
+          }
         }
       }
     },
@@ -45266,6 +45482,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "{0} repositories"
+          }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} хранилища"
           }
         }
       }
@@ -47279,6 +47501,12 @@
             "state" : "translated",
             "value" : "{0} days"
           }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} дни"
+          }
         }
       }
     },
@@ -47319,6 +47547,12 @@
             "state" : "translated",
             "value" : "{0} days"
           }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} дни"
+          }
         }
       }
     },
@@ -47336,6 +47570,12 @@
             "state" : "translated",
             "value" : "{0} days"
           }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} дни"
+          }
         }
       }
     },
@@ -47352,6 +47592,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "{0} days"
+          }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} дни"
           }
         }
       }
@@ -47705,25 +47951,81 @@
       }
     },
     "Revoking…" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отменяне…"
+          }
+        }
+      }
     },
     "Certificate revoked. Return to Sign App to request a certificate and continue." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сертификатът е отменен. Върнете се към подписването на приложението, за да заявите сертификат и да продължите."
+          }
+        }
+      }
     },
     "Submitting the certificate request…" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изпращане на заявката за сертификат…"
+          }
+        }
+      }
     },
     "A new certificate was requested. Verify it before signing." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Беше заявен нов сертификат. Проверете го, преди да подписвате."
+          }
+        }
+      }
     },
     "The request outcome is unconfirmed." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Резултатът от заявката не е потвърден."
+          }
+        }
+      }
     },
     "Re-check the certificate list; do not submit again until it is reconciled." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверете отново списъка със сертификати; не изпращайте нова заявка, докато не бъде изяснен."
+          }
+        }
+      }
     },
     "Development Certificates" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сертификати за Разработка"
+          }
+        }
+      }
     },
     "Loading certificates…" : {
       "extractionState" : "manual",
@@ -47737,13 +48039,37 @@
       }
     },
     "No certificates are listed." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Няма показани сертификати."
+          }
+        }
+      }
     },
     "Apple supplied certificate data for {0} of {1} entries in this list." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple предостави данни за сертификата за {0} от {1} записа в този списък."
+          }
+        }
+      }
     },
     "IN USE — PROTECTED" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ИЗПОЛЗВА СЕ — ЗАЩИТЕН"
+          }
+        }
+      }
     },
     "Serial {0}" : {
       "extractionState" : "manual",
@@ -47757,46 +48083,158 @@
       }
     },
     "Revoking this certificate may prevent apps signed with it from opening." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отмяната на този сертификат може да попречи на подписаните с него приложения да се отварят."
+          }
+        }
+      }
     },
     "Select for replacement" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Избери за Замяна"
+          }
+        }
+      }
     },
     "Refresh list" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обнови Списъка"
+          }
+        }
+      }
     },
     "Confirm revocation" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Потвърди Отмяната"
+          }
+        }
+      }
     },
     "Revoking certificate …{0} is permanent. Apps signed with it may stop opening." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отмяната на сертификат …{0} е окончателна. Подписаните с него приложения може да спрат да се отварят."
+          }
+        }
+      }
     },
     "Revoke this certificate" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отмени Този Сертификат"
+          }
+        }
+      }
     },
     "Request a new certificate" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Заяви Нов Сертификат"
+          }
+        }
+      }
     },
     "The certificate was revoked. Requesting a new one is a separate, explicit step and uses the signing key already on this {0}. It may still be refused if Apple considers the account at its limit." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сертификатът беше отменен. Заявяването на нов е отделна, изрична стъпка и използва ключа за подписване, който вече е на този {0}. Заявката все пак може да бъде отказана, ако Apple смята, че акаунтът е достигнал лимита си."
+          }
+        }
+      }
     },
     "Authorize and request a certificate" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Разреши и Заяви Сертификат"
+          }
+        }
+      }
     },
     "Re-check required" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нужна е Повторна Проверка"
+          }
+        }
+      }
     },
     "Re-check the certificate list" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Провери Отново Списъка със Сертификати"
+          }
+        }
+      }
     },
     "An imported identity uses a key copied from another device. It is not a device-generated, non-extractable key, and has a different security posture. Prefer the on-device key where possible." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Импортираната идентичност използва ключ, копиран от друго устройство. Той не е генериран на устройството и не е защитен от извличане, затова има различно ниво на сигурност. Когато е възможно, предпочитайте ключа на устройството."
+          }
+        }
+      }
     },
     "Import a signing identity" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Импортирай Идентичност за Подписване"
+          }
+        }
+      }
     },
     "Choose a .p12 / .pfx file…" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Избери Файл .p12 / .pfx…"
+          }
+        }
+      }
     },
     "Passphrase for {0}" : {
       "extractionState" : "manual",
@@ -47810,19 +48248,59 @@
       }
     },
     "PKCS#12 password" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Парола за PKCS#12"
+          }
+        }
+      }
     },
     "Preview identity" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Преглед на Идентичността"
+          }
+        }
+      }
     },
     "Confirm this identity" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Потвърди Тази Идентичност"
+          }
+        }
+      }
     },
     "Serial" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сериен номер"
+          }
+        }
+      }
     },
     "Import this identity" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Импортирай Тази Идентичност"
+          }
+        }
+      }
     },
     "Imported {0}" : {
       "extractionState" : "manual",
@@ -47836,7 +48314,15 @@
       }
     },
     "Remove imported identity" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Премахни Импортираната Идентичност"
+          }
+        }
+      }
     },
     "Try again" : {
       "extractionState" : "manual",
@@ -47850,10 +48336,26 @@
       }
     },
     "Authorize account changes" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Разреши Промени в Акаунта"
+          }
+        }
+      }
     },
     "Zag Store will make these changes to your free Apple Account. Nothing happens until you authorize." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zag Store ще направи тези промени в безплатния Ви Apple акаунт. Нищо няма да се случи, докато не разрешите."
+          }
+        }
+      }
     },
     "Authorize" : {
       "extractionState" : "manual",
@@ -47867,19 +48369,59 @@
       }
     },
     "Supervised first real signing experiment. Signs a minimal dev.zagstore.ptteamprobe app with an imported identity. It does NOT install or launch anything." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Първи наблюдаван реален експеримент за подписване. Подписва минимално приложение dev.zagstore.ptteamprobe с импортирана идентичност. НЕ инсталира и НЕ стартира нищо."
+          }
+        }
+      }
     },
     "Inputs" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Входни Данни"
+          }
+        }
+      }
     },
     "Use this app's embedded profile" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Използвай Вградения Профил на Това Приложение"
+          }
+        }
+      }
     },
     "PKCS#12 passphrase" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Фраза-парола за PKCS#12"
+          }
+        }
+      }
     },
     "IPA: {0}" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IPA: {0}"
+          }
+        }
+      }
     },
     "Apple Account {0}" : {
       "extractionState" : "manual",
@@ -47970,6 +48512,12 @@
             "state" : "translated",
             "value" : "{0}개 소스"
           }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} източника"
+          }
         }
       }
     },
@@ -47986,6 +48534,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "{0}个应用"
+          }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} приложения"
           }
         }
       }
@@ -48466,49 +49020,169 @@
       }
     },
     "Your Apple Account password, two-factor codes and developer tokens stay on this {0} and are never logged. Signing in may contact Apple to authenticate; nothing is revoked, signed or installed from this screen." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Паролата за Вашия Apple акаунт, кодовете за двуфакторно удостоверяване и токените за разработчици остават на този {0} и никога не се записват в журнала. Влизането може да се свърже с Apple за удостоверяване; от този екран нищо не се отменя, подписва или инсталира."
+          }
+        }
+      }
     },
     "Debug build only. Nothing leaves this device: Apple and anisette are simulated. Only {0} addresses are accepted, with the password \"{1}\" (try tester@, second@ and paid@). Never enter a real Apple Account here." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Само за дебъг компилация. Нищо не напуска това устройство: Apple и anisette са симулирани. Приемат се само адреси {0} с паролата „{1}“ (опитайте tester@, second@ и paid@). Никога не въвеждайте тук реален Apple акаунт."
+          }
+        }
+      }
     },
     "Remove {0}?" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Да се премахне ли {0}?"
+          }
+        }
+      }
     },
     "Your password is used only while signing in and is never stored. Simulated: only {0} addresses work." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Паролата Ви се използва само при влизане и никога не се съхранява. Симулация: работят само адреси {0}."
+          }
+        }
+      }
     },
     "Debug build only. Nothing leaves this device: Apple and anisette are simulated. Only {0} addresses are accepted, with the password \"{1}\" and the code {2}. Never enter a real Apple Account here." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Само за дебъг компилация. Нищо не напуска това устройство: Apple и anisette са симулирани. Приемат се само адреси {0} с паролата „{1}“ и кода {2}. Никога не въвеждайте тук реален Apple акаунт."
+          }
+        }
+      }
     },
     "That code was not accepted. {0} {1} left." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Този код не беше приет. Остават {0} {1}."
+          }
+        }
+      }
     },
     "Lists the provisioning profiles iOS reports as installed, then checks this app's own profile against them. Nothing on the {0} is changed." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показва профилите за осигуряване, които iOS отчита като инсталирани, след което сравнява профила на това приложение с тях. Нищо на {0} не се променя."
+          }
+        }
+      }
     },
     "Team: {0}" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Екип: {0}"
+          }
+        }
+      }
     },
     "App ID: {0}" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Идентификатор App ID: {0}"
+          }
+        }
+      }
     },
     "Expires: {0}" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изтича: {0}"
+          }
+        }
+      }
     },
     "Platform: {0} · Devices: {1}" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Платформа: {0} · Устройства: {1}"
+          }
+        }
+      }
     },
     "{0} bytes; not a readable profile" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} байта; профилът не може да бъде прочетен"
+          }
+        }
+      }
     },
     "State: {0} · Launch: {1}" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Състояние: {0} · Стартиране: {1}"
+          }
+        }
+      }
     },
     "Read-back: {0}" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обратно прочитане: {0}"
+          }
+        }
+      }
     },
     "Automatic mode keeps the last selected port and looks for this {0}’s Bonjour advertisement when the connection fails. Apply Port or Use Default Port switches to manual mode. If discovery is unavailable, connect to Wi-Fi and allow Local Network access. Pairing credentials are preserved." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Автоматичният режим запазва последния избран порт и търси Bonjour обявата на този {0}, когато връзката е неуспешна. „Приложи Порт“ или „Използване на порта по подразбиране“ превключва към ръчен режим. Ако откриването не е налично, свържете се с Wi-Fi и разрешете достъпа до локалната мрежа. Данните за сдвояване се запазват."
+          }
+        }
+      }
     },
     "iOS {0}{1}" : {
       "extractionState" : "manual",
@@ -48562,7 +49236,15 @@
       }
     },
     "p95 {0} ms" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "p95 {0} мс"
+          }
+        }
+      }
     },
     "Zag Store {0}" : {
       "extractionState" : "manual",
@@ -48615,10 +49297,26 @@
       }
     },
     "{0}, {1} apps" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0}, {1} приложения"
+          }
+        }
+      }
     },
     "IPv4 with an optional prefix, for example 10.7.0.1/32. The device address is where Zag Store reaches this {0}'s services. Intermediate addresses allow a device address inside a larger network (10.7.0.5/24)." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IPv4 с незадължителен префикс, например 10.7.0.1/32. Адресът на устройството е мястото, където Zag Store достига услугите на този {0}. Междинните адреси позволяват адрес на устройството в по-голяма мрежа (10.7.0.5/24)."
+          }
+        }
+      }
     },
     "Manage" : {
       "extractionState" : "manual",
@@ -48711,6 +49409,12 @@
             "state" : "translated",
             "value" : "{0} percent"
           }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} процента"
+          }
         }
       }
     },
@@ -48751,6 +49455,12 @@
             "state" : "translated",
             "value" : "{0} percent"
           }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} процента"
+          }
         }
       }
     },
@@ -48768,6 +49478,12 @@
             "state" : "translated",
             "value" : "{0} percent"
           }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} процента"
+          }
         }
       }
     },
@@ -48784,6 +49500,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "{0} percent"
+          }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} процента"
           }
         }
       }
@@ -50264,1114 +50986,4074 @@
       }
     },
     "A previous pairing is still being removed. Open Manage Pairing to finish." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Предишно сдвояване все още се премахва. Отворете Сдвояване, за да го завършите."
+          }
+        }
+      }
     },
     "A previous update attempt has not been confirmed yet. Reopen Zag Store to verify it, or clear it in Zag Store Update and try again." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Предишен опит за обновяване все още не е потвърден. Отворете отново Zag Store, за да го проверите, или го изчистете в Zag Store Обновяване и опитайте отново."
+          }
+        }
+      }
     },
     "Account Locked" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Акаунтът е Заключен"
+          }
+        }
+      }
     },
     "Ad Hoc Distribution" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ad Hoc Разпространение"
+          }
+        }
+      }
     },
     "Adapting the tunnel for Mobile Data…" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Адаптиране на тунела за мобилни данни…"
+          }
+        }
+      }
     },
     "All devices (in-house profile)" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Всички устройства (вътрешнофирмен профил)"
+          }
+        }
+      }
     },
     "An earlier certificate request may have succeeded, but Zag Store cannot confirm it. Check this Apple Account's certificates before requesting another." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Възможно е по-ранна заявка за сертификат да е била успешна, но Zag Store не може да го потвърди. Проверете сертификатите на този Apple акаунт, преди да заявите друг."
+          }
+        }
+      }
     },
     "An installed-app refresh is already running." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вече тече опресняване на инсталираните приложения."
+          }
+        }
+      }
     },
     "An update download is already running. Wait for it to finish, then try again." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вече тече изтегляне на обновяване. Изчакайте да приключи, след което опитайте отново."
+          }
+        }
+      }
     },
     "Anisette Provider Unavailable" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Доставчикът на Anisette не е Наличен"
+          }
+        }
+      }
     },
     "Another RPPairing uninstall is already running." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вече тече друго деинсталиране чрез RPPairing."
+          }
+        }
+      }
     },
     "Another VPN" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Друг VPN"
+          }
+        }
+      }
     },
     "Another VPN is connected. Zag Store won't replace it. Disconnect it, then try again." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Свързан е друг VPN. Zag Store няма да го замени. Прекъснете връзката му и опитайте отново."
+          }
+        }
+      }
     },
     "Another installation or removal is in progress. Try again when it finishes." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В момента тече друго инсталиране или премахване. Опитайте отново, когато приключи."
+          }
+        }
+      }
     },
     "App Store Connect refused this key. It may have been revoked, or it lacks the Admin role (Certificates, Identifiers & Profiles)." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App Store Connect отказа този ключ. Възможно е да е отменен или да няма ролята Admin (Certificates, Identifiers & Profiles)."
+          }
+        }
+      }
     },
     "Apple Account sign-in is not available in this version of Zag Store." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Влизането с Apple акаунт не е налично в тази версия на Zag Store."
+          }
+        }
+      }
     },
     "Apple CMS verified, but the profile payload could not be decoded." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple CMS е проверен, но съдържанието на профила не може да бъде декодирано."
+          }
+        }
+      }
     },
     "Apple did not accept this device's identity. Re-provision on-device ADI, then try again." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple не прие идентичността на това устройство. Настройте отново ADI на устройството и опитайте отново."
+          }
+        }
+      }
     },
     "Apple has locked or restricted this Apple Account." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple е заключила или ограничила този Apple акаунт."
+          }
+        }
+      }
     },
     "Apple is limiting requests for now. Try again later." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple временно ограничава заявките. Опитайте отново по-късно."
+          }
+        }
+      }
     },
     "Apple is limiting sign-in attempts for now." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple временно ограничава опитите за влизане."
+          }
+        }
+      }
     },
     "Apple issued a profile that does not match this app, device or certificate." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple издаде профил, който не съответства на това приложение, устройство или сертификат."
+          }
+        }
+      }
     },
     "Apple no longer accepts this session. Sign in again to keep signing apps." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple вече не приема тази сесия. Влезте отново, за да продължите да подписвате приложения."
+          }
+        }
+      }
     },
     "Apple refused to register another App ID because this team reached its limit." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple отказа да регистрира нов App ID, защото този екип е достигнал лимита си."
+          }
+        }
+      }
     },
     "Apple reports a certificate limit on this account." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple отчита лимит на сертификатите за този акаунт."
+          }
+        }
+      }
     },
     "Apple reports an existing or pending development-certificate request, but this team lists no current certificate. An earlier request may still be outstanding — check again before requesting another. Nothing is revoked." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple отчита съществуваща или чакаща заявка за сертификат за разработка, но този екип няма текущ сертификат. Възможно е по-ранна заявка все още да е в процес — проверете отново, преди да заявите друг. Нищо не е отменено."
+          }
+        }
+      }
     },
     "Apple returned a response Zag Store does not recognise." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple върна отговор, който Zag Store не разпознава."
+          }
+        }
+      }
     },
     "Apple still reports an existing or pending certificate after the change. Freeing a slot did not resolve it." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple все още отчита съществуващ или чакащ сертификат след промяната. Освобождаването на място не реши проблема."
+          }
+        }
+      }
     },
     "Apple would not create a new profile while both of Zag Store's profiles for this app still exist. Nothing was deleted. " : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple не създаде нов профил, докато и двата профила на Zag Store за това приложение все още съществуват. Нищо не беше изтрито. "
+          }
+        }
+      }
     },
     "Apple's developer services could not be reached." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Услугите за разработчици на Apple са недостъпни."
+          }
+        }
+      }
     },
     "Apple's developer services did not respond in time." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Услугите за разработчици на Apple не отговориха навреме."
+          }
+        }
+      }
     },
     "Apple's servers could not be reached." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сървърите на Apple са недостъпни."
+          }
+        }
+      }
     },
     "Apps signed with an Apple ID need Developer Mode: Settings → Privacy & Security → Developer Mode." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Приложенията, подписани с Apple ID, изискват Режим за разработчици: Настройки → Поверителност и сигурност → Режим за разработчици."
+          }
+        }
+      }
     },
     "Asks for Verification Code" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изисква Код за Потвърждение"
+          }
+        }
+      }
     },
     "Awaiting PIN" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изчакване на PIN"
+          }
+        }
+      }
     },
     "Bahasa Indonesia" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bahasa Indonesia"
+          }
+        }
+      }
     },
     "Bring your own certificate to the Zag Store website and install from there." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Използвайте собствен сертификат на уебсайта на Zag Store и инсталирайте оттам."
+          }
+        }
+      }
     },
     "Cancelled. Nothing was installed or removed." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отменено. Нищо не беше инсталирано или премахнато."
+          }
+        }
+      }
     },
     "Cancelled. The app was not removed." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отменено. Приложението не беше премахнато."
+          }
+        }
+      }
     },
     "Cannot compare entitlements" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Правата за достъп не могат да бъдат сравнени"
+          }
+        }
+      }
     },
     "Certificate Mismatch" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Несъответствие на Сертификата"
+          }
+        }
+      }
     },
     "Check cancelled. Nothing was changed." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверката е отменена. Нищо не беше променено."
+          }
+        }
+      }
     },
     "Check your Apple Account, password or code, then try again." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверете Apple акаунта, паролата или кода си и опитайте отново."
+          }
+        }
+      }
     },
     "Check your connection and try again" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверете връзката си и опитайте отново"
+          }
+        }
+      }
     },
     "Checking connection…" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверка на връзката…"
+          }
+        }
+      }
     },
     "Checking device services…" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверка на услугите на устройството…"
+          }
+        }
+      }
     },
     "Choose a local app archive first." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Първо изберете локален архив на приложение."
+          }
+        }
+      }
     },
     "Choose an IPA or TIPA file." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изберете IPA или TIPA файл."
+          }
+        }
+      }
     },
     "Classic adventure games" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Класически приключенски игри"
+          }
+        }
+      }
     },
     "Cleanup required" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нужно е почистване"
+          }
+        }
+      }
     },
     "Clear Artwork & Repository Cache" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изчисти Кеша на Изображенията и Източниците"
+          }
+        }
+      }
     },
     "Clear Diagnostic Log" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изчисти Диагностичния Журнал"
+          }
+        }
+      }
     },
     "Compatible local tunnel" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Съвместим локален тунел"
+          }
+        }
+      }
     },
     "Complete on-device provisioning first, then sign in." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Първо завършете настройката на устройството, след това влезте."
+          }
+        }
+      }
     },
     "Connect Zag VPN to reach this device's services, then tap Reconnect." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Свържете Zag VPN, за да достигнете услугите на това устройство, след което докоснете Повторно свързване."
+          }
+        }
+      }
     },
     "Connect your App Store Connect API key first." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Първо свържете своя API ключ за App Store Connect."
+          }
+        }
+      }
     },
     "Connecting for a device operation…" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Свързване за операция с устройството…"
+          }
+        }
+      }
     },
     "Connecting to device..." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Свързване с устройството…"
+          }
+        }
+      }
     },
     "Connecting to installation service..." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Свързване с услугата за инсталиране…"
+          }
+        }
+      }
     },
     "Connection needs attention" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Връзката изисква внимание"
+          }
+        }
+      }
     },
     "Connection refused" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Връзката е отказана"
+          }
+        }
+      }
     },
     "Connection reset" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Връзката е прекъсната"
+          }
+        }
+      }
     },
     "Contacting the simulated Apple service." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Свързване със симулираната услуга на Apple."
+          }
+        }
+      }
     },
     "Could not check: sign in to this Apple Account first. Nothing was changed." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверката не е възможна: първо влезте в този Apple акаунт. Нищо не беше променено."
+          }
+        }
+      }
     },
     "Counters appear while Zag VPN is connected." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Броячите се показват, докато Zag VPN е свързан."
+          }
+        }
+      }
     },
     "Device Info" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Информация за Устройството"
+          }
+        }
+      }
     },
     "Device pairing verified" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сдвояването с устройството е потвърдено"
+          }
+        }
+      }
     },
     "Downloaded again when needed." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изтегля се отново при нужда."
+          }
+        }
+      }
     },
     "Enable TrollStore in Signing Options first." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Първо включете TrollStore в Опции за подписване."
+          }
+        }
+      }
     },
     "Enter the code when iOS asks" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Въведете кода, когато iOS го поиска"
+          }
+        }
+      }
     },
     "Enter the verification code to finish signing in." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Въведете кода за потвърждение, за да завършите влизането."
+          }
+        }
+      }
     },
     "Enterprise / all devices" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Корпоративен / всички устройства"
+          }
+        }
+      }
     },
     "Establishing a secure connection" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Установяване на защитена връзка"
+          }
+        }
+      }
     },
     "FAIL — installed executable unavailable" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "НЕУСПЕХ — инсталираният изпълним файл не е наличен"
+          }
+        }
+      }
     },
     "Files appear ready" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Файловете изглеждат готови"
+          }
+        }
+      }
     },
     "Finish removing the old pairing" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Завърши Премахването на Старото Сдвояване"
+          }
+        }
+      }
     },
     "Finish the current TrollStore handoff first." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Първо завършете текущото предаване към TrollStore."
+          }
+        }
+      }
     },
     "Finish the current app handoff first." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Първо завършете текущото предаване на приложението."
+          }
+        }
+      }
     },
     "Finishing installation" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Завършване на инсталирането"
+          }
+        }
+      }
     },
     "Free Apple Account signing is not available in this version of Zag Store." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подписването с безплатен Apple акаунт не е налично в тази версия на Zag Store."
+          }
+        }
+      }
     },
     "Game Boy" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Game Boy"
+          }
+        }
+      }
     },
     "Game Boy Advance" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Game Boy Advance"
+          }
+        }
+      }
     },
     "Hand off apps to TrollStore or TrollStore Lite without Zag Store signing them." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Предавайте приложения на TrollStore или TrollStore Lite, без Zag Store да ги подписва."
+          }
+        }
+      }
     },
     "IPA Staged" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IPA е Подготвен"
+          }
+        }
+      }
     },
     "IPA files you exported to Files." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IPA файлове, които сте експортирали във Файлове."
+          }
+        }
+      }
     },
     "Import a pairing file created on a computer for this device, then connect Zag VPN." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Импортирайте файл за сдвояване, създаден на компютър за това устройство, след което свържете Zag VPN."
+          }
+        }
+      }
     },
     "Imported and downloaded apps. Signed copies stay in Apps." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Импортирани и изтеглени приложения. Подписаните копия остават в Приложения."
+          }
+        }
+      }
     },
     "Installation didn't finish." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Инсталирането не завърши."
+          }
+        }
+      }
     },
     "Installation failed" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Инсталирането е неуспешно"
+          }
+        }
+      }
     },
     "Installation interrupted" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Инсталирането е прекъснато"
+          }
+        }
+      }
     },
     "Installation reported complete. Reopen Zag Store to verify it." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Инсталирането е отчетено като завършено. Отворете отново Zag Store, за да го проверите."
+          }
+        }
+      }
     },
     "Installed, but the device's profile could not be read back to confirm it." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Инсталирано, но профилът на устройството не можа да бъде прочетен обратно за потвърждение."
+          }
+        }
+      }
     },
     "Installer reported completion — verify after relaunch" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Инсталаторът отчете завършване — проверете след повторно стартиране"
+          }
+        }
+      }
     },
     "Installing update..." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Инсталиране на обновяването…"
+          }
+        }
+      }
     },
     "Interface detected, no answer yet" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Интерфейсът е открит, все още няма отговор"
+          }
+        }
+      }
     },
     "Invalid or oversized translation JSON file." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Невалиден или твърде голям JSON файл с превод."
+          }
+        }
+      }
     },
     "Lockdown Pairing File" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Файл за Сдвояване чрез Lockdown"
+          }
+        }
+      }
     },
     "Malformed Response" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Неправилен Отговор"
+          }
+        }
+      }
     },
     "Master System · Game Gear" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Master System · Game Gear"
+          }
+        }
+      }
     },
     "Multiple signed candidates — selection required" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Няколко подписани кандидата — необходим е избор"
+          }
+        }
+      }
     },
     "NOT INSTALLED" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "НЕ Е ИНСТАЛИРАНО"
+          }
+        }
+      }
     },
     "Needs renewal" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нуждае се от подновяване"
+          }
+        }
+      }
     },
     "Network Failure" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Мрежова Грешка"
+          }
+        }
+      }
     },
     "Nintendo DS" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nintendo DS"
+          }
+        }
+      }
     },
     "No Response (Timeout)" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Няма Отговор (Изтекло Време)"
+          }
+        }
+      }
     },
     "No categorized events." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Няма категоризирани събития."
+          }
+        }
+      }
     },
     "No compatible app importer is available. Make sure TrollStore or TrollStore Lite is installed." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Няма наличен съвместим инструмент за импортиране на приложения. Уверете се, че TrollStore или TrollStore Lite е инсталиран."
+          }
+        }
+      }
     },
     "No continuity marker exists. Create one before the update." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Няма маркер за приемственост. Създайте такъв преди обновяването."
+          }
+        }
+      }
     },
     "No device list (distribution profile)" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Няма списък с устройства (профил за разпространение)"
+          }
+        }
+      }
     },
     "No embedded device list" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Няма вграден списък с устройства"
+          }
+        }
+      }
     },
     "No embedded provisioning profile was found." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не е намерен вграден профил за осигуряване."
+          }
+        }
+      }
     },
     "No release manifest has been published for this channel yet." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "За този канал все още не е публикуван манифест на версията."
+          }
+        }
+      }
     },
     "No repository performance measurements yet." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Все още няма измервания на производителността на хранилищата."
+          }
+        }
+      }
     },
     "No signed Zag Store update prepared" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Няма подготвено подписано обновяване на Zag Store"
+          }
+        }
+      }
     },
     "No signing certificate is selected." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не е избран сертификат за подписване."
+          }
+        }
+      }
     },
     "No signing identity was found in the P12 archive." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В P12 архива не е намерена идентичност за подписване."
+          }
+        }
+      }
     },
     "Not Needed" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не е Необходимо"
+          }
+        }
+      }
     },
     "Not Sent" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не е Изпратено"
+          }
+        }
+      }
     },
     "Not Signed In" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не сте Влезли"
+          }
+        }
+      }
     },
     "Not Stated" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не е Посочено"
+          }
+        }
+      }
     },
     "Not Yet Checked" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Все още не е Проверено"
+          }
+        }
+      }
     },
     "Not allowed" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не е разрешено"
+          }
+        }
+      }
     },
     "Not in this build" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не е включено в тази компилация"
+          }
+        }
+      }
     },
     "Not paired" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не е сдвоено"
+          }
+        }
+      }
     },
     "Not present" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Липсва"
+          }
+        }
+      }
     },
     "Not responding" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не отговаря"
+          }
+        }
+      }
     },
     "Not saved: the configuration isn't valid." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не е запазено: конфигурацията не е валидна."
+          }
+        }
+      }
     },
     "Nothing is sent while this is off." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Докато това е изключено, нищо не се изпраща."
+          }
+        }
+      }
     },
     "Notification permission could not be requested." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Разрешението за известия не можа да бъде поискано."
+          }
+        }
+      }
     },
     "Notifications are disabled for Zag Store in iOS Settings." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Известията за Zag Store са изключени в настройките на iOS."
+          }
+        }
+      }
     },
     "Notifications were not authorised. You can enable them in iOS Settings." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Известията не бяха разрешени. Можете да ги включите в настройките на iOS."
+          }
+        }
+      }
     },
     "Open Zag VPN and tap Allow." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отворете Zag VPN и докоснете Разреши."
+          }
+        }
+      }
     },
     "Original signature not inspected" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оригиналният подпис не е проверен"
+          }
+        }
+      }
     },
     "Other app" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Друго приложение"
+          }
+        }
+      }
     },
     "P12 File Unavailable" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "P12 Файлът не е Наличен"
+          }
+        }
+      }
     },
     "P12 Not Accepted" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "P12 не е Приет"
+          }
+        }
+      }
     },
     "P12 Password Rejected" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Паролата за P12 е Отхвърлена"
+          }
+        }
+      }
     },
     "P12 and Profile Match" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "P12 и Профилът Съвпадат"
+          }
+        }
+      }
     },
     "Packet Tunnel not granted" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Packet Tunnel не е разрешен"
+          }
+        }
+      }
     },
     "Pair Record" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запис за Сдвояване"
+          }
+        }
+      }
     },
     "Pair Verified" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сдвояването е Потвърдено"
+          }
+        }
+      }
     },
     "Pair this device in Manage Pairing to install apps." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сдвоете това устройство в Сдвояване, за да инсталирате приложения."
+          }
+        }
+      }
     },
     "Pair this device to install apps" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сдвоете това устройство, за да инсталирате приложения"
+          }
+        }
+      }
     },
     "Pair-Verify complete" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pair-Verify е завършен"
+          }
+        }
+      }
     },
     "Pairing needs to be renewed" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сдвояването трябва да бъде подновено"
+          }
+        }
+      }
     },
     "PlayStation Portable" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PlayStation Portable"
+          }
+        }
+      }
     },
     "Please try signing in again." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Моля, опитайте да влезете отново."
+          }
+        }
+      }
     },
     "Prepared candidate no longer exists" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подготвеният кандидат вече не съществува"
+          }
+        }
+      }
     },
     "Preparing installation..." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подготовка на инсталирането…"
+          }
+        }
+      }
     },
     "Preparing update" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подготовка на обновяването"
+          }
+        }
+      }
     },
     "Private Key Missing" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Липсва Частен Ключ"
+          }
+        }
+      }
     },
     "Profile expired" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Профилът е изтекъл"
+          }
+        }
+      }
     },
     "Profile not yet valid" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Профилът все още не е валиден"
+          }
+        }
+      }
     },
     "Provisioning was cancelled." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Настройката беше отменена."
+          }
+        }
+      }
     },
     "RPPairing must be configured before installing this update." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "RPPairing трябва да бъде конфигуриран, преди да инсталирате това обновяване."
+          }
+        }
+      }
     },
     "RSD established" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "RSD връзката е установена"
+          }
+        }
+      }
     },
     "Reachable (connection accepted)" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Достъпно (връзката е приета)"
+          }
+        }
+      }
     },
     "Ready for installation test" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Готово за тестово инсталиране"
+          }
+        }
+      }
     },
     "Ready for on-device Remote Pairing" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Готово за Remote Pairing на устройството"
+          }
+        }
+      }
     },
     "Ready to install. Zag VPN connects by itself while apps install or renew." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Готово за инсталиране. Zag VPN се свързва автоматично, докато приложенията се инсталират или подновяват."
+          }
+        }
+      }
     },
     "Recovered. The certificate Apple issued for the interrupted request is now used. No new certificate was requested." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Възстановено. Вече се използва сертификатът, който Apple издаде за прекъснатата заявка. Не беше заявен нов сертификат."
+          }
+        }
+      }
     },
     "Remote Pairing complete" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remote Pairing е завършено"
+          }
+        }
+      }
     },
     "Remote Pairing failed" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remote Pairing е неуспешно"
+          }
+        }
+      }
     },
     "Remove Downloaded Apps" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Премахни Изтеглените Приложения"
+          }
+        }
+      }
     },
     "Remove Exported Packages" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Премахни Експортираните Пакети"
+          }
+        }
+      }
     },
     "Remove Leftover Temporary Files" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Премахни Останалите Временни Файлове"
+          }
+        }
+      }
     },
     "Request abandoned. The next signing requests a new certificate. If Apple issued one for the abandoned request, it still uses a certificate slot until it expires or you revoke it." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Заявката е изоставена. При следващото подписване ще бъде заявен нов сертификат. Ако Apple е издала сертификат за изоставената заявка, той продължава да заема място за сертификат, докато не изтече или не го отмените."
+          }
+        }
+      }
     },
     "Resign and Install" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подпиши Отново и Инсталирай"
+          }
+        }
+      }
     },
     "Resolved. Apple did not issue a certificate for that request, so signing can send it again." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Решено. Apple не е издала сертификат за тази заявка, така че подписването може да я изпрати отново."
+          }
+        }
+      }
     },
     "Resume Sign and Install" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Продължи Подписването и Инсталирането"
+          }
+        }
+      }
     },
     "Return to Zag Store and try again." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Върнете се в Zag Store и опитайте отново."
+          }
+        }
+      }
     },
     "Saved and applied. Zag VPN reconnected with the new configuration." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запазено и приложено. Zag VPN се свърза отново с новата конфигурация."
+          }
+        }
+      }
     },
     "Saved on this device. Check Now verifies it." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запазено на това устройство. „Проверка“ го потвърждава."
+          }
+        }
+      }
     },
     "Saved, not verified" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запазено, не е проверено"
+          }
+        }
+      }
     },
     "Saved. It applies the next time Zag VPN connects." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запазено. Ще се приложи при следващото свързване на Zag VPN."
+          }
+        }
+      }
     },
     "Saved. Zag VPN reconnects with it when the current device operation finishes." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запазено. Zag VPN ще се свърже отново с него, когато текущата операция с устройството приключи."
+          }
+        }
+      }
     },
     "Semi Local installation still requires the installation preview. Choose Fully Local, idevice, or RPPairing for inline repository installs." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Частично локалното инсталиране все още изисква преглед на инсталирането. Изберете Изцяло локално, idevice или RPPairing за директно инсталиране от хранилище."
+          }
+        }
+      }
     },
     "Sign in with a free Apple Account to sign apps with your Personal Team." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Влезте с безплатен Apple акаунт, за да подписвате приложения с Вашия личен екип."
+          }
+        }
+      }
     },
     "Sign in with the address you first used for this account" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Влезте с адреса, който сте използвали първоначално за този акаунт"
+          }
+        }
+      }
     },
     "Sign in with this account's Apple ID, or add the other account separately" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Влезте с Apple ID на този акаунт или добавете другия акаунт отделно"
+          }
+        }
+      }
     },
     "Sign with a .p12 certificate and provisioning profile you already have." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подписвайте с .p12 сертификат и профил за осигуряване, които вече имате."
+          }
+        }
+      }
     },
     "Sign with your own Apple Account and renew apps before their provisioning profiles expire." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подписвайте със собствения си Apple акаунт и подновявайте приложенията, преди профилите им за осигуряване да изтекат."
+          }
+        }
+      }
     },
     "Sign with your own paid Apple Developer account, using an App Store Connect API key kept on this device." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подписвайте със собствения си платен Apple Developer акаунт, като използвате API ключ за App Store Connect, съхранен на това устройство."
+          }
+        }
+      }
     },
     "Sign-in data from the anisette service is unavailable." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Данните за влизане от услугата anisette не са налични."
+          }
+        }
+      }
     },
     "Sign-in was cancelled." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Влизането беше отменено."
+          }
+        }
+      }
     },
     "Signed IPA staged and verified" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подписаният IPA е подготвен и проверен"
+          }
+        }
+      }
     },
     "Signing Identity Missing" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Липсва Идентичност за Подписване"
+          }
+        }
+      }
     },
     "Signing didn't finish." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подписването не завърши."
+          }
+        }
+      }
     },
     "Signs In Directly" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Влиза Директно"
+          }
+        }
+      }
     },
     "Staging Verify" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверка на подготовката"
+          }
+        }
+      }
     },
     "Staging Write" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запис при подготовката"
+          }
+        }
+      }
     },
     "Staging and installing…" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подготовка и инсталиране…"
+          }
+        }
+      }
     },
     "Starting RPPairing…" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Стартиране на RPPairing…"
+          }
+        }
+      }
     },
     "Starting pairing host…" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Стартиране на хоста за сдвояване…"
+          }
+        }
+      }
     },
     "Startup history used for crash investigation is kept." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Историята на стартиранията, използвана за разследване на сривове, се запазва."
+          }
+        }
+      }
     },
     "Still unresolved. Apple's certificate list does not show whether the request succeeded. Nothing was requested or revoked." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Все още не е изяснено. Списъкът със сертификати на Apple не показва дали заявката е била успешна. Нищо не беше заявено или отменено."
+          }
+        }
+      }
     },
     "Super Nintendo" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Super Nintendo"
+          }
+        }
+      }
     },
     "TLS-PSK tunnel established" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TLS-PSK тунелът е установен"
+          }
+        }
+      }
     },
     "That certificate is no longer listed; the list was refreshed. Nothing was changed." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Този сертификат вече не е в списъка; списъкът беше обновен. Нищо не беше променено."
+          }
+        }
+      }
     },
     "That certificate is now the one used for local signing, which is protected. Nothing was changed." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Този сертификат вече е използваният за локално подписване и е защитен. Нищо не беше променено."
+          }
+        }
+      }
     },
     "That step is not available from the current state." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Тази стъпка не е достъпна от текущото състояние."
+          }
+        }
+      }
     },
     "The Apple Account has no free app slots on this device." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple акаунтът няма свободни места за приложения на това устройство."
+          }
+        }
+      }
     },
     "The Apple Account has reached its App ID limit." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple акаунтът е достигнал лимита си за App ID."
+          }
+        }
+      }
     },
     "The Apple Account is signed out. Sign in again to refresh." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Излезли сте от Apple акаунта. Влезте отново, за да опресните."
+          }
+        }
+      }
     },
     "The Apple Account that signed this app was removed." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple акаунтът, с който е подписано това приложение, беше премахнат."
+          }
+        }
+      }
     },
     "The Apple session was rejected. Sign in again." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сесията в Apple беше отхвърлена. Влезте отново."
+          }
+        }
+      }
     },
     "The Mac sent a pairing format this device cannot use." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac изпрати формат на сдвояване, който това устройство не може да използва."
+          }
+        }
+      }
     },
     "The P12 could not be checked. Try again, or export the certificate again." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "P12 не можа да бъде проверен. Опитайте отново или експортирайте сертификата отново."
+          }
+        }
+      }
     },
     "The P12 identity does not contain an accessible private key." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Идентичността в P12 не съдържа достъпен частен ключ."
+          }
+        }
+      }
     },
     "The P12 password is incorrect. Passwords are case-sensitive and used exactly as entered, including spaces." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Паролата за P12 е грешна. Паролите са чувствителни към малки и главни букви и се използват точно както са въведени, включително интервалите."
+          }
+        }
+      }
     },
     "The P12 signing certificate is not among the developer certificates authorized by this provisioning profile." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сертификатът за подписване от P12 не е сред сертификатите за разработчици, разрешени от този профил за осигуряване."
+          }
+        }
+      }
     },
     "The P12 was unlocked, contains a private key and its public certificate is embedded in this provisioning profile. This does not establish Apple revocation or device eligibility." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "P12 беше отключен, съдържа частен ключ и публичният му сертификат е вграден в този профил за осигуряване. Това не потвърждава дали Apple е отменила сертификата, нито дали устройството отговаря на изискванията."
+          }
+        }
+      }
     },
     "The RPPairing installer could not be started." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Инсталаторът на RPPairing не можа да бъде стартиран."
+          }
+        }
+      }
     },
     "The RPPairing uninstaller could not be started." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Деинсталаторът на RPPairing не можа да бъде стартиран."
+          }
+        }
+      }
     },
     "The Zag VPN edition of this update isn't available yet. Your current installation will be preserved." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изданието на това обновяване със Zag VPN все още не е налично. Текущата Ви инсталация ще бъде запазена."
+          }
+        }
+      }
     },
     "The account no longer belongs to the team that signed this app." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Акаунтът вече не принадлежи към екипа, подписал това приложение."
+          }
+        }
+      }
     },
     "The app archive is empty." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Архивът на приложението е празен."
+          }
+        }
+      }
     },
     "The app archive is unavailable." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Архивът на приложението не е наличен."
+          }
+        }
+      }
     },
     "The app could not be signed." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Приложението не можа да бъде подписано."
+          }
+        }
+      }
     },
     "The app was installed, but the device reports a different profile. Try again." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Приложението беше инсталирано, но устройството отчита различен профил. Опитайте отново."
+          }
+        }
+      }
     },
     "The authenticated main profile is missing required provisioning fields." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В удостоверения основен профил липсват задължителни полета за осигуряване."
+          }
+        }
+      }
     },
     "The authorization for this step was not given." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не беше дадено разрешение за тази стъпка."
+          }
+        }
+      }
     },
     "The certificate list could not be read, so no change was made." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Списъкът със сертификати не можа да бъде прочетен, затова не беше направена промяна."
+          }
+        }
+      }
     },
     "The certificate list could not be read, so no decision was made. Nothing was requested or revoked." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Списъкът със сертификати не можа да бъде прочетен, затова не беше взето решение. Нищо не беше заявено или отменено."
+          }
+        }
+      }
     },
     "The certificate on file no longer matches what you selected. Revocation was refused. Nothing was changed." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Записаният сертификат вече не съответства на избрания от Вас. Отмяната беше отказана. Нищо не беше променено."
+          }
+        }
+      }
     },
     "The device did not accept the app. Check that it is paired, unlocked and in Developer Mode." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Устройството не прие приложението. Проверете дали е сдвоено, отключено и в Режим за разработчици."
+          }
+        }
+      }
     },
     "The device did not verify the updated app version." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Устройството не потвърди обновената версия на приложението."
+          }
+        }
+      }
     },
     "The device library could not load this pairing file." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Библиотеката на устройството не можа да зареди този файл за сдвояване."
+          }
+        }
+      }
     },
     "The download stopped and can't be continued. Tap Retry to download it again." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изтеглянето спря и не може да продължи. Докоснете Повторен опит, за да го изтеглите отново."
+          }
+        }
+      }
     },
     "The downloaded IPA failed its SHA-256 verification." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изтегленият IPA не премина проверката SHA-256."
+          }
+        }
+      }
     },
     "The file does not contain a usable signing identity." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Файлът не съдържа използваема идентичност за подписване."
+          }
+        }
+      }
     },
     "The file is not a pairing file (it is not a property list)." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Файлът не е файл за сдвояване (не е списък със свойства)."
+          }
+        }
+      }
     },
     "The file is not a pairing record." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Файлът не е запис за сдвояване."
+          }
+        }
+      }
     },
     "The file is too large to be a pairing file." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Файлът е твърде голям, за да бъде файл за сдвояване."
+          }
+        }
+      }
     },
     "The imported P12 file could not be read." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Импортираният P12 файл не можа да бъде прочетен."
+          }
+        }
+      }
     },
     "The imported key could not produce a signature." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Импортираният ключ не можа да създаде подпис."
+          }
+        }
+      }
     },
     "The imported update could not be found." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Импортираното обновяване не беше намерено."
+          }
+        }
+      }
     },
     "The installation could not be completed." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Инсталирането не можа да бъде завършено."
+          }
+        }
+      }
     },
     "The installed app’s signing identity could not be confirmed. Use Customise to sign a separate copy." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Идентичността за подписване на инсталираното приложение не можа да бъде потвърдена. Използвайте Персонализирай, за да подпишете отделно копие."
+          }
+        }
+      }
     },
     "The installed-app refresh could not be started." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Опресняването на инсталираните приложения не можа да бъде стартирано."
+          }
+        }
+      }
     },
     "The main app has no embedded provisioning profile." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Основното приложение няма вграден профил за осигуряване."
+          }
+        }
+      }
     },
     "The main app’s embedded provisioning profile could not be read." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вграденият профил за осигуряване на основното приложение не можа да бъде прочетен."
+          }
+        }
+      }
     },
     "The main app’s signed entitlements could not be read or exceed its profile’s grants." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подписаните права за достъп на основното приложение не могат да бъдат прочетени или надвишават разрешенията в профила му."
+          }
+        }
+      }
     },
     "The main app’s signing certificate is absent from its profile." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сертификатът за подписване на основното приложение липсва в профила му."
+          }
+        }
+      }
     },
     "The main app’s signing team and profile do not match." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Екипът за подписване и профилът на основното приложение не съвпадат."
+          }
+        }
+      }
     },
     "The network was unavailable." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Мрежата не беше достъпна."
+          }
+        }
+      }
     },
     "The only existing development certificate is the one currently used for local signing, which Zag Store protects. Replacing it needs a separate, explicit authorization." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Единственият съществуващ сертификат за разработка е този, който в момента се използва за локално подписване и Zag Store го защитава. Замяната му изисква отделно, изрично разрешение."
+          }
+        }
+      }
     },
     "The original imported app is unavailable." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оригиналното импортирано приложение не е налично."
+          }
+        }
+      }
     },
     "The pairing record from the Mac is too large." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Записът за сдвояване от Mac е твърде голям."
+          }
+        }
+      }
     },
     "The pairing transfer does not match this device or app." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Прехвърлянето на сдвояването не съответства на това устройство или приложение."
+          }
+        }
+      }
     },
     "The pairing transfer expired. Start setup again on the Mac." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Прехвърлянето на сдвояването изтече. Започнете настройката отново на Mac."
+          }
+        }
+      }
     },
     "The pairing transfer is invalid." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Прехвърлянето на сдвояването е невалидно."
+          }
+        }
+      }
     },
     "The password contains a character that cannot be used." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Паролата съдържа знак, който не може да се използва."
+          }
+        }
+      }
     },
     "The private key does not match its certificate." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Частният ключ не съответства на сертификата си."
+          }
+        }
+      }
     },
     "The private key in this P12 does not belong to any certificate in it." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Частният ключ в този P12 не принадлежи на нито един от сертификатите в него."
+          }
+        }
+      }
     },
     "The provisioning profiles do not authorize the signed keychain groups, or the update would lose existing keychain access." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Профилите за осигуряване не разрешават подписаните групи на ключодържателя или обновяването би загубило съществуващия достъп до ключодържателя."
+          }
+        }
+      }
     },
     "The published update information conflicts with information this device has already accepted." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Публикуваната информация за обновяване противоречи на информация, която това устройство вече е приело."
+          }
+        }
+      }
     },
     "The published update information has expired. Zag Store will find updates again once it is renewed." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Публикуваната информация за обновяване е изтекла. Zag Store ще открива обновявания отново, след като бъде подновена."
+          }
+        }
+      }
     },
     "The published update information is older than information this device has already accepted." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Публикуваната информация за обновяване е по-стара от информацията, която това устройство вече е приело."
+          }
+        }
+      }
     },
     "The refresh was cancelled." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Опресняването беше отменено."
+          }
+        }
+      }
     },
     "The release metadata is incomplete or invalid." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Метаданните на версията са непълни или невалидни."
+          }
+        }
+      }
     },
     "The report could not be delivered and will not be retried." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отчетът не можа да бъде доставен и няма да бъде изпратен повторно."
+          }
+        }
+      }
     },
     "The report has been sent. It is never sent again, and turning this off changes nothing already sent." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отчетът е изпратен. Той никога не се изпраща повторно, а изключването на тази опция не променя вече изпратеното."
+          }
+        }
+      }
     },
     "The report is sent shortly after Zag Store opens with a network connection. Turning this off stops it." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отчетът се изпраща малко след като Zag Store се отвори с мрежова връзка. Изключването на тази опция го спира."
+          }
+        }
+      }
     },
     "The repository did not provide a download URL." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Хранилището не предостави URL адрес за изтегляне."
+          }
+        }
+      }
     },
     "The request result is unclear. Re-check the certificate list before doing anything else." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Резултатът от заявката е неясен. Проверете отново списъка със сертификати, преди да направите каквото и да е друго."
+          }
+        }
+      }
     },
     "The revocation result is unclear. Re-check the certificate list before doing anything else." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Резултатът от отмяната е неясен. Проверете отново списъка със сертификати, преди да направите каквото и да е друго."
+          }
+        }
+      }
     },
     "The saved P12 password was rejected. Reimport the certificate with the correct password." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запазената парола за P12 беше отхвърлена. Импортирайте сертификата отново с правилната парола."
+          }
+        }
+      }
     },
     "The saved marker could not be decoded." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запазеният маркер не можа да бъде декодиран."
+          }
+        }
+      }
     },
     "The saved pairing file is missing or unreadable. Import or create a pairing file, then try again." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запазеният файл за сдвояване липсва или не може да бъде прочетен. Импортирайте или създайте файл за сдвояване и опитайте отново."
+          }
+        }
+      }
     },
     "The saved pairing was not accepted. Open Manage Pairing to pair again." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запазеното сдвояване не беше прието. Отворете Сдвояване, за да сдвоите отново."
+          }
+        }
+      }
     },
     "The secure device session could not be set up. Nothing was installed. Try again; if it persists, open Zag VPN." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Защитената сесия с устройството не можа да бъде установена. Нищо не беше инсталирано. Опитайте отново; ако проблемът продължава, отворете Zag VPN."
+          }
+        }
+      }
     },
     "The selected signing identity cannot preserve Zag VPN. Choose a compatible certificate." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Избраната идентичност за подписване не може да запази Zag VPN. Изберете съвместим сертификат."
+          }
+        }
+      }
     },
     "The server couldn't continue the paused download. Tap Retry to download it again from the start." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сървърът не можа да продължи спряното изтегляне. Докоснете Повторен опит, за да го изтеглите отново от началото."
+          }
+        }
+      }
     },
     "The server took too long to respond." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сървърът отговаря твърде бавно."
+          }
+        }
+      }
     },
     "The signed executable and provisioning teams do not match the installed team." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Екипите на подписания изпълним файл и на профила за осигуряване не съответстват на инсталирания екип."
+          }
+        }
+      }
     },
     "The signed update could not be found." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подписаното обновяване не беше намерено."
+          }
+        }
+      }
     },
     "The signed update does not match the current Zag Store identity and version." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подписаното обновяване не съответства на текущата идентичност и версия на Zag Store."
+          }
+        }
+      }
     },
     "The signed update would lose access to Zag Store's saved keychain data. Sign it with a certificate from the same team as the installed app." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подписаното обновяване би загубило достъп до данните на Zag Store, запазени в ключодържателя. Подпишете го със сертификат от същия екип като инсталираното приложение."
+          }
+        }
+      }
     },
     "The signing certificate could not be read from the main executable." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сертификатът за подписване не можа да бъде прочетен от основния изпълним файл."
+          }
+        }
+      }
     },
     "The signing certificate could not be read from this device's Keychain." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сертификатът за подписване не можа да бъде прочетен от ключодържателя на това устройство."
+          }
+        }
+      }
     },
     "The update address isn't secure." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Адресът за обновяване не е защитен."
+          }
+        }
+      }
     },
     "The update does not match this Zag Store installation." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обновяването не съответства на тази инсталация на Zag Store."
+          }
+        }
+      }
     },
     "The update information doesn't match this app or channel." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Информацията за обновяване не съответства на това приложение или канал."
+          }
+        }
+      }
     },
     "The update information has an invalid sequence number." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Информацията за обновяване има невалиден пореден номер."
+          }
+        }
+      }
     },
     "The update information is malformed." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Информацията за обновяване е повредена."
+          }
+        }
+      }
     },
     "The update information is signed with a key this version of Zag Store doesn't trust." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Информацията за обновяване е подписана с ключ, на който тази версия на Zag Store не се доверява."
+          }
+        }
+      }
     },
     "The update information is too large." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Информацията за обновяване е твърде голяма."
+          }
+        }
+      }
     },
     "The update information isn't valid yet. Check that this device's date and time are correct." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Информацията за обновяване все още не е валидна. Проверете дали датата и часът на това устройство са правилни."
+          }
+        }
+      }
     },
     "The update information's signature is invalid." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подписът на информацията за обновяване е невалиден."
+          }
+        }
+      }
     },
     "The update is signed by a different team. In-place replacement may not preserve app data." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обновяването е подписано от различен екип. Замяната на място може да не запази данните на приложението."
+          }
+        }
+      }
     },
     "The update provisioning profile has expired." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Профилът за осигуряване на обновяването е изтекъл."
+          }
+        }
+      }
     },
     "The update server sent an unexpected response." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сървърът за обновявания изпрати неочакван отговор."
+          }
+        }
+      }
     },
     "The update would change the signing development/distribution mode." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обновяването би променило режима на подписване (разработка/разпространение)."
+          }
+        }
+      }
     },
     "There is no unresolved certificate request for this team." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Няма неизяснена заявка за сертификат за този екип."
+          }
+        }
+      }
     },
     "There isn’t enough free storage to prepare this app. Free some space and try again." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Няма достатъчно свободно място за подготовка на това приложение. Освободете място и опитайте отново."
+          }
+        }
+      }
     },
     "This Apple Account already has three registered devices." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Този Apple акаунт вече има три регистрирани устройства."
+          }
+        }
+      }
     },
     "This Apple Account is already in Zag Store under a different address. Nothing was changed." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Този Apple акаунт вече е в Zag Store с различен адрес. Нищо не беше променено."
+          }
+        }
+      }
     },
     "This Apple Account is not signed in. Sign in to it to sign or refresh its apps." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не сте влезли в този Apple акаунт. Влезте в него, за да подписвате или опреснявате приложенията му."
+          }
+        }
+      }
     },
     "This P12 archive could not be decoded. It may be damaged or not a PKCS#12 file." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Този P12 архив не можа да бъде декодиран. Възможно е да е повреден или да не е PKCS#12 файл."
+          }
+        }
+      }
     },
     "This P12 contains more than one signing identity. Export only the certificate you want to use." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Този P12 съдържа повече от една идентичност за подписване. Експортирайте само сертификата, който искате да използвате."
+          }
+        }
+      }
     },
     "This P12 contains several certificates for the same key. Export only the current certificate." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Този P12 съдържа няколко сертификата за един и същ ключ. Експортирайте само текущия сертификат."
+          }
+        }
+      }
     },
     "This P12 does not contain both a signing certificate and its private key." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Този P12 не съдържа едновременно сертификат за подписване и неговия частен ключ."
+          }
+        }
+      }
     },
     "This P12 has no password-based integrity protection, so it cannot be verified. Export it again with a password." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Този P12 няма защита на целостта чрез парола, затова не може да бъде проверен. Експортирайте го отново с парола."
+          }
+        }
+      }
     },
     "This P12 has unexpected data appended to it. Download or export it again." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Към този P12 са добавени неочаквани данни. Изтеглете или експортирайте го отново."
+          }
+        }
+      }
     },
     "This P12 uses an unusually expensive key derivation. Export it again with standard settings." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Този P12 използва необичайно ресурсоемко извличане на ключа. Експортирайте го отново със стандартни настройки."
+          }
+        }
+      }
     },
     "This P12 uses encryption Zag Store does not support. Export it again from your provider, or with AES-256 encryption." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Този P12 използва шифроване, което Zag Store не поддържа. Експортирайте го отново от доставчика си или с шифроване AES-256."
+          }
+        }
+      }
     },
     "This Zag Store version is already up to date." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Тази версия на Zag Store вече е актуална."
+          }
+        }
+      }
     },
     "This address doesn't contain an AltStore-compatible repository." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Този адрес не съдържа хранилище, съвместимо с AltStore."
+          }
+        }
+      }
     },
     "This app cannot be signed with a free Apple Account." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Това приложение не може да бъде подписано с безплатен Apple акаунт."
+          }
+        }
+      }
     },
     "This app has extensions or app groups, which Developer Account signing does not support yet." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Това приложение има разширения или групи на приложения, които подписването с акаунт на разработчик все още не поддържа."
+          }
+        }
+      }
     },
     "This app has no signing account. Sign it again to enable refreshing." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Това приложение няма акаунт за подписване. Подпишете го отново, за да включите опресняването."
+          }
+        }
+      }
     },
     "This app needs to be signed again." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Това приложение трябва да бъде подписано отново."
+          }
+        }
+      }
     },
     "This build does not include the native sign-in engine." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Тази компилация не включва вградения механизъм за влизане."
+          }
+        }
+      }
     },
     "This certificate belongs to a different team than this account." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Този сертификат принадлежи на различен екип от този на акаунта."
+          }
+        }
+      }
     },
     "This certificate has expired." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Този сертификат е изтекъл."
+          }
+        }
+      }
     },
     "This copy of Zag Store can't use Zag VPN. Connect a compatible local tunnel, then try again." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Това копие на Zag Store не може да използва Zag VPN. Свържете съвместим локален тунел и опитайте отново."
+          }
+        }
+      }
     },
     "This device didn't respond. Check Zag VPN." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Това устройство не отговори. Проверете Zag VPN."
+          }
+        }
+      }
     },
     "This diagnostic is available only with RPPairing on iOS 17 or later." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Тази диагностика е достъпна само с RPPairing на iOS 17 или по-нова версия."
+          }
+        }
+      }
     },
     "This file is damaged or is not a PKCS#12 (.p12 or .pfx) certificate." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Този файл е повреден или не е PKCS#12 (.p12 или .pfx) сертификат."
+          }
+        }
+      }
     },
     "This file is too large to be a signing certificate." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Този файл е твърде голям, за да бъде сертификат за подписване."
+          }
+        }
+      }
     },
     "This is an RPPairing record for iOS 17 or later. iOS 16 needs a lockdown pairing file (.mobiledevicepairing or .plist) created by a computer." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Това е запис на RPPairing за iOS 17 или по-нова версия. iOS 16 изисква файл за сдвояване чрез lockdown (.mobiledevicepairing или .plist), създаден от компютър."
+          }
+        }
+      }
     },
     "This is not an Apple Development signing certificate." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Това не е сертификат за подписване Apple Development."
+          }
+        }
+      }
     },
     "This release requires a newer version of iOS." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Тази версия изисква по-нова версия на iOS."
+          }
+        }
+      }
     },
     "This repository doesn't list any apps." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Това хранилище не съдържа приложения."
+          }
+        }
+      }
     },
     "This route is for imported apps, not for replacing a managed Apple ID or certificate installation. Use the original signing method for that app." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Този път е за импортирани приложения, а не за замяна на инсталация, управлявана с Apple ID или сертификат. Използвайте оригиналния метод за подписване за това приложение."
+          }
+        }
+      }
     },
     "This server's secure connection couldn't be verified." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Защитената връзка на този сървър не можа да бъде проверена."
+          }
+        }
+      }
     },
     "This update doesn't include Zag VPN, which this installation uses. Install the Zag VPN edition of this release instead." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Това обновяване не включва Zag VPN, който тази инсталация използва. Вместо това инсталирайте изданието на тази версия със Zag VPN."
+          }
+        }
+      }
     },
     "This update is built for a different device type (iPhone or iPad) and would not run natively on this device." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Това обновяване е създадено за различен тип устройство (iPhone или iPad) и няма да работи нативно на това устройство."
+          }
+        }
+      }
     },
     "This version of Zag Store has no update signing key." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Тази версия на Zag Store няма ключ за подписване на обновявания."
+          }
+        }
+      }
     },
     "Too Many Attempts" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Твърде Много Опити"
+          }
+        }
+      }
     },
     "Translation resources are unavailable." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ресурсите за превод не са налични."
+          }
+        }
+      }
     },
     "Try again later" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Опитайте отново по-късно"
+          }
+        }
+      }
     },
     "UNVERIFIED — CodeDirectory fields: " : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "НЕПОТВЪРДЕНО — полета на CodeDirectory: "
+          }
+        }
+      }
     },
     "UNVERIFIED — malformed signature at " : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "НЕПОТВЪРДЕНО — неправилен подпис при "
+          }
+        }
+      }
     },
     "UNVERIFIED — unsupported format at " : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "НЕПОТВЪРДЕНО — неподдържан формат при "
+          }
+        }
+      }
     },
     "Unable to Read P12" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "P12 не Може да Бъде Прочетен"
+          }
+        }
+      }
     },
     "Unable to inspect signed updates" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подписаните обновявания не могат да бъдат проверени"
+          }
+        }
+      }
     },
     "Unlock your account at account.apple.com" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отключете акаунта си на account.apple.com"
+          }
+        }
+      }
     },
     "Update Zag Store" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обнови Zag Store"
+          }
+        }
+      }
     },
     "Update handed off to iOS. Reopen Zag Store after installation." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обновяването е предадено на iOS. Отворете отново Zag Store след инсталирането."
+          }
+        }
+      }
     },
     "Update transferred. iOS is preparing to replace Zag Store." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обновяването е прехвърлено. iOS се подготвя да замени Zag Store."
+          }
+        }
+      }
     },
     "Upgrade Submitted" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Надграждането е Изпратено"
+          }
+        }
+      }
     },
     "Upgrade submitted to iOS" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Надграждането е изпратено към iOS"
+          }
+        }
+      }
     },
     "Uploading update" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Качване на обновяването"
+          }
+        }
+      }
     },
     "Use an imported certificate for now" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Засега Използвай Импортиран Сертификат"
+          }
+        }
+      }
     },
     "Verification Required" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нужно е Потвърждение"
+          }
+        }
+      }
     },
     "Wait a moment and try again." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изчакайте малко и опитайте отново."
+          }
+        }
+      }
     },
     "Waiting to Send" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изчаква Изпращане"
+          }
+        }
+      }
     },
     "Waiting to start" : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изчаква стартиране"
+          }
+        }
+      }
     },
     "Working files untouched for over 6 hours." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Работни файлове, които не са променяни повече от 6 часа."
+          }
+        }
+      }
     },
     "You signed in with a different Apple Account. This account was not changed." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Влязохте с различен Apple акаунт. Този акаунт не беше променен."
+          }
+        }
+      }
     },
     "You're offline. Connect to the internet to check this repository." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нямате връзка с интернет. Свържете се, за да проверите това хранилище."
+          }
+        }
+      }
     },
     "Your Apple Account email or password was not accepted." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Имейлът или паролата за Вашия Apple акаунт не бяха приети."
+          }
+        }
+      }
     },
     "Your Apple Account session has expired. Sign in again." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сесията на Вашия Apple акаунт е изтекла. Влезте отново."
+          }
+        }
+      }
     },
     "Your team has reached its development certificate limit. Revoke one in the Apple Developer website, then try again." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Екипът Ви е достигнал лимита си за сертификати за разработка. Отменете един от тях в уебсайта Apple Developer и опитайте отново."
+          }
+        }
+      }
     },
     "Your team has reached its device limit for this membership year." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Екипът Ви е достигнал лимита си за устройства за тази година на членство."
+          }
+        }
+      }
     },
     "Zag Store closed while the refresh was running." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zag Store беше затворен, докато опресняването се изпълняваше."
+          }
+        }
+      }
     },
     "Zag Store could not confirm that installation completed." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zag Store не можа да потвърди, че инсталирането е завършено."
+          }
+        }
+      }
     },
     "Zag Store could not create the local installation URL." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zag Store не можа да създаде локалния URL адрес за инсталиране."
+          }
+        }
+      }
     },
     "Zag Store couldn't find this server." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zag Store не можа да открие този сървър."
+          }
+        }
+      }
     },
     "Zag Store couldn't reach this iPhone's device services through Zag VPN. Nothing was installed or removed." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zag Store не можа да достигне услугите на този iPhone чрез Zag VPN. Нищо не беше инсталирано или премахнато."
+          }
+        }
+      }
     },
     "Zag Store couldn't reach this repository." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zag Store не можа да достигне това хранилище."
+          }
+        }
+      }
     },
     "Zag Store updates require HTTPS downloads." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обновяванията на Zag Store изискват изтегляне чрез HTTPS."
+          }
+        }
+      }
     },
     "Zag Store's device connection stayed busy, so the app was not removed. Try again in a moment." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Връзката на Zag Store с устройството остана заета, затова приложението не беше премахнато. Опитайте отново след малко."
+          }
+        }
+      }
     },
     "Zag Store's saved update history is unreadable." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запазената история на обновяванията на Zag Store не може да бъде прочетена."
+          }
+        }
+      }
     },
     "Zag VPN didn't connect. Nothing was installed or removed. Try again, or open Zag VPN for details." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zag VPN не се свърза. Нищо не беше инсталирано или премахнато. Опитайте отново или отворете Zag VPN за подробности."
+          }
+        }
+      }
     },
     "Zag VPN is connected. Tap Reconnect to check the device services." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zag VPN е свързан. Докоснете Повторно свързване, за да проверите услугите на устройството."
+          }
+        }
+      }
     },
     "Zag VPN isn't allowed on this iPhone. Open Zag VPN in Settings and tap Allow, then try again." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zag VPN не е разрешен на този iPhone. Отворете Zag VPN в Настройки и докоснете Разреши, след което опитайте отново."
+          }
+        }
+      }
     },
     "Zag VPN isn't connected, and automatic connection is off. Connect Zag VPN, then try again." : {
-      "extractionState" : "manual"
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zag VPN не е свързан, а автоматичното свързване е изключено. Свържете Zag VPN и опитайте отново."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
