@@ -864,7 +864,7 @@ private struct ZagAutomaticIdentitySetupView: View {
                                                 isPresented: $confirmingReplacement, titleVisibility: .visible) {
                                 Button(ZagAppLanguage.localized("Replace"), role: .destructive) {
                                     handoff.consentToReplaceInactive(scope: scope, storedSHA256: stored)
-                                    notice = "Replacement authorised for 15 minutes. Retry Signing Setup on the computer. The older record is kept."
+                                    self.notice = "Replacement authorised for 15 minutes. Retry Signing Setup on the computer. The older record is kept."
                                 }
                                 Button(ZagAppLanguage.localized("Cancel"), role: .cancel) {}
                             } message: {
