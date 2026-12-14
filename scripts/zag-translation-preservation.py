@@ -4,9 +4,14 @@
   add FILE [--apply]   Adds new catalogue keys and missing translations from a
                        JSON file {"keys": [english...], "translations": {lang: {key: value}}}.
                        Refuses to change or remove any existing translation.
-  verify --base REF    Asserts that every translation present at git REF is
+  verify --base REF [--authority LANG=PACK.json ...]
+                       Asserts that every translation present at git REF is
                        still present and byte-identical, in the catalogue and
                        in every bundled JSON default, and reports coverage.
+                       With an authority pack (the user's approved official
+                       wording), every non-null value in it must appear in
+                       the catalogue verbatim; only those values may differ
+                       from REF for that language.
 """
 import argparse
 import importlib.util
@@ -51,18 +56,30 @@ def coverage(catalogue):
     return rows
 
 
-def verify(ref):
+def verify(ref, authorities=()):
     before = json.loads(at(ref, CATALOGUE))
     after = manager.load(root / CATALOGUE)
     old, new = translations(before), translations(after)
+    added = [k for k in new if k not in old]
+    approved = {}
+    for spec in authorities:
+        language, _, path = spec.partition("=")
+        manager.require(language in manager.LANGS and path, f"Invalid authority {spec!r}")
+        pack = json.loads(Path(path).read_text(encoding="utf-8"))
+        for key, value in pack.items():
+            if value is not None and not key.startswith("_"):
+                approved[(key, language)] = value
+    authority_failures = [f"NOT VERBATIM {l}: {k!r}" for (k, l), v in approved.items() if new.get((k, l)) != v]
+    # An approved value replacing an older bundled one is the intended change.
+    old = {k: v for k, v in old.items() if k not in approved}
     removed = [k for k in old if k not in new]
     changed = [k for k in old if k in new and new[k] != old[k]]
-    added = [k for k in new if k not in old]
     failures = []
     for key, language in removed[:20]:
         failures.append(f"REMOVED {language}: {key!r}")
     for key, language in changed[:20]:
         failures.append(f"CHANGED {language}: {key!r}")
+    failures += authority_failures[:40]
     for language in manager.LANGS:
         text = at(ref, DEFAULTS.format(language))
         current = root / DEFAULTS.format(language)
@@ -70,12 +87,14 @@ def verify(ref):
             continue
         base, now = json.loads(text), json.loads(current.read_text(encoding="utf-8"))
         for key, value in base.items():
-            if value is None:
+            if value is None or (key, language) in approved:
                 continue
             if key not in now:
                 failures.append(f"REMOVED default {language}: {key!r}")
             elif now[key] != value:
                 failures.append(f"CHANGED default {language}: {key!r}")
+    if approved:
+        print(f"Authority values present verbatim: {len(approved) - len(authority_failures)} of {len(approved)}")
     print(f"Existing translations preserved: {len(old) - len(removed) - len(changed)} of {len(old)}")
     print(f"Existing translations modified: {len(changed)}")
     print(f"Existing translations removed: {len(removed)}")
@@ -125,11 +144,12 @@ def main():
     sub = parser.add_subparsers(dest="action", required=True)
     a = sub.add_parser("add"); a.add_argument("file"); a.add_argument("--apply", action="store_true")
     v = sub.add_parser("verify"); v.add_argument("--base", default="HEAD")
+    v.add_argument("--authority", action="append", default=[], metavar="LANG=PACK")
     args = parser.parse_args()
     if args.action == "add":
         add(args.file, args.apply)
     else:
-        verify(args.base)
+        verify(args.base, args.authority)
 
 
 if __name__ == "__main__":
