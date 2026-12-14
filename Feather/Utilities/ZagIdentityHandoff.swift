@@ -39,6 +39,8 @@ final class ZagIdentityHandoff: ObservableObject {
     private var pending: Pending?
     private var generation = UUID()
     @Published private(set) var code: String?
+    /// The device kept its own valid identity instead of the transferred one.
+    @Published private(set) var identityKept = false
     @Published private(set) var busy = false
     @Published private(set) var message: String?
     @Published private(set) var identityImported = false
@@ -49,6 +51,7 @@ final class ZagIdentityHandoff: ObservableObject {
     @Published private(set) var rejection: Rejection?
 
     static let rejectionCapability = "identity-rejection-v1"
+    static let keptCapability = "identity-kept-v1"
 
     /// A specific, non-destructive reason. Codes are shared with Zag Loader.
     struct Rejection: Equatable {
@@ -456,6 +459,7 @@ final class ZagIdentityHandoff: ObservableObject {
         let attempt = generation
         message = nil
         identityImported = false
+        identityKept = false
         identityVerified = false
         setupAcknowledged = false
         do {
@@ -490,6 +494,7 @@ final class ZagIdentityHandoff: ObservableObject {
         defer { busy = false }
         message = nil
         identityImported = false
+        identityKept = false
         identityVerified = false
         setupAcknowledged = false
         rejection = nil
@@ -505,7 +510,7 @@ final class ZagIdentityHandoff: ObservableObject {
             // Consume before import. Interrupted transfers need a new challenge.
             cancel()
             let attempt = generation
-            let importedWithoutPairing = try await ZagNativeAccountInstall.withExclusiveOperation {
+            let (importedWithoutPairing, keptSHA256) = try await ZagNativeAccountInstall.withExclusiveOperation { () async throws -> (Bool, String?) in
                 let context = try await context(bootstrap: bootstrap)
                 guard context.token == pending.token else { throw Failure.context }
                 let request = try Envelope.decodeRequest(pending.bytes)
@@ -540,19 +545,55 @@ final class ZagIdentityHandoff: ObservableObject {
                 let keys = ZagKeychainSigningKeys(namespace: ZagNativeAccountInstall.namespace)
                 // Apple's list only classifies a conflict. Absence proves
                 // inactivity only when the list is complete for this team.
+                let possession = ZagKeychainSigningKeyFactory(keys: keys)
+                let outcome: ZagSigningIdentityHandoffImport.Outcome
                 do {
-                    try ZagSigningIdentityHandoffImport.commit(certificate: context.signer, serial: context.serial,
+                    outcome = try ZagSigningIdentityHandoffImport.commit(certificate: context.signer, serial: context.serial,
                         expires: context.certificateExpiry, scope: scope, store: ZagNativeAccountInstall.secrets,
-                        inventory: inventory, replaceInactiveSHA256: Self.takeConsent(scope: scope)) { slot in
+                        inventory: inventory, replaceInactiveSHA256: Self.takeConsent(scope: scope),
+                        keepsUsableExisting: true,
+                        storedKeyMatches: { stored in
+                            if case .matches = possession.check(certificate: stored.certificate, privateKey: Data(),
+                                                                account: account, team: context.team, keySlot: stored.keySlot) { return true }
+                            return false
+                        }) { slot in
                         try keys.importHandoff(key, certificate: context.signer, account: account, team: context.team, slot: slot)
                     }
                     Self.clearConsent()
                 } catch ZagSigningIdentityHandoffImport.Failure.conflict(let reason) {
                     throw RejectedImport(rejection: Rejection(reason))
                 }
-                return context.device == nil
+                if case .keptExisting(let stored) = outcome { return (context.device == nil, stored) }
+                return (context.device == nil, nil)
             }
             guard generation == attempt else { return }
+            if let keptSHA256 {
+                // The device's own identity for this Apple ID stays in use. This
+                // copy is still signed with the computer's certificate, so it is
+                // not self-renewable here: never reported as verified.
+                identityKept = true
+                message = "This device already has its own working signing identity for this Apple ID, so Zag Store kept it and can sign apps with it. No certificate was changed. This copy of Zag Store was signed by the computer, so renew it from the computer, or reinstall it from Zag Store to renew it on this device."
+                if let bootstrap {
+                    let kept = bootstrap.identityCapabilities?.contains(Self.keptCapability) == true
+                    let wire: Data?
+                    let label: String
+                    if kept {
+                        let hash = SHA256.hash(data: pending.bytes).map { String(format: "%02x", $0) }.joined()
+                        wire = try? JSONSerialization.data(withJSONObject: ["stored": keptSHA256, "request": hash], options: [.sortedKeys])
+                        label = "kept"
+                    } else if bootstrap.identityCapabilities?.contains(Self.rejectionCapability) == true {
+                        // An older Loader only understands a reasoned refusal.
+                        wire = Rejection(.existingActive(storedSHA256: keptSHA256)).wire(request: pending.bytes)
+                        label = "rejected"
+                    } else { wire = nil; label = "" }
+                    if let wire, let proof = try? bootstrap.wrap(wire, label: label) {
+                        try? proof.write(to: Self.file(Envelope.acknowledgementPath), options: [.atomic, .completeFileProtection])
+                        setupAcknowledged = kept
+                    }
+                }
+                ZagLogger.shared.info("Signing Setup", "Kept the device's own valid identity")
+                return
+            }
             identityImported = true
             if bootstrap != nil, generation == attempt {
                 UserDefaults.standard.set(ZagSigningPreference.appleAccount.rawValue, forKey: ZagSigningPreference.key)
@@ -720,6 +761,7 @@ private struct ZagAutomaticIdentitySetupView: View {
         if verifiedExisting || handoff.identityVerified { return "Signing Identity Ready" }
         if pairingOnly { return pairingReceiver.installationVerified ? "Installation Pairing Ready" : "Installation Pairing" }
         if handoff.identityImported { return "Signing Identity Received" }
+        if handoff.identityKept { return "Existing Signing Identity Kept" }
         if notice != nil || handoff.message != nil { return "Signing Setup Incomplete" }
         if checkingExisting { return host.pick(mac: "Apple ID from Your Mac",
                 pc: "Apple ID from Your PC",
@@ -731,6 +773,7 @@ private struct ZagAutomaticIdentitySetupView: View {
         if setupComplete || (pairingOnly && pairingReceiver.installationVerified) { return ("checkmark.seal.fill", .success) }
         if pairingOnly { return ("iphone.gen3.radiowaves.left.and.right", .accent) }
         if handoff.identityImported && handoff.setupAcknowledged { return ("checkmark.seal.fill", .success) }
+        if handoff.identityKept { return ("checkmark.seal", .accent) }
         if notice != nil || handoff.message != nil { return ("exclamationmark.triangle.fill", .warning) }
         return ("person.badge.key.fill", .accent)
     }
@@ -739,6 +782,9 @@ private struct ZagAutomaticIdentitySetupView: View {
         if pairingOnly { return "Set up installation pairing without changing your signing identity." }
         if handoff.identityImported && handoff.setupAcknowledged {
             return "Your signing identity has been transferred successfully."
+        }
+        if handoff.identityKept {
+            return "Apple ID signed in. This device keeps its own working signing identity."
         }
         return "Use the signing identity from your trusted USB connection. This copy keeps the certificate it was installed with."
     }

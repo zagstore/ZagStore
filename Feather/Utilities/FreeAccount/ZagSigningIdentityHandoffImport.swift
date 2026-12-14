@@ -101,10 +101,23 @@ enum ZagSigningIdentityHandoffImport {
     ///     to supersede. It must match exactly and must be proven inactive.
     ///     The superseded record is archived, never deleted, and its key slot
     ///     is left untouched.
+    enum Outcome: Equatable {
+        /// The transferred identity is stored (or was already the stored one).
+        case imported
+        /// The device already holds its own different identity for this exact
+        /// Apple ID and team, Apple lists it as active in a complete inventory
+        /// and its private key is in this device's Keychain. It is kept and
+        /// nothing is written: it can sign, so refusing setup helps no one.
+        case keptExisting(storedSHA256: String)
+    }
+
+    @discardableResult
     static func commit(certificate: Data, serial: String, expires: Date, scope: ZagSigningScope,
                        store: any ZagFreeAccountSecretStore, inventory: ZagCertificateInventory? = nil,
                        replaceInactiveSHA256: String? = nil, now: Date = .now,
-                       installKey: (String?) throws -> Void) throws {
+                       keepsUsableExisting: Bool = false,
+                       storedKeyMatches: (ZagSigningIdentity) -> Bool = { _ in false },
+                       installKey: (String?) throws -> Void) throws -> Outcome {
         let account = scope.accountID
         let team = scope.teamID
         var current = try store.load(.signingPrivateKey, account: account, team: team)
@@ -116,7 +129,13 @@ enum ZagSigningIdentityHandoffImport {
             } else {
                 let storedSHA256 = fingerprint(stored.certificate)
                 switch status(of: stored, incoming: certificate, inventory: inventory, team: team, now: now) {
-                case .active: throw Failure.conflict(.existingActive(storedSHA256: storedSHA256))
+                case .active:
+                    // Only with the key verified on this device; otherwise the
+                    // stored identity cannot sign and the refusal stands.
+                    if keepsUsableExisting, stored.keyIsInKeychain, storedKeyMatches(stored) {
+                        return .keptExisting(storedSHA256: storedSHA256)
+                    }
+                    throw Failure.conflict(.existingActive(storedSHA256: storedSHA256))
                 case .unknown: throw Failure.conflict(.existingUnverified(storedSHA256: storedSHA256))
                 case .inactive:
                     guard let consent = replaceInactiveSHA256,
@@ -157,5 +176,6 @@ enum ZagSigningIdentityHandoffImport {
         if current != identity {
             try store.save(JSONEncoder().encode(identity), kind: .signingPrivateKey, account: account, team: team)
         }
+        return .imported
     }
 }

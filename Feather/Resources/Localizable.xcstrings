@@ -50229,6 +50229,39 @@
           }
         }
       }
+    },
+    "This device already has its own working signing identity for this Apple ID, so Zag Store kept it and can sign apps with it. No certificate was changed. This copy of Zag Store was signed by the computer, so renew it from the computer, or reinstall it from Zag Store to renew it on this device." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Това устройство вече има собствена работеща идентичност за подписване за този Apple ID, затова Zag Store я запази и може да подписва апликации с нея. Не беше променен сертификат. Това копие на Zag Store е подписано от компютъра, затова го подновете от компютъра или го инсталирайте отново от Zag Store, за да го подновявате на това устройство."
+          }
+        }
+      }
+    },
+    "Existing Signing Identity Kept" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Съществуващата Идентичност за Подписване е Запазена"
+          }
+        }
+      }
+    },
+    "Apple ID signed in. This device keeps its own working signing identity." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Влязохте с Apple ID. Това устройство запазва собствената си работеща идентичност за подписване."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

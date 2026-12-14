@@ -59,7 +59,7 @@ let team = "SIMTEAM001"
 		}
 		func attempt(_ secrets: MemorySecrets, _ inventory: ZagCertificateInventory?, consent: String? = nil) -> ZagSigningIdentityHandoffImport.Reason? {
 			do {
-				try ZagSigningIdentityHandoffImport.commit(certificate: installed, serial: "NEW", expires: expires, scope: scope,
+				_ = try ZagSigningIdentityHandoffImport.commit(certificate: installed, serial: "NEW", expires: expires, scope: scope,
 					store: secrets, inventory: inventory, replaceInactiveSHA256: consent, now: now) { _ in }
 				return nil
 			} catch ZagSigningIdentityHandoffImport.Failure.conflict(let reason) {
@@ -147,6 +147,28 @@ let team = "SIMTEAM001"
 			attempts: 1, certificate: nil, submissionUnconfirmed: false, preserveAfterConflict: true)
 		try! secrets.save(JSONEncoder().encode(retryable), kind: .pendingSigningKey, account: account, team: team)
 		check(attempt(secrets, listing([installed])) == nil, "a cleanly refused request does not block import")
+
+		// The device's own identity: kept only with its key verified on the device.
+		func keep(_ secrets: MemorySecrets, _ inventory: ZagCertificateInventory?, keyMatches: Bool) -> ZagSigningIdentityHandoffImport.Outcome? {
+			var installedKey = false
+			let outcome = try? ZagSigningIdentityHandoffImport.commit(certificate: installed, serial: "NEW", expires: expires, scope: scope,
+				store: secrets, inventory: inventory, now: now, keepsUsableExisting: true,
+				storedKeyMatches: { _ in keyMatches }) { _ in installedKey = true }
+			check(!installedKey || outcome == .imported, "keeping an identity never installs the transferred key")
+			return outcome
+		}
+		secrets = store(existing)
+		check(keep(secrets, listing([original, installed]), keyMatches: true) == .keptExisting(storedSHA256: originalSHA),
+			  "an active device identity whose key is present is kept instead of refused")
+		check(stored(secrets) == existing && stored(secrets, .supersededSigningKey) == nil,
+			  "keeping writes nothing and archives nothing")
+		check(keep(secrets, listing([original, installed]), keyMatches: false) == nil,
+			  "without its private key the stored identity cannot sign, so the refusal stands")
+		check(keep(secrets, listing([installed], complete: false), keyMatches: true) == nil,
+			  "an unverified identity is never kept on the strength of an incomplete inventory")
+		check(keep(secrets, listing([installed]), keyMatches: true) == nil,
+			  "an identity Apple no longer lists is never kept as working")
+		check(stored(secrets) == existing, "none of these attempts changes the stored identity")
 
 		// Neither condition: empty store imports.
 		check(attempt(store(nil), nil) == nil, "a device without an identity imports without needing an inventory")
