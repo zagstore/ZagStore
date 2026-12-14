@@ -45,6 +45,85 @@ final class ZagIdentityHandoff: ObservableObject {
     @Published private(set) var identityVerified = false
     @Published private(set) var setupAcknowledged = false
     @Published private(set) var accountTransferFailure: String?
+    /// Why the last identity was refused, for presentation and the Mac.
+    @Published private(set) var rejection: Rejection?
+
+    static let rejectionCapability = "identity-rejection-v1"
+
+    /// A specific, non-destructive reason. Codes are shared with Zag Loader.
+    struct Rejection: Equatable {
+        let code: String
+        let storedSHA256: String?
+        let storedActive: Bool?
+
+        init(code: String, storedSHA256: String? = nil, storedActive: Bool? = nil) {
+            self.code = code
+            self.storedSHA256 = storedSHA256
+            self.storedActive = storedActive
+        }
+
+        init(_ reason: ZagSigningIdentityHandoffImport.Reason) {
+            self.init(code: reason.code, storedSHA256: reason.storedSHA256, storedActive: reason.storedActive)
+        }
+
+        var message: String {
+            switch code {
+            case "existing-identity-active":
+                "Zag Store already uses a different signing certificate for this Apple ID, and Apple still lists it. Use the computer that holds that certificate, or import its PKCS#12 export in Zag Loader. Without it, revoke the older certificate in Zag Loader's Manage Certificates, then retry Signing Setup and confirm the replacement here. Nothing was changed."
+            case "existing-identity-unverified":
+                "Zag Store holds a different signing certificate and could not confirm with Apple whether it is still active. Nothing was changed. Check the connection and retry Signing Setup."
+            case "existing-identity-inactive":
+                "Zag Store still holds an older signing identity whose certificate Apple no longer lists. You can replace it with the certificate this copy was installed with. The older record is kept."
+            case "existing-identity-unmigrated":
+                "This certificate is stored in an older format. Open Settings to complete the signing identity migration, then retry Signing Setup."
+            case "pending-request":
+                "A certificate request for this Apple ID is still unresolved. Let it finish or cancel it, then retry Signing Setup."
+            case "pending-install":
+                "This copy has an unfinished installation record. Open Zag Store until the installation is confirmed, then retry Signing Setup."
+            default:
+                "This copy is recorded for a different Apple ID or Personal Team. Sign in with the Apple ID that installed it."
+            }
+        }
+
+        /// Only the fields above plus the SHA-256 of the request this answers,
+        /// so the refusal cannot be replayed against another request. No
+        /// identifiers, tokens or keys.
+        func wire(request: Data) -> Data {
+            var fields: [String: Any] = ["code": code,
+                                         "request": SHA256.hash(data: request).map { String(format: "%02x", $0) }.joined()]
+            if let storedSHA256 { fields["stored"] = storedSHA256 }
+            if let storedActive { fields["storedActive"] = storedActive }
+            return (try? JSONSerialization.data(withJSONObject: fields, options: [.sortedKeys])) ?? Data()
+        }
+    }
+
+    /// Consent to supersede one specific inactive identity, valid briefly and
+    /// for the next transfer of this account and team only.
+    private struct ReplacementConsent: Codable {
+        let scope: String
+        let storedSHA256: String
+        let expires: TimeInterval
+    }
+    private static let consentKey = "ZagStore.identityReplacementConsent"
+
+    func consentToReplaceInactive(scope: ZagSigningScope, storedSHA256: String) {
+        let consent = ReplacementConsent(scope: scope.description + scope.accountID.uuidString, storedSHA256: storedSHA256,
+                                         expires: Date().timeIntervalSince1970 + 900)
+        UserDefaults.standard.set(try? JSONEncoder().encode(consent), forKey: Self.consentKey)
+    }
+
+    private static func takeConsent(scope: ZagSigningScope) -> String? {
+        guard let data = UserDefaults.standard.data(forKey: consentKey),
+              let consent = try? JSONDecoder().decode(ReplacementConsent.self, from: data),
+              consent.scope == scope.description + scope.accountID.uuidString,
+              consent.expires > Date().timeIntervalSince1970 else { return nil }
+        return consent.storedSHA256
+    }
+
+    private static func clearConsent() { UserDefaults.standard.removeObject(forKey: consentKey) }
+
+    /// The scope of the last refused import, so the view can record consent.
+    private(set) var rejectedScope: ZagSigningScope?
 
     static func file(_ path: String) throws -> URL {
         let directories: [(String, FileManager.SearchPathDirectory)] = [
@@ -413,6 +492,7 @@ final class ZagIdentityHandoff: ObservableObject {
         identityImported = false
         identityVerified = false
         setupAcknowledged = false
+        rejection = nil
         do {
             let response: Data
             if let bootstrap, let authenticatedResponse {
@@ -434,13 +514,18 @@ final class ZagIdentityHandoff: ObservableObject {
                     scope: Envelope.scope(account: context.token.accountID, team: context.team), certificate: context.signer)
                 let account = context.token.nativeAccountID
                 let scope = ZagSigningScope(accountID: account, teamID: context.team)
+                rejectedScope = scope
                 if let entry = ZagNativeAppInventory.entry(bundleIdentifier: context.bundle) {
-                    guard entry.pendingInstall == nil, entry.installation.record.owner?.scope == scope else { throw Failure.conflict }
+                    guard entry.pendingInstall == nil else { throw RejectedImport(rejection: Rejection(code: "pending-install")) }
+                    guard entry.installation.record.owner?.scope == scope else {
+                        throw RejectedImport(rejection: Rejection(code: "different-owner"))
+                    }
                 }
                 let portal = ZagNativeAccountInstall.portal(token: context.token, consent: ZagDenyingMutationConsent(), maxRequests: 16)
                 let teams = try await portal.teams()
                 guard ZagNativeDeveloperTeam.personalTeam(in: teams, expectedID: context.team) != nil else { throw Failure.certificate }
-                let certificates = try await portal.certificates(team: context.team)
+                let inventory = try await portal.certificateInventory(team: context.team)
+                let certificates = inventory.certificates
                 guard generation == attempt,
                       certificates.contains(where: { $0.data == context.signer && $0.expiresAt > .now }),
                       try ZagNativeAppleIDs.shared.catalog().activeID == account,
@@ -453,13 +538,17 @@ final class ZagIdentityHandoff: ObservableObject {
                 defer { key.resetBytes(in: key.startIndex..<key.endIndex) }
                 try ZagNativeAppleIDs.shared.storeTeams(teams.map(\.signingTeam), for: account)
                 let keys = ZagKeychainSigningKeys(namespace: ZagNativeAccountInstall.namespace)
+                // Apple's list only classifies a conflict. Absence proves
+                // inactivity only when the list is complete for this team.
                 do {
                     try ZagSigningIdentityHandoffImport.commit(certificate: context.signer, serial: context.serial,
-                        expires: context.certificateExpiry, scope: scope, store: ZagNativeAccountInstall.secrets) { slot in
+                        expires: context.certificateExpiry, scope: scope, store: ZagNativeAccountInstall.secrets,
+                        inventory: inventory, replaceInactiveSHA256: Self.takeConsent(scope: scope)) { slot in
                         try keys.importHandoff(key, certificate: context.signer, account: account, team: context.team, slot: slot)
                     }
-                } catch ZagSigningIdentityHandoffImport.Failure.conflict {
-                    throw Failure.conflict
+                    Self.clearConsent()
+                } catch ZagSigningIdentityHandoffImport.Failure.conflict(let reason) {
+                    throw RejectedImport(rejection: Rejection(reason))
                 }
                 return context.device == nil
             }
@@ -496,11 +585,22 @@ final class ZagIdentityHandoff: ObservableObject {
                     ? "Signing identity received. Retry installation verification to enable self-renewal."
                     : "Signing identity received and this installation is verified for renewal."
             }
+        } catch let refused as RejectedImport {
+            rejection = refused.rejection
+            message = refused.rejection.message
+            // Tell the Mac why, when it understands the answer. The key stays unused.
+            if let bootstrap, bootstrap.identityCapabilities?.contains(Self.rejectionCapability) == true,
+               let proof = try? bootstrap.wrap(refused.rejection.wire(request: pending.bytes), label: "rejected") {
+                try? proof.write(to: Self.file(Envelope.acknowledgementPath), options: [.atomic, .completeFileProtection])
+            }
+            ZagLogger.shared.warning("Signing Setup", "Identity refused: \(refused.rejection.code)")
         } catch {
             message = (error as? Failure)?.localizedDescription
                 ?? (error as? Envelope.Failure)?.localizedDescription ?? Failure.storage.localizedDescription
         }
     }
+
+    private struct RejectedImport: Error { let rejection: Rejection }
 
 
 }
@@ -589,6 +689,7 @@ private struct ZagAutomaticIdentitySetupView: View {
     @State private var verifiedExisting = false
     @State private var pairingOnly = false
     @State private var notice: String?
+    @State private var confirmingReplacement = false
     /// Pairing delivery runs after the identity step: the bootstrap identity
     /// import is only valid while no pairing is installed.
     @StateObject private var pairingReceiver: ZagPairingHandoffReceiver
@@ -747,6 +848,28 @@ private struct ZagAutomaticIdentitySetupView: View {
                                 .foregroundStyle(.green)
                         } else {
                             Text(notice)
+                        }
+                        // Only an identity Apple no longer lists can be superseded,
+                        // and only with this explicit, short-lived consent.
+                        if notice == handoff.message, let rejection = handoff.rejection,
+                           rejection.code == "existing-identity-inactive", rejection.storedActive == false,
+                           let stored = rejection.storedSHA256, let scope = handoff.rejectedScope {
+                            Button(role: .destructive) {
+                                confirmingReplacement = true
+                            } label: {
+                                Text(verbatim: ZagAppLanguage.localized("Replace Older Signing Identity"))
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                            }
+                            .confirmationDialog(ZagAppLanguage.localized("Replace the older signing identity?"),
+                                                isPresented: $confirmingReplacement, titleVisibility: .visible) {
+                                Button(ZagAppLanguage.localized("Replace"), role: .destructive) {
+                                    handoff.consentToReplaceInactive(scope: scope, storedSHA256: stored)
+                                    notice = "Replacement authorised for 15 minutes. Retry Signing Setup on the computer. The older record is kept."
+                                }
+                                Button(ZagAppLanguage.localized("Cancel"), role: .cancel) {}
+                            } message: {
+                                Text(verbatim: ZagAppLanguage.localized("Apple no longer lists the older certificate. Zag Store will use the certificate this copy was installed with. The older record is archived, not deleted, and no certificate is revoked."))
+                            }
                         }
                     }
                 }

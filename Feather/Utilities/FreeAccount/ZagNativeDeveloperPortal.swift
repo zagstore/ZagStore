@@ -285,6 +285,23 @@ struct ZagNativeDeveloperPortal: ZagDeveloperPortalService {
 		return certificates
 	}
 
+	/// The same listing, with whether it can prove a certificate's absence:
+	/// the response was not paged and every row carried a verified DER.
+	/// Failures propagate; they are never turned into an empty list.
+	func certificateInventory(team: String) async throws -> ZagCertificateInventory {
+		let (rows, paged) = try await listCertificateRowsChecked(team: team)
+		var certificates: [ZagDevelopmentCertificate] = []
+		for row in rows {
+			guard let parsed = ZagDeveloperServicesProtocol.parseCertificate(row) else { throw ZagPortalError.malformedResponse }
+			let complete = await certificateDetail(for: row, parsed: parsed, team: team)
+			certificates.append(Self.certificate(complete))
+		}
+		let verified = certificates.allSatisfy { certificate in
+			certificate.data.flatMap(ZagCertificateInspection.init(der:)) != nil
+		}
+		return ZagCertificateInventory(team: team, certificates: certificates, complete: !paged && verified)
+	}
+
 	/// Read-only revocation candidates: the same listing as `certificates(team:)`,
 	/// preserving the certificate id and a DER SHA-1 so a later (consent-gated,
 	/// here blocked) revoke could target the EXACT certificate.
@@ -301,6 +318,10 @@ struct ZagNativeDeveloperPortal: ZagDeveloperPortalService {
 	}
 
 	private func listCertificateRows(team: String) async throws -> [[String: Any]] {
+		try await listCertificateRowsChecked(team: team).rows
+	}
+
+	private func listCertificateRowsChecked(team: String) async throws -> (rows: [[String: Any]], paged: Bool) {
 		let response = try await sendV1(path: "certificates", methodOverride: "GET",
 									   body: ZagDeveloperServicesV1.listCertificatesBody(teamID: team))
 		let rows: [[String: Any]]
@@ -317,7 +338,7 @@ struct ZagNativeDeveloperPortal: ZagDeveloperPortalService {
 			ZagSigningDiagnostics.record(failure.localizedDescription)
 			throw failure
 		}
-		return rows
+		return (rows, ZagDeveloperServicesV1.isPaged(response.body, count: rows.count))
 	}
 
 	/// The collection may contain only serial and display metadata. Try the

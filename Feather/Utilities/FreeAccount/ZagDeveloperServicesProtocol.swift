@@ -376,6 +376,20 @@ enum ZagDeveloperServicesV1 {
 		return rows
 	}
 
+	/// True when a JSON:API list says more rows exist than it returned: a
+	/// `links.next`, or a `meta.paging.total` larger than the page. A body that
+	/// cannot be read is treated as paged, so it never proves absence.
+	static func isPaged(_ body: Data, count: Int) -> Bool {
+		guard let obj = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] else { return true }
+		if let links = obj["links"] as? [String: Any], let next = links["next"], !(next is NSNull) { return true }
+		if let meta = obj["meta"] as? [String: Any], let paging = meta["paging"] as? [String: Any],
+		   let total = paging["total"] {
+			guard let total = (total as? NSNumber)?.intValue else { return true }
+			return total != count
+		}
+		return false
+	}
+
 	/// The headers the v1 API needs beyond the developer-headers bag:
 	/// the method override and the JSON:API content types.
 	static func headers(methodOverride: String) -> [String: String] {

@@ -42,6 +42,9 @@ enum ZagIdentityHandoffEnvelope {
         /// The highest desktop account transfer version the Mac supports;
         /// absent from a Mac that sends the token alone.
         var accountTransferVersion: Int? = nil
+        /// Identity extensions the Mac understands. With identity-rejection-v1
+        /// Zag Store reports why it refused an identity instead of staying silent.
+        var identityCapabilities: [String]? = nil
 
         func validate(now: Date = .now) throws {
             guard UUID(uuidString: id) != nil, secret.count == 32 else { throw Failure.invalid }

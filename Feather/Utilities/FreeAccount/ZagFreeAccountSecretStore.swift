@@ -29,6 +29,10 @@ enum ZagFreeAccountSecretKind: String, CaseIterable, Sendable {
 	/// developer-account signing method. Held per account, this device only,
 	/// never synced and never sent to any Zag Store server.
 	case developerAPIKey
+	/// A team's previous development signing identity, kept after the user
+	/// explicitly let a verified desktop transfer supersede it because Apple
+	/// no longer lists its certificate. Archived for evidence, never used.
+	case supersededSigningKey
 }
 
 /// Secrets are owned by one account, and optionally by one of its teams
