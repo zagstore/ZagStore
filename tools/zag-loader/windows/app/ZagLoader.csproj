@@ -38,4 +38,7 @@
   <ItemGroup>
     <AssemblyMetadata Include="ZagTranslationColdStartRevision" Value="ZAG_TRANSLATION_COLD_START_121_20261215" />
   </ItemGroup>
+  <ItemGroup>
+    <AssemblyMetadata Include="ZagAnalyticsConsentRevision" Value="ZAG_ANALYTICS_CONSENT_121_20261215" />
+  </ItemGroup>
 </Project>

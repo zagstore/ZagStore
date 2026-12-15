@@ -80,6 +80,7 @@ public sealed partial class MainWindow
             "No matching signing key was found for this Apple ID’s existing development certificates. Choose a certificate to replace.",
             [("Zag Loader\nExpires 2027-12-14\nSerial ending 12345678","revoke:0")],true));
         await Sheet("Appearance",new SettingsDialog(this,T,language.Languages,"en",theme,"beta",false));
+        await Sheet("Consent",new ConsentSheet(this,T));
         await Sheet("SignIn",new CredentialDialog(this,T,null,true,["sample@example.invalid"]));
         await Sheet("Inventory",new CertificatesDialog(this,T,
             [new CertificateRow("Zag Loader","12345678","fixture",new DateTimeOffset(2027,12,14,0,0,0,TimeSpan.Zero),true)],"sample@example.invalid","EXAMPLE123",true));

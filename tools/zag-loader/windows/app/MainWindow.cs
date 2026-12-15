@@ -25,7 +25,9 @@ public sealed partial class MainWindow : Window
         public List<string> Accounts { get; set; } = [];
         public string? Active { get; set; }
         public Dictionary<string, string> PendingSetup { get; set; } = new(StringComparer.OrdinalIgnoreCase);
-        public string? AnalyticsClient { get; set; } = Guid.NewGuid().ToString("N");
+        // No identifier until the user agrees to share usage statistics.
+        public string? AnalyticsClient { get; set; }
+        public string? AnalyticsConsent { get; set; }
         public bool CompletionNotifications { get; set; }
         public bool AnalyticsLaunchQueued { get; set; }
         public bool AnalyticsInstallQueued { get; set; }
@@ -114,6 +116,7 @@ public sealed partial class MainWindow : Window
             await RefreshDevicesAsync();
             await RefreshSessionsAsync();
             refresh.Start();
+            RequestAnalyticsConsent();
             ConfigureAnalytics();
             analyticsTimer.Start();
         };
@@ -243,8 +246,13 @@ public sealed partial class MainWindow : Window
             saved.PendingSetup = (saved.PendingSetup ?? []).Where(entry =>
                 ValidDeviceId(entry.Key) && Regex.IsMatch(entry.Value, @"\A[A-Z0-9]{10}\z"))
                 .Take(32).ToDictionary(entry => entry.Key.ToLowerInvariant(), entry => entry.Value);
-            if (saved.AnalyticsClient is not null && !Regex.IsMatch(saved.AnalyticsClient, @"\A[a-f0-9]{32}\z"))
-                saved.AnalyticsClient = null;
+            saved.AnalyticsConsent = Analytics.NormaliseConsent(saved.AnalyticsConsent);
+            saved.AnalyticsClient = Analytics.ConsentedClient(saved.AnalyticsConsent, saved.AnalyticsClient);
+            if (saved.AnalyticsClient is null)
+            {
+                saved.AnalyticsLaunchQueued = false;
+                saved.AnalyticsInstallQueued = false;
+            }
             return saved;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException)
@@ -2536,8 +2544,45 @@ public sealed partial class MainWindow : Window
             status.Text = T("Installation complete");
     }
 
+    // Ask once, as macOS does: both choices are equal, and closing the sheet
+    // records nothing, so the question returns on the next launch.
+    private void RequestAnalyticsConsent()
+    {
+        if (capturing || preferences.AnalyticsConsent is not null)
+            return;
+        var sheet = new ConsentSheet(this, T);
+        if (sheet.ShowDialog() == true && sheet.Allowed is { } allowed)
+            SetAnalyticsConsent(allowed);
+    }
+
+    private void SetAnalyticsConsent(bool allowed)
+    {
+        if (allowed)
+        {
+            if (Analytics.ConsentedClient(preferences.AnalyticsConsent, preferences.AnalyticsClient) is null)
+            {
+                analytics.Configure(null);
+                preferences.AnalyticsClient = Guid.NewGuid().ToString("N");
+                preferences.AnalyticsLaunchQueued = false;
+                preferences.AnalyticsInstallQueued = false;
+            }
+            preferences.AnalyticsConsent = "allowed";
+        }
+        else
+        {
+            preferences.AnalyticsConsent = "declined";
+            preferences.AnalyticsClient = null;
+            preferences.AnalyticsLaunchQueued = false;
+            preferences.AnalyticsInstallQueued = false;
+        }
+        try { SavePreferences(); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+        ConfigureAnalytics();
+    }
+
     private void ConfigureAnalytics()
     {
+        preferences.AnalyticsClient = Analytics.ConsentedClient(preferences.AnalyticsConsent, preferences.AnalyticsClient);
         analytics.Configure(preferences.AnalyticsClient);
         if (preferences.AnalyticsClient is null)
             return;
@@ -2581,21 +2626,17 @@ public sealed partial class MainWindow : Window
         if (busy)
             return;
         var dialog = new SettingsDialog(this, T, language.Languages, preferences.Language,
-                                        preferences.Theme, preferences.Channel, preferences.AnalyticsClient is not null, preferences.CompletionNotifications);
+                                        preferences.Theme, preferences.Channel, preferences.AnalyticsConsent == "allowed", preferences.CompletionNotifications);
         if (dialog.ShowDialog() != true)
             return;
         preferences.Language = dialog.LanguageTag;
         preferences.Theme = dialog.Appearance;
         preferences.Channel = dialog.Channel;
         preferences.CompletionNotifications = dialog.NotifyOnCompletion;
-        if (dialog.ShareStatistics && preferences.AnalyticsClient is null)
-            preferences.AnalyticsClient = Guid.NewGuid().ToString("N");
-        else if (!dialog.ShareStatistics)
-        {
-            preferences.AnalyticsClient = null;
-            preferences.AnalyticsLaunchQueued = false;
-            preferences.AnalyticsInstallQueued = false;
-        }
+        // Only a changed checkbox is a decision; an untouched one leaves an
+        // unanswered first-launch question unanswered.
+        if (dialog.ShareStatistics != (preferences.AnalyticsConsent == "allowed"))
+            SetAnalyticsConsent(dialog.ShareStatistics);
         try
         {
             SavePreferences();

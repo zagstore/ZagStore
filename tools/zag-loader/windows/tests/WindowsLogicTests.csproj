@@ -9,5 +9,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../app/SessionReuse.cs" Link="SessionReuse.cs" />
+    <Compile Include="../app/Analytics.cs" Link="Analytics.cs" />
   </ItemGroup>
 </Project>

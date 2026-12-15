@@ -76,7 +76,7 @@ internal class FormDialog : Window
         var heading = Refraction.Symbol(this switch
         {
             SettingsDialog => "settings", CredentialDialog => "person", VerificationDialog => "lock",
-            IpaDialog => "box", UpdateDialog => "refresh", ReplyDialog when title == text("Pair Apple TV") => "appletv",
+            IpaDialog => "box", UpdateDialog => "refresh", ConsentSheet => "hand", ReplyDialog when title == text("Pair Apple TV") => "appletv",
             ChoiceSheet when title == text("Replace development certificate") => "shieldalert",
             _ => "certificate"
         },28,"Accent");
@@ -433,7 +433,7 @@ internal sealed class SettingsDialog : FormDialog
         Form.Children.Add(consent);
         Form.Children.Add(new TextBlock
         {
-            Text = Text("Usage statistics include the app version and installation events. Apple IDs, credentials and device identifiers are excluded."),
+            Text = Text("Help improve Zag Loader by sharing anonymous download, installation and activation statistics. Apple IDs, device identifiers, credentials and pairing files are never collected."),
             TextWrapping = TextWrapping.Wrap
         });
         Form.Children.Add(new TextBlock { Text = Text("Notifications"), FontWeight = FontWeights.SemiBold,
@@ -738,6 +738,30 @@ internal sealed class ChoiceSheet : FormDialog
             Form.Children.Add(action);
         }
         Form.Children.Add(Cancel());
+    }
+}
+
+// The macOS first-launch question: same title, explanation and two equal
+// choices. Neither is the default or the cancel action.
+internal sealed class ConsentSheet : FormDialog
+{
+    internal bool? Allowed { get; private set; }
+
+    internal ConsentSheet(Window owner, Func<string,string> text)
+        : base(owner, text, text("Share anonymous usage statistics?"))
+    {
+        Form.Children.Add(new TextBlock { Text = Text("Help improve Zag Loader by sharing anonymous download, installation and activation statistics. Apple IDs, device identifiers, credentials and pairing files are never collected."),
+            TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, Margin = new Thickness(0, 0, 0, 18) });
+        var choices = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2 };
+        foreach (var (label, allowed) in new[] { ("Don't Share", false), ("Share Statistics", true) })
+        {
+            var choice = new RefractionButton { Content = new TextBlock { Text = Text(label), TextWrapping = TextWrapping.Wrap,
+                TextAlignment = TextAlignment.Center }, MinHeight = 44, Margin = new Thickness(allowed ? 6 : 0, 0, allowed ? 0 : 6, 0) };
+            AutomationProperties.SetName(choice, Text(label));
+            choice.Click += (_, _) => { Allowed = allowed; DialogResult = true; };
+            choices.Children.Add(choice);
+        }
+        Form.Children.Add(choices);
     }
 }
 

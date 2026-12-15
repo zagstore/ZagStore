@@ -1,0 +1,25 @@
+libplist 2.8.0 in helpers\apple_auth_client.dll
+
+helpers\apple_auth_client.dll statically links libplist 2.8.0
+(https://github.com/libimobiledevice/libplist), Copyright (C) Nikias Bassen,
+Jonathan Beck, Zach C. and the other libplist authors. libplist is free
+software: you can redistribute it and/or modify it under the terms of the GNU
+Lesser General Public License, version 2.1 or (at your option) any later
+version. The licence texts are in apple-auth\licenses\libplist.txt.
+
+Zag Loader does not modify libplist. You may modify libplist and relink
+apple_auth_client.dll against your version. The release asset
+ZagLoader-1.2.1-build.6-windows-libplist-LGPL-2.1-source.zip, published with
+Zag Loader 1.2.1 (6) at https://github.com/zagstore/ZagLoader/releases/tag/v1.2.1,
+contains:
+
+  - the exact libplist 2.8.0 source;
+  - the vcpkg build changes applied to it;
+  - the complete source of apple_auth_client.dll (apple-auth 98c862f7, MIT);
+  - a script that rebuilds the DLL with the release build settings.
+
+Zag Loader does not verify this file's checksum, so a relinked DLL can replace
+it. SHA-256 of the shipped file: d3e03bf29a3ef7bc50db718c9e4ac82057db5361b8aace9a00b946a730e196b2
+
+For three years from the release date, the same materials are also available
+on request through https://github.com/zagstore/ZagLoader/issues.

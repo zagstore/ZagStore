@@ -10,16 +10,31 @@ internal sealed class Analytics : IDisposable
 {
     private const string Prefix = "ZAG_LOADER_ANALYTICS_";
     private static readonly Uri Endpoint = new("https://zagstore.app/wp-json/zag-analytics/v1/loader");
-    private readonly HttpClient http = new(new HttpClientHandler
-    {
-        AllowAutoRedirect = false, UseCookies = false, UseDefaultCredentials = false
-    }) { Timeout = TimeSpan.FromSeconds(10) };
+    private readonly HttpClient http;
     private readonly string queue;
     private CancellationTokenSource? consent;
     private string? client;
     private bool flushing;
 
-    internal Analytics(string userDirectory) => queue = Path.Combine(userDirectory, "Analytics-v1");
+    // The handler parameter lets the platform-neutral tests observe every request.
+    internal Analytics(string userDirectory, HttpMessageHandler? handler = null)
+    {
+        queue = Path.Combine(userDirectory, "Analytics-v1");
+        http = new(handler ?? new HttpClientHandler
+        {
+            AllowAutoRedirect = false, UseCookies = false, UseDefaultCredentials = false
+        }) { Timeout = TimeSpan.FromSeconds(10) };
+    }
+
+    // Consent is a recorded "allowed" or "declined" decision, as on macOS.
+    // Anything else, including installations from before 1.2.1 (6) that only
+    // stored a client identifier, means no decision: nothing is queued or sent.
+    internal static string? NormaliseConsent(string? decision) =>
+        decision is "allowed" or "declined" ? decision : null;
+
+    internal static string? ConsentedClient(string? decision, string? clientId) =>
+        NormaliseConsent(decision) == "allowed" && clientId is not null &&
+        Regex.IsMatch(clientId, @"\A[a-f0-9]{32}\z") ? clientId : null;
 
     internal void Configure(string? clientId)
     {
