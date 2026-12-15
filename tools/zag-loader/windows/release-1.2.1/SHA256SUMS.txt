@@ -1,2 +1,2 @@
-affeb6e58fc53a3fb44b6a7daf7410bb2cf62ea15992da37662f1b520b507b55  ZagLoader-1.2.1-build.6-windows-x64.zip
-0c9d921e907045d26550a644c74b140d55c661a66b50fa6e108245b6bf708e82  ZagLoader-1.2.1-build.6-windows-x64-unsigned.exe
+7f2a8c8367cace948abcf6b1886d1d2790180e5c79b56e83b2494d1960bb0077  ZagLoader-1.2.1-build.6-windows-x64.zip
+aaca317ebb82ea90313bc4129ae9670b7384cf037929f06f06841c5763a043d1  ZagLoader-1.2.1-build.6-windows-x64-unsigned.exe
