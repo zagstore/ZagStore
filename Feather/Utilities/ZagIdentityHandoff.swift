@@ -52,6 +52,14 @@ final class ZagIdentityHandoff: ObservableObject {
 
     static let rejectionCapability = "identity-rejection-v1"
     static let keptCapability = "identity-kept-v1"
+    static let replacementCapability = "identity-replacement-retry-v1"
+
+    private struct InactiveReplacementApproval {
+        let bootstrapID: String
+        let scope: ZagSigningScope
+        let storedSHA256: String
+        let certificate: Data
+    }
 
     /// A specific, non-destructive reason. Codes are shared with Zag Loader.
     struct Rejection: Equatable {
@@ -143,6 +151,16 @@ final class ZagIdentityHandoff: ObservableObject {
         let bytes = try input.read(upToCount: limit + 1) ?? Data()
         guard bytes.count <= limit else { throw Envelope.Failure.invalid }
         return bytes
+    }
+
+    /// Presentation only. Do not consume a new request until the old sheet
+    /// has dismissed and its transfer files have been cleaned up.
+    static func hasNewBootstrap(after current: Envelope.Bootstrap) -> Bool {
+        guard let bytes = try? read(Envelope.bootstrapPath, limit: Envelope.maxSize),
+              let next = try? JSONDecoder().decode(Envelope.Bootstrap.self, from: bytes),
+              next.id != current.id, next.bundle == current.bundle,
+              (try? next.validate()) != nil else { return false }
+        return true
     }
 
     static func takeBootstrap() -> Envelope.Bootstrap? {
@@ -452,7 +470,14 @@ final class ZagIdentityHandoff: ObservableObject {
 
     @discardableResult
     func prepare(bootstrap: Envelope.Bootstrap? = nil) async -> Bool {
-        guard !busy else { return false }
+        await prepare(bootstrap: bootstrap, replacementRequest: false)
+    }
+
+    private func prepare(bootstrap: Envelope.Bootstrap?, replacementRequest: Bool) async -> Bool {
+        guard !busy else {
+            message = "Another signing operation is still active. Resume Signing Setup on your computer."
+            return false
+        }
         busy = true
         defer { busy = false }
         cancel()
@@ -464,7 +489,7 @@ final class ZagIdentityHandoff: ObservableObject {
         setupAcknowledged = false
         do {
             let context = try await context(bootstrap: bootstrap)
-            guard generation == attempt else { return false }
+            guard generation == attempt, !Task.isCancelled else { return false }
             let key = Curve25519.KeyAgreement.PrivateKey()
             let request = Envelope.Request(protocolVersion: 1, nonce: UUID(),
                 expires: min(bootstrap?.expires ?? .infinity, Date().timeIntervalSince1970 + Envelope.lifetime),
@@ -474,7 +499,7 @@ final class ZagIdentityHandoff: ObservableObject {
             let bytes = try JSONEncoder().encode(request)
             if let bootstrap {
                 try bootstrap.check(request)
-                try bootstrap.wrap(bytes, label: "request").write(to: Self.file(Envelope.setupRequestPath),
+                try bootstrap.wrap(bytes, label: replacementRequest ? "replacement-request" : "request").write(to: Self.file(Envelope.setupRequestPath),
                                                                   options: [.atomic, .completeFileProtection])
             } else {
                 try bytes.write(to: Self.file(Envelope.requestPath), options: [.atomic, .completeFileProtection])
@@ -483,13 +508,48 @@ final class ZagIdentityHandoff: ObservableObject {
             pending = Pending(key: key, bytes: bytes, token: context.token)
             return true
         } catch {
+            guard generation == attempt, !Task.isCancelled else { return false }
             message = (error as? Failure)?.localizedDescription ?? Failure.context.localizedDescription
+            ZagLogger.shared.warning("Signing Setup", "Identity request preparation failed")
             return false
         }
     }
 
     func accept(bootstrap: Envelope.Bootstrap? = nil, authenticatedResponse: Data? = nil) async {
-        guard !busy, let pending else { return }
+        await accept(bootstrap: bootstrap, authenticatedResponse: authenticatedResponse, replacement: nil)
+    }
+
+    /// The user approved exactly one inactive identity within this setup.
+    /// Request a new nonce and recipient key; never retain decrypted key bytes.
+    func retryInactive(bootstrap: Envelope.Bootstrap) async {
+        guard !busy, !Task.isCancelled,
+              bootstrap.identityCapabilities?.contains(Self.replacementCapability) == true,
+              (try? bootstrap.validate()) != nil,
+              let refusal = rejection, refusal.code == "existing-identity-inactive",
+              refusal.storedActive == false, let stored = refusal.storedSHA256,
+              let scope = rejectedScope else { return }
+        let approval = InactiveReplacementApproval(bootstrapID: bootstrap.id, scope: scope,
+                                                  storedSHA256: stored, certificate: bootstrap.certificate)
+        guard await prepare(bootstrap: bootstrap, replacementRequest: true), !Task.isCancelled else { return }
+        let attempt = generation
+        let deadline = min(bootstrap.expires, Date().timeIntervalSince1970 + 90)
+        while generation == attempt, !Task.isCancelled, Date().timeIntervalSince1970 < deadline,
+              (try? bootstrap.validate()) != nil {
+            if let wire = try? Self.read(Envelope.setupResponsePath, limit: Envelope.maxWireSize),
+               (try? bootstrap.unwrap(wire, label: "response")) != nil {
+                await accept(bootstrap: bootstrap, authenticatedResponse: wire, replacement: approval)
+                return
+            }
+            do { try await Task.sleep(nanoseconds: 1_000_000_000) } catch { return }
+        }
+        guard generation == attempt, !Task.isCancelled else { return }
+        cancel()
+        message = "The automatic replacement retry expired. Retry Signing Setup on the computer. Nothing was removed."
+    }
+
+    private func accept(bootstrap: Envelope.Bootstrap?, authenticatedResponse: Data?,
+                        replacement: InactiveReplacementApproval?) async {
+        guard !busy, !Task.isCancelled, let pending else { return }
         busy = true
         defer { busy = false }
         message = nil
@@ -520,6 +580,11 @@ final class ZagIdentityHandoff: ObservableObject {
                 let account = context.token.nativeAccountID
                 let scope = ZagSigningScope(accountID: account, teamID: context.team)
                 rejectedScope = scope
+                if let replacement {
+                    guard let bootstrap, bootstrap.id == replacement.bootstrapID,
+                          scope == replacement.scope, context.signer == replacement.certificate,
+                          bootstrap.certificate == replacement.certificate else { throw Failure.context }
+                }
                 if let entry = ZagNativeAppInventory.entry(bundleIdentifier: context.bundle) {
                     guard entry.pendingInstall == nil else { throw RejectedImport(rejection: Rejection(code: "pending-install")) }
                     guard entry.installation.record.owner?.scope == scope else {
@@ -531,7 +596,7 @@ final class ZagIdentityHandoff: ObservableObject {
                 guard ZagNativeDeveloperTeam.personalTeam(in: teams, expectedID: context.team) != nil else { throw Failure.certificate }
                 let inventory = try await portal.certificateInventory(team: context.team)
                 let certificates = inventory.certificates
-                guard generation == attempt,
+                guard generation == attempt, !Task.isCancelled,
                       certificates.contains(where: { $0.data == context.signer && $0.expiresAt > .now }),
                       try ZagNativeAppleIDs.shared.catalog().activeID == account,
                       ZagNativeAppleIDs.shared.connectedToken(account) == context.token,
@@ -550,7 +615,7 @@ final class ZagIdentityHandoff: ObservableObject {
                 do {
                     outcome = try ZagSigningIdentityHandoffImport.commit(certificate: context.signer, serial: context.serial,
                         expires: context.certificateExpiry, scope: scope, store: ZagNativeAccountInstall.secrets,
-                        inventory: inventory, replaceInactiveSHA256: Self.takeConsent(scope: scope),
+                        inventory: inventory, replaceInactiveSHA256: replacement?.storedSHA256 ?? Self.takeConsent(scope: scope),
                         keepsUsableExisting: true,
                         storedKeyMatches: { stored in
                             if case .matches = possession.check(certificate: stored.certificate, privateKey: Data(),
@@ -630,9 +695,16 @@ final class ZagIdentityHandoff: ObservableObject {
             rejection = refused.rejection
             message = refused.rejection.message
             // Tell the Mac why, when it understands the answer. The key stays unused.
-            if let bootstrap, bootstrap.identityCapabilities?.contains(Self.rejectionCapability) == true,
-               let proof = try? bootstrap.wrap(refused.rejection.wire(request: pending.bytes), label: "rejected") {
-                try? proof.write(to: Self.file(Envelope.acknowledgementPath), options: [.atomic, .completeFileProtection])
+            if let bootstrap, bootstrap.identityCapabilities?.contains(Self.rejectionCapability) == true {
+                // Negotiate using a distinct answer. Legacy receivers never ask
+                // the computer to hold open a replacement retry phase.
+                let canRetry = replacement == nil && refused.rejection.code == "existing-identity-inactive"
+                    && refused.rejection.storedActive == false && refused.rejection.storedSHA256 != nil
+                    && bootstrap.identityCapabilities?.contains(Self.replacementCapability) == true
+                if let proof = try? bootstrap.wrap(refused.rejection.wire(request: pending.bytes),
+                                                   label: canRetry ? "replacement-needed" : "rejected") {
+                    try? proof.write(to: Self.file(Envelope.acknowledgementPath), options: [.atomic, .completeFileProtection])
+                }
             }
             ZagLogger.shared.warning("Signing Setup", "Identity refused: \(refused.rejection.code)")
         } catch {
@@ -685,6 +757,7 @@ struct ZagAutomaticIdentitySetupModifier: ViewModifier {
     let ready: Bool
     @Environment(\.scenePhase) private var scenePhase
     @State private var bootstrap: ZagIdentityHandoffEnvelope.Bootstrap?
+    @State private var setupSheetOpen = false
 
     func body(content: Content) -> some View {
         let _ = zagLiveLanguagePreference
@@ -695,16 +768,18 @@ struct ZagAutomaticIdentitySetupModifier: ViewModifier {
                 guard ready, scenePhase == .active,
                       Bundle.main.bundleIdentifier?.hasPrefix("app.zagstore.ios.") == true else { return }
                 while !Task.isCancelled {
-                    // Never replace an interactive signing setup with
-                    // another desktop request while it is presented.
-                    if bootstrap == nil,
+                    // The old view uses shared container filenames. Wait for
+                    // its dismissal, not merely a nil presentation binding.
+                    if !setupSheetOpen, bootstrap == nil,
                        let next = ZagIdentityHandoff.takeBootstrap() {
+                        setupSheetOpen = true
                         bootstrap = next
                     }
                     do { try await Task.sleep(nanoseconds: 1_000_000_000) } catch { return }
                 }
             }
-            .sheet(isPresented: Binding(get: { bootstrap != nil }, set: { if !$0 { bootstrap = nil } })) {
+            .sheet(isPresented: Binding(get: { bootstrap != nil }, set: { if !$0 { bootstrap = nil } }),
+                   onDismiss: { bootstrap = nil; setupSheetOpen = false }) {
                 if let bootstrap {
                     ZagAutomaticIdentitySetupView(bootstrap: bootstrap)
                         .id(bootstrap.id)
@@ -733,6 +808,14 @@ private struct ZagAutomaticIdentitySetupView: View {
     @State private var pairingOnly = false
     @State private var notice: String?
     @State private var confirmingReplacement = false
+    @State private var retryingReplacement = false
+    @State private var replacementRetryUsed = false
+    @State private var receivingIdentity = false
+    @State private var identityTask: Task<Void, Never>?
+    @State private var identityDeadline: TimeInterval?
+    @State private var importingIdentity = false
+    @State private var sessionExpired = false
+    @State private var responseTimedOut = false
     /// Pairing delivery runs after the identity step: the bootstrap identity
     /// import is only valid while no pairing is installed.
     @StateObject private var pairingReceiver: ZagPairingHandoffReceiver
@@ -743,8 +826,29 @@ private struct ZagAutomaticIdentitySetupView: View {
     }
 
     private var identityStepFinished: Bool { verifiedExisting || handoff.setupAcknowledged || pairingOnly }
+
+    private var pairingInFlight: Bool {
+        switch pairingReceiver.phase {
+        case .checkingExisting, .waiting, .activating, .confirmReplace, .activationPaused, .staged:
+            return true
+        default: return false
+        }
+    }
+
+    /// A newer USB request may replace an idle, failed or completed sheet,
+    /// but never a live identity import, Apple ID sign-in or pairing decision.
+    private var canYieldToNewSetup: Bool {
+        guard !checkingExisting, !signingIn, !confirmingReplacement,
+              (!handoff.busy || (responseTimedOut && !importingIdentity)),
+              !receivingIdentity, !importingIdentity, !retryingReplacement,
+              !pairingInFlight else { return false }
+        if identityStepFinished && offersPairing && pairingReceiver.phase == .offer && !sessionExpired {
+            return false
+        }
+        return sessionExpired || responseTimedOut || identityStepFinished || handoff.message != nil || notice != nil
+    }
     private var canContinueWithPairing: Bool {
-        offersPairing && !identityStepFinished && !checkingExisting && !handoff.busy &&
+        !sessionExpired && !responseTimedOut && offersPairing && !identityStepFinished && !checkingExisting && !handoff.busy && !receivingIdentity && !retryingReplacement &&
             (!authorised || handoff.message != nil || notice != nil) &&
             bootstrap.pairingCapabilities?.contains(ZagPairingHandoff.independentCapability) == true
     }
@@ -758,6 +862,9 @@ private struct ZagAutomaticIdentitySetupView: View {
 
     private var identityTitle: String {
         if setupComplete { return ZagAppLanguage.localized("Signing Setup Complete") }
+        if retryingReplacement { return ZagAppLanguage.localized("Replacing signing identity…") }
+        if (sessionExpired || responseTimedOut) && !identityStepFinished { return ZagAppLanguage.localized("Signing Setup Incomplete") }
+        if receivingIdentity { return ZagAppLanguage.localized("Verifying signing setup…") }
         if verifiedExisting || handoff.identityVerified { return ZagAppLanguage.localized("Signing Identity Ready") }
         if pairingOnly { return pairingReceiver.installationVerified ? "Installation Pairing Ready" : "Installation Pairing" }
         if handoff.identityImported { return ZagAppLanguage.localized("Signing Identity Received") }
@@ -771,6 +878,7 @@ private struct ZagAutomaticIdentitySetupView: View {
 
     private var identityGlyph: (symbol: String, tone: ZagSetupGlyph.Tone) {
         if setupComplete || (pairingOnly && pairingReceiver.installationVerified) { return ("checkmark.seal.fill", .success) }
+        if retryingReplacement || receivingIdentity { return ("person.badge.key.fill", .accent) }
         if pairingOnly { return ("iphone.gen3.radiowaves.left.and.right", .accent) }
         if handoff.identityImported && handoff.setupAcknowledged { return ("checkmark.seal.fill", .success) }
         if handoff.identityKept { return ("checkmark.seal", .accent) }
@@ -810,7 +918,8 @@ private struct ZagAutomaticIdentitySetupView: View {
     }
 
     private func authorize() {
-        guard !authorised, !handoff.busy else { return }
+        guard !authorised, !handoff.busy, !sessionExpired, !responseTimedOut,
+              (try? bootstrap.validate()) != nil else { return }
 
         guard let selectedAccount, matchingAccount(selectedAccount) else {
             self.selectedAccount = nil
@@ -821,9 +930,59 @@ private struct ZagAutomaticIdentitySetupView: View {
             try ZagNativeAppleIDs.shared.activate(selectedAccount)
             notice = nil
             authorised = true
+            startIdentityTransfer()
         } catch {
             notice = "Zag Store could not activate the original Apple ID."
         }
+    }
+
+    // Keep the request task independent of SwiftUI view re-evaluation.
+    // It is created only by authorize(), after the matching account is activated.
+    private func startIdentityTransfer() {
+        guard identityTask == nil, authorised, !pairingOnly else { return }
+        let deadline = min(bootstrap.expires, Date().timeIntervalSince1970 + 90)
+        identityDeadline = deadline
+        receivingIdentity = true
+        identityTask = Task { @MainActor in
+            defer {
+                receivingIdentity = false
+                importingIdentity = false
+                identityDeadline = nil
+                identityTask = nil
+                if !Task.isCancelled && !identityStepFinished && !handoff.identityKept &&
+                    handoff.message == nil && notice == nil && !responseTimedOut {
+                    notice = "Signing Setup did not finish. Resume Signing Setup on your computer. You do not need to reinstall Zag Store."
+                }
+            }
+            guard !Task.isCancelled, (try? bootstrap.validate()) != nil else { return }
+            guard await handoff.prepare(bootstrap: bootstrap), !Task.isCancelled else { return }
+            ZagLogger.shared.info("Signing Setup", "Identity request prepared")
+            while !Task.isCancelled, Date().timeIntervalSince1970 < deadline,
+                  (try? bootstrap.validate()) != nil {
+                if let wire = try? ZagIdentityHandoff.read(Envelope.setupResponsePath, limit: Envelope.maxWireSize),
+                   (try? bootstrap.unwrap(wire, label: "response")) != nil {
+                    importingIdentity = true
+                    identityDeadline = nil
+                    await handoff.accept(bootstrap: bootstrap, authenticatedResponse: wire)
+                    return
+                }
+                do { try await Task.sleep(nanoseconds: 1_000_000_000) } catch { return }
+            }
+            guard !Task.isCancelled else { return }
+            expireIdentityTransfer()
+        }
+    }
+
+    private func expireIdentityTransfer() {
+        // Never interrupt an authenticated response being imported.
+        guard receivingIdentity, !importingIdentity else { return }
+        identityTask?.cancel()
+        handoff.cancel() // invalidates generation; late preparation cannot write a request
+        receivingIdentity = false
+        identityDeadline = nil
+        responseTimedOut = true
+        notice = "Signing Setup ended. Resume Signing Setup on your computer. You do not need to reinstall Zag Store."
+        ZagLogger.shared.warning("Signing Setup", "Identity request or response deadline reached")
     }
 
     var body: some View {
@@ -838,7 +997,11 @@ private struct ZagAutomaticIdentitySetupView: View {
                         .padding(.vertical, 8)
                 }
                 .listRowBackground(Color.clear)
-                if checkingExisting {
+                if (sessionExpired || responseTimedOut) && !identityStepFinished {
+                    Section {
+                        Text(verbatim: ZagAppLanguage.localized("Signing Setup ended. Resume Signing Setup on your computer. You do not need to reinstall Zag Store."))
+                    }
+                } else if checkingExisting {
                     Section {
                         ZagSetupProgressRow(title: bootstrap.accountTransfer == true && selectedAccount == nil
                             ? host.pick(mac: "Verifying Apple ID from Mac…",
@@ -846,13 +1009,13 @@ private struct ZagAutomaticIdentitySetupView: View {
                 computer: "Verifying Apple ID from Computer…") : "Checking existing signing identity…")
                             .listRowSeparator(.hidden)
                     }
-                } else if !pairingOnly && !identityStepFinished && authorised && handoff.message == nil && notice == nil {
+                } else if retryingReplacement || (!pairingOnly && !identityStepFinished && receivingIdentity && handoff.message == nil && notice == nil) {
                     Section {
-                        ZagSetupProgressRow(title: "Verifying signing setup…")
+                        ZagSetupProgressRow(title: retryingReplacement ? "Replacing signing identity…" : "Verifying signing setup…")
                             .listRowSeparator(.hidden)
                     }
                 }
-                if !checkingExisting && !pairingOnly &&
+                if !sessionExpired && !responseTimedOut && !checkingExisting && !pairingOnly &&
                     (selectedAccount == nil || (!authorised && !verifiedExisting) || canContinueWithPairing) {
                     Section {
                         Group {
@@ -897,7 +1060,7 @@ private struct ZagAutomaticIdentitySetupView: View {
                         .alignmentGuide(.listRowSeparatorTrailing) { $0.width }
                     }
                 }
-                if !pairingOnly, !setupComplete, let notice = notice ?? handoff.message {
+                if !sessionExpired, !responseTimedOut, !pairingOnly, !setupComplete, !retryingReplacement, let notice = notice ?? handoff.message {
                     Section {
                         if handoff.identityImported && handoff.setupAcknowledged {
                             Label(ZagAppLanguage.localized("Signing identity received"), systemImage: "checkmark.circle.fill")
@@ -915,19 +1078,32 @@ private struct ZagAutomaticIdentitySetupView: View {
                         // Only an identity Apple no longer lists can be superseded,
                         // and only with this explicit, short-lived consent.
                         if notice == handoff.message, let rejection = handoff.rejection,
-                           rejection.code == "existing-identity-inactive", rejection.storedActive == false,
+                           !replacementRetryUsed, rejection.code == "existing-identity-inactive", rejection.storedActive == false,
                            let stored = rejection.storedSHA256, let scope = handoff.rejectedScope {
                             Button(role: .destructive) {
-                                confirmingReplacement = true
+                                guard (try? bootstrap.validate()) != nil else { return }
+                                if !replacementRetryUsed,
+                                   bootstrap.identityCapabilities?.contains(ZagIdentityHandoff.replacementCapability) == true,
+                                   (try? bootstrap.validate()) != nil {
+                                    // The explanatory rejection above states what will change.
+                                    // This explicit tap is the single approval for the retry.
+                                    replacementRetryUsed = true
+                                    self.notice = nil
+                                    retryingReplacement = true
+                                } else {
+                                    confirmingReplacement = true
+                                }
                             } label: {
                                 Text(verbatim: ZagAppLanguage.localized("Replace Older Signing Identity"))
                                     .frame(maxWidth: .infinity, minHeight: 44)
                             }
+                            .disabled(handoff.busy)
                             .confirmationDialog(ZagAppLanguage.localized("Replace the older signing identity?"),
                                                 isPresented: $confirmingReplacement, titleVisibility: .visible) {
                                 Button(ZagAppLanguage.localized("Replace"), role: .destructive) {
+                                    guard (try? bootstrap.validate()) != nil else { return }
                                     handoff.consentToReplaceInactive(scope: scope, storedSHA256: stored)
-                                    self.notice = "Replacement authorised for 15 minutes. Retry Signing Setup on the computer. The older record is kept."
+                                    self.notice = "Replacement authorised. Resume Signing Setup on your computer. The older record is kept."
                                 }
                                 Button(ZagAppLanguage.localized("Cancel"), role: .cancel) {}
                             } message: {
@@ -946,7 +1122,7 @@ private struct ZagAutomaticIdentitySetupView: View {
                     ZagPairingHandoffSection(receiver: pairingReceiver)
                 }
                 // Manual import stays available whatever the Mac offers.
-                if !pairing.hasSavedPairing && !checkingExisting && !handoff.busy {
+                if !pairing.hasSavedPairing && !checkingExisting && !handoff.busy && !receivingIdentity && !retryingReplacement {
                     Section {
                         NavigationLink(ZagAppLanguage.localized("Set Up Installation Pairing")) { InstallationView() }
                     }
@@ -955,6 +1131,10 @@ private struct ZagAutomaticIdentitySetupView: View {
             .navigationTitle(ZagAppLanguage.localized("Signing Setup"))
             .navigationBarTitleDisplayMode(.inline)
             .zagSetupToolbar(.close {
+                // Do not interrupt a key import or a pairing activation.
+                guard (!handoff.busy || (responseTimedOut && !importingIdentity)),
+                      !importingIdentity, pairingReceiver.phase != .activating else { return }
+                identityTask?.cancel()
                 if !identityStepFinished { handoff.cancelSetup(bootstrap) }
                 dismiss()
             })
@@ -990,27 +1170,58 @@ private struct ZagAutomaticIdentitySetupView: View {
 
             verifiedExisting = existing
             checkingExisting = false
-            if imported && !verifiedExisting { authorize() }
+            if !verifiedExisting {
+                let active = (try? ZagNativeAppleIDs.shared.catalog())?.activeID
+                let automatic = bootstrap.identityCapabilities?.contains("automatic-setup-consent-v1") == true
+                // Do not switch away from an unrelated active Apple ID silently.
+                if (imported && (active == nil || active == selectedAccount))
+                    || (automatic && selectedAccount != nil && selectedAccount == active && selectedAccount.map(matchingAccount) == true) {
+                    authorize()
+                }
+            }
         }
-        .task(id: authorised) {
-            guard authorised, !pairingOnly, await handoff.prepare(bootstrap: bootstrap), !Task.isCancelled else { return }
-            while !Task.isCancelled, (try? bootstrap.validate()) != nil {
-                if let wire = try? ZagIdentityHandoff.read(Envelope.setupResponsePath, limit: Envelope.maxWireSize),
-                   (try? bootstrap.unwrap(wire, label: "response")) != nil {
-                    await handoff.accept(bootstrap: bootstrap, authenticatedResponse: wire)
+        .task(id: identityStepFinished) {
+            guard identityStepFinished, offersPairing,
+                  bootstrap.identityCapabilities?.contains("automatic-setup-consent-v1") == true else { return }
+            while !Task.isCancelled, (try? bootstrap.validate()) != nil,
+                  pairingReceiver.phase == .checkingExisting {
+                do { try await Task.sleep(nanoseconds: 200_000_000) } catch { return }
+            }
+            guard !Task.isCancelled, (try? bootstrap.validate()) != nil,
+                  pairingReceiver.phase == .offer else { return }
+            switch pairingReceiver.existing {
+            case .none:
+                await pairingReceiver.accept()
+            case .verified:
+                await pairingReceiver.keepCurrent()
+            case .unverified:
+                break // Existing trust remains untouched; show the existing recovery UI.
+            }
+        }
+        .task(id: retryingReplacement) {
+            guard retryingReplacement else { return }
+            await handoff.retryInactive(bootstrap: bootstrap)
+            if !Task.isCancelled { retryingReplacement = false }
+        }
+        .task {
+            while !Task.isCancelled {
+                if !sessionExpired && Date().timeIntervalSince1970 >= bootstrap.expires {
+                    sessionExpired = true
+                }
+                if let deadline = identityDeadline, Date().timeIntervalSince1970 >= deadline {
+                    expireIdentityTransfer()
+                }
+                if canYieldToNewSetup && ZagIdentityHandoff.hasNewBootstrap(after: bootstrap) {
+                    // onDisappear cleans old state; the modifier takes the
+                    // new bootstrap only after the sheet's onDismiss callback.
+                    dismiss()
                     return
                 }
                 do { try await Task.sleep(nanoseconds: 1_000_000_000) } catch { return }
             }
-            guard !Task.isCancelled else { return }
-
-            handoff.cancel()
-            notice = host.template(mac: "Signing Setup expired. Reconnect the {0} and retry setup on the Mac.",
-                pc: "Signing Setup expired. Reconnect the {0} and retry setup on the PC.",
-                computer: "Signing Setup expired. Reconnect the {0} and retry setup on the computer.",
-                arguments: [ZagAppLanguage.argument(ZagDeviceWording.noun)])
         }
         .onDisappear {
+            identityTask?.cancel()
             handoff.cancel()
             pairingReceiver.dismissed()
         }
