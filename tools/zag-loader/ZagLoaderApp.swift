@@ -249,8 +249,8 @@ enum DesktopLanguage: String, CaseIterable, Identifiable {
         guard !launchChecked else { return }
         launchChecked = true
         guard UserDefaults.standard.object(forKey: Self.automaticKey) as? Bool ?? true, configured else { return }
-        // One automatic attempt per day, regardless of how often views appear.
-        if let last = DesktopLanguage.library.feedState().lastAttempt, Date().timeIntervalSince(last) < Self.automaticInterval { return }
+        // ZAG_TRANSLATION_COLD_START_121_20261215: exactly one silent check per process cold start.
+        // A relaunch may receive a newly published catalogue; never block startup.
         await check(silent: true)
     }
 
@@ -2004,6 +2004,137 @@ private func notifyOperationCompletion(_ notice: RefractionNotice) {
     }
 }
 
+// ZAG_LOADER_HEADER_PARITY_121: same preference as Settings and the app delegate.
+// ZAG_WEBSITE_THEME_PARITY_121: production .appearance, tokens.css/main.css.
+// 30-point options, 3-point padding + 1-point border, 16-point SVG viewBox.
+private struct RefractionHeaderAppearance: View {
+    @AppStorage("zLoader.appearance") private var appearance = DesktopAppearance.system.rawValue
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var hovered: DesktopAppearance?
+    @FocusState private var focused: DesktopAppearance?
+    private let items: [DesktopAppearance] = [.system, .light, .dark]
+
+    private var selectedIndex: Int { items.firstIndex { $0.rawValue == appearance } ?? 0 }
+
+    private func selectedThumb(_ p: RefractionPalette) -> some View {
+        let spectrum = LinearGradient(colors: [RefractionPalette.rgb(0x13d5ed),
+            RefractionPalette.rgb(0x4777f8), RefractionPalette.rgb(0xbc44e5)],
+            startPoint: .leading, endPoint: .trailing)
+        return Capsule().fill(p.elevated)
+            .shadow(color: p.dark ? .clear : RefractionPalette.rgb(0x162246).opacity(0.06), radius: 1, y: 1)
+            .shadow(color: p.dark ? .clear : RefractionPalette.rgb(0x162246).opacity(0.05), radius: 7, y: 4)
+            .overlay {
+                if p.dark {
+                    Capsule().stroke(RefractionPalette.rgb(0x96aaff).opacity(0.07), lineWidth: 1)
+                        .padding(-0.5)
+                    Capsule().strokeBorder(LinearGradient(colors: [Color.white.opacity(0.06), .clear],
+                        startPoint: .top, endPoint: .bottom), lineWidth: 1)
+                }
+            }
+            .overlay { Capsule().strokeBorder(spectrum, lineWidth: 1).opacity(p.dark ? 0.8 : 0.3) }
+            .frame(width: 30, height: 30)
+    }
+
+    private func option(_ item: DesktopAppearance, palette p: RefractionPalette) -> some View {
+        let chosen = appearance == item.rawValue
+        let title = item == .system ? "Automatic" : item.title
+        let highlighted = chosen || hovered == item
+        return Button {
+            withAnimation(reduceMotion ? nil : .timingCurve(0.16, 1, 0.3, 1, duration: 0.52)) {
+                appearance = item.rawValue
+            }
+            item.apply()
+        } label: {
+            RefractionWebsiteAppearanceGlyph(item: item, ink: highlighted ? p.primary : p.tertiary)
+                .frame(width: 16, height: 16)
+                .animation(reduceMotion ? nil : .timingCurve(0.25, 1, 0.5, 1, duration: 0.38), value: highlighted)
+                .frame(width: 30, height: 30)
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .focused($focused, equals: item)
+        .modifier(RefractionHandCursor())
+        .onHover { inside in
+            if inside { hovered = item }
+            else if hovered == item { hovered = nil }
+        }
+        .overlay {
+            if focused == item {
+                Capsule().strokeBorder(p.focus, lineWidth: 2).padding(-4)
+                    .allowsHitTesting(false)
+            }
+        }
+        .help(Text(verbatim: DesktopLanguage.copy(title)))
+        .accessibilityLabel(Text(verbatim: DesktopLanguage.copy(title)))
+        .accessibilityAddTraits(chosen ? .isSelected : [])
+    }
+
+    var body: some View {
+        let p = RefractionPalette(dark: scheme == .dark)
+        ZStack(alignment: .leading) {
+            selectedThumb(p)
+                .offset(x: CGFloat(selectedIndex) * 30)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            HStack(spacing: 0) {
+                ForEach(items) { item in option(item, palette: p) }
+            }
+        }
+        .frame(width: 90, height: 30)
+        .padding(4)
+        .background(p.glass, in: Capsule())
+        .overlay { Capsule().strokeBorder(p.subtle, lineWidth: 1).allowsHitTesting(false) }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text(verbatim: DesktopLanguage.copy("Appearance")))
+    }
+}
+
+// Website SVG geometry (20x20 viewBox, 1.5 stroke), ported to native Canvas.
+private struct RefractionWebsiteAppearanceGlyph: View {
+    let item: DesktopAppearance
+    let ink: Color
+    var body: some View {
+        Canvas { context, size in
+            var ctx = context
+            ctx.scaleBy(x: size.width / 20, y: size.height / 20)
+            switch item {
+            case .system:
+                ctx.stroke(Path(ellipseIn: CGRect(x: 3.75, y: 3.75, width: 12.5, height: 12.5)),
+                    with: .color(ink), lineWidth: 1.5)
+                var path = Path()
+                path.move(to: CGPoint(x: 10, y: 3.75))
+                path.addRelativeArc(center: CGPoint(x: 10, y: 10), radius: 6.25,
+                    startAngle: .degrees(-90), delta: .degrees(180))
+                path.closeSubpath()
+                ctx.fill(path, with: .color(ink))
+            case .light:
+                ctx.stroke(Path(ellipseIn: CGRect(x: 6.6, y: 6.6, width: 6.8, height: 6.8)),
+                    with: .color(ink), lineWidth: 1.5)
+                var rays = Path()
+                let points: [(CGFloat, CGFloat, CGFloat, CGFloat)] = [
+                    (10,2.2,10,4.1),(10,15.9,10,17.8),(2.2,10,4.1,10),(15.9,10,17.8,10),
+                    (4.5,4.5,5.8,5.8),(14.2,14.2,15.5,15.5),(4.5,15.5,5.8,14.2),(14.2,5.8,15.5,4.5)]
+                for (x1,y1,x2,y2) in points {
+                    rays.move(to: CGPoint(x: x1, y: y1)); rays.addLine(to: CGPoint(x: x2, y: y2))
+                }
+                ctx.stroke(rays, with: .color(ink), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+            case .dark:
+                var path = Path()
+                path.move(to: CGPoint(x: 16.2, y: 12.4))
+                // SVG A6.6 6.6 0 0 1 7.6 3.8 / a6.6 6.6 0 1 0 8.6 8.6.
+                path.addRelativeArc(center: CGPoint(x: 13.713835714721704, y: 6.2861642852782955),
+                    radius: 6.6, startAngle: .radians(1.1845741598653297), delta: .radians(2.343240660654031))
+                path.addRelativeArc(center: CGPoint(x: 10.086164285278294, y: 9.913835714721703),
+                    radius: 6.6, startAngle: .radians(-1.9570184937244635), delta: .radians(-3.9399446465255554))
+                path.closeSubpath()
+                ctx.stroke(path, with: .color(ink), style: StrokeStyle(lineWidth: 1.5, lineJoin: .round))
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
 private struct RefractionVersionPill: View {
     @Environment(\.colorScheme) private var scheme
 
@@ -2022,7 +2153,7 @@ private struct RefractionVersionPill: View {
             .lineLimit(1)
             .fixedSize(horizontal: true, vertical: false)
             .padding(.horizontal, 10)
-            .frame(height: 26)
+            .frame(height: 24)
             .background(palette.ghost, in: Capsule())
             .overlay { Capsule().strokeBorder(palette.border, lineWidth: 1) }
             .accessibilityLabel(Text(verbatim: DesktopLanguage.copy("Version {0}, build {1}", arguments: [String(describing: version), String(describing: build)])))
@@ -2058,7 +2189,7 @@ private struct RefractionDonateButton: View {
                     .foregroundStyle(.white)
             }
             .padding(.horizontal, 14)
-            .frame(height: 30)
+            .frame(height: 38)
             .background {
                 shape.fill(LinearGradient(
                     colors: [ZagPalette.rgb(hovered ? 0xb33b72 : 0xa92c65),
@@ -3407,6 +3538,9 @@ final class InstallerController: ObservableObject {
             process.arguments = [script, "--ui-pipe", "--precompiled-helpers",
                                  root + "/helpers", "--usb-transport", "standalone"]
                 + (nativeDev && !appIDsOnly && signOut == nil ? ["--native-gui-dev", "--target-udid", targetID ?? "", "--target-transport", targetTransport ?? ""] : [])
+            if nativeDev && !appIDsOnly && signOut == nil && tvRecord == nil && importedURL == nil && targetTransport == "usb" {
+                process.arguments = (process.arguments ?? []) + ["--automatic-setup-consent"]
+            }
             if let tvRecord, let tvOS, let importedURL, let importedMetadata, let targetID {
                 process.arguments = [root + "/tools/zag-loader/tvos_gui.py", "--helpers", root + "/helpers",
                     "--record", tvRecord, "--udid", targetID, "--os", tvOS, "--ipa", importedURL.path,
@@ -3704,8 +3838,10 @@ final class InstallerController: ObservableObject {
                               "awaiting_app": "Open Zag Store on your device",
                               "transferring_account": "Transferring Apple ID",
                               "transferring_identity": "Transferring signing identity",
-                              "awaiting_confirmation": "Confirm Signing Setup on your device",
-                              "awaiting_pairing": "Choose pairing on your device",
+                              "awaiting_confirmation": "Verifying signing identity on your device",
+                              "awaiting_replacement_approval": "Approve signing identity replacement on your device",
+                              "replacing_identity": "Replacing signing identity",
+                              "awaiting_pairing": "Checking installation pairing",
                               "preparing_pairing": "Preparing dedicated pairing",
                               "awaiting_pairing_validation": "Pairing confirmation pending",
                               "pairing_staged": "Enable LocalDevVPN on your device"]
@@ -4847,7 +4983,7 @@ private enum DesktopTVPairingUI {
             let input = Pipe()
             let process = Process()
             process.executableURL = helper
-            process.arguments = ["pair", "--target", candidate.target, "--seconds", "4", "--ui-pipe"] + (replacing ? ["--replace"] : [])
+            process.arguments = ["pair", "--target", candidate.target, "--host-name", "Zag Loader - macOS", "--seconds", "4", "--ui-pipe"] + (replacing ? ["--replace"] : [])
             process.standardInput = input
             process.standardOutput = output
             process.standardError = FileHandle.nullDevice
@@ -7554,10 +7690,10 @@ private struct InstallerView: View {
                                     .help(account)
                                 HStack(spacing: 0) {
                                     Text(verbatim: DesktopLanguage.copy(status))
-                                        .foregroundStyle(selected && signed && sessionKnown ? Color.green : muted)
+                                        .foregroundColor(selected && signed && sessionKnown ? Color.green : muted)
                                         .contentTransition(.opacity)
                                     if signed && sessionKnown, let name = session?.name, !name.isEmpty {
-                                        Text(" · " + name).foregroundStyle(muted)
+                                        Text(verbatim: " · " + name).foregroundColor(muted)
                                     }
                                 }
                                 .font(.system(size: 12))
@@ -7669,23 +7805,29 @@ private struct InstallerView: View {
                 } else {
                     Text(DesktopLanguage.copy("Z")).font(.largeTitle.bold()).frame(width: 64, height: 64)
                 }
+                // ZAG_SHARED_HEADER_ROW_121_R2: all four controls share one physical row.
+                // ZAG_HEADER_64_PARITY_V2: 38 + 2 + 24 = 64, matching the artwork.
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(alignment: .center, spacing: 16) {
-                        Text(DesktopLanguage.copy("Zag Loader")).font(.system(size: 35, weight: .bold))
+                        Text(DesktopLanguage.copy("Zag Loader"))
+                            .font(.system(size: 32, weight: .bold))
                             .foregroundStyle(dark ? Color.white : Color.primary)
+                            .lineLimit(1)
                             .accessibilityLabel(Text(verbatim: DesktopLanguage.copy("Zag Loader")))
-                            // Optical title centre: all three controls share the same layout line.
-                            .alignmentGuide(VerticalAlignment.center) { $0[VerticalAlignment.center] + 4 }
+                            .offset(y: -3) // ZAG_TITLE_TV_NOTICES_121: optical title alignment only
                         DesktopLanguageMenu()
+                            .fixedSize(horizontal: true, vertical: false)
                         Spacer(minLength: 12)
-                        RefractionVersionPill()
+                        RefractionHeaderAppearance()
                             .fixedSize(horizontal: true, vertical: false)
                         RefractionDonateButton()
                             .fixedSize(horizontal: true, vertical: false)
                     }
-                    Text(DesktopLanguage.copy("Your Device. Your Apps."))
-                        .font(.system(size: 16, weight: .medium)).foregroundStyle(muted)
-                }.frame(minHeight: 64, alignment: .center)
+                    .frame(height: 38, alignment: .center)
+                    RefractionVersionPill()
+                        .fixedSize(horizontal: true, vertical: false)
+                }
+                .frame(height: 64, alignment: .topLeading)
             }
             .frame(maxWidth: .infinity)
             VStack(alignment: .leading, spacing: 16) {
@@ -7984,7 +8126,7 @@ private struct InstallerView: View {
                     .buttonStyle(.plain)
                     .modifier(RefractionHandCursor())
                     .disabled(installer.busy || inspectingIPA)
-                    .help(Text(verbatim: DesktopLanguage.copy("Install an unpublished Zag Store candidate with full Signing Setup")))
+                    .help(Text(verbatim: DesktopLanguage.copy("Installation includes signing setup, pairing and, if needed, local Apple authentication provisioning and a first development certificate. On USB, the selected Apple ID session can be transferred if Zag Store has no accounts.")))
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 if !fullUpdateTest && !installer.busy && !completed, let issue = readinessIssue {
@@ -8040,6 +8182,7 @@ private struct InstallerView: View {
                                         reuseSession: activeReusableSession)
                     }
                 }, cancel: { installer.cancel() })
+                .help(Text(verbatim: nativeDevelopment && device.usb && !device.isAppleTV && (importedIPA == nil || localCandidateSHA != nil) ? DesktopLanguage.copy("Installation includes signing setup, pairing and, if needed, local Apple authentication provisioning and a first development certificate. On USB, the selected Apple ID session can be transferred if Zag Store has no accounts.") : ""))
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

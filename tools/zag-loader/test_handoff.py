@@ -348,7 +348,12 @@ class HandoffTests(unittest.TestCase):
             result = handoff.automatic(Path("."), self.cache, self.scratch, self.device, "target", UDID, TEAM,
                                        self.scope, self.leaf, b"existing-key", "openssl",
                                        {"bundleIdentifier": BUNDLE}, notify=Mock())
-        self.assertEqual(result, {"signing_setup": "verified"})
+        self.assertEqual(result, {
+            "signing_setup": "verified",
+            "signing_identity": "verified",
+            "identity_fingerprint": hashlib.sha256(self.leaf).hexdigest(),
+            "handoff_transaction": state.bootstrap["id"],
+        })
         self.device.launch_app.assert_called_once_with("target", BUNDLE)
         self.assertFalse((self.scratch / "setup-bootstrap.json").exists())
         encrypt.assert_called_once()
@@ -386,7 +391,14 @@ class HandoffTests(unittest.TestCase):
             result = handoff.automatic(Path("."), self.cache, self.scratch, self.device,
                                        "target", UDID, TEAM, self.scope, self.leaf,
                                        b"existing-key", "openssl", {"bundleIdentifier": BUNDLE}, notify=Mock())
-        self.assertEqual(result, {"signing_setup": "incomplete", "pairing_transfer": "activated", "installation_verified": False})
+        self.assertEqual(result, {
+            "signing_setup": "incomplete",
+            "pairing_transfer": "activated",
+            "installation_verified": False,
+            "signing_identity": "not_adopted",
+            "identity_fingerprint": hashlib.sha256(self.leaf).hexdigest(),
+            "handoff_transaction": state["id"],
+        })
         exchange.assert_called_once()
 
     def test_imported_identity_does_not_claim_renewal_verification(self):
@@ -414,7 +426,12 @@ class HandoffTests(unittest.TestCase):
             result = handoff.automatic(Path("."), self.cache, self.scratch, self.device,
                                        "target", UDID, TEAM, self.scope, self.leaf,
                                        b"existing-key", "openssl", {"bundleIdentifier": BUNDLE}, notify=Mock())
-        self.assertEqual(result, {"signing_setup": "incomplete", "signing_identity": "imported"})
+        self.assertEqual(result, {
+            "signing_setup": "incomplete",
+            "signing_identity": "imported",
+            "identity_fingerprint": hashlib.sha256(self.leaf).hexdigest(),
+            "handoff_transaction": state["id"],
+        })
 
     def test_account_candidate_has_a_separate_authenticated_exchange(self):
         state = {"phase": "account-request"}
@@ -459,7 +476,12 @@ class HandoffTests(unittest.TestCase):
                                        "target", UDID, TEAM, self.scope, self.leaf, b"existing-key",
                                        "openssl", {"bundleIdentifier": BUNDLE}, notify=Mock(),
                                        account_credential=credential)
-        self.assertEqual(result, {"signing_setup": "incomplete", "signing_identity": "imported"})
+        self.assertEqual(result, {
+            "signing_setup": "incomplete",
+            "signing_identity": "imported",
+            "identity_fingerprint": hashlib.sha256(self.leaf).hexdigest(),
+            "handoff_transaction": state["id"],
+        })
         seal.assert_called_once()
         self.assertEqual(seal.call_args.args[-1], credential)
         self.assertFalse((self.scratch / "account-setup-request.json").exists())

@@ -405,7 +405,7 @@ elif [[ "${ZAG_TVOS_PUBLIC_RELEASE:-0}" != 0 ]]; then
 fi
 if [[ "${ZAG_TVOS_DEVELOPMENT:-0}" == 1 ]]; then
     [[ "$NATIVE_DEV" == 1 && -x "$ENGINE_DEST/helpers/zag-tvos" && -f "$ENGINE_DEST/tools/zag-loader/tvos_gui.py" ]]
-    python3 - "$APP/Contents/Info.plist" "$ENGINE_DEST/helpers/zag-tvos" "${ZAG_LOADER_VERSION:-1.1.0}" "${ZAG_LOADER_BUILD:-3}" <<'PY_TVOS_INFO'
+    python3 - "$APP/Contents/Info.plist" "$ENGINE_DEST/helpers/zag-tvos" "${ZAG_LOADER_VERSION:-1.2.1}" "${ZAG_LOADER_BUILD:-6}" <<'PY_TVOS_INFO'
 import json,plistlib,re,subprocess,sys
 from pathlib import Path
 path=Path(sys.argv[1]); info=plistlib.loads(path.read_bytes())

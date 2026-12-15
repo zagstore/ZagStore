@@ -414,8 +414,13 @@ class Identity:
         require(not self.upgrade, "Upgrade requires an active Apple certificate for the existing local signing key")
         require(not pending or self.retrying_pending, "Previous certificate issuance is unresolved. Check Apple certificate inventory before retrying.")
         if not self.retrying_pending:
-            require(confirm_action(self.approve, "Create an Apple Development certificate if Apple has capacity?", "CREATE", "Create Certificate") == "CREATE",
-                    "Certificate creation cancelled")
+            # A fresh empty inventory plus explicit native GUI installation intent
+            # is sufficient for the first certificate. All existing-certificate,
+            # pending-request, recovery and upgrade safeguards above remain intact.
+            ordinary_creation = not certificates and not pending and automatic_provisioning_consent(self.approve)
+            if not ordinary_creation:
+                require(confirm_action(self.approve, "Create an Apple Development certificate if Apple has capacity?", "CREATE", "Create Certificate") == "CREATE",
+                        "Certificate creation cancelled")
         return self.prepare_csr()
 
     def prepare_csr(self):
@@ -609,8 +614,9 @@ class NativeAnisette:
         if prepare:
             self.state = self.store.read(self.item)
         if self.state is None:
-            require(prepare and confirm_action(self.approve, "Allow a new local ADI profile to provision with Apple?", "ANISETTE", "Continue")
-                    == "ANISETTE", "Apple ADI provisioning cancelled")
+            require(prepare and (automatic_provisioning_consent(self.approve) or
+                    confirm_action(self.approve, "Allow a new local ADI profile to provision with Apple?", "ANISETTE", "Continue")
+                    == "ANISETTE"), "Apple ADI provisioning cancelled")
             mode = "provision"
         else:
             mode = "headers"
@@ -1466,6 +1472,17 @@ class BuildCache:
                 subprocess.run(["bash", repo / "tools/zag-loader/build-anisette.sh", build_dir],
                                check=True, timeout=600)
         return cargo_target / "debug/examples/zag_desktop", signer, openssl, anisette
+
+
+def automatic_provisioning_consent(approve):
+    """Only the validated native GUI USB install intent can authorize routine provisioning.
+
+    The entry point sets this flag after the bundled helper and target checks.
+    Terminal, generic IPA, tvOS, account management and legacy GUI paths do not.
+    """
+    from ui_protocol import Channel
+    channel = getattr(approve, "__self__", None)
+    return isinstance(channel, Channel) and getattr(channel, "automatic_setup_consent", False) is True
 
 
 # Keep Terminal confirmation phrases while using explicit GUI button contracts.
