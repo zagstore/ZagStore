@@ -1,13 +1,39 @@
 //! Development-only, explicitly consented creation on an already trusted USB device.
 use idevice::{
-    IdeviceError, IdeviceService,
-    lockdown::LockdownClient,
+    IdeviceError,
     provider::{IdeviceProvider, UsbmuxdProvider},
-    remote_pairing::{RemotePairingLockdownService, RpPairingFile, errors::RemotePairingError},
+    remote_pairing::{RpPairingFile, errors::RemotePairingError},
     usbmuxd::{Connection, UsbmuxdAddr},
 };
 use serde_json::{Value, json};
-use std::{cell::Cell, fs::OpenOptions, io::Write, os::unix::fs::{OpenOptionsExt, PermissionsExt}, path::Path, time::Duration};
+use std::{cell::Cell, fs::OpenOptions, io::Write, path::Path, time::Duration};
+#[cfg(unix)]
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+
+#[path = "../trusted.rs"]
+mod trusted;
+use trusted::{open_trusted_lockdown, remote_pairing_service};
+#[cfg(windows)]
+use trusted::connection_kind;
+
+/// Owner-only reservation of the candidate file. On Windows the parent is the
+/// engine's per-user private scratch directory, which inherits the profile ACL.
+fn reserve(destination: &Path) -> Result<std::fs::File, &'static str> {
+    let parent = destination.parent().ok_or("invalid_destination")?;
+    let meta = std::fs::symlink_metadata(parent).map_err(|_| "private_directory_missing")?;
+    if !meta.is_dir() || meta.file_type().is_symlink() {
+        return Err("private_directory_required");
+    }
+    #[cfg(unix)]
+    if meta.permissions().mode() & 0o077 != 0 {
+        return Err("private_directory_required");
+    }
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    options.mode(0o600);
+    options.open(destination).map_err(|_| "destination_reservation_failed")
+}
 use zeroize::Zeroizing;
 
 fn valid_udid(id: &str) -> bool {
@@ -34,8 +60,7 @@ async fn authenticated_target(id: &str) -> Result<(UsbmuxdProvider, String, Stri
         label: "Zag Loader capability probe".into(),
     };
     let record = provider.get_pairing_file().await.map_err(|_| "usb_trust_missing")?;
-    let mut lockdown = LockdownClient::connect(&provider).await.map_err(|_| "lockdown_unavailable")?;
-    lockdown.start_session(&record).await.map_err(|_| "usb_trust_failed")?;
+    let mut lockdown = open_trusted_lockdown(&provider, &record).await?;
     let identity = lockdown.get_value(Some("UniqueDeviceID"), None).await
         .map_err(|_| "identity_unavailable")?;
     if !identity.as_string().is_some_and(|s| s.eq_ignore_ascii_case(id)) {
@@ -74,18 +99,12 @@ async fn create(id: &str, destination: &Path, stage: &Cell<&'static str>,
     if !destination.is_absolute() || destination.extension().and_then(|x| x.to_str()) != Some("plist") {
         return Err("invalid_destination");
     }
-    let parent = destination.parent().ok_or("invalid_destination")?;
-    let meta = std::fs::symlink_metadata(parent).map_err(|_| "private_directory_missing")?;
-    if !meta.is_dir() || meta.permissions().mode() & 0o077 != 0 {
-        return Err("private_directory_required");
-    }
     // Reserve a new file before making any device-side changes. Never overwrite.
-    let mut file = OpenOptions::new().write(true).create_new(true).mode(0o600)
-        .open(destination).map_err(|_| "destination_reservation_failed")?;
+    let mut file = reserve(destination)?;
     let hostname = format!("Zag Store USB {}", uuid::Uuid::new_v4());
     let mut pairing = RpPairingFile::generate(&hostname);
     stage.set("opening_usb_remote_pairing_service");
-    let service = RemotePairingLockdownService::connect(&provider).await
+    let service = remote_pairing_service(&provider).await
         .map_err(|_| "remote_pairing_service_unavailable")?;
     let mut client = service.into_client(&hostname).map_err(|_| "remote_pairing_socket_unavailable")?;
     client.attempt_pair_verify().await.map_err(|_| "remote_pairing_handshake_failed")?;
@@ -135,7 +154,7 @@ async fn create(id: &str, destination: &Path, stage: &Cell<&'static str>,
     let (provider, current_version, current_model) = authenticated_target(id).await?;
     if current_version != version || current_model != model { return Err("device_changed"); }
     let mut candidate = RpPairingFile::read_from_file(destination).await.map_err(|_| "candidate_read_failed")?;
-    let service = RemotePairingLockdownService::connect(&provider).await
+    let service = remote_pairing_service(&provider).await
         .map_err(|_| "verification_service_unavailable")?;
     let mut verifier = service.into_client("Zag Store").map_err(|_| "verification_socket_unavailable")?;
     verifier.attempt_pair_verify().await.map_err(|_| "verification_handshake_failed")?;

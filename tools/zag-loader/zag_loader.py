@@ -45,6 +45,25 @@ def mobile_device_family(info):
     return None
 
 
+def valid_target_transport(value):
+    if value in ("usb", "network"):
+        return True
+    if sys.platform != "win32" or not isinstance(value, str) or not value.startswith("direct-wifi@"):
+        return False
+    import ipaddress
+    try:
+        text = value[12:]
+        raw, separator, scope = text.partition("%")
+        ip = ipaddress.ip_address(raw)
+        if ip.version == 4:
+            return not separator and any(ip in ipaddress.IPv4Network(net) for net in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))
+        if ip.is_link_local:
+            return bool(separator and scope.isascii() and scope.isdecimal() and len(scope)<=10 and 0<int(scope)<=4294967295)
+        return not separator and ip in ipaddress.IPv6Network("fc00::/7")
+    except ValueError:
+        return False
+
+
 class StandaloneUSB:
     """Native USB adapter; installation is disabled in ordinary builds.
 
@@ -57,12 +76,13 @@ class StandaloneUSB:
         if self.executable.is_symlink() or not self.executable.is_file() or not os.access(self.executable, os.X_OK):
             raise ValueError("Standalone USB helper is missing from Zag Loader")
         mode = self.executable.stat()
-        if not stat.S_ISREG(mode.st_mode) or mode.st_uid != os.getuid() or mode.st_mode & 0o022:
+        if not stat.S_ISREG(mode.st_mode) or (sys.platform != "win32"
+                and (mode.st_uid != os.getuid() or mode.st_mode & 0o022)):
             raise ValueError("Standalone USB helper has insecure ownership or permissions")
         artifact.require((target_udid is None and target_transport is None) or
                          (isinstance(target_udid, str) and
                           re.fullmatch(r"(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{8}-[0-9a-fA-F]{16})", target_udid)
-                          and target_transport in ("usb", "network")),
+                          and valid_target_transport(target_transport)),
                          "Invalid explicit device binding")
         self.target_udid = target_udid
         self.target_transport = target_transport
@@ -99,7 +119,7 @@ class StandaloneUSB:
             record = json.loads(result.stdout)
         except (ValueError, UnicodeError) as error:
             raise ValueError("Native USB helper returned an invalid response") from error
-        artifact.require(isinstance(record, dict) and record.get("transport") == "system-usbmuxd"
+        artifact.require(isinstance(record, dict) and record.get("transport") == ("direct-wifi" if isinstance(self.target_transport, str) and self.target_transport.startswith("direct-wifi@") else "system-usbmuxd")
                          and record.get("trust_verified") is True
                          and record.get("developer_mode") is True,
                          "USB trust or Developer Mode is unavailable")
@@ -390,12 +410,18 @@ class StandaloneUSB:
                              "Encrypted signing response did not match native delivery")
         return receipt
 
+    def modern_pairing_helper(self):
+        # Packaged beside zag-usb on both platforms. Windows protects the
+        # install directory with its ACL; POSIX checks ownership and mode.
+        return self.executable.with_name("zag-modern-pairing-create" + (".exe" if sys.platform == "win32" else ""))
+
     def modern_pairing_available(self):
-        helper = self.executable.with_name("zag-modern-pairing-create")
+        helper = self.modern_pairing_helper()
         try:
             info = helper.lstat()
-            return (stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid()
-                    and info.st_mode & 0o022 == 0 and os.access(helper, os.X_OK))
+            return (stat.S_ISREG(info.st_mode) and os.access(helper, os.X_OK)
+                    and (sys.platform == "win32"
+                         or (info.st_uid == os.getuid() and info.st_mode & 0o022 == 0)))
         except OSError:
             return False
 
@@ -476,7 +502,7 @@ class StandaloneUSB:
         artifact.require(destination.suffix == ".plist" and not destination.exists()
                          and not destination.is_symlink(),
                          "Invalid modern pairing destination")
-        helper = self.executable.with_name("zag-modern-pairing-create")
+        helper = self.modern_pairing_helper()
         try:
             result = subprocess.run([str(helper), "--create", self.target_udid, str(destination)],
                                     capture_output=True, timeout=95, check=False)
@@ -493,8 +519,9 @@ class StandaloneUSB:
                          and reply.get("os_version") == info["ProductVersion"],
                          "Modern pairing was not confirmed; no automatic retry")
         mode = destination.lstat()
-        artifact.require(stat.S_ISREG(mode.st_mode) and mode.st_uid == os.getuid()
-                         and mode.st_mode & 0o077 == 0 and 0 < mode.st_size <= 32768,
+        artifact.require(stat.S_ISREG(mode.st_mode) and 0 < mode.st_size <= 32768
+                         and (sys.platform == "win32"
+                              or (mode.st_uid == os.getuid() and mode.st_mode & 0o077 == 0)),
                          "Invalid private modern pairing record")
 
     def prepare_zag_pairing(self, identifier, destination):
@@ -519,8 +546,9 @@ class StandaloneUSB:
         artifact.require(result.returncode == 0 and result.stdout.strip() == b'{"prepared":true}',
                          "Dedicated pairing was not confirmed. Unlock the original device and retry.")
         info = Path(destination).lstat()
-        artifact.require(stat.S_ISREG(info.st_mode) and info.st_mode & 0o077 == 0
-                         and info.st_uid == os.getuid() and 0 < info.st_size <= 32768,
+        artifact.require(stat.S_ISREG(info.st_mode) and 0 < info.st_size <= 32768
+                         and (sys.platform == "win32" or
+                              (info.st_mode & 0o077 == 0 and info.st_uid == os.getuid())),
                          "Invalid dedicated pairing record")
 
     def copy_from_app(self, identifier, bundle, remote, destination):
@@ -635,9 +663,20 @@ def confirm_action(approve, message, expected, action):
     return approve(f"{message} Type {expected}: ")
 
 
+def automatic_setup_consent(approve):
+    channel = getattr(approve, "__self__", None)
+    return isinstance(channel, ui_protocol.Channel) and getattr(channel, "automatic_setup_consent", False) is True
+
+
+def automatic_install_confirmation(consent, *, installed, explicit_upgrade, replace_same_build):
+    # Do not silently turn an Install action into an unrequested upgrade,
+    # or approve a same-build replacement.
+    return consent and not replace_same_build and (installed is None or explicit_upgrade)
+
+
 def validate_and_install(signed, release, team, apple_root, scratch, device, target, udid, approve, certificate,
                          installed=None, check_authorization=releases.check_fresh, *, replace_same_build=False,
-                         renewal_receipt=None):
+                         renewal_receipt=None, automatic_install=False):
     expected = artifact.mapped_bundle(team)
     evidence = artifact.validate(signed, team, udid, apple_root, expected_signer=certificate,
                                  **({"renewal_evidence": True} if renewal_receipt is not None else {}))
@@ -674,9 +713,10 @@ def validate_and_install(signed, release, team, apple_root, scratch, device, tar
         native_receipt = device.preflight_signed(
             signed, release, team, apple_root, certificate,
             previous=prior, check_authorization=check_authorization)
-    artifact.require(confirm_action(approve, f"{operation} {label}?", confirmation,
-                                     "Replace" if replace_same_build else ("Upgrade" if installed is not None else "Install")) == confirmation,
-                     "Installation cancelled")
+    if not automatic_install or replace_same_build:
+        artifact.require(confirm_action(approve, f"{operation} {label}?", confirmation,
+                                         "Replace" if replace_same_build else ("Upgrade" if installed is not None else "Install")) == confirmation,
+                         "Installation cancelled")
     artifact.require(device.usb_device() == (target, udid), "The trusted USB device changed")
     device.check_compatibility(info)
     artifact.require(installed_app(device, target, expected) == installed,
@@ -802,7 +842,7 @@ def install_imported(source, expected_bundle, expected_version, expected_build, 
         channel.progress("provisioning")
         return team
     auth, helper, openssl, anisette = cache.installer_tools(ROOT, native=True)
-    store = desktop.Keychain(helper)
+    store = desktop.credential_store(helper)
     portal = ImportedProvisioning(None, udid, store, openssl, choose_team, approve, anisette,
                                   components=components, imported_bundle=original, imported_name=display_name)
     channel.progress("authentication")
@@ -938,6 +978,7 @@ def install_verified(release, local_source, apple_root, endpoint, upgrade_team, 
                      approve, check_authorization, *, replace_same_build=False, defer_setup=False,
                      account_bootstrap_dev=False, fresh_local=False, local_gui=False):
     channel = getattr(approve, "__self__", None)
+    setup_consent = automatic_setup_consent(approve) and isinstance(device, StandaloneUSB) and device.target_transport == "usb"
     def progress(stage):
         if isinstance(channel, ui_protocol.Channel):
             channel.progress(stage)
@@ -979,10 +1020,11 @@ def install_verified(release, local_source, apple_root, endpoint, upgrade_team, 
         installed = installed_app(device, target, artifact.mapped_bundle(upgrade_team))
         check_destination(installed, release, upgrade, replace_same_build=replace_same_build)
 
+    transfer_code = None
     auto_upgrade = defer_setup and upgrade_team is None and not fresh_local and not local_team_discovery
 
     def choose_team(teams):
-        nonlocal installed, upgrade, replace_same_build
+        nonlocal installed, upgrade, replace_same_build, transfer_code
         teams = [team for team in teams if isinstance(team["id"], str) and artifact.TEAM.fullmatch(team["id"])
                  and (upgrade_team is None or team["id"] == upgrade_team)]
         artifact.require(teams, "Apple returned no matching Personal Team")
@@ -1011,8 +1053,17 @@ def install_verified(release, local_source, apple_root, endpoint, upgrade_team, 
                           and current.get("bundleVersion") == release["build"])
             check_destination(current, release, True, replace_same_build=same_build)
             receipt = store.read(desktop.scope("installed-leaf", udid.casefold(), team))
-            artifact.require(receipt is not None and re.fullmatch(rb"[0-9a-f]{64}", receipt),
-                             "Original signing receipt unavailable. In-place recovery is blocked.")
+            if (receipt is None and sys.platform == "win32" and isinstance(device, StandaloneUSB)
+                    and device.target_transport == "usb" and isinstance(channel, ui_protocol.Channel)):
+                transfer_code = channel.ask(
+                    "No signing receipt was found on this PC. In the installed Zag Store, select Prepare Signing Identity Transfer. "
+                    "Keep that screen open and enter its 24-character verification code. You will need the original signing key. "
+                    "Cancel if the app cannot prepare a transfer.", secret=True).strip().lower()
+                portal.verified_transfer_leaf = handoff.verified_transfer_leaf(
+                    device, target, udid, team, portal.account_id, transfer_code, scratch)
+            else:
+                artifact.require(receipt is not None and re.fullmatch(rb"[0-9a-f]{64}", receipt),
+                                 "Original signing receipt unavailable. In-place recovery is blocked.")
             if same_build:
                 preparation_message = (
                     f"Prepare an in-place replacement of {artifact.mapped_bundle(team)} "
@@ -1037,23 +1088,21 @@ def install_verified(release, local_source, apple_root, endpoint, upgrade_team, 
                              "Original signing receipt unavailable. In-place recovery is blocked.")
         artifact.require(current == installed, "Destination inventory changed before provisioning")
         check_authorization(release)
-        preparation_message = preparation_message or (
-            f"Use {team} as your Personal Team and allow Apple provisioning?"
-        )
-        artifact.require(
-            confirm_action(
-                approve,
-                preparation_message,
-                "PROVISION",
-                "Continue",
-            ) == "PROVISION",
-            "Apple provisioning cancelled",
-        )
+        # The selected GUI install already authorises ordinary provisioning.
+        # An unexpected existing installation still needs its original prompt.
+        if not setup_consent or preparation_message is not None:
+            preparation_message = preparation_message or (
+                f"Use {team} as your Personal Team and allow Apple provisioning?"
+            )
+            artifact.require(
+                confirm_action(approve, preparation_message, "PROVISION", "Continue") == "PROVISION",
+                "Apple provisioning cancelled",
+            )
         progress("provisioning")
         return team
 
     auth, helper, openssl, anisette = cache.installer_tools(ROOT, native=endpoint is None)
-    store = desktop.Keychain(helper)
+    store = desktop.credential_store(helper)
     portal = desktop.Provisioning(endpoint, udid, store, openssl, choose_team, approve, anisette, upgrade or fresh_local, components)
     # Offer portability for capable official releases, including verified
     # in-place upgrades. The receiving app validates an empty account library,
@@ -1062,26 +1111,42 @@ def install_verified(release, local_source, apple_root, endpoint, upgrade_team, 
     if isinstance(channel, ui_protocol.Channel):
         channel.setup_capabilities(info.get("ZagAutomaticSigningSetup") is True,
                                    info.get("ZagDesktopAccountBootstrap") is True)
-    account_bootstrap = ((defer_setup or account_bootstrap_dev)
+    wired_setup_required = (sys.platform == "win32" and isinstance(device, StandaloneUSB)
+                            and device.target_transport != "usb")
+    account_bootstrap = (not wired_setup_required and (defer_setup or account_bootstrap_dev)
                          and endpoint is None and anisette is not None
                          and info.get("ZagAutomaticSigningSetup") is True
                          and info.get("ZagDesktopAccountBootstrap") is True)
     artifact.require(not account_bootstrap_dev or account_bootstrap,
                      "Local candidate does not advertise experimental account bootstrap")
     if account_bootstrap:
-        artifact.require(confirm_action(approve,
-            "Use the Apple ID from this Mac in Zag Store if its account library is empty? "
-            "Only its developer session and signing identity will be transferred privately over the selected trusted connection.",
-            "ACCOUNT", "Continue") == "ACCOUNT", "Apple ID transfer cancelled")
+        if not setup_consent:
+            artifact.require(confirm_action(approve,
+                ("Use the Apple ID from this PC in Zag Store if its account library is empty? " if sys.platform == "win32"
+                 else "Use the Apple ID from this Mac in Zag Store if its account library is empty? ")
+                + "Only its developer session and signing identity will be transferred privately over the selected trusted connection.",
+                "ACCOUNT", "Continue") == "ACCOUNT", "Apple ID transfer cancelled")
         portal.account_bootstrap = True
     progress("authentication")
     team, identity, profiles = portal.run(auth)
     progress("signing")
+    if transfer_code is not None:
+        original_authorization = check_authorization
+
+        def check_authorization(candidate):
+            original_authorization(candidate)
+            expected = handoff.verified_transfer_leaf(device, target, udid, team, portal.account_id, transfer_code, scratch)
+            artifact.require(expected == portal.verified_transfer_leaf == hashlib.sha256(identity.certificate).hexdigest(),
+                             "Invalid signing recovery request")
+
+        check_authorization(release)
     signed = desktop.sign(artifact, app, relative, team, udid, identity, profiles, components, root, helper, scratch)
     progress("installation")
     result = validate_and_install(signed, release, team, root, scratch, device, target, udid,
                                   approve, identity.certificate, installed, check_authorization,
                                   replace_same_build=replace_same_build,
+                                  automatic_install=automatic_install_confirmation(setup_consent, installed=installed,
+                                      explicit_upgrade=upgrade_team is not None, replace_same_build=replace_same_build),
                                   renewal_receipt=lambda result, evidence: desktop.save_renewal_receipt(store, portal, result, evidence))
     try:
         store.write(portal.receipt_item, hashlib.sha256(identity.certificate).hexdigest().encode("ascii"))
@@ -1092,7 +1157,10 @@ def install_verified(release, local_source, apple_root, endpoint, upgrade_team, 
     if defer_setup and info.get("ZagAutomaticSigningSetup") is not True:
         result["signing_setup"] = "unsupported"
     if info.get("ZagAutomaticSigningSetup") is True:
-        if defer_setup and not (account_bootstrap and portal.account_credential):
+        if wired_setup_required:
+            result["signing_setup"] = "requires_usb"
+            return result
+        if defer_setup and not setup_consent and not (account_bootstrap and portal.account_credential):
             portal.account_credential = None
             result["signing_setup"] = "incomplete"
             print("Installation verified. Use Resume Signing Setup when ready; no pairing changes have been requested.", flush=True)
@@ -1106,6 +1174,7 @@ def install_verified(release, local_source, apple_root, endpoint, upgrade_team, 
             result.update(handoff.automatic(ROOT, cache, scratch, device, target, udid, team, identity.key_item,
                                             identity.certificate, identity.key, openssl, observed,
                                             account_credential=portal.account_credential if account_bootstrap else None,
+                                            automatic_setup=setup_consent,
                                             phase_changed=channel.handoff_phase if isinstance(channel, ui_protocol.Channel) else lambda _: None))
         except (OSError, ValueError, subprocess.SubprocessError) as error:
             print(f"Signing Setup is incomplete. {error if type(error) is ValueError else 'Check USB and retry.'}", file=sys.stderr)
@@ -1120,8 +1189,13 @@ def stage_local_candidate(source, candidate, expected_sha, version, build):
     version_number(version)
     version_number(build)
     digest = hashlib.sha256()
-    fd = os.open(source, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-    with os.fdopen(fd, "rb") as stream:
+    if sys.platform == "win32":
+        from windows_files import open_regular_input
+        stream = open_regular_input(source)
+    else:
+        fd = os.open(source, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        stream = os.fdopen(fd, "rb")
+    with stream:
         info = os.fstat(stream.fileno())
         artifact.require(stat.S_ISREG(info.st_mode) and 0 < info.st_size <= releases.MAX_IPA,
                          "Local candidate must be a nonempty regular IPA within the size limit")
@@ -1197,7 +1271,8 @@ def install_local_gui(source, sha256, version, build, scratch, device, cache, ap
     artifact.require(confirm_action(
         approve,
         f"Use unpublished Zag Store {version} (Build {build})? "
-        "Its supplied SHA-256 and application metadata have been verified. "
+        "The selected file matches its supplied SHA-256 and application metadata. "
+        "This is a local testing build, not an authenticated official release. "
         "This does not change the official release channels.",
         "LOCAL-BUILD", "Continue") == "LOCAL-BUILD",
         "Local candidate installation cancelled")
@@ -1218,21 +1293,35 @@ def native_gui_helper(args):
                      and args.mode in ("install", "setup", "install-imported", "install-local-candidate")
                      and not args.native_install_dev and args.native_dev_helper is None,
                      "Native GUI developer mode requires bundled standalone install or setup")
+    windows = sys.platform == "win32"
     if args.mode == "install-local-candidate":
-        info_path = ROOT.parent.parent / "Info.plist"
-        artifact.require(info_path.is_file(),
-                         "Local candidate capability unavailable")
-        with info_path.open("rb") as stream:
-            info = plistlib.load(stream)
-        artifact.require(info.get("ZagLocalCandidateDevelopment") is True
-                         and info.get("ZagNativeInstallDevelopment") is True
-                         and info.get("ZagEngineBundled") is True
-                         and args.target_transport == "usb",
-                         "Local candidate development mode is disabled")
+        if windows:
+            # The dedicated GUI action explicitly authorises this private workflow.
+            # Retain all packaged helper, device binding, artifact and signer checks.
+            artifact.require(getattr(args, "automatic_setup_consent", False) is True
+                             and args.target_transport == "usb" and args.target_udid is not None,
+                             "Windows Local Zag Store requires an explicitly selected USB device and setup consent")
+        else:
+            info_path = ROOT.parent.parent / "Info.plist"
+            artifact.require(info_path.is_file(),
+                             "Local candidate capability unavailable")
+            with info_path.open("rb") as stream:
+                info = plistlib.load(stream)
+            artifact.require(info.get("ZagLocalCandidateDevelopment") is True
+                             and info.get("ZagNativeInstallDevelopment") is True
+                             and info.get("ZagEngineBundled") is True
+                             and args.target_transport == "usb",
+                             "Local candidate development mode is disabled")
+    if windows:
+        artifact.require(args.mode in ("install", "install-imported", "setup", "install-local-candidate")
+                         and valid_target_transport(args.target_transport)
+                         and (args.mode not in ("setup", "install-local-candidate") or args.target_transport == "usb")
+                         and args.target_udid is not None,
+                         "Select a trusted device. Signing setup requires USB.")
     expected = ROOT / "helpers"
     artifact.require(args.precompiled_helpers == expected and not expected.is_symlink(),
                      "Native GUI developer mode requires its bundled helpers")
-    helper = expected / "zag-usb"
+    helper = expected / ("zag-usb.exe" if windows else "zag-usb")
     StandaloneUSB(ROOT, helper)  # Check ownership, permissions and executable type.
     result = subprocess.run([str(helper), "capabilities"], capture_output=True, timeout=10)
     artifact.require(result.returncode == 0 and len(result.stdout) <= 4096,
@@ -1255,7 +1344,7 @@ def list_account_app_ids(cache, approve, *, authentication_only=False, certifica
         artifact.require(re.fullmatch(r"[0-9]{1,5}", choice) and 1 <= int(choice) <= len(teams), "Team selection cancelled")
         return teams[int(choice) - 1]["id"]
     auth, signer, openssl, anisette = cache.installer_tools(ROOT, native=True)
-    portal = desktop.AppIDInventory(desktop.Keychain(signer), openssl, choose_team, approve, anisette,
+    portal = desktop.AppIDInventory(desktop.credential_store(signer), openssl, choose_team, approve, anisette,
                                     authentication_only=authentication_only, certificates_only=certificates_only,
                                     certificate_import_scope=certificate_import_scope, certificate_export=certificate_export,
                                     certificate_revoke=certificate_revoke)
@@ -1266,6 +1355,7 @@ def list_account_app_ids(cache, approve, *, authentication_only=False, certifica
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ui-pipe", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--automatic-setup-consent", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--precompiled-helpers", type=Path, metavar="DIRECTORY",
                         help=argparse.SUPPRESS)
     parser.add_argument("--usb-transport", choices=("coredevice", "standalone"),
@@ -1275,7 +1365,7 @@ def main():
     parser.add_argument("--native-dev-helper", type=Path, help=argparse.SUPPRESS)
     parser.add_argument("--native-gui-dev", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--target-udid", help=argparse.SUPPRESS)
-    parser.add_argument("--target-transport", choices=("usb", "network"), help=argparse.SUPPRESS)
+    parser.add_argument("--target-transport", type=lambda value: value if valid_target_transport(value) else parser.error("Invalid device transport"), help=argparse.SUPPRESS)
     modes = parser.add_subparsers(dest="mode", required=True)
     modes.add_parser("app-ids", help="Read-only Apple Personal Team App ID inventory")
     certificates = modes.add_parser("certificates", help="Apple Personal Team development certificate inventory")
@@ -1333,14 +1423,26 @@ def main():
     args = parser.parse_args()
     channel = None
     try:
-        artifact.require(sys.platform == "darwin", "Use macOS")
+        windows = sys.platform == "win32"
+        artifact.require(sys.platform == "darwin" or windows, "Use macOS or Windows")
+        if windows:
+            artifact.require(args.mode in ("sign-in", "sign-out", "session-status", "app-ids",
+                                          "certificates", "install", "install-imported", "setup", "install-local-candidate"),
+                             "This Windows engine build does not support this operation")
+            artifact.require(args.mode not in ("install", "install-imported", "setup", "install-local-candidate") or args.native_gui_dev,
+                             "Windows installation requires the bundled development device transport")
+            artifact.require(args.precompiled_helpers is not None and
+                             (args.ui_pipe or args.mode == "session-status"),
+                             "Windows account operations require packaged helpers and the private pipe")
         if args.mode == "session-status":
             artifact.require(not args.ui_pipe and args.precompiled_helpers is not None
                              and 0 < len(args.account) <= 32,
                              "Session status requires packaged helpers and explicit accounts")
-            cache = desktop.PrecompiledCache(args.precompiled_helpers)
-            signer, _ = cache.signer_tools(ROOT)
-            store = desktop.Keychain(signer)
+            signer = None
+            if not windows:
+                cache = desktop.PrecompiledCache(args.precompiled_helpers)
+                signer, _ = cache.signer_tools(ROOT)
+            store = desktop.credential_store(signer)
             print(json.dumps([desktop.local_session_status(store, email.strip()) for email in args.account]))
             return 0
         if args.ui_pipe:
@@ -1365,6 +1467,11 @@ def main():
         artifact.require(not local_account_dev or developer_native,
                          "Account bootstrap testing requires interactive native developer USB and a newer local build")
         gui_helper = native_gui_helper(args) if args.native_gui_dev else None
+        if args.automatic_setup_consent:
+            artifact.require(gui_helper is not None and args.ui_pipe and args.target_udid is not None
+                             and args.target_transport == "usb" and args.mode in ("install", "install-local-candidate", "setup"),
+                             "Automatic setup requires an explicit native GUI USB installation or recovery")
+            channel.automatic_setup_consent = True
         artifact.require(args.mode != "install-local-candidate"
                          or (gui_helper is not None and args.target_udid is not None
                              and args.target_transport == "usb"),
@@ -1388,11 +1495,23 @@ def main():
                              and not helper.is_symlink() and helper.is_file()
                              and os.access(helper, os.X_OK),
                              "Native developer mode requires an absolute executable --native-dev-helper")
-        with desktop.locked_cache(precompiled=args.precompiled_helpers) as cache:
+        if windows:
+            from windows_account import locked_accounts
+            cache_context = locked_accounts(args.precompiled_helpers)
+        else:
+            cache_context = desktop.locked_cache(precompiled=args.precompiled_helpers)
+        with cache_context as cache:
+            if windows:
+                if args.mode in ("install", "install-imported", "setup", "install-local-candidate"):
+                    artifact.windows_signer, artifact.windows_openssl = cache.signer_tools(ROOT)
+                elif args.mode == "certificates":
+                    artifact.windows_openssl = cache.openssl_tool()
             if args.mode == "sign-out":
                 account = args.account.strip()
-                signer, _ = cache.signer_tools(ROOT)
-                desktop.Keychain(signer).delete_session(desktop.session_scope(account))
+                signer = None
+                if not windows:
+                    signer, _ = cache.signer_tools(ROOT)
+                desktop.credential_store(signer).delete_session(desktop.session_scope(account))
                 result = {"signed_out": account}
             elif args.mode == "sign-in":
                 session, account, team = list_account_app_ids(cache, approve, authentication_only=True)
@@ -1456,12 +1575,14 @@ def main():
                         command = handoff.send if args.mode == "handoff" else handoff.retry
                         if gui_helper is not None:
                             bundle = artifact.mapped_bundle(args.team)
-                            artifact.require(confirm_action(approve, f"Resume Signing Setup for {bundle}?", "SETUP", "Resume Setup") == "SETUP",
-                                             "Signing Setup cancelled")
+                            if not automatic_setup_consent(approve):
+                                artifact.require(confirm_action(approve, f"Resume Signing Setup for {bundle}?", "SETUP", "Resume Setup") == "SETUP",
+                                                 "Signing Setup cancelled")
                         if args.mode == "setup" and channel is not None:
                             channel.progress("handoff")
                             result = command(ROOT, cache, scratch, device, args.team,
-                                             phase_changed=channel.handoff_phase)
+                                             phase_changed=channel.handoff_phase,
+                                             automatic_setup=automatic_setup_consent(approve))
                         else:
                             result = command(ROOT, cache, scratch, device, args.team)
                         if gui_helper is not None:
@@ -1484,7 +1605,8 @@ def main():
                                                              team=None if args.team == "auto" else args.team)
                         else:
                             release, release_helper = releases.discover(ROOT, cache, args.expect_tag, args.channel)
-                            result = install_release(release, release_helper, args.apple_root, os.environ.get("ZAG_ANISETTE_URL", ""),
+                            result = install_release(release, release_helper, args.apple_root,
+                                                     "" if windows else os.environ.get("ZAG_ANISETTE_URL", ""),
                                                      args.upgrade, scratch, device, cache, approve=approve,
                                                      defer_setup=gui_helper is not None)
         if channel is not None:

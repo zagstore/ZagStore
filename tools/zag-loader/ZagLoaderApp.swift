@@ -3407,6 +3407,9 @@ final class InstallerController: ObservableObject {
             process.arguments = [script, "--ui-pipe", "--precompiled-helpers",
                                  root + "/helpers", "--usb-transport", "standalone"]
                 + (nativeDev && !appIDsOnly && signOut == nil ? ["--native-gui-dev", "--target-udid", targetID ?? "", "--target-transport", targetTransport ?? ""] : [])
+            if nativeDev && !appIDsOnly && signOut == nil && tvRecord == nil && importedURL == nil && targetTransport == "usb" {
+                process.arguments = (process.arguments ?? []) + ["--automatic-setup-consent"]
+            }
             if let tvRecord, let tvOS, let importedURL, let importedMetadata, let targetID {
                 process.arguments = [root + "/tools/zag-loader/tvos_gui.py", "--helpers", root + "/helpers",
                     "--record", tvRecord, "--udid", targetID, "--os", tvOS, "--ipa", importedURL.path,
@@ -3704,8 +3707,10 @@ final class InstallerController: ObservableObject {
                               "awaiting_app": "Open Zag Store on your device",
                               "transferring_account": "Transferring Apple ID",
                               "transferring_identity": "Transferring signing identity",
-                              "awaiting_confirmation": "Confirm Signing Setup on your device",
-                              "awaiting_pairing": "Choose pairing on your device",
+                              "awaiting_confirmation": "Verifying signing identity on your device",
+                              "awaiting_replacement_approval": "Approve signing identity replacement on your device",
+                              "replacing_identity": "Replacing signing identity",
+                              "awaiting_pairing": "Checking installation pairing",
                               "preparing_pairing": "Preparing dedicated pairing",
                               "awaiting_pairing_validation": "Pairing confirmation pending",
                               "pairing_staged": "Enable LocalDevVPN on your device"]
@@ -3881,10 +3886,17 @@ final class InstallerController: ObservableObject {
                         independentRenewalVerified = ["activated", "unchanged"].contains(pairing) &&
                             result["installation_verified"] as? Bool == true
                     }
-                    if setupVerified {
+                    if result["signing_identity"] as? String == "kept_existing" {
+                        // The device kept its own valid identity; this copy renews from the computer.
+                        status = "Installed · Zag Store kept its own working signing identity"
+                    } else if setupVerified {
                         status = "Installed and Signing Setup verified"
                     } else if result["signing_identity"] as? String == "imported" {
                         status = "Installed · Signing identity ready · Pairing optional"
+                    } else if ["rejected", "unconfirmed"].contains(result["signing_identity"] as? String ?? ""),
+                              let guidance = result["identity_guidance"] as? String, !guidance.isEmpty {
+                        // Delivery is not adoption: show the receiver's reason or the unconfirmed state.
+                        status = String(guidance.prefix(512))
                     } else if result["signing_setup"] as? String == "unsupported" {
                         status = "Installed. This iOS build does not support desktop Signing Setup or Apple ID transfer."
                     } else if result["signing_setup"] as? String == "incomplete" {
@@ -8000,6 +8012,11 @@ private struct InstallerView: View {
                     .padding(10)
                     .background(surface, in: RoundedRectangle(cornerRadius: RefractionPalette.radius))
                     .overlay { RoundedRectangle(cornerRadius: RefractionPalette.radius).strokeBorder(border, lineWidth: 1) }
+                }
+                if nativeDevelopment && device.usb && !device.isAppleTV && !completed && !installer.busy && (importedIPA == nil || localCandidateSHA != nil) {
+                    Text(DesktopLanguage.copy("Installation includes signing setup, pairing and, if needed, local Apple authentication provisioning and a first development certificate. On USB, the selected Apple ID session can be transferred if Zag Store has no accounts."))
+                        .font(.caption).foregroundStyle(muted)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 InstallerProgressControl(title: actionTitle,
                                          milestone: installer.externalDeviceOperation ? "Device maintenance" : installer.prompt == nil ? installer.milestone : "Awaiting your confirmation",

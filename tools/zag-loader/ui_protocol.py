@@ -212,6 +212,7 @@ class Channel:
     def handoff_phase(self, phase):
         if phase not in ("delivering", "awaiting_app", "transferring_account",
                          "transferring_identity", "awaiting_confirmation", "awaiting_pairing",
+                         "awaiting_replacement_approval", "replacing_identity",
                          "preparing_pairing", "awaiting_pairing_validation", "pairing_staged"):
             raise ValueError("Invalid signing setup phase")
         self.send({"type": "handoff_phase", "phase": phase})
@@ -244,6 +245,17 @@ class Channel:
             message += " " + error.hint
         if type(error.code) is int and -(2**31) <= error.code < 2**31:
             message += f" (Apple code {error.code})"
+        if sys.platform == "win32" and isinstance(error, AppleFailure) and error.trace:
+            # Project only known operations and HTTP status. Never surface response text.
+            steps = []
+            for part in error.trace.split(" > "):
+                match = re.fullmatch(r"(lookup|(?:reauth-)?srp-(?:init|complete)|verification-request|code-submission|apptokens|teams) ([1-5][0-9]{2})(?: \(.*\))?", part)
+                if match:
+                    steps.append(" ".join(match.groups()))
+            if steps:
+                if steps[-1] == "apptokens 200" and error.code == -80046:
+                    message = "Apple declined the developer application token (Apple code -80046). Team discovery has not started."
+                message += "\n" + " → ".join(steps[:24])
         self.send({"type": "error", "message": message})
 
     COMPONENT_STAGES = {
@@ -381,6 +393,21 @@ class Channel:
             "TypeError", "KeyError", "OSError", "BadZipFile", "InvalidFileException",
         ):
             guidance[local] = local + "."
+        if sys.platform == "win32":
+            guidance.update({
+                "Invalid signing recovery request": "Could not verify the original signing identity. Use the same Apple ID and team, connect over USB, and prepare a fresh transfer in Zag Store. No app was removed.",
+                "Apple root certificate missing": "Apple trust certificate missing. Reinstall Zag Loader.",
+                "Apple root certificate integrity failure": "Apple trust certificate damaged. Reinstall Zag Loader.",
+                "Apple ADI TLS verification failed": "Apple provisioning could not verify gsa.apple.com. Check the date and network.",
+                "Apple ADI connection failed": "Could not reach Apple for local provisioning. Check your connection.",
+                "Original signing receipt unavailable. In-place recovery is blocked.":
+                    "The original signing receipt is missing on this PC. Connect over USB to verify a transfer, or use the computer that installed Zag Store. Importing a certificate alone cannot prove which key signed this copy. Your app and data are unchanged.",
+                "Export passwords must match and contain at least eight bytes": "Use matching export passwords of at least eight bytes.",
+                "Previous certificate issuance is unresolved. Check Apple certificate inventory before retrying.":
+                    "Apple has not confirmed the earlier request. Open Certificates to check before retrying.",
+            })
+            if re.fullmatch(r"Apple ADI failed with status \d{1,6} after \d{1,3} Apple requests\.", message):
+                guidance[message] = message
         detail = guidance.get(message)
 
         if detail is None:
@@ -432,6 +459,61 @@ class Channel:
         return self.ask(message, confirmation=expected, action=action)
 
 
+def native_chunks(stream, deadline, command, timeout):
+    if os.name != "nt":
+        with selectors.DefaultSelector() as selector:
+            selector.register(stream, selectors.EVENT_READ)
+            while True:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0 or not selector.select(remaining):
+                    raise subprocess.TimeoutExpired(command, timeout)
+                data = os.read(stream.fileno(), 4096)
+                if not data:
+                    return
+                yield data
+    else:
+        # Windows selectors only support sockets. Keep the pipe reader bounded
+        # and let the caller terminate the child on timeout or cancellation.
+        import queue
+        import threading
+
+        chunks = queue.Queue(maxsize=4)
+        stopped = threading.Event()
+
+        def read():
+            while not stopped.is_set():
+                try:
+                    data = os.read(stream.fileno(), 4096)
+                except OSError as error:
+                    data = error
+                while not stopped.is_set():
+                    try:
+                        chunks.put(data, timeout=0.1)
+                        break
+                    except queue.Full:
+                        continue
+                if not data or isinstance(data, OSError):
+                    return
+
+        threading.Thread(target=read, daemon=True).start()
+        try:
+            while True:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise subprocess.TimeoutExpired(command, timeout)
+                try:
+                    data = chunks.get(timeout=remaining)
+                except queue.Empty:
+                    raise subprocess.TimeoutExpired(command, timeout) from None
+                if isinstance(data, OSError):
+                    raise data
+                if not data:
+                    return
+                yield data
+        finally:
+            stopped.set()
+
+
 def run_native_install(command, callback, *, timeout=1800):
     """Read bounded structured native events without exposing native logs or changing CLI output."""
     environment = dict(os.environ, ZAG_NATIVE_PROGRESS="1")
@@ -443,42 +525,34 @@ def run_native_install(command, callback, *, timeout=1800):
             final = None
             phases = ("transfer", "verification", "installing", "readback")
             previous = (-1, -1)
-            with selectors.DefaultSelector() as selector:
-                selector.register(child.stdout, selectors.EVENT_READ)
-                while True:
-                    remaining = deadline - time.monotonic()
-                    if remaining <= 0 or not selector.select(remaining):
-                        raise subprocess.TimeoutExpired(command, timeout)
-                    data = os.read(child.stdout.fileno(), 4096)
-                    if not data:
-                        break
-                    received += len(data)
-                    if received > 256 * 1024:
-                        raise ValueError("Native installation response is oversized")
-                    pending.extend(data)
-                    while b"\n" in pending:
-                        line, _, rest = pending.partition(b"\n")
-                        pending = bytearray(rest)
-                        if not line or len(line) > 4096 or final is not None:
-                            raise ValueError("Invalid native installation response")
-                        try:
-                            item = json.loads(line)
-                        except (ValueError, UnicodeError):
-                            raise ValueError("Invalid native installation response") from None
-                        if type(item) is not dict:
-                            raise ValueError("Invalid native installation response")
-                        if set(item) == {"native_progress", "percent"}:
-                            phase, percent = item["native_progress"], item["percent"]
-                            if phase not in phases or type(percent) is not int or not 0 <= percent <= 100:
-                                raise ValueError("Invalid native installation progress")
-                            position = (phases.index(phase), percent)
-                            if position > previous:
-                                callback(phase, percent)
-                                previous = position
-                        else:
-                            final = bytes(line)
-                    if len(pending) > 4096:
-                        raise ValueError("Native installation response is oversized")
+            for data in native_chunks(child.stdout, deadline, command, timeout):
+                received += len(data)
+                if received > 256 * 1024:
+                    raise ValueError("Native installation response is oversized")
+                pending.extend(data)
+                while b"\n" in pending:
+                    line, _, rest = pending.partition(b"\n")
+                    pending = bytearray(rest)
+                    if not line or len(line) > 4096 or final is not None:
+                        raise ValueError("Invalid native installation response")
+                    try:
+                        item = json.loads(line)
+                    except (ValueError, UnicodeError):
+                        raise ValueError("Invalid native installation response") from None
+                    if type(item) is not dict:
+                        raise ValueError("Invalid native installation response")
+                    if set(item) == {"native_progress", "percent"}:
+                        phase, percent = item["native_progress"], item["percent"]
+                        if phase not in phases or type(percent) is not int or not 0 <= percent <= 100:
+                            raise ValueError("Invalid native installation progress")
+                        position = (phases.index(phase), percent)
+                        if position > previous:
+                            callback(phase, percent)
+                            previous = position
+                    else:
+                        final = bytes(line)
+                if len(pending) > 4096:
+                    raise ValueError("Native installation response is oversized")
             if pending:
                 raise ValueError("Incomplete native installation response")
             code = child.wait(timeout=max(0.001, deadline - time.monotonic()))

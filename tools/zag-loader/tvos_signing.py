@@ -14,6 +14,7 @@ import argparse
 import datetime as dt
 import hashlib
 import json
+import os
 import plistlib
 import re
 import struct
@@ -168,11 +169,22 @@ def check_tvos_bundle(app, *, device_os=None, signed=False, allow_extensions=Fal
             "minimum_os": minimum, "architectures": architectures}
 
 
-def extract_ipa(ipa, scratch):
-    require(ipa.is_file() and not ipa.is_symlink() and 0 < ipa.stat().st_size <= 512 * 1024 * 1024, "Invalid IPA")
-    with zipfile.ZipFile(ipa) as archive:
-        relative, _ = artifact().main_bundle(archive)
-        artifact().extract(archive, scratch)
+def extract_ipa(ipa, scratch, *, expected_sha256=None):
+    if sys.platform == "win32":
+        from windows_files import open_regular_input
+        source = open_regular_input(ipa)
+    else:
+        require(ipa.is_file() and not ipa.is_symlink(), "Invalid IPA")
+        source = ipa.open("rb")
+    with source:
+        require(0 < os.fstat(source.fileno()).st_size <= 512 * 1024 * 1024, "Invalid IPA")
+        if expected_sha256 is not None:
+            require(hashlib.file_digest(source, "sha256").hexdigest() == expected_sha256,
+                    "The selected IPA changed after import")
+            source.seek(0)
+        with zipfile.ZipFile(source) as archive:
+            relative, _ = artifact().main_bundle(archive)
+            artifact().extract(archive, scratch)
     return scratch / relative, relative
 
 
@@ -275,8 +287,18 @@ def sign(app, relative, team, udid, identity, profile, suffix, root, helper, scr
     with zipfile.ZipFile(signed, "x", compression=zipfile.ZIP_DEFLATED, compresslevel=3) as archive:
         for path in sorted(app.rglob("*")):
             require(not path.is_symlink(), "Unexpected symbolic link after signing")
-            archive.write(path, relative / path.relative_to(app))
+            archive.write(path, relative.joinpath(*path.relative_to(app).parts).as_posix())
     return signed, destination
+
+
+def verify_windows_signed_bundle(app, certificate, components, scratch):
+    signer = artifact().windows_signer
+    require(signer is not None, "Bundled strict Zsign verifier is unavailable")
+    leaf = scratch / "verify-leaf.der"
+    leaf.write_bytes(certificate)
+    manifest = scratch / "verify-components.plist"
+    manifest.write_bytes(plistlib.dumps(components))
+    desktop.command([signer, "verify", app, leaf, manifest], stage="Verify signed tvOS bundle")
 
 
 def validate_signed(ipa, team, udid, certificate, device_os, root, expected_bundle):
@@ -286,13 +308,19 @@ def validate_signed(ipa, team, udid, certificate, device_os, root, expected_bund
         app, relative = extract_ipa(ipa, scratch / "x")
         summary = check_tvos_bundle(app, device_os=device_os, signed=True)
         require(summary["bundle"] == expected_bundle, "Signed bundle identifier mismatch")
-        profile = verified_profile((app / "embedded.mobileprovision").read_bytes(), root, scratch, "embedded.mobileprovision")
+        raw_profile = (app / "embedded.mobileprovision").read_bytes()
+        profile = verified_profile(raw_profile, root, scratch, "embedded.mobileprovision")
         expected = profile_entitlements(profile, certificate, team, expected_bundle, udid)
-        artifact().command("codesign", "--verify", "--deep", "--strict", str(app),
-                           stage="Verify signed bundle", component=relative)
-        signed = artifact().read_signed_entitlements(app, relative)
-        require(signed.get("application-identifier") == expected["application-identifier"]
-                and artifact().grants(signed, profile.get("Entitlements")), "Signed entitlements exceed the profile")
+        if sys.platform == "win32":
+            verify_windows_signed_bundle(app, certificate, {
+                "": {"provision": raw_profile, "entitlements": plistlib.dumps(expected)},
+            }, scratch)
+        else:
+            artifact().command("codesign", "--verify", "--deep", "--strict", str(app),
+                               stage="Verify signed bundle", component=relative)
+            signed = artifact().read_signed_entitlements(app, relative)
+            require(signed.get("application-identifier") == expected["application-identifier"]
+                    and artifact().grants(signed, profile.get("Entitlements")), "Signed entitlements exceed the profile")
     return summary
 
 

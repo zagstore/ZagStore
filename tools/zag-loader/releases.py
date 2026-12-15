@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import re
 import subprocess
+import sys
 from urllib.parse import urlsplit
 import zipfile
 
@@ -46,6 +47,9 @@ def run_helper(args, timeout, stage):
 
 def discover(repo, cache, expected_tag=None, channel="beta"):
     require(channel in ("stable", "beta", "nightly"), "Unsupported release channel")
+    if sys.platform == "win32":
+        import windows_release
+        return windows_release.discover(cache.openssl_tool(), channel, expected_tag), None
     sources = [Path(__file__).with_name(name) for name in ("DesktopRelease.swift", "DesktopNetwork.swift")]
     sources += [repo / "Feather/Utilities" / f"ZagUpdate{name}.swift"
                 for name in ("MetadataV2", "TrustStore", "RollbackStore", "VerifiedPipeline", "V2Discovery")]
@@ -60,9 +64,13 @@ def discover(repo, cache, expected_tag=None, channel="beta"):
 def acquire(artifact, release, helper, path):
     check_fresh(release)
     release_tag(release["url"])
-    with path.open("xb"):
-        pass
-    run_helper([helper, "asset", release["url"], path], 615, "Official IPA download")
+    if sys.platform == "win32":
+        import windows_release
+        windows_release.acquire(release["url"], path)
+    else:
+        with path.open("xb"):
+            pass
+        run_helper([helper, "asset", release["url"], path], 615, "Official IPA download")
     require(0 < path.stat().st_size <= MAX_IPA and artifact.sha(path) == release["sha256"],
             "Official IPA digest differs from the signed manifest")
     with zipfile.ZipFile(path) as archive:

@@ -10,6 +10,7 @@ import plistlib
 from pathlib import Path
 import re
 import secrets
+import sys
 import time
 import uuid
 import subprocess
@@ -38,6 +39,119 @@ MODERN_PAIRING_FORMAT = "remote-pair-record-v1"
 PAIRING_WITHOUT_IDENTITY = "pairing-without-identity-v1"
 LEGACY_PAIRING_FORMAT = "lockdown-pair-record-v1"
 PAIRING_DISPOSITION_CAPABILITY = "pairing-disposition-v1"
+# The desktop understands an authenticated, reasoned refusal of the identity.
+# Older Zag Store builds ignore the bootstrap field and never send "rejected".
+IDENTITY_REJECTION_CAPABILITY = "identity-rejection-v1"
+# The receiver may keep its own valid identity for the same Apple ID and team
+# (still listed by Apple, private key present on the device) and say so with an
+# authenticated "kept" answer instead of refusing the transferred identity.
+IDENTITY_KEPT_CAPABILITY = "identity-kept-v1"
+IDENTITY_REPLACEMENT_CAPABILITY = "identity-replacement-retry-v1"
+KEPT_GUIDANCE = ("Zag Store on this device already has its own working signing identity for this Apple ID and team, "
+                 "so it kept it and signs apps with it. No certificate was created, replaced or revoked. This copy of "
+                 "Zag Store was signed by this computer, so renew it from here, or reinstall it from Zag Store on the device.")
+# Receiver refusal reasons. Each maps to a distinct, non-destructive recovery.
+IDENTITY_REJECTIONS = {
+    "existing-identity-active": (
+        "Zag Store on this device already uses a different signing certificate that Apple still lists as active. "
+        "If you still have the computer that created it, export that certificate there as PKCS#12 and import it "
+        "here with Import Certificate. Otherwise, open Manage Certificates, revoke the older certificate "
+        "(apps signed with it stop working until reinstalled), then retry Signing Setup and confirm the "
+        "replacement on the device. A private key cannot be recovered from Apple. No certificate was changed."),
+    "existing-identity-inactive": (
+        "Zag Store on this device still holds an older signing identity whose certificate Apple no longer lists. "
+        "Confirm the replacement on the device, then retry Signing Setup. Nothing was removed."),
+    "existing-identity-unverified": (
+        "Zag Store on this device holds a different signing certificate, and it could not confirm with Apple whether "
+        "that certificate is still active (the certificate list was unavailable, incomplete or for another team). "
+        "Nothing was changed. Check the connection on the device and retry Signing Setup."),
+    "existing-identity-unmigrated": (
+        "Zag Store on this device holds this certificate in an older storage format. "
+        "Open Zag Store Settings to complete its signing identity migration, then retry Signing Setup."),
+    "pending-request": (
+        "Zag Store on this device has an unresolved certificate request for this Apple ID. "
+        "Let Zag Store finish or cancel that request, then retry Signing Setup."),
+    "pending-install": (
+        "Zag Store on this device has an unfinished installation record for this copy. "
+        "Open Zag Store until the installation is confirmed, then retry Signing Setup."),
+    "different-owner": (
+        "This copy of Zag Store is recorded as belonging to a different Apple ID or Personal Team on the device. "
+        "Sign in with the Apple ID that installed it."),
+}
+
+
+UNCONFIRMED_GUIDANCE = ("Signing identity delivered over USB, but Zag Store has not confirmed that it adopted it. "
+                        "Check the Signing Setup screen on the device. Retrying is safe and sends the same certificate.")
+
+
+class SetupTimeout(ValueError):
+    """The device did not answer within the phase deadline."""
+
+
+def host_platform():
+    """The sending computer's platform for Zag Store's wording."""
+    if os.name == "nt":
+        return "windows"
+    return "macos" if sys.platform == "darwin" else "other"
+
+
+def parse_kept(payload, request_bytes):
+    """The receiver kept its own identity. Bound to the exact request."""
+    try:
+        data = strict_pairing_json(payload)
+        desktop.require(isinstance(data, dict) and set(data) == {"stored", "request"}, "Invalid identity answer")
+        bound, stored = data["request"], data["stored"]
+        desktop.require(isinstance(bound, str) and re.fullmatch(r"[0-9a-f]{64}", bound)
+                        and hmac.compare_digest(bound, hashlib.sha256(request_bytes).hexdigest()), "Invalid identity answer")
+        desktop.require(isinstance(stored, str) and re.fullmatch(r"[0-9a-f]{64}", stored), "Invalid identity answer")
+        return stored
+    except (ValueError, TypeError, KeyError, RecursionError):
+        raise ValueError("Invalid identity answer") from None
+
+
+def parse_rejection(payload, request_bytes):
+    """Strictly decode the receiver's refusal. Contains no secret material.
+
+    The refusal names the SHA-256 of the exact request it answers, so an
+    authenticated refusal cannot be replayed against a later request of the
+    same transaction."""
+    try:
+        data = strict_pairing_json(payload)
+        desktop.require(isinstance(data, dict) and set(data) <= {"code", "stored", "storedActive", "request"}
+                        and data.get("code") in IDENTITY_REJECTIONS, "Invalid identity rejection")
+        bound = data.get("request")
+        desktop.require(isinstance(bound, str) and re.fullmatch(r"[0-9a-f]{64}", bound) and
+                        hmac.compare_digest(bound, hashlib.sha256(request_bytes).hexdigest()),
+                        "Invalid identity rejection")
+        stored = data.get("stored")
+        desktop.require(stored is None or (isinstance(stored, str) and re.fullmatch(r"[0-9a-f]{64}", stored)),
+                        "Invalid identity rejection")
+        active = data.get("storedActive")
+        desktop.require(active is None or type(active) is bool, "Invalid identity rejection")
+        return data["code"], stored, active
+    except (ValueError, TypeError, KeyError, RecursionError):
+        raise ValueError("Invalid identity rejection") from None
+
+
+def validate_replacement_request(raw, previous, udid, bundle, team, item, certificate, expires):
+    """One fresh challenge for the same installed signer; never a replay."""
+    try:
+        current = strict_pairing_json(raw)
+        old = strict_pairing_json(previous)
+        scope, leaf = validate_request(raw, udid, bundle, team)
+        new_nonce = uuid.UUID(current["nonce"])
+        old_nonce = uuid.UUID(old["nonce"])
+        new_recipient = base64.b64decode(current["recipient"], validate=True)
+        old_recipient = base64.b64decode(old["recipient"], validate=True)
+        desktop.require(type(current["protocolVersion"]) is int and new_nonce.version == 4
+                        and new_nonce != old_nonce and len(new_recipient) == 32
+                        and len(old_recipient) == 32 and new_recipient != old_recipient
+                        and scope == item and leaf == certificate
+                        and type(current["expires"]) in (int, float)
+                        and current["expires"] <= expires + 1,
+                        "Invalid replacement challenge")
+    except (ValueError, TypeError, KeyError, AttributeError, OverflowError, RecursionError):
+        raise ValueError("Invalid replacement challenge") from None
 
 
 def strict_pairing_json(raw):
@@ -154,7 +268,7 @@ def private_write(path, content, *, limit=MAX_WIRE_SIZE):
     """
     if not isinstance(content, bytes) or not 0 < len(content) <= limit:
         raise ValueError("Invalid private setup message size")
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
     try:
         with os.fdopen(fd, "wb") as destination:
             destination.write(content)
@@ -187,6 +301,30 @@ def validate_request(raw, udid, bundle, team):
     return request["keyScope"], certificate
 
 
+def verified_transfer_leaf(device, target, udid, team, account, code, scratch):
+    """Read the running app's signer through the existing manual USB transfer.
+    No key is transmitted and no installation receipt is written here.
+    """
+    bundle = "app.zagstore.ios." + team
+    desktop.require(device.target_transport == "usb" and device.usb_device() == (target, udid)
+                    and account and re.fullmatch(r"[0-9a-f]{24}", code),
+                    "Invalid signing recovery request")
+    path = scratch / ("recovery-" + secrets.token_hex(12))
+    try:
+        device.copy_from_app(target, bundle, REQUEST, path)
+        scope, leaf = read_request(path, code, udid, bundle, team)
+        data = strict_pairing_json(path.read_bytes())
+        desktop.require(type(data["protocolVersion"]) is int and len(base64.b64decode(data["recipient"], validate=True)) == 32
+                        and uuid.UUID(data["nonce"]).version == 4
+                        and scope == desktop.scope("signing-key", account, team),
+                        "Invalid signing recovery request")
+        return hashlib.sha256(leaf).hexdigest()
+    except (ValueError, KeyError, TypeError, AttributeError, OSError, OverflowError, RecursionError):
+        raise ValueError("Invalid signing recovery request") from None
+    finally:
+        path.unlink(missing_ok=True)
+
+
 def exact_destination(device, target, bundle):
     # Native Installation Proxy can omit development apps in broad inventory.
     # Use the exact targeted lookup when the adapter supports it; never infer
@@ -215,7 +353,7 @@ def send(repo, cache, scratch, device, team, approve=input):
     device.copy_from_app(target, bundle, REQUEST, request)
     item, certificate = read_request(request, code, udid, bundle, team)
     signer, openssl = cache.signer_tools(repo)
-    keychain = desktop.Keychain(signer)
+    keychain = desktop.credential_store(signer)
     leaf = hashlib.sha256(certificate).hexdigest().encode("ascii")
     receipt = keychain.read(desktop.scope("installed-leaf", udid.casefold(), team))
     desktop.require(receipt is None or receipt == leaf, "The iPhone certificate differs from the last verified desktop installation")
@@ -242,8 +380,29 @@ def verify_key(openssl, key, certificate):
                                          certificate, "Check the iPhone signing certificate")
     desktop.require(public == certificate_public, "The desktop private key does not match the iPhone certificate")
 
+def windows_seal(repo, cache, request, payload, *, pairing=False):
+    with request.open("rb") as stream:
+        raw = stream.read(PAIRING_PAYLOAD + 1)
+    desktop.require(0 < len(raw) <= (PAIRING_PAYLOAD if pairing else MAX_SIZE),
+                    "Invalid signing handoff request size")
+    info = strict_pairing_json(raw)
+    recipient = base64.b64decode(info["recipient"], validate=True)
+    desktop.require(len(recipient) == 32, "Invalid signing handoff recipient")
+    signer, _ = cache.signer_tools(repo)
+    sealed = desktop.command(
+        [signer, "seal-pairing" if pairing else "seal-handoff", request],
+        recipient + payload, "Encrypt private setup payload for the iPhone")
+    desktop.require(len(sealed) == 32 + 12 + len(payload) + 16,
+                    "Invalid encrypted setup payload")
+    return json.dumps({"sender": base64.b64encode(sealed[:32]).decode("ascii"),
+                       "box": base64.b64encode(sealed[32:]).decode("ascii")},
+                      separators=(",", ":")).encode("ascii")
+
+
 def encrypt_payload(repo, cache, request, payload, *, account_v2=False):
     desktop.require(isinstance(payload, bytes) and 0 < len(payload) <= (ACCOUNT_V2_PAYLOAD if account_v2 else 4096), "Invalid encrypted setup payload")
+    if os.name == "nt":
+        return windows_seal(repo, cache, request, payload)
     helper = cache.build_swift("handoff", [
         Path(__file__).with_name("DesktopHandoff.swift"),
         repo / "Feather/Utilities/ZagIdentityHandoffEnvelope.swift",
@@ -291,13 +450,13 @@ def save_receipt(store, udid, team, item, certificate, result):
     }).encode())
 
 
-def retry(repo, cache, scratch, device, team, *, phase_changed=lambda _: None):
+def retry(repo, cache, scratch, device, team, *, phase_changed=lambda _: None, automatic_setup=False):
     target, udid = device.usb_device()
     bundle = "app.zagstore.ios." + team
     installed = exact_destination(device, target, bundle)
     desktop.require(len(installed) == 1, "The selected Personal Team copy is not installed on the USB device")
     signer, openssl = cache.signer_tools(repo)
-    store = desktop.Keychain(signer)
+    store = desktop.credential_store(signer)
     saved = store.read(receipt_scope(udid, team))
     desktop.require(saved is not None, "No automatic setup receipt. Use the manual handoff recovery command.")
     receipt = json.loads(saved)
@@ -310,7 +469,7 @@ def retry(repo, cache, scratch, device, team, *, phase_changed=lambda _: None):
     desktop.require(key, "The existing desktop signing key is unavailable")
     verify_key(openssl, key, certificate)
     return automatic(repo, cache, scratch, device, target, udid, team, receipt["scope"], certificate, key, openssl, installed[0],
-                     phase_changed=phase_changed)
+                     phase_changed=phase_changed, automatic_setup=automatic_setup)
 
 
 def pairing_request(raw, bootstrap, udid, bundle, expires, *, modern=False):
@@ -428,7 +587,10 @@ def pairing_exchange(repo, cache, scratch, device, target, udid, bundle, secret,
 
     try:
         phase_changed("awaiting_pairing")
-        notify("Connect LocalDevVPN and choose Use Pairing from This Mac in Signing Setup." if modern else "On iOS 16, choose Use Pairing from This Mac in Signing Setup or Not Now.")
+        # Zag Store's button says "This Mac" on every computer; name it plainly on Windows.
+        button = "Use Pairing from This Mac" + (" (this PC)" if os.name == "nt" else "")
+        notify(f"Connect LocalDevVPN and choose {button} in Signing Setup." if modern
+               else f"On iOS 16, choose {button} in Signing Setup or Not Now.")
         while time.monotonic() < deadline:
             ack_raw = read(PAIRING_ACK, "pairing-ack")
             if ack_raw is not None:
@@ -508,10 +670,13 @@ def pairing_exchange(repo, cache, scratch, device, target, udid, bundle, secret,
                         clear = json.dumps({"protocolVersion": 1, "format": MODERN_PAIRING_FORMAT if modern else LEGACY_PAIRING_FORMAT,
                             "udid": udid, "record": base64.b64encode(record).decode()}, separators=(",", ":")).encode()
                         private_write(request_file, request_raw, limit=PAIRING_PAYLOAD)
-                        helper = cache.build_swift("handoff", [
-                            Path(__file__).with_name("DesktopHandoff.swift"),
-                            repo / "Feather/Utilities/ZagIdentityHandoffEnvelope.swift"])
-                        sealed = desktop.command([helper, "--pairing-v1", request_file], clear, "Encrypt dedicated pairing")
+                        if os.name == "nt":
+                            sealed = windows_seal(repo, cache, request_file, clear, pairing=True)
+                        else:
+                            helper = cache.build_swift("handoff", [
+                                Path(__file__).with_name("DesktopHandoff.swift"),
+                                repo / "Feather/Utilities/ZagIdentityHandoffEnvelope.swift"])
+                            sealed = desktop.command([helper, "--pairing-v1", request_file], clear, "Encrypt dedicated pairing")
                         desktop.require(0 < len(sealed) <= PAIRING_PAYLOAD, "Invalid encrypted pairing response")
                         private_write(response_file, wrap(secret, bootstrap, "pairing-response", sealed),
                                       limit=PAIRING_WIRE)
@@ -538,7 +703,7 @@ def pairing_exchange(repo, cache, scratch, device, target, udid, bundle, secret,
 
 
 def automatic(repo, cache, scratch, device, target, udid, team, item, certificate, key, openssl,
-              installed, notify=print, *, account_credential=None, phase_changed=lambda _: None):
+              installed, notify=print, *, account_credential=None, phase_changed=lambda _: None, automatic_setup=False):
     """Shared desktop rendezvous. The device adapter supplies paired USB I/O."""
     bundle = "app.zagstore.ios." + team
 
@@ -564,7 +729,7 @@ def automatic(repo, cache, scratch, device, target, udid, team, item, certificat
                      and re.fullmatch(r"(?:17\.(?:[4-9]|[1-9][0-9]+)|(?:1[89]|2[0-6])\.[0-9]+)(?:\.[0-9]+)?", info["ProductVersion"])
                      and callable(getattr(device, "modern_pairing_available", None))
                      and device.modern_pairing_available())
-    pairing_enabled = (os.environ.get("ZAG_PAIRING_HANDOFF_DEV") == "1"
+    pairing_enabled = ((os.name == "nt" or os.environ.get("ZAG_PAIRING_HANDOFF_DEV") == "1")
                        and bool(legacy_mobile or modern_mobile)
                        and getattr(device, "target_transport", None) == "usb"
                        and getattr(device, "native_install_dev", False) is True
@@ -588,6 +753,7 @@ def automatic(repo, cache, scratch, device, target, udid, team, item, certificat
         return finish({"signing_setup": "incomplete"})
 
     continuation_labels = ("pairing-only",) if pairing_enabled else ()
+    replacement_enabled = automatic_setup and getattr(device, "target_transport", None) == "usb"
 
     def poll(paths):
         local = scratch / "setup-inbound"
@@ -620,7 +786,7 @@ def automatic(repo, cache, scratch, device, target, udid, team, item, certificat
                 next_progress = time.monotonic() + 30
             if time.monotonic() < phase_deadline:
                 time.sleep(2)
-        raise ValueError("Zag Store did not respond to Signing Setup. Open the installed app on the original device and retry when it is usable. No reinstall is required.")
+        raise SetupTimeout("Zag Store did not respond to Signing Setup. Open the installed app on the original device and retry when it is usable. No reinstall is required.")
 
     account_v2 = False
     legacy_account_credential = None
@@ -667,6 +833,11 @@ def automatic(repo, cache, scratch, device, target, udid, team, item, certificat
                 "udid": udid, "bundle": bundle, "team": team, "keyScope": item,
                 "certificate": base64.b64encode(certificate).decode(),
                 "accountTransfer": account_credential is not None,
+                "identityCapabilities": [IDENTITY_REJECTION_CAPABILITY, IDENTITY_KEPT_CAPABILITY]
+                + (["automatic-setup-consent-v1", IDENTITY_REPLACEMENT_CAPABILITY] if replacement_enabled else []),
+                # Presentation only (Mac, PC or neutral wording); never used to
+                # authenticate the device or choose a security-sensitive path.
+                "hostPlatform": host_platform(),
                 **({"accountTransferVersion": 2} if account_v2 else {}),
                 "pairingCapabilities": [PAIRING_RETAINED_CAPABILITY] + ([PAIRING_WITHOUT_IDENTITY] if pairing_enabled else []) + ([MODERN_PAIRING_FORMAT] if pairing_enabled and modern_mobile else []),
                 **({"pairingTransfer": 1} if pairing_enabled else {}),
@@ -679,7 +850,10 @@ def automatic(repo, cache, scratch, device, target, udid, team, item, certificat
             device.launch_app(target, bundle)
         except (ValueError, subprocess.SubprocessError):
             notify("Unlock the device and open the newly installed Zag Store.")
-        notify("Complete any prerequisites on the device and authorize Signing Setup there.")
+        if automatic_setup:
+            notify("Open Zag Store on the device and complete any system prompts or recovery choices.")
+        else:
+            notify("Complete any prerequisites on the device and authorize Signing Setup there.")
         notify("Local installation pairing may still be required for renewal. Do not change pairing in the AppTesters copy.")
         phase_changed("awaiting_app")
         labels = ("request", "account-request") if account_credential is not None else ("request",)
@@ -728,38 +902,95 @@ def automatic(repo, cache, scratch, device, target, udid, team, item, certificat
                             "Existing setup acknowledgement does not match the installed certificate")
             check_target()
             return finish({"signing_setup": "verified"})
-        phase_changed("transferring_identity")
-        scope, leaf = validate_request(request_bytes, udid, bundle, team)
-        desktop.require(scope == item and leaf == certificate, "Setup request does not match the installed signing identity")
-        check_target()
-        request = scratch / "setup-request.json"
-        private_write(request, request_bytes)
-        response = scratch / "setup-response.json"
-        private_write(response, wrap(secret, transaction, "response", encrypt(repo, cache, openssl, request, key)))
-
-        # Retry delivery after a transient disconnect, using the same authenticated
-        # response. The iPhone consumes the request before importing it.
-        while time.monotonic() < deadline:
+        # A compatible receiver can ask once for a new encrypted identity
+        # response after explicitly approving replacement of an inactive identity.
+        # The old response is never reused and the bootstrap stays unchanged.
+        evidence = {"identity_fingerprint": hashlib.sha256(certificate).hexdigest(), "handoff_transaction": transaction}
+        for identity_attempt in range(2):
+            phase_changed("replacing_identity" if identity_attempt else "transferring_identity")
+            scope, leaf = validate_request(request_bytes, udid, bundle, team)
+            desktop.require(scope == item and leaf == certificate, "Setup request does not match the installed signing identity")
+            check_target()
+            request = scratch / "setup-request.json"
+            response = scratch / "setup-response.json"
             try:
-                check_target()
-                device.copy_to_app(target, bundle, response, SETUP_RESPONSE)
-                break
-            except (OSError, ValueError, subprocess.SubprocessError):
-                time.sleep(2)
-        else:
-            raise ValueError("Could not deliver the signing identity. Reconnect and use setup to retry.")
+                private_write(request, request_bytes)
+                private_write(response, wrap(secret, transaction, "response", encrypt(repo, cache, openssl, request, key)))
+                while time.monotonic() < deadline and time.time() < expires:
+                    try:
+                        check_target()
+                        device.copy_to_app(target, bundle, response, SETUP_RESPONSE)
+                        break
+                    except (OSError, ValueError, subprocess.SubprocessError):
+                        time.sleep(2)
+                else:
+                    raise ValueError("Could not deliver the signing identity. Reconnect and use setup to retry.")
+            finally:
+                request.unlink(missing_ok=True)
+                response.unlink(missing_ok=True)
 
-        phase_changed("awaiting_confirmation")
-        completion, acknowledgement = poll([(ACKNOWLEDGEMENT, ("verified", "imported", "cancelled") + continuation_labels)])
-        if completion == "pairing-only":
-            return continue_pairing(acknowledgement)
-        desktop.require(hmac.compare_digest(acknowledgement, hashlib.sha256(request_bytes).digest()),
-                        "The completion acknowledgement is for a different request")
-        check_target()
-        if completion == "imported":
-            notify("Signing identity imported. Local installation ownership verification is still pending.")
-            return finish({"signing_setup": "incomplete", "signing_identity": "imported"})
-        return finish({"signing_setup": "verified"})
+            phase_changed("awaiting_confirmation")
+            labels = ("verified", "imported", "kept", "rejected", "cancelled") + continuation_labels
+            if replacement_enabled and identity_attempt == 0:
+                labels += ("replacement-needed",)
+            try:
+                completion, acknowledgement = poll([(ACKNOWLEDGEMENT, labels)])
+            except SetupTimeout:
+                notify(UNCONFIRMED_GUIDANCE)
+                return {"signing_setup": "incomplete", "signing_identity": "unconfirmed",
+                        "identity_guidance": UNCONFIRMED_GUIDANCE, **evidence}
+            if completion == "kept":
+                stored = parse_kept(acknowledgement, request_bytes)
+                notify(KEPT_GUIDANCE)
+                check_target()
+                return finish({"signing_setup": "incomplete", "signing_identity": "kept_existing",
+                               "identity_guidance": KEPT_GUIDANCE, "device_identity_fingerprint": stored, **evidence})
+            if completion in ("rejected", "replacement-needed"):
+                code, stored, active = parse_rejection(acknowledgement, request_bytes)
+                rejected = {"signing_setup": "incomplete", "signing_identity": "rejected", "identity_rejection": code,
+                            "identity_guidance": IDENTITY_REJECTIONS[code],
+                            **({"device_identity_fingerprint": stored} if stored else {}),
+                            **({"device_identity_active": active} if active is not None else {}), **evidence}
+                if completion == "replacement-needed":
+                    desktop.require(replacement_enabled and identity_attempt == 0
+                                    and code == "existing-identity-inactive" and active is False and stored is not None,
+                                    "Replacement is not available for this identity")
+                    phase_changed("awaiting_replacement_approval")
+                    notify("Approve replacement of the inactive signing identity on the device to continue automatically.")
+                    try:
+                        completion, acknowledgement = poll([
+                            (ACKNOWLEDGEMENT, ("cancelled",) + continuation_labels),
+                            (SETUP_REQUEST, ("replacement-request",)),
+                        ])
+                    except SetupTimeout:
+                        notify(IDENTITY_REJECTIONS[code])
+                        return rejected
+                    if completion == "replacement-request":
+                        validate_replacement_request(acknowledgement, request_bytes, udid, bundle, team,
+                                                     item, certificate, expires)
+                        check_target()
+                        request_bytes = acknowledgement
+                        notify("Fresh replacement challenge verified. Retrying the signing identity transfer.")
+                        continue
+                    return {**continue_pairing(acknowledgement), **rejected}
+                notify(IDENTITY_REJECTIONS[code])
+                if not continuation_labels:
+                    return rejected
+                try:
+                    completion, acknowledgement = poll([(ACKNOWLEDGEMENT, ("cancelled",) + continuation_labels)])
+                except SetupTimeout:
+                    return rejected
+                return {**continue_pairing(acknowledgement), **rejected}
+            if completion == "pairing-only":
+                return {**continue_pairing(acknowledgement), "signing_identity": "not_adopted", **evidence}
+            desktop.require(hmac.compare_digest(acknowledgement, hashlib.sha256(request_bytes).digest()),
+                            "The completion acknowledgement is for a different request")
+            check_target()
+            if completion == "imported":
+                notify("Signing identity imported. Local installation ownership verification is still pending.")
+                return finish({"signing_setup": "incomplete", "signing_identity": "imported", **evidence})
+            return finish({"signing_setup": "verified", "signing_identity": "verified", **evidence})
+        raise ValueError("Signing identity replacement retry limit reached")
     finally:
         account_credential = legacy_account_credential = None
         for name in ("setup-bootstrap.json", "setup-inbound", "account-setup-request.json",

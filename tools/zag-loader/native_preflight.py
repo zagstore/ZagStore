@@ -70,7 +70,7 @@ def create(signed, release, team, udid, certificate, root, artifact,
 def write_private(plan, scratch):
     import json
     path = Path(scratch) / "native-ipa-preflight.json"
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
             json.dump(plan, handle, sort_keys=True, separators=(",", ":"))

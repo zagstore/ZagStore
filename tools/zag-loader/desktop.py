@@ -136,6 +136,13 @@ class Keychain:
         return result.stdout
 
 
+def credential_store(helper):
+    if os.name == "nt":
+        from windows_credentials import WindowsCredentials
+        return WindowsCredentials()
+    return Keychain(helper)
+
+
 def session_scope(email):
     require(isinstance(email, str) and 0 < len(email) <= 320
             and email == email.strip() and all(ord(c) >= 32 and ord(c) != 127 for c in email),
@@ -304,8 +311,12 @@ class Identity:
         path = Path(filename).expanduser()
         require(path.suffix.lower() in (".p12", ".pfx"), "Select a PKCS#12 certificate file")
         try:
-            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-            with os.fdopen(fd, "rb") as source:
+            if os.name == "nt":
+                from windows_files import open_regular_input
+                source = open_regular_input(path)
+            else:
+                source = os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb")
+            with source:
                 info = os.fstat(source.fileno())
                 require(stat.S_ISREG(info.st_mode) and 0 < info.st_size <= 4 * 1024 * 1024,
                         "Invalid PKCS#12 certificate file")
@@ -317,16 +328,25 @@ class Identity:
         require(0 < len(password.encode("utf-8")) <= 1024 and not any(c in password for c in "\r\n\0"),
                 "Use a password-protected PKCS#12 certificate")
         # Keep the password off argv and out of environment variables and logs.
-        reader, writer = os.pipe()
-        try:
-            os.write(writer, password.encode("utf-8") + b"\n")
-        finally:
-            os.close(writer)
-        try:
-            result = subprocess.run([self.openssl, "pkcs12", "-nodes", "-passin", f"fd:{reader}"],
-                                    input=payload, pass_fds=(reader,), capture_output=True, timeout=120)
-        finally:
-            os.close(reader)
+        if os.name == "nt":
+            # OpenSSL accepts the password on stdin. Only the already encrypted
+            # PKCS#12 snapshot needs a file.
+            with tempfile.TemporaryDirectory(prefix="zag-certificate-") as folder:
+                snapshot = Path(folder) / "certificate.p12"
+                snapshot.write_bytes(payload)
+                result = subprocess.run([self.openssl, "pkcs12", "-nodes", "-in", str(snapshot), "-passin", "stdin"],
+                                        input=password.encode("utf-8") + b"\n", capture_output=True, timeout=120)
+        else:
+            reader, writer = os.pipe()
+            try:
+                os.write(writer, password.encode("utf-8") + b"\n")
+            finally:
+                os.close(writer)
+            try:
+                result = subprocess.run([self.openssl, "pkcs12", "-nodes", "-passin", f"fd:{reader}"],
+                                        input=payload, pass_fds=(reader,), capture_output=True, timeout=120)
+            finally:
+                os.close(reader)
         require(result.returncode == 0, "Could not unlock the PKCS#12 certificate")
         keys = re.findall(rb"-----BEGIN (?:RSA |EC |DSA )?PRIVATE KEY-----[\s\S]*?-----END (?:RSA |EC |DSA )?PRIVATE KEY-----", result.stdout)
         leaves = re.findall(rb"-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----", result.stdout)
@@ -351,6 +371,13 @@ class Identity:
         if existing is not None:
             return existing
         pending = self.store.read(self.pending_item) not in (None, b"")
+        if os.name == "nt" and certificates and allow_replacement and not recovery and not self.upgrade:
+            from ui_protocol import Channel
+            if isinstance(getattr(self.approve, "__self__", None), Channel):
+                choice = self.approve("Apple existing certificate options: ")
+                if choice == "import":
+                    return self.import_existing(certificates)
+                require(choice == "continue", "Installation cancelled")
         if allow_replacement and not recovery and not self.upgrade and pending and certificates:
             # An unresolved request with a nonmatching certificate inventory
             # must not force a blind retry. Offer a separately authorized replacement.
@@ -414,8 +441,13 @@ class Identity:
         require(not self.upgrade, "Upgrade requires an active Apple certificate for the existing local signing key")
         require(not pending or self.retrying_pending, "Previous certificate issuance is unresolved. Check Apple certificate inventory before retrying.")
         if not self.retrying_pending:
-            require(confirm_action(self.approve, "Create an Apple Development certificate if Apple has capacity?", "CREATE", "Create Certificate") == "CREATE",
-                    "Certificate creation cancelled")
+            # A fresh empty inventory plus explicit native GUI installation intent
+            # is sufficient for the first certificate. All existing-certificate,
+            # pending-request, recovery and upgrade safeguards above remain intact.
+            ordinary_creation = not certificates and not pending and automatic_provisioning_consent(self.approve)
+            if not ordinary_creation:
+                require(confirm_action(self.approve, "Create an Apple Development certificate if Apple has capacity?", "CREATE", "Create Certificate") == "CREATE",
+                        "Certificate creation cancelled")
         return self.prepare_csr()
 
     def prepare_csr(self):
@@ -428,9 +460,10 @@ class Identity:
             self.store.write(self.key_item, self.key)
         # All CSR fields are explicit. Do not depend on a build-machine
         # openssl.cnf or load a user-supplied request configuration.
-        csr = command([self.openssl, "req", "-config", "/dev/null", "-new", "-key", "/dev/stdin",
-                       "-subj", "/CN=Zag Loader"],
-                      self.key, "Create certificate request")
+        csr_args = ([Path(self.openssl).with_name("zag-desktop-signer.exe"), "csr"] if os.name == "nt" else
+                    [self.openssl, "req", "-config", "/dev/null", "-new", "-key", "/dev/stdin",
+                     "-subj", "/CN=Zag Loader"])
+        csr = command(csr_args, self.key, "Create certificate request")
         # Save before returning the CSR. A failed response can hide successful issuance.
         machine_id = self.store.read(self.machine_item)
         if machine_id is None:
@@ -600,21 +633,27 @@ class NativeAnisette:
         self.item = None
         self.state = None
 
+    def _execute(self, mode, state, stage):
+        if os.name == "nt":
+            from windows_anisette import WindowsAnisetteLibrary
+            return WindowsAnisetteLibrary(self.helper).run(mode, state)
+        return json.loads(command([self.helper, mode], state, stage))
+
     def identity(self):
-        result = json.loads(command([self.helper, "identity"], b"", "Load clean-room Apple ADI provider"))
-        return result["identity"]
+        return self._execute("identity", b"", "Load clean-room Apple ADI provider")["identity"]
 
     def headers(self, prepare):
         require(self.item is not None, "Missing local anisette account scope")
         if prepare:
             self.state = self.store.read(self.item)
         if self.state is None:
-            require(prepare and confirm_action(self.approve, "Allow a new local ADI profile to provision with Apple?", "ANISETTE", "Continue")
-                    == "ANISETTE", "Apple ADI provisioning cancelled")
+            require(prepare and (automatic_provisioning_consent(self.approve) or
+                    confirm_action(self.approve, "Allow a new local ADI profile to provision with Apple?", "ANISETTE", "Continue")
+                    == "ANISETTE"), "Apple ADI provisioning cancelled")
             mode = "provision"
         else:
             mode = "headers"
-        result = json.loads(command([self.helper, mode], self.state or b"", "Derive local anisette"))
+        result = self._execute(mode, self.state or b"", "Derive local anisette")
         if "status" in result:
             status, count = result["status"], result["requests"]
             require(type(status) is int and type(count) is int, "Invalid local ADI status")
@@ -715,7 +754,8 @@ class Provisioning:
             require(email, "Apple ID is required")
             self.email = email
             if self.native:
-                self.native.item = scope("anisette", "clean-room-mac-legacy-v1", email.casefold())
+                profile = "clean-room-windows-parity-v1" if os.name == "nt" else "clean-room-mac-legacy-v1"
+                self.native.item = scope("anisette", profile, email.casefold())
                 config = {"provider": "native", "email": email, "udid": self.udid, "suffixes": list(self.components.values()),
                           "allow_certificate_replacement": not self.upgrade and self.platform == "ios"}
                 if self.platform == "tvos":
@@ -859,8 +899,9 @@ class Provisioning:
                 self.receipt_item = scope("imported-installed-leaf", self.udid.casefold(),
                                           mapped_import_bundle(self.imported_bundle, self.team))
             stored_leaf = self.store.read(self.receipt_item) if self.upgrade else None
-            expected = None
+            expected = getattr(self, "verified_transfer_leaf", None)
             if stored_leaf is not None:
+                require(expected is None or stored_leaf == expected.encode("ascii"), "Signing receipt changed during recovery")
                 expected = stored_leaf.decode("ascii")
                 require(re.fullmatch(r"[0-9a-f]{64}", expected), "Installed signing receipt is unreadable")
             self.identity = Identity(self.store, account, self.team, self.openssl, self.approve, self.upgrade, expected)
@@ -921,7 +962,7 @@ class Provisioning:
             payload = json.dumps(credential, separators=(",", ":")).encode()
             require(len(payload) <= 4096, "Portable developer credential exceeds handoff limit")
             # Only the profile used by this native provisioning session.
-            if self.native.item == scope("anisette", "clean-room-mac-legacy-v1", self.email.casefold()):
+            if os.name != "nt" and self.native.item == scope("anisette", "clean-room-mac-legacy-v1", self.email.casefold()):
                 identity = portable_authentication_identity(self.native.state)
                 if identity is not None:
                     candidate = json.dumps({**credential, "identity": identity}, separators=(",", ":")).encode()
@@ -1072,20 +1113,28 @@ def export_development_identity(identity, encoded, destination):
     with tempfile.TemporaryDirectory(prefix="zag-cert-export-") as folder:
         cert = Path(folder) / "certificate.pem"
         cert.write_bytes(pem)
-        reader, writer = os.pipe()
-        try:
+        if os.name == "nt":
+            cert = Path(folder) / "certificate.der"
+            cert.write_bytes(der)
+            helper = Path(identity.openssl).with_name("zag-desktop-signer.exe")
+            result = subprocess.run([helper, "export-pkcs12", cert],
+                                    input=password.encode("utf-8") + b"\x00" + identity.key,
+                                    capture_output=True, timeout=120)
+        else:
+            reader, writer = os.pipe()
             try:
-                os.write(writer, password.encode("utf-8") + b"\n")
+                try:
+                    os.write(writer, password.encode("utf-8") + b"\n")
+                finally:
+                    os.close(writer)
+                result = subprocess.run([identity.openssl, "pkcs12", "-export", "-inkey", "/dev/stdin",
+                                         "-in", str(cert), "-passout", f"fd:{reader}"],
+                                        input=identity.key, pass_fds=(reader,), capture_output=True, timeout=120)
             finally:
-                os.close(writer)
-            result = subprocess.run([identity.openssl, "pkcs12", "-export", "-inkey", "/dev/stdin",
-                                     "-in", str(cert), "-passout", f"fd:{reader}"],
-                                    input=identity.key, pass_fds=(reader,), capture_output=True, timeout=120)
-        finally:
-            os.close(reader)
+                os.close(reader)
     require(result.returncode == 0 and 0 < len(result.stdout) <= 4 * 1024 * 1024,
             "Could not create encrypted PKCS#12 export")
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0), 0o600)
     try:
         with os.fdopen(fd, "wb") as output:
             output.write(result.stdout)
@@ -1234,23 +1283,27 @@ class AppIDInventory(Provisioning):
             self._pending_password = None
             self.saved_session = None
 
-def personal_entitlements(artifact, profile, certificate, team, udid, suffix="", *, imported_bundle=None):
-    if imported_bundle is not None:
-        from ipa_preview import mapped_import_bundle
-        require(not suffix or (isinstance(suffix, str) and len(suffix) <= 180
-                               and re.fullmatch(r"(?:\\.[A-Za-z0-9-]+)+", suffix)),
-                "Invalid imported extension identifier")
-        identifier = mapped_import_bundle(imported_bundle, team) + suffix
-    else:
-        identifier = artifact.mapped_bundle(team) + suffix
-    qualified = f"{team}.{identifier}"
+def development_entitlements(profile, team, identifier):
     require(profile.get("LocalProvision") is True, "Apple did not issue a Personal Team profile")
-    entitlements = {
+    qualified = f"{team}.{identifier}"
+    return {
         "application-identifier": qualified,
         "com.apple.developer.team-identifier": team,
         "get-task-allow": True,
         "keychain-access-groups": [qualified],
     }
+
+
+def personal_entitlements(artifact, profile, certificate, team, udid, suffix="", *, imported_bundle=None):
+    if imported_bundle is not None:
+        from ipa_preview import mapped_import_bundle
+        require(not suffix or (isinstance(suffix, str) and len(suffix) <= 180
+                               and re.fullmatch(r"(?:\.[A-Za-z0-9-]+)+", suffix)),
+                "Invalid imported extension identifier")
+        identifier = mapped_import_bundle(imported_bundle, team) + suffix
+    else:
+        identifier = artifact.mapped_bundle(team) + suffix
+    entitlements = development_entitlements(profile, team, identifier)
     artifact.validate_profile(profile, entitlements, certificate, team, identifier, udid,
                               dt.datetime.now(dt.timezone.utc))
     return entitlements
@@ -1281,7 +1334,7 @@ def signing_components(app, original):
         suffix = identifier[len(original):]
         require(re.fullmatch(r"(?:\.[A-Za-z0-9-]+)+", suffix) and suffix not in components.values(),
                 "Invalid or repeated extension identifier")
-        components[str(relative)] = suffix
+        components[relative.as_posix()] = suffix
     return components
 
 
@@ -1315,7 +1368,7 @@ def sign(artifact, app, relative, team, udid, identity, profiles, components, ro
     with zipfile.ZipFile(signed, "x", compression=zipfile.ZIP_DEFLATED, compresslevel=3) as archive:
         for path in sorted(app.rglob("*")):
             require(not path.is_symlink(), "Unexpected symbolic link after signing")
-            archive.write(path, relative / path.relative_to(app))
+            archive.write(path, relative.joinpath(*path.relative_to(app).parts).as_posix())
     return signed
 
 
@@ -1466,6 +1519,17 @@ class BuildCache:
                 subprocess.run(["bash", repo / "tools/zag-loader/build-anisette.sh", build_dir],
                                check=True, timeout=600)
         return cargo_target / "debug/examples/zag_desktop", signer, openssl, anisette
+
+
+def automatic_provisioning_consent(approve):
+    """Only the validated native GUI USB install intent can authorize routine provisioning.
+
+    The entry point sets this flag after the bundled helper and target checks.
+    Terminal, generic IPA, tvOS, account management and legacy GUI paths do not.
+    """
+    from ui_protocol import Channel
+    channel = getattr(approve, "__self__", None)
+    return isinstance(channel, Channel) and getattr(channel, "automatic_setup_consent", False) is True
 
 
 # Keep Terminal confirmation phrases while using explicit GUI button contracts.

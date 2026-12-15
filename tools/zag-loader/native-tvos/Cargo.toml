@@ -43,4 +43,8 @@ flate2 = "1"
 security-framework = "3"
 
 [dev-dependencies]
+mdns-sd = "=0.19.2"
 tokio = { version = "1.43", features = ["test-util"] }
+
+[target.'cfg(windows)'.dependencies]
+mdns-sd = "=0.19.2"

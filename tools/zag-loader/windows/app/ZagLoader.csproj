@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>ZagLoader.ico</ApplicationIcon>
+    <Version>1.2.1</Version>
+    <FileVersion>1.2.1.6</FileVersion>
+    <AssemblyVersion>1.2.1.6</AssemblyVersion>
+    <Product>Zag Loader</Product>
+    <NoWarn>$(NoWarn);WPF0001</NoWarn>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(VisualReview)' == 'true'">
+    <DefineConstants>$(DefineConstants);VISUAL_REVIEW</DefineConstants>
+    <AssemblyName>ZagLoader.VisualReview</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <Resource Include="ZagLoader.ico" />
+    <Resource Include="ZagLoader.png" />
+    <Resource Include="AppleTVArtwork/*.png" />
+    <Resource Include="Flags/*.png" />
+    <Resource Include="../../icons/zagstore_installer.png" Link="Brand.png" />
+    <Resource Include="../../icons/zagstore_dark_installer.png" Link="BrandDark.png" />
+    <Resource Include="../../icons/github.svg" Link="Marks/github.svg" />
+    <Resource Include="../../icons/reddit.svg" Link="Marks/reddit.svg" />
+    <Resource Include="../../../../Feather/Resources/Assets.xcassets/ZagSocialDiscord.imageset/discord.svg" Link="Marks/discord.svg" />
+  </ItemGroup>
+  <ItemGroup>
+    <AssemblyMetadata Include="ZagVisualRevision" Value="ZAG_LAYOUT_121_R2_20261215" />
+  </ItemGroup>
+  <ItemGroup>
+    <AssemblyMetadata Include="ZagTitleTvNoticeRevision" Value="ZAG_TITLE_TV_NOTICES_121_20261215" />
+  </ItemGroup>
+  <ItemGroup>
+    <AssemblyMetadata Include="ZagTranslationColdStartRevision" Value="ZAG_TRANSLATION_COLD_START_121_20261215" />
+  </ItemGroup>
+</Project>
