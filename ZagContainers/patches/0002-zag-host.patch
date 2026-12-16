@@ -1,0 +1,91 @@
+diff --git a/LiveContainer/Info.plist b/LiveContainer/Info.plist
+index 146705d..4dbd773 100644
+--- a/LiveContainer/Info.plist
++++ b/LiveContainer/Info.plist
+@@ -7,7 +7,7 @@
+ 	<key>MusicHapticsSupported</key>
+ 	<true/>
+ 	<key>CFBundleDisplayName</key>
+-	<string>LiveContainer</string>
++	<string>Zag Containers</string>
+ 	<key>CFBundleDocumentTypes</key>
+ 	<array>
+ 		<dict>
+@@ -47,6 +47,7 @@
+ 			<key>CFBundleURLSchemes</key>
+ 			<array>
+ 				<string>livecontainer</string>
++				<string>zagcontainers</string>
+ 			</array>
+ 		</dict>
+ 	</array>
+diff --git a/LiveContainerSwiftUI/Utilities/Shared.swift b/LiveContainerSwiftUI/Utilities/Shared.swift
+index ae43c75..37e0987 100644
+--- a/LiveContainerSwiftUI/Utilities/Shared.swift
++++ b/LiveContainerSwiftUI/Utilities/Shared.swift
+@@ -53,7 +53,7 @@ struct LCPath {
+ }
+ 
+ class SharedModel: ObservableObject {
+-    @Published var selectedTab: LCTabIdentifier = .apps
++    @Published var selectedTab: LCTabIdentifier = .zag
+     @Published var deepLink: URL?
+     
+     @Published var isHiddenAppUnlocked = false
+@@ -305,6 +305,7 @@ extension NSNotification {
+ }
+ 
+ public enum LCTabIdentifier: Hashable {
++    case zag  // Zag Containers management
+     case sources
+     case apps
+     case tweaks
+diff --git a/LiveContainerSwiftUI/Views/LCTabView.swift b/LiveContainerSwiftUI/Views/LCTabView.swift
+index af4c70e..8735b0d 100644
+--- a/LiveContainerSwiftUI/Views/LCTabView.swift
++++ b/LiveContainerSwiftUI/Views/LCTabView.swift
+@@ -23,26 +23,18 @@ struct LCTabView: View {
+     
+     var body: some View {
+         TabView(selection: $sharedModel.selectedTab) {
+-            if DataManager.shared.model.multiLCStatus != 2 {
+-                LCSourcesView()
+-                    .tabItem {
+-                        Label("lc.tabView.sources".loc, systemImage: "books.vertical")
+-                    }
+-                    .tag(LCTabIdentifier.sources)
+-            }
++            // Zag Containers: the Zag management screen comes first. The
++            // sources and tweaks tabs are not part of Zag Containers.
++            ZagContainersView()
++                .tabItem {
++                    Label("Containers", systemImage: "shippingbox.fill")
++                }
++                .tag(LCTabIdentifier.zag)
+             LCAppListView()
+                 .tabItem {
+                     Label("lc.tabView.apps".loc, systemImage: "square.stack.3d.up.fill")
+                 }
+                 .tag(LCTabIdentifier.apps)
+-            if DataManager.shared.model.multiLCStatus != 2 {
+-                LCTweaksView()
+-                    .tabItem{
+-                        Label("lc.tabView.tweaks".loc, systemImage: "wrench.and.screwdriver")
+-                    }
+-                    .tag(LCTabIdentifier.tweaks)
+-            }
+-            
+             LCSettingsView()
+                 .tabItem {
+                     Label("lc.tabView.settings".loc, systemImage: "gearshape.fill")
+@@ -116,6 +108,10 @@ struct LCTabView: View {
+     
+     func dispatchURL(url: URL) {
+         repeat {
++            if ZagContainersView.claims(url) {
++                sharedModel.selectedTab = .zag
++                break
++            }
+             if url.isFileURL {
+                 sharedModel.selectedTab = .apps
+                 break

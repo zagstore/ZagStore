@@ -15,5 +15,5 @@ clang -c -fobjc-arc -fmodules -Wno-everything -I Feather/Utilities/ZagContainers
 swiftc -O -import-objc-header Feather/Utilities/ZagContainers/ZagLCPatch.h -o "$OUT/native-tests" \
   ZagContainers/Tools/native-tests/main.swift Feather/Utilities/ZagContainers/ZagContainerGuestPackage.swift \
   Feather/Utilities/ZagContainers/ZagContainerGuestPreparer.swift \
-  ZagContainers/LiveContainer/LiveContainerSwiftUI/Zag/ZagGuestInstaller.swift "$OUT/ZagLCPatch.o"
+  ZagContainers/Host/Zag/ZagGuestInstaller.swift ZagContainers/Host/Zag/ZagDataArchive.swift "$OUT/ZagLCPatch.o"
 "$OUT/native-tests" "$OUT/probe.ipa" "$OUT/probe2.ipa" "$OUT/probe-v2.ipa" "$OUT/scratch"

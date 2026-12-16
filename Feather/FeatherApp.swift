@@ -151,6 +151,8 @@ private struct FeatherOperationalRoot: View {
             #endif
             .onOpenURL { url in
                 guard url.absoluteString.utf8.count <= 4 * 1024 * 1024 else { return }
+                // Zag Containers answering a hello with its public identity.
+                if ZagContainerHandoff.receive(url) { return }
                 #if ZAG_BYOC_HANDOFF
                 if let link = ZagCertificateHandoff.Link.parse(url) {
                     ZagCertificateHandoffCenter.shared.open(link)

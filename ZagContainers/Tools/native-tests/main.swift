@@ -138,5 +138,59 @@ refused("Prepared for another host") { _ = try installer.install(package: try pr
 check(snapshot() == good, "Installed guests unchanged after every refused package")
 check(!fm.fileExists(atPath: staged.path), "No staging left behind after refusals")
 
+
+// 5. Removing a guest with its data kept, then installing it again, reattaches the data.
+let keptInfo = lcInfo(r1b.bundleName)
+try! installer.retain(bundleIdentifier: m1b.bundleIdentifier, info: keptInfo)
+try! fm.removeItem(at: installer.applications.appendingPathComponent(r1b.bundleName))
+let r1c = try! installer.install(package: pkg1b)
+check(!r1c.replaced && r1c.dataUUID == r1.dataUUID
+      && (try? String(contentsOf: installer.data.appendingPathComponent(r1.dataUUID + "/Documents/user.txt"), encoding: .utf8)) == "kept",
+      "Reinstall after removal with kept data reattaches the same profile")
+check(installer.retained(m1b.bundleIdentifier) == nil, "Retained record consumed by the reinstall")
+
+// 6. Backup and restore of a data profile.
+let profile = installer.data.appendingPathComponent(r1.dataUUID)
+try! fm.createDirectory(at: profile.appendingPathComponent("Library/Preferences"), withIntermediateDirectories: true)
+try! Data(repeating: 7, count: 3 << 20).write(to: profile.appendingPathComponent("Documents/big.bin"))
+let backup = scratch.appendingPathComponent("p.zagbackup")
+try! ZagDataArchive.export(profile: profile, bundleIdentifier: m1b.bundleIdentifier, profileName: "Default", to: backup)
+let restoredTo = installer.data.appendingPathComponent(UUID().uuidString)
+let bStaging = scratch.appendingPathComponent("bstage")
+let bm = try! ZagDataArchive.restore(backup, into: restoredTo, staging: bStaging)
+check(bm.bundleIdentifier == m1b.bundleIdentifier
+      && (try? String(contentsOf: restoredTo.appendingPathComponent("Documents/user.txt"), encoding: .utf8)) == "kept"
+      && (try? Data(contentsOf: restoredTo.appendingPathComponent("Documents/big.bin")))?.count == 3 << 20
+      && fm.fileExists(atPath: restoredTo.appendingPathComponent("tmp").path)
+      && !fm.fileExists(atPath: bStaging.path),
+      "Backup restored into a new profile with identical files")
+refused("Restore over an existing profile") { _ = try ZagDataArchive.restore(backup, into: profile, staging: bStaging) }
+func backupVariant(_ name: String, _ mutate: (inout Data) -> Void) -> URL {
+    var d = try! Data(contentsOf: backup); mutate(&d)
+    let u = scratch.appendingPathComponent(name + ".zagbackup"); try! d.write(to: u); return u
+}
+func backupManifestVariant(_ name: String, _ edit: (inout [String: Any]) -> Void) -> URL {
+    let d = try! Data(contentsOf: backup)
+    let len = Int(d[8]) | Int(d[9]) << 8 | Int(d[10]) << 16 | Int(d[11]) << 24
+    var json = try! JSONSerialization.jsonObject(with: d[12..<(12 + len)]) as! [String: Any]
+    edit(&json)
+    let newJSON = try! JSONSerialization.data(withJSONObject: json)
+    var out = d[0..<8]; withUnsafeBytes(of: UInt32(newJSON.count).littleEndian) { out.append(contentsOf: $0) }
+    out.append(newJSON); out.append(d[(12 + len)...])
+    let u = scratch.appendingPathComponent(name + ".zagbackup"); try! out.write(to: u); return u
+}
+let hostBefore = run(["bash", "-c", "cd '\(installer.data.deletingLastPathComponent().deletingLastPathComponent().path)' && find . -type f -exec shasum {} + | sort | shasum"]).1
+for (name, url) in [("Truncated backup", backupVariant("bt") { $0 = $0.prefix($0.count - 1000) }),
+                    ("Altered backup", backupVariant("bf") { $0[$0.count - 10] ^= 0xff }),
+                    ("Backup with trailing data", backupVariant("btr") { $0.append(1) }),
+                    ("Backup path traversal", backupManifestVariant("btrav") { j in
+                        var files = j["files"] as! [[String: Any]]; files[0]["path"] = "../../../Applications/evil"; j["files"] = files }),
+                    ("Backup absolute path", backupManifestVariant("babs") { j in
+                        var files = j["files"] as! [[String: Any]]; files[0]["path"] = "/etc/evil"; j["files"] = files })] {
+    refused(name) { _ = try ZagDataArchive.restore(url, into: installer.data.appendingPathComponent(UUID().uuidString), staging: bStaging) }
+}
+let hostAfter = run(["bash", "-c", "cd '\(installer.data.deletingLastPathComponent().deletingLastPathComponent().path)' && find . -type f -exec shasum {} + | sort | shasum"]).1
+check(hostBefore == hostAfter, "Host files and every profile unchanged after refused backups")
+
 print(failures == 0 ? "ALL PASSED" : "\(failures) FAILED")
 exit(failures == 0 ? 0 : 1)
