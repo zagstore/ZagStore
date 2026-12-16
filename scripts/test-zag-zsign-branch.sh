@@ -30,14 +30,19 @@ mkdir -p "$WORK/authority"
 	-keyout "$WORK/authority/ca.key" -out "$WORK/authority/ca.pem" 2>/dev/null
 "$SSL/bin/openssl" x509 -in "$WORK/authority/ca.pem" -outform DER -out "$WORK/authority/ca.der"
 printf 'int main(void) { return 0; }\n' | xcrun -sdk iphoneos clang -arch arm64 -mios-version-min=16.4 -x c - -o "$WORK/Notes"
-swiftc -parse-as-library -D DEBUG -D ZAG_ZSIGN_TESTS -D ZAG_ZSIGN_STRICT -target "$(uname -m)-apple-macos$(sw_vers -productVersion | cut -d. -f1)" "$ROOT/Feather/Utilities/ZagDeviceWording.swift" "$ROOT/Feather/Utilities/ZagDeviceFamilyPolicy.swift" \
+CONTAINER_FLAGS=()
+if grep -q 'ZagSignGuestWithKey' "$Z/zsign.hpp"; then
+	CONTAINER_FLAGS=(-D ZAG_CONTAINER_TESTS)
+	printf 'int guest(void) { return 0; }\n' | xcrun -sdk iphoneos clang -dynamiclib -arch arm64 -mios-version-min=15.0 -x c - -o "$WORK/Guest.dylib"
+fi
+swiftc ${CONTAINER_FLAGS[@]+"${CONTAINER_FLAGS[@]}"} -parse-as-library -D DEBUG -D ZAG_ZSIGN_TESTS -D ZAG_ZSIGN_STRICT -target "$(uname -m)-apple-macos$(sw_vers -productVersion | cut -d. -f1)" "$ROOT/Feather/Utilities/ZagDeviceWording.swift" "$ROOT/Feather/Utilities/ZagDeviceFamilyPolicy.swift" \
 	-I "$WORK/branchlib/include" \
 	"$ROOT"/Feather/Utilities/FreeAccount/*.swift \
 	"$ROOT/Feather/Utilities/ZagEntitlementCompatibility.swift" \
 	"$ROOT/Feather/Utilities/CertificateReader/Models/CertificateModel.swift" \
 	"$ROOT/Feather/Utilities/AnyCodable.swift" \
 	"$WORK/zsign/Sources/zsign.swift" \
-	"$ROOT/scripts/ZagFreeAccountTestSupport.swift" "$ROOT/scripts/ZagStrictSigningIntegrationTests.swift" \
+	"$ROOT/scripts/ZagLocalizationStub.swift" "$ROOT/scripts/ZagFreeAccountTestSupport.swift" "$ROOT/scripts/ZagStrictSigningIntegrationTests.swift" \
 	-Xlinker "$WORK/branchlib/libzsign.a" -lc++ -framework Security -o "$WORK/integration" 2>&1 | grep -E 'error' || true
 [ -x "$WORK/integration" ] || { echo "FAIL: the integration tests did not build" >&2; exit 1; }
 (cd "$WORK" && ZAG_TEST_OPENSSL="$SSL/bin/openssl" ZAG_TEST_AUTHORITY="$WORK/authority" ZAG_TEST_EXECUTABLE="$WORK/Notes" ZAG_TEST_WORK="$WORK" \

@@ -147,6 +147,25 @@ func component(_ id: String, _ name: String, groups: [String] = []) -> ZagProvis
 		let intermediate = try! Data(contentsOf: authority.appendingPathComponent("ca.der"))
 		let adapter = ZagFreeAccountSigningAdapter(signer: ZagZsignCodeSigner(), workRoot: work, gate: .simulationOnly)
 
+		#if ZAG_CONTAINER_TESTS
+		let library = work.appendingPathComponent("Guest.dylib")
+		let original = try! Data(contentsOf: library)
+		func signGuest(_ callback: @escaping (Data) -> Data?) -> (team: String?, error: String?) {
+			Zsign.signMachOFiles([library.path], profile: result.app.profile.data, certificate: identity.certificate,
+				signer: callback, identifier: result.app.bundleIdentifier, extraIntermediates: [intermediate])
+		}
+		check(signGuest({ _ in nil }).error != nil && (try? Data(contentsOf: library)) == original,
+			  "a refused Keychain signature leaves the guest untouched")
+		let signedGuest = signGuest(signer)
+		let signedBytes = try! Data(contentsOf: library)
+		let blobs = ZagCodeSignatureInspection.signatureBlobs(signedBytes)?.first
+		check(signedGuest.error == nil && signedGuest.team == team && calls > 0 &&
+			  ZagCodeSignatureInspection.matchesSigner(identity.certificate, in: signedBytes) &&
+			  blobs?[5] == nil && blobs?[7] == nil &&
+			  run("/usr/bin/codesign", ["-dvvv", library.path]).output.contains("Identifier=\(result.app.bundleIdentifier)"),
+			  "guest uses the host code identifier and signer without library entitlements")
+		calls = 0
+		#endif
 		let app = makeApp()
 		do {
 			let record = try adapter.signComponents(appAt: app, with: result, identity: identity, signer: signer, authorization: authorization,
