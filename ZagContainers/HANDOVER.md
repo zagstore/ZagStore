@@ -1,6 +1,6 @@
 # Zag Containers: handover (end of Phase 3)
 
-**Phase 4 update.** Priority 1 is in progress. See [Apple ID dev setup](APPLE-ID-DEV.md).
+**Phase 4 update.** Priority 1 is implemented on the development branch. See [Apple ID dev setup](APPLE-ID-DEV.md).
 The isolated Store was built with Xcode 26.5, signed with the original test identity,
 installed in place and launched on the paired phone. The original signed host IPA
 is staged in the dev Store’s Documents folder as `ZagContainers-Phase3-dev-24dc5952.ipa`.
@@ -9,7 +9,10 @@ Apple's certificate request and received 7460. The recovery build successfully l
 on the phone and installed the host in place. The native receipt confirmed one
 profile for the original team and unsuffixed host ID, with the signer retained.
 Manual profile-only renewal advanced the verified expiry by 255 seconds without
-changing the signing timestamp. Scheduled refresh remains unobserved.
+changing the signing timestamp. The automatic batch selects the same verified host
+receipt within the existing 48-hour window and permits only profile renewal.
+Selection passed offline with the device receipt. An iOS-scheduled run remains
+unobserved. Zsign-Zag is pinned at `0c189fc`.
 After renewal, the tester confirmed installation of Guest Probe 1.1. The replaced
 executable matched the renewed host signer and code identifier. Its three profile
 links pointed to existing directories. The tester launched Guest Probe after replacement and confirmed its existing data was preserved.

@@ -538,23 +538,25 @@ final class ZagBatchCoordinator: ObservableObject {
 			guard selfApp || installed.contains(id) else { return nil }
 			if selfApp, row.uuid != ZagRunningInstallation.shared.nativeUUID { return nil }
 			let entry = ZagNativeAppInventory.entry(row)
-			guard entry?.pendingInstall == nil, seen.insert(id).inserted else { return nil }
+			// A certificate-only row cannot take the native host’s automatic slot.
+			guard entry?.pendingInstall == nil, !automatic || entry != nil,
+				  seen.insert(id).inserted else { return nil }
 			let eligibility = Result<RefreshMethod, RefreshSkip> { () throws(RefreshSkip) -> RefreshMethod in
 				guard ZagRPPairingCore.shared.hasSavedPairing else { throw RefreshSkip("Installation pairing is unavailable.") }
 				if let entry {
+					if automatic {
+						guard let scope = ZagAppleIDMaintenancePolicy.automaticScope(for: entry.installation,
+							bundleID: id, storeID: Bundle.main.bundleIdentifier, now: now),
+							ZagNativeAccountInstall.hasConnectedAccount(scope.accountID) else {
+							throw RefreshSkip("Not eligible for automatic refresh.")
+						}
+						return .appleID(scope)
+					}
 					let record = entry.installation.record
 					guard let owner = record.owner else { throw RefreshSkip("Signing ownership is unavailable.") }
-					if automatic || selfApp {
+					if selfApp {
 						guard record.bundleIdentifier == id, record.expiryVerified == true, owner.teamKind == .personalFree,
 							  entry.installation.executableIdentity != nil else { throw RefreshSkip("Verified signing evidence is unavailable.") }
-					}
-					if automatic {
-						let retryAt = record.lastFailure.map {
-							ZagAppleIDMaintenancePolicy.retry(at: $0.at, afterAttempts: record.consecutiveFailures, transient: !$0.reason.needsUser)
-						}
-						guard ZagAppleIDMaintenancePolicy.isDue(expiry: record.expiresAt, now: now,
-							attempts: record.consecutiveFailures, retryAt: retryAt, lastSuccess: record.lastSuccessfulRefresh),
-							ZagNativeAccountInstall.hasConnectedAccount(owner.scope.accountID) else { throw RefreshSkip("Not due for automatic refresh.") }
 					}
 					guard entry.installation.executableIdentity != nil || ZagNativeAppInventory.hasSource(entry) else { throw RefreshSkip("Import its original IPA to restore signing evidence.") }
 					return .appleID(owner.scope)

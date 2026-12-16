@@ -1,4 +1,9 @@
-# Zag Containers (Phase 3: native host and management)
+# Zag Containers
+
+For the Phase 4 Apple ID workflow, see [host setup, signing and automatic
+renewal](APPLE-ID-DEV.md). The isolated Store adopts the existing development
+host, signs guests with the account key and renews the host through the native
+Apple ID scheduler. The phase reports below describe earlier milestones.
 
 This is the development host for running compatible iOS apps ("guests") inside a single installed
 host app. A guest does not take an app slot of its own.
@@ -131,5 +136,4 @@ watch apps, App Clips, encrypted App Store binaries, apps needing JIT or entitle
 
 Re-signing and renewal: re-sign the host with the same bundle identifier and a certificate of the same
 team; iOS keeps its data. A host signed by a new certificate answers the next hello with new
-fingerprints, and Zag Store's check follows it. Zag Store's automatic refresh and Apple ID pipeline are
-not yet wired to the host (see HANDOVER.md).
+fingerprints, and Zag Store's check follows it. Phase 4 added Apple ID signing and automatic refresh in the isolated dev Store.

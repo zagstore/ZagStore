@@ -41,6 +41,24 @@ outside this workflow. Never uninstall the host to resolve a mismatch.
 The host and all guests share one iOS security context. Only the Store uses the
 Apple ID session, device pairing and Keychain signing key.
 
+## Automatic host renewal
+
+Enable **Settings → Signing Options → Apple ID → Automatic Refresh** in the
+dev Store. The switch applies to managed Apple ID apps. The host uses the same
+background task, 48-hour window, cooldown and retry policy as other native apps.
+The dev copy needs the owning account connected, a saved pairing and a usable
+external tunnel when iOS grants background time.
+
+Only the verified host row is eligible. Its team, original bundle ID, single
+profile and saved guest signer list must agree with the receipt. Scheduled runs
+use profile-only renewal. They cannot fall back to reinstalling the host,
+issuing a certificate or provisioning individual guests. An incompatible
+profile leaves the host in place for manual recovery.
+
+The device receipt passed the offline scheduler check at 48 hours remaining
+and was skipped one second earlier. For the verified expiry below, eligibility
+starts on 2026-12-21 at 21:15:22 UTC. Actual execution depends on iOS.
+
 ## Device checks
 
 The initial setup received Apple code 7460. Reuse Identity succeeded with the
@@ -64,6 +82,12 @@ seven profile directories remained present. The tester launched Guest Probe and 
 its existing data was preserved after replacement.
 
 ## Focused Mac checks
+
+Run `bash ZagContainers/Tools/test-host-refresh.sh` for offline receipt and
+scheduler checks. An optional path to the dev host's `installation.json` tests
+the real receipt against a simulated clock. Keep device receipts outside git.
+`bash scripts/test-zag-batch-policy.sh` and `bash scripts/test-zag-background-refresh.sh`
+cover the shared scheduling and task lifecycle.
 
 Run `ZAG_ZSIGN_BRANCH=HEAD ZAG_REAL_CERT_IPA=/dev/null bash scripts/test-zag-zsign-branch.sh`
 on this worktree with the Containers Zsign commit checked out. Set
