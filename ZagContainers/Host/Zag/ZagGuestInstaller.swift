@@ -33,6 +33,7 @@ struct ZagGuestInstaller {
 		let teamIdentifier: String
 		let hostIdentifier: String
 		let segCountMismatch: Bool
+		let displayName: String?
 		let directories: [String]
 		let files: [File]
 	}
@@ -49,6 +50,22 @@ struct ZagGuestInstaller {
 	let applications: URL
 	let data: URL
 	let hostIdentifier: String
+	/// The host's team. Code from another team cannot run in the host, so
+	/// such a package is refused before anything is written.
+	var teamIdentifier: String? = nil
+
+	/// Reads and checks only the manifest, so the user can confirm what the
+	/// package really contains before it is installed.
+	func inspect(package: URL) throws -> (manifest: Manifest, installedVersion: String?) {
+		let input = try FileHandle(forReadingFrom: package)
+		defer { try? input.close() }
+		let manifest = try readManifest(input)
+		let installed = applications.appendingPathComponent(manifest.bundleName).appendingPathComponent("Info.plist")
+		let version = (try? Data(contentsOf: installed))
+			.flatMap { try? PropertyListSerialization.propertyList(from: $0, format: nil) as? [String: Any] }
+			.map { $0["CFBundleShortVersionString"] as? String ?? "?" }
+		return (manifest, version)
+	}
 
 	func install(package: URL) throws -> Result {
 		let fm = FileManager.default
@@ -174,6 +191,9 @@ struct ZagGuestInstaller {
 			  manifest.bundleName == manifest.bundleIdentifier + ".app" else { throw Failure.refused("The guest package's manifest is invalid.") }
 		guard manifest.hostIdentifier == hostIdentifier else {
 			throw Failure.refused("This guest was prepared for another container host (\(manifest.hostIdentifier)).")
+		}
+		if let teamIdentifier, manifest.teamIdentifier != teamIdentifier {
+			throw Failure.refused("This guest was signed by team \(manifest.teamIdentifier), not by this host's team \(teamIdentifier). It could not run here.")
 		}
 		guard manifest.files.count <= Self.maximumFiles,
 			  manifest.files.reduce(UInt64(0), { $0 &+ $1.size }) <= Self.maximumTotalBytes else { throw Failure.refused("The guest is too large.") }

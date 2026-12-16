@@ -192,5 +192,12 @@ for (name, url) in [("Truncated backup", backupVariant("bt") { $0 = $0.prefix($0
 let hostAfter = run(["bash", "-c", "cd '\(installer.data.deletingLastPathComponent().deletingLastPathComponent().path)' && find . -type f -exec shasum {} + | sort | shasum"]).1
 check(hostBefore == hostAfter, "Host files and every profile unchanged after refused backups")
 
+
+// 7. The host's team check and the confirmation details.
+var otherTeamHost = installer; otherTeamHost.teamIdentifier = "ZZZZZZZZZZ"
+refused("Package from another team") { _ = try otherTeamHost.install(package: pkg1b) }
+let peek = try! installer.inspect(package: pkg1b)
+check(peek.manifest.displayName == "Guest Probe" && peek.installedVersion == "1.1", "Inspection shows the app name and the installed version")
+
 print(failures == 0 ? "ALL PASSED" : "\(failures) FAILED")
 exit(failures == 0 ? 0 : 1)

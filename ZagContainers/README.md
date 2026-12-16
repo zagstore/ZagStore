@@ -1,4 +1,4 @@
-# Zag Containers (Phase 2: on-device installation)
+# Zag Containers (Phase 3: native host and management)
 
 This is the development host for running compatible iOS apps ("guests") inside a single installed
 host app. A guest does not take an app slot of its own.
@@ -8,7 +8,8 @@ host app. A guest does not take an app slot of its own.
 | Path | What |
 | --- | --- |
 | `LiveContainer/` | Upstream [LiveContainer](https://github.com/LiveContainer/LiveContainer), pinned submodule (5c4900e1, 2026-12-11). AGPL-3.0, unmodified in git. This is the execution engine. |
-| `patches/` | Zag changes applied over the pinned upstream (`apply.sh`, idempotent). `0001` adds a pre-signed guest mode: JIT-less execution without the host holding a certificate. `0002` installs `.zagguest` packages from Zag Store (`LiveContainerSwiftUI/Zag/ZagGuestInstaller.swift`). |
+| `patches/` | Zag changes to upstream files, applied by `apply.sh` (idempotent), which also copies `Host/Zag` into the build. `0001`: pre-signed guest mode (JIT-less, no certificate in the host). `0002`: Zag host integration (Containers tab first, name, `zagcontainers` scheme, certificate import removed). |
+| `Host/Zag/` | Zag-owned host sources: installer, management screen, profiles, backup/restore, recovery, direct handoff. |
 | `Tools/patcher/` | `zcpatch`: LiveContainer's own `LCMachOUtils.m`, built unmodified for the Mac (a shim header replaces the runtime-only parts). |
 | `Tools/zag-containers.py` | `prepare` (safe import, validation, patch, metadata, signing), `push`, `launch`. |
 | `TestGuest/` | Guest Probe: a real SwiftUI guest. It records launches in UserDefaults and in a Documents file, and reports any signing material it can see. |
@@ -23,8 +24,8 @@ host app. A guest does not take an app slot of its own.
   record. Guests are signed outside the host by the team that signed the host; dyld enforces the
   signature and the team.
 - **Integration direction:** Zag Store keeps its identities in its own app and sandbox. It prepares
-  and signs guests and hands the Containers host a `.zagguest` package through the system share
-  sheet. It never runs guest code itself.
+  and signs guests and hands the Containers host a `.zagguest` package over a one-time loopback
+  transfer (share sheet as fallback). It never runs guest code itself. Full review: `SECURITY.md`.
 
 ## Licensing
 
@@ -98,3 +99,37 @@ Known gaps:
 - Guest Probe's report flags "PRIVATE KEY" because it finds its own search strings in guest binaries;
   the host's files were checked separately.
 - App extensions, watch apps and App Clips are removed from guests.
+
+## Phase 3 status
+
+Verified on 2026-12-16 on the same iPhone and test team.
+
+| Check | Result |
+| --- | --- |
+| Host named Zag Containers, own management screen first; stock LiveContainer not needed | Pass |
+| Inventory: icon, name, version, storage; launch | Pass |
+| Profiles: new, open, default, rename; separate data per profile | Pass |
+| Backup to Files and restore as a new profile with the backed-up data | Pass |
+| Remove app keeping data, reinstall reattaches it | Pass |
+| Unused data folders listed and deleted | Pass |
+| Direct handoff (no share sheet), identity check before preparing | Pass |
+| Install confirmation shows the package's real name, version and bundle ID | Pass |
+| Certificate import removed from the host; signing keys purged on launch | Pass |
+| iTorrent 2.2 → 2.3, Aidoku 0.9 → 0.9.1, Delta 1.6: install, JIT-less launch, data kept, updates keep data | Pass |
+
+Compatibility (official unsigned release IPAs, prepared and signed on the device):
+
+| App | Licence | Frameworks / features | Result |
+| --- | --- | --- | --- |
+| iTorrent 2.2.0 → 2.3.0 | MIT | Swift, C++ LibTorrent, OpenSSL, Firebase (4 frameworks); widget extension removed | Launch, data, update OK |
+| Aidoku 0.9 → 0.9.1 | GPL-3.0 | SwiftUI, AsyncDisplayKit, WebAssembly sources | Launch, data, update OK |
+| Delta 1.6 | AGPL-3.0 | Emulator systems framework, Swift concurrency dylib, Metal | Launch, data OK (no ROM tested) |
+
+Not claimed: universal compatibility. Known unsupported: app extensions (widgets, share, keyboards),
+watch apps, App Clips, encrypted App Store binaries, apps needing JIT or entitlements the host lacks
+(App Groups, iCloud, push).
+
+Re-signing and renewal: re-sign the host with the same bundle identifier and a certificate of the same
+team; iOS keeps its data. A host signed by a new certificate answers the next hello with new
+fingerprints, and Zag Store's check follows it. Zag Store's automatic refresh and Apple ID pipeline are
+not yet wired to the host (see HANDOVER.md).

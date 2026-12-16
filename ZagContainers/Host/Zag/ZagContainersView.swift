@@ -14,7 +14,7 @@ struct ZagContainersView: View {
 	@EnvironmentObject var sharedModel: SharedModel
 	@State private var busy: String?
 	@State private var message: (title: String, text: String)?
-	@State private var pendingOffer: ZagHandoff.Offer?
+	@State private var pending: Pending?
 	@State private var orphans: [ZagHostLibrary.Orphan] = []
 	@State private var sizes: [String: Int64] = [:]
 	@State private var recovered = false
@@ -61,11 +61,11 @@ struct ZagContainersView: View {
 		} message: {
 			Text(message?.text ?? "")
 		}
-		.alert("Install from Zag Store?", isPresented: Binding(get: { pendingOffer != nil }, set: { if !$0 { pendingOffer = nil } })) {
-			Button("Install") { if let offer = pendingOffer { pendingOffer = nil; Task { await receive(offer) } } }
-			Button("Cancel", role: .cancel) { pendingOffer = nil }
+		.alert(pending?.title ?? "", isPresented: Binding(get: { pending != nil }, set: { if !$0 { discardPending() } })) {
+			Button("Install") { if let p = pending { pending = nil; Task { await install(p.file); try? FileManager.default.removeItem(at: p.file) } } }
+			Button("Cancel", role: .cancel) { discardPending() }
 		} message: {
-			Text("Zag Store is sending \(pendingOffer?.name ?? "an app"). Its data is kept if it is already installed.")
+			Text(pending?.detail ?? "")
 		}
 		.onAppear {
 			if !recovered { recovered = true; recoverNow(report: false) }
@@ -96,6 +96,8 @@ struct ZagContainersView: View {
 							Button("Delete", role: .destructive) { deleteOrphan(orphan) }
 						}
 					}
+				} header: {
+					Text("Unused Data")
 				} footer: {
 					Text("Data folders that no installed app uses, for example after an app was removed outside Zag Containers. Swipe to delete.")
 				}
@@ -113,10 +115,17 @@ struct ZagContainersView: View {
 		} else if url.host?.lowercased() == "hello" {
 			ZagHandoff.answerHello(url)
 		} else if let offer = ZagHandoff.offer(from: url) {
-			pendingOffer = offer
+			Task { await receive(offer) }
 		} else if ZagHandoff.isHandoff(url) {
 			message = ("Couldn’t Install", "The request from Zag Store was not valid. Start the installation again from Zag Store.")
 		}
+	}
+
+	/// A received package waiting for the user to confirm what it contains.
+	struct Pending { let file: URL; let title: String; let detail: String }
+
+	private static var transferFolder: URL {
+		FileManager.default.temporaryDirectory.appendingPathComponent("ZagTransfer", isDirectory: true)
 	}
 
 	private func installFile(_ url: URL) async {
@@ -125,20 +134,56 @@ struct ZagContainersView: View {
 			if scoped { url.stopAccessingSecurityScopedResource() }
 			ZagHostLibrary.recover()       // a package is single use, wherever iOS put it
 		}
-		await install(url)
+		let copy = Self.transferFolder.appendingPathComponent(UUID().uuidString + ".zagguest")
+		do {
+			try FileManager.default.createDirectory(at: Self.transferFolder, withIntermediateDirectories: true)
+			try FileManager.default.copyItem(at: url, to: copy)
+		} catch {
+			message = ("Couldn’t Install", error.localizedDescription)
+			return
+		}
+		confirm(copy)
 	}
 
 	private func receive(_ offer: ZagHandoff.Offer) async {
+		let free = (try? Self.transferFolder.deletingLastPathComponent()
+			.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage) ?? 0
+		guard Int64(offer.size) * 2 < free else {
+			message = ("Not Enough Space", "Installing needs about \(ByteCountFormatter.string(fromByteCount: Int64(offer.size) * 2, countStyle: .file)) of free space.")
+			return
+		}
 		busy = "Receiving from Zag Store…"
-		let folder = FileManager.default.temporaryDirectory.appendingPathComponent("ZagTransfer", isDirectory: true)
 		do {
-			let file = try await ZagHandoff.fetch(offer, into: folder)
-			defer { try? FileManager.default.removeItem(at: file) }
-			await install(file)
+			let file = try await ZagHandoff.fetch(offer, into: Self.transferFolder)
+			busy = nil
+			confirm(file)
 		} catch {
 			busy = nil
 			message = ("Couldn’t Install", error.localizedDescription)
 		}
+	}
+
+	/// Shows what the package really contains (read from its manifest, not
+	/// from the link that announced it) and installs only if confirmed.
+	private func confirm(_ file: URL) {
+		do {
+			let (manifest, installed) = try ZagHostLibrary.installer.inspect(package: file)
+			let name = (manifest.displayName?.isEmpty == false ? manifest.displayName! : manifest.bundleIdentifier)
+				.filter { !$0.isNewline }
+			let version = manifest.version ?? "?"
+			let detail = installed.map { "Replaces version \($0) with \(version). Its data is kept." }
+				?? "Version \(version), a new app with its own data."
+			pending = Pending(file: file, title: "Install \(name)?",
+							  detail: "\(manifest.bundleIdentifier)\n\(detail)")
+		} catch {
+			try? FileManager.default.removeItem(at: file)
+			message = ("Couldn’t Install", error.localizedDescription)
+		}
+	}
+
+	private func discardPending() {
+		if let p = pending { try? FileManager.default.removeItem(at: p.file) }
+		pending = nil
 	}
 
 	private func install(_ package: URL) async {

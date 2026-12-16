@@ -38,6 +38,8 @@ enum ZagContainerGuestPackage {
 		let teamIdentifier: String
 		let hostIdentifier: String
 		let segCountMismatch: Bool
+		/// Shown by the host when the user confirms the install (format 1, optional).
+		var displayName: String? = nil
 		let directories: [String]
 		let files: [File]
 	}
@@ -72,9 +74,12 @@ enum ZagContainerGuestPackage {
 			files.append((url, .init(path: path, size: size, sha256: digest, executable: permissions & 0o111 != 0)))
 		}
 		guard files.contains(where: { $0.entry.path == executable }) else { throw Failure.unsupported("The app's executable is missing.") }
+		let info = (try? Data(contentsOf: app.appendingPathComponent("Info.plist")))
+			.flatMap { try? PropertyListSerialization.propertyList(from: $0, format: nil) as? [String: Any] }
+		let displayName = (info?["CFBundleDisplayName"] as? String ?? info?["CFBundleName"] as? String).map { String($0.prefix(80)) }
 		let manifest = Manifest(bundleIdentifier: bundleIdentifier, bundleName: bundleIdentifier + ".app", executable: executable,
 								version: version, build: build, teamIdentifier: teamIdentifier, hostIdentifier: hostIdentifier,
-								segCountMismatch: segCountMismatch, directories: directories.sorted(), files: files.map(\.entry))
+								segCountMismatch: segCountMismatch, displayName: displayName, directories: directories.sorted(), files: files.map(\.entry))
 		let encoder = JSONEncoder()
 		encoder.outputFormatting = [.sortedKeys]
 		let json = try encoder.encode(manifest)

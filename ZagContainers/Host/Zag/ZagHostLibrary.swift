@@ -15,7 +15,8 @@ import UIKit
 @MainActor
 enum ZagHostLibrary {
 	static var installer: ZagGuestInstaller {
-		ZagGuestInstaller(applications: LCPath.bundlePath, data: LCPath.dataPath, hostIdentifier: ZagHostIdentity.bundleIdentifier)
+		ZagGuestInstaller(applications: LCPath.bundlePath, data: LCPath.dataPath, hostIdentifier: ZagHostIdentity.bundleIdentifier,
+						  teamIdentifier: ZagHostIdentity.teamIdentifier)
 	}
 
 	static var guests: [LCAppModel] {
@@ -210,6 +211,20 @@ enum ZagHostLibrary {
 			try? fm.removeItem(at: item)
 		}
 		try? fm.removeItem(at: exportFolder)
+		purgeSigningMaterial()
+	}
+
+	/// The host holds no signing material. Removes any that an older host
+	/// version or LiveContainer code path could have stored.
+	static func purgeSigningMaterial() {
+		let keys = ["LCCertificateData", "LCCertificatePassword", "LCCertificateUpdateDate"]
+		let stores = [UserDefaults.standard, UserDefaults(suiteName: LCSharedUtils.appGroupID())].compactMap { $0 }
+		for store in stores {
+			for key in keys where store.object(forKey: key) != nil {
+				store.removeObject(forKey: key)
+				NSLog("ZAG-CONTAINERS removed %@ from the host", key)
+			}
+		}
 	}
 
 	/// Data folders that no installed guest uses and no removed guest kept.
