@@ -5,11 +5,14 @@ The isolated Store was built with Xcode 26.5, signed with the original test iden
 installed in place and launched on the paired phone. The original signed host IPA
 is staged in the dev Store’s Documents folder as `ZagContainers-Phase3-dev-24dc5952.ipa`.
 The dedicated Apple ID signed in and pairing succeeded. The initial setup reached
-Apple's certificate request and received 7460. The recovery build offers to reuse
-the existing dev signer on the phone. The pre-adoption inventory contained five
-guest bundles and seven profile directories. No certificate was revoked.
-Live Apple ID adoption, guest signing and refresh remain unverified. Keep all five
-guests installed. The Phase 3 notes below describe the original baseline.
+Apple's certificate request and received 7460. The recovery build successfully linked the original signer
+on the phone and installed the host in place. The native receipt confirmed one
+profile for the original team and unsuffixed host ID, with the signer retained.
+Manual profile-only renewal advanced the verified expiry by 255 seconds without
+changing the signing timestamp. Scheduled refresh remains unobserved.
+All five guest bundle directories and seven data directories matched their
+pre-install names and metadata. Guest contents were not inspected.
+Keep all five guests installed. The Phase 3 notes below describe the original baseline.
 
 **Phase 3 state.** Phases 1–3 are complete and device-verified.
 - Branch: `feature/zag-containers` (worktree `~/Documents/ZagStore-Containers`).

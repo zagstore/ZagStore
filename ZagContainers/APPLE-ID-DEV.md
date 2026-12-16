@@ -2,7 +2,7 @@
 
 This path is limited to the isolated Store build `app.zagstore.containers.storedev`,
 host `app.zagstore.containers.dev` and test Personal Team `FTB8PRW638`.
-Device validation is pending. Keep the original signed Phase 3 host IPA and the installed host.
+Host adoption was verified on the test iPhone on 2026-12-16. Keep the original signed Phase 3 host IPA and the installed host.
 
 1. In the dev Store, connect the test Apple ID and complete device pairing.
    Do not revoke or replace the development certificate used by Phase 3.
@@ -40,6 +40,20 @@ outside this workflow. Never uninstall the host to resolve a mismatch.
 
 The host and all guests share one iOS security context. Only the Store uses the
 Apple ID session, device pairing and Keychain signing key.
+
+## Device checks
+
+The initial setup received Apple code 7460. Reuse Identity succeeded with the
+original test signer. The verified receipt contained one component, the existing
+host ID and an initial profile expiry of 2026-12-23 21:11:07 UTC. The Store saved
+its renewal archive and icon. The white grid inside blue squares is the original
+LiveContainer primary icon. The cached PNG matches the original artwork.
+
+Manual Refresh on the installed host updated the profile UUID and advanced the
+verified expiry to 2026-12-23 21:15:22 UTC. The signing timestamp, account scope
+and executable identity stayed the same. All five guest bundle directories and
+seven data profile directories retained their names and metadata. This validates
+the profile-only path. Scheduled background execution was not observed.
 
 ## Focused Mac checks
 
