@@ -60,8 +60,8 @@ Guest Probe 1.1. The existing Guest Probe bundle was replaced at 21:16:33 UTC.
 Its executable carried the host code identifier and the same signing certificate
 as the renewed host. All three Guest Probe profile links and the default data
 directory pointed to folders present before adoption. All five guest bundles and
-seven profile directories remained present. Guest launch and data contents were
-not checked after replacement.
+seven profile directories remained present. The tester launched Guest Probe and confirmed
+its existing data was preserved after replacement.
 
 ## Focused Mac checks
 
