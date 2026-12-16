@@ -55,6 +55,12 @@ and executable identity stayed the same. All five guest bundle directories and
 seven data profile directories retained their names and metadata. This validates
 the profile-only path. Scheduled background execution was not observed.
 
+After renewal, **Install in Container with Apple ID** reached the host’s
+confirmation with the expected guest and version. The tester cancelled before
+replacement to preserve the installed apps. This exercised native guest signing,
+packaging and handoff. Installation and launch of the newly signed guest remain
+untested.
+
 ## Focused Mac checks
 
 Run `ZAG_ZSIGN_BRANCH=HEAD ZAG_REAL_CERT_IPA=/dev/null bash scripts/test-zag-zsign-branch.sh`

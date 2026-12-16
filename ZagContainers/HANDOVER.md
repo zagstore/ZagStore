@@ -10,6 +10,8 @@ on the phone and installed the host in place. The native receipt confirmed one
 profile for the original team and unsuffixed host ID, with the signer retained.
 Manual profile-only renewal advanced the verified expiry by 255 seconds without
 changing the signing timestamp. Scheduled refresh remains unobserved.
+Apple ID guest signing and transfer reached the correct host confirmation after
+renewal. The tester cancelled before replacement. A new guest launch is unverified.
 All five guest bundle directories and seven data directories matched their
 pre-install names and metadata. Guest contents were not inspected.
 Keep all five guests installed. The Phase 3 notes below describe the original baseline.
