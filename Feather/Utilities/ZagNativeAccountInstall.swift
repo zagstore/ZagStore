@@ -574,6 +574,10 @@ enum ZagNativeAccountInstall {
 		   existing.installation.record.owner?.scope != scope {
 			throw ZagNativeAppInventory.Failure.wrongAccount
 		}
+		if let signer = guestSigners?.first, renewing == nil {
+			try await ZagContainerAppleID.offerExistingSigner(signer, scope: scope, portal: portal,
+				token: token, device: device, checkpoint: checkpoint)
+		}
 		if renewing == nil && !isHost {
 			request.reusableProfiles = (profiles + mappedIDs.compactMap { cache.profile(for: $0) }).filter {
 			$0.teamIdentifier == scope.teamID && mappedIDs.contains($0.bundleIdentifier)
@@ -1119,6 +1123,8 @@ extension ZagNativeAccountInstall {
 		let cause = (error as? ZagStagedSigningFailure)?.underlying ?? error
 		let message: String
 		switch cause {
+		case let recovery as ZagContainerAppleID.Recovery:
+			message = recovery.localizedDescription
 		case is SelfRenewalFailure:
 			message = "Zag Store could not verify the signing identity of this installation."
 		case ZagProfileOnlyRenewal.Failure.needsResign:

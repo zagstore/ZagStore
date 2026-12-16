@@ -168,6 +168,7 @@ func component(_ id: String, _ name: String, groups: [String] = []) -> ZagProvis
 			check((try? ZagContainerDevelopment.requireGuestSigners([originalSigner, identity.certificate], in: bytes)) == nil,
 				  "a renewal dropping a guest signer is rejected")
 		}
+		await testHostRecovery()
 		let library = work.appendingPathComponent("Guest.dylib")
 		let original = try! Data(contentsOf: library)
 		func signGuest(_ callback: @escaping (Data) -> Data?) -> (team: String?, error: String?) {
@@ -286,6 +287,64 @@ func component(_ id: String, _ name: String, groups: [String] = []) -> ZagProvis
 		await cancelledWhileQueued()
 		print("SUCCESS: \(passed) strict signing integration checks passed")
 	}
+
+	#if ZAG_CONTAINER_TESTS
+	/// Simulate the Phase 3 host, a refused CSR, then linking the original
+	/// signing reference and provisioning twice without new team mutations.
+	static func testHostRecovery() async {
+		let team = ZagContainerDevelopment.team, host = ZagContainerDevelopment.host
+		let token = ZagPersistedDeveloperToken(accountID: UUID().uuidString, token: "fixture", expiresAtMs: 0)
+		let auth = ZagSigningAuthorization.nativeAccount(token: token, teamID: team)
+		let account = auth.scope.accountID
+		let portal = ZagSimulatedDeveloperPortal(team: team, issuer: OpenSSLIssuer())
+		let keys = ZagKeychainSigningKeys(namespace: "ZagStore.test.\(UUID().uuidString)")
+		defer { try? keys.deleteAll(account: account) }
+		let secrets = MemorySecrets()
+		let provisioner = ZagFreeAccountProvisioner(portal: portal, keys: ZagKeychainSigningKeyFactory(keys: keys),
+			secrets: secrets, account: account)
+		do {
+			// The unsigned macOS harness can generate a Keychain key, but
+			// importing a new protected SecKey requires iOS app entitlements.
+			// Exercise the idempotent link with the original key already stored.
+			let slot = ZagKeychainSigningKeys.newSlot()
+			let original = try keys.create(account: account, team: team, slot: slot, commonName: "Test")
+			let old = try await portal.submitCertificateRequest(original.request, team: team)
+			// Seed the retry slot before issuing the simulated request. First
+			// issuance otherwise clears unreferenced slots in this test namespace.
+			let pendingSlot = ZagKeychainSigningKeys.newSlot()
+			let retry = try keys.create(account: account, team: team, slot: pendingSlot, commonName: "Retry")
+			let journal = ZagPendingSigningKey(request: retry.request.data, privateKey: Data(), keySlot: pendingSlot,
+				startedAt: Date(), attempts: 0, certificate: nil, submissionUnconfirmed: false)
+			try secrets.save(JSONEncoder().encode(journal), kind: .pendingSigningKey, account: account, team: team)
+			await portal.seedDevice(udid)
+			await portal.seedAppID(host, expiresAt: Date() + 86400)
+			await portal.fail(.submitCertificateRequest, with: .certificateConflict)
+			let request = ZagProvisioningRequest(accountID: account, team: team, deviceUDID: udid,
+				deviceName: "Test", app: component(host, "Containers"), extensions: [], installedFreeAccountApps: [host],
+				containerGuestSigners: [old.data])
+			guard case .failure(let failure) = await provisioner.provision(request, authorization: auth),
+				  case .certificateMustBeRevoked = failure.kind,
+				  let pending = secrets.pending(account, team), pending.preserveAfterConflict == true
+			else { return check(false, "simulated issuance conflict") }
+			let mutations = await portal.mutations
+			let existing = ZagSigningIdentity(serialNumber: old.certificate.serialNumber, certificate: old.data,
+				privateKey: Data(), expiresAt: old.certificate.expiresAt, keySlot: slot)
+			try secrets.save(JSONEncoder().encode(existing), kind: .signingPrivateKey, account: account, team: team)
+			try ZagSigningIdentityHandoffImport.commit(certificate: old.data, serial: old.certificate.serialNumber,
+				expires: old.certificate.expiresAt, scope: auth.scope, store: secrets) { slot in
+				try keys.storeVerifiedKey(original.key, certificate: old.data, account: account, team: team, slot: slot)
+			}
+			for _ in 0..<2 {
+				let result = try await provisioner.provision(request, authorization: auth).get()
+				check(result.certificateSerial == old.certificate.serialNumber && result.app.bundleIdentifier == host &&
+					  result.extensions.isEmpty && !result.changes.createdCertificate,
+					  "7460 recovery reuses the original Keychain signer and unsuffixed host ID")
+			}
+			check(await portal.mutations == mutations && secrets.pending(account, team) == pending,
+				  "host setup and reprovisioning preserve the journal and issue no new CSR or App ID")
+		} catch { check(false, "host identity recovery: \(error)") }
+	}
+	#endif
 
 	/// The supervised experiment's path: the provisioner makes the key as a
 	/// Keychain key item, stores an identity without key bytes, and the

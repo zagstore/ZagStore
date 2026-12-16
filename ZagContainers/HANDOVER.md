@@ -4,6 +4,10 @@
 The isolated Store was built with Xcode 26.5, signed with the original test identity,
 installed in place and launched on the paired phone. The original signed host IPA
 is staged in the dev Store’s Documents folder as `ZagContainers-Phase3-dev-24dc5952.ipa`.
+The dedicated Apple ID signed in and pairing succeeded. The initial setup reached
+Apple's certificate request and received 7460. The recovery build offers to reuse
+the existing dev signer on the phone. The pre-adoption inventory contained five
+guest bundles and seven profile directories. No certificate was revoked.
 Live Apple ID adoption, guest signing and refresh remain unverified. Keep all five
 guests installed. The Phase 3 notes below describe the original baseline.
 

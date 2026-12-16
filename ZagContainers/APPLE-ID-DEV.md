@@ -10,6 +10,12 @@ Device validation is pending. Keep the original signed Phase 3 host IPA and the 
    Long-press the import and choose **Set Up Containers with Apple ID**.
    Use this action for adoption. It preserves the existing bundle ID, omits
    extensions and requests only the host's own keychain group.
+   If Apple has already issued the Phase 3 development certificate, select its
+   original import with the host profile. **Reuse Identity** links its key to the
+   signed-in test account after checking the exact certificate against Apple's
+   inventory. The import remains in the Store. A different native account key
+   is never replaced by this action. Subsequent guest signing uses the account
+   Keychain reference and requires no PKCS#12 file.
 3. After installation and profile verification, look for the host in Signed Apps.
    Verify all five guests and their existing profiles before installing another guest.
 4. Long-press an imported guest and choose **Install in Container with Apple ID**.
@@ -20,6 +26,11 @@ Device validation is pending. Keep the original signed Phase 3 host IPA and the 
    Automatic refresh updates the profile only. Manual refresh can fall back to
    signing the archived host. The Store checks the installed profile because
    profile-only refresh leaves the original embedded expiration unchanged.
+
+Apple error 7460 means there is an existing certificate or pending request.
+When Apple explicitly refuses issuance, the native journal records that refusal.
+Keep the certificate, select the existing test import, and use host setup again.
+An unresolved request must first be checked in Apple ID signing settings.
 
 If the profile expires, refresh from the Store before opening the host.
 If a new profile excludes a previous guest signer, setup or renewal stops before

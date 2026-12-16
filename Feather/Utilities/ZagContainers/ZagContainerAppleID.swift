@@ -2,6 +2,7 @@
 import CryptoKit
 import Foundation
 import Security
+import UIKit
 import ZsignSwift
 
 /// The host is a normal native install. Guests only borrow its validated
@@ -16,8 +17,72 @@ struct ZagContainerAppleID: @unchecked Sendable {
 		case host = "Import the signed test host IPA and choose Set Up Containers with Apple ID. Keep the installed host and its data."
 		case refresh = "Refresh Zag Containers in Signed Apps with the original test Apple ID. Leave the host installed."
 		case identity = "Restore the host’s Apple ID signing key or re-sign the host with a compatible identity. Keep the same host bundle ID."
+		case select = "Select the original test certificate with the Containers profile in Settings, then repeat Set Up Containers with Apple ID. Do not revoke it."
+		case listing = "Apple did not confirm the original test certificate for this team. Keep the host installed and check the signed-in Apple ID."
+		case conflict = "The existing signing identity or pending request could not be linked safely. Keep your certificate and review Apple ID signing in Settings."
 		case pairing = "Connect the paired device and check Zag VPN, then retry."
 		var errorDescription: String? { rawValue }
+	}
+
+	/// Adopt the original dev signer once. The native account identity takes
+	/// precedence, including on every later guest install and refresh.
+	@MainActor static func offerExistingSigner(_ signer: Data, scope: ZagSigningScope,
+		portal: ZagNativeDeveloperPortal, token: ZagPersistedDeveloperToken, device: ZagPairedDeviceIdentity,
+		checkpoint: () throws -> Void) async throws {
+		let store = ZagNativeAccountInstall.secrets
+		guard scope.teamID == ZagContainerDevelopment.team,
+			  Bundle.main.bundleIdentifier == ZagContainerDevelopment.store,
+			  scope.accountID == token.nativeAccountID else { throw Recovery.identity }
+		guard try store.load(.signingPrivateKey, account: scope.accountID, team: scope.teamID) == nil else { return }
+		let pending = try store.load(.pendingSigningKey, account: scope.accountID, team: scope.teamID)
+			.map { try JSONDecoder().decode(ZagPendingSigningKey.self, from: $0) }
+		if pending?.submissionUnconfirmed == true || pending?.certificate != nil { return }
+		// An account without an existing import can still provision normally.
+		// A confirmed 7460 refusal must not trigger another CSR on retry.
+		guard let pair = ZagCertificateSelection.activeCertificate(),
+			  let provision = Storage.shared.getFile(.provision, from: pair),
+			  let bytes = try? Data(contentsOf: provision),
+			  (try? ZagContainerDevelopment.requireGuestSigners([signer], in: bytes)) != nil,
+			  let archive = Storage.shared.getFile(.certificate, from: pair) else {
+			if pending?.preserveAfterConflict == true { throw Recovery.select }
+			return
+		}
+		let inventory = try await portal.certificateInventory(team: scope.teamID)
+		guard inventory.team == scope.teamID,
+			  inventory.certificates.contains(where: { $0.data == signer && $0.expiresAt > Date() }),
+			  let presenter = UIApplication.topViewController() else { throw Recovery.listing }
+		try checkpoint()
+		let approved = await withCheckedContinuation { continuation in
+			let alert = UIAlertController(title: "Reuse Test Signing Identity?",
+				message: "Link the selected Containers signing key to this Apple ID for team \(scope.teamID). It stays in Zag Store’s Keychain for signing and refresh. The original import stays in place.",
+				preferredStyle: .alert)
+			alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in continuation.resume(returning: false) })
+			alert.addAction(UIAlertAction(title: "Reuse Identity", style: .default) { _ in continuation.resume(returning: true) })
+			presenter.present(alert, animated: true)
+		}
+		guard approved else { throw ZagInstallCancelled() }
+		try checkpoint()
+		guard ZagNativeAppleIDs.shared.connectedToken(scope.accountID) == token,
+			  ZagRPPairingCore.shared.pairedIdentity == device,
+			  ZagCertificateSelection.activeCertificate() == pair,
+			  let data = try? Data(contentsOf: archive),
+			  case .success(let identity) = ZagImportedSigningIdentity.importIdentity(pkcs12: data, password: pair.password ?? "")
+		else { throw Recovery.select }
+		var certificate: SecCertificate?
+		var key: SecKey?
+		guard SecIdentityCopyCertificate(identity, &certificate) == errSecSuccess, let certificate,
+			  SecCertificateCopyData(certificate) as Data == signer,
+			  SecIdentityCopyPrivateKey(identity, &key) == errSecSuccess, let key,
+			  case .matches(let serial, let expiry) = ZagKeychainSigningKeyFactory.verify(certificate: signer, key: key),
+			  expiry > Date() else { throw Recovery.select }
+		do {
+			let keys = ZagKeychainSigningKeys(namespace: ZagNativeAccountInstall.namespace)
+			try ZagSigningIdentityHandoffImport.commit(certificate: signer, serial: serial, expires: expiry,
+				scope: scope, store: store, inventory: inventory) { slot in
+					try keys.storeVerifiedKey(key, certificate: signer, account: scope.accountID, team: scope.teamID, slot: slot)
+				}
+		} catch { throw Recovery.conflict }
+		ZagSigningDiagnostics.record("Containers: existing test signer linked to Apple ID")
 	}
 
 	@MainActor static func prepare() async throws -> Self {

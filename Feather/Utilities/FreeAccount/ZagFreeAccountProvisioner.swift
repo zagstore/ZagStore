@@ -548,6 +548,14 @@ actor ZagFreeAccountProvisioner {
 		if stored != nil && usable == nil {
 			diagnostics.record("Stored signing key missing or not matching its certificate; a new one is needed", at: now())
 		}
+		// Never rotate a managed host signer implicitly. A missing key or
+		// inconsistent remote listing requires recovery before another CSR.
+		if request.containerGuestSigners != nil, let stored {
+			guard let usable, usable.keyIsInKeychain, usable.expiresAt > now(),
+				  listed.contains(where: { $0.data == usable.certificate && $0.expiresAt > now() })
+			else { throw ZagProvisioningFailure(kind: .keyStorage, step: .certificate) }
+			return stored
+		}
 		let remote = listed.map { certificate in
 			if let usable, certificate.expiresAt == .distantPast,
 			   ZagActiveCertificateGuard.sameSerial(certificate.serialNumber, usable.serialNumber) {
