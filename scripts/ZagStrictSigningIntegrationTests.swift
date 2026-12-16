@@ -148,6 +148,26 @@ func component(_ id: String, _ name: String, groups: [String] = []) -> ZagProvis
 		let adapter = ZagFreeAccountSigningAdapter(signer: ZagZsignCodeSigner(), workRoot: work, gate: .simulationOnly)
 
 		#if ZAG_CONTAINER_TESTS
+		let host = ZagContainerDevelopment.host
+		func hostRequest(_ team: String, extensions: [ZagProvisioningRequest.Component] = []) -> ZagProvisioningRequest {
+			.init(accountID: account, team: team, deviceUDID: udid, deviceName: "Test",
+				  app: component(host, "Containers"), extensions: extensions, installedFreeAccountApps: [host],
+				  containerGuestSigners: [identity.certificate])
+		}
+		check(hostRequest(ZagContainerDevelopment.team).targetIdentifier == host &&
+			  hostRequest(team).targetIdentifier == nil &&
+			  hostRequest(ZagContainerDevelopment.team, extensions: request.extensions).targetIdentifier == nil &&
+			  request.targetIdentifier == result.app.bundleIdentifier, "only the single-component test host preserves its App ID")
+		if let path = environment["ZAG_TEST_CONTAINER_HOST"] {
+			let bundle = URL(fileURLWithPath: path)
+			let bytes = try! Data(contentsOf: bundle.appendingPathComponent("embedded.mobileprovision"))
+			let binary = try! Data(contentsOf: bundle.appendingPathComponent("LiveContainer"))
+			let originalSigner = ZagCodeSignatureInspection.signerCertificates(in: binary)!.first!
+			check((try? ZagContainerDevelopment.requireGuestSigners([originalSigner], in: bytes)) != nil,
+				  "the signed Phase 3 test host accepts its guest signer")
+			check((try? ZagContainerDevelopment.requireGuestSigners([originalSigner, identity.certificate], in: bytes)) == nil,
+				  "a renewal dropping a guest signer is rejected")
+		}
 		let library = work.appendingPathComponent("Guest.dylib")
 		let original = try! Data(contentsOf: library)
 		func signGuest(_ callback: @escaping (Data) -> Data?) -> (team: String?, error: String?) {

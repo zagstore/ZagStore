@@ -1,0 +1,39 @@
+# Apple ID host setup and renewal
+
+This path is limited to the isolated Store build `app.zagstore.containers.storedev`,
+host `app.zagstore.containers.dev` and test Personal Team `FTB8PRW638`.
+Device validation is pending. Keep the original signed Phase 3 host IPA and the installed host.
+
+1. In the dev Store, connect the test Apple ID and complete device pairing.
+   Do not revoke or replace the development certificate used by Phase 3.
+2. Import the trusted Phase 3 host IPA built for the same identity as the dev Store.
+   Long-press the import and choose **Set Up Containers with Apple ID**.
+   Use this action for adoption. It preserves the existing bundle ID, omits
+   extensions and requests only the host's own keychain group.
+3. After installation and profile verification, look for the host in Signed Apps.
+   Verify all five guests and their existing profiles before installing another guest.
+4. Long-press an imported guest and choose **Install in Container with Apple ID**.
+   The Store checks the host response, installation receipt, paired device, installed
+   Apple-signed profile and local Keychain key. Signing reuses the host identity.
+   Guests request no App IDs or separate installation slots.
+5. Renew the host from Signed Apps or through the existing automatic refresh.
+   Automatic refresh updates the profile only. Manual refresh can fall back to
+   signing the archived host. The Store checks the installed profile because
+   profile-only refresh leaves the original embedded expiration unchanged.
+
+If the profile expires, refresh from the Store before opening the host.
+If a new profile excludes a previous guest signer, setup or renewal stops before
+installing it. Keep the host installed. Recover the original identity or a profile
+that includes the required signers. Migrating guests off a revoked signer is
+outside this workflow. Never uninstall the host to resolve a mismatch.
+
+The host and all guests share one iOS security context. Only the Store uses the
+Apple ID session, device pairing and Keychain signing key.
+
+## Focused Mac checks
+
+Run `ZAG_ZSIGN_BRANCH=HEAD ZAG_REAL_CERT_IPA=/dev/null bash scripts/test-zag-zsign-branch.sh`
+on this worktree with the Containers Zsign commit checked out. Set
+`ZAG_TEST_CONTAINER_HOST` to the signed Phase 3 test app directory to include the
+original public profile acceptance and signer-loss checks. The simulated signing
+tests use a throwaway authority. They cannot establish live Apple ID or refresh success.

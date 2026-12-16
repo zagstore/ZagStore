@@ -1,5 +1,23 @@
 import Foundation
 
+/// Only the isolated development host has an existing unsuffixed App ID.
+/// Ordinary installs and other teams retain normal bundle remapping.
+enum ZagContainerDevelopment {
+	static let host = "app.zagstore.containers.dev"
+	static let store = "app.zagstore.containers.storedev"
+	static let team = "FTB8PRW638"
+
+	static func requireGuestSigners(_ certificates: [Data], in profile: Data) throws {
+		guard !certificates.isEmpty, let payload = try? ZagCMSVerifier.verify(profile).get(),
+			  let contents = ZagMobileProvision.parseUnverified(payload),
+			  contents.applicationIdentifier == team + "." + host,
+			  contents.teamIdentifier == team,
+			  certificates.allSatisfy(contents.developerCertificates.contains) else {
+			throw ZagFreeAccountSigningError.verification("The new host profile does not cover the existing guest signers. Keep the installed host and recover the original identity before retrying.")
+		}
+	}
+}
+
 /// What to provision: an app and its extensions, for one device and team.
 struct ZagProvisioningRequest: Sendable {
 	struct Component: Sendable {
@@ -19,6 +37,16 @@ struct ZagProvisioningRequest: Sendable {
 	/// Mapped bundle IDs on the device already signed by this team.
 	let installedFreeAccountApps: Set<String>
 	var reusableProfiles: [ZagIssuedProfile] = []
+	var containerGuestSigners: [Data]? = nil
+
+	var targetIdentifier: String? {
+		if let signers = containerGuestSigners {
+			guard !signers.isEmpty, app.originalBundleIdentifier == ZagContainerDevelopment.host,
+				  team == ZagContainerDevelopment.team, extensions.isEmpty else { return nil }
+			return ZagContainerDevelopment.host
+		}
+		return ZagBundleIdentifierMapping.mapped(app.originalBundleIdentifier, team: team)
+	}
 }
 
 /// Everything signing needs: the identity and, per bundle, the profile and
@@ -354,7 +382,7 @@ actor ZagFreeAccountProvisioner {
 		// Bundle IDs for this team.
 		currentStep = .request
 		guard ZagDeveloperTeam.isValidIdentifier(team), !request.deviceUDID.isEmpty,
-			  let appBundle = ZagBundleIdentifierMapping.mapped(request.app.originalBundleIdentifier, team: team) else {
+			  let appBundle = request.targetIdentifier else {
 			throw ZagProvisioningFailure(kind: .invalidRequest, step: .request)
 		}
 		var components: [(request: ZagProvisioningRequest.Component, bundle: String)] = [(request.app, appBundle)]

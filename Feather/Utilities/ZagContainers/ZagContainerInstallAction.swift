@@ -33,8 +33,8 @@ enum ZagContainerInstallAction {
 		return id.isEmpty || id.contains("*") ? nil : id
 	}
 
-	static func start(_ app: AppInfoPresentable) {
-		Task { await begin(app) }
+	static func start(_ app: AppInfoPresentable, appleID: Bool = false) {
+		Task { await begin(app, appleID: appleID) }
 	}
 
 	private static func fail(_ message: String) {
@@ -92,10 +92,21 @@ enum ZagContainerInstallAction {
 		return nil
 	}
 
-	private static func begin(_ app: AppInfoPresentable) async {
+	private static func begin(_ app: AppInfoPresentable, appleID: Bool) async {
 		guard let source = Storage.shared.getAppDirectory(for: app) else {
 			return fail(text("noApp", "The imported app could not be found."))
 		}
+		#if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
+		if appleID {
+			do {
+				let identity = try await ZagContainerAppleID.prepare()
+				await prepare(app, source: source, host: ZagContainerDevelopment.host, direct: true) {
+					try identity.sign($0)
+				}
+			} catch { fail(error.localizedDescription) }
+			return
+		}
+		#endif
 		guard let certificate = ZagCertificateSelection.activeCertificate(),
 			  let p12 = Storage.shared.getFile(.certificate, from: certificate),
 			  let provision = Storage.shared.getFile(.provision, from: certificate),
@@ -106,9 +117,21 @@ enum ZagContainerInstallAction {
 			return fail(text("team", "The certificate and its profile belong to different teams."))
 		}
 		let password = certificate.password ?? ""
-		guard let target = await preflight(certificate: certificate, p12: p12, password: password, profile: profile),
-			  let presenter = UIApplication.topViewController() else { return }
-		let host = target.host
+		guard let target = await preflight(certificate: certificate, p12: p12, password: password, profile: profile) else { return }
+		await prepare(app, source: source, host: target.host, direct: target.direct) { files in
+			let signed = Zsign.signMachOFiles(files.map(\.path), provisionPath: provision.path, p12Path: p12.path,
+											   p12Password: password, identifier: target.host)
+			if let error = signed.error { throw ZagContainerGuestPackage.Failure.unsupported(error) }
+			guard let team = signed.team, team == profileTeam else {
+				throw ZagContainerGuestPackage.Failure.unsupported(text("team", "The certificate and its profile belong to different teams."))
+			}
+			return team
+		}
+	}
+
+	private static func prepare(_ app: AppInfoPresentable, source: URL, host: String, direct: Bool,
+								sign: @escaping @Sendable ([URL]) throws -> String) async {
+		guard let presenter = UIApplication.topViewController() else { return }
 		let progress = UIAlertController(title: text("title", "Install in Container"), message: text("preparing", "Preparing…"), preferredStyle: .alert)
 		presenter.present(progress, animated: true)
 
@@ -140,15 +163,7 @@ enum ZagContainerInstallAction {
 						default: throw ZagContainerGuestPackage.Failure.unsupported(error as String? ?? text("patchFailed", "The app could not be prepared."))
 						}
 					},
-					sign: { files in
-						let signed = Zsign.signMachOFiles(files.map(\.path), provisionPath: provision.path, p12Path: p12.path,
-														   p12Password: password, identifier: host)
-						if let error = signed.error { throw ZagContainerGuestPackage.Failure.unsupported(error) }
-						guard let team = signed.team, team == profileTeam else {
-							throw ZagContainerGuestPackage.Failure.unsupported(text("team", "The certificate and its profile belong to different teams."))
-						}
-						return team
-					})
+					sign: sign)
 			}
 		}.value
 		await withCheckedContinuation { continuation in progress.dismiss(animated: true) { continuation.resume() } }
@@ -158,7 +173,7 @@ enum ZagContainerInstallAction {
 			cleanup()
 			fail(error.localizedDescription)
 		case .success(let prepared):
-			if target.direct {
+			if direct {
 				do { try ZagContainerHandoff.send(prepared.package, name: app.name ?? "App", done: cleanup) }
 				catch { cleanup(); fail(error.localizedDescription) }
 			} else {

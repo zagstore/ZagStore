@@ -1,6 +1,13 @@
 # Zag Containers: handover (end of Phase 3)
 
-**State.** Phases 1–3 are complete and device-verified. Phase 4 has **not** started.
+**Phase 4 update.** Priority 1 is in progress. See [Apple ID dev setup](APPLE-ID-DEV.md).
+The isolated Store was built with Xcode 26.5, signed with the original test identity,
+installed in place and launched on the paired phone. The original signed host IPA
+is staged in the dev Store’s Documents folder as `ZagContainers-Phase3-dev-24dc5952.ipa`.
+Live Apple ID adoption, guest signing and refresh remain unverified. Keep all five
+guests installed. The Phase 3 notes below describe the original baseline.
+
+**Phase 3 state.** Phases 1–3 are complete and device-verified.
 - Branch: `feature/zag-containers` (worktree `~/Documents/ZagStore-Containers`).
 - Zsign submodule: Zsign-Zag `feature/zag-containers` at 7864867.
 - Status tables: `README.md`. Security review: `SECURITY.md`.

@@ -438,7 +438,19 @@ extension LibraryCellView {
 			) {
 				selectedInstallAppPresenting = AnyApp(base: app)
 			}
-			// Experimental: prepare and sign for the Zag Containers host on this device.
+			#if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
+			if Bundle.main.bundleIdentifier == ZagContainerDevelopment.store {
+				if app.identifier == ZagContainerDevelopment.host {
+					Button("Set Up Containers with Apple ID", systemImage: "shippingbox") {
+						_setUpContainers()
+					}
+				} else {
+					Button("Install in Container with Apple ID", systemImage: "shippingbox") {
+						ZagContainerInstallAction.start(app, appleID: true)
+					}
+				}
+			}
+			#endif
 			Button(ZagAppLanguage.localized("ZagContainers.installInContainer", fallback: "Install in Container"),
 				systemImage: "shippingbox"
 			) {
@@ -630,6 +642,26 @@ extension LibraryCellView {
 		}
 		#endif
 	}
+
+	#if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
+	private func _setUpContainers() {
+		guard jobs.begin(_jobKey, stage: .signing) else { return }
+		Task { @MainActor in
+			defer { jobs.finish(_jobKey) }
+			do {
+				let existing = ZagNativeAppInventory.entry(bundleIdentifier: ZagContainerDevelopment.host)
+				let account = try await ZagAppleIDSigningSelection.resolve(required: existing?.installation.record.owner?.scope.accountID)
+				let scope = ZagSigningScope(accountID: account, teamID: ZagContainerDevelopment.team)
+				_ = try await ZagNativeAccountInstall.runInline(app, job: _jobKey,
+					options: .init(installAfterSigning: true, deleteImportAfterSigning: false),
+					requiredInstalledIdentifier: ZagContainerDevelopment.host, requiredScope: scope)
+				ZagContainerHandoff.knownHost = nil
+				try? ZagRPPairingCore.shared.refreshInstalledApps()
+			} catch is ZagInstallCancelled {
+			} catch { ZagNativeAccountInstall.showInlineFailure(error) }
+		}
+	}
+	#endif
 
 	private func _startNative(installSaved: Bool = false) {
 		#if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT

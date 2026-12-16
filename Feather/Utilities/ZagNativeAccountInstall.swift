@@ -366,6 +366,9 @@ enum ZagNativeAccountInstall {
 					throw error
 				}
 				do {
+					if let signers = identity.containerGuestSigners {
+						try ZagContainerDevelopment.requireGuestSigners(signers, in: profile.data)
+					}
 					requested.append(try ZagProfileOnlyRenewal.validate(profile.data, component: component,
 						team: owner.scope.teamID, certificate: identity.certificate, udid: device.udid))
 				} catch {
@@ -462,7 +465,40 @@ enum ZagNativeAccountInstall {
 		if try ZagTunnelExtensionCompatibility.removeUnsupported(from: app) {
 			ZagSigningDiagnostics.record("Zag VPN extension omitted: Apple ID signing cannot grant Packet Tunnel")
 		}
-		let main = try component(at: app, name: name)
+		var main = try component(at: app, name: name)
+		let isHost = main.originalBundleIdentifier == ZagContainerDevelopment.host
+		var guestSigners: [Data]?
+		if isHost {
+			// Adopt only the signed Phase 3 dev host. Never remap it into a second slot.
+			guard Bundle.main.bundleIdentifier == ZagContainerDevelopment.store,
+				  expectedScope?.teamID == ZagContainerDevelopment.team, installAfterSigning,
+				  forbiddenInstalledIdentifier == nil,
+				  renewing != nil || requiredInstalledIdentifier == ZagContainerDevelopment.host,
+				  ZagFreeAccountSigningAdapter.executableName(of: app) == "LiveContainer",
+				  let info = NSDictionary(contentsOf: app.appendingPathComponent("Info.plist")),
+				  let types = info["CFBundleURLTypes"] as? [[String: Any]],
+				  types.contains(where: { ($0["CFBundleURLSchemes"] as? [String])?.contains("zagcontainers") == true })
+			else { throw Failure.invalidApp }
+			let previous = ZagNativeAppInventory.entry(bundleIdentifier: ZagContainerDevelopment.host)
+			if let signers = previous?.installation.executableIdentity?.containerGuestSigners {
+				guestSigners = signers
+			} else {
+				let binary = try Data(contentsOf: app.appendingPathComponent("LiveContainer"))
+				guard let signer = ZagCodeSignatureInspection.signerCertificates(in: binary)?.first,
+					  let running = Bundle.main.executableURL,
+					  ZagCodeSignatureInspection.matchesSigner(signer, in: try Data(contentsOf: running, options: .mappedIfSafe)),
+					  ZagCertificateInspection(der: signer)?.organizationalUnit == ZagContainerDevelopment.team
+				else { throw Failure.invalidApp }
+				guestSigners = [signer]
+			}
+			for folder in ["PlugIns", "Extensions", "Watch", "AppClips"] {
+				let url = app.appendingPathComponent(folder)
+				if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
+			}
+			main = .init(originalBundleIdentifier: ZagContainerDevelopment.host, name: "Zag Containers",
+				entitlements: try ZagEntitlementSet([ZagFreeAccountEntitlements.keychainGroupsKey:
+					[ZagContainerDevelopment.team + "." + ZagContainerDevelopment.host]]))
+		}
 		let extensions = try ZagFreeAccountSigningAdapter.extensionPaths(in: app).values.sorted().map {
 			try component(at: app.appendingPathComponent($0), name: appendingName(name, path: $0))
 		}
@@ -517,13 +553,14 @@ enum ZagNativeAccountInstall {
 			onCertificateReady: onCertificateReady, account: scope.accountID)
 		var request = ZagProvisioningRequest(accountID: scope.accountID, team: scope.teamID, deviceUDID: device.udid,
 											 deviceName: device.name, app: main, extensions: extensions, installedFreeAccountApps: [])
+		request.containerGuestSigners = guestSigners
 		let componentIDs = Set(components.map(\.originalBundleIdentifier))
 		let mappedIDs = Set(componentIDs.compactMap { id in
 			id == main.originalBundleIdentifier
-				? ZagBundleIdentifierMapping.mapped(id, team: scope.teamID)
+				? request.targetIdentifier
 				: ZagBundleIdentifierMapping.mappedExtension(id, appOriginal: main.originalBundleIdentifier, team: scope.teamID)
 		})
-		let mappedMain = ZagBundleIdentifierMapping.mapped(main.originalBundleIdentifier, team: scope.teamID)
+		let mappedMain = request.targetIdentifier
 		if let forbiddenInstalledIdentifier {
 			guard let mappedMain, forbiddenInstalledIdentifier != mappedMain,
 				  installed[mappedMain] == nil, ZagNativeAppInventory.entry(bundleIdentifier: mappedMain) == nil
@@ -537,7 +574,7 @@ enum ZagNativeAccountInstall {
 		   existing.installation.record.owner?.scope != scope {
 			throw ZagNativeAppInventory.Failure.wrongAccount
 		}
-		if renewing == nil {
+		if renewing == nil && !isHost {
 			request.reusableProfiles = (profiles + mappedIDs.compactMap { cache.profile(for: $0) }).filter {
 			$0.teamIdentifier == scope.teamID && mappedIDs.contains($0.bundleIdentifier)
 					&& (try? ZagCMSVerifier.verify($0.data).get()) != nil
