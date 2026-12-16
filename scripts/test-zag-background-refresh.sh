@@ -117,7 +117,7 @@ check "Games indexes from the published repository snapshot" \
 	grep -q '\.onReceive(sourcesModel\.\$sources) { loaded in' "$TABS"
 check "Games rebuilds when a refresh ends (finished, failed or cancelled)" \
 	grep -q '\.onReceive(sourcesModel\.\$isRefreshing\.dropFirst()) { refreshing in' "$TABS"
-check "Games shows only the newest build's result" grep -q 'indexState.accepts(generation: generation)' "$TABS"
+check "Games shows only the newest build's result" grep -Fq 'guard !worker.isCancelled, ready, latestIndexGeneration == generation else { return }' "$TABS"
 check "Games no longer depends on objectWillChange ordering" absent 'sourcesModel.objectWillChange' "$(cat "$TABS")"
 fetch_body=$(function_body "$VIEWS/Sources/SourcesViewModel.swift" fetchSources)
 refresh_cleared_in_defer() {
@@ -162,7 +162,7 @@ FETCH_WORK=$(mktemp -d "${TMPDIR:-/tmp}/zag-fetch-defaults.XXXXXX")
 if swiftc -warnings-as-errors -parse-as-library -module-name ZagFetchDefaultsTests \
 	"$FETCH" "$ROOT/scripts/ZagFetchDefaultsTests.swift" \
 	-o "$FETCH_WORK/tests" 2>"$FETCH_WORK/swiftc.log"; then
-	if (cd "$FETCH_WORK" && HOME="$FETCH_WORK" ./tests); then echo "PASS  fetch defaults behaviour tests"; else FAILURES=$((FAILURES + 1)); fi
+	if (cd "$FETCH_WORK" && HOME="$FETCH_WORK" CFFIXED_USER_HOME="$FETCH_WORK" ./tests); then echo "PASS  fetch defaults behaviour tests"; else FAILURES=$((FAILURES + 1)); fi
 else
 	cat "$FETCH_WORK/swiftc.log"
 	echo "FAIL  fetch defaults tests did not compile"
