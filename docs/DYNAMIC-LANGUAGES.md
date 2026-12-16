@@ -177,3 +177,22 @@ Two older harnesses are left unchanged and still fail, as they did before this w
 - `test-zag-app-language.sh` asserts the pre-JSON "System Default" semantics, which were removed in
   b532ef95.
 - `test-zag-compiled-localisation.sh` checks native `.lproj` wording that predates Bulgarian JSON.
+
+## Status and outstanding work (2026-12-16)
+
+The implementation is approved. The two English phrases ("More Languages" and its footer) are
+accepted, so the translation schema stays unchanged. Development is paused; the following is still
+required before release:
+
+1. A full Xcode build of the app with this branch. So far it has only been typechecked against the
+   iOS SDK, with stubs.
+2. Physical-device tests: discovery, download, selection, restart, offline use, RTL (Hebrew) and
+   regional formatting.
+3. The two legacy harness failures that predate this work: `test-zag-app-language.sh` (obsolete
+   System Default semantics) and `test-zag-compiled-localisation.sh` (native `.lproj` wording).
+   Either rewrite or retire them.
+4. Production catalogue deployment, which needs approval:
+   - deploy the updated `zag-serve-translation-packs.py`;
+   - prepare and sign the first packs and catalogue with the production key;
+   - publish them, catalogue last;
+   - schedule catalogue renewal before its 31-day expiry.
