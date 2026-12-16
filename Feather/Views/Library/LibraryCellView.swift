@@ -438,6 +438,12 @@ extension LibraryCellView {
 			) {
 				selectedInstallAppPresenting = AnyApp(base: app)
 			}
+			// Experimental: prepare and sign for the Zag Containers host on this device.
+			Button(ZagAppLanguage.localized("ZagContainers.installInContainer", fallback: "Install in Container"),
+				systemImage: "shippingbox"
+			) {
+				ZagContainerInstallAction.start(app)
+			}
 		}
 		Button(ZagAppLanguage.localized("Customise"), systemImage: "slider.horizontal.3") { selectedSigningAppPresenting = AnyApp(base: app) }
 	}

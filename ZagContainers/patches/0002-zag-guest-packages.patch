@@ -1,0 +1,262 @@
+diff --git a/LiveContainerSwiftUI/Views/AppList/LCAppListView.swift b/LiveContainerSwiftUI/Views/AppList/LCAppListView.swift
+index 231835d..f5de207 100644
+--- a/LiveContainerSwiftUI/Views/AppList/LCAppListView.swift
++++ b/LiveContainerSwiftUI/Views/AppList/LCAppListView.swift
+@@ -755,6 +755,52 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
+         }
+     }
+     
++    // Zag Containers: install a guest that Zag Store prepared and signed.
++    // The package carries no signing material; see ZagGuestInstaller.
++    func installZagGuest(_ url: URL) async {
++        if self.installprogressVisible { return }
++        self.installprogressVisible = true
++        defer { self.installprogressVisible = false }
++        let scoped = url.startAccessingSecurityScopedResource()
++        defer {
++            if scoped { url.stopAccessingSecurityScopedResource() }
++            // A package is single use: remove it, and any other package iOS
++            // copied into the Inbox, whatever URL the system handed us.
++            let fm = FileManager.default
++            if url.path.contains("/Documents/Inbox/") { try? fm.removeItem(at: url) }
++            let inbox = LCPath.docPath.appendingPathComponent("Inbox")
++            for item in (try? fm.contentsOfDirectory(at: inbox, includingPropertiesForKeys: nil)) ?? []
++            where item.pathExtension.lowercased() == ZagGuestInstaller.fileExtension {
++                try? fm.removeItem(at: item)
++            }
++        }
++        do {
++            let installer = ZagGuestInstaller(applications: LCPath.bundlePath, data: LCPath.dataPath,
++                                              hostIdentifier: Bundle.main.bundleIdentifier ?? "")
++            let result = try await Task.detached { try installer.install(package: url) }.value
++            guard let info = LCAppInfo(bundlePath: LCPath.bundlePath.appendingPathComponent(result.bundleName).path) else {
++                throw "lc.appList.appInfoInitError".loc
++            }
++            info.relativeBundlePath = result.bundleName
++            if !result.replaced {
++                info.spoofSDKVersion = true
++                info.installationDate = Date.now
++            }
++            let wasHidden = sharedModel.hiddenApps.contains { $0.appInfo.relativeBundlePath == result.bundleName }
++            sharedModel.apps.removeAll { $0.appInfo.relativeBundlePath == result.bundleName }
++            sharedModel.hiddenApps.removeAll { $0.appInfo.relativeBundlePath == result.bundleName }
++            let model = LCAppModel(appInfo: info, delegate: self)
++            if wasHidden { sharedModel.hiddenApps.append(model) } else { sharedModel.apps.append(model) }
++            if !result.replaced, let urlSchemes = info.urlSchemes(), urlSchemes.count > 0 {
++                UserDefaults.lcShared().mutableArrayValue(forKey: "LCGuestURLSchemes").addObjects(from: urlSchemes as! [Any])
++            }
++            NSLog("ZAG-CONTAINERS installed %@ (%@) data=%@ replaced=%d", result.bundleName, result.manifest.version ?? "", result.dataUUID, result.replaced)
++        } catch {
++            errorInfo = error.localizedDescription
++            errorShow = true
++        }
++    }
++
+     func startInstallFromUrl() async {
+         guard let installUrlStr = await installUrlInput.open(), installUrlStr.count > 0 else {
+             return
+@@ -1162,6 +1208,10 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
+     }
+     
+     func handleURL(url : URL) {
++        if url.isFileURL && url.pathExtension.lowercased() == ZagGuestInstaller.fileExtension {
++            Task { await installZagGuest(url) }
++            return
++        }
+         if url.isFileURL {
+             Task { await installFromUrl(urlStr: url.absoluteString) }
+             return
+diff --git a/LiveContainerSwiftUI/Zag/ZagGuestInstaller.swift b/LiveContainerSwiftUI/Zag/ZagGuestInstaller.swift
+new file mode 100644
+index 0000000..c2707e9
+--- /dev/null
++++ b/LiveContainerSwiftUI/Zag/ZagGuestInstaller.swift
+@@ -0,0 +1,188 @@
++// SPDX-License-Identifier: AGPL-3.0-or-later
++//
++//  ZagGuestInstaller.swift — Zag Containers host
++//
++//  Installs a guest package prepared by Zag Store (ZagContainerGuestPackage).
++//  The package holds only a patched, signed bundle and metadata; the host
++//  holds no signing identity. Everything is checked against the manifest
++//  while it is written to a staging folder, and the guest only replaces the
++//  installed copy in one atomic swap, so an interrupted, truncated or altered
++//  transfer installs nothing. Replacing a guest keeps its data folder and
++//  settings. Guest data folders are separate folders inside this host's
++//  sandbox, not separate iOS sandboxes.
++//
++
++import CryptoKit
++import Foundation
++
++struct ZagGuestInstaller {
++	static let fileExtension = "zagguest"
++	static let stagingName = ".ZagIncoming"
++	static let maximumManifestBytes = 8 << 20
++	static let maximumFiles = 200_000
++	static let maximumTotalBytes: UInt64 = 8 << 30
++
++	struct Manifest: Decodable {
++		struct File: Decodable { let path: String; let size: UInt64; let sha256: String; let executable: Bool }
++		let format: Int
++		let bundleIdentifier: String
++		let bundleName: String
++		let executable: String
++		let version: String?
++		let build: String?
++		let teamIdentifier: String
++		let hostIdentifier: String
++		let segCountMismatch: Bool
++		let directories: [String]
++		let files: [File]
++	}
++
++	struct Result { let bundleName: String; let replaced: Bool; let dataUUID: String; let manifest: Manifest }
++
++	enum Failure: LocalizedError {
++		case refused(String)
++		var errorDescription: String? { if case .refused(let reason) = self { return reason }; return nil }
++	}
++
++	/// Where installed guests live (LCPath.bundlePath) and their data
++	/// (LCPath.dataPath), and this host's bundle identifier.
++	let applications: URL
++	let data: URL
++	let hostIdentifier: String
++
++	func install(package: URL) throws -> Result {
++		let fm = FileManager.default
++		let staging = applications.deletingLastPathComponent().appendingPathComponent(Self.stagingName)
++		try? fm.removeItem(at: staging)                 // leftovers of an interrupted install never affect installed guests
++		let work = staging.appendingPathComponent(UUID().uuidString)
++		try fm.createDirectory(at: work, withIntermediateDirectories: true)
++		defer { try? fm.removeItem(at: staging) }
++
++		let input = try FileHandle(forReadingFrom: package)
++		defer { try? input.close() }
++		let manifest = try readManifest(input)
++		let bundle = work.appendingPathComponent(manifest.bundleName)
++		try extract(manifest, from: input, into: bundle)
++
++		let destination = applications.appendingPathComponent(manifest.bundleName)
++		let existing = (try? Data(contentsOf: destination.appendingPathComponent("LCAppInfo.plist")))
++			.flatMap { try? PropertyListSerialization.propertyList(from: $0, format: nil) as? [String: Any] }
++		let replaced = fm.fileExists(atPath: destination.path)
++		var info = existing ?? [:]
++		// Package-controlled keys only; data folder, containers and the user's
++		// per-app settings carry over from the installed copy.
++		info["LCPatchRevision"] = 7
++		info["dontSign"] = true
++		info["dontInjectTweakLoader"] = true
++		info["ZagPresigned"] = true
++		info["isJITNeeded"] = false
++		info["segCountMismatch"] = manifest.segCountMismatch
++		info["LCOrignalBundleIdentifier"] = manifest.bundleIdentifier
++		var dataUUID = info["LCDataUUID"] as? String ?? ""
++		if UUID(uuidString: dataUUID) == nil {
++			dataUUID = UUID().uuidString
++			info["LCDataUUID"] = dataUUID
++			info["LCContainers"] = [["folderName": dataUUID, "name": "Default"]]
++		}
++		let plist = try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
++		try plist.write(to: bundle.appendingPathComponent("LCAppInfo.plist"))
++		let folder = data.appendingPathComponent(dataUUID)
++		for sub in ["Documents", "Library/Preferences", "Library/Caches", "tmp"] {
++			// Existing data is left exactly as it is: the host turns tmp into a
++			// symbolic link, and lstat sees the link itself, not its target.
++			var info = stat()
++			if lstat(folder.appendingPathComponent(sub).path, &info) == 0 { continue }
++			try fm.createDirectory(at: folder.appendingPathComponent(sub), withIntermediateDirectories: true)
++		}
++
++		try fm.createDirectory(at: applications, withIntermediateDirectories: true)
++		if replaced {
++			// One atomic swap: the path holds either the old or the new guest, never a partial one.
++			guard renamex_np(bundle.path, destination.path, UInt32(RENAME_SWAP)) == 0 else {
++				throw Failure.refused("The guest could not be replaced (\(String(cString: strerror(errno)))).")
++			}
++		} else {
++			try fm.moveItem(at: bundle, to: destination)
++		}
++		return Result(bundleName: manifest.bundleName, replaced: replaced, dataUUID: dataUUID, manifest: manifest)
++	}
++
++	private func readManifest(_ input: FileHandle) throws -> Manifest {
++		let header = try read(input, 16)
++		guard header.prefix(8) == Data("ZAGGUEST".utf8) else { throw Failure.refused("This is not a Zag Containers guest package.") }
++		guard header[8] == 1, header[9] == 0, header[10] == 0, header[11] == 0 else { throw Failure.refused("This guest package needs a newer Zag Containers host.") }
++		let length = header[12..<16].enumerated().reduce(0) { $0 | Int($1.element) << (8 * $1.offset) }
++		guard length > 0, length <= Self.maximumManifestBytes else { throw Failure.refused("The guest package's manifest is invalid.") }
++		let manifest: Manifest
++		do { manifest = try JSONDecoder().decode(Manifest.self, from: try read(input, length)) } catch is Failure { throw Failure.refused("The guest package is incomplete.") }
++		catch { throw Failure.refused("The guest package's manifest is invalid.") }
++
++		let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-.")
++		guard manifest.format == 1,
++			  !manifest.bundleIdentifier.isEmpty, manifest.bundleIdentifier.count <= 255, !manifest.bundleIdentifier.hasPrefix("."),
++			  manifest.bundleIdentifier.unicodeScalars.allSatisfy(allowed.contains),
++			  manifest.bundleName == manifest.bundleIdentifier + ".app" else { throw Failure.refused("The guest package's manifest is invalid.") }
++		guard manifest.hostIdentifier == hostIdentifier else {
++			throw Failure.refused("This guest was prepared for another container host (\(manifest.hostIdentifier)).")
++		}
++		guard manifest.files.count <= Self.maximumFiles,
++			  manifest.files.reduce(UInt64(0), { $0 &+ $1.size }) <= Self.maximumTotalBytes else { throw Failure.refused("The guest is too large.") }
++		var seen = Set<String>()
++		for path in manifest.directories + manifest.files.map(\.path) {
++			guard Self.isSafeRelativePath(path), seen.insert(path.lowercased()).inserted else {
++				throw Failure.refused("The guest package contains an unsafe or duplicate path: \(path)")
++			}
++		}
++		let files = Set(manifest.files.map(\.path))
++		guard files.contains(manifest.executable), !manifest.executable.contains("/"), !files.contains("LCAppInfo.plist"),
++			  manifest.files.allSatisfy({ $0.sha256.count == 64 && $0.sha256.allSatisfy(\.isHexDigit) }) else {
++			throw Failure.refused("The guest package's manifest is invalid.")
++		}
++		return manifest
++	}
++
++	private func extract(_ manifest: Manifest, from input: FileHandle, into bundle: URL) throws {
++		let fm = FileManager.default
++		try fm.createDirectory(at: bundle, withIntermediateDirectories: false)
++		for directory in manifest.directories {
++			try fm.createDirectory(at: bundle.appendingPathComponent(directory), withIntermediateDirectories: true)
++		}
++		for file in manifest.files {
++			let target = bundle.appendingPathComponent(file.path)
++			try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
++			let fd = open(target.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, file.executable ? 0o755 : 0o644)
++			guard fd >= 0 else { throw Failure.refused("The guest could not be written: \(file.path)") }
++			let output = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
++			var hasher = SHA256()
++			var remaining = file.size
++			while remaining > 0 {
++				let chunk = try read(input, Int(min(remaining, 1 << 20)))
++				hasher.update(data: chunk)
++				try output.write(contentsOf: chunk)
++				remaining -= UInt64(chunk.count)
++			}
++			try output.close()
++			guard hasher.finalize().map({ String(format: "%02x", $0) }).joined() == file.sha256.lowercased() else {
++				throw Failure.refused("The guest package is damaged: \(file.path) does not match.")
++			}
++		}
++		guard try input.read(upToCount: 1)?.isEmpty ?? true else { throw Failure.refused("The guest package has unexpected trailing data.") }
++	}
++
++	private func read(_ input: FileHandle, _ count: Int) throws -> Data {
++		var data = Data()
++		while data.count < count {
++			guard let chunk = try input.read(upToCount: count - data.count), !chunk.isEmpty else {
++				throw Failure.refused("The guest package is incomplete.")
++			}
++			data.append(chunk)
++		}
++		return data
++	}
++
++	static func isSafeRelativePath(_ path: String) -> Bool {
++		guard !path.isEmpty, path.utf8.count <= 1024, !path.hasPrefix("/"), !path.contains("\\") else { return false }
++		guard !path.unicodeScalars.contains(where: { $0.value < 0x20 || $0.value == 0x7f }) else { return false }
++		return path.split(separator: "/", omittingEmptySubsequences: false).allSatisfy { $0 != "" && $0 != "." && $0 != ".." }
++	}
++}
