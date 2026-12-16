@@ -128,8 +128,31 @@ enum ZagHostLibrary {
 		guard UUID(uuidString: name) != nil else { throw ZagDataArchive.Failure.refused("This profile cannot be removed here.") }
 		let folder = LCPath.dataPath.appendingPathComponent(name)
 		if FileManager.default.fileExists(atPath: folder.path) { try FileManager.default.removeItem(at: folder) }
+		removeScopedPasswords(name)
 		LCUtils.removeAppKeychain(dataUUID: name)
 		DataManager.shared.model.appDataFolderNames.removeAll { $0 == name }
+	}
+
+	/// Only called by explicit profile erase/removal. Enumerate attributes,
+	/// never password data, then delete by exact persistent reference.
+	private static func removeScopedPasswords(_ name: String) {
+		guard let uuid = UUID(uuidString: name) else { return }
+		let prefix = "zag." + uuid.uuidString + "."
+		for (kind, field) in [(kSecClassGenericPassword, kSecAttrService), (kSecClassInternetPassword, kSecAttrServer)] {
+			let query: [String: Any] = [
+				kSecClass as String: kind, kSecMatchLimit as String: kSecMatchLimitAll,
+				kSecReturnAttributes as String: true, kSecReturnPersistentRef as String: true,
+				kSecAttrSynchronizable as String: kSecAttrSynchronizableAny
+			]
+			var result: CFTypeRef?
+			guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
+				  let items = result as? [[String: Any]] else { continue }
+			for item in items {
+				guard let service = item[field as String] as? String, service.hasPrefix(prefix),
+					  let ref = item[kSecValuePersistentRef as String] as? Data else { continue }
+				SecItemDelete([kSecValuePersistentRef as String: ref] as CFDictionary)
+			}
+		}
 	}
 
 	// MARK: Removal

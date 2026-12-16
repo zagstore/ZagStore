@@ -22,11 +22,11 @@ host app. A guest does not take an app slot of its own.
 ## Security model (what is and is not claimed)
 
 - **Shared sandbox:** guests run inside the host process and share the host's iOS sandbox,
-  entitlements and keychain access group. Separation between guests is by data folder only. There is
-  no iOS-level sandbox per guest.
+  entitlements and keychain access group. Profiles separate data folders and namespace common
+  password queries. Guests can bypass this. There is no iOS-level sandbox per guest.
 - **No signing material in the host:** a guest is therefore treated as if it can read anything the
-  host can. For that reason the host holds no certificate, private key, Apple ID session or pairing
-  record. Guests are signed outside the host by the team that signed the host; dyld enforces the
+  host can. The host uses public certificates from its embedded profile and holds no
+  private signing key, Apple ID session or pairing record. Guests are signed outside the host by the team that signed the host; dyld enforces the
   signature and the team.
 - **Integration direction:** Zag Store keeps its identities in its own app and sandbox. It prepares
   and signs guests and hands the Containers host a `.zagguest` package over a one-time loopback

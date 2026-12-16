@@ -1,5 +1,12 @@
 # Zag Containers: handover (end of Phase 3)
 
+**Priority 2, local validation only.** Update the dev Store and host together in place.
+The signed v2 package and authenticated replies require both updates. Existing guests
+need no conversion. See [Security](SECURITY.md) for password scope and sign-in limits.
+The next combined device check should cover the outstanding iOS automatic profile-only
+refresh, direct install replies, cancelled downgrade and separate Guest Probe passwords
+across profiles. Preserve all five guests, seven profiles and the original signer.
+
 **Phase 4 update.** Priority 1 is implemented on the development branch. See [Apple ID dev setup](APPLE-ID-DEV.md).
 The isolated Store was built with Xcode 26.5, signed with the original test identity,
 installed in place and launched on the paired phone. The original signed host IPA
@@ -96,7 +103,7 @@ These paths are examples; the scratch folder is temporary.
 - **Free account limits:** 3 sideloaded apps per device and 10 app IDs per week. Profiles expire
   after 7 days; the current host profile expires 2026-12-23.
 
-## Open items and blockers (candidates for Phase 4)
+## Historical Phase 3 backlog (see Phase 4 updates above)
 
 1. **Host renewal:** sign and refresh the host through Zag Store's own pipeline
    (`ZagNativeAccountInstall` / free-account provisioner, Zag Store automatic refresh). Nothing is

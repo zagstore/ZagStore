@@ -1,4 +1,4 @@
-# Zag Containers: security review (Phase 3)
+# Zag Containers: security review (Phase 4, Priority 2)
 
 Reviewed on 2026-12-16 against `feature/zag-containers`. The host is the LiveContainer-derived
 app built from `LiveContainer/`, `patches/` and `Host/Zag`. Zag Store is the signer.
@@ -28,6 +28,11 @@ host must hold no signing material.
    - **Verified:** on the device the Settings tab shows no import, and a full scan of the host's
      files and defaults found only the team ID.
 2. **Package import: hardened.**
+   - **Signed packages.** The Store signs the exact v2 manifest bytes with a domain prefix
+     using RSA PKCS#1 SHA-256 and the guest signing key. The host verifies against public keys
+     in its own embedded profile before confirmation and again during installation. Any listed
+     key can authorize a package. This authenticates the signer, not the original app publisher.
+     Files and direct imports require the same signature. Prepare legacy v1 packages again.
    - **Package (`.zagguest`) checks:**
      - exact length and per-file SHA-256;
      - safe relative paths only: no `..`, absolute paths, control characters or case-insensitive
@@ -36,7 +41,8 @@ host must hold no signing material.
      - `LCAppInfo.plist` cannot be supplied;
      - the bundle name must equal the bundle identifier;
      - the host identifier must match and, since Phase 3, so must the team;
-     - size limits.
+     - size limits and staged Info.plist identity, executable, version and build;
+     - the approved manifest digest and installed version/build must still match on acceptance.
    - **Atomic install:** everything is staged, then installed with one atomic `RENAME_SWAP`.
    - **On-device result:** a failed install left the installed guest intact (Phase 2).
    - **Mac tests** (`Tools/test-zag-containers-native.sh`) refuse truncated, altered, trailing-data,
@@ -50,21 +56,16 @@ host must hold no signing material.
    - Mac tests cover truncated, altered, trailing-data, traversal and absolute-path backups, and
      restoring over an existing profile.
 4. **Inter-app communication.**
-   - **`zagcontainers://install`:** the link carries only a port, a one-time 256-bit token, a size
-     and a SHA-256.
-     - Zag Store listens on 127.0.0.1 only (`acceptLocalOnly`). It serves the file once, accepts at
-       most 5 attempts, compares the token in constant time, and closes after 10 minutes.
-     - The host checks free space, the size and the digest. It then shows the name, bundle ID and
-       version **read from the package** (not from the link) and installs only after the user
-       confirms.
-     - A forged link from another app can at most offer its own package. The user sees what it is,
-       and its code cannot run unless it was signed by the host's team.
-   - **`zagcontainers://hello`:** the host answers only on a `zagstore-<bundle id>` scheme, never
-     an arbitrary one, so it cannot be used to open other apps. It answers only with public data:
-     bundle ID, team, certificate SHA-1s and profile expiry.
-     - Another app that registers such a scheme can learn the same public data.
-     - When two Zag Store builds with the same built bundle identifier are installed, the answer may
-       reach either. Their reply schemes are identical.
+   - Each hello and direct install carries a new UUID, a random 256-bit challenge and
+     the Store reply scheme. HMAC-SHA256 covers the scheme, request ID, operation, all
+     response fields and, for installs, the package digest. The Store accepts a response
+     once in the requesting process, within 30 seconds for hello or 10 minutes for install.
+     Only a live hello can satisfy signing preflight. Install results are informational.
+   - Scheme collisions can still misroute requests or replies. The MAC proves possession
+     of the request. An app intercepting the outgoing URL can answer it. This provides
+     no OS attestation of the host. Never log or forward a request URL.
+   - The package travels once over loopback using a separate random token. The host checks
+     available space, size and SHA-256 before showing details from the signed manifest.
    - **The `livecontainer` scheme stays** because LiveContainer's runtime uses it. With
      certificate import removed, what remains is launching guests and opening URLs. A real
      LiveContainer installed alongside would claim the same scheme.
@@ -72,9 +73,16 @@ host must hold no signing material.
    - The dev host has one keychain access group (`TEAM.app.zagstore.containers.dev`).
      LiveContainer's per-container groups (`com.kdt.livecontainer.shared.N`) are not available
      with a free profile.
-   - Guests therefore share one keychain group. LiveContainer's in-process hook tags each item with
-     its container (`alis`) and filters queries. That is cooperative, not enforced: a guest that
-     calls the keychain directly can read other guests' items.
+   - Upstream skips hooks when its group is unavailable. Patch 0003 instead prefixes
+     generic password services and internet password servers with the active profile UUID
+     for Zag guests. Add, lookup, update and delete use the same scope. Returned attributes
+     hide the prefix. Account-only queries target the empty service. Class-wide password
+     operations and persistent-reference searches are unsupported. No unscoped retry.
+   - Untagged entries cannot be attributed safely. They remain untouched and guests may
+     require sign-in again. Explicit profile erasure attempts cleanup by exact reference.
+     Keychain items are outside file backups. Restores receive fresh profile UUIDs.
+   - Keys, certificates, and direct calls outside these hooks remain shared. A guest can
+     bypass the hooks. This reduces accidental collisions and provides no security boundary.
    - The host itself stores no secrets in the keychain.
 6. **Guest-to-guest and file exposure.**
    - All guests share the host's sandbox. A guest can read and write every other guest's data
@@ -93,9 +101,8 @@ host must hold no signing material.
 ## Residual risks (accepted for development)
 
 - **Guests are mutually trusted:** findings 5 and 6.
-- **Shared reply scheme:** two installs of the same Zag Store build share one reply scheme
-  (finding 4).
-- **Downgrades:** the host does not enforce a minimum guest version. A user can confirm installing
-  an older version over a newer one, and its data is kept.
+- **Scheme interception** remains possible as described in finding 4.
+- **Downgrades** remain possible with explicit confirmation. Numeric version and then
+  build determine order. Unknown order also warns. Older code may corrupt newer data.
 - **Free profile:** a free-team profile expires after 7 days. An expired host stops launching until
   it is re-signed; data is kept when it is re-signed with the same bundle identifier.
