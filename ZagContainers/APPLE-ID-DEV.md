@@ -55,11 +55,13 @@ and executable identity stayed the same. All five guest bundle directories and
 seven data profile directories retained their names and metadata. This validates
 the profile-only path. Scheduled background execution was not observed.
 
-After renewal, **Install in Container with Apple ID** reached the host’s
-confirmation with the expected guest and version. The tester cancelled before
-replacement to preserve the installed apps. This exercised native guest signing,
-packaging and handoff. Installation and launch of the newly signed guest remain
-untested.
+After renewal, the tester confirmed **Install in Container with Apple ID** for
+Guest Probe 1.1. The existing Guest Probe bundle was replaced at 21:16:33 UTC.
+Its executable carried the host code identifier and the same signing certificate
+as the renewed host. All three Guest Probe profile links and the default data
+directory pointed to folders present before adoption. All five guest bundles and
+seven profile directories remained present. Guest launch and data contents were
+not checked after replacement.
 
 ## Focused Mac checks
 
