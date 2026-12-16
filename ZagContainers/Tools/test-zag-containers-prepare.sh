@@ -12,14 +12,15 @@ spec = importlib.util.spec_from_file_location('zc', here / 'zag-containers.py');
 def check(ok, name):
     print(('PASS: ' if ok else 'FAIL: ') + name)
     if not ok: sys.exit(1)
-m = zc.prepare(ipa, '-', work / 'out')
+m = zc.prepare(ipa, '-', work / 'out', 'app.zagstore.containers.test')
 app = work / 'out/Applications' / m['bundleName']
 exe = app / m['executable']
 magic, cpu, sub, filetype = struct.unpack('<IiiI', exe.read_bytes()[:16])
 check(filetype == 6, 'Guest executable converted to a dylib by LiveContainer\'s patcher')
 info = plistlib.loads((app / 'LCAppInfo.plist').read_bytes())
 check(info['ZagPresigned'] and info['dontSign'] and info['LCPatchRevision'] == 7 and info['LCContainers'][0]['folderName'] == info['LCDataUUID'], 'LiveContainer metadata written')
-check(subprocess.run(['codesign', '--verify', '--deep', '--strict', str(app)]).returncode == 0, 'Prepared guest signature verifies')
+sig = subprocess.run(['codesign', '-dv', str(app / m['executable'])], capture_output=True, text=True)
+check(sig.returncode == 0 and 'Identifier=app.zagstore.containers.test' in sig.stderr and not (app / '_CodeSignature').exists(), 'Guest executable signed under the host identifier')
 check((work / 'out/Data/Application' / m['dataUUID'] / 'Documents').is_dir(), 'Persistent data folder seeded')
 src = zipfile.ZipFile(ipa)
 def variant(name, mutate):
@@ -42,6 +43,6 @@ def badexe(z, s):
     z.writestr('Payload/ZagGuestProbe.app/Info.plist', plistlib.dumps(info))
 for name, mutate in [('Path traversal', slip), ('Symbolic link', link), ('Two apps', two), ('Non-Mach-O executable', notmacho), ('Executable outside bundle', badexe)]:
     out = work / ('o-' + name.replace(' ', ''))
-    try: zc.prepare(variant(name.replace(' ', ''), mutate), '-', out); check(False, name + ' refused')
+    try: zc.prepare(variant(name.replace(' ', ''), mutate), '-', out, 'app.zagstore.containers.test'); check(False, name + ' refused')
     except zc.Refused as e: check(not out.exists(), name + ' refused: ' + str(e))
 PY

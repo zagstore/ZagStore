@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Zag Containers development host tool (Phase 1).
 
-  prepare IPA --identity SHA1 --out DIR   import, validate, patch and sign one guest
+  prepare IPA --identity SHA1 --host BUNDLE_ID --out DIR   import, validate, patch and sign one guest
   push DIR --device D --host BUNDLE_ID    copy a prepared guest into the host's container
   launch NAME --device D --host BUNDLE_ID launch the host straight into a guest
 
@@ -118,23 +118,31 @@ def strip_unsupported(app):
     return removed
 
 
-def codesign(path, identity):
-    subprocess.run(['codesign', '--force', '--timestamp=none', '--generate-entitlement-der', '--sign', identity, str(path)],
-                   check=True, capture_output=True, text=True)
+def codesign(path, identity, identifier):
+    # Signed as a standalone file under the host's identifier, as LiveContainer's own signer does:
+    # iOS validates code loaded into the host against the host's provisioning profile. The signed
+    # copy replaces the original as a new inode, so no cached signature survives.
+    tmp = path.with_name('.zc-sign-' + path.name)
+    shutil.copy2(path, tmp)
+    try:
+        subprocess.run(['codesign', '--force', '--timestamp=none', '--identifier', identifier, '--sign', identity, str(tmp)],
+                       check=True, capture_output=True, text=True)
+        subprocess.run(['codesign', '--verify', '--strict', str(tmp)], check=True, capture_output=True, text=True)
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
-def sign_bundle(app, identity):
-    # Inner code first: dylibs, then frameworks, then the app itself. Guest entitlements are
-    # dropped: the guest runs in the host process with the host's entitlements.
-    inner = sorted([p for p in app.rglob('*') if p.is_file() and p.suffix == '.dylib'], key=lambda p: -len(p.parts))
-    inner += sorted([p for p in app.rglob('*.framework') if p.is_dir()], key=lambda p: -len(p.parts))
-    for p in inner:
-        codesign(p, identity)
-    codesign(app, identity)
-    subprocess.run(['codesign', '--verify', '--deep', '--strict', str(app)], check=True, capture_output=True, text=True)
-    out = subprocess.run(['codesign', '-dv', str(app)], capture_output=True, text=True).stderr
-    team = next((l.split('=', 1)[1] for l in out.splitlines() if l.startswith('TeamIdentifier=')), None)
-    return team
+def sign_bundle(app, identity, identifier):
+    # Every Mach-O is signed individually. Guest entitlements are dropped: the guest runs in the
+    # host process with the host's entitlements. There is no bundle seal; LCAppInfo.plist is
+    # rewritten by the host at launch.
+    machos = [p for p in app.rglob('*') if p.is_file() and not p.is_symlink() and macho_kind(p) in ('thin64', 'fat')]
+    for p in sorted(machos, key=lambda p: -len(p.parts)):
+        codesign(p, identity, identifier)
+    shutil.rmtree(app / '_CodeSignature', ignore_errors=True)
+    out = subprocess.run(['codesign', '-dv', str(machos[0])], capture_output=True, text=True).stderr
+    return next((l.split('=', 1)[1] for l in out.splitlines() if l.startswith('TeamIdentifier=')), None)
 
 
 def patcher():
@@ -144,7 +152,7 @@ def patcher():
     return tool
 
 
-def prepare(ipa, identity, out, container_name='Default'):
+def prepare(ipa, identity, out, host, container_name='Default', data_uuid=None):
     if out.exists():
         raise Refused('output exists: ' + str(out))
     work = out.with_name(out.name + '.extract')
@@ -160,7 +168,7 @@ def prepare(ipa, identity, out, container_name='Default'):
         if r.returncode != 0:
             raise Refused('LiveContainer patch failed: ' + r.stderr.strip())
         patch = json.loads(r.stdout.strip().splitlines()[-1])
-        data_uuid = str(uuid.uuid4()).upper()
+        data_uuid = str(uuid.UUID(data_uuid) if data_uuid else uuid.uuid4()).upper()   # reuse keeps data across updates
         lc_info = {
             'LCPatchRevision': PATCH_REVISION, 'dontSign': True, 'dontInjectTweakLoader': True,
             'ZagPresigned': True, 'isJITNeeded': False, 'segCountMismatch': bool(patch['segCountMismatch']),
@@ -169,7 +177,7 @@ def prepare(ipa, identity, out, container_name='Default'):
         }
         with open(app / 'LCAppInfo.plist', 'wb') as f:
             plistlib.dump(lc_info, f)
-        team = sign_bundle(app, identity)
+        team = sign_bundle(app, identity, host)
         bundle_name = bundle_id + '.app'
         (out / 'Applications').mkdir(parents=True)
         shutil.move(str(app), out / 'Applications' / bundle_name)
@@ -215,13 +223,14 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest='cmd', required=True)
     a = sub.add_parser('prepare'); a.add_argument('ipa', type=Path); a.add_argument('--identity', required=True)
-    a.add_argument('--out', type=Path, required=True); a.add_argument('--container-name', default='Default')
+    a.add_argument('--out', type=Path, required=True); a.add_argument('--host', required=True)
+    a.add_argument('--container-name', default='Default'); a.add_argument('--data-uuid')
     b = sub.add_parser('push'); b.add_argument('prepared', type=Path); b.add_argument('--device', required=True); b.add_argument('--host', required=True)
     c = sub.add_parser('launch'); c.add_argument('bundle_name'); c.add_argument('--device', required=True); c.add_argument('--host', required=True)
     args = p.parse_args()
     try:
         if args.cmd == 'prepare':
-            print(json.dumps(prepare(args.ipa, args.identity, args.out, args.container_name), indent=2))
+            print(json.dumps(prepare(args.ipa, args.identity, args.out, args.host, args.container_name, args.data_uuid), indent=2))
         elif args.cmd == 'push':
             print(json.dumps(push(args.prepared, args.device, args.host), indent=2))
         else:

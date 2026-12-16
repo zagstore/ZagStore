@@ -38,12 +38,31 @@ host app. A guest does not take an app slot of its own.
 
 ## Phase 1 status
 
-Done:
-- the import, validation, patching and signing pipeline, with tests
-  (`Tools/test-zag-containers-prepare.sh`);
-- the test guest;
-- the host compiles for iOS (Xcode 26.5) with the Zag patch.
+Verified on 2026-12-16 on an iPhone 15 Pro Max (iOS 27.3). The host was signed by a dedicated free test
+team; no production Zag Store data was used.
 
-Pending:
-- installing the host on a device needs a provisioning profile for a development team;
-- end-to-end launch and persistence on a device.
+| Check | Result |
+| --- | --- |
+| JIT-less guest execution (no certificate in the host) | Pass |
+| Data persists across launches (UserDefaults and Documents, 5 launches) | Pass |
+| Data persists after the host process is SIGKILLed | Pass |
+| Return to the host interface after the guest quits | Pass |
+| Guest removal (LiveContainer Uninstall: bundle and data folder) | Pass |
+| No certificates, private keys, passwords, identities or pairing records visible to guest code (keychain, defaults, every file in the host container) | Pass |
+
+Guests are signed per Mach-O under the host's bundle identifier, as LiveContainer's own signer does.
+iOS validates loaded code against the host's provisioning profile and rejected a bundle-signed guest
+with "code signature invalid".
+
+Dev host recipe (free team, one app ID):
+1. Build `LiveContainer` with `CODE_SIGNING_ALLOWED=NO`.
+2. Obtain a profile for the host bundle ID from a one-target stub project (`-allowProvisioningUpdates`).
+3. Remove `PlugIns`, embed the profile, sign the frameworks, then sign the app with the profile's
+   entitlements.
+4. `prepare --host <bundle id> [--data-uuid <existing>]`, then `push`, then `launch`.
+
+Known gaps:
+- A free-team profile expires after 7 days.
+- The app extensions (LiveProcess multitasking, share, launch) are not installed on the dev host.
+- Preparing again without `--data-uuid` creates a new data folder and leaves the old one orphaned.
+- Duo integration still needs Xcode 27.2 (CI).
