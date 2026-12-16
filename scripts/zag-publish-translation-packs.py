@@ -5,7 +5,7 @@ Sign with the existing, independently provisioned production Ed25519 key on
 its authorised signing host. Never copy a private key into this repository.
 The public key below matches ZagUpdateTrustStore.swift in the source snapshot.
 """
-import argparse, base64, datetime, hashlib, json, os, re, tempfile, getpass
+import argparse, base64, datetime, hashlib, importlib.util, json, os, re, tempfile, getpass
 from pathlib import Path
 
 DOMAIN=b'ZagStore.translation-manifest.v1\n'
@@ -14,6 +14,8 @@ PUBLIC_KEY=bytes.fromhex('97d3cdfae45c59280ad546bcd48f43bdb20b503cadc1d7c018b4a4
 LANGS=('en-GB','en-US','bg','ko','ar','cs','de','es','fr','id','it','pl','ru','tr','vi','zh-Hans')
 MAX_BYTES=4*1024*1024
 ROOT=Path(__file__).resolve().parent.parent
+_spec=importlib.util.spec_from_file_location('policy',Path(__file__).resolve().parent/'zag_language_policy.py')
+policy=importlib.util.module_from_spec(_spec);_spec.loader.exec_module(policy)
 
 def pairs(items):
     d={}
@@ -38,13 +40,14 @@ def allowed(k,ref,v):
 def encode(obj):return (json.dumps(obj,ensure_ascii=False,sort_keys=True,separators=(',',':'))+'\n').encode()
 def sha(data):return hashlib.sha256(data).hexdigest()
 def utc(date):return date.strftime('%Y-%m-%dT%H:%M:%SZ')
-def prepare(base,edited,english):
+def prepare(base,edited,english,language=None):
     if not isinstance(edited,dict) or set(edited)!=set(base):raise ValueError('Expected a complete export with exactly the baseline keys')
     words={}; skipped=[]
     for k,v in edited.items():
         ref=base[k] if isinstance(base[k],str) else english.get(k) if base[k] is None else None
         if v is None:continue
-        if allowed(k,ref,v):words[k]=v
+        # Additional (non-bundled) languages also meet the app's Unicode policy.
+        if allowed(k,ref,v) and (language is None or policy.is_safe(v,language,16384,line_breaks=True)):words[k]=v
         elif v==base[k]:skipped.append(k)
         else:raise ValueError('Unsupported or unsafe edit: '+k)
     return words,skipped
@@ -63,6 +66,7 @@ def main():
     p.add_argument('--revision',type=int,default=None,help='Monotonically increasing positive revision (default: UTC Unix milliseconds)')
     p.add_argument('--private-key',type=Path,required=True,help='Local Ed25519 PEM or 32-byte raw seed on the authorised signing host')
     p.add_argument('--output',type=Path,required=True,help='New empty output path; never overwrite earlier releases')
+    p.add_argument('--catalogue-source',type=Path,help='Language catalogue source; its additional languages are packed too')
     a=p.parse_args()
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
     from cryptography.hazmat.primitives.serialization import load_pem_private_key,Encoding,PublicFormat
@@ -76,11 +80,25 @@ def main():
     if not isinstance(key,Ed25519PrivateKey) or key.public_key().public_bytes(Encoding.Raw,PublicFormat.Raw)!=PUBLIC_KEY:raise SystemExit('Key does not match the provisioned production trust anchor')
     english_data,english=read(a.defaults/'ZagTranslationDefaults-en-GB.json');schema=sha(english_data)
     now=datetime.datetime.now(datetime.timezone.utc);files={}
-    for lang in LANGS:
+    additional=()
+    if a.catalogue_source:
+        meta=policy.decode(a.catalogue_source.read_bytes())['languages']
+        for m in meta:
+            error=policy.validate_entry(dict(m,completeness=0))
+            if error:raise SystemExit(f"{m.get('id')}: {error}")
+        additional=tuple(m['id'] for m in meta)
+    for lang in LANGS+additional:
         source=a.translations/(lang+'.json')
-        if not source.exists():continue
-        _,base=read(a.defaults/('ZagTranslationDefaults-'+lang+'.json'))
-        _,edits=read(source);words,skipped=prepare(base,edits,english)
+        if not source.exists():
+            if lang in additional:raise SystemExit(lang+': catalogue language without a translation file')
+            continue
+        if lang in additional:
+            # No bundled file: the UK English key set with every value missing,
+            # exactly as the app synthesises it. Bundled packs are never touched.
+            base={k:None for k in english};check=lang
+        else:
+            _,base=read(a.defaults/('ZagTranslationDefaults-'+lang+'.json'));check=None
+        _,edits=read(source);words,skipped=prepare(base,edits,english,check)
         pack=encode(words)
         if len(pack)>MAX_BYTES:raise ValueError('Oversized pack')
         manifest=make_manifest(lang,schema,a.revision,pack,now)

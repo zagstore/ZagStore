@@ -48,6 +48,57 @@ final class ZagOfficialTranslations: ObservableObject {
         for language in order {
             Task { await check(language: language, force: force) }
         }
+        Task { await refreshCatalogue(force: force) }
+    }
+
+    // MARK: Additional languages (signed catalogue)
+
+    private static let catalogueKey = "#catalogue"
+    /// Changes whenever the registry changes, so language lists refresh without a restart.
+    @Published private(set) var catalogueRevision = 0
+    private func registryChanged() {
+        catalogueRevision = catalogueRevision == Int.max ? 0 : catalogueRevision + 1
+    }
+    private var feed: ZagLanguageFeed {
+        ZagLanguageFeed(base: Self.endpoint) { [unowned self] url, limit in
+            let (data, response) = try await self.fetch(url, limit: limit)
+            guard response.statusCode == 200 else { throw URLError(.badServerResponse) }
+            return data
+        }
+    }
+
+    /// Discovers newly published languages. A failed, older, expired or invalid
+    /// catalogue changes nothing; installed languages keep working offline.
+    func refreshCatalogue(force: Bool) async {
+        guard let schema = ZagAppLanguage.translationSchema, !inFlight.contains(Self.catalogueKey),
+              cache.begin(Self.catalogueKey, force: force, uptime: ProcessInfo.processInfo.systemUptime) else { return }
+        inFlight.insert(Self.catalogueKey)
+        defer { inFlight.remove(Self.catalogueKey) }
+        do {
+            if try await feed.refreshCatalogue(registry: .shared, schema: schema) { registryChanged() }
+        } catch {
+            if Task.isCancelled { cache.cancel(Self.catalogueKey) }
+        }
+    }
+
+    /// Initial download of a catalogue language. Returns true when it is installed and selectable.
+    func installLanguage(_ language: String) async -> Bool {
+        guard !ZagLanguageRegistry.isBuiltIn(language), !inFlight.contains(language),
+              let schema = ZagAppLanguage.translationSchema else { return false }
+        inFlight.insert(language)
+        statuses[language] = .downloading
+        defer { inFlight.remove(language) }
+        do {
+            try await feed.install(language, registry: .shared, translations: .shared, schema: schema)
+            candidates.removeValue(forKey: language)
+            statuses[language] = .current
+            registryChanged()
+            Self.invalidateViews()
+            return true
+        } catch {
+            statuses[language] = .unavailable
+            return false
+        }
     }
     private var validators: [String: (etag: String?, modified: String?)] = [:]
     private let session: URLSession = {
@@ -83,7 +134,8 @@ final class ZagOfficialTranslations: ObservableObject {
         Self.endpoint.appendingPathComponent(schema, isDirectory: true).appendingPathComponent(language, isDirectory: true)
     }
     func check(language: String, force: Bool) async {
-        guard ZagPersonalTranslations.supported.contains(language), !inFlight.contains(language),
+        // Bundled and installed languages only: a merely offered language is downloaded on request.
+        guard ZagLanguageRegistry.isBuiltIn(language) || ZagLanguageRegistry.shared.isInstalled(language), !inFlight.contains(language),
               let schema = ZagAppLanguage.translationSchema else { return }
         guard cache.begin(language, force: force, uptime: ProcessInfo.processInfo.systemUptime) else { return }
         inFlight.insert(language)
@@ -147,6 +199,7 @@ final class ZagOfficialTranslations: ObservableObject {
             let changed = try ZagPersonalTranslations.shared.installOfficial(pack, language: language, revision: manifest.revision,
                 schema: schema, digest: manifest.sha256, updatedAt: manifest.updatedAt)
             candidates.removeValue(forKey: language)
+            try? ZagLanguageRegistry.shared.markInstalled(language)
             if changed { Self.invalidateViews() }
             statuses[language] = changed ? .updated : .current
         } catch { statuses[language] = .unavailable }

@@ -12,6 +12,8 @@ SNIPPET=Path('/etc/nginx/snippets/zagstore-translation-delivery.conf')
 BACKUPS=Path('/var/backups/zagstore-translation-delivery')
 KEY=bytes.fromhex('97d3cdfae45c59280ad546bcd48f43bdb20b503cadc1d7c018b4a45893b3109b')
 KEY_ID='zag-v2-2026-b'; DOMAIN=b'ZagStore.translation-manifest.v1\n'
+CATALOGUE_DOMAIN=b'ZagStore.language-catalogue.v1\n'; CATALOGUE_LIMIT=393216
+TAG=re.compile(r'[a-z]{2,3}(?:-[A-Z][a-z]{3})?(?:-(?:[A-Z]{2}|[0-9]{3}))?(?:-(?:[a-z0-9]{5,8}|[0-9][a-z0-9]{3})){0,2}\Z')
 LANGS={'en-GB','en-US','bg','ko','ar','cs','de','es','fr','id','it','pl','ru','tr','vi','zh-Hans'}
 HEX=re.compile(r'[0-9a-f]{64}\Z'); MAX=4*1024*1024
 ROUTE='''# Zag Store: independent, signed translation distribution.
@@ -60,17 +62,30 @@ def atomic(path,data,mode=0o644):
         os.replace(name,path)
     finally:
         if os.path.exists(name):os.unlink(name)
-def signature(envelope,key=KEY):
-    e=decode(envelope); require(set(e)=={'keyID','payload','signature'} and e['keyID']==KEY_ID,'Unexpected manifest envelope')
+def verified(envelope,domain,limit,key=KEY):
+    e=decode(envelope); require(set(e)=={'keyID','payload','signature'} and e['keyID']==KEY_ID,'Unexpected envelope')
     data=base64.b64decode(e['payload'],validate=True);sig=base64.b64decode(e['signature'],validate=True)
-    require(len(sig)==64 and len(data)<=16384,'Invalid signature or payload length')
+    require(len(sig)==64 and len(data)<=limit,'Invalid signature or payload length')
     with tempfile.TemporaryDirectory() as t:
         p=Path(t);(p/'public.der').write_bytes(bytes.fromhex('302a300506032b6570032100')+key)
-        (p/'body').write_bytes(DOMAIN+data);(p/'signature').write_bytes(sig)
+        (p/'body').write_bytes(domain+data);(p/'signature').write_bytes(sig)
         subprocess.run(['openssl','pkeyutl','-verify','-pubin','-keyform','DER','-inkey',str(p/'public.der'),'-rawin','-in',str(p/'body'),'-sigfile',str(p/'signature')],check=True,stdout=subprocess.DEVNULL)
-    m=decode(data);require(set(m)=={'schemaVersion','language','schema','revision','sha256','byteCount','updatedAt','expiresAt'},'Unexpected manifest fields')
+    return decode(data)
+def catalogue(envelope,schema):
+    # Full metadata rules ran at signing time and run again in the app; the host
+    # checks authenticity, shape, schema, dates and identifiers.
+    c=verified(envelope,CATALOGUE_DOMAIN,262144)
+    require(set(c)=={'schemaVersion','kind','schema','revision','issuedAt','expiresAt','languages'},'Unexpected catalogue fields')
+    require(c['schemaVersion']==1 and c['kind']=='zagstore-language-catalogue' and c['schema']==schema,'Wrong catalogue version or schema')
+    require(type(c['revision']) is int and 0<c['revision']<2**53 and isinstance(c['languages'],list) and len(c['languages'])<=256,'Invalid catalogue')
+    fresh({'updatedAt':c['issuedAt'],'expiresAt':c['expiresAt']})
+    ids=[e.get('id') if isinstance(e,dict) else None for e in c['languages']]
+    require(all(isinstance(i,str) and TAG.fullmatch(i) and i not in LANGS for i in ids) and len(set(ids))==len(ids),'Invalid catalogue language identifiers')
+    return c,set(ids)
+def signature(envelope,key=KEY,extra=frozenset()):
+    m=verified(envelope,DOMAIN,16384,key);require(set(m)=={'schemaVersion','language','schema','revision','sha256','byteCount','updatedAt','expiresAt'},'Unexpected manifest fields')
     require(m['schemaVersion']==1 and type(m['revision']) is int and 0<m['revision']<2**63 and type(m['byteCount']) is int and 0<m['byteCount']<=MAX,'Invalid metadata')
-    require(m['language'] in LANGS and HEX.fullmatch(m['schema']) and HEX.fullmatch(m['sha256']),'Invalid path metadata')
+    require((m['language'] in LANGS or m['language'] in extra) and HEX.fullmatch(m['schema']) and HEX.fullmatch(m['sha256']),'Invalid path metadata')
     return m
 def fresh(m):
     now=dt.datetime.now(dt.timezone.utc);u=dt.datetime.fromisoformat(m['updatedAt'].replace('Z','+00:00'));e=dt.datetime.fromisoformat(m['expiresAt'].replace('Z','+00:00'))
@@ -106,10 +121,24 @@ def publish(source):
     require(read(SNIPPET,65536)==ROUTE.encode(),'Run setup first')
     for p in (ROOT,ROOT/'translations',DEST):safe_directory(p)
     require(source.is_dir() and not source.is_symlink(),'Expected signed release directory')
-    manifests=sorted(source.glob('*/*/manifest.json'));require(0<len(manifests)<=16,'No or too many manifests')
-    releases=[]; expected=set()
+    manifests=sorted(source.glob('*/*/manifest.json'));catalogues=sorted(source.glob('*/catalogue.json'))
+    require(len(manifests)<=16+256 and len(catalogues)<=1 and (manifests or catalogues),'No release, or too many manifests')
+    # Languages the staged or the published catalogue lists may carry packs.
+    extra=set();staged=None
+    for path in catalogues:
+        schema=path.parent.name;require(HEX.fullmatch(schema) and not path.parent.is_symlink(),'Invalid catalogue directory')
+        envelope=read(path,CATALOGUE_LIMIT);c,ids=catalogue(envelope,schema);extra|=ids
+        target=DEST/schema/'catalogue.json'
+        if target.exists():
+            oldData=read(target,CATALOGUE_LIMIT);old,oldIds=catalogue_any(oldData,schema);extra|=oldIds
+            require(c['revision']>old['revision'] or envelope==oldData,'Catalogue revision reuse or downgrade refused')
+        staged=(path,target,envelope,c,ids,schema)
     for path in manifests:
-        envelope=read(path,65536);m=signature(envelope);fresh(m)
+        target=DEST/path.parent.parent.name/'catalogue.json'
+        if target.exists():extra|=catalogue_any(read(target,CATALOGUE_LIMIT),path.parent.parent.name)[1]
+    releases=[]; expected=set(p for p in catalogues)
+    for path in manifests:
+        envelope=read(path,65536);m=signature(envelope,extra=frozenset(extra));fresh(m)
         rel=Path(m['schema'])/m['language'];require(path.relative_to(source)==rel/'manifest.json','Manifest directory mismatch')
         packPath=source/rel/(m['sha256']+'.json');pack=read(packPath)
         require(len(pack)==m['byteCount'] and sha(pack)==m['sha256'],'Pack hash or length mismatch')
@@ -124,6 +153,11 @@ def publish(source):
         if packTarget.exists():require(read(packTarget)==pack,'Immutable pack collision')
         releases.append((dest,packTarget,pack,envelope,m));expected.update({path,packPath})
     require({p for p in source.rglob('*') if p.is_file() or p.is_symlink()}==expected,'Unexpected release contents')
+    if staged:
+        # Every offered language must already be downloadable when the catalogue goes live.
+        _,_,_,c,ids,schema=staged
+        shipping={m['language'] for *_,m in releases if m['schema']==schema}
+        for tag in ids:require(tag in shipping or (DEST/schema/tag/'manifest.json').is_file(),tag+': catalogue language has no published pack')
     # All manifests verified and all files staged before making anything visible.
     for _,target,pack,_,_ in releases:
         if not target.exists():atomic(target,pack)
@@ -132,6 +166,18 @@ def publish(source):
         if not target.exists() or read(target,65536)!=envelope:atomic(target,envelope)
         print('PUBLISHED:',m['language'],'revision',m['revision'])
         print('https://zagstore.app/translations/v1/'+m['schema']+'/'+m['language']+'/manifest.json')
+    if staged:
+        # Last, so a language never appears before its pack can be fetched.
+        _,target,envelope,c,_,schema=staged;safe_directory(target.parent)
+        if not target.exists() or read(target,CATALOGUE_LIMIT)!=envelope:atomic(target,envelope)
+        print('PUBLISHED: language catalogue revision',c['revision'],'with',len(c['languages']),'languages')
+        print('https://zagstore.app/translations/v1/'+schema+'/catalogue.json')
+def catalogue_any(envelope,schema):
+    # A published catalogue may have expired; its identifiers still authorise updates.
+    c=verified(envelope,CATALOGUE_DOMAIN,262144)
+    require(c.get('schema')==schema and isinstance(c.get('languages'),list),'Invalid published catalogue')
+    ids={e['id'] for e in c['languages'] if isinstance(e,dict) and isinstance(e.get('id'),str) and TAG.fullmatch(e['id'])}
+    return c,ids
 
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('mode',choices=['setup','publish']);p.add_argument('source',type=Path,nargs='?');a=p.parse_args()

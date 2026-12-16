@@ -3,25 +3,37 @@ import Foundation
 import CryptoKit
 #endif
 
-enum ZagAppLanguage: String, CaseIterable, Identifiable {
+/// A selectable language. The 16 bundled languages keep their identifiers and
+/// static names; additional languages come from ZagLanguageRegistry once their
+/// signed pack is installed. Saved preferences are the same raw identifiers.
+struct ZagAppLanguage: RawRepresentable, Hashable, Identifiable {
+    let rawValue: String
+    private init(known rawValue: String) { self.rawValue = rawValue }
 
-    case system = "system"
-    case englishUK = "en-GB"
-    case englishUS = "en-US"
-    case bulgarian = "bg"
-    case arabic = "ar"
-    case czech = "cs"
-    case german = "de"
-    case spanish = "es"
-    case french = "fr"
-    case indonesian = "id"
-    case italian = "it"
-    case korean = "ko"
-    case polish = "pl"
-    case russian = "ru"
-    case turkish = "tr"
-    case vietnamese = "vi"
-    case simplifiedChinese = "zh-Hans"
+    /// Accepts System Default, a bundled language, or a language the registry knows.
+    init?(rawValue: String) {
+        guard rawValue == "system" || ZagLanguageRegistry.isBuiltIn(rawValue)
+                || ZagLanguageRegistry.shared.isKnown(rawValue) else { return nil }
+        self.rawValue = rawValue
+    }
+
+    static let system = Self(known: "system")
+    static let englishUK = Self(known: "en-GB")
+    static let englishUS = Self(known: "en-US")
+    static let bulgarian = Self(known: "bg")
+    static let arabic = Self(known: "ar")
+    static let czech = Self(known: "cs")
+    static let german = Self(known: "de")
+    static let spanish = Self(known: "es")
+    static let french = Self(known: "fr")
+    static let indonesian = Self(known: "id")
+    static let italian = Self(known: "it")
+    static let korean = Self(known: "ko")
+    static let polish = Self(known: "pl")
+    static let russian = Self(known: "ru")
+    static let turkish = Self(known: "tr")
+    static let vietnamese = Self(known: "vi")
+    static let simplifiedChinese = Self(known: "zh-Hans")
 
     static let preferenceKey = "ZagStore.appLanguage"
     static let defaultLanguage: Self = .englishUK
@@ -34,7 +46,7 @@ enum ZagAppLanguage: String, CaseIterable, Identifiable {
         #endif
     }()
     static let auditKey = "ZagStore.translationAudit"
-    private static func audit(_ value: String, key: String) -> String {
+    fileprivate static func audit(_ value: String, key: String) -> String {
         #if DEBUG || ZAG_LOCALISATION_AUDIT
         if UserDefaults.standard.bool(forKey: auditKey), !key.contains("%") {
             return "⟦" + value + "⟧"
@@ -48,43 +60,43 @@ enum ZagAppLanguage: String, CaseIterable, Identifiable {
     static var previewLanguages: [Self] { available.filter { !releaseReady.contains($0) } }
 
     var id: String { rawValue }
+    var isBuiltIn: Bool { ZagLanguageRegistry.isBuiltIn(rawValue) }
+    var descriptor: ZagLanguageDescriptor? { rawValue == "system" ? nil : ZagLanguageRegistry.shared.descriptor(rawValue) }
 
     var nativeName: String {
-        switch self {
-        case .system: return ZagAppLanguage.localized("System Default")
-        case .englishUK: return "English (UK)"
-        case .englishUS: return "English (US)"
-        case .bulgarian: return "Български"
-        case .arabic: return "العربية"
-        case .czech: return "Čeština"
-        case .german: return "Deutsch"
-        case .spanish: return "Español"
-        case .french: return "Français"
-        case .indonesian: return ZagAppLanguage.localized("Bahasa Indonesia")
-        case .italian: return "Italiano"
-        case .korean: return "한국어"
-        case .polish: return "Polski"
-        case .russian: return "Русский"
-        case .turkish: return "Türkçe"
-        case .vietnamese: return "Tiếng Việt"
-        case .simplifiedChinese: return "中文（简体）"
+        switch rawValue {
+        case "system": return ZagAppLanguage.localized("System Default")
+        case "id": return ZagAppLanguage.localized("Bahasa Indonesia")
+        default: return descriptor?.nativeName ?? rawValue
         }
     }
 
-    var isRightToLeft: Bool {
-        self == .arabic
-    }
+    var isRightToLeft: Bool { descriptor?.direction == .rtl }
 
-    static var available: [Self] { allCases.filter { $0 != .system } }
+    /// Bundled languages, then downloaded additional languages.
+    static var bundled: [Self] { ZagLanguageRegistry.builtIn.map { Self(known: $0.id) } }
+    static var installed: [Self] { ZagLanguageRegistry.shared.installed.map { Self(known: $0.id) } }
+    /// Offered by the signed catalogue; each needs an initial download before selection.
+    static func downloadable(now: Date = Date()) -> [Self] {
+        ZagLanguageRegistry.shared.offered(now: now).map { Self(known: $0.id) }
+    }
+    static var allCases: [Self] { [.system] + available }
+    static var available: [Self] { bundled + installed }
 
     // Migrate the old System Default preference once. Never follow subsequent
     // device-language changes after a concrete choice has been saved.
     @discardableResult
     static func initialize(defaults: UserDefaults = .standard,
                            preferredLanguages: [String] = Locale.preferredLanguages) -> Self {
-        if let raw = defaults.string(forKey: preferenceKey),
-           let saved = Self(rawValue: raw), available.contains(saved) {
-            return saved
+        let raw = defaults.string(forKey: preferenceKey)
+        // Runs for every localised string: answer bundled and installed choices directly.
+        if let raw, ZagLanguageRegistry.isBuiltIn(raw) || ZagLanguageRegistry.shared.isInstalled(raw) {
+            return Self(known: raw)
+        }
+        // A downloaded language whose registration is unreadable is never
+        // overwritten: the choice returns if the language is installed again.
+        if let raw, raw != "system", !ZagLanguageRegistry.isBuiltIn(raw), ZagLanguageTag.canonical(raw) == raw {
+            return resolve(.system, preferredLanguages: preferredLanguages, enabled: available)
         }
         let selected = resolve(.system, preferredLanguages: preferredLanguages, enabled: available)
         defaults.set(selected.rawValue, forKey: preferenceKey)
@@ -119,6 +131,8 @@ enum ZagAppLanguage: String, CaseIterable, Identifiable {
                 : defaultLanguage
         }
 
+        let additional = enabled.filter { $0 != .system && !$0.isBuiltIn }
+
         for identifier in preferredLanguages {
             let value = identifier
                 .replacingOccurrences(of: "_", with: "-")
@@ -128,6 +142,14 @@ enum ZagAppLanguage: String, CaseIterable, Identifiable {
                 $0.rawValue.lowercased() == value
             }) {
                 return exact
+            }
+
+            // Downloaded languages match by likely subtags (nb-NO → nb, zh-TW → zh-Hant).
+            if !additional.isEmpty {
+                let key = ZagLanguageTag.comparisonKey(identifier.replacingOccurrences(of: "_", with: "-"))
+                if let match = additional.first(where: { ZagLanguageTag.comparisonKey($0.rawValue) == key }) {
+                    return match
+                }
             }
 
             let parts = value.split(separator: "-")
@@ -220,15 +242,21 @@ enum ZagAppLanguage: String, CaseIterable, Identifiable {
 
 import SwiftUI
 
-// Port of Zag Loader's DesktopLanguageFlag (26 × 17 points).
+// Port of Zag Loader's DesktopLanguageFlag (26 × 17 points). Flags are compiled
+// vector drawings selected by ISO region; a region without artwork shows the globe.
 struct ZagAppLanguageFlag: View {
     let language: ZagAppLanguage
     var body: some View {
+        if language == .system { ZagLanguageFlag(region: nil) }
+        else { ZagLanguageFlag(region: language.descriptor?.region) }
+    }
+}
+
+struct ZagLanguageFlag: View {
+    let region: String?
+    var body: some View {
         Group {
-            if language == .system {
-                Image(systemName: "globe.europe.africa.fill")
-                    .font(.system(size: 17, weight: .medium)).foregroundStyle(.blue)
-            } else {
+            if let region, ZagLanguageFlagArtwork.regions.contains(region) {
                 Canvas { context, size in
                     let w = size.width, h = size.height
                     func color(_ rgb: UInt32) -> Color {
@@ -274,6 +302,35 @@ struct ZagAppLanguageFlag: View {
                         path.closeSubpath()
                         context.fill(path, with: .color(color(rgb)))
                     }
+                    // Zag Loader's star, used unchanged by the ported flags.
+                    func loaderStar(_ x: CGFloat, _ y: CGFloat, _ radius: CGFloat, _ rgb: UInt32, points: Int = 5, rotation: Double = 0) {
+                        var path = Path()
+                        for i in 0..<(points*2) {
+                            let angle = Double(i) * Double.pi / Double(points) - Double.pi/2 + rotation
+                            let r = h*radius * (i.isMultiple(of: 2) ? 1 : 0.42)
+                            let p = CGPoint(x: x*w + CGFloat(cos(angle))*r, y: y*h + CGFloat(sin(angle))*r)
+                            if i == 0 { path.move(to: p) } else { path.addLine(to: p) }
+                        }
+                        path.closeSubpath()
+                        context.fill(path, with: .color(color(rgb)))
+                    }
+                    func crescent(_ x: CGFloat, _ y: CGFloat, _ radius: CGFloat, _ fg: UInt32, _ bg: UInt32) {
+                        disk(x, y, radius, fg)
+                        disk(x + radius*h/w*0.38, y-radius*0.04, radius*0.80, bg)
+                    }
+                    func cross(_ bg: UInt32, _ fg: UInt32, _ outer: UInt32? = nil) {
+                        rect(0, 0, 1, 1, bg)
+                        if let outer {
+                            rect(0, 0.36, 1, 0.28, outer)
+                            rect(0.28, 0, 0.18, 1, outer)
+                        }
+                        rect(0, 0.42, 1, 0.16, fg)
+                        rect(0.32, 0, 0.10, 1, fg)
+                    }
+                    func shield(_ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGFloat, _ rgb: UInt32) {
+                        polygon([CGPoint(x: x, y: y), CGPoint(x: x+width, y: y), CGPoint(x: x+width, y: y+height*0.65),
+                                 CGPoint(x: x+width/2, y: y+height), CGPoint(x: x, y: y+height*0.65)], rgb)
+                    }
                     func trigram(_ x: CGFloat, _ y: CGFloat, angle: Double, broken: [Bool]) {
                         var c = context
                         c.translateBy(x: x*w, y: y*h)
@@ -290,8 +347,9 @@ struct ZagAppLanguageFlag: View {
                             }
                         }
                     }
-                    switch language {
-                    case .englishUK:
+                    switch region {
+                    // Bundled-language artwork, unchanged.
+                    case "GB":
                         rect(0, 0, 1, 1, 0x012169)
                         diagonal([CGPoint(x: 0, y: 0), CGPoint(x: 1, y: 1)], 0.20, 0xffffff)
                         diagonal([CGPoint(x: 0, y: 1), CGPoint(x: 1, y: 0)], 0.20, 0xffffff)
@@ -303,7 +361,7 @@ struct ZagAppLanguageFlag: View {
                         rect(0.39, 0, 0.22, 1, 0xffffff)
                         rect(0, 0.40, 1, 0.20, 0xc8102e)
                         rect(0.435, 0, 0.13, 1, 0xc8102e)
-                    case .englishUS:
+                    case "US":
                         stripes((0..<13).map { $0.isMultiple(of: 2) ? UInt32(0xb31942) : UInt32(0xffffff) }, vertical: false)
                         rect(0, 0, 0.40, 7.0/13.0, 0x0a3161)
                         for row in 0..<9 {
@@ -323,38 +381,38 @@ struct ZagAppLanguageFlag: View {
                                 context.fill(star, with: .color(.white))
                             }
                         }
-                    case .german: stripes([0x111111, 0xdd0000, 0xffce00], vertical: false)
-                    case .french: stripes([0x002395, 0xffffff, 0xed2939], vertical: true)
-                    case .italian: stripes([0x009246, 0xffffff, 0xce2b37], vertical: true)
-                    case .bulgarian: stripes([0xffffff, 0x00966e, 0xd62612], vertical: false)
-                    case .spanish:
+                    case "DE": stripes([0x111111, 0xdd0000, 0xffce00], vertical: false)
+                    case "FR": stripes([0x002395, 0xffffff, 0xed2939], vertical: true)
+                    case "IT": stripes([0x009246, 0xffffff, 0xce2b37], vertical: true)
+                    case "BG": stripes([0xffffff, 0x00966e, 0xd62612], vertical: false)
+                    case "ES":
                         rect(0, 0, 1, 1, 0xaa151b)
                         rect(0, 0.25, 1, 0.5, 0xf1bf00)
                         rect(0.25, 0.40, 0.13, 0.23, 0xaa151b)
                         rect(0.265, 0.42, 0.10, 0.08, 0xffffff)
                         rect(0.265, 0.51, 0.10, 0.08, 0xf1bf00)
                         rect(0.24, 0.35, 0.15, 0.035, 0xaa151b)
-                    case .polish: stripes([0xffffff, 0xdc143c], vertical: false)
-                    case .russian: stripes([0xffffff, 0x0039a6, 0xd52b1e], vertical: false)
-                    case .indonesian: stripes([0xce1126, 0xffffff], vertical: false)
-                    case .czech:
+                    case "PL": stripes([0xffffff, 0xdc143c], vertical: false)
+                    case "RU": stripes([0xffffff, 0x0039a6, 0xd52b1e], vertical: false)
+                    case "ID": stripes([0xce1126, 0xffffff], vertical: false)
+                    case "CZ":
                         stripes([0xffffff, 0xd7141a], vertical: false)
                         polygon([CGPoint(x: 0, y: 0), CGPoint(x: 0.5, y: 0.5), CGPoint(x: 0, y: 1)], 0x11457e)
-                    case .vietnamese:
+                    case "VN":
                         rect(0, 0, 1, 1, 0xda251d)
                         star(0.5, 0.5, 0.30, 0xffff00)
-                    case .simplifiedChinese:
+                    case "CN":
                         rect(0, 0, 1, 1, 0xde2910)
                         star(0.17, 0.25, 0.15, 0xffde00)
                         for p in [CGPoint(x: 0.34, y: 0.10), CGPoint(x: 0.40, y: 0.20), CGPoint(x: 0.40, y: 0.35), CGPoint(x: 0.34, y: 0.45)] {
                             star(p.x, p.y, 0.05, 0xffde00, angle: atan2(Double((0.25-p.y)*h), Double((0.17-p.x)*w)))
                         }
-                    case .turkish:
+                    case "TR":
                         rect(0, 0, 1, 1, 0xe30a17)
                         disk(0.39, 0.5, 0.25, 0xffffff)
                         disk(0.44, 0.5, 0.20, 0xe30a17)
                         star(0.59, 0.5, 0.125, 0xffffff, angle: .pi)
-                    case .korean:
+                    case "KR":
                         rect(0, 0, 1, 1, 0xffffff)
                         var c = context
                         c.translateBy(x: w/2, y: h/2)
@@ -374,13 +432,124 @@ struct ZagAppLanguageFlag: View {
                         trigram(0.78, 0.23, angle: .pi/3, broken: [true,false,true])
                         trigram(0.22, 0.77, angle: .pi/3, broken: [false,true,false])
                         trigram(0.78, 0.77, angle: -.pi/3, broken: [true,true,true])
-                    case .arabic:
+                    case "SA":
                         rect(0, 0, 1, 1, 0x006c35)
                         // The compact Saudi flag retains the actual inscription and sword.
                         context.draw(Text(verbatim: "لا إله إلا الله محمد رسول الله").font(.system(size: h*0.15, weight: .semibold)).foregroundColor(.white), at: CGPoint(x: w*0.5, y: h*0.43))
                         rect(0.21, 0.67, 0.58, 0.036, 0xffffff)
                         rect(0.75, 0.64, 0.025, 0.09, 0xffffff)
-                    case .system: break
+                    // Ported from Zag Loader for its remaining 24 languages.
+                    case "PT":
+                        rect(0, 0, 0.4, 1, 0x046a38)
+                        rect(0.4, 0, 0.6, 1, 0xda291c)
+                        disk(0.4, 0.5, 0.23, 0xffd700)
+                        disk(0.4, 0.5, 0.17, 0xda291c)
+                        shield(0.34, 0.34, 0.12, 0.32, 0xffffff)
+                        for i in 0..<3 { disk(0.4, 0.40+CGFloat(i)*0.075, 0.025, 0x003399) }
+                    case "BR":
+                        rect(0, 0, 1, 1, 0x009c3b)
+                        polygon([CGPoint(x: 0.5, y: 0.10), CGPoint(x: 0.92, y: 0.5), CGPoint(x: 0.5, y: 0.90), CGPoint(x: 0.08, y: 0.5)], 0xffdf00)
+                        disk(0.5, 0.5, 0.265, 0x002776)
+                        var band = Path()
+                        band.move(to: CGPoint(x: 0.34*w, y: 0.42*h))
+                        band.addQuadCurve(to: CGPoint(x: 0.65*w, y: 0.57*h), control: CGPoint(x: 0.52*w, y: 0.39*h))
+                        context.stroke(band, with: .color(.white), lineWidth: h*0.065)
+                        disk(0.46, 0.59, 0.022, 0xffffff)
+                        disk(0.55, 0.63, 0.018, 0xffffff)
+                        disk(0.57, 0.36, 0.018, 0xffffff)
+                    case "NL": stripes([0xae1c28, 0xffffff, 0x21468b], vertical: false)
+                    case "UA": stripes([0x0057b7, 0xffd700], vertical: false)
+                    case "RO": stripes([0x002b7f, 0xfcd116, 0xce1126], vertical: true)
+                    case "GR":
+                        stripes((0..<9).map { $0.isMultiple(of: 2) ? UInt32(0x0d5eaf) : UInt32(0xffffff) }, vertical: false)
+                        rect(0, 0, 0.37, 5.0/9.0, 0x0d5eaf)
+                        rect(0, 2.0/9.0, 0.37, 1.0/9.0, 0xffffff)
+                        rect(0.148, 0, 0.074, 5.0/9.0, 0xffffff)
+                    case "SK":
+                        stripes([0xffffff, 0x0b4ea2, 0xee1c25], vertical: false)
+                        shield(0.22, 0.23, 0.24, 0.54, 0xffffff)
+                        shield(0.24, 0.25, 0.20, 0.49, 0xee1c25)
+                        rect(0.326, 0.30, 0.028, 0.35, 0xffffff)
+                        rect(0.29, 0.37, 0.10, 0.045, 0xffffff)
+                        rect(0.27, 0.47, 0.14, 0.045, 0xffffff)
+                        disk(0.30, 0.62, 0.067, 0x0b4ea2)
+                        disk(0.34, 0.59, 0.077, 0x0b4ea2)
+                        disk(0.38, 0.62, 0.067, 0x0b4ea2)
+                    case "HU": stripes([0xce2939, 0xffffff, 0x477050], vertical: false)
+                    case "SE": cross(0x006aa7, 0xfecc02)
+                    case "DK": cross(0xc60c30, 0xffffff)
+                    case "NO": cross(0xba0c2f, 0x00205b, 0xffffff)
+                    case "FI": cross(0xffffff, 0x003580)
+                    case "LV":
+                        rect(0, 0, 1, 1, 0x9e3039)
+                        rect(0, 0.4, 1, 0.2, 0xffffff)
+                    case "LT": stripes([0xfdb913, 0x006a44, 0xc1272d], vertical: false)
+                    case "TW":
+                        rect(0, 0, 1, 1, 0xfe0000)
+                        rect(0, 0, 0.5, 0.5, 0x000095)
+                        loaderStar(0.25, 0.25, 0.185, 0xffffff, points: 12)
+                        disk(0.25, 0.25, 0.117, 0x000095)
+                        disk(0.25, 0.25, 0.102, 0xffffff)
+                    case "JP":
+                        rect(0, 0, 1, 1, 0xffffff)
+                        disk(0.5, 0.5, 0.3, 0xbc002d)
+                    case "TH":
+                        rect(0, 0, 1, 1, 0xa51931)
+                        rect(0, 1.0/6.0, 1, 4.0/6.0, 0xffffff)
+                        rect(0, 2.0/6.0, 1, 2.0/6.0, 0x2d2a4a)
+                    case "MY":
+                        stripes((0..<14).map { $0.isMultiple(of: 2) ? UInt32(0xcc0001) : UInt32(0xffffff) }, vertical: false)
+                        rect(0, 0, 0.52, 8.0/14.0, 0x010066)
+                        crescent(0.20, 0.285, 0.19, 0xffcc00, 0x010066)
+                        loaderStar(0.365, 0.285, 0.13, 0xffcc00, points: 14)
+                    case "PH":
+                        stripes([0x0038a8, 0xce1126], vertical: false)
+                        polygon([CGPoint(x: 0, y: 0), CGPoint(x: 0.48, y: 0.5), CGPoint(x: 0, y: 1)], 0xffffff)
+                        loaderStar(0.16, 0.5, 0.12, 0xfcd116, points: 8)
+                        disk(0.16, 0.5, 0.065, 0xfcd116)
+                        loaderStar(0.055, 0.17, 0.042, 0xfcd116)
+                        loaderStar(0.055, 0.83, 0.042, 0xfcd116)
+                        loaderStar(0.36, 0.50, 0.042, 0xfcd116)
+                    case "IN":
+                        stripes([0xff9933, 0xffffff, 0x138808], vertical: false)
+                        disk(0.5, 0.5, 0.145, 0x000080)
+                        disk(0.5, 0.5, 0.120, 0xffffff)
+                        for i in 0..<24 {
+                            let angle = Double(i)*Double.pi/12
+                            var spoke = Path()
+                            spoke.move(to: CGPoint(x: w*0.5, y: h*0.5))
+                            spoke.addLine(to: CGPoint(x: w*0.5+CGFloat(cos(angle))*h*0.125, y: h*0.5+CGFloat(sin(angle))*h*0.125))
+                            context.stroke(spoke, with: .color(color(0x000080)), lineWidth: h*0.007)
+                        }
+                    case "BD":
+                        rect(0, 0, 1, 1, 0x006a4e)
+                        disk(0.45, 0.5, 0.30, 0xf42a41)
+                    case "PK":
+                        rect(0, 0, 1, 1, 0x01411c)
+                        rect(0, 0, 0.25, 1, 0xffffff)
+                        disk(0.60, 0.53, 0.31, 0xffffff)
+                        disk(0.66, 0.40, 0.275, 0x01411c)
+                        loaderStar(0.75, 0.33, 0.12, 0xffffff, rotation: 0.35)
+                    case "IL":
+                        rect(0, 0, 1, 1, 0xffffff)
+                        rect(0, 0.14, 1, 0.12, 0x0038b8)
+                        rect(0, 0.74, 1, 0.12, 0x0038b8)
+                        for rotation in [0.0, Double.pi] {
+                            var triangle = Path()
+                            for i in 0..<3 {
+                                let angle = Double(i)*Double.pi*2/3 - Double.pi/2 + rotation
+                                let p = CGPoint(x: w*0.5+CGFloat(cos(angle))*h*0.22, y: h*0.5+CGFloat(sin(angle))*h*0.22)
+                                if i == 0 { triangle.move(to: p) } else { triangle.addLine(to: p) }
+                            }
+                            triangle.closeSubpath()
+                            context.stroke(triangle, with: .color(color(0x0038b8)), lineWidth: h*0.035)
+                        }
+                    case "IR":
+                        stripes([0x239f40, 0xffffff, 0xda0000], vertical: false)
+                        // Compact representation of the central emblem.
+                        context.draw(Text(verbatim: "الله").font(.system(size: h*0.30, weight: .semibold)).foregroundColor(color(0xda0000)),
+                                     at: CGPoint(x: w*0.5, y: h*0.50))
+                    default: break
                     }
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 3.5, style: .continuous))
@@ -390,6 +559,9 @@ struct ZagAppLanguageFlag: View {
                         .clipShape(RoundedRectangle(cornerRadius: 3.5, style: .continuous))
                         .allowsHitTesting(false)
                 }
+            } else {
+                Image(systemName: "globe.europe.africa.fill")
+                    .font(.system(size: 17, weight: .medium)).foregroundStyle(.blue)
             }
         }
         .frame(width: 26, height: 17)
@@ -412,20 +584,24 @@ struct ZagAppLanguageSettingsView: View {
         return [chosen] + ZagAppLanguage.available.filter { $0 != chosen }
     }
 
+    private func choose(_ language: ZagAppLanguage) {
+        guard selection != language.rawValue else { return }
+        selection = language.rawValue
+        // Existing environment observers must refresh too.
+        zagLiveWordingRevision = zagLiveWordingRevision == Int.max ? 0 : zagLiveWordingRevision + 1
+    }
+
     var body: some View {
         let _ = zagLiveLanguagePreference
         let _ = zagLiveWordingRevision
-
         let _ = translationRevision
+        let _ = translationUpdates.catalogueRevision
+        let downloadable = ZagAppLanguage.downloadable()
+        let credits = ZagAppLanguage.current.descriptor?.contributors ?? []
         List {
             Section {
                 ForEach(orderedLanguages) { language in
-                    Button {
-                        guard selection != language.rawValue else { return }
-                        selection = language.rawValue
-                        // Existing environment observers must refresh too.
-                        zagLiveWordingRevision = zagLiveWordingRevision == Int.max ? 0 : zagLiveWordingRevision + 1
-                    } label: {
+                    Button { choose(language) } label: {
                         HStack {
                             ZagAppLanguageFlag(language: language)
                             VStack(alignment: .leading, spacing: 3) {
@@ -462,14 +638,83 @@ struct ZagAppLanguageSettingsView: View {
                     "Choose the language used in Zag Store independently of your device language."
                 ))
             }
+            if !downloadable.isEmpty {
+                Section {
+                    ForEach(downloadable) { language in
+                        ZagDownloadableLanguageRow(language: language, updates: translationUpdates) { choose(language) }
+                    }
+                } header: {
+                    Text(verbatim: ZagAppLanguage.localized("More Languages", fallback: "More Languages"))
+                } footer: {
+                    Text(verbatim: ZagAppLanguage.localized(
+                        "Additional languages are downloaded once, verified, then work offline.",
+                        fallback: "Additional languages are downloaded once, verified, then work offline."))
+                }
+            }
+            if !credits.isEmpty {
+                Section(ZagAppLanguage.localized("Credits")) {
+                    ForEach(credits, id: \.name) { person in
+                        Text(verbatim: person.name)
+                    }
+                }
+            }
             ZagOfficialTranslationsSection(language: ZagAppLanguage.current)
             ZagPersonalTranslationsSection(language: ZagAppLanguage.current)
             #if DEBUG || ZAG_LOCALISATION_AUDIT
             ZagTranslationAuditToggle()
             #endif
         }
+        .task { await translationUpdates.refreshCatalogue(force: false) }
+        .refreshable { await translationUpdates.refreshCatalogue(force: true) }
         .navigationTitle(ZagAppLanguage.localized("Language"))
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// A catalogue language that needs its initial download before it can be selected.
+private struct ZagDownloadableLanguageRow: View {
+    let language: ZagAppLanguage
+    @ObservedObject var updates: ZagOfficialTranslations
+    let selected: () -> Void
+
+    var body: some View {
+        let status = updates.statuses[language.rawValue] ?? .idle
+        let descriptor = language.descriptor
+        Button {
+            Task { if await updates.installLanguage(language.rawValue) { selected() } }
+        } label: {
+            HStack {
+                ZagAppLanguageFlag(language: language)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(verbatim: language.nativeName)
+                        .environment(\.layoutDirection, language.isRightToLeft ? .rightToLeft : .leftToRight)
+                    if status == .unavailable {
+                        Text(verbatim: ZagAppLanguage.localized("Failed to download, check your internet connection and try again."))
+                            .font(.caption).foregroundStyle(.red)
+                    } else if let descriptor {
+                        Text(verbatim: descriptor.englishName).font(.caption).foregroundStyle(.secondary)
+                        if let percent = descriptor.completeness {
+                            Text(verbatim: ZagAppLanguage.counted("{0} percent", count: percent, fallback: "\(percent)%"))
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                Spacer()
+                if status == .downloading {
+                    ProgressView()
+                } else {
+                    Image(systemName: "arrow.down.circle")
+                        .foregroundStyle(Color.accentColor)
+                        .font(.body.weight(.semibold))
+                }
+            }
+            .foregroundStyle(.primary)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(status == .downloading)
+        .accessibilityElement(children: .combine)
+        .accessibilityHint(ZagAppLanguage.localized(status == .downloading ? "Downloading" : "Download"))
     }
 }
 
@@ -552,3 +797,11 @@ extension Date {
     }
 }
 #endif
+
+/// Regions with compiled flag artwork (the 40 Zag Loader languages). Any other
+/// region, or none, is shown as the globe. Flag images are never downloaded.
+enum ZagLanguageFlagArtwork {
+    static let regions: Set<String> = ["GB", "US", "DE", "FR", "IT", "BG", "ES", "PL", "RU", "ID", "CZ", "VN", "CN", "TR", "KR", "SA",
+                                       "PT", "BR", "NL", "UA", "RO", "GR", "SK", "HU", "SE", "DK", "NO", "FI", "LV", "LT",
+                                       "TW", "JP", "TH", "MY", "PH", "IN", "BD", "PK", "IL", "IR"]
+}

@@ -3,12 +3,15 @@ import Foundation
 /// JSON wording overrides are data only. Never modify the signed application.
 final class ZagPersonalTranslations: @unchecked Sendable {
     static let revisionKey = "ZagStore.translationRevision"
-    static let shared = ZagPersonalTranslations()
-    static let supported = Set(["en-GB", "en-US", "bg", "ko", "ar", "cs", "de", "es", "fr", "id", "it", "pl", "ru", "tr", "vi", "zh-Hans"])
+    /// Replaceable for tests; the app uses the default instance.
+    static var shared = ZagPersonalTranslations()
+    /// Bundled languages plus every language the registry knows (installed or offered).
+    static var supported: Set<String> { ZagLanguageRegistry.builtInIDs.union(ZagLanguageRegistry.shared.knownIDs) }
     static let maxBytes = 4 * 1024 * 1024
     private let lock = NSLock()
     private let directory: URL?
     private let defaultsURL: (String) -> URL?
+    private let isKnown: (String) -> Bool
     private var cache: [String: [String: String]] = [:]
     private var baselines: [String: [String: Any]] = [:]
     private var officialCache: [String: Official] = [:]
@@ -37,9 +40,13 @@ final class ZagPersonalTranslations: @unchecked Sendable {
 
     init(directory: URL? = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?.appendingPathComponent("ZagStore/Translations", isDirectory: true), defaultsURL: @escaping (String) -> URL? = { lang in
         Bundle.main.url(forResource: "ZagTranslationDefaults-\(lang)", withExtension: "json") ?? Bundle.main.url(forResource: "ZagTranslationDefaults-\(lang)", withExtension: "json", subdirectory: "TranslationDefaults")
-    }) {
+    }, isKnown: @escaping (String) -> Bool = { ZagLanguageRegistry.shared.isKnown($0) }) {
         self.directory = directory
         self.defaultsURL = defaultsURL
+        self.isKnown = isKnown
+    }
+    private func supports(_ language: String) -> Bool {
+        ZagLanguageRegistry.isBuiltIn(language) || isKnown(language)
     }
 
     // Accept the exact developer export schema: objects, strings and null.
@@ -100,19 +107,33 @@ final class ZagPersonalTranslations: @unchecked Sendable {
         try JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
     }
     private func baseline(_ language: String) throws -> [String: Any] {
-        guard Self.supported.contains(language) else { throw Failure.unavailable }
+        guard supports(language) else { throw Failure.unavailable }
         if let value = baselines[language] { return value }
-        guard let url = defaultsURL(language) else { throw Failure.unavailable }
-        let value = try Self.decode(Self.read(url)); baselines[language] = value
+        let value: [String: Any]
+        if ZagLanguageRegistry.isBuiltIn(language) {
+            guard let url = defaultsURL(language) else { throw Failure.unavailable }
+            value = try Self.decode(Self.read(url))
+        } else {
+            // A downloaded language has no bundled file: the UK English key set
+            // with every value missing, so all wording comes from its signed pack
+            // or personal corrections and anything absent falls back to UK English.
+            // Bundled files are never consulted or created for it.
+            value = try baseline("en-GB").mapValues { _ in NSNull() }
+        }
+        baselines[language] = value
         return value
     }
     private func path(_ language: String) throws -> URL {
-        guard Self.supported.contains(language), let directory else { throw Failure.unavailable }
+        guard supports(language), ZagLanguageTag.canonical(language) == language, let directory else { throw Failure.unavailable }
         return directory.appendingPathComponent(language + ".json")
     }
     /// Only unformatted, existing plain wording may be edited in this phase.
     /// Native stringsdict/substitution entries are preserved exactly.
-    private static func allowed(_ key: String, _ reference: String, _ value: String) -> Bool {
+    private static func allowed(_ key: String, _ reference: String, _ value: String, language: String) -> Bool {
+        // Downloaded languages also meet the catalogue's Unicode policy (no invisible
+        // or bidirectional-override characters, bounded combining marks).
+        if !ZagLanguageRegistry.isBuiltIn(language),
+           !ZagLanguageText.isSafe(value, language: language, maximumScalars: 16_384, lineBreaks: true) { return false }
         guard ZagTranslationTemplate.compatible(key, value),
               !key.contains("%"), !reference.contains("%"), !value.contains("%"),
               !key.contains("\\"), !reference.contains("http://"), !reference.contains("https://"),
@@ -142,7 +163,7 @@ final class ZagPersonalTranslations: @unchecked Sendable {
             // file untouched but ignore incompatible entries for display.
             for (key, item) in saved {
                 if let reference = plainReference(key, in: base), let value = item as? String,
-                   Self.allowed(key, reference, value) { result[key] = value }
+                   Self.allowed(key, reference, value, language: language) { result[key] = value }
             }
         }
         cache[language] = result
@@ -165,7 +186,7 @@ final class ZagPersonalTranslations: @unchecked Sendable {
         let base = try baseline(language)
         return entry.wording.allSatisfy { key, value in
             guard let reference = plainReference(key, in: base) else { return false }
-            return Self.allowed(key, reference, value)
+            return Self.allowed(key, reference, value, language: language)
         }
     }
     private func official(_ language: String) -> Official? {
@@ -247,7 +268,7 @@ final class ZagPersonalTranslations: @unchecked Sendable {
             if let value = item as? String, let original = plainReference(key, in: base) {
                 let officialValue = official(language).flatMap { $0.schema == schema ? $0.wording[key] : nil }
                 if value == (officialValue ?? original) { next.removeValue(forKey: key); continue }
-                guard Self.allowed(key, original, value) else { throw Failure.unsupportedEdit(key) }
+                guard Self.allowed(key, original, value, language: language) else { throw Failure.unsupportedEdit(key) }
                 next[key] = value
             } else if let a = reference as? NSObject, let b = item as? NSObject, a.isEqual(b) {
                 continue
@@ -312,40 +333,11 @@ enum ZagTranslationTemplate {
     }
 }
 
-/// Cardinal plural categories for integer counts in the supported locales.
-/// Native typed localisation remains the fallback for other numeric types
-/// and for a language/category whose JSON wording is not supplied.
+/// Cardinal plural categories for integer counts. Bundled languages keep their
+/// established rules; downloaded languages use their compiled family. Native
+/// typed localisation remains the fallback for other numeric types.
 enum ZagTranslationPlural {
     static func category(_ count: Int, language: String) -> String {
-        let n = count.magnitude
-        switch language {
-        case "ko", "id", "vi", "zh-Hans": return "other"
-        case "ar":
-            if n == 0 { return "zero" }
-            if n == 1 { return "one" }
-            if n == 2 { return "two" }
-            if (3...10).contains(n % 100) { return "few" }
-            if (11...99).contains(n % 100) { return "many" }
-            return "other"
-        case "ru":
-            if n % 10 == 1 && n % 100 != 11 { return "one" }
-            if (2...4).contains(n % 10) && !(12...14).contains(n % 100) { return "few" }
-            return "many"
-        case "pl":
-            if n == 1 { return "one" }
-            if (2...4).contains(n % 10) && !(12...14).contains(n % 100) { return "few" }
-            return "many"
-        case "cs":
-            if n == 1 { return "one" }
-            if (2...4).contains(n) { return "few" }
-            return "other"
-        case "fr":
-            if n <= 1 { return "one" }
-            return n % 1_000_000 == 0 ? "many" : "other"
-        case "es", "it":
-            if n == 1 { return "one" }
-            return n != 0 && n % 1_000_000 == 0 ? "many" : "other"
-        default: return n == 1 ? "one" : "other"
-        }
+        (ZagLanguageRegistry.shared.descriptor(language)?.plural ?? .one).category(count)
     }
 }

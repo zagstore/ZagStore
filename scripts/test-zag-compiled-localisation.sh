@@ -96,6 +96,9 @@ SWIFT
 
 xcrun swiftc -parse-as-library "$(cd "$(dirname "$0")/.." && pwd)/Feather/Utilities/ZagPersonalTranslations.swift" \
     "$ROOT/Feather/Utilities/ZagAppLanguage.swift" \
+    "$ROOT/Feather/Utilities/ZagLanguageRegistry.swift" \
+    "$ROOT/Feather/Utilities/ZagTranslationManifest.swift" \
+    "$ROOT/Feather/Utilities/ZagUpdateTrustStore.swift" \
     "$WORK/Tests.swift" \
     -o "$WORK/tests"
 

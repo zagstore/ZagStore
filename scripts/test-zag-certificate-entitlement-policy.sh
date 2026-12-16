@@ -150,6 +150,7 @@ SWIFT
 
 xcrun swiftc -parse-as-library \
     "$ROOT/Feather/Utilities/ZagEntitlementCompatibility.swift" \
+    "$ROOT/scripts/ZagLocalizationStub.swift" \
     "$WORK/Tests.swift" \
     -o "$WORK/tests"
 
