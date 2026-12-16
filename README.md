@@ -70,14 +70,15 @@ Released 15 December 2026, in two editions with the same version and build. Beta
 
 | Edition | Build | For | Downloads |
 | --- | --- | --- | --- |
-| **Zag Store** | 15 | Free Apple ID signing with Zag Loader, or your own certificate | [Unsigned IPA](https://github.com/zagstore/zag-store-releases/releases/download/v1.1.0-beta.2/ZagStore-1.1.0-beta.2.ipa) · [SHA-256](https://github.com/zagstore/zag-store-releases/releases/download/v1.1.0-beta.2/ZagStore-1.1.0-beta.2.ipa.sha256) |
-| **Zag Store + VPN** | 15 | A certificate and provisioning profile that grant Packet Tunnel | [Unsigned IPA](https://github.com/zagstore/zag-store-releases/releases/download/v1.1.0-beta.2/ZagStore-1.1.0-beta.2-vpn.ipa) · [SHA-256](https://github.com/zagstore/zag-store-releases/releases/download/v1.1.0-beta.2/ZagStore-1.1.0-beta.2-vpn.ipa.sha256) |
+| **Zag Store** | 15 | Free Apple ID signing with Zag Loader, or your own certificate | [Unsigned IPA](https://github.com/zagstore/zag-store-releases/releases/download/v1.1.0-beta.2/ZagStore-1.1.0-beta.2-r2.ipa) · [SHA-256](https://github.com/zagstore/zag-store-releases/releases/download/v1.1.0-beta.2/ZagStore-1.1.0-beta.2-r2.ipa.sha256) |
+| **Zag Store + VPN** | 15 | A certificate and provisioning profile that grant Packet Tunnel | [Unsigned IPA](https://github.com/zagstore/zag-store-releases/releases/download/v1.1.0-beta.2/ZagStore-1.1.0-beta.2-r2-vpn.ipa) · [SHA-256](https://github.com/zagstore/zag-store-releases/releases/download/v1.1.0-beta.2/ZagStore-1.1.0-beta.2-r2-vpn.ipa.sha256) |
 | **Stable 1.0.1** | 10 | Everyone who prefers the Stable channel | [Stable downloads](https://github.com/zagstore/zag-store-releases/releases/tag/v1.0.1) |
 
 - **Streamlined Signing Setup.** Zag Loader installs Zag Store and completes Signing Setup with it in one guided flow, with progress for each stage.
 - **Identity transfer and pairing handoff.** Your Apple ID signing identity and the device pairing are handed to Zag Store as part of Signing Setup, with stage-specific activation and retry without restarting the app. A valid signing identity already on the device is kept rather than refused.
 - **Setup recovery.** Signing Setup no longer stalls while verifying. An interrupted or expired setup ends with a clear explanation.
 - **Resume Signing Setup without reinstalling.** If setup is interrupted, resume it from Zag Loader. Zag Store stays installed with its apps and data.
+- **Native iPhone Duo support.** Built with the iOS 27.2 SDK, so the native foldable layouts are included. If you installed Build 15 before this revision, reinstall it from Zag Loader or zagstore.app; Software Update doesn't offer the same build again.
 - **Languages.** Bulgarian is complete, and more interface messages follow the selected app language.
 
 **Choosing an edition.** Both editions are the same app and replace each other in place. Zag Store + VPN adds only the integrated Zag VPN packet-tunnel extension. It needs a certificate and provisioning profile that grant Packet Tunnel for the app and its `.Tunnel` extension, so it isn't for free Apple ID signing. Everyone else should use the standard edition, which works with a compatible external VPN for direct installs. When you install from [zagstore.app](https://zagstore.app/install/), the signing service gives certificates that grant Packet Tunnel the VPN edition, and every other certificate the standard edition.
@@ -428,7 +429,7 @@ Jailbreak statistics are published only as weekly totals of at least 10 devices,
 | A downloadable unsigned IPA, with its SHA-256 checksum | 🟢 [Stable 1.0.1](https://github.com/zagstore/zag-store-releases/releases/tag/v1.0.1) · 🟣 [Beta 2 (Build 15), both editions](https://github.com/zagstore/zag-store-releases/releases/tag/v1.1.0-beta.2) |
 | Streamlined Signing Setup with identity transfer, pairing handoff and resumable setup | 🟣 Beta 2 |
 | Integrated Zag VPN and experimental localisation | 🟣 Beta |
-| Native foldable implementation | 🟣 In Beta 1 (Build 12), built with the iOS 27.2 SDK. Beta 2 (Build 15) was built with the iOS 26.5 SDK and does not include it. Physical Duo testing pending |
+| Native foldable implementation | 🟣 Beta 2 (Build 15), built with the iOS 27.2 SDK; physical Duo testing pending |
 | Installing catalogue apps directly from zagstore.app | 🔵 Planned |
 | Pages for every repository app on the website | 🔵 Planned |
 | Optional accounts and settings sync | 🔵 Planned |
@@ -498,7 +499,7 @@ bash RPPairingCore/build-rust.sh   # the Rust pairing core, once
 make iphoneos                       # → packages/ZagStore.ipa (unsigned)
 ```
 
-You need macOS with Xcode 26 or later and [Rust](https://rustup.rs). Beta 2 (Build 15) was built from the release source tag [`v1.1.0-beta.2`](https://github.com/zagstore/ZagStore/tree/v1.1.0-beta.2) with Xcode 26.5 and `CURRENT_PROJECT_VERSION=15`; Zag Store + VPN is packaged from that IPA with `scripts/zag-build-vpn-companion.sh`. To compile the native foldable implementation, use Xcode 27.2 with the iOS 27.2 SDK, as for Beta 1 (Build 12) from `v1.1.0-beta.1-build.12`. See **[Building Zag Store](docs/BUILDING.md)** for details, tests and the repository layout.
+You need macOS with Xcode 26 or later and [Rust](https://rustup.rs). Beta 2 (Build 15) was built from the release source tag [`v1.1.0-beta.2`](https://github.com/zagstore/ZagStore/tree/v1.1.0-beta.2) with Xcode 27.2, the iOS 27.2 SDK and `CURRENT_PROJECT_VERSION=15`, which compiles in the native foldable implementation; Zag Store + VPN is packaged from that IPA with `scripts/zag-build-vpn-companion.sh`. See **[Building Zag Store](docs/BUILDING.md)** for details, tests and the repository layout.
 
 ## Documentation
 
