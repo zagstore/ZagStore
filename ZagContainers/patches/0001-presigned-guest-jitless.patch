@@ -1,0 +1,28 @@
+diff --git a/LiveContainer/LCBootstrap.m b/LiveContainer/LCBootstrap.m
+index aba3061..0969bcf 100644
+--- a/LiveContainer/LCBootstrap.m
++++ b/LiveContainer/LCBootstrap.m
+@@ -329,12 +329,22 @@ void overwriteExecPath(const char *newExecPath) {
+     return nil;
+ }
+ 
++// Zag Containers: a guest that was patched and signed off-device by the same team as this
++// host runs JIT-less without the host holding any certificate. dyld still enforces the
++// guest's code signature and team, so an unsigned or foreign guest fails to load.
++static BOOL ZagIsPresignedGuest(NSString *selectedApp) {
++    if (selectedApp.length == 0 || [selectedApp containsString:@"/"] || [selectedApp hasPrefix:@"."]) return NO;
++    NSString *path = [NSString stringWithFormat:@"%s/Documents/Applications/%@/LCAppInfo.plist", getenv("LC_HOME_PATH"), selectedApp];
++    NSDictionary *info = [NSDictionary dictionaryWithContentsOfFile:path];
++    return [info[@"ZagPresigned"] boolValue] && [info[@"dontSign"] boolValue];
++}
++
+ static NSString* invokeAppMain(NSString *selectedApp, NSString *selectedContainer, int argc, char *argv[]) {
+     NSString *appError = nil;
+     if([[lcUserDefaults objectForKey:@"LCWaitForDebugger"] boolValue]) {
+         sleep(100);
+     }
+-    if (!LCSharedUtils.certificatePassword && !isSideStore) {
++    if (!LCSharedUtils.certificatePassword && !isSideStore && !ZagIsPresignedGuest(selectedApp)) {
+ #if !TARGET_OS_SIMULATOR
+         if(@available(iOS 26.0 ,*))  {
+             return @"JITLess mode is required since iOS 26. Please set it up in settings. \nPlease go to LiveContainer settings -> tap \"Import Certificate from SideStore\" / \"Import Certificate\"";
