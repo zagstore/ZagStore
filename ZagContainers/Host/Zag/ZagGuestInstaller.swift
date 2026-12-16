@@ -14,6 +14,7 @@
 
 import CryptoKit
 import Foundation
+import Security
 
 struct ZagGuestInstaller {
 	static let fileExtension = "zagguest"
@@ -52,22 +53,64 @@ struct ZagGuestInstaller {
 	let hostIdentifier: String
 	/// The host's team. Code from another team cannot run in the host, so
 	/// such a package is refused before anything is written.
-	var teamIdentifier: String? = nil
+	let teamIdentifier: String?
+	let trustedKeys: [SecKey]
 
-	/// Reads and checks only the manifest, so the user can confirm what the
-	/// package really contains before it is installed.
-	func inspect(package: URL) throws -> (manifest: Manifest, installedVersion: String?) {
-		let input = try FileHandle(forReadingFrom: package)
-		defer { try? input.close() }
-		let manifest = try readManifest(input)
-		let installed = applications.appendingPathComponent(manifest.bundleName).appendingPathComponent("Info.plist")
-		let version = (try? Data(contentsOf: installed))
-			.flatMap { try? PropertyListSerialization.propertyList(from: $0, format: nil) as? [String: Any] }
-			.map { $0["CFBundleShortVersionString"] as? String ?? "?" }
-		return (manifest, version)
+	struct Review {
+		let manifest: Manifest
+		let digest: Data
+		let installedVersion: String?
+		let installedBuild: String?
+
+		enum Change { case new, replacement, downgrade, unknown }
+		var change: Change {
+			guard let installedVersion else { return .new }
+			guard let order = Self.compare(manifest.version, installedVersion) else { return .unknown }
+			if order != .orderedSame { return order == .orderedAscending ? .downgrade : .replacement }
+			guard let build = Self.compare(manifest.build, installedBuild) else { return .unknown }
+			return build == .orderedAscending ? .downgrade : .replacement
+		}
+
+		static func compare(_ a: String?, _ b: String?) -> ComparisonResult? {
+			func components(_ value: String?) -> [UInt64]? {
+				guard let value, value.utf8.count <= 128 else { return nil }
+				let parts = value.split(separator: ".", omittingEmptySubsequences: false)
+				guard parts.allSatisfy({ !$0.isEmpty && $0.utf8.allSatisfy { (48...57).contains($0) } }) else { return nil }
+				let numbers = parts.compactMap { UInt64($0) }
+				return numbers.count == parts.count ? numbers : nil
+			}
+			guard let left = components(a), let right = components(b) else { return nil }
+			for i in 0..<max(left.count, right.count) {
+				let x = i < left.count ? left[i] : 0
+				let y = i < right.count ? right[i] : 0
+				if x != y { return x < y ? .orderedAscending : .orderedDescending }
+			}
+			return .orderedSame
+		}
 	}
 
-	func install(package: URL) throws -> Result {
+	func inspect(package: URL) throws -> Review {
+		let input = try FileHandle(forReadingFrom: package)
+		defer { try? input.close() }
+		return try review(input)
+	}
+
+	private func review(_ input: FileHandle) throws -> Review {
+		let (manifest, digest) = try readManifest(input)
+		let destination = applications.appendingPathComponent(manifest.bundleName)
+		guard FileManager.default.fileExists(atPath: destination.path) else {
+			return Review(manifest: manifest, digest: digest, installedVersion: nil, installedBuild: nil)
+		}
+		let bytes = try Data(contentsOf: destination.appendingPathComponent("Info.plist"))
+		guard let info = try PropertyListSerialization.propertyList(from: bytes, format: nil) as? [String: Any],
+			  info["CFBundleIdentifier"] as? String == manifest.bundleIdentifier else {
+			throw Failure.refused("The installed guest identifier does not match. Its data was left untouched.")
+		}
+		return Review(manifest: manifest, digest: digest, installedVersion: info["CFBundleShortVersionString"] as? String ?? "?",
+					  installedBuild: info["CFBundleVersion"] as? String)
+	}
+
+	func install(package: URL, approved: Review) throws -> Result {
 		let fm = FileManager.default
 		let staging = applications.deletingLastPathComponent().appendingPathComponent(Self.stagingName)
 		try? fm.removeItem(at: staging)                 // leftovers of an interrupted install never affect installed guests
@@ -77,9 +120,22 @@ struct ZagGuestInstaller {
 
 		let input = try FileHandle(forReadingFrom: package)
 		defer { try? input.close() }
-		let manifest = try readManifest(input)
+		let current = try review(input)
+		guard approved.digest == current.digest, approved.installedVersion == current.installedVersion,
+			  approved.installedBuild == current.installedBuild else {
+			throw Failure.refused("The package or installed version changed. Review the install again.")
+		}
+		let manifest = current.manifest
 		let bundle = work.appendingPathComponent(manifest.bundleName)
 		try extract(manifest, from: input, into: bundle)
+		let bytes = try Data(contentsOf: bundle.appendingPathComponent("Info.plist"))
+		guard let app = try PropertyListSerialization.propertyList(from: bytes, format: nil) as? [String: Any],
+			  app["CFBundleIdentifier"] as? String == manifest.bundleIdentifier,
+			  app["CFBundleExecutable"] as? String == manifest.executable,
+			  app["CFBundleShortVersionString"] as? String == manifest.version,
+			  app["CFBundleVersion"] as? String == manifest.build else {
+			throw Failure.refused("The guest does not match its signed version or identity.")
+		}
 
 		let destination = applications.appendingPathComponent(manifest.bundleName)
 		let existing = (try? Data(contentsOf: destination.appendingPathComponent("LCAppInfo.plist")))
@@ -174,41 +230,56 @@ struct ZagGuestInstaller {
 		return names
 	}
 
-	private func readManifest(_ input: FileHandle) throws -> Manifest {
+	private func readManifest(_ input: FileHandle) throws -> (Manifest, Data) {
 		let header = try read(input, 16)
 		guard header.prefix(8) == Data("ZAGGUEST".utf8) else { throw Failure.refused("This is not a Zag Containers guest package.") }
-		guard header[8] == 1, header[9] == 0, header[10] == 0, header[11] == 0 else { throw Failure.refused("This guest package needs a newer Zag Containers host.") }
+		let signatureSize = Int(header[10]) | Int(header[11]) << 8
+		guard header[8] == 2, header[9] == 0, (1...1024).contains(signatureSize) else {
+			throw Failure.refused("A signed guest package is required. Prepare it again in the updated Zag Store.")
+		}
 		let length = header[12..<16].enumerated().reduce(0) { $0 | Int($1.element) << (8 * $1.offset) }
 		guard length > 0, length <= Self.maximumManifestBytes else { throw Failure.refused("The guest package's manifest is invalid.") }
+		let json = try read(input, length)
+		let signature = try read(input, signatureSize)
+		let payload = ZagGuestSeal.message(json)
+		guard let teamIdentifier, !teamIdentifier.isEmpty, trustedKeys.contains(where: {
+			SecKeyVerifySignature($0, .rsaSignatureMessagePKCS1v15SHA256, payload as CFData, signature as CFData, nil)
+		}) else {
+			throw Failure.refused("The host profile could not verify this package. Prepare it with a compatible signing identity.")
+		}
 		let manifest: Manifest
-		do { manifest = try JSONDecoder().decode(Manifest.self, from: try read(input, length)) } catch is Failure { throw Failure.refused("The guest package is incomplete.") }
+		do { manifest = try JSONDecoder().decode(Manifest.self, from: json) }
 		catch { throw Failure.refused("The guest package's manifest is invalid.") }
 
 		let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-.")
-		guard manifest.format == 1,
+		guard manifest.format == 2,
 			  !manifest.bundleIdentifier.isEmpty, manifest.bundleIdentifier.count <= 255, !manifest.bundleIdentifier.hasPrefix("."),
 			  manifest.bundleIdentifier.unicodeScalars.allSatisfy(allowed.contains),
 			  manifest.bundleName == manifest.bundleIdentifier + ".app" else { throw Failure.refused("The guest package's manifest is invalid.") }
 		guard manifest.hostIdentifier == hostIdentifier else {
 			throw Failure.refused("This guest was prepared for another container host (\(manifest.hostIdentifier)).")
 		}
-		if let teamIdentifier, manifest.teamIdentifier != teamIdentifier {
+		if manifest.teamIdentifier != teamIdentifier {
 			throw Failure.refused("This guest was signed by team \(manifest.teamIdentifier), not by this host's team \(teamIdentifier). It could not run here.")
 		}
-		guard manifest.files.count <= Self.maximumFiles,
-			  manifest.files.reduce(UInt64(0), { $0 &+ $1.size }) <= Self.maximumTotalBytes else { throw Failure.refused("The guest is too large.") }
+		guard manifest.files.count <= Self.maximumFiles else { throw Failure.refused("The guest is too large.") }
+		var remaining = Self.maximumTotalBytes
+		for file in manifest.files {
+			guard file.size <= remaining else { throw Failure.refused("The guest is too large.") }
+			remaining -= file.size
+		}
 		var seen = Set<String>()
 		for path in manifest.directories + manifest.files.map(\.path) {
-			guard Self.isSafeRelativePath(path), seen.insert(path.lowercased()).inserted else {
+			guard Self.isSafeRelativePath(path), path.lowercased().split(separator: "/").first != "lcappinfo.plist", seen.insert(path.lowercased()).inserted else {
 				throw Failure.refused("The guest package contains an unsafe or duplicate path: \(path)")
 			}
 		}
 		let files = Set(manifest.files.map(\.path))
-		guard files.contains(manifest.executable), !manifest.executable.contains("/"), !files.contains("LCAppInfo.plist"),
+		guard files.contains(manifest.executable), !manifest.executable.contains("/"), files.contains("Info.plist"),
 			  manifest.files.allSatisfy({ $0.sha256.count == 64 && $0.sha256.allSatisfy(\.isHexDigit) }) else {
 			throw Failure.refused("The guest package's manifest is invalid.")
 		}
-		return manifest
+		return (manifest, Data(SHA256.hash(data: json)))
 	}
 
 	private func extract(_ manifest: Manifest, from input: FileHandle, into bundle: URL) throws {

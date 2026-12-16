@@ -26,14 +26,6 @@ import UIKit
 
 enum ZagHandoff {
 	static let scheme = "zagcontainers"
-	/// The host answers a hello only on a Zag Store build's own reply scheme
-	/// ("zagstore-<bundle id>"), never an arbitrary scheme, so it cannot be
-	/// used to open other apps, and never the shared "zagstore" scheme, which
-	/// any installed Zag Store may claim.
-	static func isReplyScheme(_ scheme: String) -> Bool {
-		scheme.hasPrefix("zagstore-") && scheme.count <= 200
-			&& scheme.unicodeScalars.allSatisfy { CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyz0123456789-.").contains($0) }
-	}
 	static let maximumBytes: UInt64 = 8 << 30
 
 	struct Offer {
@@ -42,6 +34,7 @@ enum ZagHandoff {
 		let size: UInt64
 		let sha256: String
 		let name: String
+		let reply: ZagReply
 	}
 
 	enum Failure: LocalizedError {
@@ -58,32 +51,27 @@ enum ZagHandoff {
 		guard let port = value("port").flatMap(UInt16.init), port >= 1024,
 			  let token = value("token"), token.count >= 32, token.count <= 128, token.allSatisfy({ $0.isLetter || $0.isNumber }),
 			  let size = value("size").flatMap(UInt64.init), size > 16, size <= maximumBytes,
-			  let digest = value("sha256")?.lowercased(), digest.count == 64, digest.allSatisfy(\.isHexDigit) else { return nil }
+			  let digest = value("sha256")?.lowercased(), digest.count == 64, digest.allSatisfy(\.isHexDigit),
+			  let reply = ZagReply(request: url, subject: "install/" + digest) else { return nil }
 		let name = String((value("name") ?? "").prefix(80).filter { !$0.isNewline })
-		return Offer(port: port, token: token, size: size, sha256: digest, name: name.isEmpty ? "an app" : name)
+		return Offer(port: port, token: token, size: size, sha256: digest, name: name.isEmpty ? "an app" : name, reply: reply)
 	}
 
 	/// Answers a hello with the host's public identity.
 	@MainActor
 	static func answerHello(_ url: URL) {
-		guard url.host?.lowercased() == "hello",
-			  let reply = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "reply" })?.value?.lowercased(),
-			  isReplyScheme(reply) else { return }
-		var answer = URLComponents()
-		answer.scheme = reply
-		answer.host = "containers-host"
-		var items = [
-			URLQueryItem(name: "bundle", value: ZagHostIdentity.bundleIdentifier),
-			URLQueryItem(name: "team", value: ZagHostIdentity.teamIdentifier ?? ""),
-			URLQueryItem(name: "certs", value: ZagHostIdentity.certificateFingerprints.joined(separator: ",")),
-			URLQueryItem(name: "version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""),
-			URLQueryItem(name: "format", value: "1"),
+		guard url.host?.lowercased() == "hello", let reply = ZagReply(request: url, subject: "hello") else { return }
+		var fields = [
+			"bundle": ZagHostIdentity.bundleIdentifier,
+			"team": ZagHostIdentity.teamIdentifier ?? "",
+			"certs": ZagHostIdentity.certificateFingerprints.joined(separator: ","),
+			"version": Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "",
+			"format": "2"
 		]
 		if let expiry = ZagHostIdentity.expirationDate {
-			items.append(URLQueryItem(name: "expires", value: ISO8601DateFormatter().string(from: expiry)))
+			fields["expires"] = ISO8601DateFormatter().string(from: expiry)
 		}
-		answer.queryItems = items
-		if let target = answer.url { UIApplication.shared.open(target) }
+		if let target = reply.answer(fields) { UIApplication.shared.open(target) }
 	}
 
 	/// Fetches the offered package into `folder`. The result has exactly the

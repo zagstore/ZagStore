@@ -131,6 +131,13 @@ struct ZagContainerAppleID: @unchecked Sendable {
 		}
 	}
 
+	func seal(_ payload: Data) throws -> Data {
+		guard expires > Date(), let signature = SecKeyCreateSignature(key, .rsaSignatureMessagePKCS1v15SHA256, payload as CFData, nil) else {
+			throw Recovery.identity
+		}
+		return signature as Data
+	}
+
 	func sign(_ files: [URL]) throws -> String {
 		guard expires > Date() else { throw Recovery.refresh }
 		let result = Zsign.signMachOFiles(files.map(\.path), profile: profile, certificate: certificate,

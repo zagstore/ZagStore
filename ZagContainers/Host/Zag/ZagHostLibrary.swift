@@ -11,12 +11,13 @@
 import CryptoKit
 import Foundation
 import UIKit
+import Security
 
 @MainActor
 enum ZagHostLibrary {
 	static var installer: ZagGuestInstaller {
 		ZagGuestInstaller(applications: LCPath.bundlePath, data: LCPath.dataPath, hostIdentifier: ZagHostIdentity.bundleIdentifier,
-						  teamIdentifier: ZagHostIdentity.teamIdentifier)
+						  teamIdentifier: ZagHostIdentity.teamIdentifier, trustedKeys: ZagHostIdentity.trustedKeys)
 	}
 
 	static var guests: [LCAppModel] {
@@ -27,9 +28,9 @@ enum ZagHostLibrary {
 
 	// MARK: Install (from a package Zag Store prepared)
 
-	static func install(package: URL) async throws -> LCAppModel {
+	static func install(package: URL, approved: ZagGuestInstaller.Review) async throws -> LCAppModel {
 		let installer = installer
-		let result = try await Task.detached { try installer.install(package: package) }.value
+		let result = try await Task.detached { try installer.install(package: package, approved: approved) }.value
 		guard let info = LCAppInfo(bundlePath: LCPath.bundlePath.appendingPathComponent(result.bundleName).path) else {
 			throw ZagDataArchive.Failure.refused("The installed guest could not be read.")
 		}
@@ -267,6 +268,13 @@ enum ZagHostIdentity {
 		else { return [:] }
 		return plist
 	}()
+
+	static var trustedKeys: [SecKey] {
+		(profile["DeveloperCertificates"] as? [Data] ?? []).compactMap { bytes in
+			guard let cert = SecCertificateCreateWithData(nil, bytes as CFData) else { return nil }
+			return SecCertificateCopyKey(cert)
+		}
+	}
 
 	static var teamIdentifier: String? { (profile["TeamIdentifier"] as? [String])?.first }
 	static var expirationDate: Date? { profile["ExpirationDate"] as? Date }

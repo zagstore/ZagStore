@@ -56,12 +56,9 @@ enum ZagContainerInstallAction {
 		let team = profile.TeamIdentifier.first ?? ""
 		let fingerprint = await Task.detached { ZagContainerHandoff.certificateFingerprint(p12: p12, password: password) }.value
 		func compatible(_ identity: ZagContainerHandoff.HostIdentity) -> Bool {
-			identity.teamIdentifier == team && (fingerprint.map { identity.certificates.contains($0) } ?? true)
+			identity.teamIdentifier == team && (fingerprint.map { identity.certificates.contains($0) } ?? false)
 		}
-		var identity = ZagContainerHandoff.knownHost
-		if identity == nil || !compatible(identity!) {
-			identity = await ZagContainerHandoff.requestIdentity() ?? identity   // the host may have been re-signed
-		}
+		let identity = await ZagContainerHandoff.requestIdentity()
 		guard let identity else {
 			fail(text("noAnswer", "Zag Containers did not answer. Open Zag Containers once, return to Zag Store and try again."))
 			return nil
@@ -100,7 +97,7 @@ enum ZagContainerInstallAction {
 		if appleID {
 			do {
 				let identity = try await ZagContainerAppleID.prepare()
-				await prepare(app, source: source, host: ZagContainerDevelopment.host, direct: true) {
+				await prepare(app, source: source, host: ZagContainerDevelopment.host, direct: true, seal: { try identity.seal($0) }) {
 					try identity.sign($0)
 				}
 			} catch { fail(error.localizedDescription) }
@@ -118,7 +115,13 @@ enum ZagContainerInstallAction {
 		}
 		let password = certificate.password ?? ""
 		guard let target = await preflight(certificate: certificate, p12: p12, password: password, profile: profile) else { return }
-		await prepare(app, source: source, host: target.host, direct: target.direct) { files in
+		await prepare(app, source: source, host: target.host, direct: target.direct, seal: { payload in
+			let identity = try ZagImportedSigningIdentity.importIdentity(pkcs12: Data(contentsOf: p12), password: password).get()
+			guard let signature = ZagImportedSigningIdentity.sign(payload, identity: identity) else {
+				throw ZagContainerGuestPackage.Failure.unsupported("Could not sign the guest manifest.")
+			}
+			return signature
+		}) { files in
 			let signed = Zsign.signMachOFiles(files.map(\.path), provisionPath: provision.path, p12Path: p12.path,
 											   p12Password: password, identifier: target.host)
 			if let error = signed.error { throw ZagContainerGuestPackage.Failure.unsupported(error) }
@@ -130,7 +133,7 @@ enum ZagContainerInstallAction {
 	}
 
 	private static func prepare(_ app: AppInfoPresentable, source: URL, host: String, direct: Bool,
-								sign: @escaping @Sendable ([URL]) throws -> String) async {
+								seal: @escaping @Sendable (Data) throws -> Data, sign: @escaping @Sendable ([URL]) throws -> String) async {
 		guard let presenter = UIApplication.topViewController() else { return }
 		let progress = UIAlertController(title: text("title", "Install in Container"), message: text("preparing", "Preparing…"), preferredStyle: .alert)
 		presenter.present(progress, animated: true)
@@ -163,7 +166,7 @@ enum ZagContainerInstallAction {
 						default: throw ZagContainerGuestPackage.Failure.unsupported(error as String? ?? text("patchFailed", "The app could not be prepared."))
 						}
 					},
-					sign: sign)
+					seal: seal, sign: sign)
 			}
 		}.value
 		await withCheckedContinuation { continuation in progress.dismiss(animated: true) { continuation.resume() } }

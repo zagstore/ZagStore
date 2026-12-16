@@ -6,8 +6,8 @@
 //  only the patched, signed app bundle and non-sensitive metadata: never a
 //  certificate, key, profile, password or session.
 //
-//  Layout:  "ZAGGUEST" | version (1 byte) | 3 zero bytes | manifest length
-//           (UInt32 LE) | manifest JSON | file contents, in manifest order.
+//  Layout:  "ZAGGUEST" | version (1 byte) | zero | signature length (UInt16 LE) | manifest length
+//           (UInt32 LE) | manifest JSON | signature | file contents, in manifest order.
 //  The host refuses anything that does not match the manifest exactly
 //  (ZagGuestInstaller.swift in the host patch), so a truncated or altered
 //  transfer cannot install.
@@ -18,7 +18,7 @@ import Foundation
 
 enum ZagContainerGuestPackage {
 	static let magic = Data("ZAGGUEST".utf8)
-	static let version: UInt8 = 1
+	static let version: UInt8 = 2
 	static let fileExtension = "zagguest"
 	static let maximumManifestBytes = 8 << 20
 
@@ -29,7 +29,7 @@ enum ZagContainerGuestPackage {
 			let sha256: String
 			let executable: Bool
 		}
-		var format = 1
+		var format = 2
 		let bundleIdentifier: String
 		let bundleName: String
 		let executable: String
@@ -38,7 +38,7 @@ enum ZagContainerGuestPackage {
 		let teamIdentifier: String
 		let hostIdentifier: String
 		let segCountMismatch: Bool
-		/// Shown by the host when the user confirms the install (format 1, optional).
+		/// Shown by the host when the user confirms the install.
 		var displayName: String? = nil
 		let directories: [String]
 		let files: [File]
@@ -53,7 +53,7 @@ enum ZagContainerGuestPackage {
 
 	/// Writes `app` (already patched and signed) as a package at `output`.
 	static func write(app: URL, bundleIdentifier: String, executable: String, version: String?, build: String?,
-					  teamIdentifier: String, hostIdentifier: String, segCountMismatch: Bool, to output: URL) throws -> Manifest {
+					  teamIdentifier: String, hostIdentifier: String, segCountMismatch: Bool, to output: URL, seal: (Data) throws -> Data) throws -> Manifest {
 		let fm = FileManager.default
 		let root = app.standardizedFileURL.resolvingSymlinksInPath()
 		guard let walker = fm.enumerator(at: root, includingPropertiesForKeys: [.isRegularFileKey, .isDirectoryKey, .isSymbolicLinkKey]) else {
@@ -88,10 +88,13 @@ enum ZagContainerGuestPackage {
 		guard fm.createFile(atPath: output.path, contents: nil) else { throw Failure.unsupported("The package could not be created.") }
 		let out = try FileHandle(forWritingTo: output)
 		defer { try? out.close() }
+		let signature = try seal(ZagGuestSeal.message(json))
+		guard (1...1024).contains(signature.count) else { throw Failure.unsupported("Invalid guest signature.") }
 		var header = magic
-		header.append(contentsOf: [Self.version, 0, 0, 0])
+		header.append(contentsOf: [Self.version, 0])
+		withUnsafeBytes(of: UInt16(signature.count).littleEndian) { header.append(contentsOf: $0) }
 		withUnsafeBytes(of: UInt32(json.count).littleEndian) { header.append(contentsOf: $0) }
-		try out.write(contentsOf: header + json)
+		try out.write(contentsOf: header + json + signature)
 		for file in files {
 			let input = try FileHandle(forReadingFrom: file.url)
 			defer { try? input.close() }

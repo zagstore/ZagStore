@@ -28,8 +28,7 @@ import UIKit
 @MainActor
 enum ZagContainerHandoff {
 	static let hostScheme = "zagcontainers"
-	/// This build's own reply scheme ("zagstore-<bundle id>" in Info.plist):
-	/// unlike "zagstore", no other Zag Store install claims it.
+	/// Routing hint only. Multiple installations may claim this scheme.
 	static let replyScheme: String = {
 		let types = Bundle.main.infoDictionary?["CFBundleURLTypes"] as? [[String: Any]] ?? []
 		return types.flatMap { $0["CFBundleURLSchemes"] as? [String] ?? [] }.first { $0.hasPrefix("zagstore-") }?.lowercased() ?? "zagstore"
@@ -58,39 +57,66 @@ enum ZagContainerHandoff {
 
 	private static var waiting: CheckedContinuation<HostIdentity?, Never>?
 
-	/// Handles the host's answer to a hello. Returns true if `url` was one.
+	private static var hello: ZagReply?
+	private static var installation: ZagReply?
+
 	static func receive(_ url: URL) -> Bool {
-		guard url.scheme?.lowercased() == replyScheme, url.host?.lowercased() == "containers-host",
-			  let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems else { return false }
-		func value(_ name: String) -> String { items.first { $0.name == name }?.value ?? "" }
+		guard url.scheme?.lowercased() == replyScheme, url.host?.lowercased() == "containers-host" else { return false }
+		if let fields = ZagReply.consume(url, pending: &installation) {
+			let message: String
+			switch fields["result"] {
+			case "installed": message = "The guest was installed."
+			case "failed": message = "The host could not install the guest."
+			case "cancelled": message = "Installation cancelled."
+			default: return true
+			}
+			UIAlertController.showAlertWithOk(title: "Zag Containers", message: message, isCancel: true)
+			return true
+		}
+		guard waiting != nil, let fields = ZagReply.consume(url, pending: &hello) else { return true }
+		defer { waiting = nil }
+		func value(_ name: String) -> String { fields[name] ?? "" }
 		let bundle = value("bundle"), team = value("team")
 		let certificates = value("certs").split(separator: ",").map { String($0).lowercased() }
 			.filter { $0.count == 40 && $0.allSatisfy(\.isHexDigit) }
 		let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-.")
 		guard !bundle.isEmpty, bundle.count <= 255, bundle.unicodeScalars.allSatisfy(allowed.contains),
-			  team.count == 10, team.allSatisfy({ $0.isLetter || $0.isNumber }) else { return true }
+			  team.count == 10, team.allSatisfy({ $0.isLetter || $0.isNumber }), !certificates.isEmpty,
+			  value("format") == "2" else { waiting?.resume(returning: nil); return true }
 		let identity = HostIdentity(bundleIdentifier: bundle, teamIdentifier: team, certificates: certificates,
 									expires: ISO8601DateFormatter().date(from: value("expires")),
 									version: String(value("version").prefix(32)), received: Date())
 		knownHost = identity
 		waiting?.resume(returning: identity)
-		waiting = nil
 		return true
 	}
 
 	/// Asks the host for its identity: a quick switch to the host and back.
 	static func requestIdentity() async -> HostIdentity? {
-		guard waiting == nil, let url = URL(string: "\(hostScheme)://hello?reply=\(replyScheme)") else { return nil }
+		let challenge = ZagReply(scheme: replyScheme, subject: "hello", lifetime: 30)
+		var link = URLComponents()
+		link.scheme = hostScheme
+		link.host = "hello"
+		link.queryItems = challenge.request
+		guard waiting == nil, let url = link.url else { return nil }
 		return await withCheckedContinuation { continuation in
+			hello = challenge
 			waiting = continuation
 			UIApplication.shared.open(url) { opened in
-				if !opened { Task { @MainActor in waiting?.resume(returning: nil); waiting = nil } }
+				if !opened { Task { @MainActor in expire(challenge.id) } }
 			}
 			Task { @MainActor in
 				try? await Task.sleep(nanoseconds: 30_000_000_000)
-				waiting?.resume(returning: nil); waiting = nil
+				expire(challenge.id)
 			}
 		}
+	}
+
+	private static func expire(_ id: String) {
+		guard hello?.id == id else { return }
+		hello = nil
+		waiting?.resume(returning: nil)
+		waiting = nil
 	}
 
 	/// SHA-1 of the signing certificate in a PKCS#12 file, as the host lists it.
@@ -116,7 +142,13 @@ enum ZagContainerHandoff {
 			var link = URLComponents()
 			link.scheme = hostScheme
 			link.host = "install"
-			link.queryItems = [
+			let challenge = ZagReply(scheme: replyScheme, subject: "install/" + digest, lifetime: 600)
+			installation = challenge
+			Task { @MainActor in
+				try? await Task.sleep(nanoseconds: 600_000_000_000)
+				if installation?.id == challenge.id { installation = nil }
+			}
+			link.queryItems = challenge.request + [
 				URLQueryItem(name: "port", value: String(port)),
 				URLQueryItem(name: "token", value: server.token),
 				URLQueryItem(name: "size", value: size?.stringValue ?? "0"),
@@ -135,6 +167,7 @@ final class ZagPackageServer: @unchecked Sendable {
 	private let listener: NWListener
 	private let queue = DispatchQueue(label: "app.zagstore.containers.handoff")
 	private var finished = false
+	private var claimed = false
 	private var attempts = 0
 	private var background: UIBackgroundTaskIdentifier = .invalid
 	private let done: @Sendable () -> Void
@@ -171,16 +204,17 @@ final class ZagPackageServer: @unchecked Sendable {
 	}
 
 	private func serve(_ connection: NWConnection) {
-		guard !finished else { connection.cancel(); return }
+		guard !finished, !claimed else { connection.cancel(); return }
 		attempts += 1
-		if attempts > 5 { connection.cancel(); finish(); return }
+		if attempts > 5 { connection.cancel(); return }
 		connection.start(queue: queue)
-		connection.receive(minimumIncompleteLength: 1, maximumLength: 128) { [weak self] data, _, _, _ in
-			guard let self, !self.finished else { connection.cancel(); return }
-			let expected = Data("ZAGXFER1 \(self.token)\n".utf8)
+		let expected = Data("ZAGXFER1 \(token)\n".utf8)
+		connection.receive(minimumIncompleteLength: expected.count, maximumLength: expected.count) { [weak self] data, _, _, _ in
+			guard let self, !self.finished, !self.claimed else { connection.cancel(); return }
 			guard let data, data.count == expected.count, zip(data, expected).reduce(0, { $0 | ($1.0 ^ $1.1) }) == 0 else {
 				connection.cancel(); return
 			}
+			self.claimed = true
 			self.listener.newConnectionHandler = nil
 			self.stream(to: connection)
 		}

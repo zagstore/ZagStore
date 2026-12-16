@@ -14,6 +14,7 @@ struct ZagContainersView: View {
 	@EnvironmentObject var sharedModel: SharedModel
 	@State private var busy: String?
 	@State private var message: (title: String, text: String)?
+	@State private var resultURL: URL?
 	@State private var pending: Pending?
 	@State private var orphans: [ZagHostLibrary.Orphan] = []
 	@State private var sizes: [String: Int64] = [:]
@@ -56,13 +57,21 @@ struct ZagContainersView: View {
 				ProgressView(busy).padding(24).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
 			}
 		}
-		.alert(message?.title ?? "", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
-			Button("OK") { message = nil }
+		.alert(message?.title ?? "", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil; resultURL = nil } })) {
+			if let target = resultURL {
+				Button("Return to Zag Store") { UIApplication.shared.open(target) }
+			}
+			Button("OK") { message = nil; resultURL = nil }
 		} message: {
 			Text(message?.text ?? "")
 		}
 		.alert(pending?.title ?? "", isPresented: Binding(get: { pending != nil }, set: { if !$0 { discardPending() } })) {
-			Button("Install") { if let p = pending { pending = nil; Task { await install(p.file); try? FileManager.default.removeItem(at: p.file) } } }
+			Button(pending?.action ?? "Install", role: pending?.warn == true ? .destructive : nil) {
+				if let p = pending {
+					pending = nil
+					Task { await install(p); try? FileManager.default.removeItem(at: p.file) }
+				}
+			}
 			Button("Cancel", role: .cancel) { discardPending() }
 		} message: {
 			Text(pending?.detail ?? "")
@@ -110,6 +119,7 @@ struct ZagContainersView: View {
 	}
 
 	private func handle(_ url: URL) {
+		guard busy == nil, pending == nil, message == nil else { return }
 		if url.isFileURL {
 			Task { await installFile(url) }
 		} else if url.host?.lowercased() == "hello" {
@@ -122,7 +132,15 @@ struct ZagContainersView: View {
 	}
 
 	/// A received package waiting for the user to confirm what it contains.
-	struct Pending { let file: URL; let title: String; let detail: String }
+	struct Pending {
+		let file: URL
+		let review: ZagGuestInstaller.Review
+		let reply: ZagReply?
+		let title: String
+		let detail: String
+		let action: String
+		var warn: Bool { review.change == .downgrade || review.change == .unknown }
+	}
 
 	private static var transferFolder: URL {
 		FileManager.default.temporaryDirectory.appendingPathComponent("ZagTransfer", isDirectory: true)
@@ -149,6 +167,7 @@ struct ZagContainersView: View {
 		let free = (try? Self.transferFolder.deletingLastPathComponent()
 			.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage) ?? 0
 		guard Int64(offer.size) * 2 < free else {
+			resultURL = offer.reply.answer(["result": "failed"])
 			message = ("Not Enough Space", "Installing needs about \(ByteCountFormatter.string(fromByteCount: Int64(offer.size) * 2, countStyle: .file)) of free space.")
 			return
 		}
@@ -156,8 +175,9 @@ struct ZagContainersView: View {
 		do {
 			let file = try await ZagHandoff.fetch(offer, into: Self.transferFolder)
 			busy = nil
-			confirm(file)
+			confirm(file, reply: offer.reply)
 		} catch {
+			resultURL = offer.reply.answer(["result": "failed"])
 			busy = nil
 			message = ("Couldn’t Install", error.localizedDescription)
 		}
@@ -165,35 +185,57 @@ struct ZagContainersView: View {
 
 	/// Shows what the package really contains (read from its manifest, not
 	/// from the link that announced it) and installs only if confirmed.
-	private func confirm(_ file: URL) {
+	private func confirm(_ file: URL, reply: ZagReply? = nil) {
 		do {
-			let (manifest, installed) = try ZagHostLibrary.installer.inspect(package: file)
+			let review = try ZagHostLibrary.installer.inspect(package: file)
+			let manifest = review.manifest
 			let name = (manifest.displayName?.isEmpty == false ? manifest.displayName! : manifest.bundleIdentifier)
-				.filter { !$0.isNewline }
-			let version = manifest.version ?? "?"
-			let detail = installed.map { "Replaces version \($0) with \(version). Its data is kept." }
-				?? "Version \(version), a new app with its own data."
-			pending = Pending(file: file, title: "Install \(name)?",
-							  detail: "\(manifest.bundleIdentifier)\n\(detail)")
+				.filter { !$0.isNewline }.prefix(80)
+			func label(_ version: String?, _ build: String?) -> String {
+				"\(version ?? "?") (build \(build ?? "?"))".filter { !$0.isNewline }
+			}
+			let version = label(manifest.version, manifest.build)
+			let previous = label(review.installedVersion, review.installedBuild)
+			let action: String
+			let detail: String
+			switch review.change {
+			case .downgrade, .unknown:
+				action = review.change == .downgrade ? "Downgrade" : "Replace Anyway"
+				let reason = review.change == .downgrade ? "This version is older." : "Version order is uncertain."
+				detail = "\(reason) Older code may damage saved data. Back up each profile first.\n\(previous) → \(version)"
+			case .replacement:
+				action = "Install"
+				detail = "Replaces \(previous) with \(version). Its data is kept."
+			case .new:
+				action = "Install"
+				detail = "Version \(version), a new app with its own data."
+			}
+			pending = Pending(file: file, review: review, reply: reply, title: "\(action) \(name)?",
+							  detail: "\(manifest.bundleIdentifier)\n\(detail)", action: action)
 		} catch {
 			try? FileManager.default.removeItem(at: file)
+			resultURL = reply?.answer(["result": "failed"])
 			message = ("Couldn’t Install", error.localizedDescription)
 		}
 	}
 
 	private func discardPending() {
-		if let p = pending { try? FileManager.default.removeItem(at: p.file) }
+		guard let p = pending else { return }
 		pending = nil
+		try? FileManager.default.removeItem(at: p.file)
+		if let target = p.reply?.answer(["result": "cancelled"]) { UIApplication.shared.open(target) }
 	}
 
-	private func install(_ package: URL) async {
+	private func install(_ p: Pending) async {
 		busy = "Installing…"
 		defer { busy = nil }
 		do {
-			let model = try await ZagHostLibrary.install(package: package)
+			let model = try await ZagHostLibrary.install(package: p.file, approved: p.review)
 			await refresh()
+			resultURL = p.reply?.answer(["result": "installed"])
 			message = ("Installed", "\(model.appInfo.displayName() ?? "The app") \(model.appInfo.version() ?? "") is ready.")
 		} catch {
+			resultURL = p.reply?.answer(["result": "failed"])
 			message = ("Couldn’t Install", error.localizedDescription)
 		}
 	}

@@ -2,6 +2,7 @@
 // host's installer, on the Mac. Signing uses codesign with the same per-file,
 // host-identifier rule as Zsign.signMachOFiles.
 import Foundation
+import Security
 
 var failures = 0
 func check(_ ok: Bool, _ name: String) { print((ok ? "PASS: " : "FAIL: ") + name); if !ok { failures += 1 } }
@@ -23,8 +24,22 @@ try? fm.removeItem(at: scratch)
 try! fm.createDirectory(at: scratch, withIntermediateDirectories: true)
 let host = "app.zagstore.containers.test"
 let hostRoot = scratch.appendingPathComponent("host/Documents")
+func ephemeralKey() -> SecKey {
+    SecKeyCreateRandomKey([kSecAttrKeyType: kSecAttrKeyTypeRSA, kSecAttrKeySizeInBits: 2048,
+                           kSecAttrIsPermanent: false] as CFDictionary, nil)!
+}
+let testKey = ephemeralKey()
+func seal(_ message: Data) -> Data {
+    SecKeyCreateSignature(testKey, .rsaSignatureMessagePKCS1v15SHA256, message as CFData, nil)! as Data
+}
+extension ZagGuestInstaller {
+    func install(package: URL) throws -> Result {
+        try install(package: package, approved: inspect(package: package))
+    }
+}
 let installer = ZagGuestInstaller(applications: hostRoot.appendingPathComponent("Applications"),
-                                  data: hostRoot.appendingPathComponent("Data/Application"), hostIdentifier: host)
+                                  data: hostRoot.appendingPathComponent("Data/Application"), hostIdentifier: host,
+                                  teamIdentifier: "ADHOCTEAM", trustedKeys: [SecKeyCopyPublicKey(testKey)!])
 
 func imported(_ ipa: URL, _ name: String) -> URL {
     let dir = scratch.appendingPathComponent("import-" + name)
@@ -42,7 +57,7 @@ func prepare(_ app: URL, _ name: String, host: String = host) throws -> (URL, Za
             guard code == 0 else { throw ZagContainerGuestPackage.Failure.unsupported("patch \(code)") }
             return mismatch.boolValue
         },
-        sign: { files in
+        seal: seal, sign: { files in
             // Like Zsign.signMachOFiles: each file signed alone, in a copy outside any bundle.
             for f in files {
                 let copy = scratch.appendingPathComponent("sign-" + UUID().uuidString)
@@ -118,9 +133,24 @@ func manifestVariant(_ name: String, _ edit: (inout [String: Any]) -> Void) -> U
     edit(&json)
     let newJSON = try! JSONSerialization.data(withJSONObject: json)
     var out = d[0..<12]; withUnsafeBytes(of: UInt32(newJSON.count).littleEndian) { out.append(contentsOf: $0) }
-    out.append(newJSON); out.append(d[(16 + len)...])
+    out.append(newJSON)
+    out.append(seal(ZagGuestSeal.message(newJSON)))
+    out.append(d[(16 + len + Int(d[10]) + Int(d[11]) * 256)...])
     let u = scratch.appendingPathComponent(name + ".zagguest"); try! out.write(to: u); return u
 }
+refused("Unsigned legacy package") { _ = try installer.inspect(package: variant("legacy") { $0[8] = 1 }) }
+refused("Modified manifest") { _ = try installer.inspect(package: variant("tampered") { $0[25] ^= 1 }) }
+let foreign = ZagGuestInstaller(applications: installer.applications, data: installer.data, hostIdentifier: host,
+                                teamIdentifier: "ADHOCTEAM", trustedKeys: [SecKeyCopyPublicKey(ephemeralKey())!])
+refused("Different key on same team") { _ = try foreign.inspect(package: pkg1b) }
+refused("Guest changed after approval") { _ = try installer.install(package: pkg1, approved: installer.inspect(package: pkg1b)) }
+refused("Signed version contradicts Info.plist") { _ = try installer.install(package: manifestVariant("lie") { $0["version"] = "9" }) }
+check(try! installer.inspect(package: pkg1).change == .downgrade, "Older marketing version warns")
+let lowerBuild = manifestVariant("olderBuild") { $0["build"] = "0" }
+check(try! installer.inspect(package: lowerBuild).change == .downgrade, "Same version with older build warns")
+check(ZagGuestInstaller.Review.compare("1.10", "1.9") == .orderedDescending &&
+      ZagGuestInstaller.Review.compare("1.2", "1.2.0") == .orderedSame &&
+      ZagGuestInstaller.Review.compare("1.beta", "1") == nil, "Numeric and ambiguous versions")
 refused("Truncated transfer") { _ = try installer.install(package: variant("trunc") { $0 = $0.prefix($0.count - 4096) }) }
 refused("Altered byte") { _ = try installer.install(package: variant("flip") { $0[$0.count - 100] ^= 0xff }) }
 refused("Trailing data") { _ = try installer.install(package: variant("trail") { $0.append(0) }) }
@@ -194,10 +224,30 @@ check(hostBefore == hostAfter, "Host files and every profile unchanged after ref
 
 
 // 7. The host's team check and the confirmation details.
-var otherTeamHost = installer; otherTeamHost.teamIdentifier = "ZZZZZZZZZZ"
+let otherTeamHost = ZagGuestInstaller(applications: installer.applications, data: installer.data, hostIdentifier: host,
+                                      teamIdentifier: "ZZZZZZZZZZ", trustedKeys: installer.trustedKeys)
 refused("Package from another team") { _ = try otherTeamHost.install(package: pkg1b) }
 let peek = try! installer.inspect(package: pkg1b)
 check(peek.manifest.displayName == "Guest Probe" && peek.installedVersion == "1.1", "Inspection shows the app name and the installed version")
+
+let request = ZagReply(scheme: "zagstore-test", subject: "install/digest", lifetime: 60)
+var link = URLComponents(string: "zagcontainers://install")!
+link.queryItems = request.request
+let sender = ZagReply(request: link.url!, subject: request.subject)!
+let response = sender.answer(["result": "installed"])!
+var pending: ZagReply? = request
+var different: ZagReply? = ZagReply(scheme: request.scheme, subject: request.subject, lifetime: 60)
+check(ZagReply.consume(response, pending: &different) == nil, "Other Store instance refused")
+for subject in ["hello", "install/other"] {
+    let wrong = ZagReply(request: link.url!, subject: subject)!.answer(["result": "installed"])!
+    check(ZagReply.consume(wrong, pending: &pending) == nil, "Wrong operation or digest refused")
+}
+check(ZagReply.consume(response, pending: &pending, now: .distantFuture) == nil, "Expired reply refused")
+let modified = URL(string: response.absoluteString.replacingOccurrences(of: "installed", with: "failed"))!
+check(ZagReply.consume(modified, pending: &pending) == nil, "Modified result refused")
+check(ZagReply.consume(URL(string: response.absoluteString + "&result=installed")!, pending: &pending) == nil, "Duplicate result refused")
+check(ZagReply.consume(response, pending: &pending)?["result"] == "installed" &&
+      ZagReply.consume(response, pending: &pending) == nil, "Authenticated response accepted exactly once")
 
 print(failures == 0 ? "ALL PASSED" : "\(failures) FAILED")
 exit(failures == 0 ? 0 : 1)

@@ -62,7 +62,7 @@ enum ZagContainerGuestPreparer {
 	static func prepare(source: URL, hostIdentifier: String, work: URL,
 						stage: (Stage) -> Void = { _ in },
 						patch: (URL, String) throws -> Bool,
-						sign: ([URL]) throws -> String) throws -> (package: URL, manifest: ZagContainerGuestPackage.Manifest) {
+						seal: (Data) throws -> Data, sign: ([URL]) throws -> String) throws -> (package: URL, manifest: ZagContainerGuestPackage.Manifest) {
 		let fm = FileManager.default
 		try fm.createDirectory(at: work, withIntermediateDirectories: true)
 		let app = work.appendingPathComponent("Guest.app")
@@ -89,7 +89,7 @@ enum ZagContainerGuestPreparer {
 		let package = work.appendingPathComponent(input.bundleIdentifier + "." + ZagContainerGuestPackage.fileExtension)
 		let manifest = try ZagContainerGuestPackage.write(app: app, bundleIdentifier: input.bundleIdentifier, executable: input.executable,
 														   version: input.version, build: input.build, teamIdentifier: team,
-														   hostIdentifier: hostIdentifier, segCountMismatch: mismatch, to: package)
+														   hostIdentifier: hostIdentifier, segCountMismatch: mismatch, to: package, seal: seal)
 		return (package, manifest)
 	}
 
