@@ -495,11 +495,7 @@ extension LibraryCellView {
                 .background {
                     if managePill, let pill = _runningControlMode.pill {
                         Capsule()
-                            .fill(LinearGradient(colors: [
-                                Color(red: 0.05, green: 0.37, blue: 1.00),
-                                Color(red: 0.42, green: 0.18, blue: 1.00),
-                                Color(red: 0.95, green: 0.16, blue: 0.89)
-                            ], startPoint: .leading, endPoint: .trailing))
+                            .fill(LinearGradient.zagManage)
                             .frame(width: ZagInstallControlMeasure.pillWidth(pill), height: ZagInstallControlLayout.pillHeight)
                             .allowsHitTesting(false)
                     }

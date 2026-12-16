@@ -151,7 +151,13 @@ private struct FeatherOperationalRoot: View {
             #endif
             .onOpenURL { url in
                 guard url.absoluteString.utf8.count <= 4 * 1024 * 1024 else { return }
-                // Zag Containers answering a hello with its public identity.
+                // The host opens this Store copy without claiming the shared zagstore scheme.
+                if ZagContainerHandoff.replyScheme.hasPrefix("zagstore-"),
+                   url.absoluteString == ZagContainerHandoff.replyScheme + "://apps" {
+                    launch.enqueue(ZagStoreURL.apps)
+                    drainPendingURLs()
+                    return
+                }
                 if ZagContainerHandoff.receive(url) { return }
                 #if ZAG_BYOC_HANDOFF
                 if let link = ZagCertificateHandoff.Link.parse(url) {

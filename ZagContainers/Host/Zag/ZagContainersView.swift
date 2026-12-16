@@ -19,39 +19,62 @@ struct ZagContainersView: View {
 	@State private var orphans: [ZagHostLibrary.Orphan] = []
 	@State private var sizes: [String: Int64] = [:]
 	@State private var recovered = false
+	@State private var showGuide = false
+	@State private var showAbout = false
+	@State private var focusedGuest: String?
 
 	var body: some View {
 		NavigationView {
 			List {
 				Section {
 					if ZagHostLibrary.guests.isEmpty {
-						Text("Install apps from Zag Store: long-press an imported app and choose Install in Container.")
-							.foregroundStyle(.secondary)
+						VStack(spacing: 12) {
+							Image(systemName: "square.stack.3d.up.fill").font(.largeTitle)
+								.foregroundStyle(LinearGradient.zagManage)
+							Text("Add your first app").font(.title3.bold())
+							Text("Prepare an app in Zag Store, then choose a profile when you open it here.")
+								.foregroundStyle(.secondary).multilineTextAlignment(.center)
+							ZagPrimaryAction(title: "Get Started", symbol: "plus") { showGuide = true }
+						}
+						.padding(.vertical)
 					}
 					ForEach(ZagHostLibrary.guests, id: \.self) { model in
-						NavigationLink {
+						NavigationLink(tag: model.appInfo.relativeBundlePath ?? "", selection: $focusedGuest) {
 							ZagGuestDetailView(model: model)
 						} label: {
 							ZagGuestRow(model: model, size: sizes[model.appInfo.relativeBundlePath ?? ""])
 						}
 					}
+				} header: {
+					Text("Apps").font(.headline).textCase(nil).foregroundStyle(.primary)
 				} footer: {
-					Text("Each app keeps its files in its own data profiles. All apps run inside the Zag Containers app and share its iOS sandbox: profiles are separate folders, not separate iOS security sandboxes.")
+					Text("Profiles keep files separate. All apps share one iOS sandbox and can access each other’s data.")
 				}
-
 				orphanSection
-				Section("Zag Containers") {
-					ZagValueRow(title: "Team", value: ZagHostIdentity.teamIdentifier ?? "Unknown")
-					if let expiry = ZagHostIdentity.expirationDate {
-						ZagValueRow(title: "Signature expires", value: expiry.formatted(date: .abbreviated, time: .omitted))
+				if !ZagHostLibrary.guests.isEmpty {
+					Section {
+						Button { showGuide = true } label: {
+							Label("Add or Update Apps", systemImage: "plus.circle.fill").font(.headline)
+						}
 					}
-					Button("Clean Up Temporary Files") { recoverNow(report: true) }
 				}
 			}
+			.listStyle(.insetGrouped)
 			.navigationTitle("Zag Containers")
+			.toolbar {
+				ToolbarItem(placement: .navigationBarLeading) {
+					Button { showAbout = true } label: { Label("About Zag Containers", systemImage: "info.circle") }
+				}
+				ToolbarItem(placement: .navigationBarTrailing) {
+					Button { showGuide = true } label: { Label("Add or Update Apps", systemImage: "plus") }
+				}
+			}
 			.refreshable { await refresh() }
 		}
 		.navigationViewStyle(.stack)
+		.tint(.blue)
+		.sheet(isPresented: $showGuide) { ZagStoreGuide() }
+		.sheet(isPresented: $showAbout) { ZagHostAbout { recoverNow(report: true) } }
 		.overlay {
 			if let busy {
 				ProgressView(busy).padding(24).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
@@ -115,11 +138,19 @@ struct ZagContainersView: View {
 	}
 
 	static func claims(_ url: URL) -> Bool {
-		ZagHandoff.isHandoff(url) || (url.isFileURL && url.pathExtension.lowercased() == ZagGuestInstaller.fileExtension)
+		(url.scheme == UserDefaults.lcAppUrlScheme() && url.host == "livecontainer-launch") ||
+			ZagHandoff.isHandoff(url) || (url.isFileURL && url.pathExtension.lowercased() == ZagGuestInstaller.fileExtension)
 	}
 
 	private func handle(_ url: URL) {
 		guard busy == nil, pending == nil, message == nil else { return }
+		showGuide = false
+		showAbout = false
+		focusedGuest = nil
+		if url.host == "livecontainer-launch", !url.isFileURL {
+			Task { await launchShortcut(url) }
+			return
+		}
 		if url.isFileURL {
 			Task { await installFile(url) }
 		} else if url.host?.lowercased() == "hello" {
@@ -129,6 +160,24 @@ struct ZagContainersView: View {
 		} else if ZagHandoff.isHandoff(url) {
 			message = ("Couldn’t Install", "The request from Zag Store was not valid. Start the installation again from Zag Store.")
 		}
+	}
+
+	/// Preserve upstream launch shortcuts for installed guests and their own profiles.
+	private func launchShortcut(_ url: URL) async {
+		let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+		func field(_ name: String) -> String? { items.first { $0.name == name }?.value }
+		guard let name = field("bundle-name"),
+			  let model = ZagHostLibrary.guests.first(where: { $0.appInfo.relativeBundlePath == name }) else { return }
+		let profile = field("container-folder-name")
+		if let profile, !model.uiContainers.contains(where: { $0.folderName == profile }) { return }
+		do {
+			if model.appInfo.isHidden && LCUtils.appGroupUserDefault.bool(forKey: "LCStrictHiding") { return }
+			if (model.appInfo.isLocked || model.appInfo.isHidden) && !sharedModel.isHiddenAppUnlocked {
+				guard try await LCUtils.authenticateUser() else { return }
+			}
+			let link = field("open-url").flatMap { Data(base64Encoded: $0) }.flatMap { String(data: $0, encoding: .utf8) }
+			try await model.runApp(containerFolderName: profile, urlStr: link)
+		} catch { message = ("Couldn’t Open", error.localizedDescription) }
 	}
 
 	/// A received package waiting for the user to confirm what it contains.
@@ -270,7 +319,7 @@ struct ZagGuestRow: View {
 
 	var body: some View {
 		HStack(spacing: 12) {
-			ZagGuestIcon(model: model, side: 44)
+			ZagGuestIcon(model: model, side: 52)
 			VStack(alignment: .leading, spacing: 2) {
 				Text(model.appInfo.displayName() ?? "App").font(.headline)
 				Text([model.appInfo.version(), size.map { ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) },
@@ -285,8 +334,9 @@ struct ZagGuestRow: View {
 struct ZagGuestIcon: View {
 	let model: LCAppModel
 	let side: CGFloat
+	@Environment(\.colorScheme) private var appearance
 	var body: some View {
-		Image(uiImage: model.appInfo.iconIsDarkIcon(false) ?? UIImage())
+		Image(uiImage: model.appInfo.iconIsDarkIcon(appearance == .dark) ?? model.appInfo.iconIsDarkIcon(false) ?? UIImage())
 			.resizable().frame(width: side, height: side)
 			.clipShape(RoundedRectangle(cornerRadius: side * 0.225, style: .continuous))
 	}
@@ -316,11 +366,10 @@ struct ZagGuestDetailView: View {
 						Text(model.appInfo.bundleIdentifier() ?? "").font(.caption).foregroundStyle(.secondary)
 					}
 				}
-				Button {
+				ZagPrimaryAction(title: "Open", symbol: "play.fill") {
 					launch(model.uiDefaultDataFolder)
-				} label: {
-					Label("Open", systemImage: "play.fill")
 				}
+				.listRowSeparator(.hidden)
 			}
 
 			Section {

@@ -8,12 +8,20 @@ Apple ID scheduler. The phase reports below describe earlier milestones.
 This is the development host for running compatible iOS apps ("guests") inside a single installed
 host app. A guest does not take an app slot of its own.
 
+## Using the host
+
+Open an app to manage its profiles, backups and default launch. The plus button
+explains installation and opens Apps in the matching development Store. The info
+button shows the host version, embedded profile date, cleanup and open-source
+notices. Check the Store for the current renewal date.
+
 ## Layout
 
 | Path | What |
 | --- | --- |
 | `LiveContainer/` | Upstream [LiveContainer](https://github.com/LiveContainer/LiveContainer), pinned submodule (5c4900e1, 2026-12-11). AGPL-3.0, unmodified in git. This is the execution engine. |
-| `patches/` | Zag changes to upstream files, applied by `apply.sh` (idempotent), which also copies `Host/Zag` into the build. `0001`: pre-signed guest mode (JIT-less, no certificate in the host). `0002`: Zag host integration (Containers tab first, name, `zagcontainers` scheme, certificate import removed). |
+| `patches/` | Run `bash ZagContainers/patches/apply.sh` to prepare guest execution, Store handoff, password scoping and the dedicated interface. It also copies shared Swift code, artwork and notices. |
+| `Host/Artwork/` | Light, dark and tinted icons. Regenerate here with `swift ../../Tools/render-icon.swift` on macOS. |
 | `Host/Zag/` | Zag-owned host sources: installer, management screen, profiles, backup/restore, recovery, direct handoff. |
 | `Tools/patcher/` | `zcpatch`: LiveContainer's own `LCMachOUtils.m`, built unmodified for the Mac (a shim header replaces the runtime-only parts). |
 | `Tools/zag-containers.py` | `prepare` (safe import, validation, patch, metadata, signing), `push`, `launch`. |
