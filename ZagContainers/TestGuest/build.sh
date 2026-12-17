@@ -8,7 +8,11 @@ ID="${ZAG_PROBE_ID:-app.zagstore.containers.guestprobe}"; VERSION="${ZAG_PROBE_V
 IPA="${ZAG_PROBE_OUT:-$HERE/build/ZagGuestProbe.ipa}"
 WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
 APP="$WORK/Payload/ZagGuestProbe.app"; mkdir -p "$APP" "$(dirname "$IPA")"
-xcrun -sdk iphoneos swiftc -parse-as-library -O -target arm64-apple-ios16.4 "$HERE/ZagGuestProbe.swift" -o "$APP/ZagGuestProbe"
+sources=("$HERE/ZagGuestProbe.swift" "$HERE/CredentialCheck.swift")
+if [[ "${ZAG_PROFILE_CHECK:-0}" == 1 ]]; then
+  sources+=(-D ZAG_PROFILE_CHECK "$HERE/ProfilePasswords.swift")
+fi
+xcrun -sdk iphoneos swiftc -parse-as-library -O -target arm64-apple-ios16.4 "${sources[@]}" -o "$APP/ZagGuestProbe"
 cp "$HERE/Info.plist" "$APP/Info.plist"
 plutil -replace CFBundleIdentifier -string "$ID" "$APP/Info.plist"
 plutil -replace CFBundleShortVersionString -string "$VERSION" "$APP/Info.plist"

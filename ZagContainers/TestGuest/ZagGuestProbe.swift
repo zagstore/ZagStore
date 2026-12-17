@@ -22,67 +22,51 @@ struct Probe {
         return (d, lines.count)
     }
 
-    /// Signing material, Apple ID credentials and pairing records a container host must never expose
-    /// to guest code. Guest code runs in the host process, so everything the host can read is checked:
-    /// the keychain, group and standard defaults, and every file in the host's data container.
-    static func exposure() -> [String] {
-        var found: [String] = []
-        for suite in ["group.com.SideStore.SideStore", "group.com.rileytestut.AltStore"] + groupSuites() {
-            if let d = UserDefaults(suiteName: suite), d.data(forKey: "LCCertificateData") != nil { found.append("certificate in " + suite) }
+    /// Check the host's accessible files and visible Keychain metadata.
+    /// Password hooks restrict broad queries, so never claim a full Keychain inventory.
+    static func exposure() -> CredentialScan {
+        var report: CredentialScan
+        if let home = ProcessInfo.processInfo.environment["LC_HOME_PATH"], home.hasPrefix("/"), home != "/" {
+            report = CredentialScan.inspect(URL(fileURLWithPath: home, isDirectory: true))
+        } else {
+            report = CredentialScan(gaps: ["Host scan unavailable": 1])
         }
-        for key in ["LCCertificateData", "LCCertificatePassword", "LCCertificateTeamPassword"] where UserDefaults.standard.object(forKey: key) != nil {
-            found.append(key + " in standard defaults")
+        if CredentialCheck.sensitive(UserDefaults.standard.dictionaryRepresentation()) {
+            report.findings.insert("Credential field in defaults")
         }
-        let classes: [(String, CFString)] = [("identities", kSecClassIdentity), ("private keys", kSecClassKey), ("certificates", kSecClassCertificate),
-                                            ("passwords", kSecClassGenericPassword), ("internet passwords", kSecClassInternetPassword)]
-        for (name, cls) in classes {
-            let query: [String: Any] = [kSecClass as String: cls, kSecReturnAttributes as String: true, kSecMatchLimit as String: kSecMatchLimitAll]
+        for kind in [kSecClassIdentity, kSecClassKey] {
+            var query: [String: Any] = [kSecClass as String: kind, kSecReturnAttributes as String: true]
+            if kind == kSecClassKey { query[kSecAttrKeyClass as String] = kSecAttrKeyClassPrivate }
             var result: CFTypeRef?
-            if SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess, let list = result as? [Any], !list.isEmpty {
-                found.append("\(list.count) keychain \(name)")
-            }
+            let status = SecItemCopyMatching(query as CFDictionary, &result)
+            if status == errSecSuccess { report.findings.insert("Identity or private key accessible") }
+            else if status != errSecItemNotFound { report.gaps["Keychain metadata", default: 0] += 1 }
         }
-        let suspicious = ["p12", "pfx", "pem", "key", "mobiledevicepairing", "cer", "der"]
-        let markers = ["PRIVATE KEY", "HostPrivateKey", "DevicePrivateKey", "LCCertificateData", "certificatePassword", "ALTPairingFile", "anisette", "AppleIDPassword"].map { Data($0.utf8) }
-        let roots = [ProcessInfo.processInfo.environment["LC_HOME_PATH"], NSHomeDirectory()].compactMap { $0 }
-        var scanned = 0
-        for root in Set(roots) {
-            guard let walker = FileManager.default.enumerator(at: URL(fileURLWithPath: root), includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey]) else { continue }
-            for case let url as URL in walker {
-                // The probe's own bundle is skipped: its binary contains the marker strings.
-                if url.lastPathComponent == "probe-report.json" || url.path.hasPrefix(Bundle.main.bundlePath) || url.resolvingSymlinksInPath().path.hasPrefix(URL(fileURLWithPath: Bundle.main.bundlePath).resolvingSymlinksInPath().path) { continue }
-                guard let v = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]), v.isRegularFile == true else { continue }
-                scanned += 1
-                if suspicious.contains(url.pathExtension.lowercased()) { found.append("file " + url.lastPathComponent) }
-                if (v.fileSize ?? 0) < 4 << 20, let data = try? Data(contentsOf: url), url.pathExtension != "dylib",
-                   let hit = markers.first(where: { data.range(of: $0) != nil }) {
-                    found.append("\(String(decoding: hit, as: UTF8.self)) in \(url.lastPathComponent)")
-                }
-            }
-        }
-        scannedFiles = scanned
-        return found
+        return report
     }
-    static var scannedFiles = 0
 
-    static func writeReport(counts: (defaults: Int, file: Int), exposure: [String]) {
-        let report: [String: Any] = ["launchesDefaults": counts.defaults, "launchesFile": counts.file, "exposure": exposure,
-                                     "scannedFiles": scannedFiles, "home": NSHomeDirectory(), "bundle": Bundle.main.bundlePath,
-                                     "hostHome": ProcessInfo.processInfo.environment["LC_HOME_PATH"] ?? "",
-                                     "note": UserDefaults.standard.string(forKey: "ZagGuestProbe.note") ?? ""]
+    #if ZAG_PROFILE_CHECK
+    static let passwordChecks = ProfilePasswords.check()
+    #endif
+
+    static func writeReport(counts: (defaults: Int, file: Int), exposure: CredentialScan) {
+        var report: [String: Any] = ["launchesDefaults": counts.defaults, "launchesFile": counts.file,
+                                     "exposure": exposure.findings.sorted(), "scannedFiles": exposure.checked,
+                                     "coverageGaps": exposure.gaps, "unreadable": exposure.gaps.values.reduce(0, +)]
+        #if ZAG_PROFILE_CHECK
+        report["profilePasswords"] = passwordChecks
+        #endif
         if let data = try? JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys]) {
             try? data.write(to: documents.appendingPathComponent("probe-report.json"))
         }
     }
-    static func groupSuites() -> [String] {
-        (Bundle.main.object(forInfoDictionaryKey: "ZagProbeGroups") as? [String]) ?? []
-    }
+
 }
 
 struct ProbeView: View {
     @State private var counts = Probe.recordLaunch()
     @AppStorage("ZagGuestProbe.note") private var note = ""
-    private let exposure = Probe.exposure()
+    @State private var exposure: CredentialScan? = nil
     var body: some View {
         NavigationView {
             Form {
@@ -94,13 +78,35 @@ struct ProbeView: View {
                     Text(NSHomeDirectory()).font(.footnote).textSelection(.enabled)
                     Text(Bundle.main.bundlePath).font(.footnote)
                 }
-                Section("Signing material visible to this app") {
-                    Text(exposure.isEmpty ? "None" : exposure.joined(separator: ", "))
+                #if ZAG_PROFILE_CHECK
+                Section("Profile passwords") {
+                    ForEach(Probe.passwordChecks.keys.sorted(), id: \.self) { key in
+                        Text("\(key.capitalized) · \(Probe.passwordChecks[key]!)")
+                    }
+                }
+                #endif
+                Section("Credential indicators") {
+                    if let exposure {
+                        Text(exposure.findings.isEmpty ? "None detected in checked items" : exposure.findings.sorted().joined(separator: ", "))
+                        if !exposure.gaps.isEmpty {
+                            Text("Incomplete scan").foregroundStyle(.orange)
+                            ForEach(exposure.gaps.keys.sorted(), id: \.self) { label in
+                                Text("\(label) · \(exposure.gaps[label]!)").font(.footnote)
+                            }
+                        }
+                        Text("Files checked: \(exposure.checked). Password queries are profile-scoped.")
+                            .font(.footnote)
+                    } else { ProgressView("Checking host files…") }
                 }
                 Section { Button("Quit and return to host") { exit(0) } }
             }
             .navigationTitle("Zag Guest Probe")
         }
-        .onAppear { Probe.writeReport(counts: counts, exposure: exposure); print("ZAG-GUEST-PROBE launches=\(counts.defaults) file=\(counts.file) home=\(NSHomeDirectory()) exposure=\(exposure)") }
+        .task {
+            guard exposure == nil else { return }
+            let result = await Task.detached(priority: .utility) { Probe.exposure() }.value
+            Probe.writeReport(counts: counts, exposure: result)
+            exposure = result
+        }
     }
 }

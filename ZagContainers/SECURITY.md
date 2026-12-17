@@ -1,23 +1,52 @@
-# Zag Containers: security review (Phase 4, Priority 2)
+# Zag Containers: security review (Phase 4 device checks)
 
-Reviewed on 2026-12-16 against `feature/zag-containers`. The host is the LiveContainer-derived
+Reviewed on 2026-12-17 against `feature/zag-containers`. The host is the LiveContainer-derived
 app built from `LiveContainer/`, `patches/` and `Host/Zag`. Zag Store is the signer.
 
 ## Trust boundaries
 
 | Holds | Zag Store | Zag Containers host | Guests |
 | --- | --- | --- | --- |
-| Certificates, private keys, passwords | Yes (own sandbox and keychain) | **No** | No |
-| Apple ID sessions, pairing records | Yes | **No** | No |
-| Provisioning profile | Yes | Its own embedded profile only (public) | Can read the host's |
-| Guest code and data | Prepared packages (temporary) | Yes | Shared host sandbox |
+| Store signing keys and certificate passwords | Store sandbox and Keychain | No transfer | No intended access |
+| Store Apple ID sessions, pairing records | Yes | No transfer | No intended access |
+| Public signer certificates | Yes | Embedded profile and code signatures | Readable |
+| Guest code, data and guest login state | Temporary prepared packages | Yes | Shared host security context |
 
-Guests run inside the host process. They can therefore do anything the host can. This is why the
-host must hold no signing material.
+All guest code runs with the host's privileges. It can bypass in-process password
+hooks, access other guests' files and inspect anything the host can access.
+The boundary protecting Store secrets is the separate Store process, app data
+container and Keychain access group. Never put a signing identity in the host.
+
+## Credential checks on build 3.8.16
+
+- The two signed test apps each had just their own Keychain group. The host bundle
+  and host preferences showed no signing credential indicators. The host data
+  inventory had no PKCS#12, PFX, P8, key or pairing file extensions.
+- The installed iTorrent `cacert.pem` contained 148 X.509 certificates. All parsed
+  with the CA flag set. Only comments, names and underlines were outside the
+  certificate blocks. No private-key block was present.
+- Probe 1.1 flagged any PEM filename and skipped its own bundle but scanned the
+  second probe. Both executables contained the bare search string `PRIVATE KEY`
+  and neither contained a PEM opening delimiter. These two warnings were false
+  positives. No credential rotation or changes to the host were indicated.
+- Probe 1.3 checked 524–528 files per profile and reported two unreadable entries
+  each time. It found no private-key, identity, archive, signing password, pairing
+  or recognized session indicator. Probe 1.4 separates coverage gaps from findings.
+  Guest Probe 2 version 1.4 reported zero findings across 528 files, one
+  enumeration error (257) and one metadata error (1) in the Other category.
+  These permission errors leave coverage incomplete. Reports contain categories
+  and counters without matched text, paths or user notes.
+- Run `bash ZagContainers/Tools/test-credential-check.sh` for synthetic regression
+  cases. The scanner checks PEM blocks, common DER structures, suspicious
+  extensions, known fields in JSON and plists up to 8 MiB, defaults, and visible
+  private-key and identity metadata. It skips symlinks. It cannot prove absence
+  in opaque formats, encrypted archives, memory, unreadable files or arbitrary
+  Keychain items. Guest password searches are scoped. A clean probe is evidence
+  about the inspected state only.
 
 ## Findings and status
 
-1. **Signing material in the host: closed.**
+1. **Upstream credential import removed.**
    - LiveContainer's Settings had an "Import Certificate" button and an "Import from
      AltStore/SideStore" button. Both stored `LCCertificateData` and `LCCertificatePassword` in the
      host's defaults.
@@ -25,8 +54,8 @@ host must hold no signing material.
    - **Fix (patch 0002):** both buttons and the link handler are removed, and
      `LCUtils.setCertificatePassword` is a no-op. On every launch the host also purges these keys
      from its own and app-group defaults (`ZagHostLibrary.purgeSigningMaterial`).
-   - **Verified:** on the device the Settings tab shows no import, and a full scan of the host's
-     files and defaults found only the team ID.
+   - The dedicated interface omits upstream Settings, and the installed development
+     host had no legacy certificate or password preference.
 2. **Package import: hardened.**
    - **Signed packages.** The Store signs the exact v2 manifest bytes with a domain prefix
      using RSA PKCS#1 SHA-256 and the guest signing key. The host verifies against public keys
@@ -44,7 +73,9 @@ host must hold no signing material.
      - size limits and staged Info.plist identity, executable, version and build;
      - the approved manifest digest and installed version/build must still match on acceptance.
    - **Atomic install:** everything is staged, then installed with one atomic `RENAME_SWAP`.
-   - **On-device result:** a failed install left the installed guest intact (Phase 2).
+   - Build 3.8.16 refused the invalid-signature fixture before installation.
+     The signed Apple ID replacement succeeded and the Store acknowledged it.
+     All five guest paths and seven profile mappings remained intact.
    - **Mac tests** (`Tools/test-zag-containers-native.sh`) refuse truncated, altered, trailing-data,
      traversal, absolute, duplicate, other-guest, metadata-overwrite, other-host and other-team
      packages, with installed guests byte-identical afterwards.
@@ -83,7 +114,11 @@ host must hold no signing material.
      Keychain items are outside file backups. Restores receive fresh profile UUIDs.
    - Keys, certificates, and direct calls outside these hooks remain shared. A guest can
      bypass the hooks. This reduces accidental collisions and provides no security boundary.
-   - The host itself stores no secrets in the keychain.
+   - On device, Default, Work and Default (restored) each created generic and
+     internet password markers under identical lookup keys. Returning to Default
+     matched both original markers. Guest Probe 2 also matched its own two markers
+     on relaunch. These synthetic items contain only profile UUIDs.
+     Guest login data can be present within the shared host Keychain group.
 6. **Guest-to-guest and file exposure.**
    - All guests share the host's sandbox. A guest can read and write every other guest's data
      folders, bundles and the host's Documents.

@@ -109,8 +109,8 @@ blob ("code signature invalid"). Standard IPA signing is unchanged.
 Known gaps:
 - The certificate selected in Zag Store must use the host's profile.
 - The transfer needs one tap on the host in the share sheet.
-- Guest Probe's report flags "PRIVATE KEY" because it finds its own search strings in guest binaries;
-  the host's files were checked separately.
+- Guest Probe 1.1 matched embedded search strings in another probe and flagged public CA
+  bundles. The updated probe checks credential structures. See [Security](SECURITY.md).
 - App extensions, watch apps and App Clips are removed from guests.
 
 ## Phase 3 status
