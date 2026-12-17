@@ -5,23 +5,48 @@ internal executable name `LiveContainer` and runtime URL scheme for native adopt
 and guest launching. The host display name and all localized bundle names are
 Zag Containers. Build 3.8.16 uses the same development bundle identifier.
 
-**Next combined device check** (pending)
+## Combined device checkpoint · 17 December 2026
 
-1. Check the signed apps with `bash ZagContainers/Tools/check-combined-dev.sh <host.app> <store.app>`.
-   Update the dev Store in place. Import the new signed host IPA there and use
-   **Set Up Containers with Apple ID** on that import so the native receipt and
-   archived host track the new binary. Keep the existing team, key and bundle ID.
-2. Verify all five apps and seven profiles before any guest changes. Check launch,
-   profile selection, backup export, light/dark icons, About and the plus button
-   opening the dev Store. Check signed guest confirmation and cancellation, downgrade
-   warning, authenticated return and password separation with test data.
-3. Observe automatic profile-only renewal when due. Verify installed expiry through
-   the Store and unchanged signing time. Keep manual refresh separate from this test.
+The test iPhone received the existing Phase 4 Store and host IPAs from
+`4f9953ad` in place. The native installation receipt confirmed the original
+owner, signer, one profile and host build 3.8.16. All five guests and seven
+profile directories retained their links and defaults. The tester confirmed
+the single-screen interface. Imported source rows remain by design.
 
+- Files → invalid signature fixture was refused. Apple ID installation replaced
+  Guest Probe 1.1 with 1.3, and Return to Zag Store acknowledged success.
+  The installed executable matched the test Store signer and host identifier.
+- Default retained the earlier five launches, reached 7/7 on 1.1, and progressed
+  through 8/8 to 9/9 after replacement. Work progressed from 1/1 to 2/2 and
+  Default (restored) from 5/5 to 6/6. Each journal retained its full prior prefix.
+  Both test password types matched on returning to Default. See [Security](SECURITY.md).
+- Guest Probe 2 updated from 1.0 to 1.4 with the imported certificate. It matched
+  the original host signer and retained its journal through 4/4 launches. Both
+  password markers matched after the second launch. No credential findings
+  across 528 readable files.
+  Two permission gaps remain documented in [Security](SECURITY.md).
+- The tester confirmed that iTorrent 2.3.0, Aidoku 0.9.1 and Delta 1.6 reached
+  their main screens on this build. Transfers, source downloads and emulation
+  were outside this launch check.
+- Device validation of automatic renewal remains pending. The latest receipt showed
+  23 December 2026 22:11:27 UTC expiry. Automatic eligibility begins 21 December
+  22:11:27 UTC unless another renewal changes expiry. The dev Store switch was
+  enabled and verified on 17 December. Keep the test account paired and the
+  tunnel available. After iOS runs the task, verify the automatic success marker,
+  an advanced host expiry, unchanged signer and the original signing time
+  (16 December 2026 22:11:27 UTC). Compare the five apps, seven profile mappings
+  and four probe journals against this baseline before and after relaunch.
+  The receipt passed offline window and retry checks, and the signed Store passed
+  the background task lifecycle tests. There was no previous automatic success
+  marker. Manual refresh is separate.
+- Xcode 26.5 compiled the portable fallback. On the Xcode 27.2 runner use the same
+  isolated Release settings, then run `python3 ZagContainers/Tools/check-duo-dev.py
+  <Feather.app> <build.log>` against the resulting app and compiler log. The checker
+  rejected the 26.5 pair as expected. No native Duo claim or publication.
 
-**Priority 2, local validation only.**
-The signed v2 package and authenticated replies require both updates. Existing guests
-need no conversion. See [Security](SECURITY.md) for password scope and sign-in limits.
+For repeat testing set `ZAG_PROFILE_CHECK=1`, `ZAG_PROBE_VERSION`, `ZAG_PROBE_ID`
+and `ZAG_PROBE_OUT` when running `ZagContainers/TestGuest/build.sh`. Use the existing
+guest identifiers. Keep device receipts, reports and signed artifacts outside Git.
 
 **Phase 4 update.** Priority 1 is implemented on the development branch. See [Apple ID dev setup](APPLE-ID-DEV.md).
 The isolated Store was built with Xcode 26.5, signed with the original test identity,

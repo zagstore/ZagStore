@@ -56,8 +56,9 @@ issuing a certificate or provisioning individual guests. An incompatible
 profile leaves the host in place for manual recovery.
 
 The device receipt passed the offline scheduler check at 48 hours remaining
-and was skipped one second earlier. For the verified expiry below, eligibility
-starts on 2026-12-21 at 21:15:22 UTC. Actual execution depends on iOS.
+and was skipped one second earlier. The combined build receipt supersedes the earlier
+manual renewal below. See [the current checkpoint](HANDOVER.md) for timing.
+Actual execution depends on iOS.
 
 ## Device checks
 
