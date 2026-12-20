@@ -1231,6 +1231,41 @@ async fn main() {
         }
         eprintln!("Explicit USB target required"); std::process::exit(2);
     }
+    // Explicit UI preparation only. The device owner enables Developer Mode
+    // and confirms the restart on the device; this command never enables it.
+    if args.len() == 1 && args[0] == "reveal-developer-mode" {
+        let job = async {
+            let (requested, transport) = target.ok_or("Explicit device target required")?;
+            if transport != "usb" { return Err("Connect the selected device by USB".into()); }
+            let addr = UsbmuxdAddr::default();
+            let mut mux = addr.connect(1).await?;
+            let devices = mux.get_devices().await?;
+            let mut matches = devices.iter().filter(|d|
+                matches_target(&d.udid, connection_kind(&d.connection_type), target));
+            let d = matches.next().ok_or("Selected USB device not connected")?;
+            if matches.next().is_some() { return Err("Ambiguous USB device".into()); }
+            let provider = UsbmuxdProvider { addr, tag: 2, udid: d.udid.clone(),
+                device_id: d.device_id, label: "Zag Loader Developer Mode preparation".into() };
+            let pairing = provider.get_pairing_file().await?;
+            let mut lockdown = LockdownClient::connect(&provider).await?;
+            lockdown.start_session(&pairing).await?;
+            verify_mobile_device(&mut lockdown).await?;
+            if developer_mode_status(&mut lockdown, &provider, "usb").await == Some(true) {
+                return Ok::<_, Box<dyn std::error::Error>>(json!({"udid":requested,
+                    "result":"already_enabled"}));
+            }
+            let mut amfi = AmfiClient::connect(&provider).await?;
+            amfi.reveal_developer_mode_option_in_ui().await?;
+            Ok::<_, Box<dyn std::error::Error>>(json!({"udid":requested,
+                "result":"reveal_requested"}))
+        };
+        match tokio::time::timeout(Duration::from_secs(12), job).await {
+            Ok(Ok(result)) => println!("{}", result),
+            _ => { eprintln!("Developer Mode preparation unavailable. Unlock and reconnect the selected device.");
+                std::process::exit(1); }
+        }
+        return;
+    }
     // Explicit read-only inspection of one advertised device. Never pair or install.
     if matches!(args.len(), 2 | 3) && args[0] == "device-status" {
         let requested = &args[1];

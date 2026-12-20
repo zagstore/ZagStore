@@ -677,9 +677,24 @@ class NativeAnisette:
         return result["headers"]
 
 
+def runtime_components(components):
+    """Only the audited integrated Store layout receives the runtime group."""
+    if ".LiveProcess" not in components.values():
+        return False
+    require(components == {"": "", "PlugIns/LiveProcess.appex": ".LiveProcess"},
+            "Unexpected integrated Store component layout")
+    return True
+
+
+def runtime_group_identifier(team):
+    require(isinstance(team, str) and re.fullmatch(r"[A-Z0-9]{10}", team),
+            "Invalid runtime group team")
+    return "group.app.zagstore.runtime." + team
+
+
 class Provisioning:
     def __init__(self, endpoint, udid, store, openssl, choose_team, approve, native_helper=None,
-                 upgrade=False, components=None, *, imported_bundle=None, imported_name=None, platform="ios"):
+                 upgrade=False, components=None, *, imported_bundle=None, imported_name=None, platform="ios", runtime_group=False):
         require(platform in ("ios", "tvos"), "Unsupported provisioning platform")
         if platform == "tvos":
             # tvOS reuses the account's development certificate and never
@@ -699,6 +714,10 @@ class Provisioning:
         self.team = None
         self.upgrade = upgrade
         self.components = components if components is not None else {"": ""}
+        self.runtime_group = runtime_group
+        require(not runtime_group or (imported_bundle is None and platform == "ios"
+                and self.native is not None and endpoint is None and runtime_components(self.components)),
+                "Runtime group requires authenticated native integrated Store provisioning")
         self.imported_bundle = imported_bundle
         self.imported_name = imported_name
         if imported_bundle is not None:
@@ -757,7 +776,9 @@ class Provisioning:
                 profile = "clean-room-windows-parity-v1" if os.name == "nt" else "clean-room-mac-legacy-v1"
                 self.native.item = scope("anisette", profile, email.casefold())
                 config = {"provider": "native", "email": email, "udid": self.udid, "suffixes": list(self.components.values()),
-                          "allow_certificate_replacement": not self.upgrade and self.platform == "ios"}
+                          "allow_certificate_replacement": not self.upgrade and not self.runtime_group and self.platform == "ios"}
+                if self.runtime_group:
+                    config["runtime_group"] = True
                 if self.platform == "tvos":
                     require(not self.account_bootstrap, "tvOS provisioning cannot transfer accounts")
                     config["platform"] = "tvos"
@@ -899,6 +920,8 @@ class Provisioning:
                 self.receipt_item = scope("imported-installed-leaf", self.udid.casefold(),
                                           mapped_import_bundle(self.imported_bundle, self.team))
             stored_leaf = self.store.read(self.receipt_item) if self.upgrade else None
+            require(not (self.runtime_group and self.upgrade) or stored_leaf is not None,
+                    "Runtime upgrade requires the original installed signing receipt")
             expected = getattr(self, "verified_transfer_leaf", None)
             if stored_leaf is not None:
                 require(expected is None or stored_leaf == expected.encode("ascii"), "Signing receipt changed during recovery")
@@ -906,6 +929,18 @@ class Provisioning:
                 require(re.fullmatch(r"[0-9a-f]{64}", expected), "Installed signing receipt is unreadable")
             self.identity = Identity(self.store, account, self.team, self.openssl, self.approve, self.upgrade, expected)
             return self.team
+        if event == "runtime_group_consent":
+            require(self.runtime_group and self.identity is not None and self.team is not None,
+                    "Unexpected runtime App Group request")
+            group = runtime_group_identifier(self.team)
+            require(message.get("group") == group, "Unexpected runtime App Group")
+            require(confirm_action(self.approve,
+                "Zag Containers needs one App Group shared by Zag Store and its LiveProcess extension. "
+                "Allow Apple to register or reuse " + group + " and assign it to those two App IDs? "
+                "Existing signing identities are not replaced by this capability operation.",
+                "RUNTIME-GROUP", "Continue") == "RUNTIME-GROUP",
+                "Runtime App Group provisioning cancelled")
+            return True
         if event == "app_id_inventory":
             require(self.imported_bundle is not None and self.identity is not None,
                     "Unexpected imported App ID inventory")
@@ -1005,18 +1040,18 @@ class Provisioning:
             if event == "certificate_reconcile":
                 return self.identity.reconcile_issued(certificates)
             return self.identity.select(certificates, recovery=event == "certificate_recovery",
-                                        allow_replacement=self.native is not None and not self.upgrade)
+                                        allow_replacement=self.native is not None and not self.upgrade and not self.runtime_group)
         if event == "certificate_reuse":
-            require(self.native is not None and not self.upgrade, "Certificate replacement is unavailable for this installation")
+            require(self.native is not None and not self.upgrade and not self.runtime_group, "Certificate replacement is unavailable for this installation")
             certificates = message["certificates"]
             require(isinstance(certificates, list) and len(certificates) <= 64,
                     "Invalid development certificate inventory")
             return self.identity.existing(certificates)
         if event == "certificate_replacement":
-            require(self.native is not None and not self.upgrade, "Certificate replacement is unavailable for this installation")
+            require(self.native is not None and not self.upgrade and not self.runtime_group, "Certificate replacement is unavailable for this installation")
             return self.identity.authorize_replacement(message["candidates"])
         if event == "certificate_revoked":
-            require(self.identity.replacement_authorized and not self.upgrade,
+            require(self.identity.replacement_authorized and not self.upgrade and not self.runtime_group,
                     "Unexpected certificate revocation acknowledgement")
             from ui_protocol import Channel
             channel = getattr(self.approve, "__self__", None)
@@ -1294,7 +1329,7 @@ def development_entitlements(profile, team, identifier):
     }
 
 
-def personal_entitlements(artifact, profile, certificate, team, udid, suffix="", *, imported_bundle=None):
+def personal_entitlements(artifact, profile, certificate, team, udid, suffix="", *, imported_bundle=None, runtime_group=False):
     if imported_bundle is not None:
         from ipa_preview import mapped_import_bundle
         require(not suffix or (isinstance(suffix, str) and len(suffix) <= 180
@@ -1304,6 +1339,19 @@ def personal_entitlements(artifact, profile, certificate, team, udid, suffix="",
     else:
         identifier = artifact.mapped_bundle(team) + suffix
     entitlements = development_entitlements(profile, team, identifier)
+    qualified = f"{team}.{identifier}"
+    if runtime_group:
+        require(imported_bundle is None and suffix in ("", ".LiveProcess"),
+                "Unexpected runtime group component")
+        group = runtime_group_identifier(team)
+        scope = profile.get("Entitlements")
+        require(isinstance(scope, dict), "Missing Apple profile entitlements")
+        allowed = scope.get("com.apple.security.application-groups")
+        require(isinstance(allowed, list) and group in allowed,
+                "Apple profile does not explicitly grant the required runtime App Group")
+        require(profile["Entitlements"].get("application-identifier") == qualified,
+                "Runtime component requires an exact Apple App ID")
+        entitlements["com.apple.security.application-groups"] = [group]
     artifact.validate_profile(profile, entitlements, certificate, team, identifier, udid,
                               dt.datetime.now(dt.timezone.utc))
     return entitlements
@@ -1338,7 +1386,7 @@ def signing_components(app, original):
     return components
 
 
-def sign(artifact, app, relative, team, udid, identity, profiles, components, root, helper, scratch, *, imported_bundle=None):
+def sign(artifact, app, relative, team, udid, identity, profiles, components, root, helper, scratch, *, imported_bundle=None, runtime_group=False):
     if imported_bundle is not None:
         from ipa_preview import mapped_import_bundle, imported_components
         require(components == imported_components(app, imported_bundle)
@@ -1348,6 +1396,8 @@ def sign(artifact, app, relative, team, udid, identity, profiles, components, ro
         destination = mapped_import_bundle(imported_bundle, team)
     else:
         destination = artifact.mapped_bundle(team)
+    require(not runtime_group or (imported_bundle is None and runtime_components(components)),
+            "Unexpected runtime signing layout")
     manifest = {}
     for index, (path, suffix) in enumerate(components.items()):
         profile = scratch / f"component-{index}.mobileprovision"
@@ -1356,7 +1406,7 @@ def sign(artifact, app, relative, team, udid, identity, profiles, components, ro
         trusted = plistlib.loads(artifact.command("openssl", "smime", "-verify", "-inform", "DER",
                                                  "-purpose", "any", "-CAfile", str(root), "-no-CApath", "-no-CAstore",
                                                  "-in", str(profile)))
-        entitlements = personal_entitlements(artifact, trusted, identity.certificate, team, udid, suffix, imported_bundle=imported_bundle)
+        entitlements = personal_entitlements(artifact, trusted, identity.certificate, team, udid, suffix, imported_bundle=imported_bundle, runtime_group=runtime_group)
         manifest[path] = {"provision": raw, "entitlements": plistlib.dumps(entitlements)}
     leaf = scratch / "leaf.der"
     leaf.write_bytes(identity.certificate)

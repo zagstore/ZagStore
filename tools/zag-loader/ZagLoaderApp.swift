@@ -6578,6 +6578,42 @@ private struct InstallerView: View {
     @State private var discoveryFailed = false
     @State private var discoveringDevices = false
     @State private var menuDeviceID: String?
+    @State private var developerModePreparation: String?
+    @State private var developerModePreparationDevice: String?
+
+    @MainActor private func prepareDeveloperMode(_ item: WiredDevice) {
+        guard !fullUpdateTest, !discoveryFailed, !discoveringDevices, !installer.busy,
+              !installer.externalDeviceOperation, !updates.blocksInstallerOperation,
+              item.trusted, item.usb, !item.isAppleTV, !item.ready,
+              (item.modelIdentifier?.hasPrefix("iPhone") == true || item.modelIdentifier?.hasPrefix("iPad") == true),
+              let id = item.udid,
+              devices.contains(where: { $0.stableID == item.stableID && $0.trusted && $0.usb }),
+              let helper = Bundle.main.resourceURL?.appendingPathComponent("DesktopEngine/helpers/zag-usb"),
+              FileManager.default.isExecutableFile(atPath: helper.path) else { return }
+        installer.externalDeviceOperation = true
+        developerModePreparation = nil
+        developerModePreparationDevice = item.stableID
+        Task {
+            let result = await Task.detached(priority: .userInitiated) {
+                guard let data = DesktopReadCommand.run(helper, ["--target", id, "usb", "reveal-developer-mode"],
+                                                        timeout: 15, maxBytes: 4096),
+                      let report = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                      let returned = report["udid"] as? String, returned.lowercased() == id.lowercased()
+                      else { return "" }
+                return report["result"] as? String ?? ""
+            }.value
+            installer.externalDeviceOperation = false
+            switch result {
+            case "already_enabled":
+                developerModePreparation = "Developer Mode is already enabled. Refreshing the connection."
+            case "reveal_requested":
+                developerModePreparation = "Request sent. Open Settings → Privacy & Security → Developer Mode on your device. Enable it, restart and confirm on the device."
+            default:
+                developerModePreparation = "Could not prepare Developer Mode. Unlock and reconnect the device using USB, then try again."
+            }
+            await refreshDevices()
+        }
+    }
 
     @MainActor private func forgetAppleTV(_ item: WiredDevice) {
         guard !fullUpdateTest, !installer.busy, !installer.externalDeviceOperation,
@@ -7840,6 +7876,15 @@ private struct InstallerView: View {
                                 }.disabled(!canPerformDeviceCommand(.pairing, id: item.stableID))
                                 }
                                 Divider()
+                                if !item.isAppleTV && item.trusted && item.usb && !item.ready
+                                    && (item.modelIdentifier?.hasPrefix("iPhone") == true || item.modelIdentifier?.hasPrefix("iPad") == true) {
+                                    deviceMenuLink(DesktopLanguage.copy("Show Developer Mode"), systemImage: "gearshape") {
+                                        inspectedDeviceID = item.stableID
+                                        showDeviceDetails = true
+                                        prepareDeveloperMode(item)
+                                    }.disabled(discoveryFailed || discoveringDevices || installer.busy
+                                                || installer.externalDeviceOperation || updates.blocksInstallerOperation)
+                                }
                                 deviceMenuLink(DesktopLanguage.copy("Check Connection"), systemImage: "arrow.clockwise") {
                                     inspectedDeviceID = item.stableID
                                     showDeviceDetails = true
@@ -7860,8 +7905,16 @@ private struct InstallerView: View {
                 if device.developerModeRequired {
                     RefractionNoticeCard(notice: .init(id: "developer-mode", scope: .devices, kind: .warning,
                         title: "Enable Developer Mode",
-                        detail: "On your device, open Settings → Privacy & Security → Developer Mode. Enable it, restart and confirm when prompted. Keep the device unlocked and connected. If Developer Mode is missing, reconnect to Xcode.",
+                        detail: "On your device, open Settings → Privacy & Security → Developer Mode. Enable it, restart and confirm when prompted. If the option is missing, connect by USB and use Show Developer Mode.",
                         dismissible: false), dismiss: {})
+                    Button(DesktopLanguage.copy("Show Developer Mode")) { prepareDeveloperMode(device) }
+                        .buttonStyle(RefractionQuietButtonStyle())
+                        .modifier(RefractionHandCursor())
+                        .disabled(!device.trusted || !device.usb || discoveryFailed || discoveringDevices
+                                  || installer.busy || installer.externalDeviceOperation || updates.blocksInstallerOperation)
+                    if developerModePreparationDevice == device.stableID, let message = developerModePreparation {
+                        Text(DesktopLanguage.copy(message)).font(.caption).foregroundStyle(.secondary)
+                    }
                 }
                 if nativeUSBPreview {
                     RefractionNoticeCard(notice: .init(id: "usb-preview", scope: .devices, kind: .information,
@@ -8584,6 +8637,16 @@ private struct InstallerView: View {
                     }
                     if let id = item.udid {
                         Text(DesktopLanguage.copy("UDID: ") + DesktopLanguage.technical(id)).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
+                    }
+                    if !item.isAppleTV && item.trusted && item.usb && !item.ready
+                        && (item.modelIdentifier?.hasPrefix("iPhone") == true || item.modelIdentifier?.hasPrefix("iPad") == true) {
+                        Button(DesktopLanguage.copy("Show Developer Mode")) { prepareDeveloperMode(item) }
+                            .buttonStyle(RefractionQuietButtonStyle())
+                            .disabled(discoveryFailed || discoveringDevices || installer.busy
+                                      || installer.externalDeviceOperation || updates.blocksInstallerOperation)
+                        if developerModePreparationDevice == item.stableID, let message = developerModePreparation {
+                            Text(DesktopLanguage.copy(message)).font(.caption).foregroundStyle(.secondary)
+                        }
                     }
                     if item.developerModeRequired {
                         Text(DesktopLanguage.copy("Enable Developer Mode in Settings → Privacy & Security on your device, then restart and confirm."))

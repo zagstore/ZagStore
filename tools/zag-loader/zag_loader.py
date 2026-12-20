@@ -1005,6 +1005,9 @@ def install_verified(release, local_source, apple_root, endpoint, upgrade_team, 
         artifact.extract(archive, unsigned)
     app = unsigned / relative
     components = desktop.signing_components(app, artifact.ORIGINAL)
+    runtime_group = desktop.runtime_components(components)
+    artifact.require(not runtime_group or endpoint is None,
+                     "Zag Containers requires native Apple authentication for App Group provisioning")
     target, udid = device.usb_device()
     device.check_compatibility(info)
     # A local account-transfer upgrade may resolve its exact team from
@@ -1103,7 +1106,7 @@ def install_verified(release, local_source, apple_root, endpoint, upgrade_team, 
 
     auth, helper, openssl, anisette = cache.installer_tools(ROOT, native=endpoint is None)
     store = desktop.credential_store(helper)
-    portal = desktop.Provisioning(endpoint, udid, store, openssl, choose_team, approve, anisette, upgrade or fresh_local, components)
+    portal = desktop.Provisioning(endpoint, udid, store, openssl, choose_team, approve, anisette, upgrade or fresh_local, components, runtime_group=runtime_group)
     # Offer portability for capable official releases, including verified
     # in-place upgrades. The receiving app validates an empty account library,
     # the exact installed signer, Personal Team and portable session.
@@ -1140,7 +1143,7 @@ def install_verified(release, local_source, apple_root, endpoint, upgrade_team, 
                              "Invalid signing recovery request")
 
         check_authorization(release)
-    signed = desktop.sign(artifact, app, relative, team, udid, identity, profiles, components, root, helper, scratch)
+    signed = desktop.sign(artifact, app, relative, team, udid, identity, profiles, components, root, helper, scratch, runtime_group=runtime_group)
     progress("installation")
     result = validate_and_install(signed, release, team, root, scratch, device, target, udid,
                                   approve, identity.certificate, installed, check_authorization,

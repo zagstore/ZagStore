@@ -16,6 +16,7 @@ use isideload::{
     auth::grandslam::GrandSlam,
     dev::{
         app_ids::AppIdsApi,
+        app_groups::AppGroupsApi,
         certificates::CertificatesApi,
         developer_session::DeveloperSession,
         device_type::{
@@ -865,6 +866,12 @@ async fn run(stage: &mut &'static str) -> Result<(), Report> {
     } else {
         None
     };
+    let runtime_group = config["runtime_group"] == true;
+    if runtime_group && (inventory_only || imported_prefix.is_some()
+        || config["provider"] != "native" || !matches!(platform.devices.clone(), Ios)
+        || suffixes.len() != 2 || !suffixes.contains(&"") || !suffixes.contains(&".LiveProcess")) {
+        bail!("Invalid integrated Store runtime group scope");
+    }
     let imported_name = config.get("imported_name").map(|_| field(&config, "imported_name")).transpose()?;
     if let Some(name) = imported_name {
         if imported_prefix.is_none() || name.len() > 36 ||
@@ -1133,12 +1140,16 @@ async fn run(stage: &mut &'static str) -> Result<(), Report> {
             bail!("App ID inventory confirmation was not accepted");
         }
     }
+    let runtime_group_id = format!("group.app.zagstore.runtime.{team_id}");
+    if runtime_group && relay(json!({"event":"runtime_group_consent","group":runtime_group_id}))? != true {
+        bail!("Runtime group provisioning not authorized");
+    }
     *stage = "development certificate inventory";
     check_session()?;
     let available = development_inventory(&mut session, &team).await?;
     let answer = relay(json!({"event":"certificate","certificates":available.iter()
         .map(|der| BASE64_STANDARD.encode(der)).collect::<Vec<_>>()}))?;
-    let replacement_allowed = config["provider"] == "native" && config["allow_certificate_replacement"] == true;
+    let replacement_allowed = !runtime_group && config["provider"] == "native" && config["allow_certificate_replacement"] == true;
     let certificate = if answer == json!({"replacement":true}) && replacement_allowed {
         replace_certificate(&mut session, &team, &check_session, stage).await?
             .ok_or_else(|| report!("No certificate replacement authorized or available"))?
@@ -1211,6 +1222,13 @@ async fn run(stage: &mut &'static str) -> Result<(), Report> {
             plist!(dict {"teamId": team_id}),
         )
         .await?;
+    let group = if runtime_group {
+        *stage = "Apple runtime App Group registration";
+        check_session()?;
+        let group = session.ensure_app_group(&team, "Zag Containers Runtime", &runtime_group_id, Ios).await?;
+        if group.identifier != runtime_group_id { bail!("Unexpected Apple App Group"); }
+        Some(group)
+    } else { None };
     for suffix in suffixes {
         *stage = "Apple app identifier registration";
         check_session()?;
@@ -1265,6 +1283,17 @@ async fn run(stage: &mut &'static str) -> Result<(), Report> {
             }
             app.app_id_id
         };
+        if let Some(group) = group.as_ref() {
+            *stage = "Apple runtime App Group assignment";
+            check_session()?;
+            let inventory = session.list_app_ids(&team, Ios).await?;
+            let mut component = inventory.app_ids.into_iter()
+                .find(|row| row.identifier == identifier && row.app_id_id == app_id)
+                .ok_or_else(|| report!("Apple did not return the exact registered runtime App ID"))?;
+            component.ensure_group_feature(&mut session, &team).await?;
+            check_session()?;
+            session.assign_app_group(&team, group, &component, Ios).await?;
+        }
         *stage = "Apple Personal Team profile";
         check_session()?;
         let result = session
