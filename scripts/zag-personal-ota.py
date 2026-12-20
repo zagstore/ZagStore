@@ -254,6 +254,12 @@ def validate(ipa, team, udid, root, probe=False, expected_signer=None, *,
         expiry = []
         renewal_components = []
         components = [app] + sorted(p for p in app.rglob("*") if p.is_dir() and p.suffix in (".appex", ".app"))
+        runtime = imported_destination is None and not probe and any(
+            plistlib.loads((component / "Info.plist").read_bytes()).get("CFBundleIdentifier")
+            == bundle + ".LiveProcess" for component in components[1:])
+        if runtime:
+            require(set(components) == {app, app / "PlugIns/LiveProcess.appex"},
+                    "Unexpected integrated Store component inventory")
         if imported_destination is not None:
             require(1 <= len(components) <= 32 and not any(app.rglob("*.xpc")),
                     "Unexpected imported nested application")
@@ -307,6 +313,22 @@ def validate(ipa, team, udid, root, probe=False, expected_signer=None, *,
                                               "-CAfile", str(root), "-no-CApath",
                                               "-in", str(component / "embedded.mobileprovision")))
             entitlements = read_signed_entitlements(component, component_path)
+            if runtime:
+                qualified = team + "." + identifier
+                required_group = "group.app.zagstore.runtime." + team
+                allowed = profile.get("Entitlements", {})
+                expected = {"application-identifier": qualified,
+                            "com.apple.developer.team-identifier": team,
+                            "get-task-allow": True,
+                            "keychain-access-groups": [qualified],
+                            "com.apple.security.application-groups": [required_group]}
+                groups = allowed.get("com.apple.security.application-groups", []) if isinstance(allowed, dict) else []
+                require(identifier == (bundle if component == app else bundle + ".LiveProcess")
+                        and isinstance(allowed, dict)
+                        and allowed.get("application-identifier") == qualified
+                        and isinstance(groups, list) and required_group in groups
+                        and entitlements == expected,
+                        "Runtime App Group or isolated Keychain entitlement mismatch")
             profile_expiry = validate_profile(profile, entitlements, signer, team, identifier, udid, now)
             expiry.append(min(certificate_expiry, profile_expiry))
             if renewal_evidence:
