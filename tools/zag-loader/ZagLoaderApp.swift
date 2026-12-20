@@ -6584,7 +6584,7 @@ private struct InstallerView: View {
     @MainActor private func prepareDeveloperMode(_ item: WiredDevice) {
         guard !fullUpdateTest, !discoveryFailed, !discoveringDevices, !installer.busy,
               !installer.externalDeviceOperation, !updates.blocksInstallerOperation,
-              item.trusted, item.usb, !item.isAppleTV, !item.ready,
+              item.trusted, item.usb, !item.isAppleTV,
               (item.modelIdentifier?.hasPrefix("iPhone") == true || item.modelIdentifier?.hasPrefix("iPad") == true),
               let id = item.udid,
               devices.contains(where: { $0.stableID == item.stableID && $0.trusted && $0.usb }),
@@ -7876,13 +7876,12 @@ private struct InstallerView: View {
                                 }.disabled(!canPerformDeviceCommand(.pairing, id: item.stableID))
                                 }
                                 Divider()
-                                if !item.isAppleTV && item.trusted && item.usb && !item.ready
-                                    && (item.modelIdentifier?.hasPrefix("iPhone") == true || item.modelIdentifier?.hasPrefix("iPad") == true) {
+                                if !item.isAppleTV {
                                     deviceMenuLink(DesktopLanguage.copy("Show Developer Mode"), systemImage: "gearshape") {
                                         inspectedDeviceID = item.stableID
                                         showDeviceDetails = true
                                         prepareDeveloperMode(item)
-                                    }.disabled(discoveryFailed || discoveringDevices || installer.busy
+                                    }.disabled(!item.trusted || !item.usb || discoveryFailed || discoveringDevices || installer.busy
                                                 || installer.externalDeviceOperation || updates.blocksInstallerOperation)
                                 }
                                 deviceMenuLink(DesktopLanguage.copy("Check Connection"), systemImage: "arrow.clockwise") {
@@ -8638,7 +8637,7 @@ private struct InstallerView: View {
                     if let id = item.udid {
                         Text(DesktopLanguage.copy("UDID: ") + DesktopLanguage.technical(id)).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
                     }
-                    if !item.isAppleTV && item.trusted && item.usb && !item.ready
+                    if !item.isAppleTV && item.trusted && item.usb
                         && (item.modelIdentifier?.hasPrefix("iPhone") == true || item.modelIdentifier?.hasPrefix("iPad") == true) {
                         Button(DesktopLanguage.copy("Show Developer Mode")) { prepareDeveloperMode(item) }
                             .buttonStyle(RefractionQuietButtonStyle())
