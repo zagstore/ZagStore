@@ -107,6 +107,57 @@ class RuntimeCapabilitiesTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             portal.handle({"event": "certificate_replacement", "candidates": []})
 
+    def test_memory_limit_signed_only_when_profile_grants_it(self):
+        iml = desktop.INCREASED_MEMORY_LIMIT
+        self.assertNotIn(iml, desktop.personal_entitlements(artifact, profile(), LEAF, TEAM, UDID, runtime_group=True))
+        for value in (1, "true", [True]):
+            p = profile()
+            p["Entitlements"][iml] = value
+            self.assertNotIn(iml, desktop.personal_entitlements(artifact, p, LEAF, TEAM, UDID, runtime_group=True))
+        for suffix in ("", ".LiveProcess"):
+            p = profile(suffix)
+            p["Entitlements"][iml] = True
+            rows = desktop.personal_entitlements(artifact, p, LEAF, TEAM, UDID, suffix, runtime_group=True)
+            self.assertIs(rows[iml], True)
+            self.assertEqual(set(rows) - {iml}, set(desktop.personal_entitlements(
+                artifact, profile(suffix), LEAF, TEAM, UDID, suffix, runtime_group=True)))
+        p = profile()
+        p["Entitlements"][iml] = True
+        self.assertNotIn(iml, desktop.personal_entitlements(artifact, p, LEAF, TEAM, UDID))
+
+    def test_memory_consent_optional_and_results_recorded(self):
+        portal = desktop.Provisioning(None, UDID, Mock(), "openssl", lambda _: TEAM, Mock(),
+                                      native_helper="native", runtime_group=True,
+                                      components={"": "", "PlugIns/LiveProcess.appex": ".LiveProcess"})
+        portal.team, portal.identity = TEAM, Mock()
+        consent = {"event": "memory_capability_consent", "capability": "INCREASED_MEMORY_LIMIT"}
+        with patch.object(desktop, "confirm_action", return_value="MEMORY"):
+            self.assertTrue(portal.handle(consent))
+        with patch.object(desktop, "confirm_action", return_value="skip"):
+            self.assertFalse(portal.handle(consent))
+        with self.assertRaises(ValueError):
+            portal.handle({"event": "memory_capability_consent", "capability": "OTHER"})
+        self.assertTrue(portal.handle({"event": "memory_capability", "suffix": ".LiveProcess", "status": "refused"}))
+        self.assertEqual(portal.memory_capability, {".LiveProcess": "refused"})
+        with self.assertRaises(ValueError):
+            portal.handle({"event": "memory_capability", "suffix": ".Other", "status": "requested"})
+        plain = desktop.Provisioning(None, UDID, Mock(), "openssl", lambda _: TEAM, Mock(), native_helper="native")
+        plain.team, plain.identity = TEAM, Mock()
+        with self.assertRaises(ValueError):
+            plain.handle(consent)
+
+    def test_memory_request_is_consented_and_non_fatal(self):
+        source = (ROOT / "AppleAuthCore/zag-isideload/examples/zag_desktop.rs").read_text()
+        consent = source.index('"event":"memory_capability_consent"')
+        request = source.index("session.add_increased_memory_limit(&team, &component)")
+        self.assertLess(consent, source.index("session.ensure_app_group(&team"))
+        self.assertLess(source.index("session.assign_app_group(&team"), request)
+        self.assertLess(request, source.index('*stage = "Apple Personal Team profile"'))
+        self.assertIn("runtime_group\n        && relay(", source)
+        call = source[request - 200:request + 200]
+        self.assertIn("Err(_) => \"refused\"", call)
+        self.assertNotIn("add_increased_memory_limit(&team, &component).await?", source)
+
     def test_runtime_group_requires_native_nonimported_install(self):
         with self.assertRaises(ValueError):
             desktop.Provisioning("https://example.org", UDID, Mock(), "openssl", Mock(), Mock(),

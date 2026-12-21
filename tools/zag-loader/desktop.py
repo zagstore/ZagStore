@@ -682,6 +682,7 @@ class Provisioning:
         self.upgrade = upgrade
         self.components = components if components is not None else {"": ""}
         self.runtime_group = runtime_group
+        self.memory_capability = {}
         require(not runtime_group or (imported_bundle is None and platform == "ios"
                 and self.native is not None and endpoint is None and runtime_components(self.components)),
                 "Runtime group requires authenticated native integrated Store provisioning")
@@ -905,6 +906,20 @@ class Provisioning:
                 "Existing signing identities are not replaced by this capability operation.",
                 "RUNTIME-GROUP", "Continue") == "RUNTIME-GROUP",
                 "Runtime App Group provisioning cancelled")
+            return True
+        if event == "memory_capability_consent":
+            require(self.runtime_group and self.identity is not None and self.team is not None
+                    and message.get("capability") == "INCREASED_MEMORY_LIMIT", "Unexpected memory capability request")
+            return confirm_action(self.approve,
+                "Optionally, Zag Loader can ask Apple to enable Increased Memory Limit on the Zag Store and "
+                "LiveProcess App IDs, so guest apps in Zag Containers may use more memory. Apple decides whether "
+                "your team can use it; if Apple refuses, installation continues without it. It does not "
+                "guarantee a fixed amount of memory.",
+                "MEMORY", "Request") == "MEMORY"
+        if event == "memory_capability":
+            require(self.runtime_group and message.get("suffix") in ("", ".LiveProcess")
+                    and message.get("status") in ("requested", "refused"), "Unexpected memory capability result")
+            self.memory_capability[message["suffix"]] = message["status"]
             return True
         if event == "app_id_inventory":
             require(self.imported_bundle is not None and self.identity is not None,
@@ -1275,6 +1290,9 @@ class AppIDInventory(Provisioning):
             self._pending_password = None
             self.saved_session = None
 
+INCREASED_MEMORY_LIMIT = "com.apple.developer.kernel.increased-memory-limit"
+
+
 def personal_entitlements(artifact, profile, certificate, team, udid, suffix="", *, imported_bundle=None, runtime_group=False):
     if imported_bundle is not None:
         from ipa_preview import mapped_import_bundle
@@ -1304,6 +1322,9 @@ def personal_entitlements(artifact, profile, certificate, team, udid, suffix="",
         require(profile["Entitlements"].get("application-identifier") == qualified,
                 "Runtime component requires an exact Apple App ID")
         entitlements["com.apple.security.application-groups"] = [group]
+        # Build 84: signed only when Apple's profile grants it as boolean true.
+        if scope.get(INCREASED_MEMORY_LIMIT) is True:
+            entitlements[INCREASED_MEMORY_LIMIT] = True
     artifact.validate_profile(profile, entitlements, certificate, team, identifier, udid,
                               dt.datetime.now(dt.timezone.utc))
     return entitlements
