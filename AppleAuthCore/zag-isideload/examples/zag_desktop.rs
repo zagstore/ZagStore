@@ -1149,6 +1149,9 @@ async fn run(stage: &mut &'static str) -> Result<(), Report> {
     // never stops installation (the profile then simply lacks the grant).
     let memory_limit = runtime_group
         && relay(json!({"event":"memory_capability_consent","capability":"INCREASED_MEMORY_LIMIT"}))? == true;
+    // Build 85: Extended Virtual Addressing, asked separately.
+    let extended_addressing = runtime_group
+        && relay(json!({"event":"memory_capability_consent","capability":"EXTENDED_VIRTUAL_ADDRESSING"}))? == true;
     *stage = "development certificate inventory";
     check_session()?;
     let available = development_inventory(&mut session, &team).await?;
@@ -1306,6 +1309,16 @@ async fn run(stage: &mut &'static str) -> Result<(), Report> {
                     Err(_) => "refused",
                 };
                 let _: Value = relay(json!({"event":"memory_capability","suffix":suffix,"status":status}))?;
+            }
+            if extended_addressing {
+                *stage = "Apple memory capability";
+                check_session()?;
+                let status = match session.add_memory_capability(&team, &component, "EXTENDED_VIRTUAL_ADDRESSING").await {
+                    Ok(()) => "requested",
+                    Err(_) => "refused",
+                };
+                let _: Value = relay(json!({"event":"memory_capability","suffix":suffix,
+                    "capability":"EXTENDED_VIRTUAL_ADDRESSING","status":status}))?;
             }
         }
         *stage = "Apple Personal Team profile";

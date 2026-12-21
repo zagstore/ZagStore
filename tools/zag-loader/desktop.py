@@ -909,7 +909,13 @@ class Provisioning:
             return True
         if event == "memory_capability_consent":
             require(self.runtime_group and self.identity is not None and self.team is not None
-                    and message.get("capability") == "INCREASED_MEMORY_LIMIT", "Unexpected memory capability request")
+                    and message.get("capability") in MEMORY_CAPABILITY_IDS, "Unexpected memory capability request")
+            if message["capability"] == "EXTENDED_VIRTUAL_ADDRESSING":
+                return confirm_action(self.approve,
+                    "Optionally, Zag Loader can also ask Apple to enable Extended Virtual Addressing on the Zag Store "
+                    "and LiveProcess App IDs, which gives apps a larger address space. Apple decides whether your "
+                    "team can use it; if Apple refuses, installation continues without it.",
+                    "ADDRESSING", "Request") == "ADDRESSING"
             return confirm_action(self.approve,
                 "Optionally, Zag Loader can ask Apple to enable Increased Memory Limit on the Zag Store and "
                 "LiveProcess App IDs, so guest apps in Zag Containers may use more memory. Apple decides whether "
@@ -917,9 +923,14 @@ class Provisioning:
                 "guarantee a fixed amount of memory.",
                 "MEMORY", "Request") == "MEMORY"
         if event == "memory_capability":
+            capability = message.get("capability", "INCREASED_MEMORY_LIMIT")
             require(self.runtime_group and message.get("suffix") in ("", ".LiveProcess")
+                    and capability in MEMORY_CAPABILITY_IDS
                     and message.get("status") in ("requested", "refused"), "Unexpected memory capability result")
-            self.memory_capability[message["suffix"]] = message["status"]
+            if capability == "INCREASED_MEMORY_LIMIT":
+                self.memory_capability[message["suffix"]] = message["status"]
+            else:
+                self.memory_capability[message["suffix"] + "|" + capability] = message["status"]
             return True
         if event == "app_id_inventory":
             require(self.imported_bundle is not None and self.identity is not None,
@@ -1291,6 +1302,9 @@ class AppIDInventory(Provisioning):
             self.saved_session = None
 
 INCREASED_MEMORY_LIMIT = "com.apple.developer.kernel.increased-memory-limit"
+EXTENDED_VIRTUAL_ADDRESSING = "com.apple.developer.kernel.extended-virtual-addressing"
+# Apple's developer-services capability types for the two entitlements.
+MEMORY_CAPABILITY_IDS = ("INCREASED_MEMORY_LIMIT", "EXTENDED_VIRTUAL_ADDRESSING")
 
 
 def personal_entitlements(artifact, profile, certificate, team, udid, suffix="", *, imported_bundle=None, runtime_group=False):
@@ -1323,8 +1337,9 @@ def personal_entitlements(artifact, profile, certificate, team, udid, suffix="",
                 "Runtime component requires an exact Apple App ID")
         entitlements["com.apple.security.application-groups"] = [group]
         # Build 84: signed only when Apple's profile grants it as boolean true.
-        if scope.get(INCREASED_MEMORY_LIMIT) is True:
-            entitlements[INCREASED_MEMORY_LIMIT] = True
+        for key in (INCREASED_MEMORY_LIMIT, EXTENDED_VIRTUAL_ADDRESSING):
+            if scope.get(key) is True:
+                entitlements[key] = True
     artifact.validate_profile(profile, entitlements, certificate, team, identifier, udid,
                               dt.datetime.now(dt.timezone.utc))
     return entitlements
