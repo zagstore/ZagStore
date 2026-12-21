@@ -181,6 +181,22 @@ pub trait AppIdsApi {
         team: &DeveloperTeam,
         app_id: &AppId,
     ) -> Result<(), Report> {
+        self.add_memory_capability(team, app_id, "INCREASED_MEMORY_LIMIT").await
+    }
+
+    /// Asks Apple to enable one of the two memory capabilities on an App ID
+    /// (Apple's capability types, as used by its own portal and by Fastlane's
+    /// `update_capability`). Only these two identifiers are accepted; Apple
+    /// decides whether the team may use them.
+    async fn add_memory_capability(
+        &mut self,
+        team: &DeveloperTeam,
+        app_id: &AppId,
+        capability: &str,
+    ) -> Result<(), Report> {
+        if !matches!(capability, "INCREASED_MEMORY_LIMIT" | "EXTENDED_VIRTUAL_ADDRESSING") {
+            bail!("Unsupported memory capability");
+        }
         let dev_session = self.developer_session();
 
         let mut headers = dev_session
@@ -204,12 +220,12 @@ pub trait AppIdsApi {
                 ))?
                 .headers(headers)
                 .body(format!(
-                "{{\"data\":{{\"relationships\":{{\"bundleIdCapabilities\":{{\"data\":[{{\"relationships\":{{\"capability\":{{\"data\":{{\"id\":\"INCREASED_MEMORY_LIMIT\",\"type\":\"capabilities\"}}}}}},\"type\":\"bundleIdCapabilities\",\"attributes\":{{\"settings\":[],\"enabled\":true}}}}]}}}},\"id\":\"{}\",\"attributes\":{{\"hasExclusiveManagedCapabilities\":false,\"teamId\":\"{}\",\"bundleType\":\"bundle\",\"identifier\":\"{}\",\"seedId\":\"{}\",\"name\":\"{}\"}},\"type\":\"bundleIds\"}}}}",
-                app_id.app_id_id, team.team_id, app_id.identifier, team.team_id, app_id.name
+                "{{\"data\":{{\"relationships\":{{\"bundleIdCapabilities\":{{\"data\":[{{\"relationships\":{{\"capability\":{{\"data\":{{\"id\":\"{}\",\"type\":\"capabilities\"}}}}}},\"type\":\"bundleIdCapabilities\",\"attributes\":{{\"settings\":[],\"enabled\":true}}}}]}}}},\"id\":\"{}\",\"attributes\":{{\"hasExclusiveManagedCapabilities\":false,\"teamId\":\"{}\",\"bundleType\":\"bundle\",\"identifier\":\"{}\",\"seedId\":\"{}\",\"name\":\"{}\"}},\"type\":\"bundleIds\"}}}}",
+                capability, app_id.app_id_id, team.team_id, app_id.identifier, team.team_id, app_id.name
             ))
                 .send()
-                .await.context("Failed to request increased memory entitlement")?
-                .error_for_status().context("Failed to add increased memory entitlement")?;
+                .await.context("Failed to request memory capability")?
+                .error_for_status().context("Apple did not enable the memory capability")?;
 
         Ok(())
     }

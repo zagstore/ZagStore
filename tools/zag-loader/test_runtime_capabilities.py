@@ -125,6 +125,54 @@ class RuntimeCapabilitiesTests(unittest.TestCase):
         p["Entitlements"][iml] = True
         self.assertNotIn(iml, desktop.personal_entitlements(artifact, p, LEAF, TEAM, UDID))
 
+    def test_extended_addressing_signed_only_when_profile_grants_it(self):
+        eva = desktop.EXTENDED_VIRTUAL_ADDRESSING
+        self.assertEqual(eva, "com.apple.developer.kernel.extended-virtual-addressing")
+        for value in (1, "true", None):
+            p = profile()
+            if value is not None:
+                p["Entitlements"][eva] = value
+            self.assertNotIn(eva, desktop.personal_entitlements(artifact, p, LEAF, TEAM, UDID, runtime_group=True))
+        for suffix in ("", ".LiveProcess"):
+            p = profile(suffix)
+            p["Entitlements"][eva] = True
+            p["Entitlements"][desktop.INCREASED_MEMORY_LIMIT] = True
+            rows = desktop.personal_entitlements(artifact, p, LEAF, TEAM, UDID, suffix, runtime_group=True)
+            self.assertIs(rows[eva], True)
+            self.assertIs(rows[desktop.INCREASED_MEMORY_LIMIT], True)
+        p = profile()
+        p["Entitlements"][eva] = True
+        self.assertNotIn(eva, desktop.personal_entitlements(artifact, p, LEAF, TEAM, UDID))
+
+    def test_extended_addressing_consent_and_result(self):
+        portal = desktop.Provisioning(None, UDID, Mock(), "openssl", lambda _: TEAM, Mock(),
+                                      native_helper="native", runtime_group=True,
+                                      components={"": "", "PlugIns/LiveProcess.appex": ".LiveProcess"})
+        portal.team, portal.identity = TEAM, Mock()
+        consent = {"event": "memory_capability_consent", "capability": "EXTENDED_VIRTUAL_ADDRESSING"}
+        with patch.object(desktop, "confirm_action", return_value="ADDRESSING") as confirm:
+            self.assertTrue(portal.handle(consent))
+            self.assertIn("Extended Virtual Addressing", confirm.call_args[0][1])
+        with patch.object(desktop, "confirm_action", return_value="skip"):
+            self.assertFalse(portal.handle(consent))
+        self.assertTrue(portal.handle({"event": "memory_capability", "suffix": "", "status": "refused",
+                                       "capability": "EXTENDED_VIRTUAL_ADDRESSING"}))
+        self.assertEqual(portal.memory_capability, {"|EXTENDED_VIRTUAL_ADDRESSING": "refused"})
+        with self.assertRaises(ValueError):
+            portal.handle({"event": "memory_capability", "suffix": "", "status": "requested", "capability": "INCREASED_MEMORY_LIMIT_DEBUGGING"})
+
+    def test_memory_capability_ids_are_allow_listed_in_rust(self):
+        source = (ROOT / "AppleAuthCore/zag-isideload/src/dev/app_ids.rs").read_text()
+        self.assertIn('matches!(capability, "INCREASED_MEMORY_LIMIT" | "EXTENDED_VIRTUAL_ADDRESSING")', source)
+        desktop_rs = (ROOT / "AppleAuthCore/zag-isideload/examples/zag_desktop.rs").read_text()
+        call = desktop_rs.index('add_memory_capability(&team, &component, "EXTENDED_VIRTUAL_ADDRESSING")')
+        self.assertIn('Err(_) => "refused"', desktop_rs[call:call + 200])
+        eva_consent = desktop_rs.index('"capability":"EXTENDED_VIRTUAL_ADDRESSING"}))? == true')
+        iml_consent = desktop_rs.index('"capability":"INCREASED_MEMORY_LIMIT"}))? == true')
+        self.assertLess(iml_consent, eva_consent)
+        self.assertLess(eva_consent, desktop_rs.index('*stage = "development certificate inventory"', iml_consent))
+        self.assertLess(eva_consent, call)
+
     def test_memory_consent_optional_and_results_recorded(self):
         portal = desktop.Provisioning(None, UDID, Mock(), "openssl", lambda _: TEAM, Mock(),
                                       native_helper="native", runtime_group=True,
