@@ -1144,6 +1144,11 @@ async fn run(stage: &mut &'static str) -> Result<(), Report> {
     if runtime_group && relay(json!({"event":"runtime_group_consent","group":runtime_group_id}))? != true {
         bail!("Runtime group provisioning not authorized");
     }
+    // Build 84: Increased Memory Limit for Zag Store and its LiveProcess
+    // runtime, only with the user's confirmation. Apple decides; a refusal
+    // never stops installation (the profile then simply lacks the grant).
+    let memory_limit = runtime_group
+        && relay(json!({"event":"memory_capability_consent","capability":"INCREASED_MEMORY_LIMIT"}))? == true;
     *stage = "development certificate inventory";
     check_session()?;
     let available = development_inventory(&mut session, &team).await?;
@@ -1293,6 +1298,15 @@ async fn run(stage: &mut &'static str) -> Result<(), Report> {
             component.ensure_group_feature(&mut session, &team).await?;
             check_session()?;
             session.assign_app_group(&team, group, &component, Ios).await?;
+            if memory_limit {
+                *stage = "Apple memory capability";
+                check_session()?;
+                let status = match session.add_increased_memory_limit(&team, &component).await {
+                    Ok(()) => "requested",
+                    Err(_) => "refused",
+                };
+                let _: Value = relay(json!({"event":"memory_capability","suffix":suffix,"status":status}))?;
+            }
         }
         *stage = "Apple Personal Team profile";
         check_session()?;
