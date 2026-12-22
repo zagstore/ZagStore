@@ -78,7 +78,11 @@ public sealed partial class MainWindow : Window
     private Button browse = null!;
     private Button official = null!;
     private Button localZagStore = null!;
-    private CheckBox containersOption = null!;
+    private ZagSwitch containersOption = null!;
+    private TextBlock containersNote = null!;
+    private FrameworkElement containersPanel = null!;
+    // Configuration of the local Zag Store IPA being installed (true = Containers), or null.
+    private bool? detectedContainers;
     private Button? pair;
     private Button? resume, findRescue;
     private bool advancedExpanded, rescueExpanded;
@@ -309,6 +313,11 @@ public sealed partial class MainWindow : Window
         BrushFor("Ghost", "#8CFFFFFF", "#08FFFFFF");
         BrushFor("DisclosureHoverBrush", "#122F4FD6", "#128EA3FF");
         BrushFor("Live", "#28CD41", "#32D74B");
+        // ZagSwitch: the website's --bg-sunken, --border-strong, --text-primary and --focus-ring.
+        BrushFor("SwitchTrack", "#EEF2F9", "#03040A");
+        BrushFor("SwitchEdge", "#2E1E305A", "#33A0B4FF");
+        BrushFor("SwitchLabel", "#0F1729", "#F3F5FB");
+        BrushFor("FocusRing", "#3A5CE8", "#8EA3FF");
         Background = (Brush)resources["CanvasColor"];
         Foreground = (Brush)resources["Ink"];
         LoaderWindowAppearance.Set(dark);
@@ -1093,9 +1102,12 @@ public sealed partial class MainWindow : Window
         localZagStore.Content = Line(Symbol("zagmark",14,"Blue"),localLabel);
         localZagStore.Margin = new Thickness(0,0,0,12);
         localZagStore.ToolTip = T("Install an unpublished Zag Store candidate with full Signing Setup");
-        var containers = new CheckBox { Content = T("Include Zag Containers"), IsChecked = preferences.Containers,
-            Foreground = Paint("Ink"), Margin = new Thickness(0,0,0,12), VerticalAlignment = VerticalAlignment.Center,
+        // The website installation-page switch (ZagSwitch), as on macOS.
+        var containers = new ZagSwitch { Content = T("Include Zag Containers"), IsChecked = preferences.Containers,
+            VerticalAlignment = VerticalAlignment.Center,
             ToolTip = T("When upgrading, choose the configuration already installed so Containers is kept.") };
+        AutomationProperties.SetName(containers, T("Include Zag Containers"));
+        ToolTipService.SetShowOnDisabled(containers, true);
         containersOption = containers;
         containers.Click += (_,_) =>
         {
@@ -1105,13 +1117,22 @@ public sealed partial class MainWindow : Window
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             { preferences.Containers = old; containers.IsChecked = old; status.Text = T("Unable to save settings."); }
         };
-        // Same row as Local Zag Store: no extra height for the device list.
+        // Same row as Local Zag Store, right-aligned; the reason or detected configuration below.
+        localZagStore.Margin = new Thickness(0);
+        localZagStore.VerticalAlignment = VerticalAlignment.Center;
         var optionsRow = new DockPanel { LastChildFill = false };
         DockPanel.SetDock(containers, Dock.Right);
         optionsRow.Children.Add(containers);
         DockPanel.SetDock(localZagStore, Dock.Left);
         optionsRow.Children.Add(localZagStore);
-        sealArea.Children.Add(optionsRow);
+        containersNote = new TextBlock { FontSize = 12, TextAlignment = TextAlignment.Right, TextWrapping = TextWrapping.Wrap,
+            HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0,6,0,0), Visibility = Visibility.Collapsed };
+        containersNote.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+        var optionsPanel = new StackPanel { Margin = new Thickness(0,0,0,12) };
+        optionsPanel.Children.Add(optionsRow);
+        optionsPanel.Children.Add(containersNote);
+        containersPanel = optionsPanel;
+        sealArea.Children.Add(optionsPanel);
         desktopNoticeStack = new StackPanel { Visibility = Visibility.Collapsed };
         sealArea.Children.Add(desktopNoticeStack);
         RenderDesktopNotices();
@@ -1541,6 +1562,42 @@ public sealed partial class MainWindow : Window
         installReadinessCard.Visibility = Visibility.Visible;
     }
 
+    // Always shown; disabled with a reason where Containers can't apply, and showing the
+    // configuration detected from a local Zag Store IPA (same rules and text as macOS).
+    private void RefreshContainersOption()
+    {
+        containersOption.IsChecked = detectedContainers ?? preferences.Containers;
+        containersOption.Locked = detectedContainers is not null;
+        containersOption.IsEnabled = !busy && selected?.Transport != "tvos";
+        string? note = selected?.Transport == "tvos" ? "Zag Containers is available for iPhone and iPad."
+            : detectedContainers switch
+            {
+                true => "Containers configuration, detected from the selected IPA.",
+                false => "Standard configuration, detected from the selected IPA.",
+                null => null
+            };
+        containersNote.Text = note is null ? "" : T(note);
+        containersNote.Visibility = note is null ? Visibility.Collapsed : Visibility.Visible;
+        containersOption.ToolTip = T(note ?? "When upgrading, choose the configuration already installed so Containers is kept.");
+    }
+
+    /// The configuration a Zag Store IPA carries, from its extensions: true = Containers
+    /// (only LiveProcess), false = Standard (none), null = anything else. The engine checks again.
+    private static bool? LocalConfiguration(JsonElement ipa)
+    {
+        if (ipa.Field("unreadableExtensions") is { ValueKind: JsonValueKind.Number } unreadable && unreadable.GetInt32() != 0)
+            return null;
+        if (ipa.Field("extensions") is not { ValueKind: JsonValueKind.Array } extensions)
+            return null;
+        var identifiers = extensions.EnumerateArray().Select(e => e.ValueKind == JsonValueKind.String ? e.GetString() : null).ToList();
+        return identifiers switch
+        {
+            [] => false,
+            ["app.zagstore.ios.LiveProcess"] => true,
+            _ => null
+        };
+    }
+
     private void UpdateActions()
     {
         if (official is null)
@@ -1551,11 +1608,8 @@ public sealed partial class MainWindow : Window
         browse.IsEnabled = CanImport;
         localZagStore.Visibility = installEnabled && selected?.Transport != "tvos" ? Visibility.Visible : Visibility.Collapsed;
         localZagStore.IsEnabled = CanInstall && selected?.Transport == "usb";
-        // Always shown; disabled with a reason where Containers can't apply (as on macOS).
-        containersOption.IsEnabled = !busy && selected?.Transport != "tvos";
-        containersOption.ToolTip = T(selected?.Transport == "tvos" ? "Zag Containers is available for iPhone and iPad."
-            : "When upgrading, choose the configuration already installed so Containers is kept.");
-        ToolTipService.SetShowOnDisabled(containersOption, true);
+        if (!busy) detectedContainers = null;
+        RefreshContainersOption();
         localZagStore.ToolTip = T(selected?.Transport == "usb"
             ? "Installation includes signing setup, pairing and, if needed, local Apple authentication provisioning and a first development certificate. On USB, the selected Apple ID session can be transferred if Zag Store has no accounts."
             : "Connect a trusted iPhone or iPad by USB to install a local Zag Store candidate.");
@@ -1996,7 +2050,11 @@ public sealed partial class MainWindow : Window
             var original = deviceList.Items[0];
             RenderDevices();
             if (!ReferenceEquals(original, deviceList.Items[0])) throw new InvalidOperationException("Unstable device row");
+            if (deviceList.SelectedItem is null && deviceList.Items.Count > 0) deviceList.SelectedIndex = 0;
             await Task.Delay(350);
+            UpdateLayout();
+            if (deviceList.SelectedItem is RefractionTile tile) tile.ApplyTemplate();
+            official.ApplyTemplate();
             UpdateLayout();
             var image = new RenderTargetBitmap((int)(ActualWidth * scale), (int)(ActualHeight * scale),
                 96 * scale, 96 * scale, PixelFormats.Pbgra32);
@@ -2007,12 +2065,55 @@ public sealed partial class MainWindow : Window
             image.Render(this);
             var encoder = new PngBitmapEncoder();
             encoder.Frames.Add(BitmapFrame.Create(image));
-            using var output = File.Create(Path.Combine(directory, $"{theme}-{scale*100:0}.png"));
-            encoder.Save(output);
+            using (var output = File.Create(Path.Combine(directory, $"{theme}-{scale*100:0}.png")))
+                encoder.Save(output);
+            if (scale == 1.0) await CaptureContainersSwitch(Path.Combine(directory, "switch"), theme);
 #if VISUAL_REVIEW
             if (scale == 2) await CaptureSheets(directory,theme,selectedTile);
 #endif
         }
+    }
+
+    // The Local Zag Store row in each Include Zag Containers state, at 2x, for comparison
+    // with macOS. Synthetic state only; written to a subfolder (the smoke test counts four
+    // window captures).
+    private async Task CaptureContainersSwitch(string directory, string theme)
+    {
+        Directory.CreateDirectory(directory);
+        var device = selected;
+        var saved = preferences.Containers;
+        var states = new (string Name, bool Containers, bool? Detected, Device? Target)[]
+        {
+            ("off", false, null, device), ("on", true, null, device), ("detected-containers", false, true, device),
+            ("disabled-appletv", true, null, new Device("fixture-tv", "tvos", "AppleTV11,1", "Apple TV", "26.7", true, false))
+        };
+        foreach (var state in states)
+        {
+            preferences.Containers = state.Containers;
+            detectedContainers = state.Detected;
+            selected = state.Target;
+            RefreshContainersOption();
+            await Task.Delay(700);
+            UpdateLayout();
+            double w = containersPanel.ActualWidth, h = containersPanel.ActualHeight;
+            var visual = new DrawingVisual();
+            using (var context = visual.RenderOpen())
+            {
+                context.DrawRectangle((Brush)Application.Current.Resources["CanvasColor"], null, new Rect(0, 0, w + 24, h + 24));
+                context.DrawRectangle(new VisualBrush(containersPanel) { Stretch = Stretch.None, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top },
+                                      null, new Rect(12, 12, w, h));
+            }
+            var image = new RenderTargetBitmap((int)((w + 24) * 2), (int)((h + 24) * 2), 192, 192, PixelFormats.Pbgra32);
+            image.Render(visual);
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(image));
+            using var output = File.Create(Path.Combine(directory, $"{theme}-{state.Name}.png"));
+            encoder.Save(output);
+        }
+        preferences.Containers = saved;
+        detectedContainers = null;
+        selected = device;
+        RefreshContainersOption();
     }
 
     private static bool ValidDeviceId(string id) =>
@@ -2402,10 +2503,14 @@ public sealed partial class MainWindow : Window
                 var ipa = await Engine.InspectIpaAsync(file);
                 if (ipa.Text("bundle") != "app.zagstore.ios" || ipa.Text("version").Length == 0 || ipa.Text("build").Length == 0)
                     throw new InvalidOperationException("Choose an unsigned Zag Store candidate, not an ordinary IPA.");
+                if (LocalConfiguration(ipa) is not bool containersBuild)
+                    throw new InvalidOperationException("This IPA is neither the Standard nor the Containers configuration. Apple ID installations support only these two.");
+                detectedContainers = containersBuild;
+                RefreshContainersOption();
                 arguments.Add("--automatic-setup-consent");
                 arguments.AddRange(["install-local-candidate", file, "--sha256", digest,
                                     "--version", ipa.Text("version"), "--build", ipa.Text("build"),
-                                    "--edition", preferences.Containers ? "containers" : "standard"]);
+                                    "--edition", containersBuild ? "containers" : "standard"]);
             }
             else
             {
