@@ -3314,7 +3314,7 @@ final class InstallerController: ObservableObject {
     private var receivedError = false
     private var cancellationRequested = false
 
-    fileprivate func begin(upgrade: Bool, team: String, resumeSetup: Bool = false, channel: String = "beta", targetID: String? = nil, targetTransport: String? = nil, localCandidate: (URL, ImportedApplication, String)? = nil, importedURL: URL? = nil, importedMetadata: ImportedApplication? = nil, customization: ImportedCustomization? = nil, appIDsOnly: Bool = false, signOut: String? = nil, signInOnly: Bool = false, certificatesOnly: Bool = false, certificateImport: PortalCertificateSnapshot? = nil, certificateExport: (String, URL)? = nil, certificateRevoke: String? = nil, reuseSession: LocalAppleSessionStatus? = nil, tvRecord: String? = nil, tvOS: String? = nil) {
+    fileprivate func begin(upgrade: Bool, team: String, resumeSetup: Bool = false, channel: String = "beta", edition: String = "standard", targetID: String? = nil, targetTransport: String? = nil, localCandidate: (URL, ImportedApplication, String)? = nil, importedURL: URL? = nil, importedMetadata: ImportedApplication? = nil, customization: ImportedCustomization? = nil, appIDsOnly: Bool = false, signOut: String? = nil, signInOnly: Bool = false, certificatesOnly: Bool = false, certificateImport: PortalCertificateSnapshot? = nil, certificateExport: (String, URL)? = nil, certificateRevoke: String? = nil, reuseSession: LocalAppleSessionStatus? = nil, tvRecord: String? = nil, tvOS: String? = nil) {
         guard !busy, !externalDeviceOperation, !fullUpdateTest else { return }
         guard updateOperationBlocked?() != true else {
             postNotice(.init(id: "update-in-progress", scope: .operation, kind: .information,
@@ -3432,7 +3432,7 @@ final class InstallerController: ObservableObject {
                 }
             } else {
                 process.arguments = (process.arguments ?? []) + (resumeSetup ? ["setup", "--team", selectedTeam] :
-                    ["install", "--channel", channel] + (upgrade ? ["--upgrade", selectedTeam] : []))
+                    ["install", "--channel", channel, "--edition", edition] + (upgrade ? ["--upgrade", selectedTeam] : []))
             }
         } else {
             process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
@@ -3440,7 +3440,7 @@ final class InstallerController: ObservableObject {
                 process.arguments = ["python3", script, "--ui-pipe", "sign-out", "--account", signOut]
             } else {
                 process.arguments = appIDsOnly ? ["python3", script, "--ui-pipe", inventoryCommand] :
-                    ["python3", script, "--ui-pipe", "install", "--channel", channel]
+                    ["python3", script, "--ui-pipe", "install", "--channel", channel, "--edition", edition]
                     + (upgrade ? ["--upgrade", selectedTeam] : [])
             }
         }
@@ -7161,6 +7161,7 @@ private struct InstallerView: View {
     @State private var recoveryMessage: String?
     @State private var checkingRecovery = false
     @State private var upgrade = false
+    @State private var includeContainers = false
     @State private var team = ""
     @State private var reply = ""
     @AppStorage("rememberedAppleID") private var rememberedAppleID = ""
@@ -7927,6 +7928,9 @@ private struct InstallerView: View {
             if !nativeDevelopment && importedIPA == nil {
                 Toggle(DesktopLanguage.copy("Upgrade an existing Personal Team copy"), isOn: $upgrade)
                     .disabled(installer.busy)
+                Toggle(DesktopLanguage.copy("Include Zag Containers"), isOn: $includeContainers)
+                    .disabled(installer.busy)
+                    .help(DesktopLanguage.copy("When upgrading, choose the configuration already installed so Containers is kept."))
                 if upgrade {
                     TextField(DesktopLanguage.copy("Original Personal Team ID (10 characters)"), text: $team).environment(\.layoutDirection, .leftToRight)
                         .textFieldStyle(.roundedBorder)
@@ -8104,7 +8108,7 @@ private struct InstallerView: View {
                                         targetTransport: device.usb ? "usb" : "network", importedURL: importedIPA,
                                         importedMetadata: importedApplication, customization: importedCustomization, reuseSession: activeReusableSession)
                     } else if importedIPA == nil {
-                        installer.begin(upgrade: upgrade, team: team, channel: releaseChannel,
+                        installer.begin(upgrade: upgrade, team: team, channel: releaseChannel, edition: includeContainers ? "containers" : "standard",
                                         targetID: device.udid, targetTransport: device.usb ? "usb" : "network",
                                         reuseSession: activeReusableSession)
                     }

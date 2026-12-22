@@ -221,22 +221,49 @@ def _transfer(url, output, limit, timeout, release_path=None):
     raise ValueError("Too many official download redirects")
 
 
-def discover(openssl, channel, expected_tag):
+_EDITIONS = {"-vpn", "-containers", "-containers-vpn"}
+
+
+def companion_matches(companion, primary, edition):
+    """Another configuration of exactly this release (same rule as Zag Store)."""
+    shared = ("schema", "appId", "channel", "sequence", "version", "build", "minimumIOSVersion",
+              "releaseNotes", "publishedAt", "expiresAt")
+    return (edition in _EDITIONS and primary["ipaURL"].endswith(".ipa")
+            and all(companion.get(k) == primary.get(k) for k in shared)
+            and companion.get("ipaURL") == primary["ipaURL"][:-4] + edition + ".ipa"
+            and companion.get("sha256") != primary["sha256"])
+
+
+def discover(openssl, channel, expected_tag, edition=""):
     from io import BytesIO
 
     if channel not in _CHANNELS:
         raise ValueError("Unsupported release channel")
+    if edition and edition not in _EDITIONS:
+        raise ValueError("Unsupported configuration")
+    base = "https://raw.githubusercontent.com/zagstore/zag-store-releases/main/releases/v2/"
     destination = BytesIO()
-    _transfer(f"https://raw.githubusercontent.com/zagstore/zag-store-releases/main/releases/v2/{channel}.json",
-              destination, _MAX_ENVELOPE, 35)
+    _transfer(f"{base}{channel}.json", destination, _MAX_ENVELOPE, 35)
     payload, raw = verify_envelope(destination.getvalue(), openssl, channel)
+    primary_raw = raw
+    if edition:
+        primary = payload
+        destination = BytesIO()
+        _transfer(f"{base}{channel}{edition}.json", destination, _MAX_ENVELOPE, 35)
+        payload, raw = verify_envelope(destination.getvalue(), openssl, channel)
+        if not companion_matches(payload, primary, edition):
+            raise ValueError("The configuration's release information doesn't belong to this release")
     tag, _ = _release_path(payload["ipaURL"])
     if expected_tag is not None and tag != expected_tag:
         raise ValueError(f"Signed channel authorizes {tag}, expected {expected_tag}")
     store = WindowsCredentials()
     with _history_lock(store.directory):
-        _record_accepted(store, channel, payload["sequence"], raw)
+        if edition:
+            _record_accepted(store, channel, payload["sequence"], primary_raw)
+        # Same sequence as the primary: the companion has its own record.
+        _record_accepted(store, channel + edition, payload["sequence"], raw)
     return {
+        "edition": edition,
         "version": payload["version"],
         "build": payload["build"],
         "minimum_os": payload["minimumIOSVersion"],

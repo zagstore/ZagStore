@@ -1423,8 +1423,11 @@ def main():
     for mode in (prepare, install):
         mode.add_argument("--channel", choices=("stable", "beta", "nightly"), default="beta")
         mode.add_argument("--expect-tag", help="Require this exact release tag in the signed channel")
+        mode.add_argument("--edition", choices=("standard", "containers", "vpn", "containers-vpn"),
+                          help="Release configuration (default Standard; required when upgrading)")
     args = parser.parse_args()
     channel = None
+    edition = ""
     try:
         windows = sys.platform == "win32"
         artifact.require(sys.platform == "darwin" or windows, "Use macOS or Windows")
@@ -1557,7 +1560,8 @@ def main():
                 else:
                     result = inventory
             elif args.mode == "prepare":
-                release, release_helper = releases.discover(ROOT, cache, args.expect_tag, args.channel)
+                edition = releases.edition_suffix(args.edition or "standard")
+                release, release_helper = releases.discover(ROOT, cache, args.expect_tag, args.channel, edition)
                 with tempfile.TemporaryDirectory(prefix=".zag-release-", dir=args.destination.parent) as directory:
                     candidate = Path(directory) / "release.ipa"
                     result = releases.acquire(artifact, release, release_helper, candidate)
@@ -1607,7 +1611,12 @@ def main():
                                                              account_bootstrap_dev=local_account_dev, fresh_local=args.fresh_install,
                                                              team=None if args.team == "auto" else args.team)
                         else:
-                            release, release_helper = releases.discover(ROOT, cache, args.expect_tag, args.channel)
+                            # An upgrade states its configuration, so an installed
+                            # Containers copy is never silently replaced by Standard.
+                            artifact.require(args.upgrade is None or args.edition is not None,
+                                             "Choose the configuration to keep: --edition standard or containers")
+                            edition = releases.edition_suffix(args.edition or "standard")
+                            release, release_helper = releases.discover(ROOT, cache, args.expect_tag, args.channel, edition)
                             result = install_release(release, release_helper, args.apple_root,
                                                      "" if windows else os.environ.get("ZAG_ANISETTE_URL", ""),
                                                      args.upgrade, scratch, device, cache, approve=approve,
