@@ -151,7 +151,7 @@ if ($setup.ExitCode -ne 0) { throw "Inno Setup installation failed (exit $($setu
 & (Join-Path $inno 'ISCC.exe') "/DPayload=$payload" "/DOutput=$Output" (Join-Path $PSScriptRoot 'ZagLoader.iss')
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-$installer = Join-Path $Output 'ZagLoader-1.2.0-build.5-windows-x64-unsigned.exe'
+$installer = Join-Path $Output 'ZagLoader-1.2.2-build.7-windows-x64-unsigned.exe'
 if ((Get-AuthenticodeSignature $installer).Status -ne 'NotSigned') { throw 'Unexpected installer signature status' }
 $testRoot = Join-Path $env:RUNNER_TEMP 'zag-installed-smoke'
 $smoke = Start-Process $installer -ArgumentList "/DIR=`"$testRoot`"", '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -PassThru -Wait
@@ -191,7 +191,7 @@ try {
     if ($uninstall.ExitCode -ne 0) { throw "Uninstall smoke test failed (exit $($uninstall.ExitCode))" }
 }
 if (@(Get-ChildItem (Join-Path $env:RUNNER_TEMP 'zag-ui-captures') -Filter '*.png').Count -ne 4) { throw 'Missing installed UI screenshots' }
-$zip = Join-Path $Output 'ZagLoader-1.2.0-build.5-windows-x64.zip'
+$zip = Join-Path $Output 'ZagLoader-1.2.2-build.7-windows-x64.zip'
 Compress-Archive -LiteralPath (Get-ChildItem $payload | ForEach-Object FullName) -DestinationPath $zip
 # Compare every portable entry with the audited payload and installed files.
 $archive = [IO.Compression.ZipFile]::OpenRead($zip)
