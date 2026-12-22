@@ -3780,7 +3780,7 @@ final class InstallerController: ObservableObject {
                 }
                 let confirmation = object["confirmation"] as? String
                 let action = object["action"] as? String
-                guard (confirmation == nil && action == nil) || (!secure && confirmation?.isEmpty == false && (["Install", "Upgrade", "Replace", "Continue", "Resume Setup", "Create Certificate", "Update", "Reinstall"].contains(action ?? "") || (action == "Remove extensions" && confirmation == "REMOVE EXTENSIONS") || (checkingCertificates && action == "Revoke Certificate" && confirmation == "REVOKE-CERTIFICATE"))) else {
+                guard (confirmation == nil && action == nil) || (!secure && confirmation?.isEmpty == false && (["Install", "Upgrade", "Replace", "Continue", "Resume Setup", "Create Certificate", "Update", "Reinstall", "Request"].contains(action ?? "") || (action == "Remove extensions" && confirmation == "REMOVE EXTENSIONS") || (checkingCertificates && action == "Revoke Certificate" && confirmation == "REVOKE-CERTIFICATE"))) else {
                     status = "Invalid installer confirmation"
                     task?.terminate()
                     return
