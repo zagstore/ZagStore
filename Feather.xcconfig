@@ -10,12 +10,18 @@
 // 1.1.0 (11) also follows internal 1.0.1 builds numbered 11 or higher.
 FEATHER_PROJECT_VERSION=1.1.0
 FEATHER_PRODUCT_BUNDLE_IDENTIFIER=app.zagstore.ios
+// Shared runtime files only. Store signing keys remain in the containing
+// application's private Keychain group and never enter this app group.
+APP_GROUP_ZAG_RUNTIME=group.app.zagstore.runtime$(FEATHER_DISAMBIGUATOR)
+INFOPLIST_KEY_ZagRuntimeAppGroup=$(APP_GROUP_ZAG_RUNTIME)
 // The channel this build is released on (stable, beta or nightly), written to
 // Info.plist as ZagReleaseChannel and shown in Settings and More Details.
 ZAG_RELEASE_CHANNEL=beta
 // "1" in "1.1.0 Beta 1"; empty for Stable (ZagPrereleaseNumber).
-ZAG_PRERELEASE_NUMBER=2
-FEATHER_DISAMBIGUATOR=${DEVELOPMENT_TEAM}
+ZAG_PRERELEASE_NUMBER=3
+// Keep local Debug app IDs unique while matching the production Release ID.
+FEATHER_DISAMBIGUATOR[config=Debug]=$(DEVELOPMENT_TEAM)
+FEATHER_DISAMBIGUATOR[config=Release]=
 
 AD_HOC_CODE_SIGNING_ALLOWED = YES
 

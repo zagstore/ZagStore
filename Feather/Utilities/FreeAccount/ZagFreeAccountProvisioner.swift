@@ -1,6 +1,33 @@
 import Foundation
 
+/// Only the isolated development host has an existing unsuffixed App ID.
+/// Ordinary installs and other teams retain normal bundle remapping.
+enum ZagContainerDevelopment {
+	private static var integratedStoreIdentifier: String? {
+		guard let identifier = Bundle.main.bundleIdentifier,
+			  identifier.hasPrefix("app.zagstore.ios.") else { return nil }
+		return identifier
+	}
+	static var host: String { integratedStoreIdentifier ?? "app.zagstore.containers.dev" }
+	static var store: String { integratedStoreIdentifier ?? "app.zagstore.containers.storedev" }
+	static let team = "FTB8PRW638"
+
+	static func requireGuestSigners(_ certificates: [Data], in profile: Data) throws {
+		guard !certificates.isEmpty, let payload = try? ZagCMSVerifier.verify(profile).get(),
+			  let contents = ZagMobileProvision.parseUnverified(payload),
+			  contents.applicationIdentifier == team + "." + host,
+			  contents.teamIdentifier == team,
+			  certificates.allSatisfy(contents.developerCertificates.contains) else {
+			throw ZagFreeAccountSigningError.verification("The new host profile does not cover the existing guest signers. Keep the installed host and recover the original identity before retrying.")
+		}
+	}
+}
+
 /// What to provision: an app and its extensions, for one device and team.
+/// The capability was enabled but no newer profile could be downloaded; the
+/// app is signed with the profile already in hand (Build 84).
+private struct ZagMemoryCapabilityProfileUnavailable: Error {}
+
 struct ZagProvisioningRequest: Sendable {
 	struct Component: Sendable {
 		let originalBundleIdentifier: String
@@ -19,6 +46,21 @@ struct ZagProvisioningRequest: Sendable {
 	/// Mapped bundle IDs on the device already signed by this team.
 	let installedFreeAccountApps: Set<String>
 	var reusableProfiles: [ZagIssuedProfile] = []
+	var containerGuestSigners: [Data]? = nil
+	/// Build 84: original bundle identifiers whose memory-capability requests
+	/// (entitlements requested `true` but not granted) may enable the
+	/// capability on their App ID, as the user chose in Memory Management.
+	/// Empty: nothing is enabled and signing behaves exactly as before.
+	var memoryCapabilityComponents: Set<String> = []
+
+	var targetIdentifier: String? {
+		if let signers = containerGuestSigners {
+			guard !signers.isEmpty, app.originalBundleIdentifier == ZagContainerDevelopment.host,
+				  team == ZagContainerDevelopment.team, extensions.isEmpty else { return nil }
+			return ZagContainerDevelopment.host
+		}
+		return ZagBundleIdentifierMapping.mapped(app.originalBundleIdentifier, team: team)
+	}
 }
 
 /// Everything signing needs: the identity and, per bundle, the profile and
@@ -39,6 +81,11 @@ struct ZagProvisioningResult: Sendable {
 		var createdCertificate = false
 		var registeredAppIDs: [String] = []
 		var registeredAppGroups: [String] = []
+		/// Build 84: "bundle: CAPABILITY" enabled on an App ID this run.
+		var enabledCapabilities: [String] = []
+		/// Build 84: "bundle: CAPABILITY" Apple refused or could not enable.
+		/// Never fatal: the app is signed with what the profile grants.
+		var refusedCapabilities: [String] = []
 	}
 
 	let team: String
@@ -196,6 +243,10 @@ struct ZagProvisioningFailure: LocalizedError, Equatable, Sendable {
 		case .network: return ZagAppLanguage.localized("Apple's developer services could not be reached.")
 		case .rateLimited: return ZagAppLanguage.localized("Apple is limiting requests for now. Try again later.")
 		case .unexpectedResponse:
+			if step == .appGroups {
+				let detail = invalidField ?? "Apple's team response did not include the required group assignment."
+				return "The integrated runtime requires Apple-authorized App Groups for both its host and LiveProcess. \(detail) The app was not signed or installed. Check whether this team can use App Groups, then retry only after Apple authorizes the capability."
+			}
 			let stage = "Signing could not complete the \(step.rawValue) stage."
 			return invalidField.map { "\(stage) Missing or invalid: \($0)." } ?? stage
 		case .timedOut: return ZagAppLanguage.localized("Apple's developer services did not respond in time.")
@@ -354,7 +405,7 @@ actor ZagFreeAccountProvisioner {
 		// Bundle IDs for this team.
 		currentStep = .request
 		guard ZagDeveloperTeam.isValidIdentifier(team), !request.deviceUDID.isEmpty,
-			  let appBundle = ZagBundleIdentifierMapping.mapped(request.app.originalBundleIdentifier, team: team) else {
+			  let appBundle = request.targetIdentifier else {
 			throw ZagProvisioningFailure(kind: .invalidRequest, step: .request)
 		}
 		var components: [(request: ZagProvisioningRequest.Component, bundle: String)] = [(request.app, appBundle)]
@@ -431,7 +482,11 @@ actor ZagFreeAccountProvisioner {
 		var groupsByBundle: [String: [String]] = [:]
 		for component in components {
 			let requested = component.request.entitlements.dictionary[ZagFreeAccountEntitlements.appGroupsKey] as? [String] ?? []
+			// Re-signing an already-signed host requests both its signed (mapped)
+			// group and the unmapped runtime request: assign each group once.
+			var seenGroups = Set<String>()
 			let mapped = requested.compactMap { ZagBundleIdentifierMapping.mappedAppGroup($0, team: team) }
+				.filter { seenGroups.insert($0).inserted }
 			if !mapped.isEmpty { groupsByBundle[component.bundle] = mapped }
 		}
 		if !groupsByBundle.isEmpty {
@@ -459,16 +514,55 @@ actor ZagFreeAccountProvisioner {
 							deviceUDID: request.deviceUDID, certificateSerial: identity.serialNumber, now: now()) == nil
 				}
 				.max { $0.expiresAt < $1.expiresAt }
-			let profile: ZagIssuedProfile
+			var profile: ZagIssuedProfile
+			var downloaded = cached == nil
 			if let cached { profile = cached }
 			else { profile = try await call { try await portal.profile(for: appID, team: team) } }
+			// Build 84: memory capabilities. Only for components the user allowed,
+			// only for capabilities requested but not granted, and never fatal.
+			if request.memoryCapabilityComponents.contains(component.request.originalBundleIdentifier) {
+				let ledger = ZagMemoryCapabilityLedger()
+				let missing = ZagMemoryCapabilityRequest.missing(requested: component.request.entitlements.dictionary,
+																  profile: profile.entitlements.dictionary)
+					.filter { !ledger.recentlyRefused($0, team: team, bundle: component.bundle) }
+					.sorted { $0.rawValue < $1.rawValue }
+				if !missing.isEmpty {
+					let ids = missing.map(\.portalCapabilityID)
+					do {
+						try await ZagDeadline.run(seconds: operationTimeout) {
+							try await portal.enableCapabilities(ids, for: appID, team: team)
+						}
+						changes.enabledCapabilities += ids.map { "\(component.bundle): \($0)" }
+						ZagSigningDiagnostics.record("Memory capabilities enabled: \(ids.joined(separator: ", "))")
+						// The profile issued before the change does not carry it.
+						// If the fresh download fails, the valid profile already in hand is kept.
+						guard let fresh = try? await call({ try await portal.profile(for: appID, team: team) }) else {
+							if Task.isCancelled { throw ZagProvisioningFailure(kind: .cancelled, step: .profiles) }
+							throw ZagMemoryCapabilityProfileUnavailable()
+						}
+						profile = fresh
+						downloaded = true
+						for capability in ZagMemoryCapabilityRequest.missing(requested: component.request.entitlements.dictionary,
+																			 profile: fresh.entitlements.dictionary) {
+							ledger.recordRefusal(capability, team: team, bundle: component.bundle)
+							changes.refusedCapabilities.append("\(component.bundle): \(capability.portalCapabilityID)")
+						}
+					} catch let failure as ZagProvisioningFailure {
+						throw failure
+					} catch {
+						for capability in missing { ledger.recordRefusal(capability, team: team, bundle: component.bundle) }
+						changes.refusedCapabilities += ids.map { "\(component.bundle): \($0)" }
+						ZagSigningDiagnostics.record("Memory capabilities not enabled (\(String(describing: type(of: error)))); signing continues without them")
+					}
+				}
+			}
 			if let problem = ZagProvisioningProfileCheck.check(
 				profile, team: team, bundleIdentifier: component.bundle,
 				deviceUDID: request.deviceUDID, certificateSerial: identity.serialNumber, now: now()
 			) {
 				throw ZagProvisioningFailure(kind: .invalidProfile(problem), step: .profiles)
 			}
-			if cached == nil { saveProfile?(profile) }
+			if downloaded { saveProfile?(profile) }
 			let resolved = ZagFreeAccountEntitlements.resolve(
 				requested: component.request.entitlements.dictionary,
 				profile: profile.entitlements.dictionary,
@@ -519,6 +613,14 @@ actor ZagFreeAccountProvisioner {
 		}
 		if stored != nil && usable == nil {
 			diagnostics.record("Stored signing key missing or not matching its certificate; a new one is needed", at: now())
+		}
+		// Never rotate a managed host signer implicitly. A missing key or
+		// inconsistent remote listing requires recovery before another CSR.
+		if request.containerGuestSigners != nil, let stored {
+			guard let usable, usable.keyIsInKeychain, usable.expiresAt > now(),
+				  listed.contains(where: { $0.data == usable.certificate && $0.expiresAt > now() })
+			else { throw ZagProvisioningFailure(kind: .keyStorage, step: .certificate) }
+			return stored
 		}
 		let remote = listed.map { certificate in
 			if let usable, certificate.expiresAt == .distantPast,

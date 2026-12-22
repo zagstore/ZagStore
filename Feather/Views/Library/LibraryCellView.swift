@@ -15,6 +15,8 @@ import AltSourceKit
 // MARK: - View
 
 struct LibraryCellView: View {
+    @AppStorage("ZagStore.containersEnabled") private var containersEnabled = true
+
     @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
     @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
 
@@ -433,10 +435,34 @@ extension LibraryCellView {
 				)
 			}
 		} else {
-			Button(ZagAppLanguage.localized("Install"),
-				systemImage: "square.and.arrow.down"
-			) {
-				selectedInstallAppPresenting = AnyApp(base: app)
+			// Build 87: one native Install submenu. Each option keeps its own
+			// path: Standard opens the existing install sheet (signing method
+			// and consent there); the Container options keep their eligibility
+			// gate and the Apple ID flow's own checks.
+			Menu {
+				Button(ZagAppLanguage.localized("Standard"), systemImage: "square.and.arrow.down") {
+					selectedInstallAppPresenting = AnyApp(base: app)
+				}
+				Button { ZagContainerInstallAction.start(app) } label: {
+					Label(ZagAppLanguage.localized("Container"), image: "zag.containers")
+				}
+				.disabled(!ZagContainerHandoff.containerActionsEnabled(preference: containersEnabled))
+				#if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
+				if ZagContainerHandoff.hasEmbeddedRuntime || Bundle.main.bundleIdentifier == ZagContainerDevelopment.store {
+					if !ZagContainerHandoff.hasEmbeddedRuntime && app.identifier == ZagContainerDevelopment.host {
+						Button { _setUpContainers() } label: {
+							Label(ZagAppLanguage.localized("Set Up Containers with Apple ID"), image: "zag.containers")
+						}
+					} else {
+						Button { ZagContainerInstallAction.start(app, appleID: true) } label: {
+							Label(ZagAppLanguage.localized("Container with Apple ID"), image: "zag.containers")
+						}
+						.disabled(!ZagContainerHandoff.containerActionsEnabled(preference: containersEnabled))
+					}
+				}
+				#endif
+			} label: {
+				Label(ZagAppLanguage.localized("Install"), systemImage: "square.and.arrow.down")
 			}
 		}
 		Button(ZagAppLanguage.localized("Customise"), systemImage: "slider.horizontal.3") { selectedSigningAppPresenting = AnyApp(base: app) }
@@ -477,11 +503,7 @@ extension LibraryCellView {
                 .background {
                     if managePill, let pill = _runningControlMode.pill {
                         Capsule()
-                            .fill(LinearGradient(colors: [
-                                Color(red: 0.05, green: 0.37, blue: 1.00),
-                                Color(red: 0.42, green: 0.18, blue: 1.00),
-                                Color(red: 0.95, green: 0.16, blue: 0.89)
-                            ], startPoint: .leading, endPoint: .trailing))
+                            .fill(LinearGradient.zagManage)
                             .frame(width: ZagInstallControlMeasure.pillWidth(pill), height: ZagInstallControlLayout.pillHeight)
                             .allowsHitTesting(false)
                     }
@@ -624,6 +646,26 @@ extension LibraryCellView {
 		}
 		#endif
 	}
+
+	#if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
+	private func _setUpContainers() {
+		guard jobs.begin(_jobKey, stage: .signing) else { return }
+		Task { @MainActor in
+			defer { jobs.finish(_jobKey) }
+			do {
+				let existing = ZagNativeAppInventory.entry(bundleIdentifier: ZagContainerDevelopment.host)
+				let account = try await ZagAppleIDSigningSelection.resolve(required: existing?.installation.record.owner?.scope.accountID)
+				let scope = ZagSigningScope(accountID: account, teamID: ZagContainerDevelopment.team)
+				_ = try await ZagNativeAccountInstall.runInline(app, job: _jobKey,
+					options: .init(installAfterSigning: true, deleteImportAfterSigning: false),
+					requiredInstalledIdentifier: ZagContainerDevelopment.host, requiredScope: scope)
+				ZagContainerHandoff.knownHost = nil
+				try? ZagRPPairingCore.shared.refreshInstalledApps()
+			} catch is ZagInstallCancelled {
+			} catch { ZagNativeAccountInstall.showInlineFailure(error) }
+		}
+	}
+	#endif
 
 	private func _startNative(installSaved: Bool = false) {
 		#if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT

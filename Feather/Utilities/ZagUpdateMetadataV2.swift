@@ -101,7 +101,19 @@ enum ZagUpdateMetadataV2 {
         static func validateVPNCompanion(
             _ companion: Payload, primary: Payload
         ) throws {
-            guard primary.ipaURL.hasSuffix(".ipa"),
+            try validateCompanion(companion, primary: primary, suffix: "-vpn")
+        }
+
+        static let companionSuffixes: Set<String> = ["-vpn", "-containers", "-containers-vpn"]
+
+        /// Any configuration of the same release (Zag VPN, Containers or
+        /// Containers + Zag VPN): identical signed fields except the asset,
+        /// which is the primary's name plus the configuration's suffix.
+        static func validateCompanion(
+            _ companion: Payload, primary: Payload, suffix: String
+        ) throws {
+            guard companionSuffixes.contains(suffix),
+                  primary.ipaURL.hasSuffix(".ipa"),
                   companion.schema == primary.schema,
                   companion.appId == primary.appId,
                   companion.channel == primary.channel,
@@ -113,7 +125,7 @@ enum ZagUpdateMetadataV2 {
                   companion.publishedAt == primary.publishedAt,
                   companion.expiresAt == primary.expiresAt,
                   companion.ipaURL ==
-                    String(primary.ipaURL.dropLast(4)) + "-vpn.ipa",
+                    String(primary.ipaURL.dropLast(4)) + suffix + ".ipa",
                   companion.sha256 != primary.sha256 else {
                 throw ValidationError.invalidPayload
             }

@@ -19,3 +19,7 @@ LocusPairingExperiment/
 
 # Local Zag Store artwork backups
 .zag-*backup*/
+ZagContainers/TestGuest/build/
+ZagContainers/Tools/patcher/build/
+__pycache__/
+ZagContainers/Tools/native-tests/build/

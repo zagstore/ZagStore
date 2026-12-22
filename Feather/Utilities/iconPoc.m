@@ -109,12 +109,12 @@
 @end
 
 
-@interface LSApplicationRecordFake : NSObject
+@interface ZagIconLSApplicationRecordFake : NSObject
 @property NSBundle* bundle;
 @end
 
 
-@implementation LSApplicationRecordFake
+@implementation ZagIconLSApplicationRecordFake
 - (instancetype)initWithBundle:(NSBundle *)bundle {
     self.bundle = bundle;
     return self;
@@ -156,16 +156,16 @@
 
 
 
-@interface ISBundleIconFake : NSObject
+@interface ZagIconISBundleIconFake : NSObject
 @end
 
-@implementation ISBundleIconFake
+@implementation ZagIconISBundleIconFake
 
 - (id)makeResourceProvider {
     NSURL* url = [(ISBundleIcon*)self url];
     NSBundle* bundle = [[NSBundle alloc] initWithURL:url];
-    // to make IconServices generate an app icon, we need ISRecordResourceProvider instead of ISBundleResourceProvider, but it requires a LSApplicationRecord, so we create a fake LSApplicationRecordFake with necessary methods to make it initialize correctly
-    LSApplicationRecordFake* record = [[LSApplicationRecordFake alloc] initWithBundle:bundle];
+    // to make IconServices generate an app icon, we need ISRecordResourceProvider instead of ISBundleResourceProvider, but it requires a LSApplicationRecord, so we create a fake ZagIconLSApplicationRecordFake with necessary methods to make it initialize correctly
+    ZagIconLSApplicationRecordFake* record = [[ZagIconLSApplicationRecordFake alloc] initWithBundle:bundle];
     ISRecordResourceProvider* provider = [[PrivClass(ISRecordResourceProvider) alloc] initWithRecord:record options:0];
     
     // set suggestedRecipe so -[ISRecipeFactory _recipe] skips all checks and directly use ISiOSAppRecipe
@@ -180,15 +180,40 @@
 
 @end
 
-@interface IFBundleFake : NSObject
+@interface ZagIconIFBundleFake : NSObject
 @end
 
-@implementation IFBundleFake
+@implementation ZagIconIFBundleFake
 - (NSUInteger)platform {
     return 4;
 }
 @end
 
+
+// The embedded Containers runtime (LiveContainerSwiftUI, IconServices.m) hooks
+// the same two IconServices methods for guest icons. Its hook is a superset of
+// this one: the same record-based provider for every icon, plus the original
+// provider for icons it marks. The class names here are Zag-prefixed so the two
+// images never define the same Objective-C class, and the hooks compose in
+// either order:
+//  * runtime first: it added -makeResourceProviderOrignal (the real original)
+//    and installed its provider; nothing is exchanged again here;
+//  * Store first: the real original is registered as -makeResourceProviderOrignal
+//    before exchanging, so the runtime's class_addMethod keeps the real original
+//    (it does not replace an existing method) and its later exchange installs
+//    its own provider over this one.
+// IFBundle -platform returns 4 in both hooks, so either order leaves the same value.
+void ZagIconInstallHooks(void);
+void ZagIconInstallHooks(void) {
+    Class bundleIcon = PrivClass(ISBundleIcon);
+    SEL runtimeOriginal = NSSelectorFromString(@"makeResourceProviderOrignal");
+    if (class_getInstanceMethod(bundleIcon, runtimeOriginal)) return;
+    Method original = class_getInstanceMethod(bundleIcon, @selector(makeResourceProvider));
+    class_addMethod(bundleIcon, runtimeOriginal, method_getImplementation(original), method_getTypeEncoding(original));
+    method_exchangeImplementations(original, class_getInstanceMethod(ZagIconISBundleIconFake.class, @selector(makeResourceProvider)));
+    // stop IFBundle from connecting to lsd database
+    method_exchangeImplementations(class_getInstanceMethod(PrivClass(IFBundle), @selector(platform)), class_getInstanceMethod(ZagIconIFBundleFake.class, @selector(platform)));
+}
 
 UIImage* iconTest(NSURL *bundleURL) {
     static dispatch_once_t onceToken;
@@ -196,9 +221,7 @@ UIImage* iconTest(NSURL *bundleURL) {
         void* handle = dlopen("/System/Library/PrivateFrameworks/IconServices.framework/IconServices", RTLD_LAZY|RTLD_GLOBAL);
         assert(handle);
 
-        method_exchangeImplementations(class_getInstanceMethod(PrivClass(ISBundleIcon), @selector(makeResourceProvider)), class_getInstanceMethod(ISBundleIconFake.class, @selector(makeResourceProvider)));
-        // stop IFBundle from connecting to lsd database
-        method_exchangeImplementations(class_getInstanceMethod(PrivClass(IFBundle), @selector(platform)), class_getInstanceMethod(IFBundleFake.class, @selector(platform)));
+        ZagIconInstallHooks();
     });
 
 //    NSBundle* bundle = [NSBundle bundleWithURL:[docPathUrl URLByAppendingPathComponent:@"me.oatmealdome.DolphiniOS-njb.app"]];

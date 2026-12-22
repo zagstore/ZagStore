@@ -18,6 +18,9 @@ struct ZagAppleSigningSettingsView: View {
 	@State private var catalog = ZagNativeAppleIDCatalog()
 	@State private var failure: String?
 	#if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
+	@State private var confirmingRunningEnrollment = false
+	#endif
+	#if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
 	@State private var deviceCount: Int?
 	@State private var checkingDevice = false
 	@State private var deviceCheckedAt: Date?
@@ -84,6 +87,17 @@ struct ZagAppleSigningSettingsView: View {
 		.alert(ZagAppLanguage.localized("Apple ID"), isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
 			Button(ZagAppLanguage.localized("OK"), role: .cancel) {}
 		} message: { Text(failure ?? "") }
+		#if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
+		.confirmationDialog("Set Up This Install for Apple ID Signing?", isPresented: $confirmingRunningEnrollment,
+			titleVisibility: .visible) {
+			if let accountID = catalog.activeID {
+				Button("Re-sign and Update Zag Runtime Lab") { enrollRunningInstallation(accountID: accountID) }
+			}
+			Button(ZagAppLanguage.localized("Cancel"), role: .cancel) {}
+		} message: {
+			Text(ZagRunningIdentityEnrollment.explanation)
+		}
+		#endif
 	}
 
 	// MARK: Active Apple ID
@@ -302,6 +316,24 @@ struct ZagAppleSigningSettingsView: View {
 					}
 					.padding(16)
 				}
+				// Always visible on an integrated install without a verified
+				// receipt: an unmet prerequisite is stated, never hidden.
+				if runningInstallation.offersNativeIdentityEnrollment {
+					let blocker = runningInstallation.enrollmentBlocker(accountID: catalog.activeID)
+					ZagActivityDivider(leading: 16)
+					VStack(alignment: .leading, spacing: 8) {
+						Text("Containers Signing").font(.subheadline.weight(.semibold))
+						Text(blocker ?? "Ready. This install needs its own signing identity before Install in Container can sign guests.")
+							.font(.footnote).foregroundStyle(.secondary)
+						Button("Set Up Apple ID Signing for This Install") {
+							confirmingRunningEnrollment = true
+						}
+						.buttonStyle(.borderedProminent)
+						.buttonBorderShape(.capsule)
+						.disabled(blocker != nil || runningInstallation.inspecting)
+					}
+					.padding(16)
+				}
 			}
 		}
 	}
@@ -329,6 +361,10 @@ struct ZagAppleSigningSettingsView: View {
 			deviceCheckedAt = ZagAppleIDCapacity.cachedDevice?.checkedAt
 			deviceCheckFailed = false
 		} catch { deviceCheckFailed = true }
+	}
+
+	private func enrollRunningInstallation(accountID: UUID) {
+		ZagRunningIdentityEnrollment.run(accountID: accountID)
 	}
 	#endif
 

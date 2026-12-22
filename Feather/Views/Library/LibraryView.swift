@@ -32,6 +32,7 @@ import Combine
 
 
 import CoreData
+import UniformTypeIdentifiers
 import Security
 
 
@@ -42,6 +43,7 @@ import NimbleViews
 
 import NukeUI
 import AltSourceKit
+import LiveContainerSwiftUI
 
 
 
@@ -83,6 +85,18 @@ private struct ZagLibraryListSnapshot {
 }
 
 struct LibraryView: View {
+    @AppStorage("ZagStore.containersEnabled") private var containersEnabled = true
+    /// Build 88: opened by a Home Screen or Shortcuts launch.
+    @State private var _containersOpen = false
+
+    /// Build 88: a Home Screen or Shortcuts launch opens Containers, whose
+    /// normal open path validates and launches it.
+    private func _openHomeScreenLaunch() {
+        guard ZagContainerHandoff.declaresContainers, let url = ZagHomeScreenBridge.takePending() else { return }
+        _containersOpen = true
+        ZagHomeScreenBridge.handToContainers(url)
+    }
+
     @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
     @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
 
@@ -189,6 +203,7 @@ struct LibraryView: View {
 
 	@State private var _dictationAvailable = false
 	@FocusState private var _searchFieldFocused: Bool
+    @State private var _searchPageVisible = false
 
 
 
@@ -900,6 +915,32 @@ struct LibraryView: View {
 
 
 			List {
+				if ZagContainerHandoff.declaresContainers {
+					NavigationLink(isActive: $_containersOpen) {
+                        ZagContainersPage()
+                            .onAppear { _searchPageVisible = false }
+                    } label: {
+						HStack(spacing: 14) {
+							Image("ZagContainers")
+								.resizable()
+								.scaledToFit()
+								.frame(width: 52, height: 52)
+								.clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+							VStack(alignment: .leading, spacing: 3) {
+								Text(verbatim: ZagAppLanguage.localized("Containers")).font(.headline)
+								Text(verbatim: ZagAppLanguage.localized(
+                                    !ZagContainerHandoff.supportsContainers ? "Unavailable" :
+                                    !containersEnabled ? "Off" : "Guest apps, profiles and backups"
+                                )).font(.subheadline).foregroundStyle(.secondary)
+							}
+							Spacer(minLength: 8)
+						}
+						.contentShape(Rectangle())
+					}
+					.buttonStyle(.plain)
+					.listRowSeparator(.hidden, edges: .all)
+					.accessibilityIdentifier("zag-containers-entry")
+				}
 				libraryListContent(snapshot)
 			}
 			.listStyle(.plain)
@@ -925,10 +966,12 @@ struct LibraryView: View {
 			)
 			.background {
 				ZagNativeSearchMicInstaller(
-					isAvailable: _dictationAvailable,
+					isAvailable: _dictationAvailable && _searchPageVisible,
 					action: _startDictationFromSearchMic,
-					prompt: "Apps, Games and More",
-					activePrompt: "Apps, Games and More"
+					prompt: ZagAppLanguage.localized("Apps, Games and More"),
+                    activePrompt: ZagAppLanguage.localized("Apps, Games and More"),
+                    pageVisibility: $_searchPageVisible,
+                    recoveryPrompt: ZagAppLanguage.localized("Guest Apps and More")
 				)
 				.frame(width: 0, height: 0)
 			}
@@ -936,7 +979,13 @@ struct LibraryView: View {
 
 
 			.onAppear {
+                _searchPageVisible = true
 				_probeSystemDictation()
+				_openHomeScreenLaunch()
+			}
+            .onDisappear { _searchPageVisible = false }
+			.onReceive(NotificationCenter.default.publisher(for: ZagHomeScreenBridge.launchNotification)) { _ in
+				_openHomeScreenLaunch()
 			}
 			.animation(
 				.easeInOut(duration: 0.35),
@@ -4253,3 +4302,384 @@ private enum ZagUpdateTransactionError: LocalizedError {
 }
 
 
+
+
+// A native destination in Apps. All package operations remain in the Store.
+private struct ZagContainersPage: View {
+    @AppStorage("ZagStore.containersEnabled") private var enabled = true
+    @FetchRequest(entity: Imported.entity(), sortDescriptors: [NSSortDescriptor(keyPath: \Imported.date, ascending: false)])
+    private var importedApps: FetchedResults<Imported>
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage("ZagStore.appLanguage") private var pageLanguage = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var pageTranslationRevision = 0
+    @State private var _searchText = ""
+    @FocusState private var _searchFieldFocused: Bool
+    @State private var _searchPageVisible = false
+    @State private var _dictationAvailable = false
+    @State private var showAbout = false
+    @State private var picking = false
+    @State private var choosing = false
+    @State private var importing = false
+    @State private var selectedUUID: String?
+    @State private var showInstall = false
+    @State private var importError: String?
+    @State private var restoreRequested = false
+    /// Build 85: catalog items still to offer after the current one (Update
+    /// All, Re-sign All). Each is confirmed and reviewed like a single install.
+    @State private var installQueue: [String] = []
+
+    private var allowed: Bool {
+        ZagContainerHandoff.containerActionsEnabled(preference: enabled)
+    }
+
+    var body: some View {
+        let _ = pageLanguage
+        let _ = pageTranslationRevision
+        Group {
+            if ZagContainerHandoff.hasEmbeddedRuntime {
+                ZagIntegratedContainersView(pushed: true,
+                    onImportIPA: { if allowed && !importing { selectedUUID = nil; picking = true } },
+                    onChooseImported: { if allowed && !importing { selectedUUID = nil; choosing = true } },
+                    presentation: pagePresentation)
+            } else {
+                VStack(spacing: 12) {
+                    ZagStoreSymbol.image("zag.containers", textStyle: .largeTitle).foregroundStyle(.secondary)
+                    Text(verbatim: ZagContainerHandoff.unavailableReason)
+                        .multilineTextAlignment(.center).foregroundStyle(.secondary)
+                }.padding().navigationTitle(ZagAppLanguage.localized("Containers"))
+                    .modifier(ContainersUnavailableNavigation(dismiss: { dismiss() }))
+            }
+        }
+        .zagWallpaperSurface()
+        .zagDockClearance()
+        .fileImporter(isPresented: $picking, allowedContentTypes: [.ipa, .tipa]) { result in
+            switch result {
+            case .success(let url): importIPA(url)
+            case .failure(let error): importError = error.localizedDescription
+            }
+        }
+        .sheet(isPresented: $choosing, onDismiss: {
+            if selectedUUID != nil { showInstall = true }
+        }) {
+            NavigationStack {
+                List {
+                    if importedApps.isEmpty {
+                        Text(ZagAppLanguage.localized("No Apps")).foregroundStyle(.secondary)
+                    }
+                    ForEach(importedApps, id: \.objectID) { app in
+                        Button {
+                            guard allowed, let uuid = app.uuid else { return }
+                            selectedUUID = uuid
+                            choosing = false
+                        } label: {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(app.name ?? app.identifier ?? "App").foregroundStyle(.primary)
+                                Text(app.version ?? "").font(.subheadline).foregroundStyle(.secondary)
+                            }
+                        }.disabled(!allowed || app.uuid == nil)
+                    }
+                }
+                .navigationTitle(ZagAppLanguage.localized("Choose Imported App"))
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(ZagAppLanguage.localized("Cancel")) {
+                            selectedUUID = nil
+                            choosing = false
+                        }
+                    }
+                }
+            }
+        }
+        .confirmationDialog(ZagAppLanguage.localized("Install in Container"), isPresented: $showInstall, titleVisibility: .visible) {
+            Button(ZagAppLanguage.localized("Install in Container")) { installSelected(appleID: false) }
+#if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
+            Button(ZagAppLanguage.localized("Install in Container with Apple ID")) { installSelected(appleID: true) }
+#endif
+            Button(ZagAppLanguage.localized("Cancel"), role: .cancel) { selectedUUID = nil; installQueue = [] }
+        } message: {
+            Text(installMessage)
+        }
+        .modifier(ZagContainerInstallQueueModifier(queue: $installQueue, advance: advanceInstallQueue))
+        .alert(ZagAppLanguage.localized("Couldn’t Import"), isPresented: Binding(
+            get: { importError != nil }, set: { if !$0 { importError = nil } }
+        )) { Button("OK") { importError = nil } } message: { Text(importError ?? "") }
+        .overlay {
+            if importing {
+                ZStack {
+                    Color.black.opacity(0.15).ignoresSafeArea()
+                    ProgressView(ZagAppLanguage.localized("Importing…"))
+                        .padding(24).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+                }
+            }
+        }
+    }
+
+    private var pagePresentation: ZagContainerPagePresentation {
+        ZagContainerPagePresentation(search: $_searchText, about: $showAbout,
+            row: { item in AnyView(containerRow(item)) },
+            header: { item in
+                AnyView(ZagLibraryHeader(title: ZagAppLanguage.localized(item.title), count: item.count,
+                                         isCollapsed: item.collapsed, onToggle: item.toggle)
+                    .listRowSeparator(.hidden).listRowBackground(Color.clear))
+            },
+            pill: { item in AnyView(containerPill(item)) },
+            list: { list, ready in AnyView(containerList(list, ready: ready)) },
+            catalog: containerCatalog,
+            restore: $restoreRequested,
+            signer: { ZagCodeSignatureSigner.certificate(ofExecutable: $0) },
+            installQueue: { ids in
+                guard allowed, !importing, !ids.isEmpty else { return }
+                installQueue = Array(ids.dropFirst())
+                selectedUUID = ids[0]
+                showInstall = true
+            },
+            memory: { AnyView(ZagMemoryManagementView()) },
+            dismissal: { content, dismiss in AnyView(content.zagSetupToolbar(.close(action: dismiss))) })
+    }
+
+    /// Build 84: imported apps for the Updates and Ready to Install sections.
+    /// Each Install or Update goes through the same review and confirmation.
+    private var containerCatalog: [ZagContainerCatalogItem] {
+        guard allowed else { return [] }
+        return importedApps.compactMap { app in
+            guard let uuid = app.uuid, let bundle = app.identifier, !bundle.isEmpty else { return nil }
+            return ZagContainerCatalogItem(id: uuid, bundleIdentifier: bundle, name: app.name ?? bundle,
+                version: app.version ?? "", icon: AnyView(FRAppIconView(app: app, size: 62)),
+                install: { if allowed && !importing { selectedUUID = uuid; showInstall = true } })
+        }
+    }
+
+    private func containerPill(_ item: ZagContainerPillPresentation) -> some View {
+        ZagInstallControl(
+            mode: .pill(ZagInstallPill(title: ZagAppLanguage.localized(item.title), enabled: item.enabled,
+                                       compactLabel: item.title == "Resume",
+                                       accessibilityLabel: ZagAppLanguage.appAction(item.title, name: item.name))),
+            action: { if item.enabled { item.action() } }, cancelAction: nil
+        )
+        .frame(width: ZagListLayout.actionWidth, height: ZagListLayout.actionHeight)
+    }
+
+    private func containerRow(_ item: ZagContainerRowPresentation) -> some View {
+        let action = item.active ? "Resume" : item.action
+        return HStack(spacing: 18) {
+            Button(action: item.manage) {
+                HStack(spacing: 10) {
+                    item.icon
+                    NBTitleWithSubtitleView(title: item.name, subtitle: item.subtitle, linelimit: 0)
+                    if item.active {
+                        Circle().fill(Color.green).frame(width: 8, height: 8)
+                            .accessibilityLabel(Text(ZagAppLanguage.localized("Running")))
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }.buttonStyle(.plain)
+            Spacer(minLength: 6)
+            containerPill(.init(title: action, name: item.name, enabled: item.enabled, action: item.open))
+        }
+        .frame(maxWidth: .infinity, minHeight: ZagListLayout.compactRowHeight, alignment: .leading)
+        .overlay(alignment: .bottom) {
+            if !item.last {
+                Rectangle().fill(Color(uiColor: .separator)).frame(height: ZagListLayout.separatorHeight)
+            }
+        }
+        .listRowInsets(EdgeInsets(top: 0, leading: ZagListLayout.horizontalInset, bottom: 0, trailing: ZagListLayout.horizontalInset))
+        .listRowSeparator(.hidden)
+        .listRowBackground(Color.clear)
+        .contentShape(Rectangle())
+        .tint(.primary)
+    }
+
+    private func containerList(_ list: AnyView, ready: Bool) -> some View {
+        list
+            .listStyle(.plain)
+            .listRowSeparator(.hidden)
+            .scrollContentBackground(.hidden)
+            .listRowBackground(Color.clear)
+            .modifier(ZagLibrarySectionSpacingModifier())
+            .toolbarBackground(.hidden, for: .navigationBar)
+            .navigationTitle(ZagAppLanguage.localized("Containers"))
+            .navigationBarBackButtonHidden(true)
+            .searchable(
+                text: $_searchText,
+                placement: .platform(),
+                prompt: Text(verbatim: ZagAppLanguage.localized("Guest Apps and More"))
+            )
+            .modifier(ZagRepositorySearchFocusModifier(isFocused: $_searchFieldFocused))
+            .background {
+                ZagNativeSearchMicInstaller(isAvailable: _dictationAvailable && _searchPageVisible,
+                    action: _startDictationFromSearchMic, prompt: ZagAppLanguage.localized("Guest Apps and More"),
+                    activePrompt: ZagAppLanguage.localized("Guest Apps and More"),
+                    pageVisibility: $_searchPageVisible)
+                    .frame(width: 0, height: 0)
+            }
+            .onAppear { _searchPageVisible = true; _probeSystemDictation() }
+            .onDisappear { _searchPageVisible = false }
+            .toolbar {
+                ToolbarItemGroup(placement: .topBarLeading) {
+                    Button { _searchPageVisible = false; dismiss() } label: { Image(systemName: "chevron.backward") }
+                        .accessibilityLabel(Text(ZagAppLanguage.localized("Back")))
+                    Button { showAbout = true } label: { Image(systemName: "info.circle") }
+                        .accessibilityLabel(Text(ZagAppLanguage.localized("About Containers")))
+                }
+                ToolbarItem(placement: .principal) { ZagLocalVPNToolbarStatus() }
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    Menu {
+                        Button { if allowed && !importing { selectedUUID = nil; picking = true } } label: {
+                            Label(ZagAppLanguage.localized("Import IPA"), systemImage: "folder")
+                        }
+                        Button { if allowed && !importing { selectedUUID = nil; choosing = true } } label: {
+                            Label(ZagAppLanguage.localized("Choose Imported App"), systemImage: "square.stack")
+                        }
+                        Divider()
+                        Button { if allowed && !importing { restoreRequested = true } } label: {
+                            Label(ZagAppLanguage.localized("Restore Backup"), systemImage: "clock.arrow.circlepath")
+                        }
+                    } label: { Image(systemName: "plus") }
+                    .accessibilityLabel(Text(ZagAppLanguage.localized("Add App")))
+                    .foregroundStyle(.primary)
+                    .disabled(!ready || !allowed || importing)
+                    ZagProfileToolbarButton().tint(.primary).padding(.trailing, -2)
+                }
+            }
+            .tint(.primary)
+    }
+
+	private func _probeSystemDictation() {
+        guard #available(iOS 17.0, *) else { return }
+		guard let cls = NSClassFromString("UIDictationController") as? NSObject.Type,
+			  cls.responds(to: NSSelectorFromString("sharedInstance")),
+			  let controller = cls.perform(NSSelectorFromString("sharedInstance"))?.takeUnretainedValue() as? NSObject
+		else {
+			_dictationAvailable = false
+			return
+		}
+		_dictationAvailable = controller.responds(to: NSSelectorFromString("startDictation"))
+	}
+
+	private func _startDictationFromSearchMic() {
+        guard #available(iOS 17.0, *) else { return }
+		_searchFieldFocused = true
+		DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+			_startSystemDictation()
+		}
+	}
+
+	private func _startSystemDictation() {
+        guard #available(iOS 17.0, *) else { return }
+		guard let cls = NSClassFromString("UIDictationController") as? NSObject.Type,
+			  cls.responds(to: NSSelectorFromString("sharedInstance")),
+			  let controller = cls.perform(NSSelectorFromString("sharedInstance"))?.takeUnretainedValue() as? NSObject
+		else { return }
+
+		let preheat = NSSelectorFromString("preheatIfNecessary")
+		if controller.responds(to: preheat) { _ = controller.perform(preheat) }
+		let start = NSSelectorFromString("startDictation")
+		if controller.responds(to: start) { _ = controller.perform(start) }
+	}
+
+
+
+    private var selectedApp: Imported? {
+        guard let uuid = selectedUUID else { return nil }
+        let request = NSFetchRequest<Imported>(entityName: "Imported")
+        request.fetchLimit = 1
+        request.predicate = NSPredicate(format: "uuid == %@", uuid)
+        return try? Storage.shared.context.fetch(request).first
+    }
+
+    private var installMessage: String {
+        var text = (selectedApp?.name ?? "") + "\n\n" + ZagAppLanguage.localized("Only install apps you trust with shared runtime storage.")
+        if !installQueue.isEmpty {
+            text += "\n\n" + ZagAppLanguage.localized("{0} more after this one.").replacingOccurrences(of: "{0}", with: String(installQueue.count))
+        }
+        return text
+    }
+
+    /// Offers the next queued app once the previous review has ended.
+    private func advanceInstallQueue(_ next: String) {
+        guard allowed, !importing, !showInstall else { installQueue = []; return }
+        selectedUUID = next
+        showInstall = true
+    }
+
+    private func installSelected(appleID: Bool) {
+        defer { selectedUUID = nil }
+        guard allowed, let app = selectedApp else { return }
+        ZagContainerInstallAction.start(app, appleID: appleID)
+    }
+
+    private func importIPA(_ url: URL) {
+        guard allowed, !importing else { return }
+        let scoped = url.startAccessingSecurityScopedResource()
+        importing = true
+        selectedUUID = nil
+        let manager = DownloadManager.shared
+        let download = manager.startArchive(from: url, id: "FeatherManualDownload_" + UUID().uuidString)
+        download.zagImported = { uuid, error in
+            // DownloadManager completes on the main actor after the import record is saved.
+            if scoped { url.stopAccessingSecurityScopedResource() }
+            importing = false
+            if let error { importError = error.localizedDescription; return }
+            guard let uuid else {
+                importError = ZagAppLanguage.localized("The imported app could not be found.")
+                return
+            }
+            selectedUUID = uuid
+            if selectedApp == nil {
+                selectedUUID = nil
+                importError = ZagAppLanguage.localized("The imported app could not be found.")
+            } else if allowed {
+                showInstall = true
+            }
+        }
+        do { try manager.handlePachageFile(url: url, dl: download) }
+        catch {
+            download.zagImported = nil
+            manager.cancelDownload(download)
+            if scoped { url.stopAccessingSecurityScopedResource() }
+            importing = false
+            importError = error.localizedDescription
+        }
+    }
+}
+
+/// Build 85: advances Update All / Re-sign All after each runtime review.
+private struct ZagContainerInstallQueueModifier: ViewModifier {
+    @Binding var queue: [String]
+    let advance: (String) -> Void
+    func body(content: Content) -> some View {
+        content
+            .onReceive(NotificationCenter.default.publisher(for: Notification.Name("ZagContainers.installFinished"))) { _ in
+                guard !queue.isEmpty else { return }
+                let next = queue.removeFirst()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { advance(next) }
+            }
+            .onDisappear { queue = [] }
+    }
+}
+
+private struct ContainersUnavailableNavigation: ViewModifier {
+    let dismiss: () -> Void
+    @State private var about = false
+    func body(content: Content) -> some View {
+        content.navigationBarBackButtonHidden(true)
+            .toolbarBackground(.hidden, for: .navigationBar)
+            .toolbar {
+                ToolbarItemGroup(placement: .topBarLeading) {
+                    Button(action: dismiss) { Image(systemName: "chevron.backward") }
+                        .accessibilityLabel(Text(ZagAppLanguage.localized("Back")))
+                    Button { about = true } label: { Image(systemName: "info.circle") }
+                        .accessibilityLabel(Text(ZagAppLanguage.localized("About Containers")))
+                }
+                ToolbarItem(placement: .principal) { ZagLocalVPNToolbarStatus() }
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button {} label: { Image(systemName: "plus") }.disabled(true)
+                    ZagProfileToolbarButton().tint(.primary).padding(.trailing, -2)
+                }
+            }.tint(.primary)
+            .alert(ZagAppLanguage.localized("About Containers"), isPresented: $about) {
+                Button("OK", role: .cancel) {}
+            } message: { Text(verbatim: ZagContainerHandoff.unavailableReason) }
+    }
+}

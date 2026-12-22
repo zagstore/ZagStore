@@ -1,0 +1,1 @@
+Zag Containers runtime resource discovery fixture, Build 48.

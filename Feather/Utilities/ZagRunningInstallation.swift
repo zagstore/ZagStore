@@ -255,6 +255,50 @@ final class ZagRunningInstallation: ObservableObject {
 		ZagRunningApp(uuid: nativeUUID ?? "running:\(Bundle.main.bundleIdentifier ?? "ZagStore")")
 	}
 
+	#if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
+	/// Shows onboarding only for a signed integrated host and its selected,
+	/// connected Personal Team. It never grants the runtime access to Store keys.
+	func canEnrollNativeIdentity(accountID: UUID) -> Bool {
+		enrollmentBlocker(accountID: accountID) == nil
+	}
+
+	/// Whether the enrollment card belongs on screen at all. It is shown for
+	/// every integrated install that has no verified local receipt, so a
+	/// missing prerequisite is explained instead of hiding the action.
+	var offersNativeIdentityEnrollment: Bool {
+		ZagContainerHandoff.hasEmbeddedRuntime && nativeUUID == nil && !ZagRunningIdentityEnrollment.existingIdentityOnly
+	}
+
+	/// The first unmet prerequisite, as a user-facing instruction, or nil when
+	/// enrollment may start. Never weakens the runtime audit: enrollment itself
+	/// re-runs it and repairs only the two local-identity ownership checks.
+	func enrollmentBlocker(accountID: UUID?) -> String? {
+		guard ZagContainerHandoff.hasEmbeddedRuntime else { return "This install does not contain the integrated runtime." }
+		guard nativeUUID == nil else { return "This install already has a verified signing receipt." }
+		guard attempted, !inspecting else { return "Checking this installation…" }
+		guard let evidence else {
+			return "This installation’s signature could not be read" + (verificationFailure.map { " (\($0.diagnostic))" } ?? "") + "."
+		}
+		guard !evidence.distribution, ZagDeveloperTeam.isValidIdentifier(evidence.team) else {
+            return "This installation uses a distribution certificate. Use the matching imported certificate."
+        }
+		guard let accountID, let catalog = try? ZagNativeAppleIDs.shared.catalog(),
+			  let account = catalog.accounts.first(where: { $0.id == accountID }) else {
+			return "Add and select the Apple ID that owns Personal Team \(evidence.team)."
+		}
+		guard account.teams.contains(where: { $0.identifier == evidence.team && $0.kind == .personalFree }) else {
+			return "The selected Apple ID does not own Personal Team \(evidence.team). Select the Apple ID that does."
+		}
+		guard ZagNativeAccountInstall.hasConnectedAccount(accountID) else {
+			return "Sign in again to the selected Apple ID (its session has expired)."
+		}
+		guard ZagRPPairingCore.shared.hasSavedPairing else {
+			return "Import a pairing record in this app (Settings → RPPairing). Pairing records are per install and are not shared with the Store that originally installed this app."
+		}
+		return nil
+	}
+	#endif
+
 	func certificateDidRenew(to expiry: Date) {
 		self.expiry = expiry
 		#if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
@@ -262,3 +306,82 @@ final class ZagRunningInstallation: ObservableObject {
 		#endif
 	}
 }
+
+#if canImport(ZagAppleAuth) && ZAG_ZSIGN_STRICT
+import UIKit
+
+/// One entry point for "establish this install's own signing identity", shared
+/// by Settings → Apple IDs and the Install in Container failure alert. The
+/// Store creates its key in its own Keychain, re-signs this same bundle
+/// identifier (no new App ID or installation slot) and installs it as an
+/// update. Nothing is revoked; a certificate-limit response stops the flow.
+@MainActor
+enum ZagRunningIdentityEnrollment {
+	/// Preserve the established development signing identity.
+	/// Ordinary production installations retain their enrollment flow.
+	static var existingIdentityOnly: Bool {
+		Bundle.main.bundleIdentifier == "app.zagstore.containers.storedev" ||
+            Bundle.main.infoDictionary?["ZagMainProfileReuse"] as? Bool == true
+	}
+
+	private static func showExistingIdentityRequired() {
+		UIAlertController.showAlertWithOk(
+			title: "Existing Signing Identity Required",
+			message: "This installation must retain its existing signing identity. Enrollment is disabled. Keep the original certificate unchanged.",
+			isCancel: true)
+	}
+
+	static let job = "running-install-identity-enrollment"
+	static let repairableChecks: Set<String> = [
+		"native_identity.active_certificate_matches_host",
+		"native_identity.unique_persisted_signing_scope"
+	]
+
+	static func isRepairable(_ error: ZagContainerRuntimeValidationError) -> Bool {
+		guard !existingIdentityOnly else { return false }
+		return !error.failedChecks.isEmpty && Set(error.failedChecks).isSubset(of: repairableChecks)
+	}
+
+	static var activeAccountID: UUID? { try? ZagNativeAppleIDs.shared.catalog().activeID }
+
+	static let explanation = "Zag Store will create a signing certificate for the selected Apple ID in this installation’s Keychain, re-sign this same app (same bundle identifier, no extra App ID) and install it as an update. App data is preserved. Zag Store closes while the update installs; reopen it and retry Install in Container. Existing certificates are never revoked. The key is never sent to LiveProcess."
+
+	/// Inspects, then either explains the blocker or asks for confirmation.
+	static func present() async {
+		guard !existingIdentityOnly else {
+			showExistingIdentityRequired()
+			return
+		}
+		let installation = ZagRunningInstallation.shared
+		await installation.inspect(verifyPersonal: true)
+		let accountID = activeAccountID
+		if let blocker = installation.enrollmentBlocker(accountID: accountID) {
+			UIAlertController.showAlertWithOk(title: "Can’t Set Up Signing Yet", message: blocker, isCancel: true)
+			return
+		}
+		guard let accountID else { return }
+		let alert = UIAlertController(title: "Set Up This Install for Apple ID Signing?", message: explanation, preferredStyle: .alert)
+		alert.addAction(UIAlertAction(title: "Re-sign and Update", style: .default) { _ in run(accountID: accountID) })
+		alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+		UIApplication.topViewController()?.present(alert, animated: true)
+	}
+
+	static func run(accountID: UUID) {
+		guard !existingIdentityOnly else {
+			showExistingIdentityRequired()
+			return
+		}
+		guard ZagInstallJobs.shared.begin(job, stage: .signing) else { return }
+		Task { @MainActor in
+			defer { ZagInstallJobs.shared.finish(job) }
+			ZagInstallJobs.shared.setNativeProgress(job, caption: "Preparing", fraction: 0)
+			do {
+				try await ZagNativeAccountInstall.enrollRunningInstallation(accountID: accountID, job: job)
+				await ZagRunningInstallation.shared.inspect(verifyPersonal: true, retry: true)
+			} catch {
+				ZagNativeAccountInstall.showInlineFailure(error, fallback: .refresh)
+			}
+		}
+	}
+}
+#endif

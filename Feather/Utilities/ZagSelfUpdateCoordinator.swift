@@ -150,6 +150,27 @@ final class ZagSelfUpdateCoordinator: ObservableObject {
     private let vpnV2RollbackStore = ZagUpdateRollbackStore(
         service: "app.zagstore.ios.update-metadata-v2.production-vpn"
     )
+    private let containersV2RollbackStore = ZagUpdateRollbackStore(
+        service: "app.zagstore.ios.update-metadata-v2.production-containers"
+    )
+    private let containersVPNV2RollbackStore = ZagUpdateRollbackStore(
+        service: "app.zagstore.ios.update-metadata-v2.production-containers-vpn"
+    )
+
+    /// This installation's configuration suffix ("", "-vpn", "-containers",
+    /// "-containers-vpn"): an update keeps the same configuration.
+    private var installedEditionSuffix: String {
+        ZagInstalledEdition.suffix(containers: ZagInstalledEdition.includesContainers,
+                                   vpn: ZagVPNController.isAvailable)
+    }
+
+    private func companionRollbackStore(for suffix: String) -> ZagUpdateRollbackStore {
+        switch suffix {
+        case "-containers": return containersV2RollbackStore
+        case "-containers-vpn": return containersVPNV2RollbackStore
+        default: return vpnV2RollbackStore
+        }
+    }
 
     private func rollbackStore(for channel: UpdateChannel) -> ZagUpdateRollbackStore {
         switch channel {
@@ -214,7 +235,8 @@ final class ZagSelfUpdateCoordinator: ObservableObject {
         let buildOrder = currentBuild.compare(release.build, options: .numeric)
         let newer = versionOrder == .orderedAscending ||
             (versionOrder == .orderedSame && buildOrder == .orderedAscending)
-        if newer && ZagVPNController.isAvailable {
+        let editionSuffix = installedEditionSuffix
+        if newer && !editionSuffix.isEmpty {
             guard generation == checkGeneration,
                   channel == UpdateChannel.selected else {
                 throw CancellationError()
@@ -223,12 +245,13 @@ final class ZagSelfUpdateCoordinator: ObservableObject {
             let companion: ZagUpdateMetadataV2.Payload
             do {
                 companion = try await ZagUpdateV2Discovery
-                    .fetchVerifiedVPNCompanion(
+                    .fetchVerifiedCompanion(
                         primary: payload,
-                        store: vpnV2RollbackStore
+                        suffix: editionSuffix,
+                        store: companionRollbackStore(for: editionSuffix)
                     )
             } catch ZagUpdateV2Discovery.DiscoveryError.httpStatus(404) {
-                throw UpdateError.vpnEditionNotPublished
+                throw editionSuffix == "-vpn" ? UpdateError.vpnEditionNotPublished : UpdateError.containersEditionNotPublished
             }
 
             guard let vpnURL = URL(string: companion.ipaURL) else {
@@ -298,6 +321,10 @@ final class ZagSelfUpdateCoordinator: ObservableObject {
         case wouldRemoveZagVPN
         case vpnEditionNotPublished
         case vpnSigningCapabilityMissing
+        /// The update has no Containers runtime, but this installation includes Containers.
+        case wouldRemoveContainers
+        case containersEditionNotPublished
+        case containersSigningCapabilityMissing
         case insecureDownload
         case checksumMismatch
         case noUpdateAvailable
@@ -325,6 +352,11 @@ final class ZagSelfUpdateCoordinator: ObservableObject {
             case .vpnSigningCapabilityMissing:
                 return ZagAppLanguage.localized("The selected signing identity cannot preserve Zag VPN. Choose a compatible certificate.")
             case .wouldRemoveZagVPN: return ZagAppLanguage.localized("This update doesn't include Zag VPN, which this installation uses. Install the Zag VPN edition of this release instead.")
+            case .containersEditionNotPublished:
+                return ZagAppLanguage.localized("The Containers edition of this update isn't available yet. Your current installation will be preserved.")
+            case .containersSigningCapabilityMissing:
+                return ZagAppLanguage.localized("The selected signing identity cannot preserve Containers. Choose a development certificate whose profile includes the Containers App Group.")
+            case .wouldRemoveContainers: return ZagAppLanguage.localized("This update doesn't include Containers, which this installation uses. Install the Containers edition of this release instead.")
             case .insecureDownload: return ZagAppLanguage.localized("Zag Store updates require HTTPS downloads.")
             case .checksumMismatch: return ZagAppLanguage.localized("The downloaded IPA failed its SHA-256 verification.")
             case .noUpdateAvailable: return ZagAppLanguage.localized("This Zag Store version is already up to date.")
@@ -1183,6 +1215,20 @@ final class ZagSelfUpdateCoordinator: ObservableObject {
         } else if !grantsTunnel {
             try ZagTunnelExtensionCompatibility.removeUnsupported(from: staged)
         }
+        // Containers is kept, never dropped: the update must carry the
+        // runtime, and while Containers operates here the profile must keep
+        // development signing and the exact runtime App Group it uses.
+        if ZagInstalledEdition.includesContainers {
+            guard ZagInstalledEdition.liveProcess(in: staged) != nil else {
+                throw UpdateError.wouldRemoveContainers
+            }
+            if let group = ZagInstalledEdition.operatingRuntimeGroup,
+               !ZagInstalledEdition.grantsContainers(
+                Storage.shared.getProvisionFileDecoded(for: certificate)?.Entitlements?.mapValues(\.value),
+                runtimeGroup: group) {
+                throw UpdateError.containersSigningCapabilityMissing
+            }
+        }
 
         let signedUUID: String = try await withCheckedThrowingContinuation { continuation in
             var resultingUUID: String?
@@ -1243,6 +1289,11 @@ final class ZagSelfUpdateCoordinator: ObservableObject {
                 throw UpdateError.wouldRemoveZagVPN
             }
         }
+        if ZagInstalledEdition.includesContainers {
+            guard ZagInstalledEdition.liveProcess(in: appURL) != nil else {
+                throw UpdateError.wouldRemoveContainers
+            }
+        }
         // An iPhone-only build would run in compatibility mode on an iPad, and
         // an iPad-only build cannot install on an iPhone.
         guard ZagDeviceFamilyPolicy.allowsReplacement(
@@ -1280,6 +1331,11 @@ final class ZagSelfUpdateCoordinator: ObservableObject {
         if ZagVPNController.isAvailable {
             guard ZagTunnelExtensionCompatibility.grantsPacketTunnel(replacement.grants) else {
                 throw UpdateError.vpnSigningCapabilityMissing
+            }
+        }
+        if let group = ZagInstalledEdition.operatingRuntimeGroup {
+            guard ZagInstalledEdition.grantsContainers(replacement.grants, runtimeGroup: group) else {
+                throw UpdateError.containersSigningCapabilityMissing
             }
         }
     }

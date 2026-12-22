@@ -45,6 +45,7 @@ final class ZsignHandler {
 		}
 
 		let provisionURL = Storage.shared.getFile(.provision, from: cert)
+        try prepareSingleProfileStore(provisionURL: provisionURL)
 
 		// Zsign embeds the provisioning profile in the main app, but some
 		// applications expect every bundled app extension to contain one too.
@@ -84,12 +85,36 @@ final class ZsignHandler {
 	}
 	
 
+    // The legacy signer has one selected profile; it cannot independently
+    // provision LiveProcess. Use the ordinary Store configuration instead.
+    private func prepareSingleProfileStore(provisionURL: URL?) throws {
+        guard ZagSingleProfileStoreCompatibility.isStore(_appUrl) else { return }
+        // Never collapse a signed main-profile-compatible Store into the
+        // ordinary variant. The per-component imported signer is not yet
+        // enabled for this lane.
+        if Bundle(url: _appUrl)?.infoDictionary?["ZagMainProfileReuse"] as? Bool == true {
+            throw NSError(domain: "ZagStore.Signing", code: 71, userInfo: [NSLocalizedDescriptionKey:
+                "This Store update needs separate component entitlements. The existing installation was not changed."])
+        }
+        guard let provisionURL,
+              let verified = ZagMobileProvision.parseAppleVerified(try Data(contentsOf: provisionURL)),
+              verified.expiresAt > Date() else {
+            throw NSError(domain: "ZagStore.Signing", code: 69, userInfo: [NSLocalizedDescriptionKey: "The selected Store provisioning profile could not be verified."])
+        }
+        try ZagSingleProfileStoreCompatibility.prepare(
+            app: _appUrl, profileID: verified.applicationIdentifier,
+            runningIdentifier: Bundle.main.bundleIdentifier,
+            runningHasRuntime: Bundle.main.builtInPlugInsURL.map {
+                FileManager.default.fileExists(atPath: $0.appendingPathComponent("LiveProcess.appex").path)
+            } == true)
+    }
+
 	private func _generatedEntitlementsURLIfNeeded(for cert: CertificatePair, preserveProfileKeychainGroups: Bool) throws -> URL? {
 		guard _options.appEntitlementsFile == nil,
 			let profile = Storage.shared.getProvisionFileDecoded(for: cert),
 			let profileEntitlements = profile.Entitlements,
 			let teamID = profile.TeamIdentifier.first,
-			let bundleIdentifier = Bundle(url: _appUrl)?.bundleIdentifier
+			let bundleIdentifier = NSDictionary(contentsOf: _appUrl.appendingPathComponent("Info.plist"))?["CFBundleIdentifier"] as? String
 		else {
 			return nil
 		}
@@ -163,4 +188,81 @@ final class ZsignHandler {
 			}
 		)
 	}
+}
+
+/// Policy used only on a private staged Store copy. Plain third-party apps
+/// and the strict per-component Apple ID signing path are left unchanged.
+enum ZagSingleProfileStoreCompatibility {
+    static func isStore(_ app: URL) -> Bool {
+        guard let info = NSDictionary(contentsOf: app.appendingPathComponent("Info.plist")) else { return false }
+        return info["CFBundleExecutable"] as? String == "Feather" &&
+            info["ZagRuntimeAppGroup"] != nil &&
+            info["ZagAutomaticSigningSetup"] as? Bool == true &&
+            info["ZagDesktopAccountBootstrap"] as? Bool == true
+    }
+
+    static func prepare(app: URL, profileID: String, runningIdentifier: String?, runningHasRuntime: Bool) throws {
+        let infoURL = app.appendingPathComponent("Info.plist")
+        guard let info = NSMutableDictionary(contentsOf: infoURL),
+              info["CFBundleExecutable"] as? String == "Feather",
+              info["ZagRuntimeAppGroup"] != nil,
+              info["ZagAutomaticSigningSetup"] as? Bool == true,
+              info["ZagDesktopAccountBootstrap"] as? Bool == true,
+              let oldID = info["CFBundleIdentifier"] as? String else { return }
+
+        guard let dot = profileID.firstIndex(of: ".") else {
+            throw NSError(domain: "ZagStore.Signing", code: 69, userInfo: [NSLocalizedDescriptionKey: "The selected profile has no application identifier."])
+        }
+        let target = String(profileID[profileID.index(after: dot)...])
+        let effectiveID = target.contains("*") ? oldID : target
+        guard ZagBundleIdentifierMapping.isValid(effectiveID),
+              ZagEntitlementCompatibility.matches(String(profileID[...dot]) + effectiveID, profileID) else {
+            throw NSError(domain: "ZagStore.Signing", code: 69, userInfo: [NSLocalizedDescriptionKey: "The selected profile does not cover a valid Store identifier."])
+        }
+        let runtime = app.appendingPathComponent("PlugIns/LiveProcess.appex")
+        let fm = FileManager.default
+        let replacingRunningStore = oldID == runningIdentifier || effectiveID == runningIdentifier
+        if (oldID == runningIdentifier && oldID != effectiveID) ||
+            (replacingRunningStore && runningHasRuntime) {
+            throw NSError(domain: "ZagStore.Signing", code: 69, userInfo: [NSLocalizedDescriptionKey: "This update would change the installed Store identity or remove its working Containers runtime. The existing installation was preserved."])
+        }
+        if fm.fileExists(atPath: runtime.path) {
+            let properties = try runtime.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+            guard properties.isDirectory == true, properties.isSymbolicLink != true,
+                  let extensionInfo = NSDictionary(contentsOf: runtime.appendingPathComponent("Info.plist")),
+                  extensionInfo["CFBundleIdentifier"] as? String == oldID + ".LiveProcess",
+                  extensionInfo["CFBundleExecutable"] as? String == "LiveProcess" else {
+                throw NSError(domain: "ZagStore.Signing", code: 69, userInfo: [NSLocalizedDescriptionKey: "The embedded runtime bundle is malformed."])
+            }
+        }
+        // A single explicit profile cannot authorize other extensions. Do
+        // not remove or rewrite them implicitly.
+        let plugins = app.appendingPathComponent("PlugIns")
+        let extensions = app.appendingPathComponent("Extensions")
+        for folder in [plugins, extensions] {
+            if (try? fm.contentsOfDirectory(atPath: folder.path))?.contains(where: { $0.hasSuffix(".appex") && !(folder == plugins && $0 == "LiveProcess.appex") }) == true {
+                throw NSError(domain: "ZagStore.Signing", code: 69, userInfo: [NSLocalizedDescriptionKey: "Another extension requires its own compatible provisioning profile."])
+            }
+        }
+        if fm.fileExists(atPath: runtime.path) { try fm.removeItem(at: runtime) }
+        guard oldID != effectiveID else { return }
+        info["CFBundleIdentifier"] = effectiveID
+        if var types = info["CFBundleURLTypes"] as? [[String: Any]] {
+            for index in types.indices {
+                if let schemes = types[index]["CFBundleURLSchemes"] as? [String] {
+                    types[index]["CFBundleURLSchemes"] = schemes.map {
+                        $0 == "zagstore-" + oldID || $0 == "zagstore-app.zagstore.ios" ? "zagstore-" + effectiveID : $0
+                    }
+                }
+            }
+            info["CFBundleURLTypes"] = types
+        }
+        if let tasks = info["BGTaskSchedulerPermittedIdentifiers"] as? [String] {
+            info["BGTaskSchedulerPermittedIdentifiers"] = tasks.map {
+                $0.hasPrefix(oldID + ".") ? effectiveID + $0.dropFirst(oldID.count) : $0
+            }
+        }
+        try info.write(to: infoURL)
+    }
+
 }

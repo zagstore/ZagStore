@@ -8,6 +8,8 @@
 	<true/>
 	<key>ZagReleaseChannel</key>
 	<string>$(ZAG_RELEASE_CHANNEL)</string>
+	<key>ZagRuntimeAppGroup</key>
+	<string>$(APP_GROUP_ZAG_RUNTIME)</string>
 	<key>ZagPrereleaseNumber</key>
 	<string>$(ZAG_PRERELEASE_NUMBER)</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
@@ -165,6 +167,10 @@
 			<false/>
 		</dict>
 	</dict>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>zagcontainers</string>
+	</array>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -178,6 +184,7 @@
 			<array>
 				<string>feather</string>
 				<string>zagstore</string>
+				<string>zagstore-$(PRODUCT_BUNDLE_IDENTIFIER)</string>
 			</array>
 		</dict>
 	</array>

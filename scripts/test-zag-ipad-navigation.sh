@@ -20,7 +20,25 @@ assert "ForEach(TabEnum.defaultTabs" in tabs
 assert "ZagDockShrinkOnScroll()" in tabs
 assert "ZagAppsTabIcon(" in tabs and "ZagPageSlide.dockSelectionWillChange" in tabs
 assert ".environment(\\.horizontalSizeClass, UIDevice.current.userInterfaceIdiom == .pad ? .compact : windowSizeClass)" in root_tabs
-assert "List {\n\t\t\t\tlibraryListContent(snapshot)" in library
+def block(src, start):
+    """Text between the brace that opens at or after start and its matching close."""
+    i = src.index("{", start); depth = 0
+    for j in range(i, len(src)):
+        depth += {"{": 1, "}": -1}.get(src[j], 0)
+        if depth == 0:
+            return src[i + 1:j]
+    raise AssertionError("unbalanced braces")
+# The Apps page is one native List whose rows are libraryListContent. The only
+# other direct child allowed is the optional Containers entry (Build 65+).
+body = library[library.index("var body: some View {"):]
+listed = block(body, body.index("\t\t\tList {"))
+direct, depth, i = [], 0, 0
+for line in listed.splitlines():
+    if depth == 0 and line.strip():
+        direct.append(line.strip())
+    depth += line.count("{") - line.count("}")
+assert direct[-1] == "libraryListContent(snapshot)", direct
+assert direct[:-1] in ([], ["if ZagContainerHandoff.declaresContainers {"]), direct
 assert "NBListAdaptable(transparentBackground: true)" not in library
 assert "isRegular" not in cell and "horizontalSizeClass" not in cell
 assert ".frame(maxWidth: .infinity, minHeight: ZagListLayout.compactRowHeight" in cell

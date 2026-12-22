@@ -1,0 +1,138 @@
+diff --git a/LiveContainer/Info.plist b/LiveContainer/Info.plist
+index 146705d..4dbd773 100644
+--- a/LiveContainer/Info.plist
++++ b/LiveContainer/Info.plist
+@@ -7,7 +7,7 @@
+ 	<key>MusicHapticsSupported</key>
+ 	<true/>
+ 	<key>CFBundleDisplayName</key>
+-	<string>LiveContainer</string>
++	<string>Zag Containers</string>
+ 	<key>CFBundleDocumentTypes</key>
+ 	<array>
+ 		<dict>
+@@ -47,6 +47,7 @@
+ 			<key>CFBundleURLSchemes</key>
+ 			<array>
+ 				<string>livecontainer</string>
++				<string>zagcontainers</string>
+ 			</array>
+ 		</dict>
+ 	</array>
+diff --git a/LiveContainerSwiftUI/Utilities/LCUtils.m b/LiveContainerSwiftUI/Utilities/LCUtils.m
+index 788d47f..54fc72e 100644
+--- a/LiveContainerSwiftUI/Utilities/LCUtils.m
++++ b/LiveContainerSwiftUI/Utilities/LCUtils.m
+@@ -33,6 +33,8 @@ + (NSData *)certificateData {
+ 
+ 
+ + (void)setCertificatePassword:(NSString *)certPassword {
++    // Zag Containers: the host never stores a certificate password.
++    return;
+     [NSUserDefaults.standardUserDefaults setObject:certPassword forKey:@"LCCertificatePassword"];
+     [[[NSUserDefaults alloc] initWithSuiteName:[LCSharedUtils appGroupID]] setObject:certPassword forKey:@"LCCertificatePassword"];
+ }
+diff --git a/LiveContainerSwiftUI/Utilities/Shared.swift b/LiveContainerSwiftUI/Utilities/Shared.swift
+index ae43c75..37e0987 100644
+--- a/LiveContainerSwiftUI/Utilities/Shared.swift
++++ b/LiveContainerSwiftUI/Utilities/Shared.swift
+@@ -53,7 +53,7 @@ struct LCPath {
+ }
+ 
+ class SharedModel: ObservableObject {
+-    @Published var selectedTab: LCTabIdentifier = .apps
++    @Published var selectedTab: LCTabIdentifier = .zag
+     @Published var deepLink: URL?
+     
+     @Published var isHiddenAppUnlocked = false
+@@ -305,6 +305,7 @@ extension NSNotification {
+ }
+ 
+ public enum LCTabIdentifier: Hashable {
++    case zag  // Zag Containers management
+     case sources
+     case apps
+     case tweaks
+diff --git a/LiveContainerSwiftUI/Views/LCTabView.swift b/LiveContainerSwiftUI/Views/LCTabView.swift
+index af4c70e..8735b0d 100644
+--- a/LiveContainerSwiftUI/Views/LCTabView.swift
++++ b/LiveContainerSwiftUI/Views/LCTabView.swift
+@@ -23,26 +23,18 @@ struct LCTabView: View {
+     
+     var body: some View {
+         TabView(selection: $sharedModel.selectedTab) {
+-            if DataManager.shared.model.multiLCStatus != 2 {
+-                LCSourcesView()
+-                    .tabItem {
+-                        Label("lc.tabView.sources".loc, systemImage: "books.vertical")
+-                    }
+-                    .tag(LCTabIdentifier.sources)
+-            }
++            // Zag Containers: the Zag management screen comes first. The
++            // sources and tweaks tabs are not part of Zag Containers.
++            ZagContainersView()
++                .tabItem {
++                    Label("Containers", systemImage: "shippingbox.fill")
++                }
++                .tag(LCTabIdentifier.zag)
+             LCAppListView()
+                 .tabItem {
+                     Label("lc.tabView.apps".loc, systemImage: "square.stack.3d.up.fill")
+                 }
+                 .tag(LCTabIdentifier.apps)
+-            if DataManager.shared.model.multiLCStatus != 2 {
+-                LCTweaksView()
+-                    .tabItem{
+-                        Label("lc.tabView.tweaks".loc, systemImage: "wrench.and.screwdriver")
+-                    }
+-                    .tag(LCTabIdentifier.tweaks)
+-            }
+-            
+             LCSettingsView()
+                 .tabItem {
+                     Label("lc.tabView.settings".loc, systemImage: "gearshape.fill")
+@@ -116,6 +108,10 @@ struct LCTabView: View {
+     
+     func dispatchURL(url: URL) {
+         repeat {
++            if ZagContainersView.claims(url) {
++                sharedModel.selectedTab = .zag
++                break
++            }
+             if url.isFileURL {
+                 sharedModel.selectedTab = .apps
+                 break
+diff --git a/LiveContainerSwiftUI/Views/Settings/LCSettingsView.swift b/LiveContainerSwiftUI/Views/Settings/LCSettingsView.swift
+index e0d5ee7..a24114e 100644
+--- a/LiveContainerSwiftUI/Views/Settings/LCSettingsView.swift
++++ b/LiveContainerSwiftUI/Views/Settings/LCSettingsView.swift
+@@ -84,7 +84,9 @@ struct LCSettingsView: View {
+             Form {
+                 if sharedModel.multiLCStatus != 2 {
+                     Section{
+-                        if !certificateDataFound {
++                        // Zag Containers: the host never holds a signing
++                        // certificate; guests arrive signed by Zag Store.
++                        if false {
+                             Button {
+                                 Task{ await importCertificate() }
+                             } label: {
+@@ -97,7 +99,7 @@ struct LCSettingsView: View {
+                                 Text("lc.settings.removeCertificate".loc)
+                             }
+                         }
+-                        if store == .AltStore || store == .SideStore {
++                        if false {
+                             Button {
+                                 Task{ await importCertificateFromSideStore() }
+                             } label: {
+@@ -701,7 +703,8 @@ struct LCSettingsView: View {
+     }
+     
+     func handleURL(url: URL) {
+-        if url.host == "certificate" {
++        // Zag Containers: certificate links are refused (no signing material in the host).
++        if false, url.host == "certificate" {
+             if let components = URLComponents(url: url, resolvingAgainstBaseURL: false) {
+                 let queryItems = components.queryItems?.reduce(into: [String: String]()) { $0[$1.name.lowercased()] = $1.value } ?? [:]
+                 guard let encodedCert = queryItems["cert"]?.removingPercentEncoding,

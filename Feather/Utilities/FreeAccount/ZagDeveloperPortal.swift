@@ -135,6 +135,18 @@ protocol ZagDeveloperPortalService: Sendable {
 	func certificates(team: String) async throws -> [ZagDevelopmentCertificate]
 	func submitCertificateRequest(_ request: ZagCertificateRequest, team: String) async throws -> ZagIssuedCertificate
 	func profile(for appID: ZagRegisteredAppID, team: String) async throws -> ZagIssuedProfile
+	/// Build 84: enables capabilities (developer-services capability types,
+	/// for example `INCREASED_MEMORY_LIMIT`) on the App ID. Apple's issued
+	/// profile remains the only authority on what is granted.
+	func enableCapabilities(_ capabilities: [String], for appID: ZagRegisteredAppID, team: String) async throws
+}
+
+extension ZagDeveloperPortalService {
+	/// Portals that cannot edit capabilities report so; signing continues
+	/// with what the profile grants.
+	func enableCapabilities(_ capabilities: [String], for appID: ZagRegisteredAppID, team: String) async throws {
+		throw ZagNativePortalError.notEnabled
+	}
 }
 
 enum ZagLivePortal {

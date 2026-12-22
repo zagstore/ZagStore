@@ -20,6 +20,12 @@
 		3371F7322DA9ECDD00281AC6 /* Zip in Frameworks */ = {isa = PBXBuildFile; productRef = 3371F7312DA9ECDD00281AC6 /* Zip */; };
 		33CF13392DB5ACFB0021D4C5 /* SWCompression in Frameworks */ = {isa = PBXBuildFile; productRef = 33CF13382DB5ACFB0021D4C5 /* SWCompression */; };
 		7A0000010000000000000001 /* libzag_rppairing_core.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 7A0000020000000000000002 /* libzag_rppairing_core.a */; };
+		A10000000000000000000005 /* LiveContainerShared.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A10000000000000000000004 /* LiveContainerShared.framework */; };
+		A10000000000000000000006 /* LiveContainerShared.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = A10000000000000000000004 /* LiveContainerShared.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		A10000000000000000000007 /* LiveProcess.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A10000000000000000000003 /* LiveProcess.appex */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		A10000000000000000000008 /* TweakLoader.dylib in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = A10000000000000000000009 /* TweakLoader.dylib */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
+		A10000000000000000000021 /* LiveContainerSwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A10000000000000000000023 /* LiveContainerSwiftUI.framework */; };
+		A10000000000000000000022 /* LiveContainerSwiftUI.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = A10000000000000000000023 /* LiveContainerSwiftUI.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -27,6 +33,7 @@
 		3379C1B92DA869A1004372DA /* Feather.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Feather.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		570920BD2F98A4F0008C4A83 /* Feather.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Feather.xcconfig; sourceTree = "<group>"; };
 		7A0000020000000000000002 /* libzag_rppairing_core.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; name = libzag_rppairing_core.a; path = device/libzag_rppairing_core.a; sourceTree = "<group>"; };
+		A10000000000000000000001 /* LiveContainer.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; name = LiveContainer.xcodeproj; path = ZagContainers/LiveContainer/LiveContainer.xcodeproj; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -63,6 +70,29 @@
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
+/* Begin PBXReferenceProxy section */
+		A10000000000000000000003 /* LiveProcess.appex */ = {isa = PBXReferenceProxy; fileType = "wrapper.app-extension"; path = LiveProcess.appex; remoteRef = A10000000000000000000010 /* PBXContainerItemProxy */; sourceTree = BUILT_PRODUCTS_DIR; };
+		A10000000000000000000004 /* LiveContainerShared.framework */ = {isa = PBXReferenceProxy; fileType = wrapper.framework; path = LiveContainerShared.framework; remoteRef = A10000000000000000000011 /* PBXContainerItemProxy */; sourceTree = BUILT_PRODUCTS_DIR; };
+		A10000000000000000000009 /* TweakLoader.dylib */ = {isa = PBXReferenceProxy; fileType = "compiled.mach-o.dylib"; path = TweakLoader.dylib; remoteRef = A10000000000000000000012 /* PBXContainerItemProxy */; sourceTree = BUILT_PRODUCTS_DIR; };
+		A10000000000000000000023 /* LiveContainerSwiftUI.framework */ = {isa = PBXReferenceProxy; fileType = wrapper.framework; path = LiveContainerSwiftUI.framework; remoteRef = A10000000000000000000024 /* PBXContainerItemProxy */; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXReferenceProxy section */
+
+/* Begin PBXContainerItemProxy section */
+		A10000000000000000000010 /* PBXContainerItemProxy LiveProcess */ = {isa = PBXContainerItemProxy; containerPortal = A10000000000000000000001 /* LiveContainer.xcodeproj */; proxyType = 2; remoteGlobalIDString = E1292AE52DCA3A660065E12D; remoteInfo = LiveProcess; };
+		A10000000000000000000011 /* PBXContainerItemProxy LiveContainerShared */ = {isa = PBXContainerItemProxy; containerPortal = A10000000000000000000001 /* LiveContainer.xcodeproj */; proxyType = 2; remoteGlobalIDString = E1292BD62DCA3B660065E12D; remoteInfo = LiveContainerShared; };
+		A10000000000000000000012 /* PBXContainerItemProxy TweakLoader */ = {isa = PBXContainerItemProxy; containerPortal = A10000000000000000000001 /* LiveContainer.xcodeproj */; proxyType = 2; remoteGlobalIDString = 1741403A2D9C0D0000F3F928; remoteInfo = TweakLoader; };
+		A10000000000000000000013 /* PBXContainerItemProxy LiveProcess dependency */ = {isa = PBXContainerItemProxy; containerPortal = A10000000000000000000001 /* LiveContainer.xcodeproj */; proxyType = 1; remoteGlobalIDString = E1292AE42DCA3A660065E12D; remoteInfo = LiveProcess; };
+		A10000000000000000000014 /* PBXContainerItemProxy Shared dependency */ = {isa = PBXContainerItemProxy; containerPortal = A10000000000000000000001 /* LiveContainer.xcodeproj */; proxyType = 1; remoteGlobalIDString = E1292BD52DCA3B660065E12D; remoteInfo = LiveContainerShared; };
+		A10000000000000000000015 /* PBXContainerItemProxy TweakLoader dependency */ = {isa = PBXContainerItemProxy; containerPortal = A10000000000000000000001 /* LiveContainer.xcodeproj */; proxyType = 1; remoteGlobalIDString = 174140392D9C0D0000F3F928; remoteInfo = TweakLoader; };
+		A10000000000000000000024 /* PBXContainerItemProxy LiveContainerSwiftUI */ = {isa = PBXContainerItemProxy; containerPortal = A10000000000000000000001 /* LiveContainer.xcodeproj */; proxyType = 2; remoteGlobalIDString = 17413FB52D9C0BAE00F3F928; remoteInfo = LiveContainerSwiftUI.framework; };
+		A10000000000000000000025 /* PBXContainerItemProxy LiveContainerSwiftUI dependency */ = {isa = PBXContainerItemProxy; containerPortal = A10000000000000000000001 /* LiveContainer.xcodeproj */; proxyType = 1; remoteGlobalIDString = 17413FB42D9C0BAE00F3F928; remoteInfo = LiveContainerSwiftUI; };
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		A10000000000000000000016 /* Embed Runtime Frameworks */ = {isa = PBXCopyFilesBuildPhase; buildActionMask = 12; dstPath = ""; dstSubfolderSpec = 10; files = (A10000000000000000000006 /* LiveContainerShared.framework in Embed Frameworks */, A10000000000000000000008 /* TweakLoader.dylib in Embed Frameworks */, A10000000000000000000022 /* LiveContainerSwiftUI.framework in Embed Frameworks */, ); name = "Embed Runtime Frameworks"; runOnlyForDeploymentPostprocessing = 0; };
+		A10000000000000000000017 /* Embed LiveProcess */ = {isa = PBXCopyFilesBuildPhase; buildActionMask = 12; dstPath = ""; dstSubfolderSpec = 13; files = (A10000000000000000000007 /* LiveProcess.appex in Embed Foundation Extensions */, ); name = "Embed LiveProcess"; runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFrameworksBuildPhase section */
 		3379C1B62DA869A1004372DA /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
@@ -81,6 +111,8 @@
 				330F69032DC03DF500D8C35D /* NimbleViews in Frameworks */,
 				3346F83B2DC6C6D100C7D508 /* NukeUI in Frameworks */,
 				336D43982DB7454A00206400 /* MobileCoreServices.framework in Frameworks */,
+				A10000000000000000000005 /* LiveContainerShared.framework in Frameworks */,
+				A10000000000000000000021 /* LiveContainerSwiftUI.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -98,6 +130,8 @@
 		3379C1B02DA869A1004372DA = {
 			isa = PBXGroup;
 			children = (
+				A10000000000000000000001 /* LiveContainer.xcodeproj */,
+				A10000000000000000000002 /* LiveContainer Products */,
 				7A0000030000000000000003 /* RPPairingCore */,
 				3379C1BB2DA869A1004372DA /* Feather */,
 				3371F7302DA9ECDD00281AC6 /* Frameworks */,
@@ -122,6 +156,7 @@
 			path = RPPairingCore;
 			sourceTree = "<group>";
 		};
+		A10000000000000000000002 /* LiveContainer Products */ = {isa = PBXGroup; children = (A10000000000000000000003 /* LiveProcess.appex */, A10000000000000000000004 /* LiveContainerShared.framework */, A10000000000000000000009 /* TweakLoader.dylib */, A10000000000000000000023 /* LiveContainerSwiftUI.framework */, ); name = Products; sourceTree = "<group>"; };
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -132,12 +167,18 @@
 				3379C1B52DA869A1004372DA /* Sources */,
 				3379C1B62DA869A1004372DA /* Frameworks */,
 				3379C1B72DA869A1004372DA /* Resources */,
+				A10000000000000000000016 /* Embed Runtime Frameworks */,
+				A10000000000000000000017 /* Embed LiveProcess */,
 				3379BC662DC9DB32004372DA /* Copy Acknowledgements */,
 			);
 			buildRules = (
 			);
 			dependencies = (
 				339776072DC9D0F800642FFB /* PBXTargetDependency */,
+				A10000000000000000000018 /* LiveProcess dependency */,
+				A10000000000000000000019 /* LiveContainerShared dependency */,
+				A10000000000000000000020 /* TweakLoader dependency */,
+				A10000000000000000000026 /* LiveContainerSwiftUI dependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				3379C1BB2DA869A1004372DA /* Feather */,
@@ -184,6 +225,9 @@
 			);
 			mainGroup = 3379C1B02DA869A1004372DA;
 			minimizedProjectReferenceProxies = 1;
+			projectReferences = (
+				{ ProjectRef = A10000000000000000000001 /* LiveContainer.xcodeproj */; ProductGroup = A10000000000000000000002 /* LiveContainer Products */; },
+			);
 			packageReferences = (
 				3371F5152DA91FDC00281AC6 /* XCLocalSwiftPackageReference "Zsign" */,
 				3371F6F52DA9EBA500281AC6 /* XCRemoteSwiftPackageReference "Zip" */,
@@ -247,6 +291,10 @@
 			isa = PBXTargetDependency;
 			productRef = 339776062DC9D0F800642FFB /* LicensePlistBuildTool */;
 		};
+		A10000000000000000000018 /* LiveProcess dependency */ = {isa = PBXTargetDependency; targetProxy = A10000000000000000000013 /* PBXContainerItemProxy LiveProcess dependency */; };
+		A10000000000000000000019 /* LiveContainerShared dependency */ = {isa = PBXTargetDependency; targetProxy = A10000000000000000000014 /* PBXContainerItemProxy Shared dependency */; };
+		A10000000000000000000020 /* TweakLoader dependency */ = {isa = PBXTargetDependency; targetProxy = A10000000000000000000015 /* PBXContainerItemProxy TweakLoader dependency */; };
+		A10000000000000000000026 /* LiveContainerSwiftUI dependency */ = {isa = PBXTargetDependency; targetProxy = A10000000000000000000025 /* PBXContainerItemProxy LiveContainerSwiftUI dependency */; };
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
@@ -415,11 +463,13 @@
 					"$(PROJECT_DIR)/Feather/Resources",
 					"$(PROJECT_DIR)/RPPairingCore/build/device",
 				);
+				/* test-zag-g5-experiment-link empties this one setting. */
+				ZAG_APPLE_BRIDGE_LIBRARY = "$(PROJECT_DIR)/AppleAuthCore/zag-apple-bridge/target/aarch64-apple-ios/release/libzag_apple_bridge.a";
 				"OTHER_LDFLAGS[sdk=iphoneos*]" = (
 					"$(inherited)",
 					"-L$(PROJECT_DIR)/AppleAuthCore/apple-auth/ZagAppleAuth.xcframework/ios-arm64",
 					"-lZagAppleAuth",
-					"$(PROJECT_DIR)/AppleAuthCore/zag-apple-bridge/target/aarch64-apple-ios/release/libzag_apple_bridge.a",
+					"$(ZAG_APPLE_BRIDGE_LIBRARY)",
 					"-lc++",
 				);
 				"SWIFT_INCLUDE_PATHS[sdk=iphoneos*]" = (
@@ -469,6 +519,7 @@
 				DEPLOYMENT_POSTPROCESSING = YES;
 				DEVELOPMENT_ASSET_PATHS = "";
 				DEVELOPMENT_TEAM = "";
+				ENABLE_DEBUG_DYLIB = NO;
 				ENABLE_PREVIEWS = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GCC_PREPROCESSOR_DEFINITIONS = "";
@@ -494,11 +545,13 @@
 					"$(PROJECT_DIR)/Feather/Resources",
 					"$(PROJECT_DIR)/RPPairingCore/build/device",
 				);
+				/* test-zag-g5-experiment-link empties this one setting. */
+				ZAG_APPLE_BRIDGE_LIBRARY = "$(PROJECT_DIR)/AppleAuthCore/zag-apple-bridge/target/aarch64-apple-ios/release/libzag_apple_bridge.a";
 				"OTHER_LDFLAGS[sdk=iphoneos*]" = (
 					"$(inherited)",
 					"-L$(PROJECT_DIR)/AppleAuthCore/apple-auth/ZagAppleAuth.xcframework/ios-arm64",
 					"-lZagAppleAuth",
-					"$(PROJECT_DIR)/AppleAuthCore/zag-apple-bridge/target/aarch64-apple-ios/release/libzag_apple_bridge.a",
+					"$(ZAG_APPLE_BRIDGE_LIBRARY)",
 					"-lc++",
 				);
 				"SWIFT_INCLUDE_PATHS[sdk=iphoneos*]" = (

@@ -29,6 +29,9 @@ enum ZagMutationConsequence {
 			return ("Enable App Groups", "Enables the App Groups capability on the App ID.")
 		case .assignAppGroups:
 			return ("Assign app groups", "Associates app groups with the App ID.")
+		case .enableCapability:
+			return ("Enable memory capabilities",
+					"Enables Increased Memory Limit or Extended Virtual Addressing on the App ID, as chosen in Settings › Memory Management. Apple decides whether your team can use them.")
 		case .revokeCertificate:
 			return ("Revoke a certificate",
 					"Permanently revokes an existing development certificate. Apps signed with it stop working.")

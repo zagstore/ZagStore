@@ -1,4 +1,5 @@
 import Foundation
+import Security
 import CryptoKit
 import Combine
 import OSLog
@@ -1573,7 +1574,7 @@ final class ZagRPPairingCore: ObservableObject {
         if pairingSessionCounter == 0 { pairingSessionCounter = 1 }
         let session = pairingSessionCounter
         activePairingSession = session
-		let started = Self.nativePairingHostName.withCString { hostName in
+		let started = Self.resolvePairingHostName().withCString { hostName in
 			Self.pairingFileURL.path.withCString { outputPath in
 				zag_rppairing_start_scoped(hostName, outputPath, session, zagRPPairingCallback)
 			}
@@ -1807,7 +1808,58 @@ final class ZagRPPairingCore: ObservableObject {
 	// The production pairing identity ("Pair with Zag Store"). Records an
 	// earlier isolated VPN test build left under ZagVPNResearchPairing belong
 	// to a different host identity: they are never read, reused or removed.
-	private static let nativePairingHostName = "Zag Store"
+	//
+	// The Rust core derives the RemotePairing host identifier (also the mDNS
+	// instance name) as UUIDv3(DNS, hostName) when it creates a pairing file,
+	// and iOS keys trusted hosts by that identifier. Every *new* pairing
+	// therefore gets a name unique to this installation: the app's display
+	// name plus a random tag fixed (and persisted) before the first attempt,
+	// so retries reuse it. Existing records are never re-derived: a saved
+	// pairing file keeps its stored identifier, and one created before this
+	// change (no saved name) keeps the original "Zag Store" name, so its
+	// identifier, sendingHost and on-device trust are exactly unchanged.
+	static let legacyPairingHostName = "Zag Store"
+
+	static func newPairingHostName(displayName: String?, tag: String) -> String {
+		let label = displayName.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 } ?? legacyPairingHostName
+		return "\(label) · \(tag)"
+	}
+
+	static func isValidSavedHostName(_ name: String) -> Bool {
+		!name.isEmpty && name.utf8.count <= 128 && !name.contains(where: \.isNewline)
+	}
+
+	private static var hostNameURL: URL {
+		pairingFileURL.deletingLastPathComponent().appendingPathComponent("rppairing-host-name.txt", isDirectory: false)
+	}
+
+	/// Resolved once per pairing session. Never removes or rewrites a record.
+	private static func resolvePairingHostName() -> String {
+		if let saved = try? String(contentsOf: hostNameURL, encoding: .utf8), isValidSavedHostName(saved) { return saved }
+		// A pre-existing pairing file without a saved name predates per-install
+		// names: keep the name it was created under.
+		if FileManager.default.fileExists(atPath: pairingFileURL.path) { return legacyPairingHostName }
+		var bytes = [UInt8](repeating: 0, count: 4)
+		guard SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) == errSecSuccess else { return fallbackSessionHostName }
+		let name = newPairingHostName(
+			displayName: Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String,
+			tag: bytes.map { String(format: "%02X", $0) }.joined())
+		do {
+			try FileManager.default.createDirectory(at: hostNameURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+			// withoutOverwriting: a concurrent writer's name wins; reread it.
+			try Data(name.utf8).write(to: hostNameURL, options: [.withoutOverwriting, .completeFileProtectionUntilFirstUserAuthentication])
+		} catch {
+			if let saved = try? String(contentsOf: hostNameURL, encoding: .utf8), isValidSavedHostName(saved) { return saved }
+			return fallbackSessionHostName
+		}
+		return name
+	}
+
+	/// Unique for this process if the name could not be persisted; the next
+	/// session may choose another, which is safe while no file exists.
+	private static let fallbackSessionHostName = newPairingHostName(
+		displayName: Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String,
+		tag: String(UUID().uuidString.prefix(8)))
 	private static let nativePairingDirectory = "ZagStore"
 
 	private static var hostIdentityURL: URL {

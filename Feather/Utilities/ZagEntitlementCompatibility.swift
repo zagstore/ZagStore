@@ -81,6 +81,17 @@ enum ZagEntitlementCompatibility {
         }
         return false
     }
+
+    /// A provisioning profile is an entitlement ceiling; it does not grant
+    /// every matching Keychain group to the process. The executable's signed
+    /// groups are the effective access list and must stay within that ceiling
+    /// while excluding the protected host group.
+    static func keychainGroupsAreIsolated(signedGroups: [String], profileGroups: [String],
+        protectedGroup: String) -> Bool {
+        !signedGroups.isEmpty
+            && matches(signedGroups, profileGroups)
+            && !signedGroups.contains { matches(protectedGroup, $0) }
+    }
 }
 
 

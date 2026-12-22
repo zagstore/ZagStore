@@ -254,9 +254,11 @@ struct ZagNativeDeveloperPortal: ZagDeveloperPortalService {
 			  !identifier.isEmpty, let bundle = row["identifier"] as? String, !bundle.isEmpty else {
 			return nil
 		}
-		return ZagRegisteredAppID(identifier: identifier, bundleIdentifier: bundle,
+		var appID = ZagRegisteredAppID(identifier: identifier, bundleIdentifier: bundle,
 			expiresAt: ZagDeveloperServicesProtocol.date(row["expirationDate"]),
 			appGroupsEnabled: (row["features"] as? [String: Any])?["APG3427HIY"] as? Bool)
+		appID.name = (row["name"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+		return appID
 	}
 
 	private func appGroupRows(team: String) async throws -> [[String: Any]] {
@@ -497,6 +499,44 @@ struct ZagNativeDeveloperPortal: ZagDeveloperPortalService {
 										methodOverride: ZagCertificateRevocation.methodOverride,
 									body: ZagDeveloperServicesV1.listCertificatesBody(teamID: team))
 		_ = try ZagCertificateRevocation.parse(response.body, httpStatus: response.statusCode)
+	}
+
+	/// Build 84: `PATCH /services/v1/bundleIds/{id}` with one `bundleIdCapabilities`
+	/// entry per capability, the JSON:API request Xcode and SideSign-based tools
+	/// make for Increased Memory Limit. Consent-gated on `.enableCapability`; one
+	/// request for all capabilities; no retry.
+	func enableCapabilities(_ capabilities: [String], for appID: ZagRegisteredAppID, team: String) async throws {
+		guard consent.mayPerform(.enableCapability) else { throw ZagNativePortalError.consentRequired(.enableCapability) }
+		let body = try ZagDeveloperServicesV1.enableCapabilitiesBody(capabilities, appIDIdentifier: appID.identifier,
+			bundleIdentifier: appID.bundleIdentifier, name: appID.name, team: team)
+		let endpoint = "/services/v1/bundleIds/{id}"
+		ZagSigningDiagnostics.record("PATCH \(endpoint) \(capabilities.joined(separator: ","))")
+		guard budget?.take() != false else {
+			ZagSigningDiagnostics.record("Developer services request budget exhausted")
+			throw ZagNativePortalError.requestCeilingReached
+		}
+		var requestHeaders = try await headers()
+		guard !requestHeaders.isEmpty, requestHeaders.keys.contains(where: { $0.lowercased() == "x-apple-gs-token" }) else {
+			throw ZagPortalError.sessionRejected
+		}
+		requestHeaders["Accept-Language"] = "en-us"
+		requestHeaders["Content-Type"] = ZagDeveloperServicesV1.contentType
+		requestHeaders["Accept"] = ZagDeveloperServicesV1.contentType
+		let request = ZagHTTPRequest(url: try ZagDeveloperServicesV1.endpoint("bundleIds/" + appID.identifier),
+									 method: "PATCH", headers: requestHeaders, body: body)
+		do {
+			let response = try await transport.send(request)
+			let details = ZagDeveloperServicesProtocol.fault(body: response.body, httpStatus: response.statusCode,
+				redacting: Array(requestHeaders.values) + [appID.identifier, team])
+			let status = Self.responseStatus(response.statusCode, details: details)
+			fault.set(status)
+			ZagSigningDiagnostics.record("\(endpoint) — \(status)")
+			try ZagDeveloperServicesV1.parseCapabilityUpdate(response.body, httpStatus: response.statusCode)
+		} catch let error as ZagTransportError {
+			fault.set(Self.transportReason(error))
+			ZagSigningDiagnostics.record("\(endpoint) — \(Self.transportReason(error))")
+			throw error
+		}
 	}
 
 	// MARK: - Helpers

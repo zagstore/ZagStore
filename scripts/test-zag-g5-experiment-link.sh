@@ -42,12 +42,20 @@ rm -rf "$WORK/root"
 
 # Since 64ecab90 the standard device build links the bridge library itself
 # (free Apple ID signing ships), so this build drops it from the project's own
-# linker flags: everything else is linked exactly as in the product.
-LDFLAGS=$(xcodebuild -project "$ROOT/Feather.xcodeproj" -scheme Feather -configuration Release -destination "generic/platform=iOS" \
-	-showBuildSettings 2>/dev/null | sed -n 's/^ *OTHER_LDFLAGS = //p' | head -1)
+# linker flags: everything else is linked exactly as in the product. The
+# library enters Feather's OTHER_LDFLAGS only through ZAG_APPLE_BRIDGE_LIBRARY;
+# emptying that one setting leaves every other target's flags (the integrated
+# LiveContainer targets included) untouched, which a command-line OTHER_LDFLAGS
+# cannot do.
+settings() { xcodebuild -project "$ROOT/Feather.xcodeproj" -scheme Feather -configuration Release -destination "generic/platform=iOS" \
+	-showBuildSettings "$@" 2>/dev/null | sed -n 's/^ *OTHER_LDFLAGS = //p' | head -1; }
+LDFLAGS=$(settings)
 grep -q 'libzag_apple_bridge\.a' <<< "$LDFLAGS" || { echo "FAIL: the product no longer links the bridge library; review this check" >&2; exit 1; }
-UNLINKED_LDFLAGS=$(tr ' ' '\n' <<< "$LDFLAGS" | grep -v 'libzag_apple_bridge\.a' | tr '\n' ' ')
-if build "$WORK/unlinked.log" "$CONDITIONS" "OTHER_LDFLAGS=$UNLINKED_LDFLAGS" "INFOPLIST_KEY_CFBundleDisplayName=Zag LIVE TEST"; then
+UNLINKED=$(settings ZAG_APPLE_BRIDGE_LIBRARY=)
+! grep -q 'zag_apple_bridge' <<< "$UNLINKED" || { echo "FAIL: the bridge library is linked other than through ZAG_APPLE_BRIDGE_LIBRARY" >&2; exit 1; }
+[ "$(tr ' ' '\n' <<< "$LDFLAGS" | grep -v 'libzag_apple_bridge\.a' | grep -v '^$')" = "$(tr ' ' '\n' <<< "$UNLINKED" | grep -v '^$')" ] \
+	|| { echo "FAIL: emptying ZAG_APPLE_BRIDGE_LIBRARY changed other linker flags" >&2; exit 1; }
+if build "$WORK/unlinked.log" "$CONDITIONS" "ZAG_APPLE_BRIDGE_LIBRARY=" "INFOPLIST_KEY_CFBundleDisplayName=Zag LIVE TEST"; then
 	echo "FAIL: the experiment configuration linked without the bridge library" >&2; exit 1
 fi
 grep -q 'Undefined symbols' "$WORK/unlinked.log" && grep -qE '"_zag_bridge_[a-z_]+"' "$WORK/unlinked.log" \

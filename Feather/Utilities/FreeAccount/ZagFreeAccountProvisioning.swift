@@ -86,6 +86,46 @@ enum ZagBundleIdentifierMapping {
 	}
 }
 
+/// The integrated runtime host and LiveProcess share one non-credential App
+/// Group. Unsigned handoff IPAs have no Mach-O entitlement blob, so the native
+/// provisioner cannot infer this capability from the signature. Request this
+/// one fixed group only when the package is an update of the running host, its
+/// generated Info.plist declares the same group, and it contains the exact
+/// host.LiveProcess extension. Apple-issued profiles remain the authority.
+enum ZagEmbeddedRuntimeAppGroupRequest {
+	static let groupIdentifier = "group.app.zagstore.runtime"
+	static let entitlementKey = "com.apple.security.application-groups"
+	static let infoPlistKey = "ZagRuntimeAppGroup"
+	static let runtimeExtensionSuffix = ".LiveProcess"
+
+	static func shouldRequest(hostIdentifier: String, mappedHostIdentifier: String?, runningHostIdentifier: String?,
+		declaredGroup: String?, executableName: String?, extensionIdentifiers: [String]) -> Bool {
+		guard mappedHostIdentifier != nil,
+			  mappedHostIdentifier == runningHostIdentifier,
+			  declaredGroup == groupIdentifier,
+			  executableName == "Feather",
+			  extensionIdentifiers.filter({ $0 == hostIdentifier + runtimeExtensionSuffix }).count == 1
+		else { return false }
+		return true
+	}
+
+	static func addingRequest(to entitlements: ZagEntitlementSet) throws -> ZagEntitlementSet {
+		var values = entitlements.dictionary
+		var groups = values[entitlementKey] as? [String] ?? []
+		guard groups.allSatisfy({ !$0.isEmpty }) else { throw ZagFreeAccountSigningError.verification("Malformed App Groups request") }
+		if !groups.contains(groupIdentifier) { groups.append(groupIdentifier) }
+		values[entitlementKey] = groups.sorted()
+		return try ZagEntitlementSet(values)
+	}
+
+	static func profileAndResolvedEntitlementsGrantOnlyRuntimeGroup(profileGroups: [String]?,
+		resolvedGroups: [String]?, team: String) -> Bool {
+		guard let expected = ZagBundleIdentifierMapping.mappedAppGroup(groupIdentifier, team: team),
+			  let profileGroups, let resolvedGroups else { return false }
+		return Set(profileGroups) == [expected] && Set(resolvedGroups) == [expected]
+	}
+}
+
 // MARK: - App IDs
 
 /// An App ID registered on the team.
@@ -95,6 +135,8 @@ struct ZagRegisteredAppID: Codable, Equatable, Sendable {
 	/// From Apple when it reports one; otherwise nil.
 	let expiresAt: Date?
 	let appGroupsEnabled: Bool?
+	/// The App ID's name as Apple lists it (needed to edit its capabilities).
+	var name: String? = nil
 
 	init(identifier: String, bundleIdentifier: String, expiresAt: Date?, appGroupsEnabled: Bool? = nil) {
 		self.identifier = identifier

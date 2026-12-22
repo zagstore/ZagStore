@@ -289,18 +289,23 @@ struct ZagNativeSearchMicInstaller: UIViewRepresentable {
 	let action: () -> Void
 	var prompt: String
 	var activePrompt: String? = nil
+    var pageVisibility: Binding<Bool>? = nil
+    var recoveryPrompt: String? = nil
 
 	func makeCoordinator() -> Coordinator {
 		Coordinator(
 			action: action,
 			prompt: prompt,
-			activePrompt: activePrompt
+			activePrompt: activePrompt,
+            pageVisibility: pageVisibility,
+            recoveryPrompt: recoveryPrompt
 		)
 	}
 
 	func makeUIView(context: Context) -> UIView {
 		let view = UIView(frame: .zero)
 		view.isUserInteractionEnabled = false
+        context.coordinator.latestAvailability = isAvailable
 		DispatchQueue.main.async {
 			context.coordinator.install(from: view, isAvailable: isAvailable)
 		}
@@ -311,10 +316,24 @@ struct ZagNativeSearchMicInstaller: UIViewRepresentable {
 		context.coordinator.action = action
 		context.coordinator.prompt = prompt
 		context.coordinator.activePrompt = activePrompt
-		DispatchQueue.main.async {
-			context.coordinator.install(from: uiView, isAvailable: isAvailable)
-		}
+        context.coordinator.pageVisibility = pageVisibility
+        context.coordinator.recoveryPrompt = recoveryPrompt
+        context.coordinator.latestAvailability = isAvailable
+        let coordinator = context.coordinator
+        DispatchQueue.main.async {
+            coordinator.install(from: uiView, isAvailable: isAvailable)
+        }
+        if pageVisibility != nil {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak coordinator, weak uiView] in
+                guard let coordinator, let uiView else { return }
+                coordinator.install(from: uiView, isAvailable: isAvailable)
+            }
+        }
 	}
+
+    static func dismantleUIView(_ uiView: UIView, coordinator: Coordinator) {
+        coordinator.dismantle()
+    }
 
     // Shared native accessory used by Apps, Sources, and pinned internal search.
     static func makeMicrophoneButton(target: Any?, action: Selector, pointSize: CGFloat = 20) -> UIButton {
@@ -341,6 +360,11 @@ struct ZagNativeSearchMicInstaller: UIViewRepresentable {
 		var action: () -> Void
 		var prompt: String
 		var activePrompt: String?
+        var pageVisibility: Binding<Bool>?
+        var recoveryPrompt: String?
+        var latestAvailability = false
+        private var dismantled = false
+        private var pageIsActive: Bool { !dismantled && (pageVisibility?.wrappedValue ?? true) }
 		private weak var installedField: UISearchTextField?
 		private weak var button: UIButton?
 		private var dictationObserversInstalled = false
@@ -349,11 +373,15 @@ struct ZagNativeSearchMicInstaller: UIViewRepresentable {
 		init(
 			action: @escaping () -> Void,
 			prompt: String,
-			activePrompt: String?
+			activePrompt: String?,
+            pageVisibility: Binding<Bool>?,
+            recoveryPrompt: String?
 		) {
 			self.action = action
 			self.prompt = prompt
 			self.activePrompt = activePrompt
+            self.pageVisibility = pageVisibility
+            self.recoveryPrompt = recoveryPrompt
 		}
 
 		func install(
@@ -361,8 +389,21 @@ struct ZagNativeSearchMicInstaller: UIViewRepresentable {
             isAvailable: Bool,
             attempts: Int = 5
         ) {
-            guard #available(iOS 17.0, *) else { return }
-            guard let window = anchor.window else {
+            guard #available(iOS 17.0, *), pageIsActive else { return }
+            let isAvailable = pageVisibility == nil ? isAvailable : latestAvailability
+            let field: UISearchTextField? = anchor.window.flatMap { window -> UISearchTextField? in
+                if pageVisibility == nil { return Self.findSearchField(in: window) }
+                let expected = [prompt, activePrompt ?? prompt]
+                if let native = Self.navigationSearchField(from: anchor) {
+                    let current = native.attributedPlaceholder?.string ?? native.placeholder ?? ""
+                    return (expected.contains(current) || recoveryPrompt.map { current == $0 } == true) ? native : nil
+                }
+                let matching = Self.findSearchField(in: window, matching: expected)
+                if let matching { return matching }
+                if let recoveryPrompt { return Self.findSearchField(in: window, matching: [recoveryPrompt]) }
+                return nil
+            }
+            guard let field else {
                 guard attempts > 0 else { return }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
                     [weak self, weak anchor] in
@@ -376,9 +417,13 @@ struct ZagNativeSearchMicInstaller: UIViewRepresentable {
                 return
             }
 
-			guard let field = Self.findSearchField(in: window) else { return }
+            if installedField !== field {
+                detachField()
+            }
+            // Only the visible Apps page may reclaim a search field carrying
+            // the Containers prompt after a native navigation transition.
+            applyPlaceholderStyle(to: field)
 
-			applyPlaceholderStyle(to: field)
 
 			if yieldingToNativeClearButton {
 				if !(field.text ?? "").isEmpty {
@@ -390,7 +435,7 @@ struct ZagNativeSearchMicInstaller: UIViewRepresentable {
 				yieldingToNativeClearButton = false
 			}
 
-			if installedField !== field || button == nil {
+			if installedField !== field || button == nil || field.rightView !== button {
 				let mic = ZagNativeSearchMicInstaller.makeMicrophoneButton(
                     target: self,
                     action: #selector(micPressed)
@@ -431,16 +476,43 @@ struct ZagNativeSearchMicInstaller: UIViewRepresentable {
 			)
 		}
 
+        private func owns(_ field: UISearchTextField) -> Bool {
+            guard pageIsActive, installedField === field else { return false }
+            if pageVisibility == nil { return true }
+            let text = field.attributedPlaceholder?.string ?? field.placeholder
+            return text == prompt || text == (activePrompt ?? prompt)
+        }
+
+        private func detachField() {
+            if let field = installedField {
+                field.removeTarget(self, action: #selector(searchTextChanged), for: .editingChanged)
+                field.removeTarget(self, action: #selector(searchFocusBegan), for: .editingDidBegin)
+                field.removeTarget(self, action: #selector(searchFocusEnded), for: .editingDidEnd)
+                if let button, field.rightView === button { field.rightView = nil }
+            }
+            installedField = nil
+            button = nil
+            yieldingToNativeClearButton = false
+        }
+
+        func dismantle() {
+            dismantled = true
+            detachField()
+            NotificationCenter.default.removeObserver(self)
+        }
+
 		@objc private func micPressed() {
+            guard let field = installedField, owns(field) else { return }
 			action()
 		}
 
 		@objc private func dictationStarted() {
+            guard let field = installedField, owns(field) else { return }
 			setMicVisible(false, animated: true)
 		}
 
 		@objc private func dictationEnded() {
-            guard let field = installedField else { return }
+            guard let field = installedField, owns(field) else { return }
             // Stopping system dictation yields the trailing accessory to
             // UIKit's clear control while the recognized query is nonempty.
             // If nothing was transcribed, bring the mic back immediately.
@@ -463,6 +535,7 @@ struct ZagNativeSearchMicInstaller: UIViewRepresentable {
                     self.button?.transform = CGAffineTransform(scaleX: 0.82, y: 0.82)
                 },
                 completion: { _ in
+                    guard self.owns(field) else { return }
                     if field.rightView === self.button {
                         field.rightView = nil
                     }
@@ -472,7 +545,7 @@ struct ZagNativeSearchMicInstaller: UIViewRepresentable {
         }
 
 		@objc private func searchTextChanged(_ field: UISearchTextField) {
-			guard yieldingToNativeClearButton, (field.text ?? "").isEmpty else { return }
+			guard owns(field), yieldingToNativeClearButton, (field.text ?? "").isEmpty else { return }
 
 			yieldingToNativeClearButton = false
 			installMic(in: field)
@@ -553,7 +626,7 @@ struct ZagNativeSearchMicInstaller: UIViewRepresentable {
 			for delay in [0.0, 0.03, 0.08, 0.16, 0.28] {
 				DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self, weak field] in
 					guard let self, let field else { return }
-					guard field.isFirstResponder == focused else { return }
+					guard self.owns(field), field.isFirstResponder == focused else { return }
 					self.applyPlaceholderStyle(to: field, focused: focused)
 				}
 			}
@@ -574,16 +647,34 @@ struct ZagNativeSearchMicInstaller: UIViewRepresentable {
 			)
 		}
 
-		private static func findSearchField(in view: UIView) -> UISearchTextField? {
+        private static func navigationSearchField(from anchor: UIView) -> UISearchTextField? {
+            var responder: UIResponder? = anchor
+            while let current = responder {
+                if let controller = current as? UIViewController {
+                    let navigation = (controller as? UINavigationController) ?? controller.navigationController
+                    let visible = navigation?.topViewController ?? controller
+                    if let field = visible.navigationItem.searchController?.searchBar.searchTextField,
+                       field.window === anchor.window {
+                        return field
+                    }
+                }
+                responder = current.next
+            }
+            return nil
+        }
+
+		private static func findSearchField(in view: UIView, matching prompts: [String]? = nil) -> UISearchTextField? {
 			// Skip hidden views: ZagScopeBar keeps a hidden search field
 			// inside its UISearchBar, and it is never the page's search.
 			if view.isHidden { return nil }
 			if let field = view as? UISearchTextField {
-				return field
+                guard let prompts else { return field }
+                let text = field.attributedPlaceholder?.string ?? field.placeholder ?? ""
+                return prompts.contains(text) ? field : nil
 			}
 
 			for subview in view.subviews {
-				if let field = findSearchField(in: subview) {
+				if let field = findSearchField(in: subview, matching: prompts) {
 					return field
 				}
 			}

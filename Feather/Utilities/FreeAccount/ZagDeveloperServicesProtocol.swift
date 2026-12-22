@@ -39,6 +39,9 @@ enum ZagDeveloperServicesAction: String, Sendable, Equatable, CaseIterable {
 	case addAppGroup         = "ios/addApplicationGroup.action"
 	case assignAppGroups     = "ios/assignApplicationGroupToAppId.action"
 	case downloadProfile     = "ios/downloadTeamProvisioningProfile.action"
+	/// Build 84: enables a capability on an App ID through the `/services/v1/`
+	/// JSON API (`PATCH bundleIds/{id}`), not a QH65B2 plist action.
+	case enableCapability    = "v1/bundleIds"
 
 	/// `true` when the operation only reads; `false` when it changes the
 	/// developer account (creates/registers/revokes). The single source of
@@ -47,7 +50,7 @@ enum ZagDeveloperServicesAction: String, Sendable, Equatable, CaseIterable {
 		switch self {
 		case .listTeams, .listDevices, .listCertificates, .listAppIDs, .listAppGroups, .listProfiles:
 			return false
-		case .addDevice, .submitCSR, .revokeCertificate, .addAppID, .updateAppID, .addAppGroup, .assignAppGroups, .downloadProfile:
+		case .addDevice, .submitCSR, .revokeCertificate, .addAppID, .updateAppID, .addAppGroup, .assignAppGroups, .enableCapability, .downloadProfile:
 			// downloadTeamProvisioningProfile creates the team profile on demand,
 			// so it is treated as a mutation out of caution.
 			return true
@@ -388,6 +391,48 @@ enum ZagDeveloperServicesV1 {
 			return total != count
 		}
 		return false
+	}
+
+	/// The JSON:API document for `PATCH bundleIds/{id}` enabling capabilities.
+	/// Every value is validated: Apple's opaque alphanumeric App ID id, a
+	/// ten-character team, a reverse-DNS bundle ID and upper-case capability types.
+	static func enableCapabilitiesBody(_ capabilities: [String], appIDIdentifier: String, bundleIdentifier: String,
+									   name: String?, team: String) throws -> Data {
+		func matches(_ value: String, _ pattern: String) -> Bool { value.range(of: pattern, options: .regularExpression) != nil }
+		guard !capabilities.isEmpty, capabilities.count <= 4,
+			  capabilities.allSatisfy({ matches($0, #"^[A-Z][A-Z0-9_]{2,63}$"#) }),
+			  matches(team, #"^[A-Z0-9]{10}$"#),
+			  matches(appIDIdentifier, #"^[A-Za-z0-9]{1,64}$"#),
+			  bundleIdentifier.count <= 155, matches(bundleIdentifier, #"^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$"#) else {
+			throw ZagPortalError.malformedResponse
+		}
+		let label = String((name ?? bundleIdentifier).filter { !$0.isNewline && $0 != "\u{0}" }.prefix(64))
+		let document: [String: Any] = ["data": [
+			"type": "bundleIds",
+			"id": appIDIdentifier,
+			"attributes": [
+				"identifier": bundleIdentifier, "teamId": team, "seedId": team,
+				"bundleType": "bundle", "name": label, "hasExclusiveManagedCapabilities": false,
+			],
+			"relationships": ["bundleIdCapabilities": ["data": capabilities.map { capability in [
+				"type": "bundleIdCapabilities",
+				"attributes": ["enabled": true, "settings": [Any]()],
+				"relationships": ["capability": ["data": ["type": "capabilities", "id": capability]]],
+			] as [String: Any] }]],
+		] as [String: Any]]
+		return try JSONSerialization.data(withJSONObject: document, options: [.sortedKeys])
+	}
+
+	/// Accepts a 2xx JSON:API response without `errors`; anything else throws.
+	static func parseCapabilityUpdate(_ body: Data, httpStatus: Int) throws {
+		guard (200..<300).contains(httpStatus) else {
+			throw httpStatus == 401 || httpStatus == 403 ? ZagPortalError.sessionRejected
+				: httpStatus == 429 ? ZagPortalError.rateLimited : ZagPortalError.network
+		}
+		if let obj = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any],
+		   let errors = obj["errors"] as? [Any], !errors.isEmpty {
+			throw ZagPortalError.malformedResponse
+		}
 	}
 
 	/// The headers the v1 API needs beyond the developer-headers bag:

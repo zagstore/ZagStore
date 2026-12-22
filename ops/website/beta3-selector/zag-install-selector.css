@@ -1,0 +1,9 @@
+/* Uses the site's Refraction tokens; no new colours. */
+.zag-selector { margin: 0 auto clamp(20px, 3vw, 32px); max-width: 760px; }
+.zag-selector__form { display: grid; gap: 14px; margin-top: 12px; }
+.zag-selector fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: 6px; }
+.zag-selector legend { font-weight: 600; margin-bottom: 4px; color: var(--text-primary); }
+.zag-selector label { display: flex; gap: 8px; align-items: center; color: var(--text-secondary); }
+.zag-selector__result { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--border, rgba(127,127,127,.25)); }
+.zag-selector__result h3 { margin: 0 0 6px; }
+.zag-selector__result p { margin: 0 0 12px; color: var(--text-secondary); }

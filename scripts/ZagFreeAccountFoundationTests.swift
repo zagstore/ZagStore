@@ -104,8 +104,54 @@ import Foundation
 			  == "com.other.share.\(team)", "foreign-prefix extension is mapped on its own")
 		check(ZagBundleIdentifierMapping.mappedExtension("com.example.app.\(team).widget", appOriginal: "com.example.app", team: team)
 			  == "com.example.app.\(team).widget", "extension mapping is idempotent")
+		let labTeam = "FTB8PRW638"
+		check(ZagBundleIdentifierMapping.mapped("com.cwd43.gu29", team: labTeam) == "com.cwd43.gu29.FTB8PRW638"
+			  && ZagBundleIdentifierMapping.mappedExtension("com.cwd43.gu29.LiveProcess", appOriginal: "com.cwd43.gu29", team: labTeam)
+			  == "com.cwd43.gu29.FTB8PRW638.LiveProcess",
+			  "Runtime Lab host and LiveProcess identifiers map to the installed team-suffixed identities")
 		check(ZagBundleIdentifierMapping.mappedAppGroup("group.com.example", team: team) == "group.com.example.\(team)"
 			  && ZagBundleIdentifierMapping.mappedAppGroup("com.example", team: team) == nil, "app groups must start with group.")
+		let labHost = "com.cwd43.gu29"
+		let labMappedHost = ZagBundleIdentifierMapping.mapped(labHost, team: labTeam)
+		check(ZagEmbeddedRuntimeAppGroupRequest.shouldRequest(hostIdentifier: labHost,
+			mappedHostIdentifier: labMappedHost, runningHostIdentifier: labMappedHost,
+			declaredGroup: ZagEmbeddedRuntimeAppGroupRequest.groupIdentifier, executableName: "Feather",
+			extensionIdentifiers: [labHost + ".LiveProcess"]),
+			"unsigned Runtime Lab host requests its fixed shared runtime group for the matching LiveProcess")
+		check(!ZagEmbeddedRuntimeAppGroupRequest.shouldRequest(hostIdentifier: "com.example.other",
+			mappedHostIdentifier: "com.example.other.\(labTeam)", runningHostIdentifier: labMappedHost,
+			declaredGroup: ZagEmbeddedRuntimeAppGroupRequest.groupIdentifier, executableName: "Feather",
+			extensionIdentifiers: ["com.example.other.LiveProcess"])
+			&& !ZagEmbeddedRuntimeAppGroupRequest.shouldRequest(hostIdentifier: labHost,
+			mappedHostIdentifier: labMappedHost, runningHostIdentifier: labMappedHost,
+			declaredGroup: "group.attacker.requested", executableName: "Feather",
+			extensionIdentifiers: [labHost + ".LiveProcess"])
+			&& !ZagEmbeddedRuntimeAppGroupRequest.shouldRequest(hostIdentifier: labHost,
+			mappedHostIdentifier: labMappedHost, runningHostIdentifier: labMappedHost,
+			declaredGroup: ZagEmbeddedRuntimeAppGroupRequest.groupIdentifier, executableName: "Feather",
+			extensionIdentifiers: [labHost + ".Widget"]),
+			"runtime group request rejects unrelated apps, arbitrary groups, and mismatched extensions")
+		let emptyEntitlements = try! ZagEntitlementSet([:])
+		let runtimeRequest = try! ZagEmbeddedRuntimeAppGroupRequest.addingRequest(to: emptyEntitlements)
+		check(runtimeRequest.dictionary[ZagEmbeddedRuntimeAppGroupRequest.entitlementKey] as? [String]
+			== [ZagEmbeddedRuntimeAppGroupRequest.groupIdentifier],
+			"native provisioner injects only the fixed runtime App Group request into unsigned components")
+		let mappedRuntimeGroup = ZagBundleIdentifierMapping.mappedAppGroup(
+			ZagEmbeddedRuntimeAppGroupRequest.groupIdentifier, team: labTeam)
+		check(mappedRuntimeGroup == "group.app.zagstore.runtime.\(labTeam)",
+			"runtime App Group maps consistently to the selected Apple team")
+		check(ZagEmbeddedRuntimeAppGroupRequest.profileAndResolvedEntitlementsGrantOnlyRuntimeGroup(
+			profileGroups: [mappedRuntimeGroup!], resolvedGroups: [mappedRuntimeGroup!], team: labTeam)
+			&& !ZagEmbeddedRuntimeAppGroupRequest.profileAndResolvedEntitlementsGrantOnlyRuntimeGroup(
+				profileGroups: nil, resolvedGroups: [mappedRuntimeGroup!], team: labTeam)
+			&& !ZagEmbeddedRuntimeAppGroupRequest.profileAndResolvedEntitlementsGrantOnlyRuntimeGroup(
+				profileGroups: [mappedRuntimeGroup!], resolvedGroups: [], team: labTeam),
+			"host and LiveProcess must both receive the exact group from Apple's profile and signing reconciliation")
+		let deniedRuntimeGroup = ZagProvisioningFailure(kind: .unexpectedResponse, step: .appGroups,
+			invalidField: "the selected Apple team did not authorize the fixed runtime App Group")
+		check(deniedRuntimeGroup.message.contains("The app was not signed or installed")
+			&& deniedRuntimeGroup.message.contains("Check whether this team can use App Groups"),
+			"an App Groups capability rejection explains why install stopped and gives safe recovery")
 	}
 
 	static func appIDs() {
@@ -197,6 +243,19 @@ import Foundation
 		check(granted["aps-environment"] == nil && granted["com.apple.developer.icloud-services"] == nil, "capabilities missing from the profile are not granted")
 		check(result.rejected.map(\.key) == ["aps-environment", "com.apple.developer.icloud-services"]
 			  && result.rejected.allSatisfy { $0.reason == .notInProfile }, "every left-out entitlement is reported")
+		let hostKeychainGroup = "\(team).com.cwd43.gu29.\(team)"
+		let liveProcessKeychainGroup = hostKeychainGroup + ".LiveProcess"
+		check(ZagEntitlementCompatibility.keychainGroupsAreIsolated(
+			signedGroups: [liveProcessKeychainGroup], profileGroups: ["\(team).*"], protectedGroup: hostKeychainGroup),
+			"team-wildcard profile ceiling permits the signed LiveProcess group without granting the host group")
+		check(!ZagEntitlementCompatibility.keychainGroupsAreIsolated(
+			signedGroups: [liveProcessKeychainGroup, hostKeychainGroup], profileGroups: ["\(team).*"], protectedGroup: hostKeychainGroup)
+			&& !ZagEntitlementCompatibility.keychainGroupsAreIsolated(
+				signedGroups: ["\(team).*"], profileGroups: ["\(team).*"], protectedGroup: hostKeychainGroup),
+			"host Keychain access or a wildcard in the signed LiveProcess entitlements remains rejected")
+		check(!ZagEntitlementCompatibility.keychainGroupsAreIsolated(
+			signedGroups: [liveProcessKeychainGroup], profileGroups: ["\(team).com.unrelated.*"], protectedGroup: hostKeychainGroup),
+			"LiveProcess profile must authorize its actual signed Keychain group")
 		let wrong = ZagFreeAccountEntitlements.resolve(
 			requested: ["com.apple.security.application-groups": ["group.other"]], profile: profile, team: team, bundleIdentifier: bundle
 		)

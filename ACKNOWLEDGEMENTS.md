@@ -28,7 +28,10 @@ Feather in turn acknowledges these projects, several of which Zag Store still us
 | Component | Used for | Licence |
 | --- | --- | --- |
 | [Zsign](https://github.com/zhlynn/zsign), via `Zsign/` | IPA signing | MIT (`Zsign/LICENSE`) |
-| [LiveContainer](https://github.com/LiveContainer/LiveContainer) code in Zsign | Signing fixes | Apache-2.0 (`Zsign/LICENSE_LC`) |
+| [LiveContainer](https://github.com/LiveContainer/LiveContainer) code in Zsign | Signing fixes (taken in June 2025, while LiveContainer was Apache-2.0) | Apache-2.0 (`Zsign/LICENSE_LC`) |
+| [LiveContainer](https://github.com/LiveContainer/LiveContainer), via `ZagContainers/LiveContainer/` | The Zag Containers runtime, modified | AGPL-3.0 (`ZagContainers/LiveContainer/LICENSE`) |
+| [litehook](https://github.com/LiveContainer/litehook) (Lars Fröder), within the runtime | Symbol hooking, modified | MIT (`ZagContainers/LiveContainer/litehook/LICENSE`) |
+| [CFastFind](https://github.com/pinauten/PatchfinderUtils) (Linus Henze, Pinauten GmbH), within the runtime | Instruction search | MIT (`ZagContainers/LICENSE_CFASTFIND`) |
 | [idevicekit](https://github.com/claration/idevicekit) and [idevice](https://github.com/jkcoxson/idevice), via `IDeviceKitten/` | Device communication | MIT |
 
 ## Swift packages
@@ -52,6 +55,8 @@ Feather in turn acknowledges these projects, several of which Zag Store still us
 | [plist](https://github.com/ebarnard/rust-plist) | Property lists | MIT |
 | [async_zip](https://github.com/Majored/rs-async-zip) | Archives | MIT |
 | [uuid](https://github.com/uuid-rs/uuid), [futures](https://github.com/rust-lang/futures-rs) | Utilities | MIT OR Apache-2.0 |
+
+Zag Containers is based on LiveContainer by its contributors. The runtime keeps LiveContainer's AGPL-3.0 licence and copyright notices; what that requires for publishing is in [docs/SOURCE-DISTRIBUTION-REQUIREMENTS.md](docs/SOURCE-DISTRIBUTION-REQUIREMENTS.md).
 
 Licence notices are also generated at build time by LicensePlist, and shown in the iOS Settings app under **Zag Store → Acknowledgements**.
 

@@ -158,6 +158,7 @@ enum ZagSettingsDestination: Hashable {
     case logging
     case appearance
     case language
+    case containers
     case dock
     case splash
     case pages
@@ -166,6 +167,8 @@ enum ZagSettingsDestination: Hashable {
     case privacy
     case installationDiagnostics
     case updateDiagnostics
+    case containerDiagnostics
+    case memory
     case repositoryPerformance
     case performance
     case deviceDiagnostics
@@ -221,6 +224,8 @@ enum ZagSettingsDestination: Hashable {
         case .language:
             ZagAppLanguageSettingsView()
                 .zagSettingsDestinationAvatar()
+        case .containers:
+            ZagContainersSettingsView().zagSettingsDestinationAvatar()
         case .dock:
             ZagDockCustomizationView().zagSettingsDestinationAvatar()
         case .splash:
@@ -237,6 +242,10 @@ enum ZagSettingsDestination: Hashable {
             ZagInstallationDiagnosticsView().zagSettingsDestinationAvatar()
         case .updateDiagnostics:
             ZagUpdateDiagnosticsView().zagSettingsDestinationAvatar()
+        case .memory:
+            ZagMemoryManagementView().zagSettingsDestinationAvatar()
+        case .containerDiagnostics:
+            ZagContainerDiagnosticsView().zagSettingsDestinationAvatar()
         case .repositoryPerformance:
             ZagRepositoryPerformanceView().zagSettingsDestinationAvatar()
         case .performance:
@@ -1028,13 +1037,13 @@ extension SettingsView {
             ForEach(_settingsSectionOrder.filter { section in
                 switch section {
                 case .display:
-                    return _settingsSearchMatches("Zag Store Appearance Language Languages App Language App Icon Bottom Dock Customise Dock Shrink on Scroll Splash Screen Animated Splash Screen Splash Sound Main Pages Pages Remember Last Page Default Start Page Sliding Pages")
+                    return _settingsSearchMatches(ZagContainersSettingsView.searchTerms + " Zag Store Zag Containers Appearance Language Languages App Language App Icon Bottom Dock Customise Dock Shrink on Scroll Splash Screen Animated Splash Screen Splash Sound Main Pages Pages Remember Last Page Default Start Page Sliding Pages")
                 case .certificates:
                     return _settingsSearchMatches("Certificates Active Certificate Ask every time Allow Customisation Signing")
                 case .features:
                     return _settingsSearchMatches("Features Installation Zag VPN Integrated VPN Signing Options Archive Compression Photos Access")
                 case .diagnostics:
-                    return _settingsSearchMatches("Diagnostics Installation Diagnostics Update Diagnostics Repo Performance Performance Loading Times Metrics")
+                    return _settingsSearchMatches("Diagnostics Installation Diagnostics Update Diagnostics Container Diagnostics Repo Performance Performance Loading Times Metrics")
                 case .health:
                     return _settingsSearchMatches("Health Health Checks")
                 case .refreshingApps:
@@ -1081,6 +1090,28 @@ extension SettingsView {
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel(selectedAppLanguage.nativeName)
                         .accessibilityValue(translationUpdates.hasAnyAvailable ? ZagAppLanguage.localized("Translation updates available") : "")
+                    }
+                }
+                // Build 87: Containers has its own page, after Language.
+                if ZagContainerHandoff.declaresContainers {
+                    NavigationLink(value: ZagSettingsDestination.containers) {
+                        Label {
+                            Text(verbatim: ZagAppLanguage.localized("Containers"))
+                        } icon: { ZagStoreSymbol.image("zag.containers") }
+                    }
+                    .accessibilityIdentifier("zag-containers-settings")
+                    // While searching, each matching Containers preference is
+                    // listed by name and opens the page that now holds it.
+                    ForEach(ZagContainersSettingsView.searchResults(for: _settingsSearchQuery), id: \.self) { title in
+                        NavigationLink(value: ZagSettingsDestination.containers) {
+                            Label {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(verbatim: ZagAppLanguage.localized(title))
+                                    Text(verbatim: ZagAppLanguage.localized("Containers"))
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
+                            } icon: { ZagStoreSymbol.image("zag.containers") }
+                        }
                     }
                 }
                 NavigationLink(value: ZagSettingsDestination.appearance) {
@@ -1159,6 +1190,9 @@ extension SettingsView {
 				}
 				NavigationLink(value: ZagSettingsDestination.updateDiagnostics) {
 					Label(ZagAppLanguage.localized("Update Diagnostics"), systemImage: "waveform.path.ecg.rectangle")
+				}
+				NavigationLink(value: ZagSettingsDestination.containerDiagnostics) {
+					Label(ZagAppLanguage.localized("Container Diagnostics"), image: "zag.containers")
 				}
 				NavigationLink(value: ZagSettingsDestination.repositoryPerformance) {
 					Label(ZagAppLanguage.localized("Repo Performance"), systemImage: "speedometer")
@@ -3566,6 +3600,97 @@ private struct ZagPagesSettingsView: View {
 }
 
 
+// MARK: - Containers (Build 87)
+/// Every Containers preference, moved from the Zag Store section. The storage
+/// keys are unchanged, so an upgrade keeps each existing choice.
+struct ZagContainersSettingsView: View {
+    @AppStorage("ZagStore.appLanguage") private var zagLiveLanguagePreference = "en-GB"
+    @AppStorage("ZagStore.translationRevision") private var zagLiveWordingRevision = 0
+    @AppStorage("ZagStore.containersEnabled") private var containersEnabled = true
+    @AppStorage("ZagStore.containersFullScreen") private var containersFullScreen = false
+    @AppStorage("ZagStore.experimentalConcurrentGuests") private var experimentalConcurrentGuests = false
+    @State private var showConcurrentGuestWarning = false
+
+    /// The preferences on this page, as Settings search finds them.
+    static let preferenceTitles = ["Containers", "Full Screen Containers", "Allow Multitasking", "Memory Management"]
+    static let searchTerms = "Containers Full Screen Containers Open Full Screen Allow Multitasking Multitasking Experimental Multitasking Two Apps Memory Management Memory RAM"
+
+    static func searchResults(for query: String) -> [String] {
+        guard !query.isEmpty else { return [] }
+        let aliases: [String: String] = ["Full Screen Containers": "Full Screen Containers Open Containers Full Screen",
+                                         "Allow Multitasking": "Allow Multitasking Experimental Multitasking Two Apps",
+                                         "Memory Management": "Memory Management RAM"]
+        return preferenceTitles.dropFirst().filter { title in
+            let terms = (aliases[title] ?? title) + " " + ZagAppLanguage.localized(title)
+            return terms.localizedCaseInsensitiveContains(query)
+        }
+    }
+
+    var body: some View {
+        let _ = zagLiveLanguagePreference
+        let _ = zagLiveWordingRevision
+        let supported = ZagContainerHandoff.supportsContainers
+
+        Form {
+            Section {
+                Toggle(isOn: Binding(
+                    get: { supported && containersEnabled },
+                    set: { if supported { containersEnabled = $0 } }
+                )) {
+                    Label {
+                        Text(verbatim: ZagAppLanguage.localized("Containers"))
+                    } icon: { ZagStoreSymbol.image("zag.containers") }
+                }
+                .disabled(!ZagContainerHandoff.supportsContainers)
+                .accessibilityIdentifier("zag-containers-toggle")
+            } footer: {
+                Text(verbatim: supported
+                    ? ZagAppLanguage.localized("Run apps from Zag Store in a separate runtime, each with its own data profiles.")
+                    : ZagAppLanguage.localized("Unavailable: this installation's signing does not support Containers. Zag Store works normally without them."))
+            }
+
+            if ZagContainerHandoff.supportsContainers && containersEnabled {
+                Section {
+                    Toggle(isOn: $containersFullScreen) {
+                        Label(ZagAppLanguage.localized("Full Screen Containers"), systemImage: "arrow.up.left.and.arrow.down.right")
+                    }
+                    Toggle(isOn: Binding(get: { experimentalConcurrentGuests }, set: { value in
+                        if value { showConcurrentGuestWarning = true }
+                        else { experimentalConcurrentGuests = false }
+                    })) {
+                        Label {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(verbatim: ZagAppLanguage.localized("Allow Multitasking"))
+                                Text(verbatim: ZagAppLanguage.localized("Experimental"))
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                        } icon: { Image(systemName: "rectangle.on.rectangle") }
+                    }
+                    .alert(ZagAppLanguage.localized("Trusted Apps Only"), isPresented: $showConcurrentGuestWarning) {
+                        Button(ZagAppLanguage.localized("Enable")) { experimentalConcurrentGuests = true }
+                        Button(ZagAppLanguage.localized("Cancel"), role: .cancel) {}
+                    } message: {
+                        Text(ZagAppLanguage.localized("Allow two different guest apps at once. Guests share runtime storage and may interfere with each other’s files or execution. They are not isolated security sandboxes. Use only apps you trust. Store signing credentials remain protected. Turning this off prevents additional concurrent launches; close running apps to return to single-app mode."))
+                    }
+                } footer: {
+                    Text(verbatim: ZagAppLanguage.localized("Multitasking is experimental: up to two different apps at once, each with a different profile. iOS can still close apps in the background or under memory pressure."))
+                }
+            }
+
+            if ZagContainerHandoff.declaresContainers {
+                Section {
+                    NavigationLink(value: ZagSettingsDestination.memory) {
+                        Label(ZagAppLanguage.localized("Memory Management"), systemImage: "memorychip")
+                    }
+                    .accessibilityIdentifier("zag-memory-management")
+                }
+            }
+        }
+        .navigationTitle(ZagAppLanguage.localized("Containers"))
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
 // MARK: - Zag Store phone-shaped Settings icons
 /// A shared modern iPhone silhouette with a Dynamic Island and either the
 /// bottom dock or the same Z mark used by the Sources dock tab.
@@ -3619,5 +3744,18 @@ private struct ZagPhoneSettingsIcon: View {
             .frame(width: w, height: h)
         }
         .accessibilityHidden(true)
+    }
+}
+
+/// Build 88: Zag Store's custom template symbols (zag.containers, zag.sliders),
+/// loaded through UIKit. SwiftUI's Image("name") draws nothing for these
+/// symbol assets in List rows and elsewhere (reproduced in the iOS 26.5
+/// simulator); UIImage(named:) is the path the context menus already use.
+enum ZagStoreSymbol {
+    static func image(_ name: String, textStyle: UIFont.TextStyle = .body) -> Image {
+        guard let image = UIImage(named: name, in: .main, with: UIImage.SymbolConfiguration(textStyle: textStyle)) else {
+            return Image(systemName: "questionmark.square.dashed")
+        }
+        return Image(uiImage: image.withRenderingMode(.alwaysTemplate))
     }
 }

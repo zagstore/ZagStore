@@ -21,8 +21,47 @@ manual:
   - name: "ElleKit"
     file: "LICENSE_EllEKIT"
 
-  - name: "LiveContainer"
+  # Code Zsign took from LiveContainer in June 2025, while LiveContainer was
+  # Apache-2.0 (it moved to AGPL-3.0 in October 2025).
+  - name: "LiveContainer code in Zsign"
+    source: https://github.com/LiveContainer/LiveContainer
     file: "Zsign/LICENSE_LC"
+
+  # Build 16: explicit attribution, modification notice and corresponding
+  # source (GPL-3.0 and AGPL-3.0 sections 5 and 6, AGPL-3.0 section 13).
+  # The three URLs are created at publication (docs/BETA3-SOURCE-PUBLICATION.md).
+  - name: "Zag Containers and Zag Store: source and modification notices"
+    body: |-
+      Zag Containers is based on LiveContainer (https://github.com/LiveContainer/LiveContainer) by the LiveContainer contributors. It has been modified by Zag Store from 18 December 2026; ZAG-CHANGES.md in the modified source lists the changes. Zag Containers is licensed under the GNU Affero General Public License, version 3 (the LiveContainer entry on this page has the full text).
+
+      litehook (https://github.com/opa334/litehook), Copyright (c) 2022-2024 Lars Fröder, MIT License, is included with modifications by Zag Store.
+
+      Zag Store is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License, version 3, as published by the Free Software Foundation (the Zag Store entry on this page has the full text).
+
+      These programs are distributed WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the licences for details.
+
+      Complete corresponding source code for Zag Store 1.1.0 Beta 3 (build 16), free of charge:
+      Zag Store: https://github.com/zagstore/ZagStore/tree/v1.1.0-beta.3
+      Zag Containers runtime (modified LiveContainer): https://github.com/zagstore/ZagContainers-LiveContainer/tree/v1.1.0-beta.3
+      litehook (modified): https://github.com/zagstore/ZagContainers-litehook/tree/v1.1.0-beta.3
+
+  - name: "Zag Store"
+    source: https://github.com/zagstore/ZagStore
+    file: "LICENSE"
+
+  # The embedded Zag Containers runtime: LiveContainer, AGPL-3.0, modified.
+  # Corresponding source: docs/SOURCE-DISTRIBUTION-REQUIREMENTS.md.
+  - name: "LiveContainer (Zag Containers runtime)"
+    source: https://github.com/zagstore/ZagContainers-LiveContainer
+    file: "ZagContainers/LiveContainer/LICENSE"
+
+  - name: "litehook (Zag Containers runtime)"
+    source: https://github.com/zagstore/ZagContainers-litehook
+    file: "ZagContainers/LiveContainer/litehook/LICENSE"
+
+  - name: "CFastFind (Zag Containers runtime)"
+    source: https://github.com/pinauten/PatchfinderUtils
+    file: "ZagContainers/LICENSE_CFASTFIND"
 
 exclude:
   - swift-html-entities

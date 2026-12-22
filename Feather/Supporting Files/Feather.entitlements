@@ -4,5 +4,9 @@
 <dict>
 	<key>get-task-allow</key>
 	<true/>
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>$(APP_GROUP_ZAG_RUNTIME)</string>
+	</array>
 </dict>
 </plist>

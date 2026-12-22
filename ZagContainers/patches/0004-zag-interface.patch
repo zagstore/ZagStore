@@ -1,0 +1,193 @@
+diff --git a/LiveContainer.xcodeproj/project.pbxproj b/LiveContainer.xcodeproj/project.pbxproj
+index 0dba96d..eb31177 100644
+--- a/LiveContainer.xcodeproj/project.pbxproj
++++ b/LiveContainer.xcodeproj/project.pbxproj
+@@ -169,12 +169,10 @@
+ 		172CA8BD2D9D74B700CF6989 /* PBXFileSystemSynchronizedBuildFileExceptionSet */ = {
+ 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+ 			membershipExceptions = (
+-				"AppIconGrey60x60@2x.png",
+-				"AppIconGrey76x76@2x~ipad.png",
+ 				Assets.xcassets,
+ 				DefaultIcon.png,
+ 				Localizable.xcstrings,
+-				Settings.bundle,
++				ZagLicences.txt,
+ 				universal.js,
+ 			);
+ 			target = 17DCE99C2C7067EC00731D42 /* LiveContainer */;
+@@ -853,7 +851,7 @@
+ 			);
+ 			runOnlyForDeploymentPostprocessing = 0;
+ 			shellPath = /bin/sh;
+-			shellScript = "# Type a script or drag a script file from your workspace to insert its path.\nINFO_PLIST=\"${TARGET_BUILD_DIR}\"/\"${INFOPLIST_PATH}\"\n\n# Get current Git branch and commit hash\nCONFIG_BRANCH=$(git rev-parse --abbrev-ref HEAD)\nCONFIG_COMMIT=$(git log -1 --format=%h)\n\n# Combine values into a version info string\nLCVersionInfo=\"$CONFIGURATION ($CONFIG_BRANCH/$CONFIG_COMMIT)\"\n\n/usr/libexec/PlistBuddy -c \"Add :LCVersionInfo string $LCVersionInfo\" \"${INFO_PLIST}\"\ncp -n -r \"$SRCROOT\"/Resources/*.lproj \"$TARGET_BUILD_DIR/$CONTENTS_FOLDER_PATH\"\necho 1\n";
++			shellScript = "# Type a script or drag a script file from your workspace to insert its path.\nINFO_PLIST=\"${TARGET_BUILD_DIR}\"/\"${INFOPLIST_PATH}\"\n\n# Get current Git branch and commit hash\nCONFIG_BRANCH=$(git rev-parse --abbrev-ref HEAD)\nCONFIG_COMMIT=$(git log -1 --format=%h)\n\n# Combine values into a version info string\nLCVersionInfo=\"$CONFIGURATION ($CONFIG_BRANCH/$CONFIG_COMMIT)\"\n\n/usr/libexec/PlistBuddy -c \"Add :LCVersionInfo string $LCVersionInfo\" \"${INFO_PLIST}\"\ncp -R \"$SRCROOT\"/Resources/*.lproj \"$TARGET_BUILD_DIR/$CONTENTS_FOLDER_PATH\"\necho 1\n";
+ 		};
+ /* End PBXShellScriptBuildPhase section */
+
+@@ -1437,7 +1435,7 @@
+ 			buildSettings = {
+ 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+ 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+-				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
++				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = NO;
+ 				CODE_SIGNING_ALLOWED = YES;
+ 				CODE_SIGN_ENTITLEMENTS = entitlements.xml;
+ 				CODE_SIGN_IDENTITY = "$(inherited)";
+@@ -1451,7 +1449,7 @@
+ 				);
+ 				GENERATE_INFOPLIST_FILE = NO;
+ 				INFOPLIST_FILE = LiveContainer/Info.plist;
+-				INFOPLIST_KEY_CFBundleDisplayName = LiveContainer;
++				INFOPLIST_KEY_CFBundleDisplayName = "Zag Containers";
+ 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+ 				INFOPLIST_KEY_UILaunchStoryboardName = LaunchScreen;
+ 				INFOPLIST_KEY_UIMainStoryboardFile = Main;
+@@ -1484,7 +1482,7 @@
+ 			buildSettings = {
+ 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+ 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+-				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
++				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = NO;
+ 				CODE_SIGNING_ALLOWED = YES;
+ 				CODE_SIGN_ENTITLEMENTS = entitlements.xml;
+ 				CODE_SIGN_IDENTITY = "$(inherited)";
+@@ -1498,7 +1496,7 @@
+ 				);
+ 				GENERATE_INFOPLIST_FILE = NO;
+ 				INFOPLIST_FILE = LiveContainer/Info.plist;
+-				INFOPLIST_KEY_CFBundleDisplayName = LiveContainer;
++				INFOPLIST_KEY_CFBundleDisplayName = "Zag Containers";
+ 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+ 				INFOPLIST_KEY_UILaunchStoryboardName = LaunchScreen;
+ 				INFOPLIST_KEY_UIMainStoryboardFile = Main;
+diff --git a/LiveContainerSwiftUI/Views/LCTabView.swift b/LiveContainerSwiftUI/Views/LCTabView.swift
+--- a/LiveContainerSwiftUI/Views/LCTabView.swift
++++ b/LiveContainerSwiftUI/Views/LCTabView.swift
+@@ -18,30 +18,9 @@
+     @State var shouldToggleMainWindowOpen = false
+     @Environment(\.scenePhase) var scenePhase
+-    @StateObject var downloadHelper = DownloadHelper()
+
+     let pub = NotificationCenter.default.publisher(for: UIScene.didDisconnectNotification)
+     
+     var body: some View {
+-        TabView(selection: $sharedModel.selectedTab) {
+-            // Zag Containers: the Zag management screen comes first. The
+-            // sources and tweaks tabs are not part of Zag Containers.
+-            ZagContainersView()
+-                .tabItem {
+-                    Label("Containers", systemImage: "shippingbox.fill")
+-                }
+-                .tag(LCTabIdentifier.zag)
+-            LCAppListView()
+-                .tabItem {
+-                    Label("lc.tabView.apps".loc, systemImage: "square.stack.3d.up.fill")
+-                }
+-                .tag(LCTabIdentifier.apps)
+-            LCSettingsView()
+-                .tabItem {
+-                    Label("lc.tabView.settings".loc, systemImage: "gearshape.fill")
+-                }
+-                .tag(LCTabIdentifier.settings)
+-        }
+-        .downloadAlert(helper: downloadHelper)
+-        .environmentObject(downloadHelper)
++        ZagContainersView()
+         .alert("lc.common.error".loc, isPresented: $errorShow){
+             Button("lc.common.ok".loc, action: {
+@@ -93,5 +72,4 @@
+             checkAndSaveBundleId()
+             checkGetTaskAllow()
+-            checkPrivateContainerBookmark()
+         }
+         .onReceive(pub) { out in
+@@ -108,35 +86,6 @@
+     
+     func dispatchURL(url: URL) {
+-        repeat {
+-            if ZagContainersView.claims(url) {
+-                sharedModel.selectedTab = .zag
+-                break
+-            }
+-            if url.isFileURL {
+-                sharedModel.selectedTab = .apps
+-                break
+-            }
+-            if url.scheme?.lowercased() == "sidestore" {
+-                sharedModel.selectedTab = .apps
+-                break
+-            }
+-            
+-            guard let host = url.host?.lowercased() else {
+-                return
+-            }
+-            
+-            switch host {
+-            case "livecontainer-launch", "install", "open-web-page", "open-url":
+-                sharedModel.selectedTab = .apps
+-            case "certificate":
+-                sharedModel.selectedTab = .settings
+-            case "source":
+-                sharedModel.selectedTab = .sources
+-            default:
+-                return
+-            }
+-            
+-        } while(false)
+-
++        guard ZagContainersView.claims(url) else { return }
++        sharedModel.selectedTab = .zag
+         sharedModel.deepLink = url
+     }
+diff --git a/LiveContainer/Info.plist b/LiveContainer/Info.plist
+--- a/LiveContainer/Info.plist
++++ b/LiveContainer/Info.plist
+@@ -13,11 +13,31 @@
+ 		<dict>
+ 			<key>CFBundleTypeName</key>
+-			<string>All Files</string>
++			<string>Zag Containers Guest</string>
+ 			<key>LSHandlerRank</key>
+ 			<string>Owner</string>
+ 			<key>LSItemContentTypes</key>
+ 			<array>
+-				<string>public.item</string>
++				<string>app.zagstore.containers.guest</string>
+ 			</array>
++		</dict>
++	</array>
++	<key>UTExportedTypeDeclarations</key>
++	<array>
++		<dict>
++			<key>UTTypeIdentifier</key>
++			<string>app.zagstore.containers.guest</string>
++			<key>UTTypeDescription</key>
++			<string>Zag Containers Guest</string>
++			<key>UTTypeConformsTo</key>
++			<array>
++				<string>public.data</string>
++			</array>
++			<key>UTTypeTagSpecification</key>
++			<dict>
++				<key>public.filename-extension</key>
++				<array>
++					<string>zagguest</string>
++				</array>
++			</dict>
+ 		</dict>
+ 	</array>
+@@ -33,5 +53,5 @@
+ 	<string>6.0</string>
+ 	<key>CFBundleName</key>
+-	<string>LiveContainer</string>
++	<string>Zag Containers</string>
+ 	<key>CFBundlePackageType</key>
+ 	<string>APPL</string>
+@@ -53,5 +73,5 @@
+ 	</array>
+ 	<key>CFBundleVersion</key>
+-	<string>3.8.15</string>
++	<string>3.8.16</string>
+ 	<key>GCSupportedGameControllers</key>
+ 	<array>

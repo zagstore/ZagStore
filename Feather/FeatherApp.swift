@@ -37,6 +37,19 @@ struct FeatherApp: App {
 
 	init() {
         ZagAppLanguage.initialize()
+		ZagRuntimeText.install()
+#if ZAG_RUNTIME_SECURITY_LAB || ZAG_RUNTIME_LAB_LEGACY_IMPORT
+		ZagRuntimeText.enableLaboratoryPresentation()
+#endif
+#if ZAG_RUNTIME_SECURITY_LAB
+		ZagRuntimeCredentialBoundary.seedSyntheticCredential()
+#endif
+		if !ZagRuntimeCredentialBoundary.purgeLegacySharedSigningMaterial() {
+			NSLog("Zag runtime remains locked: shared signing material could not be cleared")
+		}
+#if ZAG_RUNTIME_LAB_LEGACY_IMPORT
+		ZagContainerInstallAction.enableLabLegacyImport()
+#endif
 		// Before any view or update check reads the channel.
 		ZagUpdateChannelPreference.migrateToStableDefaultIfNeeded()
 		if storage.storeLoadSucceeded { ZagOnboardingProgress.adoptExistingInstallation() }
@@ -151,6 +164,19 @@ private struct FeatherOperationalRoot: View {
             #endif
             .onOpenURL { url in
                 guard url.absoluteString.utf8.count <= 4 * 1024 * 1024 else { return }
+                // Build 88: Home Screen and Shortcuts launches (validated by Containers).
+                if ZagHomeScreenLaunch.claims(url) {
+                    ZagHomeScreenLaunch.route(url)
+                    return
+                }
+                // The host opens this Store copy without claiming the shared zagstore scheme.
+                if ZagContainerHandoff.replyScheme.hasPrefix("zagstore-"),
+                   url.absoluteString == ZagContainerHandoff.replyScheme + "://apps" {
+                    launch.enqueue(ZagStoreURL.apps)
+                    drainPendingURLs()
+                    return
+                }
+                if ZagContainerHandoff.receive(url) { return }
                 #if ZAG_BYOC_HANDOFF
                 if let link = ZagCertificateHandoff.Link.parse(url) {
                     ZagCertificateHandoffCenter.shared.open(link)

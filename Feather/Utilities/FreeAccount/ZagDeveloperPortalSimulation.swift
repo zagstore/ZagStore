@@ -32,7 +32,7 @@ actor ZagSimulatedDeveloperPortal: ZagDeveloperPortalService {
 
 	enum Operation: String, Sendable {
 		case devices, registerDevice, appIDs, registerAppID, appGroups, registerAppGroup, assignAppGroups
-		case certificates, submitCertificateRequest, profile
+		case certificates, submitCertificateRequest, profile, enableCapabilities
 	}
 
 	enum ProfileTamper: Sendable {
@@ -53,6 +53,10 @@ actor ZagSimulatedDeveloperPortal: ZagDeveloperPortalService {
 	/// Failures injected for an operation (all calls of it while set).
 	private var failures: [Operation: Failure] = [:]
 	private var tamper: ProfileTamper?
+	/// Build 84: capability types the team may enable; others are accepted by
+	/// the request but never appear in a profile (as Apple may behave).
+	var grantableCapabilities: Set<String> = ["INCREASED_MEMORY_LIMIT", "EXTENDED_VIRTUAL_ADDRESSING"]
+	private(set) var enabledCapabilities: [String: Set<String>] = [:]
 	private(set) var calls: [Operation] = []
 	/// Issued certificate files by serial (real issuer only).
 	private var certificateFiles: [String: Data] = [:]
@@ -69,6 +73,7 @@ actor ZagSimulatedDeveloperPortal: ZagDeveloperPortalService {
 
 	func fail(_ operation: Operation, with failure: Failure?) { failures[operation] = failure }
 	func tamperProfiles(_ tamper: ProfileTamper?) { self.tamper = tamper }
+	func setGrantableCapabilities(_ value: Set<String>) { grantableCapabilities = value }
 	func setCertificateLimit(_ value: Int) { certificateLimit = value }
 	func setForeignIdentifiers(_ value: Set<String>) { foreignIdentifiers = value }
 	func seedDevice(_ udid: String) { devices.append(ZagRegisteredDevice(udid: udid, name: "Other device")) }
@@ -80,7 +85,7 @@ actor ZagSimulatedDeveloperPortal: ZagDeveloperPortalService {
 	}
 	/// Calls that changed the team.
 	var mutations: [Operation] {
-		calls.filter { [.registerDevice, .registerAppID, .registerAppGroup, .assignAppGroups, .submitCertificateRequest].contains($0) }
+		calls.filter { [.registerDevice, .registerAppID, .registerAppGroup, .assignAppGroups, .submitCertificateRequest, .enableCapabilities].contains($0) }
 	}
 
 	// MARK: Service
@@ -187,6 +192,14 @@ actor ZagSimulatedDeveloperPortal: ZagDeveloperPortalService {
 		return ZagIssuedCertificate(certificate: certificate, data: Data("SIMULATED-CERTIFICATE-\(serial)".utf8))
 	}
 
+	func enableCapabilities(_ capabilities: [String], for appID: ZagRegisteredAppID, team: String) async throws {
+		try await begin(.enableCapabilities, team: team)
+		guard activeAppIDs.contains(where: { $0.bundleIdentifier == appID.bundleIdentifier }) else { throw ZagPortalError.malformedResponse }
+		_ = try ZagDeveloperServicesV1.enableCapabilitiesBody(capabilities, appIDIdentifier: appID.identifier.filter { $0.isLetter || $0.isNumber },
+			bundleIdentifier: appID.bundleIdentifier, name: appID.name, team: team)
+		enabledCapabilities[appID.bundleIdentifier, default: []].formUnion(Set(capabilities).intersection(grantableCapabilities))
+	}
+
 	func profile(for appID: ZagRegisteredAppID, team: String) async throws -> ZagIssuedProfile {
 		try await begin(.profile, team: team)
 		guard activeAppIDs.contains(where: { $0.bundleIdentifier == appID.bundleIdentifier }) else { throw ZagPortalError.malformedResponse }
@@ -214,6 +227,10 @@ actor ZagSimulatedDeveloperPortal: ZagDeveloperPortalService {
 		]
 		if let assigned = assignments[appID.bundleIdentifier] {
 			entitlements[ZagFreeAccountEntitlements.appGroupsKey] = assigned
+		}
+		for capability in enabledCapabilities[appID.bundleIdentifier] ?? [] {
+			if capability == "INCREASED_MEMORY_LIMIT" { entitlements["com.apple.developer.kernel.increased-memory-limit"] = true }
+			if capability == "EXTENDED_VIRTUAL_ADDRESSING" { entitlements["com.apple.developer.kernel.extended-virtual-addressing"] = true }
 		}
 		if let issuer {
 			// A real profile file, read back with Zag Store's profile parser.

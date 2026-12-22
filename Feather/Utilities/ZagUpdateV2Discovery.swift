@@ -139,9 +139,21 @@ enum ZagUpdateV2Discovery {
         store: ZagUpdateRollbackStore,
         trustedKeys: [String: Data] = ZagUpdateTrustStore.productionKeys
     ) async throws -> ZagUpdateMetadataV2.Payload {
+        try await fetchVerifiedCompanion(primary: primary, suffix: "-vpn", store: store, trustedKeys: trustedKeys)
+    }
+
+    /// The signed manifest of another configuration of the same release,
+    /// `<channel><suffix>.json`, e.g. beta-containers.json.
+    static func fetchVerifiedCompanion(
+        primary: ZagUpdateMetadataV2.Payload,
+        suffix: String,
+        store: ZagUpdateRollbackStore,
+        trustedKeys: [String: Data] = ZagUpdateTrustStore.productionKeys
+    ) async throws -> ZagUpdateMetadataV2.Payload {
         guard ["stable", "beta", "nightly"].contains(primary.channel),
+              ZagUpdateMetadataV2.companionSuffixes.contains(suffix),
               let url = URL(string:
-                "https://raw.githubusercontent.com/zagorskey/zag-store-releases/main/releases/v2/\(primary.channel)-vpn.json"
+                "https://raw.githubusercontent.com/zagorskey/zag-store-releases/main/releases/v2/\(primary.channel)\(suffix).json"
               ) else {
             throw DiscoveryError.invalidChannel
         }
@@ -155,8 +167,8 @@ enum ZagUpdateV2Discovery {
         let companion = try ZagUpdateMetadataV2.validatePayload(
             bytes, channel: primary.channel, now: Date()
         )
-        try ZagUpdateMetadataV2.validateVPNCompanion(
-            companion, primary: primary
+        try ZagUpdateMetadataV2.validateCompanion(
+            companion, primary: primary, suffix: suffix
         )
         try await store.recordAccepted(
             sequence: companion.sequence,

@@ -1,5 +1,5 @@
 {
-  "originHash" : "9e3a5e0274925545914ab2c7fe3c59828f1861fe589c1611c4ab9d8cf3c71ea2",
+  "originHash" : "d96482e5f1e988645a96f824ef62e1a7cf3c2a6956bf438d4b51f2e9d84ca9c2",
   "pins" : [
     {
       "identity" : "apikit",
@@ -80,6 +80,15 @@
       "state" : {
         "revision" : "41982a3656a71c768319979febd796c6fd111d5c",
         "version" : "1.5.0"
+      }
+    },
+    {
+      "identity" : "swift-asn1",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/apple/swift-asn1.git",
+      "state" : {
+        "revision" : "9f542610331815e29cc3821d3b6f488db8715517",
+        "version" : "1.6.0"
       }
     },
     {

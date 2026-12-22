@@ -1,0 +1,28 @@
+<!-- ZAG INSTALL SELECTOR (Beta 3). Insert immediately before #zag-install-pathways.
+     data-containers="pending" keeps the Containers question hidden; set it to "ready"
+     only after Zag Loader 1.2.2 is published. -->
+<section class="panel zag-selector" id="zag-install-selector" data-containers="pending" aria-labelledby="zag-selector-title">
+  <h2 id="zag-selector-title" class="section-title">Which installation is right for you?</h2>
+  <form class="zag-selector__form" novalidate>
+    <fieldset>
+      <legend>How will you sign Zag Store?</legend>
+      <label><input type="radio" name="signing" value="apple-id" checked> With my Apple ID (free)</label>
+      <label><input type="radio" name="signing" value="certificate"> With my own certificate (.p12 and .mobileprovision)</label>
+    </fieldset>
+    <fieldset data-zag-containers-question hidden>
+      <legend>Do you want Zag Containers?</legend>
+      <label><input type="radio" name="containers" value="no" checked> No</label>
+      <label><input type="radio" name="containers" value="yes"> Yes, run apps in Zag Store’s Containers runtime</label>
+    </fieldset>
+    <fieldset>
+      <legend>Do you want native Zag VPN?</legend>
+      <label><input type="radio" name="vpn" value="no" checked> No</label>
+      <label><input type="radio" name="vpn" value="yes"> Yes</label>
+    </fieldset>
+  </form>
+  <div class="zag-selector__result" role="status" aria-live="polite">
+    <h3 data-zag-result-title></h3>
+    <p data-zag-result-detail></p>
+    <a class="btn btn--primary" data-zag-result-action href="#zag-install-pathways"><span class="btn__label"><span data-zag-result-label>Continue</span></span></a>
+  </div>
+</section>

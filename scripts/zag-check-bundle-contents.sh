@@ -20,6 +20,8 @@ FORBIDDEN=(
 	'*.backup' '*.backup-*' '*-backup' '*.before-*' '*.bak' '*.bak-*' '*.orig' '*.rej' '*~'
 	'*.xcconfig' '*.xcconfig.*'
 	'*.p12' '*.pem' '*.key' 'server.crt' 'commonname.txt'
+	# Xcode debug-build and Previews leftovers (Build 50-65 shipped a stale 148 MB one).
+	'*.debug.dylib' '__preview.dylib'
 )
 
 list_entries() {
@@ -60,11 +62,26 @@ TEST_MARKER=ZAG-FIRST-LAUNCH-TEST-BUILD-NOT-FOR-RELEASE
 if [[ -d "$TARGET" ]]; then
 	grep -rqaF "$TEST_MARKER" "$TARGET" && marked=1 || marked=0
 else
-	unzip -p "$TARGET" | grep -qaF "$TEST_MARKER" && marked=1 || marked=0
+	# Not grep -q: it exits at the first match, unzip then dies of SIGPIPE and, under
+	# pipefail, a marked IPA would read as unmarked. grep -c consumes the whole stream.
+	hits=$(unzip -p "$TARGET" | grep -acF "$TEST_MARKER" || true)
+	(( ${hits:-0} > 0 )) && marked=1 || marked=0
 fi
 if (( marked )) && [[ "${ZAG_ALLOW_FIRST_LAUNCH_TEST_BUILD:-}" != 1 ]]; then
 	echo "Refusing $TARGET: first-launch test build (reporting compiled on); not for release." >&2
 	exit 1
+fi
+
+# Every Mach-O must be loaded by the app: no stale or unreferenced binaries, no
+# embedded dSYMs. Checked on the app itself, or on the app inside an IPA.
+CHECK_DIR="$(cd "$(dirname "$0")" && pwd)"
+if [[ -d "$TARGET" ]]; then
+	python3 -I "$CHECK_DIR/zag-check-bundle-machos.py" "$TARGET"
+else
+	unpacked=$(mktemp -d "${TMPDIR:-/tmp}/zag-bundle-check.XXXXXX")
+	trap 'rm -rf "$unpacked"' EXIT
+	unzip -q "$TARGET" 'Payload/*' -d "$unpacked"
+	for app in "$unpacked"/Payload/*.app; do python3 -I "$CHECK_DIR/zag-check-bundle-machos.py" "$app"; done
 fi
 
 echo "Bundle contents check passed: $TARGET"

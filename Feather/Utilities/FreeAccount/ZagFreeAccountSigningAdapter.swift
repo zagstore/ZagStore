@@ -456,6 +456,7 @@ struct ZagNativeInstalledProfiles: Codable, Equatable, Sendable {
 		let certificate: Data
 		let version: String?
 		let build: String?
+		var containerGuestSigners: [Data]? = nil
 	}
 }
 
@@ -715,6 +716,29 @@ enum ZagNativeSigningPipeline {
 			ZagSigningDiagnostics.record(event)
 		}
 		let result = try provisioned.get()
+		let requestedRuntimeGroup = request.app.entitlements.dictionary[ZagEmbeddedRuntimeAppGroupRequest.entitlementKey] as? [String] ?? []
+		if requestedRuntimeGroup.contains(ZagEmbeddedRuntimeAppGroupRequest.groupIdentifier) {
+			let expectedRuntimeBundle = request.app.originalBundleIdentifier + ZagEmbeddedRuntimeAppGroupRequest.runtimeExtensionSuffix
+			let runtimeComponents = result.extensions.filter { $0.originalBundleIdentifier == expectedRuntimeBundle }
+			let hostGroups = result.app.profile.entitlements.dictionary[ZagFreeAccountEntitlements.appGroupsKey] as? [String]
+			let resolvedHostGroups = result.app.entitlements.dictionary[ZagFreeAccountEntitlements.appGroupsKey] as? [String]
+			let runtimeGroups = runtimeComponents.first?.profile.entitlements.dictionary[ZagFreeAccountEntitlements.appGroupsKey] as? [String]
+			let resolvedRuntimeGroups = runtimeComponents.first?.entitlements.dictionary[ZagFreeAccountEntitlements.appGroupsKey] as? [String]
+			guard runtimeComponents.count == 1,
+				  ZagEmbeddedRuntimeAppGroupRequest.profileAndResolvedEntitlementsGrantOnlyRuntimeGroup(
+					profileGroups: hostGroups, resolvedGroups: resolvedHostGroups, team: result.team),
+				  ZagEmbeddedRuntimeAppGroupRequest.profileAndResolvedEntitlementsGrantOnlyRuntimeGroup(
+					profileGroups: runtimeGroups, resolvedGroups: resolvedRuntimeGroups, team: result.team) else {
+				throw ZagProvisioningFailure(kind: .unexpectedResponse, step: .appGroups,
+					invalidField: "the selected Apple team did not authorize the fixed runtime App Group in both the host and LiveProcess profiles")
+			}
+		}
+		if let signers = request.containerGuestSigners {
+			guard result.app.bundleIdentifier == request.targetIdentifier, result.extensions.isEmpty,
+				  result.app.entitlements.dictionary[ZagFreeAccountEntitlements.keychainGroupsKey] as? [String] ==
+					[request.team + "." + result.app.bundleIdentifier] else { throw Failure.changedIdentity }
+			try ZagContainerDevelopment.requireGuestSigners(signers, in: result.app.profile.data)
+		}
 		let components = ([result.app] + result.extensions).map {
 			ZagNativeInstalledProfiles.Component(originalBundleIdentifier: $0.originalBundleIdentifier,
 				bundleIdentifier: $0.bundleIdentifier, uuid: $0.profile.uuid, expiresAt: $0.profile.expiresAt,
@@ -770,7 +794,8 @@ enum ZagNativeSigningPipeline {
 		saved.owner = .init(scope: authorization.scope, teamKind: authorization.teamKind,
 			certificateSerial: identity.serialNumber, profileUUID: expectation.profileUUID)
 		let signed = ZagNativeInstalledProfiles(record: saved, profiles: components,
-			executableIdentity: .init(certificate: identity.certificate, version: expectation.version, build: expectation.build))
+			executableIdentity: .init(certificate: identity.certificate, version: expectation.version, build: expectation.build,
+				containerGuestSigners: request.containerGuestSigners.map { Array(Set($0 + [identity.certificate])) }))
 		if let onSignedOnly {
 			try await onSignedOnly(signed, expectation, app)
 			ZagSigningDiagnostics.record("Signed app saved for later installation")

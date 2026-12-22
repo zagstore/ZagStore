@@ -1,6 +1,288 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Stop Picture in Picture" : {
+      "extractionState" : "manual"
+    },
+    "{0} is in Picture in Picture now. Starting it here replaces it." : {
+      "extractionState" : "manual"
+    },
+    "Keeps this app visible over other apps after you leave Zag Store. Picture in Picture only shows the app; to use it, return to Zag Store." : {
+      "extractionState" : "manual"
+    },
+    "Picture in Picture When Leaving" : {
+      "extractionState" : "manual"
+    },
+    "The front window continues in Picture in Picture when you leave Zag Store. It only shows the app; return to Zag Store to use it." : {
+      "extractionState" : "manual"
+    },
+    "The Containers edition of this update isn't available yet. Your current installation will be preserved." : {
+      "extractionState" : "manual"
+    },
+    "The selected signing identity cannot preserve Containers. Choose a development certificate whose profile includes the Containers App Group." : {
+      "extractionState" : "manual"
+    },
+    "This update doesn't include Containers, which this installation uses. Install the Containers edition of this release instead." : {
+      "extractionState" : "manual"
+    },
+    "This installation doesn't include Containers. Ordinary app signing remains available." : {
+      "extractionState" : "manual"
+    },
+    "Copy Launch Link" : {
+      "extractionState" : "manual"
+    },
+    "Profile Setting" : {
+      "extractionState" : "manual"
+    },
+    "Opens in Zag Store Containers, with the same checks as the Open button." : {
+      "extractionState" : "manual"
+    },
+    "Opens In" : {
+      "extractionState" : "manual"
+    },
+    "If the app is already running in this profile, the shortcut brings it back." : {
+      "extractionState" : "manual"
+    },
+    "Open Shortcuts" : {
+      "extractionState" : "manual"
+    },
+    "Save App Icon" : {
+      "extractionState" : "manual"
+    },
+    "In a new shortcut, add the Open Container action from Zag Store." : {
+      "extractionState" : "manual"
+    },
+    "Choose {0}, the profile and how it opens." : {
+      "extractionState" : "manual"
+    },
+    "Tap Share, then Add to Home Screen. Name it {0} and choose the saved icon." : {
+      "extractionState" : "manual"
+    },
+    "Add with Apple Shortcuts" : {
+      "extractionState" : "manual"
+    },
+    "iOS lets apps add Home Screen icons only through Shortcuts. The icon opens Zag Store, which then opens the app." : {
+      "extractionState" : "manual"
+    },
+    "For other launchers: opens this app and profile in Zag Store. Zag Store checks every link before opening anything." : {
+      "extractionState" : "manual"
+    },
+    "Add to Home Screen" : {
+      "extractionState" : "manual"
+    },
+    "This shortcut’s link isn’t valid. Create it again from the app’s menu in Containers." : {
+      "extractionState" : "manual"
+    },
+    "The app for this shortcut is no longer installed in Containers. Install it again, or delete the shortcut." : {
+      "extractionState" : "manual"
+    },
+    "The profile this shortcut opens was removed from {0}. Create a new shortcut from the app’s profiles." : {
+      "extractionState" : "manual"
+    },
+    "No other apps are running" : {
+      "extractionState" : "manual"
+    },
+    "Running Apps" : {
+      "extractionState" : "manual"
+    },
+    "Restore Window" : {
+      "extractionState" : "manual"
+    },
+    "Full Screen Containers" : {
+      "extractionState" : "manual"
+    },
+    "Allow Multitasking" : {
+      "extractionState" : "manual"
+    },
+    "Experimental: two different apps with different profiles at once." : {
+      "extractionState" : "manual"
+    },
+    "One app runs at a time. When Allow Multitasking is on (still experimental), two different apps with different profiles can run together. iOS can close apps in the background or when memory is low; background running and extra memory are not guaranteed." : {
+      "extractionState" : "manual"
+    },
+    "Run apps from Zag Store in a separate runtime, each with its own data profiles." : {
+      "extractionState" : "manual"
+    },
+    "Unavailable: this installation's signing does not support Containers. Zag Store works normally without them." : {
+      "extractionState" : "manual"
+    },
+    "Multitasking is experimental: up to two different apps at once, each with a different profile. iOS can still close apps in the background or under memory pressure." : {
+      "extractionState" : "manual"
+    },
+    "Container" : {
+      "extractionState" : "manual"
+    },
+    "Set Up Containers with Apple ID" : {
+      "extractionState" : "manual"
+    },
+    "Container with Apple ID" : {
+      "extractionState" : "manual"
+    },
+    "1 needs re-signing" : {
+      "extractionState" : "manual"
+    },
+    "1 needs re-signing before it can open." : {
+      "extractionState" : "manual"
+    },
+    "Trusted Apps Only" : {
+      "extractionState" : "manual"
+    },
+    "Enable" : {
+      "extractionState" : "manual"
+    },
+    "Allow two different guest apps at once. Guests share runtime storage and may interfere with each other’s files or execution. They are not isolated security sandboxes. Use only apps you trust. Store signing credentials remain protected. Turning this off prevents additional concurrent launches; close running apps to return to single-app mode." : {
+      "extractionState" : "manual"
+    },
+    "Reset Window Positions?" : {
+      "extractionState" : "manual"
+    },
+    "Apps open in the default window size and place next time. Running windows are not moved." : {
+      "extractionState" : "manual"
+    },
+    "Delete Unused Data?" : {
+      "extractionState" : "manual"
+    },
+    "Data folders that no installed app uses are deleted. This cannot be undone." : {
+      "extractionState" : "manual"
+    },
+    "{0} favorites" : {
+      "extractionState" : "manual"
+    },
+    "{0} need re-signing" : {
+      "extractionState" : "manual"
+    },
+    "{0} used" : {
+      "extractionState" : "manual"
+    },
+    "Sessions" : {
+      "extractionState" : "manual"
+    },
+    "iOS reported memory pressure. Another app won’t open until it eases." : {
+      "extractionState" : "manual"
+    },
+    "Multitasking" : {
+      "extractionState" : "manual"
+    },
+    "Experimental Multitasking" : {
+      "extractionState" : "manual"
+    },
+    "Two different apps with different profiles at once." : {
+      "extractionState" : "manual"
+    },
+    "Reset Window Positions" : {
+      "extractionState" : "manual"
+    },
+    "iOS can close apps in the background or under memory pressure. Background running is not guaranteed." : {
+      "extractionState" : "manual"
+    },
+    "{0} folders" : {
+      "extractionState" : "manual"
+    },
+    "Automatic Backups" : {
+      "extractionState" : "manual"
+    },
+    "{0} files" : {
+      "extractionState" : "manual"
+    },
+    "Sizes are measured on this device. Backups are kept in Zag Store’s own storage, not the shared runtime storage." : {
+      "extractionState" : "manual"
+    },
+    "App {0} · Data {1} · {2} profiles" : {
+      "extractionState" : "manual"
+    },
+    "Signing and Updates" : {
+      "extractionState" : "manual"
+    },
+    "{0} need re-signing before they can open." : {
+      "extractionState" : "manual"
+    },
+    "This Zag Store’s signature can’t be read, so app signatures aren’t compared." : {
+      "extractionState" : "manual"
+    },
+    "Embedded profile" : {
+      "extractionState" : "manual"
+    },
+    "Refresh All installs each app again from Zag Store, signed with the current certificate. Profiles are kept. Each app is reviewed before it installs." : {
+      "extractionState" : "manual"
+    },
+    "1 app backs up before updating" : {
+      "extractionState" : "manual"
+    },
+    "{0} apps back up before updating" : {
+      "extractionState" : "manual"
+    },
+    "{0} automatic backups · {1}" : {
+      "extractionState" : "manual"
+    },
+    "Share Automatic Backups" : {
+      "extractionState" : "manual"
+    },
+    "Close running apps to back up their data." : {
+      "extractionState" : "manual"
+    },
+    "Memory" : {
+      "extractionState" : "manual"
+    },
+    "Available memory, memory capabilities and how guests started." : {
+      "extractionState" : "manual"
+    },
+    "Run apps you install from Zag Store in a separate runtime, each with its own data profiles." : {
+      "extractionState" : "manual"
+    },
+    "How Containers Work" : {
+      "extractionState" : "manual"
+    },
+    "A separate runtime" : {
+      "extractionState" : "manual"
+    },
+    "Apps run in Zag Store’s Containers runtime, a separate process. They never run inside Zag Store itself, and Zag Store remains a single installed app." : {
+      "extractionState" : "manual"
+    },
+    "Each app can have several profiles: separate data folders for documents, settings and sign-ins. One profile is the default. Profiles can be backed up, restored, duplicated and erased." : {
+      "extractionState" : "manual"
+    },
+    "Apps must be signed for this Zag Store. Install them from Zag Store’s Apps page. After Zag Store’s certificate changes, re-sign them from Your Workspace. Containers need a signing configuration that supports them; without one, ordinary app signing still works." : {
+      "extractionState" : "manual"
+    },
+    "One app runs at a time. With Experimental Multitasking, two different apps with different profiles can run together. iOS can close apps in the background or when memory is low; background running and extra memory are not guaranteed." : {
+      "extractionState" : "manual"
+    },
+    "Security limits" : {
+      "extractionState" : "manual"
+    },
+    "Apps never receive Zag Store’s signing credentials, Apple ID, pairing data, private keys or certificates. Profiles separate app data, but guests share runtime storage. They are not separate iOS security sandboxes. Install only apps you trust with each other’s files." : {
+      "extractionState" : "manual"
+    },
+    "This Zag Store" : {
+      "extractionState" : "manual"
+    },
+    "Check Signed Apps in Zag Store for the current expiry and renewal options. A refresh can extend the installed profile without changing the embedded date." : {
+      "extractionState" : "manual"
+    },
+    "Maintenance" : {
+      "extractionState" : "manual"
+    },
+    "Clean Up Temporary Files" : {
+      "extractionState" : "manual"
+    },
+    "Removes temporary transfers and exports. Installed apps and their profiles stay in place." : {
+      "extractionState" : "manual"
+    },
+    "Open Source" : {
+      "extractionState" : "manual"
+    },
+    "Zag Containers Source" : {
+      "extractionState" : "manual"
+    },
+    "Licences and Notices" : {
+      "extractionState" : "manual"
+    },
+    "{0} → {1}" : {
+      "extractionState" : "manual"
+    },
+    "Sessions, storage, signing, backups and memory" : {
+      "extractionState" : "manual"
+    },
     "" : {},
     " app from sources" : {
       "localizations" : {
@@ -55054,6 +55336,946 @@
           }
         }
       }
+    },
+    "This profile is already in use." : {
+      "comment" : "Containers runtime wording (window menus, alerts and prompts inside apps).",
+      "extractionState" : "manual"
+    },
+    "Switch to {0}? This app will close." : {
+      "comment" : "Containers runtime wording (window menus, alerts and prompts inside apps).",
+      "extractionState" : "manual"
+    },
+    "Open in {0}" : {
+      "comment" : "Containers runtime wording (window menus, alerts and prompts inside apps).",
+      "extractionState" : "manual"
+    },
+    "Open in This App" : {
+      "comment" : "Containers runtime wording (window menus, alerts and prompts inside apps).",
+      "extractionState" : "manual"
+    },
+    "Open the web page and the app it belongs to? This app will close. If the app supports universal links, you can open the page in this app instead." : {
+      "comment" : "Containers runtime wording (window menus, alerts and prompts inside apps).",
+      "extractionState" : "manual"
+    },
+    "Open Zag Store to install apps." : {
+      "comment" : "Containers runtime wording (window menus, alerts and prompts inside apps).",
+      "extractionState" : "manual"
+    },
+    "Copy Process ID" : {
+      "comment" : "Containers runtime wording (window menus, alerts and prompts inside apps).",
+      "extractionState" : "manual"
+    },
+    "Picture in Picture" : {
+      "comment" : "Containers runtime wording (window menus, alerts and prompts inside apps).",
+      "extractionState" : "manual"
+    },
+    "Scale" : {
+      "comment" : "Containers runtime wording (window menus, alerts and prompts inside apps).",
+      "extractionState" : "manual"
+    },
+    "This app has closed." : {
+      "comment" : "Containers runtime wording (window menus, alerts and prompts inside apps).",
+      "extractionState" : "manual"
+    },
+    "The app is signed with the current certificate, but its signature isn't valid. Reinstall it from its package." : {
+      "comment" : "Containers runtime wording (window menus, alerts and prompts inside apps).",
+      "extractionState" : "manual"
+    },
+    "No signing certificate was found. Set up signing in Zag Store, then try again." : {
+      "comment" : "Containers runtime wording (window menus, alerts and prompts inside apps).",
+      "extractionState" : "manual"
+    },
+    "Authentication required." : {
+      "comment" : "Containers runtime wording (window menus, alerts and prompts inside apps).",
+      "extractionState" : "manual"
+    },
+    "Zag Containers" : {
+      "comment" : "Containers runtime wording (window menus, alerts and prompts inside apps).",
+      "extractionState" : "manual"
+    },
+    "The Zag Containers runtime is missing from this installation of Zag Store. Reinstall Zag Store." : {
+      "comment" : "Containers runtime wording (window menus, alerts and prompts inside apps).",
+      "extractionState" : "manual"
+    },
+    "{0} isn't installed in Zag Store." : {
+      "comment" : "Containers runtime wording (window menus, alerts and prompts inside apps).",
+      "extractionState" : "manual"
+    },
+    "Close {0} and open {1}?" : {
+      "comment" : "Containers: switching between apps (one app runs at a time).",
+      "extractionState" : "manual"
+    },
+    "Only one app runs at a time. {0} closes first. The data in every profile is kept." : {
+      "comment" : "Containers: switching between apps (one app runs at a time).",
+      "extractionState" : "manual"
+    },
+    "Close and Open" : {
+      "comment" : "Containers: switching between apps (one app runs at a time).",
+      "extractionState" : "manual"
+    },
+    "Closing {0}…" : {
+      "comment" : "Containers: switching between apps (one app runs at a time).",
+      "extractionState" : "manual"
+    },
+    "{0} didn't close within {1} seconds, so {2} was not opened. Try again in a moment." : {
+      "comment" : "Containers: switching between apps (one app runs at a time).",
+      "extractionState" : "manual"
+    },
+    "{0} is already open." : {
+      "comment" : "Containers: switching between apps (one app runs at a time).",
+      "extractionState" : "manual"
+    },
+    "{0} ({1})" : {
+      "comment" : "Containers: switching between apps (one app runs at a time).",
+      "extractionState" : "manual"
+    },
+    "Container Diagnostics" : {
+      "comment" : "Containers: Settings › Diagnostics › Container Diagnostics.",
+      "extractionState" : "manual"
+    },
+    "No apps have been opened in Containers yet." : {
+      "comment" : "Containers: Settings › Diagnostics › Container Diagnostics.",
+      "extractionState" : "manual"
+    },
+    "Recent Launches" : {
+      "comment" : "Containers: Settings › Diagnostics › Container Diagnostics.",
+      "extractionState" : "manual"
+    },
+    "Tap a launch to copy its diagnostic. Diagnostics describe how an app started and never include passwords or certificates." : {
+      "comment" : "Containers: Settings › Diagnostics › Container Diagnostics.",
+      "extractionState" : "manual"
+    },
+    "Copy Diagnostic" : {
+      "comment" : "Containers: Settings › Diagnostics › Container Diagnostics.",
+      "extractionState" : "manual"
+    },
+    "Copies the diagnostic of the most recent launch." : {
+      "comment" : "Containers: Settings › Diagnostics › Container Diagnostics.",
+      "extractionState" : "manual"
+    },
+    "Opened" : {
+      "comment" : "Containers: Settings › Diagnostics › Container Diagnostics. Launch result.",
+      "extractionState" : "manual"
+    },
+    "Didn't open" : {
+      "comment" : "Containers: Settings › Diagnostics › Container Diagnostics. Launch result.",
+      "extractionState" : "manual"
+    },
+    "Didn't finish opening" : {
+      "comment" : "Containers: Settings › Diagnostics › Container Diagnostics. Launch result.",
+      "extractionState" : "manual"
+    },
+    "Opening" : {
+      "comment" : "Containers: Settings › Diagnostics › Container Diagnostics. Launch result (in progress).",
+      "extractionState" : "manual"
+    },
+    "Starting {0}…" : {
+      "comment" : "Containers: launch window status and failure message. {0} is the app name.",
+      "extractionState" : "manual"
+    },
+    "{0} couldn't open." : {
+      "comment" : "Containers: launch window status and failure message. {0} is the app name.",
+      "extractionState" : "manual"
+    },
+    "The app closed while it was starting." : {
+      "comment" : "Containers: launch window status and failure message.",
+      "extractionState" : "manual"
+    },
+    "The app didn't start within 15 seconds." : {
+      "comment" : "Containers: launch window status and failure message.",
+      "extractionState" : "manual"
+    },
+    "For details, open Settings › Diagnostics › Container Diagnostics, then tap Copy Diagnostic." : {
+      "comment" : "Containers: launch window status and failure message.",
+      "extractionState" : "manual"
+    },
+    "App started" : {
+      "comment" : "Containers: Settings › Diagnostics › Container Diagnostics. Latest launch stages.",
+      "extractionState" : "manual"
+    },
+    "Shown in Zag Store" : {
+      "comment" : "Containers: Settings › Diagnostics › Container Diagnostics. Latest launch stages.",
+      "extractionState" : "manual"
+    },
+    "Confirmed on screen" : {
+      "comment" : "Containers: Settings › Diagnostics › Container Diagnostics. Latest launch stages.",
+      "extractionState" : "manual"
+    },
+    "Latest Launch" : {
+      "comment" : "Containers: Settings › Diagnostics › Container Diagnostics. Latest launch stages.",
+      "extractionState" : "manual"
+    },
+    "Not checked" : {
+      "comment" : "Containers: Settings › Diagnostics › Container Diagnostics. Latest launch stages.",
+      "extractionState" : "manual"
+    },
+    "Guest apps, profiles and backups" : {
+      "extractionState" : "manual"
+    },
+    "Zag Containers is unavailable with this signing configuration. Ordinary app signing remains available." : {
+      "extractionState" : "manual"
+    },
+    "Zag Containers is turned off in Settings." : {
+      "extractionState" : "manual"
+    },
+    "Zag Containers is unavailable or turned off." : {
+      "extractionState" : "manual"
+    },
+    "Existing apps, profiles and backups are preserved." : {
+      "extractionState" : "manual"
+    },
+    "Active Windows" : {
+      "extractionState" : "manual"
+    },
+    "No matching apps" : {
+      "extractionState" : "manual"
+    },
+    "Search Apps" : {
+      "extractionState" : "manual"
+    },
+    "Profile Actions" : {
+      "extractionState" : "manual"
+    },
+    "Profiles separate app data, but guests share runtime storage. They are not separate iOS security sandboxes." : {
+      "extractionState" : "manual"
+    },
+    "The default profile opens from the app’s Open button. Use the profile menu to manage its data." : {
+      "extractionState" : "manual"
+    },
+    "Import IPA" : {
+      "extractionState" : "manual"
+    },
+    "Choose Imported App" : {
+      "extractionState" : "manual"
+    },
+    "Import an IPA or choose an imported app." : {
+      "extractionState" : "manual"
+    },
+    "Install in Container" : {
+      "extractionState" : "manual"
+    },
+    "Install in Container with Apple ID" : {
+      "extractionState" : "manual"
+    },
+    "Couldn’t Import" : {
+      "extractionState" : "manual"
+    },
+    "Only install apps you trust with shared runtime storage." : {
+      "extractionState" : "manual"
+    },
+    "The imported app could not be found." : {
+      "extractionState" : "manual"
+    },
+    "Containers" : {
+      "extractionState" : "manual"
+    },
+    "About Containers" : {
+      "extractionState" : "manual"
+    },
+    "Guest Apps and More" : {
+      "extractionState" : "manual"
+    },
+    "Running" : {
+      "extractionState" : "manual"
+    },
+    "Unused Data" : {
+      "extractionState" : "manual"
+    },
+    "Containers are turned off in Settings." : {
+      "extractionState" : "manual"
+    },
+    "Containers are unavailable with this signing configuration. Ordinary app signing remains available." : {
+      "extractionState" : "manual"
+    },
+    "Open Containers Full Screen" : {
+      "extractionState" : "manual"
+    },
+    "Duplicate Profile" : {
+      "extractionState" : "manual"
+    },
+    "Close App" : {
+      "extractionState" : "manual"
+    },
+    "Use Store Setting" : {
+      "extractionState" : "manual"
+    },
+    "Floating Window" : {
+      "extractionState" : "manual"
+    },
+    "Compact Window" : {
+      "extractionState" : "manual"
+    },
+    "Full Screen" : {
+      "extractionState" : "manual"
+    },
+    "Launch Window" : {
+      "extractionState" : "manual"
+    },
+    "Duplicating Profile…" : {
+      "extractionState" : "manual"
+    },
+    "Profile Duplicated" : {
+      "extractionState" : "manual"
+    },
+    "The profile’s files were copied. Keychain items are not copied; you may need to sign in again." : {
+      "extractionState" : "manual"
+        },
+    "%@ was closed by iOS" : {
+      "extractionState" : "manual"
+    },
+    "Add App" : {
+      "extractionState" : "manual"
+    },
+    "After Apple refuses a capability, Zag Store waits a day before asking again for that app." : {
+      "extractionState" : "manual"
+    },
+    "Also for Apps That Request Them" : {
+      "extractionState" : "manual"
+    },
+    "Apps you sign with an Apple ID can keep the memory entitlements they already request." : {
+      "extractionState" : "manual"
+    },
+    "At the next Apple ID signing or refresh, Zag Store will ask Apple to enable this capability for Zag Store and its Containers runtime. Apple may refuse. It does not guarantee more memory or background execution." : {
+      "extractionState" : "manual"
+    },
+    "Available Memory" : {
+      "extractionState" : "manual"
+    },
+    "Back Up Before Updates" : {
+      "extractionState" : "manual"
+    },
+    "Backup Restored" : {
+      "extractionState" : "manual"
+    },
+    "Before an update is installed, every profile is backed up to Zag Store’s own storage. The newest three backups are kept. If the backup fails, the update is not installed." : {
+      "extractionState" : "manual"
+    },
+    "Cache Cleared" : {
+      "extractionState" : "manual"
+    },
+    "Clearing Cache…" : {
+      "extractionState" : "manual"
+    },
+    "Close All" : {
+      "extractionState" : "manual"
+    },
+    "Close All Apps?" : {
+      "extractionState" : "manual"
+    },
+    "Closing…" : {
+      "extractionState" : "manual"
+    },
+    "Containers Runtime" : {
+      "extractionState" : "manual"
+    },
+    "Couldn’t Close" : {
+      "extractionState" : "manual"
+    },
+    "Couldn’t Restore" : {
+      "extractionState" : "manual"
+    },
+    "Display Name" : {
+      "extractionState" : "manual"
+    },
+    "Every running app closes. Their profile data is kept; anything not yet saved inside an app may be lost." : {
+      "extractionState" : "manual"
+    },
+    "Guest Start, With Increased Limit" : {
+      "extractionState" : "manual"
+    },
+    "Guest Start, Without Increased Limit" : {
+      "extractionState" : "manual"
+    },
+    "Guest apps run in the Containers runtime, so its signature sets the memory limit they get." : {
+      "extractionState" : "manual"
+    },
+    "How much more memory each process may use before iOS ends it, as iOS reports it now. Guest values are measured when the app starts, before it runs. The amount depends on the device and on what else is running, so it is not a fixed increase." : {
+      "extractionState" : "manual"
+    },
+    "Install {0} in Containers first, then restore its backup." : {
+      "extractionState" : "manual"
+    },
+    "Memory Management" : {
+      "extractionState" : "manual"
+    },
+    "Memory Pressure" : {
+      "extractionState" : "manual"
+    },
+    "Needs Re-signing" : {
+      "extractionState" : "manual"
+    },
+    "Not reported" : {
+      "extractionState" : "manual"
+    },
+    "Re-sign Now" : {
+      "extractionState" : "manual"
+    },
+    "Request at Next Refresh" : {
+      "extractionState" : "manual"
+    },
+    "Request from Apple" : {
+      "extractionState" : "manual"
+    },
+    "Reset Window Size and Position" : {
+      "extractionState" : "manual"
+    },
+    "Restore" : {
+      "extractionState" : "manual"
+    },
+    "Restore Backup" : {
+      "extractionState" : "manual"
+    },
+    "Restore Backup?" : {
+      "extractionState" : "manual"
+    },
+    "Restoring…" : {
+      "extractionState" : "manual"
+    },
+    "Shown in Containers only. The app itself is not changed." : {
+      "extractionState" : "manual"
+    },
+    "Signature Unknown" : {
+      "extractionState" : "manual"
+    },
+    "Signed for This Zag Store" : {
+      "extractionState" : "manual"
+    },
+    "The app’s signature could not be read on this device." : {
+      "extractionState" : "manual"
+    },
+    "The app’s signature matches the certificate Zag Store runs with." : {
+      "extractionState" : "manual"
+    },
+    "Typical Launch Time" : {
+      "extractionState" : "manual"
+    },
+    "Use App’s Name" : {
+      "extractionState" : "manual"
+    },
+    "When you next sign or refresh Zag Store with an Apple ID, Zag Store asks Apple to enable the capabilities you turn on here, then downloads a new profile. Apple decides whether your team can use them. If Apple refuses, Zag Store is signed without them and continues to work as before. With an imported certificate, the capabilities are signed only if your provisioning profile already includes them." : {
+      "extractionState" : "manual"
+    },
+    "While memory is critically low, a second app can’t open alongside a running one. Close an app to free memory." : {
+      "extractionState" : "manual"
+    },
+    "Zag Store now uses a different certificate. Install the app again from Zag Store to sign it with the current one. Its profiles and data are kept." : {
+      "extractionState" : "manual"
+    },
+    "iOS reported low memory, so another app can’t open alongside the running one right now. Closing keeps profile data." : {
+      "extractionState" : "manual"
+    },
+    "{0} freed in “{1}”. Documents and settings were not changed." : {
+      "extractionState" : "manual"
+    },
+    "{0} now has the profile “{1}”." : {
+      "extractionState" : "manual"
+    },
+    "{0} profiles" : {
+      "extractionState" : "manual"
+    },
+    "“{0}” from {1} will be added to {2} as a new profile. Existing profiles are not changed." : {
+      "extractionState" : "manual"
+    },
+    "Window Options" : {
+      "extractionState" : "manual"
+    },
+    "{0} didn't close within {1} seconds. Try again in a moment." : {
+      "extractionState" : "manual"
+    },
+    "Recently Used" : {
+      "extractionState" : "manual"
+    },
+    "The automatic backup before this update failed, so the update was not installed: {0}" : {
+      "extractionState" : "manual"
+    },
+    "1 profile" : {
+      "extractionState" : "manual"
+    },
+    "1 start measured so far: {0} available at start (median)." : {
+      "extractionState" : "manual"
+    },
+    "1 update" : {
+      "extractionState" : "manual"
+    },
+    "A comparison appears once guests have started both with and without the increased limit." : {
+      "extractionState" : "manual"
+    },
+    "A further app couldn’t open alongside the running ones for 90 seconds." : {
+      "extractionState" : "manual"
+    },
+    "Active for Zag Store" : {
+      "extractionState" : "manual"
+    },
+    "Active for Zag Store and its guests" : {
+      "extractionState" : "manual"
+    },
+    "Add favorites from an app’s menu or its page." : {
+      "extractionState" : "manual"
+    },
+    "Add to Favorites" : {
+      "extractionState" : "manual"
+    },
+    "After Apple refuses a capability, Zag Store waits a day before asking again." : {
+      "extractionState" : "manual"
+    },
+    "All {0}" : {
+      "extractionState" : "manual"
+    },
+    "All {0} profiles are backed up first" : {
+      "extractionState" : "manual"
+    },
+    "Apple refused this capability for your team. Zag Store is signed without it and works as before." : {
+      "extractionState" : "manual"
+    },
+    "Apps in Zag Store’s Containers runtime" : {
+      "extractionState" : "manual"
+    },
+    "Apps you open appear here for two weeks." : {
+      "extractionState" : "manual"
+    },
+    "As iOS reports it at this moment. It changes with the device and with what else is running." : {
+      "extractionState" : "manual"
+    },
+    "Ask Apple Again" : {
+      "extractionState" : "manual"
+    },
+    "Automatic" : {
+      "extractionState" : "manual"
+    },
+    "Available to Zag Store now" : {
+      "extractionState" : "manual"
+    },
+    "Back Up" : {
+      "extractionState" : "manual"
+    },
+    "Back Up All Profiles" : {
+      "extractionState" : "manual"
+    },
+    "Back Up Now" : {
+      "extractionState" : "manual"
+    },
+    "Backing up “{0}”…" : {
+      "extractionState" : "manual"
+    },
+    "Backs up 1 profile first" : {
+      "extractionState" : "manual"
+    },
+    "Backs up {0} profiles first" : {
+      "extractionState" : "manual"
+    },
+    "Bottom" : {
+      "extractionState" : "manual"
+    },
+    "Bring to Front" : {
+      "extractionState" : "manual"
+    },
+    "Brings the window to the front" : {
+      "extractionState" : "manual"
+    },
+    "Caches and temporary files only. Documents and settings stay." : {
+      "extractionState" : "manual"
+    },
+    "Clear Cache" : {
+      "extractionState" : "manual"
+    },
+    "Close Window" : {
+      "extractionState" : "manual"
+    },
+    "Close running apps to back up, clear or change data." : {
+      "extractionState" : "manual"
+    },
+    "Close {0}" : {
+      "extractionState" : "manual"
+    },
+    "Collapse dock" : {
+      "extractionState" : "manual"
+    },
+    "Compact" : {
+      "extractionState" : "manual"
+    },
+    "Content Scale" : {
+      "extractionState" : "manual"
+    },
+    "Couldn’t Back Up" : {
+      "extractionState" : "manual"
+    },
+    "Create" : {
+      "extractionState" : "manual"
+    },
+    "Critical, reported by iOS" : {
+      "extractionState" : "manual"
+    },
+    "Data folders that no installed app uses." : {
+      "extractionState" : "manual"
+    },
+    "Delete Profile" : {
+      "extractionState" : "manual"
+    },
+    "Duplicate" : {
+      "extractionState" : "manual"
+    },
+    "Each profile keeps its own data folder inside the shared Containers runtime. Profiles are not separate iOS security sandboxes." : {
+      "extractionState" : "manual"
+    },
+    "Erase Data" : {
+      "extractionState" : "manual"
+    },
+    "Experimental" : {
+      "extractionState" : "manual"
+    },
+    "Favorite" : {
+      "extractionState" : "manual"
+    },
+    "Favorites" : {
+      "extractionState" : "manual"
+    },
+    "Floating" : {
+      "extractionState" : "manual"
+    },
+    "Full" : {
+      "extractionState" : "manual"
+    },
+    "Granted by Apple" : {
+      "extractionState" : "manual"
+    },
+    "Guest starts, measured" : {
+      "extractionState" : "manual"
+    },
+    "Imported in Zag Store · reviewed before installing" : {
+      "extractionState" : "manual"
+    },
+    "Its profile data is kept." : {
+      "extractionState" : "manual"
+    },
+    "Its profile data is kept. Anything not yet saved inside the app may be lost." : {
+      "extractionState" : "manual"
+    },
+    "Its profile is backed up first" : {
+      "extractionState" : "manual"
+    },
+    "Its profiles stay and are attached again when you reinstall it from Zag Store." : {
+      "extractionState" : "manual"
+    },
+    "Kept data is attached again when you reinstall this app from Zag Store." : {
+      "extractionState" : "manual"
+    },
+    "Larger" : {
+      "extractionState" : "manual"
+    },
+    "Layout" : {
+      "extractionState" : "manual"
+    },
+    "Limit for this build" : {
+      "extractionState" : "manual"
+    },
+    "Make Default" : {
+      "extractionState" : "manual"
+    },
+    "Medians of real guest starts on this device, measured before each app runs. Not a fixed increase." : {
+      "extractionState" : "manual"
+    },
+    "Memory pressure" : {
+      "extractionState" : "manual"
+    },
+    "Minimize" : {
+      "extractionState" : "manual"
+    },
+    "Minimize {0}" : {
+      "extractionState" : "manual"
+    },
+    "Minimized" : {
+      "extractionState" : "manual"
+    },
+    "More for {0}" : {
+      "extractionState" : "manual"
+    },
+    "Needs re-signing" : {
+      "extractionState" : "manual"
+    },
+    "New Profile" : {
+      "extractionState" : "manual"
+    },
+    "Newest three kept in Zag Store. If the backup fails, the update is not installed." : {
+      "extractionState" : "manual"
+    },
+    "No apps are running." : {
+      "extractionState" : "manual"
+    },
+    "Not requested. iOS applies the standard limit." : {
+      "extractionState" : "manual"
+    },
+    "Open Profile" : {
+      "extractionState" : "manual"
+    },
+    "Opens As" : {
+      "extractionState" : "manual"
+    },
+    "Opens the app’s page" : {
+      "extractionState" : "manual"
+    },
+    "Opens when ready" : {
+      "extractionState" : "manual"
+    },
+    "Profile data is kept" : {
+      "extractionState" : "manual"
+    },
+    "Profile {0}" : {
+      "extractionState" : "manual"
+    },
+    "Profiles" : {
+      "extractionState" : "manual"
+    },
+    "Re-sign All" : {
+      "extractionState" : "manual"
+    },
+    "Ready to Install" : {
+      "extractionState" : "manual"
+    },
+    "Recent" : {
+      "extractionState" : "manual"
+    },
+    "Refused by Apple" : {
+      "extractionState" : "manual"
+    },
+    "Release to fill the bottom half" : {
+      "extractionState" : "manual"
+    },
+    "Release to fill the left side" : {
+      "extractionState" : "manual"
+    },
+    "Release to fill the right side" : {
+      "extractionState" : "manual"
+    },
+    "Release to fill the top half" : {
+      "extractionState" : "manual"
+    },
+    "Remove All Data" : {
+      "extractionState" : "manual"
+    },
+    "Remove from Favorites" : {
+      "extractionState" : "manual"
+    },
+    "Remove the app and keep its data?" : {
+      "extractionState" : "manual"
+    },
+    "Remove, Keep Data" : {
+      "extractionState" : "manual"
+    },
+    "Reopen" : {
+      "extractionState" : "manual"
+    },
+    "Requested at each Apple ID signing" : {
+      "extractionState" : "manual"
+    },
+    "Requested. Apple’s answer arrives with the next Apple ID signing or refresh." : {
+      "extractionState" : "manual"
+    },
+    "Reset Window" : {
+      "extractionState" : "manual"
+    },
+    "Restore Backup…" : {
+      "extractionState" : "manual"
+    },
+    "Restores the window" : {
+      "extractionState" : "manual"
+    },
+    "Running now" : {
+      "extractionState" : "manual"
+    },
+    "Running overview" : {
+      "extractionState" : "manual"
+    },
+    "Runtime signed" : {
+      "extractionState" : "manual"
+    },
+    "Runtime · all signed" : {
+      "extractionState" : "manual"
+    },
+    "Runtime · standard limit" : {
+      "extractionState" : "manual"
+    },
+    "Runtime · {0} of {1} signed" : {
+      "extractionState" : "manual"
+    },
+    "Runtime · {0} to sign" : {
+      "extractionState" : "manual"
+    },
+    "Runtime: next refresh" : {
+      "extractionState" : "manual"
+    },
+    "Share backup" : {
+      "extractionState" : "manual"
+    },
+    "Show dock, 1 app running" : {
+      "extractionState" : "manual"
+    },
+    "Show dock, {0} apps running" : {
+      "extractionState" : "manual"
+    },
+    "Signed for this Zag Store" : {
+      "extractionState" : "manual"
+    },
+    "Signs this app again for this Zag Store from its imported copy. Profile data is kept." : {
+      "extractionState" : "manual"
+    },
+    "Smaller" : {
+      "extractionState" : "manual"
+    },
+    "Sort" : {
+      "extractionState" : "manual"
+    },
+    "Started with {0} available" : {
+      "extractionState" : "manual"
+    },
+    "Starting" : {
+      "extractionState" : "manual"
+    },
+    "Starting…" : {
+      "extractionState" : "manual"
+    },
+    "Switch to" : {
+      "extractionState" : "manual"
+    },
+    "The profile allows it. Refresh Zag Store with Zag Loader, or install its next update, to sign it in." : {
+      "extractionState" : "manual"
+    },
+    "The signature could not be read on this device." : {
+      "extractionState" : "manual"
+    },
+    "Top" : {
+      "extractionState" : "manual"
+    },
+    "Updates" : {
+      "extractionState" : "manual"
+    },
+    "Version {0} is ready" : {
+      "extractionState" : "manual"
+    },
+    "Warning, reported by iOS" : {
+      "extractionState" : "manual"
+    },
+    "Will Ask Again at the Next Refresh" : {
+      "extractionState" : "manual"
+    },
+    "With increased limit · 1 start" : {
+      "extractionState" : "manual"
+    },
+    "With increased limit · {0} starts" : {
+      "extractionState" : "manual"
+    },
+    "Without increased limit · 1 start" : {
+      "extractionState" : "manual"
+    },
+    "Without increased limit · {0} starts" : {
+      "extractionState" : "manual"
+    },
+    "Your Workspace" : {
+      "extractionState" : "manual"
+    },
+    "Zag Store signed" : {
+      "extractionState" : "manual"
+    },
+    "Zag Store · all signed" : {
+      "extractionState" : "manual"
+    },
+    "Zag Store · standard limit" : {
+      "extractionState" : "manual"
+    },
+    "Zag Store · {0} of {1} signed" : {
+      "extractionState" : "manual"
+    },
+    "across {0} profiles" : {
+      "extractionState" : "manual"
+    },
+    "app ready in Containers" : {
+      "extractionState" : "manual"
+    },
+    "apps ready in Containers" : {
+      "extractionState" : "manual"
+    },
+    "as set in Settings" : {
+      "extractionState" : "manual"
+    },
+    "fills the screen" : {
+      "extractionState" : "manual"
+    },
+    "iOS reported low memory a minute ago. New apps can’t open alongside these for a few more seconds." : {
+      "extractionState" : "manual"
+    },
+    "iOS reported low memory moments ago. New apps can’t open alongside these for about a minute." : {
+      "extractionState" : "manual"
+    },
+    "in 1 profile" : {
+      "extractionState" : "manual"
+    },
+    "median, last {0} opens" : {
+      "extractionState" : "manual"
+    },
+    "newest {0}" : {
+      "extractionState" : "manual"
+    },
+    "no" : {
+      "extractionState" : "manual"
+    },
+    "none yet" : {
+      "extractionState" : "manual"
+    },
+    "opened {0}" : {
+      "extractionState" : "manual"
+    },
+    "opens floating" : {
+      "extractionState" : "manual"
+    },
+    "today" : {
+      "extractionState" : "manual"
+    },
+    "unknown" : {
+      "extractionState" : "manual"
+    },
+    "waiting for a refresh" : {
+      "extractionState" : "manual"
+    },
+    "yes" : {
+      "extractionState" : "manual"
+    },
+    "yesterday" : {
+      "extractionState" : "manual"
+    },
+    "{0} at start" : {
+      "extractionState" : "manual"
+    },
+    "{0} freed. Documents and settings were not changed." : {
+      "extractionState" : "manual"
+    },
+    "{0} more after this one." : {
+      "extractionState" : "manual"
+    },
+    "{0} of {1} apps signed for this Zag Store" : {
+      "extractionState" : "manual"
+    },
+    "{0} of {1} apps signed for this Zag Store · {2} needs re-signing" : {
+      "extractionState" : "manual"
+    },
+    "{0} of {1} sessions" : {
+      "extractionState" : "manual"
+    },
+    "{0} updates" : {
+      "extractionState" : "manual"
+    },
+    "{0} was closed by iOS" : {
+      "extractionState" : "manual"
+    },
+    "{0} window controls" : {
+      "extractionState" : "manual"
+    },
+    "{0}, {1} profile. Switch app" : {
+      "extractionState" : "manual"
+    },
+    "{0}. Switch app" : {
+      "extractionState" : "manual"
+    },
+    "{1} starts measured so far: {0} available at start (median)." : {
+      "extractionState" : "manual"
     }
   },
   "version" : "1.0"

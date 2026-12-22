@@ -1,0 +1,22 @@
+{
+  "images" : [
+    {
+      "filename" : "ContainersLight.png",
+      "idiom" : "universal",
+      "scale" : "1x",
+      "appearances" : [ { "appearance" : "luminosity", "value" : "light" } ]
+    },
+    {
+      "filename" : "ContainersDark.png",
+      "idiom" : "universal",
+      "scale" : "1x",
+      "appearances" : [ { "appearance" : "luminosity", "value" : "dark" } ]
+    },
+    {
+      "filename" : "ContainersTinted.png",
+      "idiom" : "universal",
+      "scale" : "1x"
+    }
+  ],
+  "info" : { "author" : "xcode", "version" : 1 }
+}

@@ -172,7 +172,13 @@ def policy_gate(release, info, sha, name, payload, previous=None, record=None, r
 
 
 
-# --- VPN companion release support ----------------------------------------
+# --- Configuration companions (Zag VPN, Containers, Containers + VPN) -------
+# One release, one sequence, the same notes and timestamps; each companion
+# names its own asset: <primary>.ipa -> <primary><suffix>.ipa.
+
+COMPANIONS = ("-vpn", "-containers", "-containers-vpn")
+LABELS = {"-vpn": "Zag VPN", "-containers": "Containers", "-containers-vpn": "Containers + VPN"}
+
 
 def verify_release_pair(primary, companion):
     validator = load(
@@ -182,15 +188,31 @@ def verify_release_pair(primary, companion):
     validator.verify_pair(primary, companion)
 
 
+def verify_release_set(primary, companions):
+    """companions: {suffix: Path}. VPN alone keeps the established pair rule;
+    the Containers configurations are only ever published as the full set."""
+    require(set(companions) in ({"-vpn"}, set(COMPANIONS)), "Publish Zag VPN alone or all three companions")
+    if set(companions) == {"-vpn"}:
+        return verify_release_pair(primary, companions["-vpn"])
+    validator = load("zag_release_configurations", ROOT / "scripts/zag_release_configurations.py")
+    validator.verify(primary, companions["-vpn"], companions["-containers"], companions["-containers-vpn"])
+
+
+def companion_asset_name(release, suffix):
+    require(suffix in COMPANIONS, "Unknown configuration")
+    return release.asset.removesuffix(".ipa") + suffix + ".ipa"
+
+
 def vpn_asset_name(release):
-    return release.asset.removesuffix(".ipa") + "-vpn.ipa"
+    return companion_asset_name(release, "-vpn")
 
 
-def make_vpn_payload(primary, sha):
+def make_companion_payload(primary, sha, suffix):
+    require(suffix in COMPANIONS, "Unknown configuration")
     require(primary["ipaURL"].endswith(".ipa"), "Invalid primary IPA URL")
     companion = {
         **primary,
-        "ipaURL": primary["ipaURL"].removesuffix(".ipa") + "-vpn.ipa",
+        "ipaURL": primary["ipaURL"].removesuffix(".ipa") + suffix + ".ipa",
         "sha256": sha
     }
     signing.validate_payload(companion)
@@ -198,34 +220,63 @@ def make_vpn_payload(primary, sha):
     return companion
 
 
-def verify_vpn_payload(primary, companion):
+def make_vpn_payload(primary, sha):
+    return make_companion_payload(primary, sha, "-vpn")
+
+
+def verify_companion_payload(primary, companion, suffix):
     require(
-        companion == make_vpn_payload(primary, companion["sha256"]),
-        "VPN metadata does not belong to the exact primary release"
+        companion == make_companion_payload(primary, companion["sha256"], suffix),
+        f"{LABELS[suffix]} metadata does not belong to the exact primary release"
     )
 
 
-def verify_vpn_envelope(raw, primary):
+def verify_vpn_payload(primary, companion):
+    verify_companion_payload(primary, companion, "-vpn")
+
+
+def verify_companion_envelope(raw, primary, suffix):
     envelope = signing.strict_json(raw)
-    require(envelope["keyId"] == KEY_ID, "Untrusted VPN signing key")
+    require(envelope["keyId"] == KEY_ID, f"Untrusted {LABELS[suffix]} signing key")
     payload = signing.verify(
         envelope,
         Ed25519PublicKey.from_public_bytes(PUBLIC_KEY),
         primary["channel"]
     )
-    verify_vpn_payload(primary, payload)
+    verify_companion_payload(primary, payload, suffix)
     return payload
 
 
-def require_vpn_asset(record, release, sha):
-    name = vpn_asset_name(release)
+def verify_vpn_envelope(raw, primary):
+    return verify_companion_envelope(raw, primary, "-vpn")
+
+
+def require_companion_asset(record, release, sha, suffix):
+    name = companion_asset_name(release, suffix)
     assets = [a for a in record["assets"] if a["name"] == name]
     require(len(assets) == 1, f"Expected exactly one {name}")
     require(
         assets[0]["state"] == "uploaded"
         and assets[0].get("digest") == f"sha256:{sha}",
-        "VPN GitHub asset digest mismatch"
+        f"{LABELS[suffix]} GitHub asset digest mismatch"
     )
+
+
+def require_vpn_asset(record, release, sha):
+    require_companion_asset(record, release, sha, "-vpn")
+
+
+def companion_ipas(args, release):
+    """The companion IPAs named on the command line, checked by name."""
+    found = {}
+    for suffix, value in (("-vpn", args.vpn_ipa), ("-containers", args.containers_ipa),
+                          ("-containers-vpn", args.containers_vpn_ipa)):
+        if value:
+            path = pathlib.Path(value)
+            require(path.name == companion_asset_name(release, suffix), f"Incorrect {LABELS[suffix]} asset name")
+            inspect_ipa(path)
+            found[suffix] = path
+    return found
 
 
 def api_json(method, path, data=None):
@@ -253,18 +304,16 @@ def require_snapshot(blob, raw, expected_blob, expected_sha):
     )
 
 
-def publish_atomic_pair(parent, channel, primary, companion):
-    """Create both manifest files in one commit; never force-update main."""
+def publish_atomic_set(parent, channel, files):
+    """Create every manifest of the release in one commit; never force-update main.
+    files: [(name, bytes)] such as [("beta", ...), ("beta-vpn", ...)]."""
     commit = api_json(
         "GET", f"repos/{REPO}/git/commits/{parent}"
     )
 
     tree_entries = []
 
-    for name, content in (
-        (channel, primary),
-        (channel + "-vpn", companion)
-    ):
+    for name, content in files:
         blob = api_json(
             "POST", f"repos/{REPO}/git/blobs",
             {
@@ -291,7 +340,7 @@ def publish_atomic_pair(parent, channel, primary, companion):
     successor = api_json(
         "POST", f"repos/{REPO}/git/commits",
         {
-            "message": f"Publish paired {channel} release metadata",
+            "message": f"Publish {channel} release metadata for every configuration ({', '.join(n for n, _ in files)})",
             "tree": tree["sha"],
             "parents": [parent]
         }
@@ -306,50 +355,52 @@ def publish_atomic_pair(parent, channel, primary, companion):
     return successor["sha"]
 
 
+def publish_atomic_pair(parent, channel, primary, companion):
+    return publish_atomic_set(parent, channel, [(channel, primary), (channel + "-vpn", companion)])
+
+
 def publish_paired_manifest(args, stage, plan):
     channel = args.channel
     entry = plan["channels"][channel]
+    suffixes = list(plan["companions"])
 
     raw = (stage / f"{channel}.json").read_bytes()
-    vpn_raw = (stage / f"{channel}-vpn.json").read_bytes()
-
     payload, release = verify_envelope(raw, channel)
-    companion = verify_vpn_envelope(vpn_raw, payload)
+    staged = {s: (stage / f"{channel}{s}.json").read_bytes() for s in suffixes}
+    signed = {s: verify_companion_envelope(staged[s], payload, s) for s in suffixes}
 
     primary_ipa = pathlib.Path(plan["ipa"])
-    vpn_ipa = pathlib.Path(plan["vpnIPA"])
-
     inspect_ipa(primary_ipa, plan["sha256"])
-    inspect_ipa(vpn_ipa, plan["vpnSHA256"])
-    verify_release_pair(primary_ipa, vpn_ipa)
-
+    ipas = {}
+    for s in suffixes:
+        ipas[s] = pathlib.Path(plan["companions"][s]["ipa"])
+        inspect_ipa(ipas[s], plan["companions"][s]["sha256"])
+        require(signed[s]["sha256"] == plan["companions"][s]["sha256"], f"{LABELS[s]} digest mismatch")
+    verify_release_set(primary_ipa, ipas)
     require(payload["sha256"] == plan["sha256"], "Primary digest mismatch")
-    require(companion["sha256"] == plan["vpnSHA256"], "VPN digest mismatch")
 
     record = github_release(release)
     release_asset(record, release, payload["sha256"])
-    require_vpn_asset(record, release, companion["sha256"])
+    for s in suffixes:
+        require_companion_asset(record, release, signed[s]["sha256"], s)
 
     parent = release_head()
     blob, live = live_manifest(channel, parent)
-    vpn_blob, vpn_live = live_manifest(channel + "-vpn", parent)
+    lives = {s: live_manifest(channel + s, parent) for s in suffixes}
 
-    if live == raw and vpn_live == vpn_raw:
-        print("PASS: Exact signed release pair already published")
+    if live == raw and all(lives[s][1] == staged[s] for s in suffixes):
+        print("PASS: Exact signed release set already published")
         return
 
     require_snapshot(blob, live, entry["liveBlob"], entry["liveSHA256"])
-    require_snapshot(
-        vpn_blob, vpn_live,
-        entry["vpnLiveBlob"], entry["vpnLiveSHA256"]
-    )
+    for s in suffixes:
+        require_snapshot(lives[s][0], lives[s][1], entry["companions"][s]["liveBlob"], entry["companions"][s]["liveSHA256"])
 
     current, previous = floor_from_raw(live, channel)
-    vpn_current, previous_vpn = floor_from_raw(vpn_live, channel)
-
+    floors = {s: floor_from_raw(lives[s][1], channel) for s in suffixes}
     require(
-        payload["sequence"] > max(current, vpn_current),
-        "Manifest sequence must exceed both live floors"
+        payload["sequence"] > max([current] + [f[0] for f in floors.values()]),
+        "Manifest sequence must exceed every live floor"
     )
 
     policy_gate(
@@ -357,45 +408,37 @@ def publish_paired_manifest(args, stage, plan):
         primary_ipa.name, payload, previous=previous
     )
 
-    if previous_vpn:
-        same = (
-            previous_vpn["version"], previous_vpn["build"]
-        ) == (companion["version"], companion["build"])
+    for s in suffixes:
+        previous_companion = floors[s][1]
+        if previous_companion:
+            same = (previous_companion["version"], previous_companion["build"]) == (signed[s]["version"], signed[s]["build"])
+            require(not same or previous_companion["sha256"] == signed[s]["sha256"],
+                    f"Cannot replace a published {LABELS[s]} binary")
+            if not same:
+                require(policy.client_offers(previous_companion["version"], previous_companion["build"],
+                                             signed[s]["version"], signed[s]["build"]),
+                        f"{LABELS[s]} downgrade rejected")
 
-        require(
-            not same or previous_vpn["sha256"] == companion["sha256"],
-            "Cannot replace a published VPN edition binary"
-        )
-
-        if not same:
-            require(
-                policy.client_offers(
-                    previous_vpn["version"], previous_vpn["build"],
-                    companion["version"], companion["build"]
-                ),
-                "VPN edition downgrade rejected"
-            )
-
-    confirmation = f"PUBLISH {channel.upper()} PAIR {payload['sequence']}"
+    confirmation = f"PUBLISH {channel.upper()} SET {payload['sequence']}"
 
     if not args.yes:
         require(
-            input(f"Type {confirmation} to publish both manifests: ").strip()
+            input(f"Type {confirmation} to publish {1 + len(suffixes)} manifests: ").strip()
             == confirmation,
             "Cancelled"
         )
 
     require(release_head() == parent, "Release repository changed")
 
-    revision = publish_atomic_pair(parent, channel, raw, vpn_raw)
+    revision = publish_atomic_set(parent, channel, [(channel, raw)] + [(channel + s, staged[s]) for s in suffixes])
 
     require(
         live_manifest(channel)[1] == raw
-        and live_manifest(channel + "-vpn")[1] == vpn_raw,
-        "Live signed release pair differs from staged metadata"
+        and all(live_manifest(channel + s)[1] == staged[s] for s in suffixes),
+        "Live signed release set differs from staged metadata"
     )
 
-    print("PASS: Both signed manifests published atomically:", revision)
+    print("PASS: Every signed manifest published atomically:", revision)
 
 
 # --- Commands ----------------------------------------------------------------
@@ -437,15 +480,15 @@ def cmd_create_release(args):
     checksum.write_text(f"{sha}  {ipa.name}\n")
     command = ["gh", "release", "create", release.tag, str(ipa), str(checksum), "--repo", REPO, "--target", "main",
                "--title", release.title, "--notes-file", args.notes]
-    vpn = pathlib.Path(args.vpn_ipa) if args.vpn_ipa else None
-    if vpn:
-        require(vpn.name == vpn_asset_name(release), "Incorrect VPN asset name")
-        inspect_ipa(vpn)
-        verify_release_pair(ipa, vpn)
-        vpn_sha = digest(vpn)
-        vpn_checksum = vpn.with_name(vpn.name + ".sha256")
-        vpn_checksum.write_text(f"{vpn_sha}  {vpn.name}\\n")
-        command += [str(vpn), str(vpn_checksum)]
+    companions = companion_ipas(args, release)
+    if companions:
+        verify_release_set(ipa, companions)
+    companion_shas = {}
+    for suffix, path in companions.items():
+        companion_shas[suffix] = digest(path)
+        checksum_file = path.with_name(path.name + ".sha256")
+        checksum_file.write_text(f"{companion_shas[suffix]}  {path.name}\n")
+        command += [str(path), str(checksum_file)]
 
     command += ["--prerelease"] if release.prerelease else ["--latest"]
     print("$", shlex.join(command))
@@ -455,8 +498,8 @@ def cmd_create_release(args):
     run(*command)
     record = github_release(release)
     release_asset(record, release, sha)
-    if vpn:
-        require_vpn_asset(record, release, vpn_sha)
+    for suffix, sha_value in companion_shas.items():
+        require_companion_asset(record, release, sha_value, suffix)
     print(f"PASS: GitHub release {release.tag} published at {record['published_at']}")
 
 
@@ -473,15 +516,11 @@ def cmd_prepare(args):
     require(dt.timedelta(0) < expires - published <= dt.timedelta(days=7), "Clients accept at most a seven-day window")
     channels = ["stable", "beta"] if release.is_stable else ["beta"]
     plan = {"release": release.tag, "sha256": sha, "ipa": str(ipa.resolve()), "channels": {}}
-    vpn = pathlib.Path(args.vpn_ipa) if args.vpn_ipa else None
-
-    if vpn:
-        require(vpn.name == vpn_asset_name(release), "Incorrect VPN asset name")
-        inspect_ipa(vpn)
-        verify_release_pair(ipa, vpn)
-
-        plan["vpnIPA"] = str(vpn.resolve())
-        plan["vpnSHA256"] = digest(vpn)
+    companions = companion_ipas(args, release)
+    if companions:
+        verify_release_set(ipa, companions)
+        plan["companions"] = {suffix: {"ipa": str(path.resolve()), "sha256": digest(path)}
+                              for suffix, path in companions.items()}
 
     parent = release_head()
 
@@ -489,15 +528,15 @@ def cmd_prepare(args):
         blob, raw = live_manifest(channel, parent)
         sequence, previous = floor_from_raw(raw, channel)
 
-        vpn_blob, vpn_raw = live_manifest(channel + "-vpn", parent)
-        vpn_sequence, previous_vpn = floor_from_raw(vpn_raw, channel)
+        live_companions = {}
+        for suffix in COMPANIONS:
+            c_blob, c_raw = live_manifest(channel + suffix, parent)
+            c_sequence, c_previous = floor_from_raw(c_raw, channel)
+            live_companions[suffix] = (c_blob, c_raw, c_sequence, c_previous)
+            require(suffix in companions or c_raw is None,
+                    f"This channel already has a {LABELS[suffix]} edition; renew or update every published configuration")
 
-        require(
-            vpn is not None or vpn_raw is None,
-            "This channel already has a VPN edition; renew or update both"
-        )
-
-        next_sequence = max(sequence, vpn_sequence) + 1
+        next_sequence = max([sequence] + [v[2] for v in live_companions.values()]) + 1
         payload = {
             "schema": 2, "appId": "app.zagstore.ios", "channel": channel, "sequence": next_sequence,
             "version": release.version, "build": release.build, "minimumIOSVersion": info["MinimumOSVersion"],
@@ -509,39 +548,23 @@ def cmd_prepare(args):
         (stage / f"{channel}.payload.json").write_text(json.dumps(payload, indent=2) + "\n")
         plan["channels"][channel] = {"sequence": payload["sequence"], "liveFloor": sequence, "liveBlob": blob,
                                      "liveSHA256": hashlib.sha256(raw).hexdigest() if raw else None}
-        if vpn:
-            companion = make_vpn_payload(payload, plan["vpnSHA256"])
-
-            if previous_vpn:
-                same = (
-                    previous_vpn["version"], previous_vpn["build"]
-                ) == (companion["version"], companion["build"])
-
-                require(
-                    not same or previous_vpn["sha256"] == companion["sha256"],
-                    "Cannot replace a published VPN binary"
-                )
-
+        if companions:
+            plan["channels"][channel]["companions"] = {}
+        for suffix in companions:
+            c_blob, c_raw, c_sequence, c_previous = live_companions[suffix]
+            companion = make_companion_payload(payload, plan["companions"][suffix]["sha256"], suffix)
+            if c_previous:
+                same = (c_previous["version"], c_previous["build"]) == (companion["version"], companion["build"])
+                require(not same or c_previous["sha256"] == companion["sha256"],
+                        f"Cannot replace a published {LABELS[suffix]} binary")
                 if not same:
-                    require(
-                        policy.client_offers(
-                            previous_vpn["version"], previous_vpn["build"],
-                            companion["version"], companion["build"]
-                        ),
-                        "VPN downgrade rejected"
-                    )
-
-            (stage / f"{channel}-vpn.payload.json").write_text(
-                json.dumps(companion, indent=2) + "\\n"
-            )
-
-            plan["channels"][channel].update({
-                "vpnLiveFloor": vpn_sequence,
-                "vpnLiveBlob": vpn_blob,
-                "vpnLiveSHA256": snapshot_digest(vpn_raw)
-            })
-
-            print(f"PASS: {channel} VPN companion sequence {next_sequence}")
+                    require(policy.client_offers(c_previous["version"], c_previous["build"],
+                                                 companion["version"], companion["build"]),
+                            f"{LABELS[suffix]} downgrade rejected")
+            (stage / f"{channel}{suffix}.payload.json").write_text(json.dumps(companion, indent=2) + "\n")
+            plan["channels"][channel]["companions"][suffix] = {
+                "liveFloor": c_sequence, "liveBlob": c_blob, "liveSHA256": snapshot_digest(c_raw)}
+            print(f"PASS: {channel} {LABELS[suffix]} companion sequence {next_sequence}")
 
         print(f"PASS: {channel} draft, sequence {sequence} -> {payload['sequence']}, valid {payload['publishedAt']} to {payload['expiresAt']}")
     (stage / "plan.json").write_text(json.dumps(plan, indent=2) + "\n")
@@ -562,36 +585,21 @@ def cmd_sign(args):
         require(signed == payload, "Signed payload differs from the draft")
         print(f"PASS: {channel} sequence {signed['sequence']} signed and verified with the trusted public key")
 
-        if "vpnIPA" in plan:
-            vpn_blob, vpn_live = live_manifest(channel + "-vpn")
-
-            require_snapshot(
-                vpn_blob, vpn_live,
-                entry["vpnLiveBlob"], entry["vpnLiveSHA256"]
-            )
-
-            vpn_file = stage / f"{channel}-vpn.payload.json"
-            vpn_out = stage / f"{channel}-vpn.json"
-
-            companion = json.loads(vpn_file.read_text())
-            verify_vpn_payload(payload, companion)
-
-            require(
-                companion["sha256"] == plan["vpnSHA256"],
-                "VPN candidate checksum mismatch"
-            )
-
-            run(
-                sys.executable, ROOT / "scripts/zag-sign-metadata-v2.py",
-                "sign", "--payload", vpn_file,
-                "--private-key", args.private_key,
-                "--key-id", KEY_ID, "--output", vpn_out
-            )
-
-            verified = verify_vpn_envelope(vpn_out.read_bytes(), signed)
-            require(verified == companion, "Signed VPN payload mismatch")
-
-            print(f"PASS: {channel} signed VPN companion verified")
+        for suffix in plan.get("companions", {}):
+            c_entry = entry["companions"][suffix]
+            c_blob, c_live = live_manifest(channel + suffix)
+            require_snapshot(c_blob, c_live, c_entry["liveBlob"], c_entry["liveSHA256"])
+            c_file = stage / f"{channel}{suffix}.payload.json"
+            c_out = stage / f"{channel}{suffix}.json"
+            companion = json.loads(c_file.read_text())
+            verify_companion_payload(payload, companion, suffix)
+            require(companion["sha256"] == plan["companions"][suffix]["sha256"],
+                    f"{LABELS[suffix]} candidate checksum mismatch")
+            run(sys.executable, ROOT / "scripts/zag-sign-metadata-v2.py", "sign", "--payload", c_file,
+                "--private-key", args.private_key, "--key-id", KEY_ID, "--output", c_out)
+            verified = verify_companion_envelope(c_out.read_bytes(), signed, suffix)
+            require(verified == companion, f"Signed {LABELS[suffix]} payload mismatch")
+            print(f"PASS: {channel} signed {LABELS[suffix]} companion verified")
 
 
 def cmd_activate(args):
@@ -616,13 +624,14 @@ def cmd_activate(args):
 
 def cmd_publish_manifest(args):
     stage = pathlib.Path(args.stage); plan = json.loads((stage / "plan.json").read_text()); channel = args.channel
-    if "vpnIPA" in plan:
+    if plan.get("companions"):
         return publish_paired_manifest(args, stage, plan)
 
-    require(
-        live_manifest(channel + "-vpn")[1] is None,
-        "Single-manifest publication blocked: this channel has a VPN edition"
-    )
+    for suffix in COMPANIONS:
+        require(
+            live_manifest(channel + suffix)[1] is None,
+            f"Single-manifest publication blocked: this channel has a {LABELS[suffix]} edition"
+        )
 
     entry = plan["channels"][channel]
     raw = (stage / f"{channel}.json").read_bytes()
@@ -657,19 +666,13 @@ def cmd_post_check(args):
         payload, release = verify_envelope(raw, channel)
         print(f"PASS: {channel} manifest sequence {payload['sequence']} live")
 
-        if "vpnIPA" in plan:
-            _, vpn_raw = live_manifest(channel + "-vpn")
-            require(
-                vpn_raw == (stage / f"{channel}-vpn.json").read_bytes(),
-                "Live VPN manifest differs from staged metadata"
-            )
-
-            companion = verify_vpn_envelope(vpn_raw, payload)
-            require_vpn_asset(
-                github_release(release), release, companion["sha256"]
-            )
-
-            print(f"PASS: {channel} VPN companion live and verified")
+        for suffix in plan.get("companions", {}):
+            _, c_raw = live_manifest(channel + suffix)
+            require(c_raw == (stage / f"{channel}{suffix}.json").read_bytes(),
+                    f"Live {LABELS[suffix]} manifest differs from staged metadata")
+            companion = verify_companion_envelope(c_raw, payload, suffix)
+            require_companion_asset(github_release(release), release, companion["sha256"], suffix)
+            print(f"PASS: {channel} {LABELS[suffix]} companion live and verified")
     page = output("curl", "--fail", "--silent", "--show-error", "--location", "--max-time", "45",
                   f"{WEBSITE}/install/?release-check={plan['sha256'][:16]}").decode()
     text = " ".join(html.unescape(re.sub(r"<[^>]*>", " ", page)).split())
@@ -701,8 +704,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
     p = sub.add_parser("verify"); p.add_argument("channel", choices=["stable", "beta"]); p.set_defaults(func=cmd_verify)
-    p = sub.add_parser("create-release"); p.add_argument("--vpn-ipa"); p.add_argument("--ipa", required=True); p.add_argument("--notes", required=True); p.add_argument("--beta", type=int); p.add_argument("--dry-run", action="store_true"); p.set_defaults(func=cmd_create_release)
-    p = sub.add_parser("prepare"); p.add_argument("--vpn-ipa"); p.add_argument("--stage", required=True); p.add_argument("--ipa", required=True); p.add_argument("--notes", required=True); p.add_argument("--beta", type=int); p.add_argument("--lifetime-days", type=float, default=LIFETIME.days); p.set_defaults(func=cmd_prepare)
+    p = sub.add_parser("create-release"); p.add_argument("--vpn-ipa"); p.add_argument("--containers-ipa"); p.add_argument("--containers-vpn-ipa"); p.add_argument("--ipa", required=True); p.add_argument("--notes", required=True); p.add_argument("--beta", type=int); p.add_argument("--dry-run", action="store_true"); p.set_defaults(func=cmd_create_release)
+    p = sub.add_parser("prepare"); p.add_argument("--vpn-ipa"); p.add_argument("--containers-ipa"); p.add_argument("--containers-vpn-ipa"); p.add_argument("--stage", required=True); p.add_argument("--ipa", required=True); p.add_argument("--notes", required=True); p.add_argument("--beta", type=int); p.add_argument("--lifetime-days", type=float, default=LIFETIME.days); p.set_defaults(func=cmd_prepare)
     p = sub.add_parser("sign"); p.add_argument("--stage", required=True); p.add_argument("--private-key", type=pathlib.Path, default=DEFAULT_PRIVATE_KEY); p.set_defaults(func=cmd_sign)
     p = sub.add_parser("activate"); p.add_argument("--stage", required=True); p.add_argument("--beta", type=int); p.set_defaults(func=cmd_activate)
     p = sub.add_parser("publish-manifest"); p.add_argument("--stage", required=True); p.add_argument("channel", choices=["stable", "beta"]); p.add_argument("--yes", action="store_true"); p.set_defaults(func=cmd_publish_manifest)

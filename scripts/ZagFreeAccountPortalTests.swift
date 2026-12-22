@@ -87,10 +87,11 @@ struct Harness {
 	}
 
 	func run(_ r: ZagProvisioningRequest) async -> Result<ZagProvisioningResult, ZagProvisioningFailure> {
-		let request = ZagProvisioningRequest(
+		var request = ZagProvisioningRequest(
 			accountID: account, team: r.team, deviceUDID: r.deviceUDID, deviceName: r.deviceName,
 			app: r.app, extensions: r.extensions, installedFreeAccountApps: r.installedFreeAccountApps
 		)
+		request.memoryCapabilityComponents = r.memoryCapabilityComponents
 		return await provisioner.provision(request, authorization: await authorization())
 	}
 
@@ -125,7 +126,98 @@ extension Result where Failure == ZagProvisioningFailure {
 		await profileChecks()
 		await failures()
 		await liveDisabled()
+		await memoryCapabilities()
 		print("SUCCESS: \(passed) free-account provisioning checks passed")
+	}
+
+	/// Build 84: memory capabilities are requested only through Apple's own
+	/// provisioning, signed only when the issued profile grants them, and a
+	/// refusal never blocks signing.
+	static func memoryCapabilities() async {
+		let iml = "com.apple.developer.kernel.increased-memory-limit"
+		let eva = "com.apple.developer.kernel.extended-virtual-addressing"
+		let bundle = "com.example.notes.\(team)"
+		ZagMemoryCapabilityLedger().clear()
+		defer { ZagMemoryCapabilityLedger().clear() }
+
+		// The JSON:API document and its validation.
+		let body = try! ZagDeveloperServicesV1.enableCapabilitiesBody(["INCREASED_MEMORY_LIMIT"], appIDIdentifier: "ABC123",
+			bundleIdentifier: bundle, name: "Notes", team: team)
+		let doc = (try! JSONSerialization.jsonObject(with: body) as! [String: Any])["data"] as! [String: Any]
+		let attributes = doc["attributes"] as! [String: Any]
+		let entries = ((doc["relationships"] as! [String: Any])["bundleIdCapabilities"] as! [String: Any])["data"] as! [[String: Any]]
+		let capability = ((entries[0]["relationships"] as! [String: Any])["capability"] as! [String: Any])["data"] as! [String: Any]
+		check(doc["type"] as? String == "bundleIds" && doc["id"] as? String == "ABC123"
+			  && attributes["identifier"] as? String == bundle && attributes["teamId"] as? String == team
+			  && capability["id"] as? String == "INCREASED_MEMORY_LIMIT" && (entries[0]["attributes"] as? [String: Any])?["enabled"] as? Bool == true,
+			  "the capability request is the bundleIds JSON:API update for the App ID")
+		for (caps, id, b, t) in [([String](), "ABC123", bundle, team), (["increased"], "ABC123", bundle, team),
+								 (["INCREASED_MEMORY_LIMIT"], "AB/../C", bundle, team), (["INCREASED_MEMORY_LIMIT"], "ABC123", "not a bundle", team),
+								 (["INCREASED_MEMORY_LIMIT"], "ABC123", bundle, "short")] {
+			check((try? ZagDeveloperServicesV1.enableCapabilitiesBody(caps, appIDIdentifier: id, bundleIdentifier: b, name: nil, team: t)) == nil,
+				  "a malformed capability request is refused before sending (\(caps), \(id), \(b), \(t))")
+		}
+		check(ZagDeveloperServicesAction.enableCapability.isMutating, "enabling a capability is a consent-gated mutation")
+		check(ZagMemoryCapabilityRequest.missing(requested: [iml: true, eva: true], profile: [iml: true]) == [.extendedVirtualAddressing]
+			  && ZagMemoryCapabilityRequest.missing(requested: [iml: 1], profile: [:]).isEmpty,
+			  "only boolean true requests count, and granted ones are not requested again")
+
+		// Allowed and granted: enabled, a fresh profile downloaded, signed.
+		var allowed = request(appEntitlements: [iml: true])
+		allowed.memoryCapabilityComponents = ["com.example.notes"]
+		var h = await Harness.make()
+		var value = await h.run(allowed).value
+		var calls = await h.portal.calls
+		check(value?.app.entitlements.dictionary[iml] as? Bool == true && value?.app.profile.entitlements.dictionary[iml] as? Bool == true,
+			  "a granted memory capability is signed from the fresh profile")
+		check(value?.changes.enabledCapabilities == ["\(bundle): INCREASED_MEMORY_LIMIT"] && value?.changes.refusedCapabilities == [],
+			  "the enabled capability is reported")
+		check(calls.filter { $0 == .enableCapabilities }.count == 1 && calls.filter { $0 == .profile }.count == 2,
+			  "one capability update, then one fresh profile")
+
+		// Granted already: nothing is requested on the next run.
+		let again = await h.run(allowed).value
+		calls = await h.portal.calls
+		check(again?.app.entitlements.dictionary[iml] as? Bool == true && calls.filter { $0 == .enableCapabilities }.count == 1,
+			  "a capability the profile already grants is not requested again")
+
+		// Not allowed by the user: never requested, never signed.
+		h = await Harness.make()
+		value = await h.run(request(appEntitlements: [iml: true])).value
+		calls = await h.portal.calls
+		check(value != nil && value?.app.entitlements.dictionary[iml] == nil && !calls.contains(.enableCapabilities)
+			  && value?.app.rejected.contains { $0.key == iml } == true,
+			  "without the user's choice nothing is enabled and the ungranted entitlement is reported, not signed")
+
+		// Apple accepts the request but grants nothing: signed without it, remembered.
+		h = await Harness.make()
+		await h.portal.setGrantableCapabilities([])
+		value = await h.run(allowed).value
+		check(value != nil && value?.app.entitlements.dictionary[iml] == nil
+			  && value?.changes.refusedCapabilities == ["\(bundle): INCREASED_MEMORY_LIMIT"],
+			  "an ungranted capability never blocks signing and is never fabricated")
+		_ = await h.run(allowed).value
+		calls = await h.portal.calls
+		check(calls.filter { $0 == .enableCapabilities }.count == 1, "a refused capability is not requested again at once")
+		ZagMemoryCapabilityLedger().clear()
+
+		// The request itself fails: signing still succeeds without it.
+		h = await Harness.make()
+		await h.portal.fail(.enableCapabilities, with: .rateLimited)
+		value = await h.run(allowed).value
+		check(value != nil && value?.app.entitlements.dictionary[iml] == nil
+			  && value?.changes.refusedCapabilities == ["\(bundle): INCREASED_MEMORY_LIMIT"],
+			  "a failed capability request leaves ordinary signing working")
+		ZagMemoryCapabilityLedger().clear()
+
+		// Extended Virtual Addressing granted, Increased Memory Limit not.
+		h = await Harness.make()
+		await h.portal.setGrantableCapabilities(["EXTENDED_VIRTUAL_ADDRESSING"])
+		var both = request(appEntitlements: [iml: true, eva: true])
+		both.memoryCapabilityComponents = ["com.example.notes"]
+		value = await h.run(both).value
+		check(value?.app.entitlements.dictionary[eva] as? Bool == true && value?.app.entitlements.dictionary[iml] == nil,
+			  "each capability is signed only if its own grant is in the profile")
 	}
 
 	static func distributionSignerLookup() {
@@ -295,9 +387,18 @@ extension Result where Failure == ZagProvisioningFailure {
 			let restored = restarted.restore(cleanupPending: false)!
 			let harness = await Harness.make()
 			let authorization = await harness.authorization()
-			let component = request().app
+			let runtimeBundleID = "com.example.runtime"
+			let runtimeGroup = ZagEmbeddedRuntimeAppGroupRequest.groupIdentifier
+			let runtimeApp = request(app: runtimeBundleID, appEntitlements: [
+				ZagEmbeddedRuntimeAppGroupRequest.entitlementKey: [runtimeGroup]
+			]).app
+			let runtimeExtension = ZagProvisioningRequest.Component(
+				originalBundleIdentifier: runtimeBundleID + ZagEmbeddedRuntimeAppGroupRequest.runtimeExtensionSuffix,
+				name: "LiveProcess",
+				entitlements: entitlements([ZagEmbeddedRuntimeAppGroupRequest.entitlementKey: [runtimeGroup]])
+			)
 			var request = ZagProvisioningRequest(accountID: harness.account, team: team, deviceUDID: restored.udid,
-				deviceName: restored.name, app: component, extensions: [], installedFreeAccountApps: [])
+				deviceName: restored.name, app: runtimeApp, extensions: [runtimeExtension], installedFreeAccountApps: [])
 			try PropertyListSerialization.data(fromPropertyList: [
 				"CFBundleShortVersionString": "1.2", "CFBundleVersion": "7"
 			], format: .xml, options: 0).write(to: root.appendingPathComponent("Info.plist"))
@@ -311,16 +412,21 @@ extension Result where Failure == ZagProvisioningFailure {
 				check(true, "the production pipeline surfaces a simulated installation interruption")
 			}
 			guard let result = signer.result else { return check(false, "signing produced a provisioning result") }
-			request.reusableProfiles = [result.app.profile]
+			let mappedRuntimeGroup = ZagBundleIdentifierMapping.mappedAppGroup(runtimeGroup, team: team)!
+			check(result.extensions.count == 1
+				&& result.app.entitlements.dictionary[ZagFreeAccountEntitlements.appGroupsKey] as? [String] == [mappedRuntimeGroup]
+				&& result.extensions[0].entitlements.dictionary[ZagFreeAccountEntitlements.appGroupsKey] as? [String] == [mappedRuntimeGroup],
+				"native signing pipeline provisions the same team-mapped App Group for host and LiveProcess")
+			request.reusableProfiles = [result.app.profile] + result.extensions.map(\.profile)
 			let newProvisioner = ZagFreeAccountProvisioner(portal: harness.portal, keys: ZagSimulatedSigningKeyFactory(),
 				secrets: harness.secrets, account: harness.account, now: { harness.clock.now })
 			let verification = try await ZagNativeSigningPipeline.run(request, authorization: authorization, app: root,
 				provisioner: newProvisioner, secrets: harness.secrets, signer: signer, installer: Installer(interrupted: false),
 				verifyTarget: {}, now: { harness.clock.now })
 			let calls = await harness.portal.calls
-			check(calls.filter { $0 == .registerDevice }.count == 1 && calls.filter { $0 == .registerAppID }.count == 1
-				  && calls.filter { $0 == .submitCertificateRequest }.count == 1 && calls.filter { $0 == .profile }.count == 1,
-				  "resumed pipeline reuses the device, App ID, certificate and valid profile")
+			check(calls.filter { $0 == .registerDevice }.count == 1 && calls.filter { $0 == .registerAppID }.count == 2
+				  && calls.filter { $0 == .submitCertificateRequest }.count == 1 && calls.filter { $0 == .profile }.count == 2,
+				  "resumed pipeline reuses both App IDs, certificate and valid host/LiveProcess profiles")
 			check(verification == .verified(profileExpiresAt: result.app.profile.expiresAt,
 				certificateExpiresAt: harness.storedIdentity!.expiresAt),
 				  "resumed pipeline signs, installs and independently verifies the intended app")

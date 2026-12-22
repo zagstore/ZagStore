@@ -80,8 +80,13 @@ struct ZagKeychainSigningKeys {
 			kSecAttrKeyType: kSecAttrKeyTypeRSA,
 			kSecAttrKeyClass: kSecAttrKeyClassPrivate,
 			kSecAttrKeySizeInBits: Self.keySizeInBits,
-		] as CFDictionary, nil),
-			  ZagKeychainSigningKeyFactory.verify(certificate: certificate, key: imported) != .mismatch
+		] as CFDictionary, nil) else { throw Failure.keyGeneration }
+		try storeVerifiedKey(imported, certificate: certificate, account: account, team: team, slot: slot)
+	}
+
+	/// Accept an existing Security framework reference without exporting key bytes.
+	func storeVerifiedKey(_ imported: SecKey, certificate: Data, account: UUID, team: String, slot: String?) throws {
+		guard ZagKeychainSigningKeyFactory.verify(certificate: certificate, key: imported) != .mismatch
 		else { throw Failure.keyGeneration }
 		let tag = try tag(account: account, team: team, slot: slot)
 		if let existing = try key(tag: tag) {

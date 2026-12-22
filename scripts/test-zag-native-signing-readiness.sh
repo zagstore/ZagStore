@@ -9,6 +9,7 @@ swiftc -O \
 	"$root/Feather/Utilities/ZagDeviceWording.swift" \
 	"$root/Feather/Utilities/ZagDeviceFamilyPolicy.swift" \
 	"$root/Feather/Utilities/FreeAccount/ZagNativeSigningReadiness.swift" \
+	"$root/scripts/ZagAppLanguageTestSupport.swift" \
 	"$root/scripts/ZagNativeSigningReadinessTests.swift" \
 	-o "$out/readiness-test"
 "$out/readiness-test"

@@ -6,3 +6,6 @@
 	path = IDeviceKitten
 	url = https://github.com/zagorskey/IDeviceKit-Zag
 	branch = zag-ios16.4-v0.1.68-clean
+[submodule "ZagContainers/LiveContainer"]
+	path = ZagContainers/LiveContainer
+	url = https://github.com/zagstore/ZagContainers-LiveContainer.git

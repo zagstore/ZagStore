@@ -6,6 +6,7 @@ WORK=$(mktemp -d "${TMPDIR:-/tmp/}zag-native-signin.XXXXXX")
 trap 'rm -rf "$WORK"' EXIT
 swiftc -warnings-as-errors -parse-as-library -target "$(uname -m)-apple-macos13" "$ROOT/Feather/Utilities/ZagDeviceWording.swift" "$ROOT/Feather/Utilities/ZagDeviceFamilyPolicy.swift" \
 	"$ROOT/Feather/Utilities/FreeAccount/ZagNativeSignInClassifier.swift" \
+	"$ROOT/scripts/ZagAppLanguageTestSupport.swift" \
 	"$ROOT/scripts/ZagNativeSignInClassifierTests.swift" \
 	-o "$WORK/tests"
 "$WORK/tests"

@@ -4,6 +4,7 @@
 
 #include "MachOUtils.h"
 #include "iconPoc.h"
+#include "../Utilities/ZagContainers/ZagLCPatch.h"
 
 #include "../RPPairing/ZagRPPairingBridge.h"
 

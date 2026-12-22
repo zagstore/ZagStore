@@ -366,6 +366,9 @@ enum ZagNativeAccountInstall {
 					throw error
 				}
 				do {
+					if let signers = identity.containerGuestSigners {
+						try ZagContainerDevelopment.requireGuestSigners(signers, in: profile.data)
+					}
 					requested.append(try ZagProfileOnlyRenewal.validate(profile.data, component: component,
 						team: owner.scope.teamID, certificate: identity.certificate, udid: device.udid))
 				} catch {
@@ -462,8 +465,46 @@ enum ZagNativeAccountInstall {
 		if try ZagTunnelExtensionCompatibility.removeUnsupported(from: app) {
 			ZagSigningDiagnostics.record("Zag VPN extension omitted: Apple ID signing cannot grant Packet Tunnel")
 		}
-		let main = try component(at: app, name: name)
-		let extensions = try ZagFreeAccountSigningAdapter.extensionPaths(in: app).values.sorted().map {
+		var main = try component(at: app, name: name)
+		// The legacy standalone host intentionally removes its plug-ins before
+		// signing. An integrated Store carries LiveProcess and must keep it even
+		// when a development identifier overlaps the legacy host identifier.
+		let containsIntegratedRuntime = FileManager.default.fileExists(
+			atPath: app.appendingPathComponent("PlugIns/LiveProcess.appex", isDirectory: true).path)
+		let isHost = main.originalBundleIdentifier == "app.zagstore.containers.dev" && !containsIntegratedRuntime
+		var guestSigners: [Data]?
+		if isHost {
+			// Adopt only the signed Phase 3 dev host. Never remap it into a second slot.
+			guard Bundle.main.bundleIdentifier == ZagContainerDevelopment.store,
+				  expectedScope?.teamID == ZagContainerDevelopment.team, installAfterSigning,
+				  forbiddenInstalledIdentifier == nil,
+				  renewing != nil || requiredInstalledIdentifier == ZagContainerDevelopment.host,
+				  ZagFreeAccountSigningAdapter.executableName(of: app) == "LiveContainer",
+				  let info = NSDictionary(contentsOf: app.appendingPathComponent("Info.plist")),
+				  let types = info["CFBundleURLTypes"] as? [[String: Any]],
+				  types.contains(where: { ($0["CFBundleURLSchemes"] as? [String])?.contains("zagcontainers") == true })
+			else { throw Failure.invalidApp }
+			let previous = ZagNativeAppInventory.entry(bundleIdentifier: ZagContainerDevelopment.host)
+			if let signers = previous?.installation.executableIdentity?.containerGuestSigners {
+				guestSigners = signers
+			} else {
+				let binary = try Data(contentsOf: app.appendingPathComponent("LiveContainer"))
+				guard let signer = ZagCodeSignatureInspection.signerCertificates(in: binary)?.first,
+					  let running = Bundle.main.executableURL,
+					  ZagCodeSignatureInspection.matchesSigner(signer, in: try Data(contentsOf: running, options: .mappedIfSafe)),
+					  ZagCertificateInspection(der: signer)?.organizationalUnit == ZagContainerDevelopment.team
+				else { throw Failure.invalidApp }
+				guestSigners = [signer]
+			}
+			for folder in ["PlugIns", "Extensions", "Watch", "AppClips"] {
+				let url = app.appendingPathComponent(folder)
+				if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
+			}
+			main = .init(originalBundleIdentifier: ZagContainerDevelopment.host, name: "Zag Containers",
+				entitlements: try ZagEntitlementSet([ZagFreeAccountEntitlements.keychainGroupsKey:
+					[ZagContainerDevelopment.team + "." + ZagContainerDevelopment.host]]))
+		}
+		var extensions = try ZagFreeAccountSigningAdapter.extensionPaths(in: app).values.sorted().map {
 			try component(at: app.appendingPathComponent($0), name: appendingName(name, path: $0))
 		}
 
@@ -491,11 +532,19 @@ enum ZagNativeAccountInstall {
 
 		let consent = ZagMutationConsentCoordinator()
 		defer { consent.cancel() }
-		let components = [main] + extensions
+		var components = [main] + extensions
 		let groupCount = components.reduce(0) {
 			$0 + (($1.entitlements.dictionary[ZagFreeAccountEntitlements.appGroupsKey] as? [String])?.count ?? 0)
 		}
-		let portal = portal(token: token, consent: consent, maxRequests: 24 + 8 * components.count + groupCount)
+		// Reserve the two App Group registration/assignment calls for the
+		// integrated runtime pair. The request is applied only after selecting
+		// the account team and matching this package to the running host ID.
+		// Build 84: one capability update and one fresh profile per component
+		// that may request memory capabilities (only when the user turned one on).
+		let memoryStore = ZagMemoryPreferences.storeRequests()
+		let memorySignedApps = ZagMemoryPreferences.appliesToSignedApps()
+		let memoryHeadroom = memoryStore.isEmpty && !memorySignedApps ? 0 : 2 * components.count
+		let portal = portal(token: token, consent: consent, maxRequests: 26 + 8 * components.count + groupCount + memoryHeadroom)
 		ZagSigningDiagnostics.record("Selecting Personal Team")
 		let teams: [ZagNativeDeveloperTeam]
 		do { teams = try await portal.teams() }
@@ -508,22 +557,64 @@ enum ZagNativeAccountInstall {
 		let authorization = ZagSigningAuthorization.nativeAccount(token: token, teamID: team.teamID)
 		let scope = authorization.scope
 		guard expectedScope == nil || expectedScope == scope else { throw Failure.signIn }
+		let info = NSDictionary(contentsOf: app.appendingPathComponent("Info.plist")) as? [String: Any]
+		let executableName = ZagFreeAccountSigningAdapter.executableName(of: app)
+		let runtimeExtensionID = main.originalBundleIdentifier + ZagEmbeddedRuntimeAppGroupRequest.runtimeExtensionSuffix
+		var memoryComponents = Set<String>()
+		if ZagEmbeddedRuntimeAppGroupRequest.shouldRequest(
+			hostIdentifier: main.originalBundleIdentifier,
+			mappedHostIdentifier: ZagBundleIdentifierMapping.mapped(main.originalBundleIdentifier, team: team.teamID),
+			runningHostIdentifier: Bundle.main.bundleIdentifier,
+			declaredGroup: info?[ZagEmbeddedRuntimeAppGroupRequest.infoPlistKey] as? String,
+			executableName: executableName,
+			extensionIdentifiers: extensions.map(\.originalBundleIdentifier)
+		) {
+			main = .init(originalBundleIdentifier: main.originalBundleIdentifier, name: main.name,
+				entitlements: try ZagEmbeddedRuntimeAppGroupRequest.addingRequest(to: main.entitlements))
+			extensions = try extensions.map { component in
+				guard component.originalBundleIdentifier == runtimeExtensionID else { return component }
+				return .init(originalBundleIdentifier: component.originalBundleIdentifier, name: component.name,
+					entitlements: try ZagEmbeddedRuntimeAppGroupRequest.addingRequest(to: component.entitlements))
+			}
+			// Build 84: Zag Store itself and its LiveProcess runtime (guests run
+			// there) request the memory capabilities chosen in Memory Management.
+			if !memoryStore.isEmpty {
+				main = .init(originalBundleIdentifier: main.originalBundleIdentifier, name: main.name,
+					entitlements: try ZagMemoryCapabilityRequest.adding(memoryStore, to: main.entitlements))
+				extensions = try extensions.map { component in
+					guard component.originalBundleIdentifier == runtimeExtensionID else { return component }
+					return .init(originalBundleIdentifier: component.originalBundleIdentifier, name: component.name,
+						entitlements: try ZagMemoryCapabilityRequest.adding(memoryStore, to: component.entitlements))
+				}
+				memoryComponents = [main.originalBundleIdentifier, runtimeExtensionID]
+			}
+			components = [main] + extensions
+		} else if memorySignedApps {
+			// Other apps: only capabilities their own signature already requests.
+			memoryComponents = Set(components.filter {
+				!ZagMemoryCapabilityRequest.requested(in: $0.entitlements.dictionary).isEmpty
+			}.map(\.originalBundleIdentifier))
+		}
 		let keys = ZagKeychainSigningKeys(namespace: namespace)
 		let keyFactory = ZagKeychainSigningKeyFactory(keys: keys)
 		let cache = ProfileCache(scope: scope)
-		consent.authorize([.addDevice, .addAppID, .submitCSR, .downloadProfile, .addAppGroup, .assignAppGroups, .updateAppID])
+		var authorizedActions: Set<ZagDeveloperServicesAction> = [.addDevice, .addAppID, .submitCSR, .downloadProfile, .addAppGroup, .assignAppGroups, .updateAppID]
+		if !memoryComponents.isEmpty { authorizedActions.insert(.enableCapability) }
+		consent.authorize(authorizedActions)
 		let provisioner = ZagFreeAccountProvisioner(portal: portal, keys: keyFactory,
 			secrets: secrets, certificateMinimumRemaining: 0, saveProfile: { cache.save($0) },
 			onCertificateReady: onCertificateReady, account: scope.accountID)
 		var request = ZagProvisioningRequest(accountID: scope.accountID, team: scope.teamID, deviceUDID: device.udid,
 											 deviceName: device.name, app: main, extensions: extensions, installedFreeAccountApps: [])
+		request.containerGuestSigners = guestSigners
+		request.memoryCapabilityComponents = memoryComponents
 		let componentIDs = Set(components.map(\.originalBundleIdentifier))
 		let mappedIDs = Set(componentIDs.compactMap { id in
 			id == main.originalBundleIdentifier
-				? ZagBundleIdentifierMapping.mapped(id, team: scope.teamID)
+				? request.targetIdentifier
 				: ZagBundleIdentifierMapping.mappedExtension(id, appOriginal: main.originalBundleIdentifier, team: scope.teamID)
 		})
-		let mappedMain = ZagBundleIdentifierMapping.mapped(main.originalBundleIdentifier, team: scope.teamID)
+		let mappedMain = request.targetIdentifier
 		if let forbiddenInstalledIdentifier {
 			guard let mappedMain, forbiddenInstalledIdentifier != mappedMain,
 				  installed[mappedMain] == nil, ZagNativeAppInventory.entry(bundleIdentifier: mappedMain) == nil
@@ -537,7 +628,11 @@ enum ZagNativeAccountInstall {
 		   existing.installation.record.owner?.scope != scope {
 			throw ZagNativeAppInventory.Failure.wrongAccount
 		}
-		if renewing == nil {
+		if let signer = guestSigners?.first, renewing == nil {
+			try await ZagContainerAppleID.offerExistingSigner(signer, scope: scope, portal: portal,
+				token: token, device: device, checkpoint: checkpoint)
+		}
+		if renewing == nil && !isHost {
 			request.reusableProfiles = (profiles + mappedIDs.compactMap { cache.profile(for: $0) }).filter {
 			$0.teamIdentifier == scope.teamID && mappedIDs.contains($0.bundleIdentifier)
 					&& (try? ZagCMSVerifier.verify($0.data).get()) != nil
@@ -739,14 +834,27 @@ enum ZagNativeAccountInstall {
 		}
 	}
 
-	static func runningSigningScope(signer: Data, team: String) -> ZagSigningScope? {
+	static func persistedSigningScopes(signer: Data, team: String) -> [ZagSigningScope] {
 		let accounts = (try? ZagNativeAppleIDs.shared.catalog().accounts) ?? []
-		let candidates = accounts.compactMap { account -> ZagSigningScope? in
+		return accounts.compactMap { account -> ZagSigningScope? in
 			guard account.teams.contains(where: { $0.identifier == team && $0.kind == .personalFree }),
 				  let data = try? secrets.load(.signingPrivateKey, account: account.id, team: team),
 				  let identity = try? JSONDecoder().decode(ZagSigningIdentity.self, from: data),
 				  identity.certificate == signer else { return nil }
 			return .init(accountID: account.id, teamID: team)
+		}
+	}
+
+	static func runningSigningScope(signer: Data, team: String) -> ZagSigningScope? {
+		let candidates = persistedSigningScopes(signer: signer, team: team)
+		let activeID = try? ZagNativeAppleIDs.shared.catalog().activeID
+		// The user-selected account is an explicit scope. Prefer its exact
+		// certificate match when an older imported identity was also retained
+		// under another account; never guess between the remaining scopes.
+		if let activeID {
+			let active = candidates.filter { $0.accountID == activeID }
+			if active.count == 1 { return active[0] }
+			if active.count > 1 { return nil }
 		}
 		return candidates.count == 1 ? candidates[0] : nil
 	}
@@ -891,6 +999,74 @@ extension ZagNativeAccountInstall {
 		}
 	}
 
+	enum RunningIdentityEnrollmentFailure: LocalizedError {
+		case unsupportedHost, invalidHost, wrongAccount, existingOwner, identityAlreadyReady, existingIdentityRequired
+
+		var errorDescription: String? {
+			switch self {
+			case .unsupportedHost: "This install does not contain the integrated LiveProcess runtime."
+			case .invalidHost: "The installed host or its Apple-verified signing profiles failed validation. No changes were made."
+			case .wrongAccount: "Select and sign in to the Apple ID that owns this host’s Personal Team."
+			case .existingOwner: "This install already has a signing record owned by another Apple ID. Its identity was left unchanged."
+			case .identityAlreadyReady: "This install already has a verified local signing identity. Retry the Containers installation."
+			case .existingIdentityRequired: "This development installation requires its original signing identity. Enrollment is disabled."
+			}
+		}
+	}
+
+	/// Enrols an app installed by a different Zag Store copy. Existing host and
+	/// LiveProcess signatures/profiles must pass the runtime audit; only the two
+	/// local-identity ownership checks may be repaired. The current bundle is
+	/// re-signed and installed as an update of the same identifier. Signing keys
+	/// remain in this Store's Keychain and are never sent to LiveProcess.
+	static func enrollRunningInstallation(accountID: UUID, job: String) async throws {
+		guard Bundle.main.bundleIdentifier != "app.zagstore.containers.storedev",
+              Bundle.main.infoDictionary?["ZagMainProfileReuse"] as? Bool != true else {
+			throw RunningIdentityEnrollmentFailure.existingIdentityRequired
+		}
+		guard ZagContainerHandoff.hasEmbeddedRuntime,
+			  let identifier = Bundle.main.bundleIdentifier,
+			  let executable = Bundle.main.executableURL else { throw RunningIdentityEnrollmentFailure.unsupportedHost }
+
+		do {
+			_ = try await ZagContainerAppleID.prepareEmbeddedRuntime()
+			throw RunningIdentityEnrollmentFailure.identityAlreadyReady
+		} catch let error as ZagContainerRuntimeValidationError {
+			let repairable: Set<String> = [
+				"native_identity.active_certificate_matches_host",
+				"native_identity.unique_persisted_signing_scope"
+			]
+			guard !error.failedChecks.isEmpty, Set(error.failedChecks).isSubset(of: repairable) else { throw error }
+		}
+
+		let signed = try ZagMainInstallationIdentity.inspect(executable: executable, identifier: identifier,
+			profileURL: Bundle.main.bundleURL.appendingPathComponent("embedded.mobileprovision"))
+		guard ZagDeveloperTeam.isValidIdentifier(signed.team), !signed.distribution,
+			  let catalog = try? ZagNativeAppleIDs.shared.catalog(),
+			  catalog.accounts.contains(where: { $0.id == accountID }),
+			  hasConnectedAccount(accountID), ZagRPPairingCore.shared.hasSavedPairing else {
+			throw RunningIdentityEnrollmentFailure.wrongAccount
+		}
+		let scope = ZagSigningScope(accountID: accountID, teamID: signed.team)
+		let existing = ZagNativeAppInventory.entry(bundleIdentifier: identifier)
+		if let owner = existing?.installation.record.owner, owner.scope != scope {
+			throw RunningIdentityEnrollmentFailure.existingOwner
+		}
+		if let existing, existing.pendingInstall != nil { throw ZagNativeAppInventory.Failure.unverified }
+		let (device, installedApps) = try await ZagRPPairingCore.shared.signingDeviceInventory()
+		guard let installed = installedApps[identifier],
+			  installed.version == Bundle.main.version,
+			  installed.build == Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String,
+			  ZagRPPairingCore.shared.pairedIdentity == device else {
+			throw RunningIdentityEnrollmentFailure.invalidHost
+		}
+
+		let result = try await runInlineSource(Bundle.main.bundleURL, name: "Zag Runtime Lab", accountID: accountID,
+			job: job, installAfterSigning: true, renewing: existing,
+			requiredInstalledIdentifier: identifier, requiredScope: scope)
+		guard case .verified = result else { throw ZagNativeAppInventory.Failure.unverified }
+	}
+
 	private static func runInlineUnrecorded(_ app: AppInfoPresentable, job: String, options: ZagAppleIDSigningOptions, renew: Bool,
 		requiredInstalledIdentifier: String?, requiredScope: ZagSigningScope?,
 		interactive: Bool, refreshCoordinator: RefreshCoordinator?, profileOnly: Bool,
@@ -1009,6 +1185,8 @@ extension ZagNativeAccountInstall {
 		let serial: String
 		let expires: Date
 		let hasPrivateKey: Bool
+		/// Fingerprint of the public DER certificate only; never includes key material.
+		let sha256Fingerprint: String
 		var id: ZagSigningScope { scope }
 	}
 
@@ -1023,8 +1201,10 @@ extension ZagNativeAccountInstall {
 				privateKey: Data(), account: scope.accountID, team: scope.teamID, keySlot: identity.keySlot) {
 				matches = true
 			} else { matches = false }
+			let fingerprint = SHA256.hash(data: identity.certificate).map { String(format: "%02X", $0) }.joined(separator: ":")
 			return LocalCertificate(scope: scope, title: certificate.commonName ?? "Apple Development",
-				serial: certificate.serialNumber, expires: certificate.expiresAt, hasPrivateKey: matches)
+				serial: certificate.serialNumber, expires: certificate.expiresAt, hasPrivateKey: matches,
+				sha256Fingerprint: fingerprint)
 		}.sorted { $0.expires > $1.expires }
 	}
 
@@ -1082,6 +1262,8 @@ extension ZagNativeAccountInstall {
 		let cause = (error as? ZagStagedSigningFailure)?.underlying ?? error
 		let message: String
 		switch cause {
+		case let recovery as ZagContainerAppleID.Recovery:
+			message = recovery.localizedDescription
 		case is SelfRenewalFailure:
 			message = "Zag Store could not verify the signing identity of this installation."
 		case ZagProfileOnlyRenewal.Failure.needsResign:
