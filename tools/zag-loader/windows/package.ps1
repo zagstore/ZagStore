@@ -1,6 +1,9 @@
 param(
     [Parameter(Mandatory = $true)][string] $Components,
-    [Parameter(Mandatory = $true)][string] $Output
+    [Parameter(Mandatory = $true)][string] $Output,
+    # Package without the installed GUI smoke test (it needs an interactive
+    # desktop session; run it separately). Every other check still runs.
+    [switch] $SkipGuiSmoke
 )
 
 $ErrorActionPreference = 'Stop'
@@ -169,28 +172,30 @@ try {
     if ((Get-FileHash $installedApp).Hash -ne (Get-FileHash (Join-Path $payload 'ZagLoader.exe')).Hash) {
         throw 'Installed application digest mismatch'
     }
-    $smokeLog = Join-Path $env:RUNNER_TEMP 'zag-gui-smoke.log'
-    $env:ZAG_SMOKE_SCREENSHOTS = Join-Path $env:RUNNER_TEMP 'zag-ui-captures'
-    $savedPath = $env:Path
-    $savedDotnet = $env:DOTNET_ROOT
-    try {
-        $env:Path = "$env:SystemRoot\System32;$env:SystemRoot"
-        $env:DOTNET_ROOT = Join-Path $testRoot 'missing-global-dotnet'
-        $gui = Start-Process $installedApp -ArgumentList '--smoke-test' -PassThru -Wait -RedirectStandardError $smokeLog
-    } finally {
-        $env:Path = $savedPath
-        $env:DOTNET_ROOT = $savedDotnet
-    }
-    if ($gui.ExitCode -ne 0) {
-        Get-Content -LiteralPath $smokeLog | Write-Error
-        throw "Installed GUI smoke test failed (exit $($gui.ExitCode))"
+    if (!$SkipGuiSmoke) {
+        $smokeLog = Join-Path $env:RUNNER_TEMP 'zag-gui-smoke.log'
+        $env:ZAG_SMOKE_SCREENSHOTS = Join-Path $env:RUNNER_TEMP 'zag-ui-captures'
+        $savedPath = $env:Path
+        $savedDotnet = $env:DOTNET_ROOT
+        try {
+            $env:Path = "$env:SystemRoot\System32;$env:SystemRoot"
+            $env:DOTNET_ROOT = Join-Path $testRoot 'missing-global-dotnet'
+            $gui = Start-Process $installedApp -ArgumentList '--smoke-test' -PassThru -Wait -RedirectStandardError $smokeLog
+        } finally {
+            $env:Path = $savedPath
+            $env:DOTNET_ROOT = $savedDotnet
+        }
+        if ($gui.ExitCode -ne 0) {
+            Get-Content -LiteralPath $smokeLog | Write-Error
+            throw "Installed GUI smoke test failed (exit $($gui.ExitCode))"
+        }
     }
 } finally {
     Remove-Item Env:ZAG_SMOKE_SCREENSHOTS -ErrorAction SilentlyContinue
     $uninstall = Start-Process $uninstaller -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -PassThru -Wait
     if ($uninstall.ExitCode -ne 0) { throw "Uninstall smoke test failed (exit $($uninstall.ExitCode))" }
 }
-if (@(Get-ChildItem (Join-Path $env:RUNNER_TEMP 'zag-ui-captures') -Filter '*.png').Count -ne 4) { throw 'Missing installed UI screenshots' }
+if (!$SkipGuiSmoke -and @(Get-ChildItem (Join-Path $env:RUNNER_TEMP 'zag-ui-captures') -Filter '*.png').Count -ne 4) { throw 'Missing installed UI screenshots' }
 $zip = Join-Path $Output 'ZagLoader-1.2.2-build.7-windows-x64.zip'
 Compress-Archive -LiteralPath (Get-ChildItem $payload | ForEach-Object FullName) -DestinationPath $zip
 # Compare every portable entry with the audited payload and installed files.
