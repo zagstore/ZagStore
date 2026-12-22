@@ -1,11 +1,11 @@
-name: Zag Loader ARM64 1.2.1 candidate
+name: Zag Loader ARM64 1.2.2 candidate
 
 # Start when the Intel build's exact dependency lockfile is supplied.
 # No source or production release is changed by this workflow.
 on:
   push:
     branches:
-      - 'release/zag-loader-1.2.1-arm64-20261215-074012'
+      - 'release/zag-loader-1.2.2'
   workflow_dispatch:
 
 
@@ -13,7 +13,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: zag-loader-public-arm64-1-2-1
+  group: zag-loader-public-arm64-1-2-2
   cancel-in-progress: false
 
 jobs:
@@ -29,8 +29,8 @@ jobs:
       ZAG_PUBLIC_DESKTOP_UPDATES: '1'
       ZAG_TVOS_DEVELOPMENT: '1'
       ZAG_TVOS_PUBLIC_RELEASE: '1'
-      ZAG_LOADER_VERSION: '1.2.1'
-      ZAG_LOADER_BUILD: '6'
+      ZAG_LOADER_VERSION: '1.2.2'
+      ZAG_LOADER_BUILD: '7'
       MACOSX_DEPLOYMENT_TARGET: '13.0'
       PYTHONDONTWRITEBYTECODE: '1'
     steps:
@@ -108,8 +108,8 @@ jobs:
           app = pathlib.Path(sys.argv[1])
           p = plistlib.loads((app / "Contents/Info.plist").read_bytes())
           assert p["SUPublicEDKey"] == os.environ["ZAG_LAUNCH_PUBLIC_KEY"]
-          assert p["CFBundleShortVersionString"] == "1.2.1"
-          assert p["CFBundleVersion"] == "6"
+          assert p["CFBundleShortVersionString"] == "1.2.2"
+          assert p["CFBundleVersion"] == "7"
           assert p["ZagLaunchPreview"] is True
           assert p["ZagPairingHandoffDevelopment"] is True
           assert p["ZagLocalCandidateDevelopment"] is True
@@ -155,31 +155,27 @@ jobs:
 
           # The inner ditto ZIP preserves executable modes and framework links
           # when transported through the outer GitHub Actions artifact.
-          /usr/bin/ditto -c -k --sequesterRsrc --keepParent "$APP" "$OUT/Zag-Loader-1.2.1-build.6-arm64.zip"
+          /usr/bin/ditto -c -k --sequesterRsrc --keepParent "$APP" "$OUT/Zag-Loader-1.2.2-build.7-arm64.zip"
           (
             cd "$OUT"
-            /usr/bin/shasum -a 256 Zag-Loader-1.2.1-build.6-arm64.zip > SHA256SUMS
+            /usr/bin/shasum -a 256 Zag-Loader-1.2.2-build.7-arm64.zip > SHA256SUMS
             /usr/bin/shasum -a 256 -c SHA256SUMS
           )
           printf '%s\n' "$ZLOADER_SOURCE_REVISION" > "$OUT/source-revision.txt"
           git submodule status --recursive > "$OUT/submodules.txt"
           /usr/bin/shasum -a 256 tools/zag-loader/native-usb/Cargo.lock tools/zag-loader/native-tvos/Cargo.lock > "$OUT/native-locks.sha256"
-          printf '%s\n' '249eee402f87f44d4f06af6ec3a1efa349b4cc7b' > "$OUT/frozen-intel-revision.txt"
-          printf '%s\n' '64edd1bf97aaa9c1c61cab1234298b1c40c661898db923e327d76164458380e2' > "$OUT/frozen-intel-patch-sha256.txt"
-          printf '%s\n' 'Ad-hoc signed ARM64 1.2.1 (6) distribution candidate; not notarised. Signed public updates enabled. Physical Apple Silicon validation pending.' > "$OUT/README.txt"
+          printf '%s\n' 'Ad-hoc signed ARM64 1.2.2 (7) distribution candidate; not notarised. Signed public updates enabled. Physical Apple Silicon validation pending.' > "$OUT/README.txt"
 
       - name: Upload ARM64 build artifact (no release or feed publication)
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: zag-loader-1.2.1-arm64-candidate
+          name: zag-loader-1.2.2-arm64-candidate
           path: |
-            ${{ runner.temp }}/zloader-ci/Zag-Loader-1.2.1-build.6-arm64.zip
+            ${{ runner.temp }}/zloader-ci/Zag-Loader-1.2.2-build.7-arm64.zip
             ${{ runner.temp }}/zloader-ci/SHA256SUMS
             ${{ runner.temp }}/zloader-ci/source-revision.txt
             ${{ runner.temp }}/zloader-ci/submodules.txt
             ${{ runner.temp }}/zloader-ci/native-locks.sha256
-            ${{ runner.temp }}/zloader-ci/frozen-intel-revision.txt
-            ${{ runner.temp }}/zloader-ci/frozen-intel-patch-sha256.txt
             ${{ runner.temp }}/zloader-ci/README.txt
           if-no-files-found: error
           compression-level: 0
