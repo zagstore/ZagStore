@@ -122,6 +122,7 @@ internal static class Refraction
             "copy" => "M9,6 V2 H16 L22,8 V17 H18 M16,2 V8 H22 M3,7 H11 L16,12 V22 H3 Z M11,7 V12 H16",
             "lock" => shield+"M9,11 V9 A3,3 0 0 1 15,9 V11 M8,11 H16 V16 H8 Z",
             "refresh" => "M20,10 A8.1,8.1 0 1 0 19.6,16 M20,4 V10 H14",
+            "gear" => "M12,8.5 A3.5,3.5 0 1 0 12.01,8.5 M12,2.5 V5.5 M12,18.5 V21.5 M2.5,12 H5.5 M18.5,12 H21.5 M5.3,5.3 L7.4,7.4 M16.6,16.6 L18.7,18.7 M5.3,18.7 L7.4,16.6 M16.6,7.4 L18.7,5.3",
             "zagmark" => "M4.08,5.28 H19.76 L4.08,18.72 H19.76",
             "tv" => "M5,3 H19 Q22,3 22,6 V18 Q22,21 19,21 H5 Q2,21 2,18 V6 Q2,3 5,3 Z M6,10 H11 M8.5,10 V15 M13,10 L15.5,15 18,10",
             // Apple TV hardware silhouette with a pairing badge, as on the macOS toolbar.

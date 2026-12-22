@@ -1396,7 +1396,7 @@ public sealed partial class MainWindow : Window
                 var icon = title switch
                 {
                     "Copy UDID" => "copy", "Device Information" => "info",
-                    "Installed Apps…" => "apps", "Check Connection" => "refresh", _ => "pair"
+                    "Installed Apps…" => "apps", "Check Connection" => "refresh", "Show Developer Mode" => "gear", _ => "pair"
                 };
                 var entry = new MenuItem { Header = T(title), Icon = Symbol(icon,15,"Ink") };
                 entry.Click += click;
@@ -1424,6 +1424,11 @@ public sealed partial class MainWindow : Window
                     .InputGestureText = "Ctrl+P";
             if (device.Transport == "usb" && device.Trusted && installEnabled)
                 Item("Enable Wi-Fi Debugging",async (_,_) => await EnableWifiDebuggingAsync(device));
+            // Always listed for iPhone and iPad; available only over a trusted USB
+            // connection (as on macOS). Apple TV never shows it.
+            if (device.Transport != "tvos")
+                Item("Show Developer Mode",async (_,_) => { row.IsSelected = true; await PrepareDeveloperModeAsync(device); await RefreshDevicesAsync(); })
+                    .IsEnabled = device.Transport == "usb" && device.Trusted && IsPhoneOrPad(device);
             Item("Check Connection",async (_,_) => { if (device.Transport == "tvos") await CheckTvConnectionAsync(device); else await RefreshDevicesAsync(); });
             row.Content = tile;
             row.ContextMenu = menu;
@@ -1682,6 +1687,35 @@ public sealed partial class MainWindow : Window
         if (!result.Flag("enabled") || !result.Text("udid").Equals(device.Id,StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("Wi-Fi debugging could not be enabled.");
         status.Text=T("Wi-Fi debugging enabled. You can disconnect USB.");
+    });
+
+    private static bool IsPhoneOrPad(Device device) =>
+        device.Model.StartsWith("iPhone", StringComparison.Ordinal) || device.Model.StartsWith("iPad", StringComparison.Ordinal);
+
+    // Explicit preparation only: asks the device to show the Developer Mode
+    // option in Settings. The owner enables it and confirms the restart on the
+    // device; Zag Loader never enables it.
+    private Task PrepareDeveloperModeAsync(Device device) => RunOperationAsync(async ()=>
+    {
+        if (!device.Trusted || device.Transport!="usb" || !IsPhoneOrPad(device) || !devices.Contains(device))
+            throw new InvalidOperationException("Connect and trust the device by USB first.");
+        const string retry="Could not prepare Developer Mode. Unlock and reconnect the device using USB, then try again.";
+        JsonElement result;
+        try { result=await Engine.DeviceAsync("--target",device.Id,"usb","reveal-developer-mode"); }
+        catch (InvalidOperationException) { throw new InvalidOperationException(retry); }
+        if (!result.Text("udid").Equals(device.Id,StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException(retry);
+        switch (result.Text("result"))
+        {
+            case "already_enabled":
+                status.Text=T("Developer Mode is already enabled. Refreshing the connection.");
+                break;
+            case "reveal_requested":
+                status.Text=T("Request sent. Open Settings → Privacy & Security → Developer Mode on your device. Enable it, restart and confirm on the device.");
+                break;
+            default:
+                throw new InvalidOperationException(retry);
+        }
     });
 
     private async Task AddLegacyDirectDevicesAsync(List<Device> found, JsonElement nativeAddresses = default)
