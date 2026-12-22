@@ -5270,6 +5270,77 @@ private enum RememberedAccounts {
     }
 }
 
+/// The zagstore.app installation page's switch (.zi-switch), shared with Windows:
+/// 51×31 pill; off = --bg-sunken with a 1-pt --border-strong edge; on = --spectrum-brand
+/// (cyan → blue → magenta), crossfading over 350 ms ease; 27-pt white thumb travelling
+/// 20 pt over 480 ms cubic-bezier(.16, 1, .3, 1); disabled = switch at 50%; label 15.5 pt
+/// semibold, 18 pt before the switch. No motion with Reduce Motion.
+enum ZagSwitchTokens {
+    static let width: CGFloat = 51, height: CGFloat = 31, thumb: CGFloat = 27, inset: CGFloat = 2, travel: CGFloat = 20
+    static let labelSize: CGFloat = 15.5, gap: CGFloat = 18, disabledOpacity = 0.5
+    static let cyan = Color(red: 0x13 / 255, green: 0xd5 / 255, blue: 0xed / 255)
+    static let blue = Color(red: 0x47 / 255, green: 0x77 / 255, blue: 0xf8 / 255)
+    static let magenta = Color(red: 0xbc / 255, green: 0x44 / 255, blue: 0xe5 / 255)
+    static func track(_ dark: Bool) -> Color { dark ? Color(red: 0x03 / 255, green: 0x04 / 255, blue: 0x0a / 255) : Color(red: 0xee / 255, green: 0xf2 / 255, blue: 0xf9 / 255) }
+    static func edge(_ dark: Bool) -> Color { dark ? Color(red: 160 / 255, green: 180 / 255, blue: 1).opacity(0.20) : Color(red: 30 / 255, green: 48 / 255, blue: 90 / 255).opacity(0.18) }
+    static func label(_ dark: Bool) -> Color { dark ? Color(red: 0xf3 / 255, green: 0xf5 / 255, blue: 0xfb / 255) : Color(red: 0x0f / 255, green: 0x17 / 255, blue: 0x29 / 255) }
+    static let shade = Color(red: 10 / 255, green: 16 / 255, blue: 40 / 255)
+    static let thumbMotion = Animation.timingCurve(0.16, 1, 0.3, 1, duration: 0.48)
+    static let fillMotion = Animation.timingCurve(0.25, 0.1, 0.25, 1, duration: 0.35)
+}
+
+private struct ZagSwitchButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { configuration.label }
+}
+
+struct ZagSwitchToggleStyle: ToggleStyle {
+    /// Shows a configuration fixed by the selected file: full colour, not changeable.
+    var locked = false
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        let dark = colorScheme == .dark
+        let on = configuration.isOn
+        return Button { if !locked { configuration.isOn.toggle() } } label: {
+            HStack(spacing: ZagSwitchTokens.gap) {
+                configuration.label
+                    .font(.system(size: ZagSwitchTokens.labelSize, weight: .semibold))
+                    .foregroundStyle(ZagSwitchTokens.label(dark))
+                    .lineLimit(1)
+                ZStack(alignment: .leading) {
+                    Capsule().fill(ZagSwitchTokens.track(dark))
+                    Capsule().strokeBorder(ZagSwitchTokens.edge(dark), lineWidth: 1)
+                        .opacity(on ? 0 : 1)
+                        .animation(reduceMotion ? nil : ZagSwitchTokens.fillMotion, value: on)
+                    Capsule().fill(LinearGradient(stops: [.init(color: ZagSwitchTokens.cyan, location: 0),
+                                                         .init(color: ZagSwitchTokens.blue, location: 0.5),
+                                                         .init(color: ZagSwitchTokens.magenta, location: 1)],
+                                                  startPoint: .leading, endPoint: .trailing))
+                        .opacity(on ? 1 : 0)
+                        .animation(reduceMotion ? nil : ZagSwitchTokens.fillMotion, value: on)
+                    Circle().fill(Color.white)
+                        .overlay { Circle().strokeBorder(ZagSwitchTokens.shade.opacity(0.06), lineWidth: 0.5) }
+                        .frame(width: ZagSwitchTokens.thumb, height: ZagSwitchTokens.thumb)
+                        .shadow(color: ZagSwitchTokens.shade.opacity(0.28), radius: 3, x: 0, y: 2)
+                        .offset(x: ZagSwitchTokens.inset + (on ? ZagSwitchTokens.travel : 0))
+                        .animation(reduceMotion ? nil : ZagSwitchTokens.thumbMotion, value: on)
+                }
+                .frame(width: ZagSwitchTokens.width, height: ZagSwitchTokens.height)
+                .opacity(isEnabled ? 1 : ZagSwitchTokens.disabledOpacity)
+            }
+            .contentShape(Rectangle())
+        }
+        // Not .plain, which greys the label when disabled: as on the website, only the switch dims.
+        .buttonStyle(ZagSwitchButtonStyle())
+        .accessibilityRepresentation {
+            Toggle(isOn: configuration.$isOn) { configuration.label }
+                .disabled(locked || !isEnabled)
+        }
+    }
+}
+
 fileprivate struct ImportedApplication: Decodable, Sendable {
     let name: String
     let bundle: String
@@ -7413,13 +7484,36 @@ private struct InstallerView: View {
     @State private var importRequest = UUID()
     @State private var dropTargeted = false
 
+    /// The configuration a selected local Zag Store IPA carries, from its extensions:
+    /// true = Containers (only LiveProcess), false = Standard (none), nil = none selected,
+    /// not inspected yet, or another configuration. The engine checks the file again.
+    private var localContainersDetected: Bool? {
+        guard importedIPA != nil, localCandidateSHA != nil, let app = importedApplication,
+              app.bundle == "app.zagstore.ios", (app.unreadableExtensions ?? 0) == 0 else { return nil }
+        switch app.extensions ?? [] {
+        case []: return false
+        case ["app.zagstore.ios.LiveProcess"]: return true
+        default: return nil
+        }
+    }
+
     /// Why Include Zag Containers can't apply to the current selection, or nil.
     private var containersUnavailableReason: String? {
         if device.isAppleTV { return "Zag Containers is available for iPhone and iPad." }
         if importedIPA != nil && localCandidateSHA == nil {
             return "Zag Containers applies to Zag Store installations. For a Zag Store IPA, use Local Zag Store."
         }
+        if importedIPA != nil && localContainersDetected == nil {
+            return importedApplication == nil ? "Checking the selected IPA…"
+                : "This IPA is neither the Standard nor the Containers configuration. Apple ID installations support only these two."
+        }
         return nil
+    }
+
+    private var containersNote: String? {
+        containersUnavailableReason ?? localContainersDetected.map {
+            $0 ? "Containers configuration, detected from the selected IPA." : "Standard configuration, detected from the selected IPA."
+        }
     }
 
     @MainActor private func selectLocalCandidate() {
@@ -8197,12 +8291,14 @@ private struct InstallerView: View {
                 // Zag Store configuration, for online releases and local Zag Store IPAs
                 // (whose extensions must match). Always shown; disabled with a reason
                 // where Containers can't apply.
-                Toggle(DesktopLanguage.copy("Include Zag Containers"), isOn: $includeContainers)
+                Toggle(DesktopLanguage.copy("Include Zag Containers"),
+                       isOn: localContainersDetected.map { Binding.constant($0) } ?? $includeContainers)
+                    .toggleStyle(ZagSwitchToggleStyle(locked: localContainersDetected != nil))
                     .disabled(installer.busy || containersUnavailableReason != nil)
-                    .help(DesktopLanguage.copy(containersUnavailableReason ?? "When upgrading, choose the configuration already installed so Containers is kept."))
+                    .help(DesktopLanguage.copy(containersNote ?? "When upgrading, choose the configuration already installed so Containers is kept."))
                 }
-                if let reason = containersUnavailableReason {
-                    Text(verbatim: DesktopLanguage.copy(reason))
+                if let note = containersNote {
+                    Text(verbatim: DesktopLanguage.copy(note))
                         .font(.system(size: 12)).foregroundStyle(muted)
                         .frame(maxWidth: .infinity, alignment: .trailing)
                         .fixedSize(horizontal: false, vertical: true)
@@ -8226,7 +8322,7 @@ private struct InstallerView: View {
                                          progress: installer.externalDeviceOperation ? 0 : installer.progressFraction,
                                          measuredPercent: installer.externalDeviceOperation || installer.prompt != nil ? nil : installer.measuredPercent,
                                          busy: installer.busy,
-                                         enabled: completed || (device.isAppleTV ? tvInstallReady : (device.ready && !discoveryFailed && !nativeUSBPreview && importedCompatibilityIssue == nil && (importedIPA == nil || (nativeDevelopment && importedApplication != nil && (importedApplication?.unreadableExtensions ?? 0) == 0 && !inspectingIPA && (localCandidateSHA != nil ? device.usb : importedCustomization.valid))))),
+                                         enabled: completed || (device.isAppleTV ? tvInstallReady : (device.ready && !discoveryFailed && !nativeUSBPreview && importedCompatibilityIssue == nil && (importedIPA == nil || (nativeDevelopment && importedApplication != nil && (importedApplication?.unreadableExtensions ?? 0) == 0 && !inspectingIPA && (localCandidateSHA != nil ? device.usb && localContainersDetected != nil : importedCustomization.valid))))),
                                          success: completed,
                                          failed: !installer.busy && !installer.safeFailure.isEmpty && !completed,
                                          cancellable: !installer.externalDeviceOperation,
@@ -8244,8 +8340,9 @@ private struct InstallerView: View {
                         guard localCandidateEnabled, device.ready, device.usb,
                               !discoveryFailed, importedCompatibilityIssue == nil,
                               let url = importedIPA, let app = importedApplication,
-                              app.bundle == "app.zagstore.ios" else { return }
-                        installer.begin(upgrade: false, team: "", edition: includeContainers ? "containers" : "standard",
+                              app.bundle == "app.zagstore.ios",
+                              let containers = localContainersDetected else { return }
+                        installer.begin(upgrade: false, team: "", edition: containers ? "containers" : "standard",
                                         targetID: device.udid, targetTransport: "usb",
                                         localCandidate: (url, app, digest),
                                         reuseSession: activeReusableSession)
