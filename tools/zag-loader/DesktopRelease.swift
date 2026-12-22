@@ -131,7 +131,10 @@ struct DesktopRelease {
             let primary = try await ZagUpdateV2Discovery.fetchVerified(from: endpoint, channel: channel, store: store,
                                                                        session: URLSession(configuration: .ephemeral))
             let payload = edition.isEmpty ? primary :
-                try await ZagUpdateV2Discovery.fetchVerifiedCompanion(primary: primary, suffix: edition, store: store)
+                // Same sequence as the primary, so its anti-rollback record is kept separately.
+                try await ZagUpdateV2Discovery.fetchVerifiedCompanion(
+                    primary: primary, suffix: edition,
+                    store: ZagUpdateRollbackStore(service: "app.zagstore.desktop-installer.release-v2" + edition))
             let result = [
                 "version": payload.version, "build": payload.build, "minimum_os": payload.minimumIOSVersion,
                 "url": payload.ipaURL, "sha256": payload.sha256, "expires": payload.expiresAt,
