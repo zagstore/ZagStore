@@ -68,7 +68,7 @@ internal sealed class Analytics : IDisposable
             return;
         environment[Prefix + "QUEUE"] = queue;
         environment[Prefix + "CLIENT"] = client;
-        environment[Prefix + "VERSION"] = "1.2.1";
+        environment[Prefix + "VERSION"] = "1.2.2";
         environment[Prefix + "BUILD"] = "6";
         environment[Prefix + "ARCH"] = "x86_64";
         // The shared queue uses the macOS field as part of its original schema.
@@ -144,7 +144,7 @@ internal sealed class Analytics : IDisposable
         {
             @event = eventName, client_id = clientId, operation_id = operation,
             signing_method = eventName.StartsWith("ipa_", StringComparison.Ordinal) ? "free_apple_id" : "unknown",
-            loader_version = "1.2.1", loader_build = "6", store_version = store,
+            loader_version = "1.2.2", loader_build = "7", store_version = store,
             macos_version = "", architecture = "x86_64", platform = "windows",
             windows_version = Environment.OSVersion.Version.ToString()
         });

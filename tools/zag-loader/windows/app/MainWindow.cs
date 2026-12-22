@@ -22,6 +22,8 @@ public sealed partial class MainWindow : Window
         public string Language { get; set; } = "en";
         public string Theme { get; set; } = "System";
         public string Channel { get; set; } = "beta";
+        // Zag Store configuration: Standard, or Containers (Personal Team runtime provisioning).
+        public bool Containers { get; set; }
         public List<string> Accounts { get; set; } = [];
         public string? Active { get; set; }
         public Dictionary<string, string> PendingSetup { get; set; } = new(StringComparer.OrdinalIgnoreCase);
@@ -905,6 +907,18 @@ public sealed partial class MainWindow : Window
             captionRow.Children.Add(caption);
         }
         channels.Children.Add(captionRow);
+        var containers = new CheckBox { Content = T("Include Zag Containers"), IsChecked = preferences.Containers,
+            Foreground = Paint("Ink"), Margin = new Thickness(6,10,6,0),
+            ToolTip = T("When upgrading, choose the configuration already installed so Containers is kept.") };
+        containers.Click += (_,_) =>
+        {
+            var old = preferences.Containers;
+            preferences.Containers = containers.IsChecked == true;
+            try { SavePreferences(); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            { preferences.Containers = old; containers.IsChecked = old; status.Text = T("Unable to save settings."); }
+        };
+        channels.Children.Add(containers);
         RenderChannelCaption();
         if (IsLoaded && !capturing) _ = RefreshChannelCaptionAsync();
         return channels;
@@ -2325,7 +2339,8 @@ public sealed partial class MainWindow : Window
                 status.Text = T("Preparing Zag Store installation…");
                 if (target.Transport == "usb")
                     arguments.Add("--automatic-setup-consent");
-                arguments.AddRange(["install", "--channel", preferences.Channel]);
+                arguments.AddRange(["install", "--channel", preferences.Channel,
+                                    "--edition", preferences.Containers ? "containers" : "standard"]);
             }
             else if (localCandidate)
             {
