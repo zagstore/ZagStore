@@ -1190,7 +1190,7 @@ def upgrade_local_candidate(source, sha256, version, build, apple_root, scratch,
                             account_bootstrap_dev=account_bootstrap_dev, fresh_local=fresh_local)
 
 
-def install_local_gui(source, sha256, version, build, scratch, device, cache, approve):
+def install_local_gui(source, sha256, version, build, scratch, device, cache, approve, edition=None):
     """Unpublished Zag Store candidate; retain the official signing/setup flow."""
     artifact.require(isinstance(device, StandaloneUSB)
                      and device.native_install_dev
@@ -1211,6 +1211,15 @@ def install_local_gui(source, sha256, version, build, scratch, device, cache, ap
         artifact.require(info.get("ZagAutomaticSigningSetup") is True
                          and info.get("ZagDesktopAccountBootstrap") is True,
                          "Local candidate lacks the required Signing Setup capabilities")
+        # The chosen configuration must be the file's own: never install
+        # Containers when Standard was chosen, or the reverse.
+        if edition is not None:
+            relative, _ = artifact.main_bundle(archive)
+            try:
+                releases.check_layout(archive, relative, releases.edition_suffix(edition))
+            except ValueError:
+                raise ValueError("The selected IPA is not the " + ("Containers" if edition == "containers" else "Standard")
+                                 + " configuration. Choose the matching file, or change Include Zag Containers.") from None
 
     artifact.require(confirm_action(
         approve,
@@ -1330,6 +1339,8 @@ def main():
     local_gui.add_argument("--sha256", required=True)
     local_gui.add_argument("--version", required=True)
     local_gui.add_argument("--build", required=True)
+    local_gui.add_argument("--edition", choices=("standard", "containers"),
+                           help="Configuration the local IPA must be (its extensions are checked)")
     local = modes.add_parser("upgrade-local-candidate", help="Developer-only upgrade of the experimental Personal Team copy")
     local.add_argument("ipa", type=Path)
     local.add_argument("--sha256", required=True, help="Expected SHA-256 obtained independently of the IPA")
@@ -1500,7 +1511,7 @@ def main():
                     elif args.mode == "install-local-candidate":
                         result = install_local_gui(
                             args.ipa, args.sha256, args.version, args.build,
-                            scratch, device, cache, approve)
+                            scratch, device, cache, approve, edition=args.edition)
                     elif args.mode == "install-imported":
                         result = install_imported(args.ipa, args.bundle, args.version, args.build, scratch, device, cache, approve,
                                           name=args.display_name, version=args.custom_version, build=args.custom_build,

@@ -3554,7 +3554,7 @@ final class InstallerController: ObservableObject {
                 process.arguments = (process.arguments ?? []) + [
                     "install-local-candidate", url.path,
                     "--sha256", digest, "--version", metadata.version,
-                    "--build", metadata.build]
+                    "--build", metadata.build, "--edition", edition]
             } else if let importedURL, let importedMetadata {
                 process.arguments = (process.arguments ?? []) + ["install-imported", importedURL.path,
                     "--bundle", importedMetadata.bundle, "--version", importedMetadata.version, "--build", importedMetadata.build]
@@ -7285,7 +7285,7 @@ private struct InstallerView: View {
     @State private var recoveryMessage: String?
     @State private var checkingRecovery = false
     @State private var upgrade = false
-    @State private var includeContainers = false
+    @AppStorage("ZagLoaderIncludeContainers") private var includeContainers = false
     @State private var team = ""
     @State private var reply = ""
     @AppStorage("rememberedAppleID") private var rememberedAppleID = ""
@@ -8058,9 +8058,15 @@ private struct InstallerView: View {
             if !nativeDevelopment && importedIPA == nil {
                 Toggle(DesktopLanguage.copy("Upgrade an existing Personal Team copy"), isOn: $upgrade)
                     .disabled(installer.busy)
+            }
+            // Zag Store configuration: online releases and local Zag Store IPAs
+            // (whose extensions must match). Not for other apps or Apple TV.
+            if !device.isAppleTV && (importedIPA == nil || localCandidateSHA != nil) {
                 Toggle(DesktopLanguage.copy("Include Zag Containers"), isOn: $includeContainers)
                     .disabled(installer.busy)
                     .help(DesktopLanguage.copy("When upgrading, choose the configuration already installed so Containers is kept."))
+            }
+            if !nativeDevelopment && importedIPA == nil {
                 if upgrade {
                     TextField(DesktopLanguage.copy("Original Personal Team ID (10 characters)"), text: $team).environment(\.layoutDirection, .leftToRight)
                         .textFieldStyle(.roundedBorder)
@@ -8223,8 +8229,8 @@ private struct InstallerView: View {
                               !discoveryFailed, importedCompatibilityIssue == nil,
                               let url = importedIPA, let app = importedApplication,
                               app.bundle == "app.zagstore.ios" else { return }
-                        installer.begin(upgrade: false, team: "", targetID: device.udid,
-                                        targetTransport: "usb",
+                        installer.begin(upgrade: false, team: "", edition: includeContainers ? "containers" : "standard",
+                                        targetID: device.udid, targetTransport: "usb",
                                         localCandidate: (url, app, digest),
                                         reuseSession: activeReusableSession)
                     } else if let importedIPA, let importedApplication, nativeDevelopment {
