@@ -7413,6 +7413,15 @@ private struct InstallerView: View {
     @State private var importRequest = UUID()
     @State private var dropTargeted = false
 
+    /// Why Include Zag Containers can't apply to the current selection, or nil.
+    private var containersUnavailableReason: String? {
+        if device.isAppleTV { return "Zag Containers is available for iPhone and iPad." }
+        if importedIPA != nil && localCandidateSHA == nil {
+            return "Zag Containers applies to Zag Store installations. For a Zag Store IPA, use Local Zag Store."
+        }
+        return nil
+    }
+
     @MainActor private func selectLocalCandidate() {
         guard !device.isAppleTV else { return }
         guard localCandidateEnabled, !installer.busy, !completed,
@@ -8059,13 +8068,6 @@ private struct InstallerView: View {
                 Toggle(DesktopLanguage.copy("Upgrade an existing Personal Team copy"), isOn: $upgrade)
                     .disabled(installer.busy)
             }
-            // Zag Store configuration: online releases and local Zag Store IPAs
-            // (whose extensions must match). Not for other apps or Apple TV.
-            if !device.isAppleTV && (importedIPA == nil || localCandidateSHA != nil) {
-                Toggle(DesktopLanguage.copy("Include Zag Containers"), isOn: $includeContainers)
-                    .disabled(installer.busy)
-                    .help(DesktopLanguage.copy("When upgrading, choose the configuration already installed so Containers is kept."))
-            }
             if !nativeDevelopment && importedIPA == nil {
                 if upgrade {
                     TextField(DesktopLanguage.copy("Original Personal Team ID (10 characters)"), text: $team).environment(\.layoutDirection, .leftToRight)
@@ -8166,6 +8168,7 @@ private struct InstallerView: View {
             }
             Spacer(minLength: 0)
             VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .center, spacing: 12) {
                 if localCandidateEnabled && !completed && !device.isAppleTV {
                     Button {
                         selectLocalCandidate()
@@ -8189,7 +8192,20 @@ private struct InstallerView: View {
                     .modifier(RefractionHandCursor())
                     .disabled(installer.busy || inspectingIPA)
                     .help(Text(verbatim: DesktopLanguage.copy("Installation includes signing setup, pairing and, if needed, local Apple authentication provisioning and a first development certificate. On USB, the selected Apple ID session can be transferred if Zag Store has no accounts.")))
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                Spacer(minLength: 0)
+                // Zag Store configuration, for online releases and local Zag Store IPAs
+                // (whose extensions must match). Always shown; disabled with a reason
+                // where Containers can't apply.
+                Toggle(DesktopLanguage.copy("Include Zag Containers"), isOn: $includeContainers)
+                    .disabled(installer.busy || containersUnavailableReason != nil)
+                    .help(DesktopLanguage.copy(containersUnavailableReason ?? "When upgrading, choose the configuration already installed so Containers is kept."))
+                }
+                if let reason = containersUnavailableReason {
+                    Text(verbatim: DesktopLanguage.copy(reason))
+                        .font(.system(size: 12)).foregroundStyle(muted)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 if !fullUpdateTest && !installer.busy && !completed, let issue = readinessIssue {
                     HStack(alignment: .top, spacing: 8) {
