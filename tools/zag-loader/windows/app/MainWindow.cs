@@ -2397,7 +2397,8 @@ public sealed partial class MainWindow : Window
                     throw new InvalidOperationException("Choose an unsigned Zag Store candidate, not an ordinary IPA.");
                 arguments.Add("--automatic-setup-consent");
                 arguments.AddRange(["install-local-candidate", file, "--sha256", digest,
-                                    "--version", ipa.Text("version"), "--build", ipa.Text("build")]);
+                                    "--version", ipa.Text("version"), "--build", ipa.Text("build"),
+                                    "--edition", preferences.Containers ? "containers" : "standard"]);
             }
             else
             {
