@@ -78,6 +78,7 @@ public sealed partial class MainWindow : Window
     private Button browse = null!;
     private Button official = null!;
     private Button localZagStore = null!;
+    private CheckBox containersOption = null!;
     private Button? pair;
     private Button? resume, findRescue;
     private bool advancedExpanded, rescueExpanded;
@@ -1095,6 +1096,7 @@ public sealed partial class MainWindow : Window
         var containers = new CheckBox { Content = T("Include Zag Containers"), IsChecked = preferences.Containers,
             Foreground = Paint("Ink"), Margin = new Thickness(0,0,0,12), VerticalAlignment = VerticalAlignment.Center,
             ToolTip = T("When upgrading, choose the configuration already installed so Containers is kept.") };
+        containersOption = containers;
         containers.Click += (_,_) =>
         {
             var old = preferences.Containers;
@@ -1549,6 +1551,11 @@ public sealed partial class MainWindow : Window
         browse.IsEnabled = CanImport;
         localZagStore.Visibility = installEnabled && selected?.Transport != "tvos" ? Visibility.Visible : Visibility.Collapsed;
         localZagStore.IsEnabled = CanInstall && selected?.Transport == "usb";
+        // Always shown; disabled with a reason where Containers can't apply (as on macOS).
+        containersOption.IsEnabled = !busy && selected?.Transport != "tvos";
+        containersOption.ToolTip = T(selected?.Transport == "tvos" ? "Zag Containers is available for iPhone and iPad."
+            : "When upgrading, choose the configuration already installed so Containers is kept.");
+        ToolTipService.SetShowOnDisabled(containersOption, true);
         localZagStore.ToolTip = T(selected?.Transport == "usb"
             ? "Installation includes signing setup, pairing and, if needed, local Apple authentication provisioning and a first development certificate. On USB, the selected Apple ID session can be transferred if Zag Store has no accounts."
             : "Connect a trusted iPhone or iPad by USB to install a local Zag Store candidate.");
