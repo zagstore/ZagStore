@@ -907,18 +907,6 @@ public sealed partial class MainWindow : Window
             captionRow.Children.Add(caption);
         }
         channels.Children.Add(captionRow);
-        var containers = new CheckBox { Content = T("Include Zag Containers"), IsChecked = preferences.Containers,
-            Foreground = Paint("Ink"), Margin = new Thickness(6,10,6,0),
-            ToolTip = T("When upgrading, choose the configuration already installed so Containers is kept.") };
-        containers.Click += (_,_) =>
-        {
-            var old = preferences.Containers;
-            preferences.Containers = containers.IsChecked == true;
-            try { SavePreferences(); }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-            { preferences.Containers = old; containers.IsChecked = old; status.Text = T("Unable to save settings."); }
-        };
-        channels.Children.Add(containers);
         RenderChannelCaption();
         if (IsLoaded && !capturing) _ = RefreshChannelCaptionAsync();
         return channels;
@@ -1104,7 +1092,24 @@ public sealed partial class MainWindow : Window
         localZagStore.Content = Line(Symbol("zagmark",14,"Blue"),localLabel);
         localZagStore.Margin = new Thickness(0,0,0,12);
         localZagStore.ToolTip = T("Install an unpublished Zag Store candidate with full Signing Setup");
-        sealArea.Children.Add(localZagStore);
+        var containers = new CheckBox { Content = T("Include Zag Containers"), IsChecked = preferences.Containers,
+            Foreground = Paint("Ink"), Margin = new Thickness(0,0,0,12), VerticalAlignment = VerticalAlignment.Center,
+            ToolTip = T("When upgrading, choose the configuration already installed so Containers is kept.") };
+        containers.Click += (_,_) =>
+        {
+            var old = preferences.Containers;
+            preferences.Containers = containers.IsChecked == true;
+            try { SavePreferences(); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            { preferences.Containers = old; containers.IsChecked = old; status.Text = T("Unable to save settings."); }
+        };
+        // Same row as Local Zag Store: no extra height for the device list.
+        var optionsRow = new DockPanel { LastChildFill = false };
+        DockPanel.SetDock(containers, Dock.Right);
+        optionsRow.Children.Add(containers);
+        DockPanel.SetDock(localZagStore, Dock.Left);
+        optionsRow.Children.Add(localZagStore);
+        sealArea.Children.Add(optionsRow);
         desktopNoticeStack = new StackPanel { Visibility = Visibility.Collapsed };
         sealArea.Children.Add(desktopNoticeStack);
         RenderDesktopNotices();
