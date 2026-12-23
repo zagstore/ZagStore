@@ -1199,3 +1199,4 @@
 "The Mac trust record changed outside Zag Loader. Verify device trust before continuing." = "רשומת האמון של ה-Mac שונתה מחוץ ל-Zag Loader. אמת את אמון המכשיר לפני שתמשיך.";
 "Device trust was recovered, but the pairing is incomplete. Unlock the device and pair again. Existing pairing files may no longer work." = "אמון המכשיר שוחזר, אך הצימוד אינו שלם. בטל את נעילת המכשיר וצמד אותו מחדש. ייתכן שקובצי הצימוד הקיימים לא יעבדו עוד.";
 "The device did not accept the new pairing. Verify device trust before retrying." = "המכשיר לא קיבל את הצימוד החדש. אמת את אמון המכשיר לפני שתנסה שוב.";
+"Forget this Apple ID on this computer? Its saved session and list entry are removed. Signing certificates, installed apps and other Apple IDs are not affected." = "לשכוח את ה‑Apple ID הזה במחשב זה? הסשן השמור והרשומה ברשימה יוסרו. אישורי חתימה, יישומים מותקנים ו‑Apple ID אחרים לא יושפעו.";

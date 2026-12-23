@@ -980,17 +980,7 @@ public sealed partial class MainWindow : Window
         }
         Command("plus","Apple ID",async (_,_) => await SignInAsync(true));
         accountActions.Children.Add(new Border { Height = 1, Background = Paint("Edge"), Margin = new Thickness(0,0,0,14) });
-        appIdsCommand = Command("appids","Manage App IDs",(_,_) => _ = RunOperationAsync(async () =>
-        {
-            var entries = new List<string>();
-            var inventory = await RunEngineAsync(["app-ids"], item =>
-            {
-                if (item.Text("type") == "app_id_row")
-                    entries.Add(item.Field("row").Text("name") + "\n" + item.Field("row").Text("identifier"));
-            });
-            new ChoiceSheet(this,T,"App IDs",inventory.Text("team")+"\n\n"+string.Join("\n\n",entries),[]).ShowDialog();
-            status.Text = T("Ready");
-        }),"Ctrl+Shift+A");
+        appIdsCommand = Command("appids","Manage App IDs",(_,_) => _ = AppIdsAsync(),"Ctrl+Shift+A");
         pair = Command("pair","Manage Pairing File",async (_,_) => await PairDeviceAsync(),"Ctrl+P");
         pair.ToolTip = T("Pair or recover a USB device");
         certificatesCommand = Command("certificate","Manage Certificates",async (_,_) => await CertificatesAsync(),"Ctrl+Shift+C");
@@ -1241,7 +1231,7 @@ public sealed partial class MainWindow : Window
     private void RenderAccounts()
     {
         accountList.Items.Clear();
-        bool Valid(Account a) => a.Expires > DateTimeOffset.UtcNow.ToUnixTimeSeconds()+60;
+        bool Valid(Account a) => AccountMenu.Authenticated(a.Expires, DateTimeOffset.UtcNow);
         accountCount.Text = accounts.Count(Valid).ToString();
         if (accounts.Count == 0)
         {
@@ -1272,16 +1262,16 @@ public sealed partial class MainWindow : Window
             pulse.VerticalAlignment = VerticalAlignment.Bottom;
             avatar.Children.Add(pulse);
             Docked(tile,avatar,Dock.Left);
+            // Same actions, order and availability as macOS (AccountMenu).
             var menu = new ContextMenu();
-            void Entry(string title,Func<Task> execute)
+            var email = account.Email;
+            foreach (var action in AccountMenu.Actions(Valid(account)))
             {
-                var item = new MenuItem { Header = T(title) };
-                item.Click += async (_,_) => { if (!busy) { row.IsSelected = true; await execute(); } };
+                var item = new MenuItem { Header = T(AccountMenu.Title(action)) };
+                if (AccountMenu.Destructive(action)) item.Foreground = Paint("Danger");
+                item.Click += async (_,_) => { if (!busy) { row.IsSelected = true; await AccountActionAsync(action, email); } };
                 menu.Items.Add(item);
             }
-            Entry("Sign In",() => SignInAsync(false));
-            Entry("Manage Certificates",CertificatesAsync);
-            Entry("Sign Out",SignOutAsync);
             row.ContextMenu = menu;
             var more = Glyph("more","Apple ID", (sender,_) => { row.IsSelected = true; ShowMenu(menu,(Button)sender); });
             more.Content = Symbol("more",14,"Blue");
@@ -2193,6 +2183,7 @@ public sealed partial class MainWindow : Window
         {
             newAccount = false;
             sessionEmail = null;
+            automaticSessionAccount = null;
             busy = false;
             progress.Visibility = Visibility.Collapsed;
             FinishDesktopOperation(priorStatus,operationFailed);
@@ -2377,6 +2368,36 @@ public sealed partial class MainWindow : Window
         return Task.FromResult(answer);
     }
 
+    private Task AccountActionAsync(AccountAction action, string email) => action switch
+    {
+        AccountAction.SignIn => SignInAsync(false),
+        AccountAction.CheckAppIds => AppIdsAsync(),
+        AccountAction.ManageCertificates => CertificatesAsync(),
+        AccountAction.SignOut => SignOutAsync(email, forget: false),
+        AccountAction.SignOutAndForget => SignOutAsync(email, forget: true),
+        _ => Task.CompletedTask
+    };
+
+    /// The selected Apple ID's valid saved session, as for installation. The
+    /// engine still validates it with Apple; a rejected or expired session
+    /// produces the normal password and two-factor prompts.
+    private string? ReusableSession(string? email) =>
+        SessionReuse.Account(email, accounts.Select(a => (a.Email, a.Expires)), DateTimeOffset.UtcNow);
+
+    private Task AppIdsAsync() => RunOperationAsync(async () =>
+    {
+        var entries = new List<string>();
+        automaticSessionAccount = ReusableSession(preferences.Active);
+        var inventory = await RunEngineAsync(["app-ids"], item =>
+        {
+            if (item.Text("type") == "app_id_row")
+                entries.Add(item.Field("row").Text("name") + "\n" + item.Field("row").Text("identifier"));
+        });
+        await RefreshSessionsAsync();
+        new ChoiceSheet(this,T,"App IDs",inventory.Text("team")+"\n\n"+string.Join("\n\n",entries),[]).ShowDialog();
+        status.Text = T("Ready");
+    });
+
     private Task SignInAsync(bool add) => RunOperationAsync(async () =>
     {
         newAccount = add;
@@ -2393,25 +2414,35 @@ public sealed partial class MainWindow : Window
         status.Text = T("Signed In");
     });
 
-    private Task SignOutAsync() => RunOperationAsync(async () =>
+    /// Sign Out removes only the saved session and keeps the account in the
+    /// list (as on macOS). Sign Out & Forget, after confirmation, also removes
+    /// this one account from the list. Neither revokes certificates, deletes
+    /// apps or touches another account. If the engine cannot confirm the
+    /// session was removed, nothing is removed from the list.
+    private Task SignOutAsync(string email, bool forget) => RunOperationAsync(async () =>
     {
-        if (preferences.Active is not { } email)
-            return;
-        if (Question.Show(this, T("Sign out of this Apple ID?") + "\n" + email, Title,
-                            MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel) != MessageBoxResult.OK)
-            return;
+        if (forget)
+        {
+            var confirm = new ChoiceSheet(this, T, AccountMenu.Title(AccountAction.SignOutAndForget),
+                T(AccountMenu.ForgetConfirmation) + "\n\n" + email,
+                [(AccountMenu.Title(AccountAction.SignOutAndForget), "forget")]);
+            if (confirm.ShowDialog() != true || confirm.Answer != "forget")
+                return;
+        }
         await RunEngineAsync(["sign-out", "--account", email]);
-        preferences.Accounts.RemoveAll(account => string.Equals(account, email, StringComparison.OrdinalIgnoreCase));
-        preferences.Active = preferences.Accounts.FirstOrDefault();
+        var remaining = AccountMenu.Remembered(preferences.Accounts, email, forget);
+        preferences.Accounts = remaining;
+        preferences.Active = AccountMenu.Active(preferences.Active, remaining);
         SavePreferences();
         await RefreshSessionsAsync();
-        status.Text = T("Signed Out");
+        status.Text = T("Signed out locally");
     });
 
     private Task CertificatesAsync() => RunOperationAsync(async () =>
     {
         var rows = new List<CertificateRow>();
         status.Text = T("Loading certificates…");
+        automaticSessionAccount = ReusableSession(preferences.Active);
         var result = await RunEngineAsync(["certificates"], message =>
         {
             if (message.Text("type") != "certificate_inventory_row")
@@ -2432,6 +2463,7 @@ public sealed partial class MainWindow : Window
         if (selected != true || !canRevoke)
             return;
         sessionEmail = account;
+        automaticSessionAccount = ReusableSession(account);
         if (dialog.Import)
         {
             await RunEngineAsync(["certificates", "--import-account", account, "--import-team", team]);
@@ -2720,9 +2752,11 @@ public sealed partial class MainWindow : Window
             var ipa = await Engine.InspectIpaAsync(target.Ipa);
             if (ipa.Text("bundle").Length == 0 || ipa.Text("version").Length == 0 || ipa.Text("build").Length == 0)
                 throw new InvalidOperationException("The IPA is missing required app metadata.");
+            automaticSessionAccount = ReusableSession(preferences.Active);
             await Engine.InstallTvAsync(["--record", target.Record, "--udid", target.Udid,
                 "--os", target.Version, "--ipa", target.Ipa, "--source-sha256", sourceDigest, "--bundle", ipa.Text("bundle"),
                 "--version", ipa.Text("version"), "--build", ipa.Text("build")], PromptAsync, ObserveProgress);
+            await RefreshSessionsAsync();
             status.Text = T("Installation complete");
     }
 

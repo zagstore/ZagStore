@@ -99,6 +99,27 @@ for (int i = 0; i < 400; i++)
 Check(timelineLog.Text.Length <= 3500 && timelineLog.Text.StartsWith("+0 ms anisette_requested\n"), "the timeline is bounded and keeps the earliest events");
 timelineLog.Clear();
 Check(timelineLog.IsEmpty, "each operation starts a new timeline");
+
+// Account menu: identical actions and order on Windows and macOS.
+var menuNow = DateTimeOffset.FromUnixTimeSeconds(1_800_000_000);
+Check(AccountMenu.Authenticated(1_800_000_000 + 3600, menuNow), "a session valid for an hour is authenticated");
+Check(!AccountMenu.Authenticated(1_800_000_000 + 30, menuNow), "a session expiring within a minute is not authenticated");
+Check(!AccountMenu.Authenticated(null, menuNow), "a remembered account without a session is not authenticated");
+Check(AccountMenu.Actions(true).Select(AccountMenu.Title).SequenceEqual(new[] { "Check App IDs", "Manage Certificates", "Sign Out", "Sign Out & Forget" }),
+      "authenticated menu: Check App IDs, Manage Certificates, Sign Out, Sign Out & Forget");
+Check(AccountMenu.Actions(false).Select(AccountMenu.Title).SequenceEqual(new[] { "Sign In", "Sign Out & Forget" }),
+      "signed-out menu: Sign In, Sign Out & Forget");
+Check(!AccountMenu.Actions(true).Contains(AccountAction.SignIn), "Sign In is not offered for a valid session");
+Check(AccountMenu.Actions(true).Count(AccountMenu.Destructive) == 1 && AccountMenu.Destructive(AccountAction.SignOutAndForget),
+      "only Sign Out & Forget is destructive");
+var remembered = new List<string> { "a@example.com", "B@example.com", "c@example.com" };
+Check(AccountMenu.Remembered(remembered, "b@example.com", forget: false).SequenceEqual(remembered), "Sign Out keeps the account in the list");
+Check(AccountMenu.Remembered(remembered, "b@example.com", forget: true).SequenceEqual(new[] { "a@example.com", "c@example.com" }),
+      "Sign Out & Forget removes only that account, case-insensitively");
+Check(AccountMenu.Active("B@example.com", remembered) == "B@example.com", "after Sign Out the selected account stays selected");
+Check(AccountMenu.Active("b@example.com", new[] { "a@example.com", "c@example.com" }) == "a@example.com", "forgetting the selected account selects the first remaining one");
+Check(AccountMenu.Active("a@example.com", new[] { "a@example.com", "c@example.com" }) == "a@example.com", "forgetting another account keeps the selection");
+Check(AccountMenu.Active("a@example.com", Array.Empty<string>()) is null, "forgetting the last account leaves none selected");
 Directory.Delete(root, true);
 Console.WriteLine($"SUCCESS: {passed} Windows logic checks passed");
 

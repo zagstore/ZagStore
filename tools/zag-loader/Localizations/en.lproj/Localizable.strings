@@ -1199,3 +1199,4 @@
 "The Mac trust record changed outside Zag Loader. Verify device trust before continuing." = "The Mac trust record changed outside Zag Loader. Verify device trust before continuing.";
 "Device trust was recovered, but the pairing is incomplete. Unlock the device and pair again. Existing pairing files may no longer work." = "Device trust was recovered, but the pairing is incomplete. Unlock the device and pair again. Existing pairing files may no longer work.";
 "The device did not accept the new pairing. Verify device trust before retrying." = "The device did not accept the new pairing. Verify device trust before retrying.";
+"Forget this Apple ID on this computer? Its saved session and list entry are removed. Signing certificates, installed apps and other Apple IDs are not affected." = "Forget this Apple ID on this computer? Its saved session and list entry are removed. Signing certificates, installed apps and other Apple IDs are not affected.";

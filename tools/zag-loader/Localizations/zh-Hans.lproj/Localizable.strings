@@ -1199,3 +1199,4 @@
 "The Mac trust record changed outside Zag Loader. Verify device trust before continuing." = "Mac 信任记录在 Zag Loader 之外发生了更改。请先验证设备信任状态，然后继续。";
 "Device trust was recovered, but the pairing is incomplete. Unlock the device and pair again. Existing pairing files may no longer work." = "设备信任已恢复，但配对不完整。请解锁设备并重新配对。现有配对文件可能不再有效。";
 "The device did not accept the new pairing. Verify device trust before retrying." = "设备未接受新的配对。请验证设备信任状态后重试。";
+"Forget this Apple ID on this computer? Its saved session and list entry are removed. Signing certificates, installed apps and other Apple IDs are not affected." = "要在这台电脑上忘记此 Apple ID 吗？其已保存的会话和列表条目将被移除。签名证书、已安装的 App 和其他 Apple ID 不受影响。";
