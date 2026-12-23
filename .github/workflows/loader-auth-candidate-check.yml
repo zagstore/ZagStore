@@ -1,0 +1,21 @@
+name: Loader authentication candidate checks
+on:
+  push:
+    branches: ['candidate/loader-auth-122-windows']
+permissions:
+  contents: read
+jobs:
+  protocol:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: AppleAuthCore/zag-isideload
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Focused offline authentication tests
+        run: cargo test --locked --lib auth::
+      - name: Type-check desktop engine with production network feature
+        run: cargo check --locked --features live-network --example zag_desktop
