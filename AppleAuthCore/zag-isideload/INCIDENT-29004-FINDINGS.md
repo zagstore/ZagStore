@@ -146,3 +146,11 @@ State: the original profile is in %LOCALAPPDATA%\Zag Loader\ADI-backup-*. The
 fresh profile and the new session are in use; keep both.
 R3 (Apple's em and response shape on Windows) is committed locally as
 9b2e8128, not built.
+
+## R3: in-app recovery (aba5c2c2, includes 9b2e8128)
+"Set Up New Authentication Device" replaces the PowerShell isolation for users.
+It is offered once per Apple ID per session, only after -29004 with a saved
+profile, and only after confirmation. The profile is archived, read back and
+indexed before it is set aside. Interruption-safe, 1 per 24 h, at most 5
+archives. Fresh provisioning goes through the normal consent dialog. This
+does not establish the cause of -29004; it automates what worked once.
