@@ -6,6 +6,8 @@ import hashlib
 import ssl
 import http.client
 import json
+import time
+import zlib
 from pathlib import Path
 
 
@@ -67,10 +69,70 @@ class _Config(c.Structure):
                 ("state", c.c_void_p), ("state_size", c.c_size_t)]
 
 
+# The headers the working macOS transport (URLSession, DesktopAnisette.swift)
+# adds to every ADI provisioning request, measured on macOS. http.client sends
+# none of them and asks for an unencoded body instead. Fill them in only where
+# apple-auth did not set the header itself, so its own values always win.
+URLSESSION_DEFAULTS = (
+    ("Accept", "*/*"),
+    ("Accept-Language", "en-US,en;q=0.9"),
+    ("Accept-Encoding", "gzip, deflate"),
+)
+OPERATIONS = ("lookup", "start-provisioning", "finish-provisioning")
+
+
+def request_headers(headers):
+    result = dict(headers)
+    present = {name.lower() for name in result}
+    for name, value in URLSESSION_DEFAULTS:
+        if name.lower() not in present:
+            result[name] = value
+    return result
+
+
+def decoded_body(data, encoding):
+    """Decode as URLSession does before apple-auth sees the body, bounded."""
+    encoding = (encoding or "").strip().lower()
+    if encoding in ("", "identity"):
+        return data
+    if encoding not in ("gzip", "deflate"):
+        raise ValueError("Unsupported Apple ADI response encoding")
+    decoder = zlib.decompressobj(16 + zlib.MAX_WBITS if encoding == "gzip" else zlib.MAX_WBITS)
+    try:
+        output = decoder.decompress(data, _LIMIT + 1)
+    except zlib.error:
+        raise ValueError("Invalid Apple ADI response encoding") from None
+    if len(output) > _LIMIT or decoder.unconsumed_tail:
+        raise ValueError("Apple ADI response exceeded the size limit")
+    return output
+
+
+_PLAIN = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 ,:/+.-")
+
+
+def _plain(value):
+    """A short, plain header value for the trace, or None (as DesktopAnisette.swift)."""
+    text = (value or "").split(";")[0].strip()
+    return text if text and len(text) <= 40 and set(text) <= _PLAIN else None
+
+
+def trace_entry(operation, status, content_type, retry_after, size, milliseconds):
+    """`start-provisioning 200 (text/xml, 412 B, new, http/1.1, tx 1, 88 ms)`.
+
+    The same metadata the macOS transport records; nothing from a body or any
+    other header."""
+    meta = [_plain(content_type)] if _plain(content_type) else []
+    if _plain(retry_after):
+        meta.append("retry-after " + _plain(retry_after))
+    meta += [f"{size} B", "new", "http/1.1", "tx 1", f"{milliseconds} ms"]
+    return f"{operation} {status} ({', '.join(meta)})"
+
+
 class ProvisioningTransport:
     def __init__(self, allowed):
         self.allowed = allowed
         self.requests = 0
+        self.trace = []
 
     def request(self, url, method, headers, body):
         if not self.allowed or self.requests >= len(_SEQUENCE):
@@ -78,18 +140,25 @@ class ProvisioningTransport:
         wanted, paths = _SEQUENCE[self.requests]
         if wanted != method or url not in {_ORIGIN + path for path in paths}:
             raise ValueError("Unexpected Apple ADI endpoint")
+        operation = OPERATIONS[self.requests]
         self.requests += 1
+        headers = request_headers(headers)
         # Each attempt uses a new, verified connection. A POST is never replayed.
         for attempt in range(2 if method == "GET" else 1):
+            started = time.monotonic()
             connection = http.client.HTTPSConnection("gsa.apple.com", timeout=20, context=apple_tls_context())
             try:
                 connection.request(method, url[len(_ORIGIN):], body=body or None, headers=headers)
                 with connection.getresponse() as response:
+                    data = response.read(_LIMIT + 1)
+                    self.trace.append(trace_entry(operation, response.status, response.getheader("Content-Type"),
+                                                  response.getheader("Retry-After"), len(data),
+                                                  round((time.monotonic() - started) * 1000)))
                     if attempt == 0 and method == "GET" and response.status in (502, 504):
                         continue
-                    data = response.read(_LIMIT + 1)
                     if len(data) > _LIMIT:
                         raise ValueError("Apple ADI response exceeded the size limit")
+                    data = decoded_body(data, response.getheader("Content-Encoding"))
                     return response.status, data, response.getheaders()
             finally:
                 connection.close()
@@ -184,9 +253,14 @@ class WindowsAnisetteLibrary:
             if failures:
                 raise ValueError(failures[0])
             if status:
-                return {"status": status, "requests": transport.requests}
+                failure = {"status": status, "requests": transport.requests}
+                if transport.trace:
+                    failure["trace"] = " > ".join(transport.trace)
+                return failure
             headers = json.loads(self._output(self.client_headers, client))
             result = {"headers": headers}
+            if transport.trace:
+                result["trace"] = " > ".join(transport.trace)
             if mode == "provision":
                 result["state"] = base64.b64encode(self._output(self.client_state, client)).decode("ascii")
             return result
