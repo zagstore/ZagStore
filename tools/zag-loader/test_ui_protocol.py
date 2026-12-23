@@ -407,6 +407,22 @@ class ProtocolTests(unittest.TestCase):
         self.assertNotIn(b"private-token-value", out.getvalue())
         self.assertIn("Diagnostics", json.loads(out.getvalue())["message"])
 
+    def test_anticipated_validation_failures_are_explained(self):
+        for message, phrase in (
+                ("Runtime App Group or isolated Keychain entitlement mismatch", "Your device was not changed"),
+                ("Signed release is not newer than the installed build", "Downgrades are blocked"),
+                ("Local GUI candidates must be newer than the installed build", "Downgrades are blocked"),
+                ("Unexpected integrated Store component inventory", "official Containers IPA")):
+            with self.subTest(message=message):
+                channel, out = self.make_channel(b"")
+                try:
+                    exec(compile("raise ValueError(message)", "zag-personal-ota.py", "exec"))
+                except ValueError as error:
+                    channel.failure(message, error=error)
+                text = json.loads(out.getvalue())["message"]
+                self.assertIn(phrase, text)
+                self.assertNotIn("Unexpected Zag Loader engine failure", text)
+
     def test_failure_reports_safe_exception_context(self):
         for category in (ValueError, KeyError):
             with self.subTest(category=category.__name__):

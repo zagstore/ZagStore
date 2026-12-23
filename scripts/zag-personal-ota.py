@@ -240,6 +240,27 @@ def validate_profile(profile, entitlements, signer, team, identifier, udid, now)
     return expires
 
 
+MEMORY_ENTITLEMENTS = ("com.apple.developer.kernel.increased-memory-limit",
+                       "com.apple.developer.kernel.extended-virtual-addressing")
+
+
+def runtime_entitlements(team, identifier, allowed):
+    """Exactly what desktop.personal_entitlements signs for a Containers component: its
+    App ID, team, isolated Keychain group and the runtime App Group, plus each optional
+    memory entitlement only where Apple's profile grants it as boolean true. Anything
+    else, or a memory entitlement the profile does not grant, is a mismatch."""
+    qualified = team + "." + identifier
+    expected = {"application-identifier": qualified,
+                "com.apple.developer.team-identifier": team,
+                "get-task-allow": True,
+                "keychain-access-groups": [qualified],
+                "com.apple.security.application-groups": ["group.app.zagstore.runtime." + team]}
+    for key in MEMORY_ENTITLEMENTS:
+        if isinstance(allowed, dict) and allowed.get(key) is True:
+            expected[key] = True
+    return expected
+
+
 def validate(ipa, team, udid, root, probe=False, expected_signer=None, *,
              imported_destination=None, imported_components=None, renewal_evidence=False):
     if imported_destination is not None:
@@ -361,11 +382,7 @@ def validate(ipa, team, udid, root, probe=False, expected_signer=None, *,
                 qualified = team + "." + identifier
                 required_group = "group.app.zagstore.runtime." + team
                 allowed = profile.get("Entitlements", {})
-                expected = {"application-identifier": qualified,
-                            "com.apple.developer.team-identifier": team,
-                            "get-task-allow": True,
-                            "keychain-access-groups": [qualified],
-                            "com.apple.security.application-groups": [required_group]}
+                expected = runtime_entitlements(team, identifier, allowed)
                 groups = allowed.get("com.apple.security.application-groups", []) if isinstance(allowed, dict) else []
                 require(identifier == (bundle if component == app else bundle + ".LiveProcess")
                         and isinstance(allowed, dict)
