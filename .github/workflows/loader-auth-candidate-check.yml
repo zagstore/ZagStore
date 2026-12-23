@@ -2,6 +2,7 @@ name: Loader authentication candidate checks
 on:
   push:
     branches: ['candidate/loader-auth-122-windows']
+    paths: ['AppleAuthCore/zag-isideload/**']
 permissions:
   contents: read
 jobs:

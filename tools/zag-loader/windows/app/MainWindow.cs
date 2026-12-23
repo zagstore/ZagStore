@@ -268,8 +268,9 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private static bool ValidEmail(string email) =>
-        email is { Length: > 0 and <= 320 } && email.Count(c => c == '@') == 1 &&
+    internal static bool ValidEmail(string email) =>
+        email is { Length: > 2 and <= 320 } && email.IndexOf('@') > 0 &&
+        email.IndexOf('@') == email.LastIndexOf('@') && email[^1] != '@' &&
         email.All(c => c > ' ' && c < 127);
 
     private void SavePreferences()
@@ -2168,6 +2169,12 @@ public sealed partial class MainWindow : Window
             if (probing) throw new InvalidOperationException("Device discovery is still finishing. Retry the operation.");
             await execute();
         }
+        catch (CredentialPromptCancelledException)
+        {
+            // No credentials were submitted to the engine. Returning from
+            // the account dialog is not an authentication or engine failure.
+            status.Text = priorStatus;
+        }
         catch (Exception error) when (error is IOException or InvalidOperationException or UnauthorizedAccessException
                                        or JsonException or OperationCanceledException or System.ComponentModel.Win32Exception)
         {
@@ -2279,20 +2286,23 @@ public sealed partial class MainWindow : Window
         {
             var login = new CredentialDialog(this, T, newAccount ? null : sessionEmail ?? preferences.Active,
                                              message != "Apple ID session: ", sessionEmail == null ? preferences.Accounts : []);
-            if (login.ShowDialog() != true)
-                return Task.FromResult<string?>(null);
-            var email = login.Email.Trim();
-            if (!ValidEmail(email))
-                return Task.FromResult<string?>(null);
-            sessionEmail = email;
-            string reply = message switch
+            try
             {
-                "Apple ID session: " => JsonSerializer.Serialize(new { email, keep = login.Keep }),
-                "Apple ID credentials: " => JsonSerializer.Serialize(new { email, password = login.Password }),
-                _ => JsonSerializer.Serialize(new { email, password = login.Password, keep = login.Keep })
-            };
-            login.ClearPassword();
-            return Task.FromResult<string?>(reply);
+                if (login.ShowDialog() != true)
+                    return Task.FromResult<string?>(null);
+                var email = login.Email.Trim();
+                if (!ValidEmail(email))
+                    throw new InvalidOperationException(T("Enter a valid Apple ID email address."));
+                sessionEmail = email;
+                string reply = message switch
+                {
+                    "Apple ID session: " => JsonSerializer.Serialize(new { email, keep = login.Keep }),
+                    "Apple ID credentials: " => JsonSerializer.Serialize(new { email, password = login.Password }),
+                    _ => JsonSerializer.Serialize(new { email, password = login.Password, keep = login.Keep })
+                };
+                return Task.FromResult<string?>(reply);
+            }
+            finally { login.ClearPassword(); }
         }
         if (message.StartsWith("Apple verification options:", StringComparison.Ordinal))
         {

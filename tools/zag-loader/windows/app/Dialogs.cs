@@ -228,6 +228,10 @@ internal sealed class CredentialDialog : FormDialog
     private readonly PasswordBox password = new() { MaxLength = 1024 };
     private readonly TextBox revealed = new() { MaxLength = 1024, Visibility = Visibility.Collapsed };
     private readonly CheckBox keep;
+    private readonly TextBlock emailValidation = new() {
+        Visibility = Visibility.Collapsed, TextWrapping = TextWrapping.Wrap,
+        Margin = new Thickness(0, 5, 0, 0), FontSize = 12
+    };
 
     /// macOS-style placeholder over a text control, hidden once it has content.
     private static FrameworkElement Placeholder(UIElement content, string hint, Func<bool> empty, out Action refresh)
@@ -252,6 +256,10 @@ internal sealed class CredentialDialog : FormDialog
         var emailHost = Placeholder(email, Text("name@example.com"), () => email.Text.Length == 0, out var emailHint);
         email.TextChanged += (_,_) => { emailHint(); Validate(); };
         AddField(Text("Apple ID"), email, emailHost);
+        emailValidation.Text = Text("Enter a valid Apple ID email address.");
+        emailValidation.Foreground = Refraction.Paint("Muted");
+        AutomationProperties.SetLiveSetting(emailValidation, AutomationLiveSetting.Polite);
+        Form.Children.Add(emailValidation);
         emailHint();
         var picker = new ContextMenu { Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
         foreach (var address in remembered)
@@ -259,7 +267,7 @@ internal sealed class CredentialDialog : FormDialog
             var option = new MenuItem { Header = address };
             option.Click += (_,_) =>
             {
-                password.Clear();
+                ClearPassword();
                 email.Text = address;
                 keep.IsChecked = true;
                 if (askPassword) password.Focus();
@@ -270,7 +278,7 @@ internal sealed class CredentialDialog : FormDialog
         {
             picker.Items.Add(new Separator());
             var other = new MenuItem { Header = Text("Use another Apple ID") };
-            other.Click += (_,_) => { email.Clear(); email.Focus(); };
+            other.Click += (_,_) => { ClearPassword(); email.Clear(); email.Focus(); };
             picker.Items.Add(other);
             // Grey rounded pull-down with a chevron, as the macOS Menu control.
             var choose = new Button { Cursor = System.Windows.Input.Cursors.Hand, HorizontalAlignment = HorizontalAlignment.Left,
@@ -325,7 +333,7 @@ internal sealed class CredentialDialog : FormDialog
         Form.Children.Add(keep);
         Form.Children.Add(new TextBlock { Text = Text("Save the expiring developer session in Windows Credential Manager. Turning this off removes any saved session for this account. Your password is never saved."),
             FontSize = 11, Foreground = Refraction.Paint("Muted"), Margin = new Thickness(0,10,0,0), TextWrapping = TextWrapping.Wrap });
-        continueButton = Actions("Continue", () => Email.Trim().Contains('@'));
+        continueButton = Actions("Continue", () => MainWindow.ValidEmail(Email.Trim()));
         Validate();
         Loaded += (_, _) => { if (account is not null && askPassword) password.Focus(); else email.Focus(); };
     }
@@ -333,8 +341,11 @@ internal sealed class CredentialDialog : FormDialog
     private Button? continueButton;
     private void Validate()
     {
+        bool valid = MainWindow.ValidEmail(Email.Trim());
         if (continueButton is not null)
-            continueButton.IsEnabled = Email.Trim().Contains('@');
+            continueButton.IsEnabled = valid;
+        emailValidation.Visibility = !valid && Email.Trim().Length > 0
+            ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void AddField(string label, Control field, FrameworkElement host)

@@ -5,6 +5,8 @@ using System.Text.Json;
 
 namespace ZagLoader;
 
+internal sealed class CredentialPromptCancelledException : OperationCanceledException { }
+
 internal static class Engine
 {
     internal static string Root { get; } = Path.GetFullPath(AppContext.BaseDirectory);
@@ -230,6 +232,7 @@ internal static class Engine
             var discard = child.StandardError.BaseStream.CopyToAsync(Stream.Null);
             JsonElement result = default;
             string? failure = null;
+            bool credentialPromptCancelled = false;
             while (await child.StandardOutput.ReadLineAsync() is { } line)
             {
                 if (line.Length > 2_000_000)
@@ -240,6 +243,9 @@ internal static class Engine
                 {
                     case "prompt":
                         var answer = await prompt(item);
+                        if (answer is null && item.Text("message") is
+                            ("Apple ID session credentials: " or "Apple ID credentials: " or "Apple ID session: "))
+                            credentialPromptCancelled = true;
                         var wire = answer is null
                             ? "{\"cancel\":true}"
                             : JsonSerializer.Serialize(new { value = answer });
@@ -264,6 +270,10 @@ internal static class Engine
             await discard;
             if (cancelRequested)
                 throw new InvalidOperationException("Cancelled. Certificate requests may require reconciliation; check the device and signing state before retrying.");
+            if (credentialPromptCancelled && child.ExitCode != 0 &&
+                result.ValueKind != JsonValueKind.Object &&
+                failure?.StartsWith("Installation cancelled.", StringComparison.Ordinal) == true)
+                throw new CredentialPromptCancelledException();
             if (result.ValueKind != JsonValueKind.Object ||
                 (child.ExitCode != 0 && (failure is not null || result.Text("signing_setup") != "incomplete"
                     || result.Text("installed_bundle").Length == 0)))
