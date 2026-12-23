@@ -65,6 +65,8 @@ public sealed partial class MainWindow : Window
     private string? sessionEmail;
     private string? automaticSessionAccount;
     private readonly AuthTimeline authTimeline = new();
+    private Button addAccountCommand = null!;
+    private Func<JsonElement, Task<string?>>? smokePrompt;
     private string diagnosticText = "";
     private Button copyDiagnostics = null!;
     private string search = "";
@@ -119,10 +121,17 @@ public sealed partial class MainWindow : Window
         {
             _ = RefreshTranslationsOnLaunchAsync();
             _ = RefreshChannelCaptionAsync();
-            await CheckUpdateCapabilityAsync();
-            await RefreshPairedTvRowsAsync();
-            await RefreshDevicesAsync();
-            await RefreshSessionsAsync();
+            try
+            {
+                await CheckUpdateCapabilityAsync();
+                await RefreshPairedTvRowsAsync();
+                await RefreshDevicesAsync();
+                await RefreshSessionsAsync();
+            }
+            catch (Exception error) when (error is not (OutOfMemoryException or StackOverflowException))
+            {
+                ReportUnexpected(error);
+            }
             refresh.Start();
             RequestAnalyticsConsent();
             ConfigureAnalytics();
@@ -315,6 +324,7 @@ public sealed partial class MainWindow : Window
         BrushFor("Ghost", "#8CFFFFFF", "#08FFFFFF");
         BrushFor("DisclosureHoverBrush", "#122F4FD6", "#128EA3FF");
         BrushFor("Live", "#28CD41", "#32D74B");
+        BrushFor("Danger", "#C42B36", "#FF6B6B");
         // ZagSwitch: the website's --bg-sunken, --border-strong, --text-primary and --focus-ring.
         BrushFor("SwitchTrack", "#EEF2F9", "#03040A");
         BrushFor("SwitchEdge", "#2E1E305A", "#33A0B4FF");
@@ -978,7 +988,7 @@ public sealed partial class MainWindow : Window
             accountActions.Children.Add(b);
             return b;
         }
-        Command("plus","Apple ID",async (_,_) => await SignInAsync(true));
+        addAccountCommand = Command("plus","Apple ID",async (_,_) => await SignInAsync(true));
         accountActions.Children.Add(new Border { Height = 1, Background = Paint("Edge"), Margin = new Thickness(0,0,0,14) });
         appIdsCommand = Command("appids","Manage App IDs",(_,_) => _ = AppIdsAsync(),"Ctrl+Shift+A");
         pair = Command("pair","Manage Pairing File",async (_,_) => await PairDeviceAsync(),"Ctrl+P");
@@ -1268,7 +1278,8 @@ public sealed partial class MainWindow : Window
             foreach (var action in AccountMenu.Actions(Valid(account)))
             {
                 var item = new MenuItem { Header = T(AccountMenu.Title(action)) };
-                if (AccountMenu.Destructive(action)) item.Foreground = Paint("Danger");
+                // A resource reference never throws and follows Light/Dark changes.
+                if (AccountMenu.Destructive(action)) item.SetResourceReference(ForegroundProperty, "Danger");
                 item.Click += async (_,_) => { if (!busy) { row.IsSelected = true; await AccountActionAsync(action, email); } };
                 menu.Items.Add(item);
             }
@@ -1946,7 +1957,7 @@ public sealed partial class MainWindow : Window
             $"{target.Name}\n{info.Model} · tvOS {info.Version}\n{info.Udid}",[]).ShowDialog();
     });
 
-    private Task InstallSelectedTvAsync(Device target, string file) => RunOperationAsync(async () =>
+    private Task InstallSelectedTvAsync(Device target, string file) => RunOperationAsync(OperationScope.Installation, async () =>
     {
         var info = await VerifySelectedTvAsync(target);
         await InstallTvPackageAsync(new AppleTvWindow.InstallSelection(target.Id, info.Udid, info.Version, file));
@@ -2015,6 +2026,82 @@ public sealed partial class MainWindow : Window
                 else UpdateActions();
             }
         }
+    }
+
+    /// Installed smoke test of the Apple ID UI path (CI only). It uses the
+    /// packaged engine with a synthetic account and in-memory preferences.
+    /// Every prompt is cancelled. On a runner with no ADI profile, the first
+    /// prompt is the local ADI consent, which comes before any Apple request.
+    internal async Task AccountSmokeAsync()
+    {
+        static void Require(bool ok, string what)
+        {
+            if (!ok) throw new InvalidOperationException("Account smoke test: " + what);
+        }
+        string[] Menu(int row) => ((FrameworkElement)accountList.Items[row]).ContextMenu.Items
+            .OfType<MenuItem>().Select(item => (string)item.Header).ToArray();
+        string[] Expected(bool signedIn) => AccountMenu.Actions(signedIn).Select(a => T(AccountMenu.Title(a))).ToArray();
+
+        var email = $"zag-smoke-{Guid.NewGuid():N}@example.invalid";
+        preferences.Accounts = [email];
+        preferences.Active = email;
+        // Real session status from the packaged engine, then the real rows.
+        // This is the path that crashed at launch with a remembered account.
+        await RefreshSessionsAsync();
+        Require(accountList.Items.Count == 1 && Menu(0).SequenceEqual(Expected(false)), "signed-out account menu");
+        accounts = [new Account(email, "", DateTimeOffset.UtcNow.AddDays(1).ToUnixTimeSeconds())];
+        foreach (var theme in new[] { "Light", "Dark" })
+        {
+            preferences.Theme = theme;
+            ApplyTheme();
+            RenderAccounts();
+            Require(Menu(0).SequenceEqual(Expected(true)), "signed-in account menu (" + theme + ")");
+        }
+
+        // The sign-in dialog itself can be created, shown and closed.
+        var dialog = new CredentialDialog(this, T, null, true, preferences.Accounts);
+        dialog.Show();
+        dialog.UpdateLayout();
+        Require(dialog.IsLoaded, "Apple ID dialog did not load");
+        dialog.Close();
+
+        // + Apple ID through the real button and command handler.
+        bool installationUi = false;
+        var prompts = new List<string>();
+        smokePrompt = prompt =>
+        {
+            prompts.Add(prompt.Text("message"));
+            installationUi |= progress.Visibility == Visibility.Visible;
+            return Task.FromResult<string?>(null);
+        };
+        try
+        {
+            var peer = new System.Windows.Automation.Peers.ButtonAutomationPeer(addAccountCommand);
+            ((System.Windows.Automation.Provider.IInvokeProvider)peer.GetPattern(
+                System.Windows.Automation.Peers.PatternInterface.Invoke)!).Invoke();
+            var wait = Stopwatch.StartNew();
+            do
+            {
+                await Task.Delay(100);
+                installationUi |= progress.Visibility == Visibility.Visible;
+            } while ((busy || prompts.Count == 0) && wait.Elapsed < TimeSpan.FromSeconds(90));
+        }
+        finally
+        {
+            smokePrompt = null;
+        }
+        Require(prompts.Count > 0, "+ Apple ID never reached a sign-in prompt");
+        Require(!busy, "+ Apple ID did not finish after Cancel");
+        Require(!installationUi && progress.Visibility != Visibility.Visible,
+                "+ Apple ID showed installation progress or Cancel installation");
+        Require(preferences.Accounts.SequenceEqual([email]) && preferences.Active == email,
+                "cancelling sign-in changed the remembered accounts");
+
+        // Sign Out keeps the account; the window is still alive afterwards.
+        await SignOutAsync(email, forget: false);
+        Require(preferences.Accounts.SequenceEqual([email]) && preferences.Active == email, "Sign Out removed the account");
+        Require(progress.Visibility != Visibility.Visible, "Sign Out showed installation progress");
+        Console.Error.WriteLine("PASS: account UI smoke test (" + prompts.Count + " prompt(s) cancelled)");
     }
 
     internal async Task CaptureSmokeAsync(string directory)
@@ -2139,7 +2226,9 @@ public sealed partial class MainWindow : Window
         RenderAccounts();
     }
 
-    private async Task RunOperationAsync(Func<Task> execute)
+    private Task RunOperationAsync(Func<Task> execute) => RunOperationAsync(OperationScope.Device, execute);
+
+    private async Task RunOperationAsync(OperationScope scope, Func<Task> execute)
     {
         if (busy)
             return;
@@ -2150,15 +2239,21 @@ public sealed partial class MainWindow : Window
         diagnosticText = "";
         authTimeline.Clear();
         copyDiagnostics.Visibility = Visibility.Collapsed;
-        progressLabel.Text = T("Preparing…");
-        progress.Visibility = Visibility.Visible;
-        progress.IsIndeterminate = true;
+        if (OperationUi.ShowsInstallationProgress(scope))
+        {
+            progressLabel.Text = T("Preparing…");
+            progress.Visibility = Visibility.Visible;
+            progress.IsIndeterminate = true;
+        }
         UpdateActions();
         try
         {
-            var wait = System.Diagnostics.Stopwatch.StartNew();
-            while (probing && wait.Elapsed < TimeSpan.FromSeconds(50)) await Task.Delay(50);
-            if (probing) throw new InvalidOperationException("Device discovery is still finishing. Retry the operation.");
+            if (OperationUi.WaitsForDeviceDiscovery(scope))
+            {
+                var wait = System.Diagnostics.Stopwatch.StartNew();
+                while (probing && wait.Elapsed < TimeSpan.FromSeconds(50)) await Task.Delay(50);
+                if (probing) throw new InvalidOperationException("Device discovery is still finishing. Retry the operation.");
+            }
             await execute();
         }
         catch (CredentialPromptCancelledException)
@@ -2178,6 +2273,13 @@ public sealed partial class MainWindow : Window
             // The ordered ADI / sign-in timeline: phases, times and status codes only.
             if (!authTimeline.IsEmpty) diagnosticText += "\nTimeline:\n" + authTimeline.Text;
             copyDiagnostics.Visibility = Visibility.Visible;
+        }
+        catch (Exception error) when (error is not (OutOfMemoryException or StackOverflowException))
+        {
+            // Any other failure ends this operation with a report; it never
+            // closes the application.
+            operationFailed = true;
+            ReportUnexpected(error);
         }
         finally
         {
@@ -2263,8 +2365,23 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    /// An unexpected exception, shown in place of a crash. Copy Diagnostics
+    /// gets the exception type and stack frames (code locations only, no
+    /// message text, which could carry data) and the sign-in timeline.
+    internal void ReportUnexpected(Exception error)
+    {
+        status.Text = T("Unexpected Zag Loader engine failure.");
+        var frames = string.Join("\n", (error.StackTrace ?? "").Split('\n').Select(line => line.Trim()).Take(12));
+        diagnosticText = "Zag Loader " + VersionLabel(CurrentVersion.ToString(3),CurrentVersion.Revision) + " Windows\n" +
+                         diagnosticText + error.GetType().FullName + "\n" + frames;
+        if (!authTimeline.IsEmpty) diagnosticText += "\nTimeline:\n" + authTimeline.Text;
+        copyDiagnostics.Visibility = Visibility.Visible;
+    }
+
     private Task<string?> PromptAsync(JsonElement prompt)
     {
+        if (smokePrompt is { } smokeAnswer)
+            return smokeAnswer(prompt);
         var message = prompt.Text("message");
         var confirmation = prompt.Text("confirmation");
         if (!string.IsNullOrEmpty(confirmation))
@@ -2384,7 +2501,7 @@ public sealed partial class MainWindow : Window
     private string? ReusableSession(string? email) =>
         SessionReuse.Account(email, accounts.Select(a => (a.Email, a.Expires)), DateTimeOffset.UtcNow);
 
-    private Task AppIdsAsync() => RunOperationAsync(async () =>
+    private Task AppIdsAsync() => RunOperationAsync(OperationScope.Account, async () =>
     {
         var entries = new List<string>();
         automaticSessionAccount = ReusableSession(preferences.Active);
@@ -2398,7 +2515,7 @@ public sealed partial class MainWindow : Window
         status.Text = T("Ready");
     });
 
-    private Task SignInAsync(bool add) => RunOperationAsync(async () =>
+    private Task SignInAsync(bool add) => RunOperationAsync(OperationScope.Account, async () =>
     {
         newAccount = add;
         status.Text = T("Signing in…");
@@ -2419,7 +2536,7 @@ public sealed partial class MainWindow : Window
     /// this one account from the list. Neither revokes certificates, deletes
     /// apps or touches another account. If the engine cannot confirm the
     /// session was removed, nothing is removed from the list.
-    private Task SignOutAsync(string email, bool forget) => RunOperationAsync(async () =>
+    private Task SignOutAsync(string email, bool forget) => RunOperationAsync(OperationScope.Account, async () =>
     {
         if (forget)
         {
@@ -2438,7 +2555,7 @@ public sealed partial class MainWindow : Window
         status.Text = T("Signed out locally");
     });
 
-    private Task CertificatesAsync() => RunOperationAsync(async () =>
+    private Task CertificatesAsync() => RunOperationAsync(OperationScope.Account, async () =>
     {
         var rows = new List<CertificateRow>();
         status.Text = T("Loading certificates…");
@@ -2524,7 +2641,7 @@ public sealed partial class MainWindow : Window
         if (!CanInstall || selected is not { } target ||
             (localCandidate && (file is null || target.Transport != "usb")))
             return Task.CompletedTask;
-        return RunOperationAsync(async () =>
+        return RunOperationAsync(OperationScope.Installation, async () =>
         {
             var arguments = new List<string> { "--usb-transport", "standalone", "--native-gui-dev",
                                                "--target-udid", target.Id, "--target-transport", target.Transport };
@@ -2651,7 +2768,7 @@ public sealed partial class MainWindow : Window
     private Task FindRescueAsync()
     {
         if (!CanInstall || selected is not { Transport: "usb" } target) return Task.CompletedTask;
-        return RunOperationAsync(async () =>
+        return RunOperationAsync(OperationScope.Installation, async () =>
         {
             rescueDeviceId = null; rescueTeam = null;
             var inventory = await Engine.DeviceAsync("--target",target.Id,"usb","inventory");
@@ -2678,7 +2795,7 @@ public sealed partial class MainWindow : Window
     {
         if (!CanInstall || selected is not { Transport: "usb" } target)
             return Task.CompletedTask;
-        return RunOperationAsync(async () =>
+        return RunOperationAsync(OperationScope.Installation, async () =>
         {
             var id = target.Id.ToLowerInvariant();
             status.Text = T("Checking existing Zag Store installation…");
@@ -2739,7 +2856,7 @@ public sealed partial class MainWindow : Window
         await RefreshPairedTvRowsAsync();
         if (!accepted || tv.Selection is not { } target)
             return;
-        await RunOperationAsync(() => InstallTvPackageAsync(target));
+        await RunOperationAsync(OperationScope.Installation, () => InstallTvPackageAsync(target));
     }
 
     private async Task InstallTvPackageAsync(AppleTvWindow.InstallSelection target)

@@ -120,6 +120,35 @@ Check(AccountMenu.Active("B@example.com", remembered) == "B@example.com", "after
 Check(AccountMenu.Active("b@example.com", new[] { "a@example.com", "c@example.com" }) == "a@example.com", "forgetting the selected account selects the first remaining one");
 Check(AccountMenu.Active("a@example.com", new[] { "a@example.com", "c@example.com" }) == "a@example.com", "forgetting another account keeps the selection");
 Check(AccountMenu.Active("a@example.com", Array.Empty<string>()) is null, "forgetting the last account leaves none selected");
+
+// Apple ID work never drives the installation pill or waits for device discovery.
+Check(OperationUi.ShowsInstallationProgress(OperationScope.Installation), "installations show installation progress and Cancel installation");
+Check(!OperationUi.ShowsInstallationProgress(OperationScope.Account), "sign-in, Sign Out, App IDs and certificates do not show installation progress");
+Check(!OperationUi.ShowsInstallationProgress(OperationScope.Device), "device tools do not show installation progress");
+Check(!OperationUi.WaitsForDeviceDiscovery(OperationScope.Account), "the Apple ID dialog does not wait for device discovery");
+Check(OperationUi.WaitsForDeviceDiscovery(OperationScope.Installation), "installations still wait for device discovery");
+
+// Every theme colour the code looks up must exist: a missing key throws in
+// WPF (the 1.2.3 (8) candidate crashed at launch on Paint("Danger")).
+var appSource = Path.GetFullPath(Path.Combine(Directory.GetCurrentDirectory(), "..", "app"));
+Check(File.Exists(Path.Combine(appSource, "MainWindow.cs")), "application source found for the resource check");
+var code = string.Join("\n", Directory.GetFiles(appSource, "*.cs").Select(File.ReadAllText));
+var xaml = File.ReadAllText(Path.Combine(appSource, "App.xaml"));
+var defined = new HashSet<string>(
+    System.Text.RegularExpressions.Regex.Matches(code, @"BrushFor\(""(\w+)""").Select(m => m.Groups[1].Value)
+    .Concat(System.Text.RegularExpressions.Regex.Matches(xaml, @"x:Key=""(\w+)""").Select(m => m.Groups[1].Value)));
+var used = new SortedSet<string>();
+foreach (System.Text.RegularExpressions.Match call in System.Text.RegularExpressions.Regex.Matches(code, @"\bPaint\(([^()]*)\)"))
+    foreach (System.Text.RegularExpressions.Match key in System.Text.RegularExpressions.Regex.Matches(call.Groups[1].Value, @"""(\w+)"""))
+        used.Add(key.Groups[1].Value);
+foreach (var pattern in new[] { @"\bSymbol\(""[^""]+"",\s*[\d.]+,\s*""(\w+)""", @"\bLabel\([^;\n]*?,\s*[\d.]+,\s*""(\w+)""",
+                                @"SetResourceReference\([^,]+,\s*""(\w+)""\)", @"Resources\[""(\w+)""\]" })
+    foreach (System.Text.RegularExpressions.Match key in System.Text.RegularExpressions.Regex.Matches(code, pattern))
+        used.Add(key.Groups[1].Value);
+foreach (System.Text.RegularExpressions.Match key in System.Text.RegularExpressions.Regex.Matches(xaml, @"\{(?:Dynamic|Static)Resource (\w+)\}"))
+    used.Add(key.Groups[1].Value);
+var missing = used.Where(key => !defined.Contains(key)).ToArray();
+Check(used.Count > 20 && missing.Length == 0, "every theme key used is defined" + (missing.Length > 0 ? ": missing " + string.Join(", ", missing) : $" ({used.Count} keys)"));
 Directory.Delete(root, true);
 Console.WriteLine($"SUCCESS: {passed} Windows logic checks passed");
 

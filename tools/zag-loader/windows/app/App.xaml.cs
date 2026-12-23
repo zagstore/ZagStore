@@ -29,6 +29,24 @@ public partial class App : Application
         }
 #else
         bool smoke = e.Args is ["--smoke-test"];
+        // Last resort for exceptions from event handlers (async void): report
+        // them in the window instead of closing Zag Loader. The smoke test
+        // fails on any of them.
+        DispatcherUnhandledException += (_, args) =>
+        {
+            if (smoke)
+            {
+                Console.Error.WriteLine(args.Exception);
+                args.Handled = true;
+                Shutdown(1);
+                return;
+            }
+            if (MainWindow is ZagLoader.MainWindow window && args.Exception is not (OutOfMemoryException or StackOverflowException))
+            {
+                window.ReportUnexpected(args.Exception);
+                args.Handled = true;
+            }
+        };
         try
         {
             MainWindow = new MainWindow(smoke);
@@ -54,6 +72,7 @@ public partial class App : Application
                 var sanitised = Analytics.Sanitise(fixture.RootElement, "11111111111111111111111111111111");
                 if (sanitised is null || sanitised.Contains("secret", StringComparison.Ordinal))
                     throw new InvalidOperationException("Analytics field filtering failed.");
+                await ((ZagLoader.MainWindow)MainWindow).AccountSmokeAsync();
                 if (Environment.GetEnvironmentVariable("ZAG_SMOKE_SCREENSHOTS") is { Length: > 0 } folder)
                     await ((ZagLoader.MainWindow)MainWindow).CaptureSmokeAsync(folder);
                 Shutdown(0);

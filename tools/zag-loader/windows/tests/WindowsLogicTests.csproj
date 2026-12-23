@@ -12,5 +12,6 @@
     <Compile Include="../app/Analytics.cs" Link="Analytics.cs" />
     <Compile Include="../app/AuthTimeline.cs" Link="AuthTimeline.cs" />
     <Compile Include="../app/AccountMenu.cs" Link="AccountMenu.cs" />
+    <Compile Include="../app/OperationScope.cs" Link="OperationScope.cs" />
   </ItemGroup>
 </Project>
