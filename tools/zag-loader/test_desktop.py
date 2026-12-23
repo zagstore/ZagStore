@@ -134,10 +134,12 @@ class PersistentSessionTests(unittest.TestCase):
         self.assertEqual(portal.handle({"event": "saved_session"}), session)
         portal.handle({"event": "team", "account": "123456", "teams": []})
         self.assertTrue(portal.handle({"event": "session_validated", "session": session}))
-        item, payload = store.write_session.call_args.args
-        self.assertEqual(item, desktop.session_scope("TEST@example.com"))
-        self.assertEqual(json.loads(payload), session)
-        self.assertNotEqual(item, desktop.session_scope("other@example.com"))
+        # An identical, Apple-validated session is read back under its exact
+        # account scope and deliberately not rewritten (persist_validated_session).
+        store.write_session.assert_not_called()
+        scopes = {call.args[0] for call in store.read_session.call_args_list}
+        self.assertEqual(scopes, {desktop.session_scope("TEST@example.com")})
+        self.assertNotIn(desktop.session_scope("other@example.com"), scopes)
         store.write.assert_not_called()
         store.delete_session.assert_not_called()
 
