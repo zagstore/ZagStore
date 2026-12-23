@@ -1,0 +1,2 @@
+e636a350b82c937a063260a402f7c43723bed80b1343c9c6906f91e023d6a810  ZagLoader-1.2.3-build.8-windows-x64-unsigned.exe
+8ac509cda9f306c66c89c87732b1c6548bed53d1ec0e569e17cb2d0f8507a03e  ZagLoader-1.2.3-build.8-windows-x64.zip
