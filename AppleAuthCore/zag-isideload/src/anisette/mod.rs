@@ -133,6 +133,14 @@ impl AnisetteData {
             "svct": "iCloud"
         });
 
+        // Match the native apple-auth GrandSlam plist schema. The legacy
+        // remote provider keeps its existing string representation.
+        if !self.local_headers.is_empty() {
+            for (key, value) in [("bootstrap", true), ("icscrec", true), ("pbe", false), ("prkgen", true)] {
+                cpd.insert(key.to_string(), plist::Value::Boolean(value));
+            }
+        }
+
         for (key, value) in headers {
             cpd.insert(key.to_string(), plist::Value::String(value));
         }
@@ -290,9 +298,17 @@ mod tests {
         .into_iter()
         .map(|(key, value)| (key.into(), value.into()))
         .collect();
-        let adapted = AnisetteData::from_local_headers(&headers)
-            .unwrap()
-            .get_headers();
+        let native = AnisetteData::from_local_headers(&headers).unwrap();
+        let adapted = native.get_headers();
+        let cpd = native.get_client_provided_data();
+        for (key, expected) in [("bootstrap", true), ("icscrec", true), ("pbe", false), ("prkgen", true)] {
+            assert_eq!(cpd.get(key), Some(&plist::Value::Boolean(expected)));
+        }
+        assert_eq!(cpd.get("loc"), Some(&plist::Value::String("en_US".into())));
+        assert_eq!(cpd.get("X-Apple-I-MD"), Some(&plist::Value::String("otp".into())));
+        assert!(!cpd.contains_key("Authorization"));
+        assert_eq!(data().get_client_provided_data().get("bootstrap"),
+                   Some(&plist::Value::String("true".into())));
         assert_eq!(adapted["X-Apple-I-MD-RINFO"], "routing");
         assert_eq!(adapted["X-Apple-I-MD-LU"], "local-user");
         assert!(!adapted.contains_key("Authorization"));
