@@ -295,6 +295,31 @@ class Channel:
         # Exact local validation messages only; never infer Apple error codes
         # or display arbitrary authentication payloads in the main interface.
         guidance = {
+            # Anticipated pre-installation validation failures (1.2.2): say what was checked,
+            # that the device was not changed, and what to do next.
+            "Runtime App Group or isolated Keychain entitlement mismatch":
+                "Zag Loader stopped before installing: the signed Zag Containers app did not match the entitlements "
+                "Apple's provisioning profile granted (runtime App Group, isolated Keychain or memory). "
+                "Your device was not changed. Try again; if this persists, install the Standard configuration.",
+            "Signed entitlements exceed the profile":
+                "Zag Loader stopped before installing: the signed app would use entitlements Apple's provisioning profile "
+                "does not grant. Your device was not changed. Try again.",
+            "Unexpected integrated Store component inventory":
+                "This Zag Containers IPA contains unexpected components, so it was not installed. Use the official "
+                "Containers IPA. Your device was not changed.",
+            "Signed release is not newer than the installed build":
+                "This Zag Store build is not newer than the one on your device, so it was not installed. Downgrades are "
+                "blocked to protect your data. To install an older build, first remove Zag Store from the device.",
+            "Local GUI candidates must be newer than the installed build":
+                "This local Zag Store build is not newer than the one on your device, so it was not installed. Downgrades "
+                "are blocked to protect your data. To install an older build, first remove Zag Store from the device.",
+            "Local candidate lacks the required Signing Setup capabilities":
+                "This Zag Store IPA does not support installation with an Apple ID (Signing Setup). Use an official "
+                "Zag Store 1.1.0 Beta 3 or newer IPA.",
+            "The selected IPA is not the Containers configuration. Choose the matching file, or change Include Zag Containers.":
+                "The selected IPA is not the Containers configuration. Choose the Containers IPA, or turn off Include Zag Containers.",
+            "The selected IPA is not the Standard configuration. Choose the matching file, or change Include Zag Containers.":
+                "The selected IPA is not the Standard configuration. Choose the Standard IPA, or turn on Include Zag Containers.",
             "Choose a valid Apple verification option or enter the current six-digit code":
                 "Choose a verification method or enter the current six-digit code for an active challenge.",
             "Expected a six-digit Apple verification code":
@@ -381,7 +406,7 @@ class Channel:
             "Local anisette is not configured",
             "TypeError", "KeyError", "OSError", "BadZipFile", "InvalidFileException",
         ):
-            guidance[local] = local + "."
+            guidance.setdefault(local, local + ".")  # keep a fuller explanation above
         detail = guidance.get(message)
 
         if detail is None:

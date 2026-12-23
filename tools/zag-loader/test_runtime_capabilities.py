@@ -144,6 +144,30 @@ class RuntimeCapabilitiesTests(unittest.TestCase):
         p["Entitlements"][eva] = True
         self.assertNotIn(eva, desktop.personal_entitlements(artifact, p, LEAF, TEAM, UDID))
 
+    def test_post_signing_validation_expects_exactly_what_signing_produces(self):
+        # 1.2.2 regression (Local Zag Store, Containers, iPhone 12): when Apple's profile granted a
+        # memory entitlement, signing added it and post-signing validation then refused the app:
+        # "Runtime App Group or isolated Keychain entitlement mismatch".
+        iml, eva = desktop.INCREASED_MEMORY_LIMIT, desktop.EXTENDED_VIRTUAL_ADDRESSING
+        self.assertEqual(artifact.MEMORY_ENTITLEMENTS, (iml, eva))
+        for suffix in ("", ".LiveProcess"):
+            identifier = artifact.mapped_bundle(TEAM) + suffix
+            for grant in ({}, {iml: True}, {eva: True}, {iml: True, eva: True}, {iml: 1, eva: "true"}):
+                with self.subTest(suffix=suffix, grant=grant):
+                    p = profile(suffix)
+                    p["Entitlements"].update(grant)
+                    signed = desktop.personal_entitlements(artifact, p, LEAF, TEAM, UDID, suffix, runtime_group=True)
+                    self.assertEqual(artifact.runtime_entitlements(TEAM, identifier, p["Entitlements"]), signed)
+        # Never more than the profile grants: an ungranted memory entitlement is still a mismatch.
+        p = profile()
+        signed = desktop.personal_entitlements(artifact, p, LEAF, TEAM, UDID, runtime_group=True)
+        self.assertNotEqual(artifact.runtime_entitlements(TEAM, artifact.mapped_bundle(TEAM), p["Entitlements"]),
+                            dict(signed, **{iml: True}))
+        source = (ROOT / "scripts/zag-personal-ota.py").read_text()
+        self.assertIn("expected = runtime_entitlements(team, identifier, allowed)", source)
+        self.assertIn("and entitlements == expected,", source)
+        self.assertIn('require(grants(entitlements, profile.get("Entitlements")), "Signed entitlements exceed the profile")', source)
+
     def test_extended_addressing_consent_and_result(self):
         portal = desktop.Provisioning(None, UDID, Mock(), "openssl", lambda _: TEAM, Mock(),
                                       native_helper="native", runtime_group=True,
