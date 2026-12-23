@@ -177,6 +177,43 @@ def validate_saved_session(value, email, now=None):
     return value
 
 
+def persist_validated_session(store, email, value, previous, notify):
+    """Persist only an authenticated, account-bound session; avoid unchanged writes."""
+    item = session_scope(email)
+    value = validate_saved_session(value, email)
+    payload = json.dumps(value, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    require(len(payload) <= 8192, "Saved Apple ID session exceeds storage limit")
+
+    def readback():
+        notify("keychain_readback")
+        raw = store.read_session(item)
+        require(raw is not None and len(raw) <= 8192,
+                "Apple ID authenticated, but the saved Keychain session could not be read back")
+        try:
+            return validate_saved_session(json.loads(raw), email)
+        except (ValueError, TypeError, UnicodeError):
+            raise ValueError("Apple ID authenticated, but the saved Keychain session is invalid") from None
+
+    if previous is not None:
+        keys = ("account", "accountID", "token", "expires")
+        require({key: value[key] for key in keys} == previous,
+                "Saved Apple ID session identity changed")
+        # The cached credential was validated by Apple. Read the exact item
+        # again rather than rewriting an unchanged token or restoring a deleted
+        # one. Only the non-secret team display name may need to be updated.
+        current = readback()
+        require({key: current[key] for key in keys} == previous,
+                "Saved Apple ID session changed during authentication")
+        if current == value:
+            return current
+
+    notify("keychain_write")
+    store.write_session(item, payload)
+    restored = readback()
+    require(restored == value, "Apple ID authenticated, but the saved Keychain session does not match")
+    return restored
+
+
 def local_session_status(store, email):
     """Only local, non-secret metadata; no Apple requests or Keychain writes."""
     raw = store.read_session(session_scope(email))
@@ -851,24 +888,12 @@ class Provisioning:
             if self.keep_session:
                 if self.session_team_name:
                     value = dict(value, teamName=self.session_team_name)
-                item = session_scope(self.email)
-                if isinstance(channel, Channel):
-                    channel.send({"type": "session_diagnostic", "phase": "keychain_write"})
-                payload = json.dumps(value, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
-                require(len(payload) <= 8192, "Saved Apple ID session exceeds storage limit")
-                self.store.write_session(item, payload)
-                # Read back the exact account's stored session before reporting
-                # success, rather than guessing from successful Apple authentication.
-                if isinstance(channel, Channel):
-                    channel.send({"type": "session_diagnostic", "phase": "keychain_readback"})
-                persisted = self.store.read_session(item)
-                require(persisted is not None and len(persisted) <= 8192,
-                        "Apple ID authenticated, but the saved Keychain session could not be read back")
-                try:
-                    restored = validate_saved_session(json.loads(persisted), self.email)
-                except (ValueError, TypeError, UnicodeError):
-                    raise ValueError("Apple ID authenticated, but the saved Keychain session is invalid") from None
-                require(restored == value, "Apple ID authenticated, but the saved Keychain session does not match")
+                def notify(phase):
+                    if isinstance(channel, Channel):
+                        channel.send({"type": "session_diagnostic", "phase": phase})
+
+                restored = persist_validated_session(
+                    self.store, self.email, value, self.saved_session, notify)
                 # The private event carries only non-secret display metadata.
                 channel = getattr(self.approve, "__self__", None)
                 from ui_protocol import Channel

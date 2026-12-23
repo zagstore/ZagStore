@@ -1,5 +1,5 @@
-# Zag Store fork of nab138/isideload, selectively updated from upstream commit
-# aa13fece9b77eee5f16c682a1e36d3306a9befc9 (0.6.4). Only sign-in,
+# Zag Store fork of nab138/isideload, pinned to upstream commit
+# aa13fece9b77eee5f16c682a1e36d3306a9befc9 (crate 0.6.4; security-preserving backport). Only sign-in,
 # developer portal and anisette are kept; see PROVENANCE.md for every change.
 [package]
 name = "zag-isideload"
@@ -19,7 +19,7 @@ default = []
 live-network = []
 
 [dependencies]
-plist = "1.10"
+plist = "1.10.5"
 plist-macro = "0.1.6"
 reqwest = { version = "0.13.5", default-features = false, features = ["json", "gzip", "rustls-no-provider", "http2", "charset"] }
 thiserror = "2.0.21"
@@ -50,4 +50,4 @@ zeroize = "1.8"
 
 [dev-dependencies]
 tokio = { version = "1.54", features = ["macros", "rt"] }
-rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+rustls = { version = "0.23.48", default-features = false, features = ["ring", "std"] }

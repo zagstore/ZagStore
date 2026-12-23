@@ -1,0 +1,42 @@
+name: Loader recent-upstream focused dependency parity
+on:
+  push:
+    branches: ['candidate/loader-auth-064-windows']
+    paths: ['.github/workflows/loader-auth-064-parity.yml']
+permissions:
+  contents: read
+jobs:
+  protocol:
+    if: github.event.repository.private
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Focused saved-session storage tests
+        working-directory: tools/zag-loader
+        run: python3 -m unittest test_session_write.py
+      - name: Resolve three upstream dependency patch versions
+        working-directory: AppleAuthCore/zag-isideload
+        run: |
+          cargo update -p rustls --precise 0.23.48
+          cargo update -p rustls-webpki --precise 0.103.17
+          cargo update -p plist --precise 1.10.5
+      - name: Export resolved dependency metadata
+        working-directory: AppleAuthCore/zag-isideload
+        run: |
+          python3 - <<'PY'
+          import base64, textwrap
+          from pathlib import Path
+          print("ZAG_LOCK_BEGIN")
+          for line in textwrap.wrap(base64.b64encode(Path("Cargo.lock").read_bytes()).decode(), 120):
+              print(line)
+          print("ZAG_LOCK_END")
+          PY
+      - name: Auth and network policy checks
+        working-directory: AppleAuthCore/zag-isideload
+        run: |
+          cargo test --locked --lib auth::
+          cargo test --locked --lib net_policy::
+          cargo check --locked --features live-network --example zag_desktop
