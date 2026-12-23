@@ -30,7 +30,7 @@ manual:
   # Build 16: explicit attribution, modification notice and corresponding
   # source (GPL-3.0 and AGPL-3.0 sections 5 and 6, AGPL-3.0 section 13).
   # The three URLs are created at publication (docs/BETA3-SOURCE-PUBLICATION.md).
-  - name: "Zag Containers and Zag Store: source and modification notices"
+  - name: "Zag Containers and Zag Store - Source and Modification Notices"
     body: |-
       Zag Containers is based on LiveContainer (https://github.com/LiveContainer/LiveContainer) by the LiveContainer contributors. It has been modified by Zag Store from 18 December 2026; ZAG-CHANGES.md in the modified source lists the changes. Zag Containers is licensed under the GNU Affero General Public License, version 3 (the LiveContainer entry on this page has the full text).
 
@@ -40,8 +40,8 @@ manual:
 
       These programs are distributed WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the licences for details.
 
-      Complete corresponding source code for Zag Store 1.1.0 Beta 3 (build 16), free of charge:
-      Zag Store: https://github.com/zagstore/ZagStore/tree/v1.1.0-beta.3
+      Complete corresponding source code for Zag Store 1.1.0 Beta 4 (build 17), free of charge:
+      Zag Store: https://github.com/zagstore/ZagStore/tree/v1.1.0-beta.4
       Zag Containers runtime (modified LiveContainer): https://github.com/zagstore/ZagContainers-LiveContainer/tree/v1.1.0-beta.3
       litehook (modified): https://github.com/zagstore/ZagContainers-litehook/tree/v1.1.0-beta.3
 

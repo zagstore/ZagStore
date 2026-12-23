@@ -157,7 +157,7 @@ def evaluate(beta, info, ipa_sha, ipa_name, payload, previous=None, website=None
     build = str(info.get("CFBundleVersion", ""))
     # Public builds continue sequentially across marketing versions.
     # The prerelease number starts again for the new version.
-    approved_builds = {("1.1.0", 1): "11", ("1.1.0", 2): "15", ("1.1.0", 3): "16"}
+    approved_builds = {("1.1.0", 1): "11", ("1.1.0", 2): "15", ("1.1.0", 3): "16", ("1.1.0", 4): "17"}
     expected_build = str(beta) if stable else approved_builds.get(
         (version, beta), str(beta))
 

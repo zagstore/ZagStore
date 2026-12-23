@@ -18,7 +18,7 @@ INFOPLIST_KEY_ZagRuntimeAppGroup=$(APP_GROUP_ZAG_RUNTIME)
 // Info.plist as ZagReleaseChannel and shown in Settings and More Details.
 ZAG_RELEASE_CHANNEL=beta
 // "1" in "1.1.0 Beta 1"; empty for Stable (ZagPrereleaseNumber).
-ZAG_PRERELEASE_NUMBER=3
+ZAG_PRERELEASE_NUMBER=4
 // Keep local Debug app IDs unique while matching the production Release ID.
 FEATHER_DISAMBIGUATOR[config=Debug]=$(DEVELOPMENT_TEAM)
 FEATHER_DISAMBIGUATOR[config=Release]=

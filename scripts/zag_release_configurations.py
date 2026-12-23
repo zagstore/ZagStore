@@ -19,6 +19,7 @@ import importlib.util
 import os
 import plistlib
 import stat
+import subprocess
 import sys
 import tempfile
 import shutil
@@ -98,6 +99,8 @@ def bundle_info(archive, prefix):
 
 
 def verify(standard, vpn, containers, both):
+    subprocess.run([sys.executable, str(HERE / "zag-check-windows-ipa.py"),
+                    *map(str, (standard, vpn, containers, both))], check=True)
     pair.verify_pair(standard, vpn)
     with zipfile.ZipFile(standard) as s, zipfile.ZipFile(vpn) as v, \
          zipfile.ZipFile(containers) as c, zipfile.ZipFile(both) as b:
