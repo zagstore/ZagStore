@@ -1200,3 +1200,10 @@
 "Device trust was recovered, but the pairing is incomplete. Unlock the device and pair again. Existing pairing files may no longer work." = "기기 신뢰가 복원되었지만 페어링이 불완전합니다. 기기의 잠금을 해제하고 다시 페어링하세요. 기존 페어링 파일이 더 이상 작동하지 않을 수 있습니다.";
 "The device did not accept the new pairing. Verify device trust before retrying." = "기기가 새 페어링을 수락하지 않았습니다. 다시 시도하기 전에 기기의 신뢰 상태를 확인하세요.";
 "Forget this Apple ID on this computer? Its saved session and list entry are removed. Signing certificates, installed apps and other Apple IDs are not affected." = "이 컴퓨터에서 이 Apple ID를 삭제하겠습니까? 저장된 세션과 목록 항목이 제거됩니다. 서명 인증서, 설치된 앱 및 다른 Apple ID에는 영향을 주지 않습니다.";
+"Set Up New Authentication Device" = "새 인증 기기 설정";
+"Apple declined this sign-in at its first step. Setting up a new local authentication device for this Apple ID may help, but is not guaranteed. The current device is archived on this PC, not deleted. Other Apple IDs, sessions, certificates, apps and pairings are not affected." = "Apple이 첫 단계에서 이 로그인을 거부했습니다. 이 Apple ID에 새 로컬 인증 기기를 설정하면 도움이 될 수 있지만 보장되지는 않습니다. 현재 기기는 이 컴퓨터에 보관되며 삭제되지 않습니다. 다른 Apple ID, 세션, 인증서, 앱 및 페어링에는 영향이 없습니다.";
+"New authentication device ready. Sign in to continue." = "새 인증 기기가 준비되었습니다. 계속하려면 로그인하십시오.";
+"A new authentication device was already set up for this Apple ID today. Try again tomorrow." = "오늘 이미 이 Apple ID에 새 인증 기기를 설정했습니다. 내일 다시 시도하십시오.";
+"This Apple ID already has the maximum number of archived authentication devices." = "이 Apple ID는 이미 보관된 인증 기기 수가 최대입니다.";
+"The current authentication device could not be archived. Nothing was changed." = "현재 인증 기기를 보관할 수 없습니다. 변경된 내용이 없습니다.";
+"The current authentication device was archived, but it could not be set aside. Try again; nothing was lost." = "현재 인증 기기를 보관했지만 따로 둘 수 없었습니다. 다시 시도하십시오. 손실된 내용은 없습니다.";

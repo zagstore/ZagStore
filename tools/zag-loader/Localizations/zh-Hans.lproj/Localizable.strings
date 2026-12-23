@@ -1200,3 +1200,10 @@
 "Device trust was recovered, but the pairing is incomplete. Unlock the device and pair again. Existing pairing files may no longer work." = "设备信任已恢复，但配对不完整。请解锁设备并重新配对。现有配对文件可能不再有效。";
 "The device did not accept the new pairing. Verify device trust before retrying." = "设备未接受新的配对。请验证设备信任状态后重试。";
 "Forget this Apple ID on this computer? Its saved session and list entry are removed. Signing certificates, installed apps and other Apple IDs are not affected." = "要在这台电脑上忘记此 Apple ID 吗？其已保存的会话和列表条目将被移除。签名证书、已安装的 App 和其他 Apple ID 不受影响。";
+"Set Up New Authentication Device" = "设置新的认证设备";
+"Apple declined this sign-in at its first step. Setting up a new local authentication device for this Apple ID may help, but is not guaranteed. The current device is archived on this PC, not deleted. Other Apple IDs, sessions, certificates, apps and pairings are not affected." = "Apple 在第一步就拒绝了此次登录。为此 Apple ID 设置新的本地认证设备可能会有帮助，但不保证有效。当前设备会归档在这台电脑上，不会被删除。其他 Apple ID、会话、证书、App 和配对不受影响。";
+"New authentication device ready. Sign in to continue." = "新的认证设备已就绪。请登录以继续。";
+"A new authentication device was already set up for this Apple ID today. Try again tomorrow." = "今天已为此 Apple ID 设置过新的认证设备。请明天再试。";
+"This Apple ID already has the maximum number of archived authentication devices." = "此 Apple ID 的已归档认证设备已达到上限。";
+"The current authentication device could not be archived. Nothing was changed." = "无法归档当前认证设备。未做任何更改。";
+"The current authentication device was archived, but it could not be set aside. Try again; nothing was lost." = "当前认证设备已归档，但无法将其搁置。请重试；没有丢失任何内容。";

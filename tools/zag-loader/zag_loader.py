@@ -1389,6 +1389,8 @@ def main():
     modes.add_parser("sign-in", help="Authenticate an Apple ID without inventory or installation")
     signout = modes.add_parser("sign-out", help="Remove the locally stored developer session only")
     signout.add_argument("--account", required=True)
+    recover = modes.add_parser("adi-recover", help="Windows: archive one Apple ID's local ADI profile so the next sign-in provisions a new one")
+    recover.add_argument("--account", required=True)
     status = modes.add_parser("session-status", help="Read local session display metadata only")
     status.add_argument("--account", action="append", required=True)
     prepare = modes.add_parser("prepare", help="Download and verify the latest authorized release")
@@ -1443,7 +1445,7 @@ def main():
         windows = sys.platform == "win32"
         artifact.require(sys.platform == "darwin" or windows, "Use macOS or Windows")
         if windows:
-            artifact.require(args.mode in ("sign-in", "sign-out", "session-status", "app-ids",
+            artifact.require(args.mode in ("sign-in", "sign-out", "adi-recover", "session-status", "app-ids",
                                           "certificates", "install", "install-imported", "setup", "install-local-candidate"),
                              "This Windows engine build does not support this operation")
             artifact.require(args.mode not in ("install", "install-imported", "setup", "install-local-candidate") or args.native_gui_dev,
@@ -1463,7 +1465,8 @@ def main():
             print(json.dumps([desktop.local_session_status(store, email.strip()) for email in args.account]))
             return 0
         if args.ui_pipe:
-            artifact.require(args.mode in ("install", "app-ids", "certificates", "sign-in", "sign-out") or (args.mode in ("setup", "install-imported", "install-local-candidate") and args.native_gui_dev),
+            artifact.require(args.mode in ("install", "app-ids", "certificates", "sign-in", "sign-out")
+                             or (args.mode == "adi-recover" and windows) or (args.mode in ("setup", "install-imported", "install-local-candidate") and args.native_gui_dev),
                              "Graphical transport only supports official installation or native setup recovery")
             channel = ui_protocol.Channel()
             channel.persistent_sessions = True
@@ -1500,7 +1503,7 @@ def main():
                           and args.target_udid is not None and args.target_transport is not None),
                          "Explicit device selection requires native GUI or local wired developer upgrade")
         artifact.require(args.usb_transport != "standalone"
-                         or args.mode in ("prepare", "app-ids", "certificates", "sign-in", "sign-out") or developer_native or gui_helper is not None,
+                         or args.mode in ("prepare", "app-ids", "certificates", "sign-in", "sign-out", "adi-recover") or developer_native or gui_helper is not None,
                          "Native USB installation and signing handoff are not yet enabled")
         artifact.require(not args.native_install_dev or developer_native,
                          "Native developer mode requires interactive standalone install or setup")
@@ -1523,7 +1526,12 @@ def main():
                     artifact.windows_signer, artifact.windows_openssl = cache.signer_tools(ROOT)
                 elif args.mode == "certificates":
                     artifact.windows_openssl = cache.openssl_tool()
-            if args.mode == "sign-out":
+            if args.mode == "adi-recover":
+                # Explicit, confirmed user action only; under the account lock.
+                artifact.require(windows, "Authentication device recovery is only available on Windows")
+                import adi_recovery
+                result = adi_recovery.recover(desktop.credential_store(None), args.account.strip())
+            elif args.mode == "sign-out":
                 account = args.account.strip()
                 signer = None
                 if not windows:

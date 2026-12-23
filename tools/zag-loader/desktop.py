@@ -782,6 +782,7 @@ class NativeAnisette:
         self.store = store
         self.approve = approve
         self.item = None
+        self.restored = False
         self.state = None
 
     def _execute(self, mode, state, stage):
@@ -798,6 +799,8 @@ class NativeAnisette:
         auth_timeline(self.approve, "adi_preflight" if prepare else "anisette_requested")
         if prepare:
             self.state = self.store.read(self.item)
+            # Whether this sign-in uses a saved profile (recovery may be offered).
+            self.restored = self.state is not None
             auth_timeline(self.approve, "adi_state", state="found" if self.state is not None else "missing")
         if self.state is None:
             require(prepare, "Apple ADI provisioning cancelled")
@@ -1212,6 +1215,13 @@ class Provisioning:
                 auth_timeline(self.approve, "apple_rejected", code=code, trace=failure.trace)
             else:
                 auth_timeline(self.approve, "apple_rejected", trace=failure.trace)
+            if (os.name == "nt" and code == -29004 and message.get("stage") == "Apple sign-in or verification"
+                    and self.native is not None and getattr(self.native, "restored", False)):
+                # Windows: the UI may offer, never start, a new local ADI device.
+                from ui_protocol import Channel
+                channel = getattr(self.approve, "__self__", None)
+                if isinstance(channel, Channel):
+                    channel.send({"type": "adi_recovery_available"})
             status = message.get("apple_status")
             if TIMELINE_ENABLED and type(status) is dict and type(code) is int:
                 # Apple's own message and the response shape (names and types only).

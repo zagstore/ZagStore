@@ -67,6 +67,10 @@ public sealed partial class MainWindow : Window
     private readonly AuthTimeline authTimeline = new();
     private Button addAccountCommand = null!;
     private Func<JsonElement, Task<string?>>? smokePrompt;
+    // The Apple ID for which the engine signalled that a new authentication
+    // device may help (-29004 with a saved device), and those already offered.
+    private string? recoveryAccount;
+    private readonly HashSet<string> recoveryOffered = new(StringComparer.OrdinalIgnoreCase);
     private string diagnosticText = "";
     private Button copyDiagnostics = null!;
     private string search = "";
@@ -2097,6 +2101,16 @@ public sealed partial class MainWindow : Window
         Require(preferences.Accounts.SequenceEqual([email]) && preferences.Active == email,
                 "cancelling sign-in changed the remembered accounts");
 
+        // The packaged recovery mode answers without changing anything when
+        // the Apple ID has no saved device; the offer sheet can be created.
+        var recovery = await RunEngineAsync(["adi-recover", "--account", email]);
+        Require(!recovery.Flag("recovered") && recovery.Text("reason") == "no_profile", "authentication device recovery mode");
+        var offer = new ChoiceSheet(this, T, AdiRecovery.Title, T(AdiRecovery.Explanation), [(AdiRecovery.Title, "recover")]);
+        offer.Show();
+        offer.UpdateLayout();
+        Require(offer.IsLoaded, "recovery offer did not load");
+        offer.Close();
+
         // Sign Out keeps the account; the window is still alive afterwards.
         await SignOutAsync(email, forget: false);
         Require(preferences.Accounts.SequenceEqual([email]) && preferences.Active == email, "Sign Out removed the account");
@@ -2238,6 +2252,7 @@ public sealed partial class MainWindow : Window
         ClearDesktopNotice("operation-result");
         diagnosticText = "";
         authTimeline.Clear();
+        recoveryAccount = null;
         copyDiagnostics.Visibility = Visibility.Collapsed;
         if (OperationUi.ShowsInstallationProgress(scope))
         {
@@ -2295,6 +2310,13 @@ public sealed partial class MainWindow : Window
             if (desktopNotices.ContainsKey("operation-result")) { status.Text = T("Ready"); copyDiagnostics.Visibility = Visibility.Collapsed; }
             UpdateActions();
         }
+        var offer = recoveryAccount;
+        recoveryAccount = null;
+        if (AdiRecovery.ShouldOffer(operationFailed, offer, recoveryOffered))
+        {
+            recoveryOffered.Add(offer!);
+            await OfferAdiRecoveryAsync(offer!);
+        }
     }
 
     private Task<JsonElement> RunEngineAsync(IEnumerable<string> arguments, Action<JsonElement>? observe = null) =>
@@ -2307,6 +2329,8 @@ public sealed partial class MainWindow : Window
     private void ObserveProgress(JsonElement message)
     {
         authTimeline.Observe(message);
+        if (message.Text("type") == "adi_recovery_available" && sessionEmail is { } submitted)
+            recoveryAccount = submitted;
         var phase = message.Text("phase");
         if (diagnosticText.Length < 1024)
         {
@@ -2521,9 +2545,10 @@ public sealed partial class MainWindow : Window
         status.Text = T("Ready");
     });
 
-    private Task SignInAsync(bool add) => RunOperationAsync(OperationScope.Account, async () =>
+    private Task SignInAsync(bool add, string? account = null) => RunOperationAsync(OperationScope.Account, async () =>
     {
         newAccount = add;
+        if (account is not null) sessionEmail = account;
         status.Text = T("Signing in…");
         var result = await RunEngineAsync(["sign-in"]);
         if (result.Field("session").Text("account", sessionEmail ?? "") is { } email && ValidEmail(email))
@@ -2536,6 +2561,27 @@ public sealed partial class MainWindow : Window
         await RefreshSessionsAsync();
         status.Text = T("Signed In");
     });
+
+    /// Explicit, confirmed recovery for one Apple ID; see AdiRecovery. Cancel
+    /// changes nothing. On success the normal sign-in starts, which shows the
+    /// native ADI consent dialog for the new device.
+    private async Task OfferAdiRecoveryAsync(string email)
+    {
+        var sheet = new ChoiceSheet(this, T, AdiRecovery.Title, T(AdiRecovery.Explanation) + "\n\n" + email,
+                                    [(AdiRecovery.Title, "recover")]);
+        if (sheet.ShowDialog() != true || sheet.Answer != "recover")
+            return;
+        bool signIn = false;
+        await RunOperationAsync(OperationScope.Account, async () =>
+        {
+            var result = await RunEngineAsync(["adi-recover", "--account", email]);
+            var (message, start) = AdiRecovery.Outcome(result.Flag("recovered"), result.Text("reason"));
+            signIn = start;
+            status.Text = T(message);
+        });
+        if (signIn)
+            await SignInAsync(false, email);
+    }
 
     /// Sign Out removes only the saved session and keeps the account in the
     /// list (as on macOS). Sign Out & Forget, after confirmation, also removes

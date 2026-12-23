@@ -1200,3 +1200,10 @@
 "Device trust was recovered, but the pairing is incomplete. Unlock the device and pair again. Existing pairing files may no longer work." = "デバイスの信頼は復元されましたが、ペアリングが不完全です。デバイスのロックを解除して再度ペアリングしてください。既存のペアリングファイルは使用できなくなる可能性があります。";
 "The device did not accept the new pairing. Verify device trust before retrying." = "デバイスは新しいペアリングを受け入れませんでした。再試行する前にデバイスの信頼状態を確認してください。";
 "Forget this Apple ID on this computer? Its saved session and list entry are removed. Signing certificates, installed apps and other Apple IDs are not affected." = "このコンピュータでこの Apple ID を削除しますか？保存されたセッションとリストの項目が削除されます。署名証明書、インストール済みの App、ほかの Apple ID には影響しません。";
+"Set Up New Authentication Device" = "新しい認証デバイスを設定";
+"Apple declined this sign-in at its first step. Setting up a new local authentication device for this Apple ID may help, but is not guaranteed. The current device is archived on this PC, not deleted. Other Apple IDs, sessions, certificates, apps and pairings are not affected." = "Apple がこのサインインを最初の段階で拒否しました。この Apple ID 用に新しいローカル認証デバイスを設定すると解決する場合がありますが、保証はされません。現在のデバイスはこのコンピュータにアーカイブされ、削除されません。ほかの Apple ID、セッション、証明書、App、ペアリングには影響しません。";
+"New authentication device ready. Sign in to continue." = "新しい認証デバイスの準備ができました。続けるにはサインインしてください。";
+"A new authentication device was already set up for this Apple ID today. Try again tomorrow." = "この Apple ID には今日すでに新しい認証デバイスが設定されています。明日もう一度お試しください。";
+"This Apple ID already has the maximum number of archived authentication devices." = "この Apple ID のアーカイブ済み認証デバイスはすでに上限に達しています。";
+"The current authentication device could not be archived. Nothing was changed." = "現在の認証デバイスをアーカイブできませんでした。何も変更されていません。";
+"The current authentication device was archived, but it could not be set aside. Try again; nothing was lost." = "現在の認証デバイスはアーカイブされましたが、退避できませんでした。もう一度お試しください。失われたものはありません。";

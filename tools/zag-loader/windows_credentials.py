@@ -104,6 +104,10 @@ class WindowsCredentials:
     def write(self, item, value):
         self._write("item", item, value)
 
+    def delete(self, item):
+        path, _ = self._record("item", item)
+        path.unlink(missing_ok=True)
+
     def read_session(self, item):
         return self._read("session", item)
 

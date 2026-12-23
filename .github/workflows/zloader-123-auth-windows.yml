@@ -1,4 +1,4 @@
-name: Zag Loader 1.2.3 Windows isideload 0.6.4 candidate (-29004 diagnostics, account menu, launch crash fix)
+name: Zag Loader 1.2.3 Windows isideload 0.6.4 candidate (-29004 diagnostics, authentication device recovery, account menu, launch crash fix)
 on:
   push:
     branches: ['candidate/loader-auth-064-windows']
@@ -84,9 +84,9 @@ jobs:
           $dll = @(Get-ChildItem (Join-Path $env:RUNNER_TEMP 'reused-components') -Recurse -File -Filter 'apple_auth_client.dll')
           if ($dll.Count -ne 1) { throw 'Expected one ADI client DLL' }
           $env:ZAG_TEST_WINDOWS_ADI_DLL = $dll[0].FullName
-          python -B -m unittest -v test_windows_anisette test_auth_timeline
+          python -B -m unittest -v test_windows_anisette test_auth_timeline test_adi_recovery test_windows_credentials
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Windows logic tests (timeline renderer, account menu, session reuse)
+      - name: Windows logic tests (timeline renderer, account menu, session reuse, recovery offer)
         working-directory: tools/zag-loader/windows/tests
         run: dotnet run -c Release
       - name: Build only the updated Apple authentication helper
@@ -103,13 +103,13 @@ jobs:
       - name: Build and package Windows 1.2.3 (8) with standard integrity checks
         run: |
           tools/zag-loader/windows/package.ps1 -Components (Join-Path $env:RUNNER_TEMP 'reused-components') -Output (Join-Path $env:RUNNER_TEMP 'windows-candidate') -SkipGuiSmoke
-      - name: Installed app smoke test, including + Apple ID, account menus and Sign Out (synthetic account, every prompt cancelled)
+      - name: Installed app smoke test, including + Apple ID, account menus, recovery mode and Sign Out (synthetic account, every prompt cancelled)
         timeout-minutes: 10
         run: |
           tools/zag-loader/windows/gui-smoke.ps1 -Installer (Join-Path $env:RUNNER_TEMP 'windows-candidate/ZagLoader-1.2.3-build.8-windows-x64-unsigned.exe')
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: ZagLoader-1.2.3-build.8-windows-x64-auth064-29004-diagnostics-r2
+          name: ZagLoader-1.2.3-build.8-windows-x64-auth064-29004-recovery-r3
           path: ${{ runner.temp }}/windows-candidate
           if-no-files-found: error
           retention-days: 7

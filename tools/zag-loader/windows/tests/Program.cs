@@ -162,6 +162,19 @@ foreach (System.Text.RegularExpressions.Match key in System.Text.RegularExpressi
     used.Add(key.Groups[1].Value);
 var missing = used.Where(key => !defined.Contains(key)).ToArray();
 Check(used.Count > 20 && missing.Length == 0, "every theme key used is defined" + (missing.Length > 0 ? ": missing " + string.Join(", ", missing) : $" ({used.Count} keys)"));
+
+// New authentication device: offered once, only after the engine's signal, never automatically repeated.
+var offeredRecovery = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+Check(AdiRecovery.ShouldOffer(true, "a@example.com", offeredRecovery), "recovery is offered after a signalled -29004 failure");
+Check(!AdiRecovery.ShouldOffer(false, "a@example.com", offeredRecovery), "no offer when the operation did not fail");
+Check(!AdiRecovery.ShouldOffer(true, null, offeredRecovery), "no offer without the engine's signal");
+offeredRecovery.Add("a@example.com");
+Check(!AdiRecovery.ShouldOffer(true, "A@example.com", offeredRecovery), "offered at most once per Apple ID per session");
+Check(AdiRecovery.ShouldOffer(true, "b@example.com", offeredRecovery), "another Apple ID is unaffected");
+Check(AdiRecovery.Outcome(true, "") == (AdiRecovery.Ready, true), "after recovery the sign-in with the consent dialog starts");
+Check(AdiRecovery.Outcome(false, "no_profile") == (AdiRecovery.Ready, true), "without a saved device the next sign-in provisions one");
+Check(AdiRecovery.Outcome(false, "recent") == (AdiRecovery.Recent, false), "a second recovery within a day is refused without signing in");
+Check(AdiRecovery.Outcome(false, "limit") == (AdiRecovery.Limit, false), "the archive limit is reported without signing in");
 Directory.Delete(root, true);
 Console.WriteLine($"SUCCESS: {passed} Windows logic checks passed");
 

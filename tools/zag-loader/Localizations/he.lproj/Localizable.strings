@@ -1200,3 +1200,10 @@
 "Device trust was recovered, but the pairing is incomplete. Unlock the device and pair again. Existing pairing files may no longer work." = "אמון המכשיר שוחזר, אך הצימוד אינו שלם. בטל את נעילת המכשיר וצמד אותו מחדש. ייתכן שקובצי הצימוד הקיימים לא יעבדו עוד.";
 "The device did not accept the new pairing. Verify device trust before retrying." = "המכשיר לא קיבל את הצימוד החדש. אמת את אמון המכשיר לפני שתנסה שוב.";
 "Forget this Apple ID on this computer? Its saved session and list entry are removed. Signing certificates, installed apps and other Apple IDs are not affected." = "לשכוח את ה‑Apple ID הזה במחשב זה? הסשן השמור והרשומה ברשימה יוסרו. אישורי חתימה, יישומים מותקנים ו‑Apple ID אחרים לא יושפעו.";
+"Set Up New Authentication Device" = "הגדרת מכשיר אימות חדש";
+"Apple declined this sign-in at its first step. Setting up a new local authentication device for this Apple ID may help, but is not guaranteed. The current device is archived on this PC, not deleted. Other Apple IDs, sessions, certificates, apps and pairings are not affected." = "Apple דחתה את הכניסה הזו כבר בשלב הראשון. הגדרת מכשיר אימות מקומי חדש עבור ה‑Apple ID הזה עשויה לעזור, אך אין בכך ערובה. המכשיר הנוכחי נשמר בארכיון במחשב זה ואינו נמחק. מזהי Apple ID אחרים, הפעלות, אישורים, יישומים וצימודים אינם מושפעים.";
+"New authentication device ready. Sign in to continue." = "מכשיר האימות החדש מוכן. יש להתחבר כדי להמשיך.";
+"A new authentication device was already set up for this Apple ID today. Try again tomorrow." = "כבר הוגדר היום מכשיר אימות חדש עבור ה‑Apple ID הזה. נסו שוב מחר.";
+"This Apple ID already has the maximum number of archived authentication devices." = "ל‑Apple ID הזה כבר יש המספר המרבי של מכשירי אימות בארכיון.";
+"The current authentication device could not be archived. Nothing was changed." = "לא ניתן היה להעביר לארכיון את מכשיר האימות הנוכחי. דבר לא שונה.";
+"The current authentication device was archived, but it could not be set aside. Try again; nothing was lost." = "מכשיר האימות הנוכחי הועבר לארכיון, אך לא ניתן היה להניח אותו בצד. נסו שוב; דבר לא אבד.";

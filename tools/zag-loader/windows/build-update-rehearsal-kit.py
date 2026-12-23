@@ -30,7 +30,7 @@ FEED = f"http://127.0.0.1:{PORT}/feed/"
 ENGINE_FILES = ["zag_loader.py", "desktop.py", "handoff.py", "releases.py", "ui_protocol.py",
                 "native_preflight.py", "ipa_preview.py", "renewal.py", "usb_discovery.py", "windows_account.py",
                 "windows_anisette.py", "windows_credentials.py", "windows_files.py", "windows_release.py",
-                "windows_update.py", "tvos_gui.py", "tvos_signing.py", "tvos_extensions.py"]
+                "windows_update.py", "tvos_gui.py", "tvos_signing.py", "tvos_extensions.py", "adi_recovery.py"]
 REHEARSAL_APP_ID = "{{7B0C2E5A-3F7D-4C1B-9E1A-5A2D7C4E9B61}"
 
 
