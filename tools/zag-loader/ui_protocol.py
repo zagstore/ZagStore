@@ -86,6 +86,9 @@ APPLE_GUIDANCE = {
     "Apple Personal Team profile": "Apple provisioning profile unavailable. Check team, device and certificate eligibility.",
 }
 NETWORK_GUIDANCE = frozenset((
+    "Apple returned an invalid authentication response. Please try again later.",
+    "Apple requested authentication resynchronisation that this Loader cannot complete.",
+    "Apple returned an incomplete or unsupported SRP challenge. Please try again later.",
     "The server rejected access. Check the provider or sign in again before retrying.",
     "The server is rate limiting requests. Wait and retry.",
     "The server is temporarily unavailable. Try again later.",

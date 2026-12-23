@@ -12,7 +12,7 @@ use zeroize::Zeroizing;
 
 use crate::util::callbacks::TwoFactorCallback;
 use crate::{
-    SideloadError,
+    AuthProtocolError, SideloadError,
     anisette::{AnisetteData, AnisetteDataGenerator},
     auth::{
         builder::AppleAccountBuilder,
@@ -139,12 +139,18 @@ struct SmsSecurityCode {
 
 /// Extracts the resync SIM (base64 `X-Apple-I-MD-DATA`) from a GSA response that
 /// demands an anisette resync (`Status.hsc == 434`); `None` otherwise.
+fn resync_requested(resp: &Dictionary) -> bool {
+    resp.get("Status").and_then(plist::Value::as_dictionary)
+        .and_then(|status| status.get("hsc"))
+        .and_then(|v| v.as_signed_integer().or_else(|| v.as_string()?.parse::<i64>().ok())) == Some(434)
+}
+
 fn resync_sim(resp: &plist::Dictionary) -> Option<String> {
     use base64::prelude::*;
-    let status = resp.get("Status")?.as_dictionary()?;
-    if status.get("hsc").and_then(plist::Value::as_signed_integer) != Some(434) {
+    if !resync_requested(resp) {
         return None;
     }
+    let status = resp.get("Status")?.as_dictionary()?;
     match status.get("X-Apple-I-MD-DATA")? {
         plist::Value::Data(d) => Some(BASE64_STANDARD.encode(d)),
         plist::Value::String(s) => Some(s.clone()),
@@ -825,7 +831,7 @@ impl AppleAccount {
         let gs_service_url = self.grandslam_client.get_url("gsService")?;
         debug!("GrandSlam service URL: {}", gs_service_url);
 
-        let cpd = anisette_data.get_client_provided_data();
+        let mut cpd = anisette_data.get_client_provided_data();
 
         let srp_client = srp::Client::<G2048, Sha256>::new_with_options(false);
         let a: Vec<u8> = (0..32).map(|_| rand::random::<u8>()).collect();
@@ -835,18 +841,24 @@ impl AppleAccount {
             .send_init_request(&gs_service_url, &cpd, &a_pub)
             .await?;
 
-        if let Some(sim) = resync_sim(&raw_response) {
+        if resync_requested(&raw_response) {
+            let sim = resync_sim(&raw_response)
+                .ok_or_else(|| report!(AuthProtocolError::ResynchronisationRequired))?;
             debug!("Anisette resync required (hsc 434); syncing then retrying init");
             let fresh_anisette = self
                 .anisette_generator
                 .resync(&sim)
                 .await
                 .context("Anisette resync failed")?;
-            let fresh_cpd = fresh_anisette.get_client_provided_data();
+            // The proof request must use the same refreshed CPD as init.
+            cpd = fresh_anisette.get_client_provided_data();
             raw_response = self
-                .send_init_request(&gs_service_url, &fresh_cpd, &a_pub)
+                .send_init_request(&gs_service_url, &cpd, &a_pub)
                 .await
                 .context("Failed to send resynced init request")?;
+            if resync_requested(&raw_response) {
+                bail!(AuthProtocolError::ResynchronisationRequired);
+            }
         }
         let response = raw_response
             .check_grandslam_error()
@@ -856,27 +868,29 @@ impl AppleAccount {
 
         let salt = response
             .get_data("s")
-            .context("Failed to parse initial login response")?;
+            .context(AuthProtocolError::InvalidChallenge)?;
         let b_pub = response
             .get_data("B")
-            .context("Failed to parse initial login response")?;
+            .context(AuthProtocolError::InvalidChallenge)?;
         let iters = response
             .get_signed_integer("i")
-            .context("Failed to parse initial login response")?;
+            .context(AuthProtocolError::InvalidChallenge)?;
         let c = response
             .get_str("c")
-            .context("Failed to parse initial login response")?;
+            .context(AuthProtocolError::InvalidChallenge)?;
         let selected_protocol = response
             .get_str("sp")
-            .context("Failed to parse initial login response")?;
+            .context(AuthProtocolError::InvalidChallenge)?;
 
         debug!(
             "Selected SRP protocol: {}, iterations: {}",
             selected_protocol, iters
         );
 
-        if selected_protocol != "s2k" && selected_protocol != "s2k_fo" {
-            bail!("Unsupported SRP protocol selected: {}", selected_protocol);
+        if (selected_protocol != "s2k" && selected_protocol != "s2k_fo")
+            || salt.is_empty() || b_pub.is_empty() || c.is_empty()
+            || !(1..=i64::from(u32::MAX)).contains(&iters) {
+            bail!(AuthProtocolError::InvalidChallenge);
         }
 
         // Zag Store fork: password-derived buffers are wiped when dropped, on
@@ -895,7 +909,7 @@ impl AppleAccount {
 
         let verifier = srp_client
             .process_reply(&a, self.email.as_bytes(), &*password_buf, salt, b_pub)
-            .context("Failed to compute SRP proof")?;
+            .context(AuthProtocolError::InvalidChallenge)?;
 
         let req2 = plist!(dict {
             "Header": {
@@ -1213,6 +1227,23 @@ mod tests {
 
     fn status(entries: &[(&str, plist::Value)]) -> Dictionary {
         entries.iter().map(|(k, v)| (k.to_string(), v.clone())).collect()
+    }
+
+    #[test]
+    fn resync_requests_are_distinguished_from_ordinary_challenges() {
+        for hsc in [plist::Value::Integer(434i64.into()), plist::Value::String("434".into())] {
+            let mut response = Dictionary::new();
+            response.insert("Status".into(), plist::Value::Dictionary(status(&[
+                ("hsc", hsc.clone()),
+                ("X-Apple-I-MD-DATA", plist::Value::Data(vec![1, 2, 3])),
+            ])));
+            assert!(resync_requested(&response));
+            assert_eq!(resync_sim(&response).as_deref(), Some("AQID"));
+            response.insert("Status".into(), plist::Value::Dictionary(status(&[("hsc", hsc)])));
+            assert!(resync_requested(&response));
+            assert!(resync_sim(&response).is_none());
+        }
+        assert!(!resync_requested(&Dictionary::new()));
     }
 
     #[test]

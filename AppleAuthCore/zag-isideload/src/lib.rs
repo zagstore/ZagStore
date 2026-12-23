@@ -28,6 +28,26 @@ pub enum SideloadError {
 
 }
 
+/// Fixed, credential-free failure categories for desktop sign-in diagnostics.
+#[derive(Debug, thiserror::Error)]
+pub enum AuthProtocolError {
+    #[error("invalid authentication response")]
+    InvalidResponse,
+    #[error("authentication resynchronisation required")]
+    ResynchronisationRequired,
+    #[error("invalid or unsupported SRP challenge")]
+    InvalidChallenge,
+}
+impl AuthProtocolError {
+    pub fn guidance(&self) -> &'static str {
+        match self {
+            Self::InvalidResponse => "Apple returned an invalid authentication response. Please try again later.",
+            Self::ResynchronisationRequired => "Apple requested authentication resynchronisation that this Loader cannot complete.",
+            Self::InvalidChallenge => "Apple returned an incomplete or unsupported SRP challenge. Please try again later.",
+        }
+    }
+}
+
 // The default reqwest error formatter sucks and provides no info
 struct ReqwestErrorFormatter;
 

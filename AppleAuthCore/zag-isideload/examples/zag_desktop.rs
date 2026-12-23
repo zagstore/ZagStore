@@ -116,6 +116,12 @@ impl AnisetteProvider for NativeAnisette {
         self.read(false)
     }
 
+    async fn resync(&self, _: &str) -> Result<AnisetteDataResponse, Report> {
+        // The native ADI bridge has no resync API yet. Never reset an identity
+        // or silently switch providers on an authentication failure.
+        bail!(isideload::AuthProtocolError::ResynchronisationRequired)
+    }
+
     async fn get_client_info(&self) -> Result<AnisetteClientInfo, Report> {
         Ok(self.identity.clone())
     }
@@ -1407,6 +1413,15 @@ fn http_diagnostic(report: &Report)
 fn network_hint(report: &Report) -> Option<&'static str> {
     use std::error::Error;
     for node in report.iter_reports() {
+        if let Some(error) = node.downcast_current_context::<isideload::AuthProtocolError>() {
+            return Some(error.guidance());
+        }
+        if let Some(isideload::SideloadError::PlistParseError(kind)) =
+            node.downcast_current_context::<isideload::SideloadError>() {
+            if kind == "Invalid GrandSlam status" {
+                return Some(isideload::AuthProtocolError::InvalidResponse.guidance());
+            }
+        }
         let direct = node.downcast_current_context::<reqwest::Error>();
         let wrapped = node
             .downcast_current_context::<reqwest_middleware::Error>()

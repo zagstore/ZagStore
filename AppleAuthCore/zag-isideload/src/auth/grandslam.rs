@@ -15,7 +15,7 @@ use reqwest::{
 };
 use rootcause::prelude::*;
 
-use crate::{SideloadError, anisette::AnisetteClientInfo, util::plist::PlistDataExtract};
+use crate::{AuthProtocolError, SideloadError, anisette::AnisetteClientInfo, util::plist::PlistDataExtract};
 
 const APPLE_ROOT: &[u8] = include_bytes!("../assets/apple_root.cer");
 
@@ -57,12 +57,13 @@ impl GrandSlam {
             .send()
             .await
             .context("Failed to fetch URL Bag")?
-            .text()
+            .error_for_status()
+            .context("Received error response for URL Bag")?
+            .bytes()
             .await
-            .context("Failed to read URL Bag response text")?;
+            .context("Failed to read URL Bag response")?;
 
-        let dict: Dictionary =
-            plist::from_bytes(resp.as_bytes()).context("Failed to parse URL Bag plist")?;
+        let dict = parse_auth_plist(&resp)?;
         let urls = dict
             .get("urls")
             .and_then(|v| v.as_dictionary())
@@ -189,22 +190,11 @@ impl GrandSlam {
         let resp = result
             .error_for_status()
             .context("Received error response from grandslam")?
-            .text()
+            .bytes()
             .await
-            .context("Failed to read grandslam response as text")?;
+            .context("Failed to read grandslam response")?;
 
-        let dict = crate::util::plist::parse_response_plist(&resp, "grandslam response")?;
-
-        let response_plist = dict
-            .get("Response")
-            .and_then(|v| v.as_dictionary())
-            .cloned()
-            .ok_or_else(|| {
-                report!("grandslam response missing 'Response'")
-                    .attach(crate::util::plist::SensitivePlistAttachment::new(dict.clone()))
-            })?;
-
-        Ok(response_plist)
+        parse_grandslam_response(&resp)
     }
 
     fn base_headers(
@@ -282,6 +272,18 @@ pub(crate) fn retry_delay(attempt: u32, retry_after: Option<&HeaderValue>) -> st
     std::time::Duration::from_secs(seconds)
 }
 
+// Parse the original bytes: binary plists are not UTF-8. Never expose bodies.
+fn parse_auth_plist(bytes: &[u8]) -> Result<Dictionary, Report> {
+    Ok(plist::from_bytes(bytes).map_err(|_| report!(AuthProtocolError::InvalidResponse))?)
+}
+fn parse_grandslam_response(bytes: &[u8]) -> Result<Dictionary, Report> {
+    Ok(parse_auth_plist(bytes)?
+        .get("Response")
+        .and_then(|v| v.as_dictionary())
+        .cloned()
+        .ok_or_else(|| report!(AuthProtocolError::InvalidResponse))?)
+}
+
 pub trait GrandSlamErrorChecker {
     fn check_grandslam_error(self) -> Result<Dictionary, Report<SideloadError>>;
 }
@@ -290,14 +292,19 @@ impl GrandSlamErrorChecker for Dictionary {
     fn check_grandslam_error(self) -> Result<Self, Report<SideloadError>> {
         let result = match self.get("Status") {
             Some(plist::Value::Dictionary(d)) => d,
-            _ => &self,
+            Some(_) => bail!(SideloadError::PlistParseError("Invalid GrandSlam status".into())),
+            None => &self,
         };
 
-        if result.get_signed_integer("ec").unwrap_or(0) != 0 {
-            bail!(SideloadError::AuthWithMessage(
-                result.get_signed_integer("ec").unwrap_or(-1),
-                result.get_str("em").unwrap_or("Unknown error").to_string(),
-            ))
+        if let Some(value) = result.get("ec") {
+            let Some(code) = value.as_signed_integer().or_else(|| value.as_string()?.parse::<i64>().ok()) else {
+                bail!(SideloadError::PlistParseError("Invalid GrandSlam status".into()));
+            };
+            if code != 0 {
+                bail!(SideloadError::AuthWithMessage(
+                    code, result.get_str("em").unwrap_or("Unknown error").to_string(),
+                ));
+            }
         }
 
         Ok(self)
@@ -308,6 +315,44 @@ impl GrandSlamErrorChecker for Dictionary {
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    #[test]
+    fn auth_response_accepts_xml_and_binary_plists() {
+        let mut response = Dictionary::new();
+        response.insert("B".into(), plist::Value::Data(vec![0, 0xff, 0x80, 1]));
+        let mut envelope = Dictionary::new();
+        envelope.insert("Response".into(), plist::Value::Dictionary(response.clone()));
+        let mut xml = Vec::new();
+        let mut binary = Vec::new();
+        plist::to_writer_xml(&mut xml, &envelope).unwrap();
+        plist::to_writer_binary(&mut binary, &envelope).unwrap();
+        assert_eq!(parse_grandslam_response(&xml).unwrap(), response);
+        assert_eq!(parse_grandslam_response(&binary).unwrap(), response);
+        let err = parse_grandslam_response(b"<html>PRIVATE-RESPONSE</html>").unwrap_err();
+        assert!(!format!("{err:?}").contains("PRIVATE-RESPONSE"));
+        assert!(parse_grandslam_response(b"<?xml version=\"1.0\"?><plist version=\"1.0\"><dict/></plist>").is_err());
+    }
+
+    #[test]
+    fn auth_status_does_not_silently_accept_malformed_codes() {
+        for value in [plist::Value::String("bad".into()), plist::Value::Boolean(false),
+                      plist::Value::String("-20101".into()), plist::Value::Integer((-20101i64).into())] {
+            let mut status = Dictionary::new();
+            status.insert("ec".into(), value);
+            let mut response = Dictionary::new();
+            response.insert("Status".into(), plist::Value::Dictionary(status));
+            assert!(response.check_grandslam_error().is_err());
+        }
+        for value in [plist::Value::String("0".into()), plist::Value::Integer(0i64.into())] {
+            let mut response = Dictionary::new();
+            response.insert("ec".into(), value);
+            assert!(response.check_grandslam_error().is_ok());
+        }
+        assert!(Dictionary::new().check_grandslam_error().is_ok());
+        let mut response = Dictionary::new();
+        response.insert("Status".into(), plist::Value::Boolean(false));
+        assert!(response.check_grandslam_error().is_err());
+    }
 
     #[test]
     fn retries_back_off() {
