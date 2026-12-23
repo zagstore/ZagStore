@@ -178,3 +178,23 @@ The cause of -29004 is still not established.
 Sign Out & Forget: physical test **pending**. It won't be run on real Apple IDs
 because it is destructive. Automated coverage (AccountMenu.Remembered tests, the
 installed smoke test's forget path) is retained.
+
+## External Windows report (23 Dec 2026) — investigation reopened
+
+An external tester reports "1.2.3 (Build 8)", -29004 at srp-init (lookup 200 → srp-init 200) and no recovery offer. The neutral wording proves R3 or later. The exact candidate is not yet verified, because every 1.2.3 (8) candidate shows the same version label. Release preparation and the macOS engine migration are suspended.
+
+**Confirmed from R4 source**
+- Recovery is signalled only when all of these hold:
+  - Windows;
+  - code -29004;
+  - stage "Apple sign-in or verification";
+  - a saved ADI profile existed *before* this sign-in (`NativeAnisette.restored`).
+- A first sign-in on a PC (or for an Apple ID) provisions and saves a new profile, then gets -29004 with `restored = False`: **no offer**. A new profile is exactly what recovery would create.
+- The offer is made at most once per Apple ID per app session. It has no other entry point (there's no menu item).
+- Its account comes from the sign-in dialog, so the offer does not need the Apple ID to be in the sidebar.
+- Copy Diagnostics names only "Zag Loader 1.2.3 (8) Windows": no candidate revision and no recovery-eligibility decision.
+- Windows and macOS send the same static client identity: MacBookPro13,3, "Mac OS X 26.6 (25F84)", User-Agent CFNetwork/811.5.4 Darwin/16.7.0.
+
+**Localisation defects (to correct; no build yet)**
+- The neutral -29004 message, "Operation failed" and "Include Zag Containers" are missing from all 40 bundled catalogues.
+- 79 of the 115 literal Windows `T()` keys are missing from the bundled pt-BR catalogue. The cold-start translation snapshot may cover some of them (unverified).
