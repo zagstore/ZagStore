@@ -1,0 +1,96 @@
+name: Zag Loader 1.2.3 Windows authentication candidate
+on:
+  push:
+    branches: ['candidate/loader-auth-122-windows']
+    paths: ['.github/workflows/zloader-123-auth-windows.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  windows-auth-candidate:
+    if: github.event.repository.private
+    runs-on: windows-2022
+    timeout-minutes: 30
+    env:
+      RUST_TOOLCHAIN: '1.98.1'
+      WINDOWS_TARGET: x86_64-pc-windows-msvc
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
+        with:
+          dotnet-version: '10.0.405'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: native-windows
+          repository: ${{ github.repository }}
+          run-id: 51205407520
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/reused-components/native-windows
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: strict-signer
+          repository: ${{ github.repository }}
+          run-id: 51205407520
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/reused-components/strict-signer
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: clean-room-adi
+          repository: ${{ github.repository }}
+          run-id: 51205407520
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/reused-components/clean-room-adi
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: openssl
+          repository: ${{ github.repository }}
+          run-id: 51205407520
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/reused-components/openssl
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: tvos
+          repository: ${{ github.repository }}
+          run-id: 51205407520
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/reused-components/tvos
+      - name: Verify reused helper digests against the approved 1.2.2 payload
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = Join-Path $env:RUNNER_TEMP 'reused-components'
+          $inventory = Get-Content tools/zag-loader/windows/release-1.2.2/portable-files-r4-570.sha256
+          $names = @('zag-usb.exe', 'zag-modern-pairing-create.exe', 'zag-tvos.exe', 'zag_desktop.exe', 'zag-desktop-signer.exe', 'zsign.exe', 'openssl.exe', 'apple_auth_client.dll', 'apple_auth.dll')
+          foreach ($name in $names) {
+            $hits = @(Get-ChildItem $root -Recurse -File -Filter $name)
+            $lines = @($inventory | Where-Object { $_.EndsWith("  helpers/$name", [StringComparison]::Ordinal) })
+            if ($hits.Count -ne 1 -or $lines.Count -ne 1) { throw "Missing or duplicated component $name" }
+            if ((Get-FileHash $hits[0].FullName -Algorithm SHA256).Hash -ine $lines[0].Substring(0,64)) { throw "Prior release component digest mismatch: $name" }
+            Write-Host "PASS: $name matches approved 1.2.2 payload"
+          }
+      - name: Install pinned Rust toolchain
+        run: rustup toolchain install $env:RUST_TOOLCHAIN --profile minimal --target $env:WINDOWS_TARGET
+      - name: Build only the updated Apple authentication helper
+        working-directory: AppleAuthCore/zag-isideload
+        shell: pwsh
+        run: |
+          cargo "+$env:RUST_TOOLCHAIN" build --release --locked --features live-network --example zag_desktop --target $env:WINDOWS_TARGET
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $root = Join-Path $env:RUNNER_TEMP 'reused-components'
+          $prior = @(Get-ChildItem $root -Recurse -File -Filter 'zag_desktop.exe')
+          if ($prior.Count -ne 1) { throw 'Expected one prior auth engine' }
+          Copy-Item "target/$env:WINDOWS_TARGET/release/examples/zag_desktop.exe" $prior[0].FullName -Force
+          Get-FileHash -Algorithm SHA256 $prior[0].FullName
+      - name: Build and package Windows 1.2.3 (8) with standard integrity checks
+        run: |
+          tools/zag-loader/windows/package.ps1 -Components (Join-Path $env:RUNNER_TEMP 'reused-components') -Output (Join-Path $env:RUNNER_TEMP 'windows-candidate') -SkipGuiSmoke
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ZagLoader-1.2.3-build.8-windows-x64-auth-candidate
+          path: ${{ runner.temp }}/windows-candidate
+          if-no-files-found: error
+          retention-days: 7

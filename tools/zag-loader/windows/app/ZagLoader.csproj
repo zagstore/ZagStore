@@ -8,9 +8,9 @@
     <Nullable>enable</Nullable>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>ZagLoader.ico</ApplicationIcon>
-    <Version>1.2.2</Version>
-    <FileVersion>1.2.2.7</FileVersion>
-    <AssemblyVersion>1.2.2.7</AssemblyVersion>
+    <Version>1.2.3</Version>
+    <FileVersion>1.2.3.8</FileVersion>
+    <AssemblyVersion>1.2.3.8</AssemblyVersion>
     <Product>Zag Loader</Product>
     <NoWarn>$(NoWarn);WPF0001</NoWarn>
   </PropertyGroup>
