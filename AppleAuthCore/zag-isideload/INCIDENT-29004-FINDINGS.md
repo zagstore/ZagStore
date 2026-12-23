@@ -163,3 +163,15 @@ update check → Apple TV list → device discovery → sessions. Accounts appea
 only after the first device refresh; an exception earlier in the chain would
 have skipped them entirely. Fixed in R4 (6ee72d74): accounts render in the first
 frame, and startup steps run independently.
+
+## Status at R4 acceptance (23 Dec)
+R4 passed physical Windows validation:
+- all remembered Apple IDs show at launch, and survive upgrades and restarts;
+- sessions are reused; Sign Out keeps the account;
+- re-authentication works without a new 2FA challenge, and the new session
+  survives a restart.
+
+Physical validation of the integrated -29004 recovery is **pending, not
+failed**. It wasn't executed; the automated coverage was accepted. The
+procedure is in tools/zag-loader/windows/diagnostics/ADI-Recovery-Validation.md.
+The cause of -29004 is still not established.
