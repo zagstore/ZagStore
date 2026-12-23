@@ -1,0 +1,483 @@
+crate	version	licence	used_by
+adler2	2.0.1	0BSD OR MIT OR Apache-2.0	native-tvos,native-usb,zag-isideload
+aead	0.5.2	MIT OR Apache-2.0	modern-pairing-probe,native-tvos
+aead	0.6.1	MIT OR Apache-2.0	zag-isideload
+aes	0.8.4	MIT OR Apache-2.0	modern-pairing-probe,native-tvos
+aes	0.9.3	MIT OR Apache-2.0	zag-isideload
+aes-gcm	0.10.3	Apache-2.0 OR MIT	native-tvos
+aes-gcm	0.11.1	Apache-2.0 OR MIT	zag-isideload
+android_system_properties	0.1.5	MIT/Apache-2.0	native-tvos
+android_system_properties	0.1.6	MIT OR Apache-2.0	native-usb
+android_system_properties	0.1.7	MIT OR Apache-2.0	modern-pairing-probe
+anyhow	1.0.104	MIT OR Apache-2.0	zag-isideload
+async-channel	2.5.0	Apache-2.0 OR MIT	native-tvos
+async-compression	0.4.50	MIT OR Apache-2.0	native-tvos
+async-compression	0.4.51	MIT OR Apache-2.0	zag-isideload
+async-compression	0.4.54	MIT OR Apache-2.0	native-usb
+async-stream	0.3.6	MIT	modern-pairing-probe,native-tvos
+async-stream-impl	0.3.6	MIT	modern-pairing-probe,native-tvos
+async-task	4.7.1	Apache-2.0 OR MIT	native-tvos
+async-trait	0.1.92	MIT OR Apache-2.0	zag-isideload
+async_zip	0.0.18	MIT	native-tvos,native-usb
+atomic-waker	1.1.2	Apache-2.0 OR MIT	native-tvos,zag-isideload
+autocfg	1.5.1	Apache-2.0 OR MIT	modern-pairing-probe,native-tvos,native-usb,zag-isideload
+aws-lc-rs	1.18.1	ISC AND (Apache-2.0 OR ISC)	native-tvos
+aws-lc-rs	1.19.0	ISC AND (Apache-2.0 OR ISC)	modern-pairing-probe,native-usb
+aws-lc-sys	0.45.0	ISC AND (Apache-2.0 OR ISC) AND Apache-2.0 AND MIT AND BSD-3-Clause AND (Apache-2.0 OR ISC OR MIT) AND (Apache-2.0 OR ISC OR MIT-0)	native-tvos
+aws-lc-sys	0.47.0	ISC AND (Apache-2.0 OR ISC) AND Apache-2.0 AND MIT AND BSD-3-Clause AND (Apache-2.0 OR ISC OR MIT) AND (Apache-2.0 OR ISC OR MIT-0)	modern-pairing-probe,native-usb
+base16ct	0.2.0	Apache-2.0 OR MIT	native-tvos
+base16ct	1.0.0	Apache-2.0 OR MIT	zag-isideload
+base64	0.21.7	MIT OR Apache-2.0	modern-pairing-probe,native-tvos
+base64	0.22.1	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb,zag-isideload
+base64	0.23.1	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb,zag-isideload
+base64ct	1.8.3	Apache-2.0 OR MIT	modern-pairing-probe,native-tvos,native-usb
+bitflags	2.13.2	MIT OR Apache-2.0	native-tvos,zag-isideload
+block-buffer	0.10.4	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb,zag-isideload
+block-buffer	0.12.1	MIT OR Apache-2.0	zag-isideload
+block-padding	0.3.3	MIT OR Apache-2.0	modern-pairing-probe,native-tvos
+block-padding	0.4.2	MIT OR Apache-2.0	zag-isideload
+blocking	1.6.2	Apache-2.0 OR MIT	native-tvos
+bumpalo	3.20.2	MIT OR Apache-2.0	native-tvos
+bumpalo	3.20.3	MIT OR Apache-2.0	zag-isideload
+bumpalo	3.20.4	MIT OR Apache-2.0	modern-pairing-probe,native-usb
+byteorder	1.5.0	Unlicense OR MIT	native-tvos
+bytes	1.12.1	MIT	native-tvos,zag-isideload
+bytes	1.12.2	MIT	modern-pairing-probe,native-usb
+c2rust-bitfields	0.21.0	BSD-3-Clause	native-tvos
+c2rust-bitfields-derive	0.21.0	BSD-3-Clause	native-tvos
+cbc	0.1.2	MIT OR Apache-2.0	modern-pairing-probe,native-tvos
+cbc	0.2.1	MIT OR Apache-2.0	zag-isideload
+cc	1.10.0	MIT OR Apache-2.0	zag-isideload
+cc	1.12.0	MIT OR Apache-2.0	native-usb
+cc	1.13.0	MIT OR Apache-2.0	modern-pairing-probe
+cc	1.5.1	MIT OR Apache-2.0	native-tvos
+cfg-if	1.0.5	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb,zag-isideload
+cfg_aliases	0.2.1	MIT	native-tvos
+chacha20	0.10.2	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb
+chacha20	0.9.1	Apache-2.0 OR MIT	modern-pairing-probe,native-tvos
+chacha20poly1305	0.10.1	Apache-2.0 OR MIT	modern-pairing-probe,native-tvos
+chrono	0.4.45	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb
+cipher	0.4.4	MIT OR Apache-2.0	modern-pairing-probe,native-tvos
+cipher	0.5.2	MIT OR Apache-2.0	zag-isideload
+cmake	0.1.58	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb
+cmov	0.5.4	Apache-2.0 OR MIT	zag-isideload
+combine	4.6.9	MIT	zag-isideload
+compression-codecs	0.4.45	MIT OR Apache-2.0	native-tvos
+compression-codecs	0.4.46	MIT OR Apache-2.0	zag-isideload
+compression-codecs	0.4.49	MIT OR Apache-2.0	native-usb
+compression-core	0.4.33	MIT OR Apache-2.0	native-tvos
+compression-core	0.4.34	MIT OR Apache-2.0	native-usb,zag-isideload
+concurrent-queue	2.5.0	Apache-2.0 OR MIT	native-tvos
+const-oid	0.10.2	Apache-2.0 OR MIT	zag-isideload
+const-oid	0.9.6	Apache-2.0 OR MIT	modern-pairing-probe,native-tvos,native-usb
+core-foundation	0.10.1	MIT OR Apache-2.0	native-tvos,zag-isideload
+core-foundation-sys	0.8.7	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb,zag-isideload
+core_detect	1.0.0	MIT/Apache-2.0	native-tvos,zag-isideload
+cpubits	0.1.1	MIT OR Apache-2.0	zag-isideload
+cpufeatures	0.2.17	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb,zag-isideload
+cpufeatures	0.3.1	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb,zag-isideload
+crc32fast	1.5.2	MIT OR Apache-2.0	native-tvos
+crc32fast	1.5.3	MIT OR Apache-2.0	zag-isideload
+crc32fast	1.5.6	MIT OR Apache-2.0	native-usb
+crossbeam-utils	0.8.21	MIT OR Apache-2.0	native-tvos
+crypto-bigint	0.5.5	Apache-2.0 OR MIT	native-tvos
+crypto-bigint	0.7.10	Apache-2.0 OR MIT	zag-isideload
+crypto-common	0.1.7	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb,zag-isideload
+crypto-common	0.2.2	MIT OR Apache-2.0	zag-isideload
+ctr	0.10.1	MIT OR Apache-2.0	zag-isideload
+ctr	0.9.2	MIT OR Apache-2.0	native-tvos
+ctutils	0.4.6	Apache-2.0 OR MIT	zag-isideload
+curve25519-dalek	4.1.3	BSD-3-Clause	modern-pairing-probe,native-tvos
+curve25519-dalek-derive	0.1.1	MIT/Apache-2.0	modern-pairing-probe,native-tvos
+data-encoding	2.11.1	MIT	zag-isideload
+der	0.7.10	Apache-2.0 OR MIT	modern-pairing-probe,native-tvos,native-usb
+der_derive	0.7.3	Apache-2.0 OR MIT	modern-pairing-probe,native-tvos,native-usb
+deranged	0.5.8	MIT OR Apache-2.0	native-tvos
+deranged	0.5.9	MIT OR Apache-2.0	modern-pairing-probe,native-usb,zag-isideload
+digest	0.10.7	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb,zag-isideload
+digest	0.11.3	MIT OR Apache-2.0	zag-isideload
+displaydoc	0.2.7	MIT OR Apache-2.0	zag-isideload
+dunce	1.0.5	CC0-1.0 OR MIT-0 OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb
+ecdsa	0.16.9	Apache-2.0 OR MIT	native-tvos
+ed25519	2.2.3	Apache-2.0 OR MIT	modern-pairing-probe,native-tvos
+ed25519-dalek	2.2.0	BSD-3-Clause	modern-pairing-probe,native-tvos
+elliptic-curve	0.13.8	Apache-2.0 OR MIT	native-tvos
+encoding_rs	0.8.42	(Apache-2.0 OR MIT) AND BSD-3-Clause	zag-isideload
+encoding_rs	0.8.44	(Apache-2.0 OR MIT) AND BSD-3-Clause	native-tvos
+equivalent	1.0.2	Apache-2.0 OR MIT	native-tvos
+equivalent	1.0.3	Apache-2.0 OR MIT	modern-pairing-probe,native-usb,zag-isideload
+errno	0.3.14	MIT OR Apache-2.0	native-tvos
+event-listener	5.4.1	Apache-2.0 OR MIT	native-tvos
+event-listener-strategy	0.5.4	Apache-2.0 OR MIT	native-tvos
+fastrand	2.5.0	Apache-2.0 OR MIT	native-tvos,native-usb
+ff	0.13.1	MIT/Apache-2.0	native-tvos
+fiat-crypto	0.2.9	MIT OR Apache-2.0 OR BSD-1-Clause	modern-pairing-probe,native-tvos
+find-msvc-tools	0.1.14	MIT OR Apache-2.0	native-tvos
+find-msvc-tools	0.1.15	MIT OR Apache-2.0	zag-isideload
+find-msvc-tools	0.1.16	MIT OR Apache-2.0	native-usb
+find-msvc-tools	0.1.17	MIT OR Apache-2.0	modern-pairing-probe
+flagset	0.4.7	Apache-2.0	modern-pairing-probe,native-tvos,native-usb
+flate2	1.1.10	MIT OR Apache-2.0	native-tvos,zag-isideload
+flate2	1.1.11	MIT OR Apache-2.0	native-usb
+flume	0.11.1	Apache-2.0/MIT	native-tvos,native-usb
+flume	0.12.0	Apache-2.0/MIT	native-tvos
+fnv	1.0.7	Apache-2.0 / MIT	zag-isideload
+foreign-types	0.3.2	MIT/Apache-2.0	native-tvos
+foreign-types-shared	0.1.1	MIT/Apache-2.0	native-tvos
+form_urlencoded	1.2.2	MIT OR Apache-2.0	zag-isideload
+fs_extra	1.3.0	MIT	modern-pairing-probe,native-tvos,native-usb
+futures	0.3.34	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb,zag-isideload
+futures-channel	0.3.34	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb,zag-isideload
+futures-core	0.3.34	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb,zag-isideload
+futures-executor	0.3.34	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb,zag-isideload
+futures-io	0.3.34	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb,zag-isideload
+futures-lite	2.6.1	Apache-2.0 OR MIT	native-tvos,native-usb
+futures-macro	0.3.34	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb,zag-isideload
+futures-sink	0.3.34	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb,zag-isideload
+futures-task	0.3.34	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb,zag-isideload
+futures-util	0.3.34	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb,zag-isideload
+generic-array	0.14.7	MIT	modern-pairing-probe,native-tvos,native-usb,zag-isideload
+getifaddrs	0.6.0	MIT OR Apache-2.0	native-tvos
+getrandom	0.2.17	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb,zag-isideload
+getrandom	0.3.4	MIT OR Apache-2.0	native-tvos,zag-isideload
+getrandom	0.4.3	MIT OR Apache-2.0	native-tvos,native-usb,zag-isideload
+getrandom	0.4.4	MIT OR Apache-2.0	modern-pairing-probe
+ghash	0.5.1	Apache-2.0 OR MIT	native-tvos
+ghash	0.6.0	Apache-2.0 OR MIT	zag-isideload
+group	0.13.0	MIT/Apache-2.0	native-tvos
+h2	0.4.20	MIT	zag-isideload
+hashbrown	0.16.1	MIT OR Apache-2.0	zag-isideload
+hashbrown	0.17.1	MIT OR Apache-2.0	native-tvos,zag-isideload
+hashbrown	0.17.2	MIT OR Apache-2.0	modern-pairing-probe,native-usb
+hex	0.4.3	MIT OR Apache-2.0	zag-isideload
+hkdf	0.12.4	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb
+hmac	0.12.1	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb
+hmac	0.13.0	MIT OR Apache-2.0	zag-isideload
+http	1.5.0	MIT OR Apache-2.0	zag-isideload
+http-body	1.1.0	MIT	zag-isideload
+http-body-util	0.1.5	MIT	zag-isideload
+httparse	1.10.1	MIT OR Apache-2.0	zag-isideload
+hybrid-array	0.4.15	MIT OR Apache-2.0	zag-isideload
+hyper	1.12.0	MIT	zag-isideload
+hyper-rustls	0.27.10	Apache-2.0 OR ISC OR MIT	zag-isideload
+hyper-util	0.1.21	MIT	zag-isideload
+iana-time-zone	0.1.65	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb
+iana-time-zone-haiku	0.1.2	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb
+icu_collections	2.4.0	Unicode-3.0	zag-isideload
+icu_locale_core	2.4.0	Unicode-3.0	zag-isideload
+icu_normalizer	2.4.0	Unicode-3.0	zag-isideload
+icu_normalizer_data	2.4.0	Unicode-3.0	zag-isideload
+icu_properties	2.4.0	Unicode-3.0	zag-isideload
+icu_properties_data	2.4.0	Unicode-3.0	zag-isideload
+icu_provider	2.4.0	Unicode-3.0	zag-isideload
+idevice-srp	0.6.0	MIT OR Apache-2.0	modern-pairing-probe,native-tvos
+idna	1.1.0	MIT OR Apache-2.0	zag-isideload
+idna_adapter	1.2.2	Apache-2.0 OR MIT	zag-isideload
+if-addrs	0.15.0	MIT OR BSD-3-Clause	native-tvos,native-usb
+indexmap	2.14.2	Apache-2.0 OR MIT	modern-pairing-probe,native-tvos,native-usb,zag-isideload
+inout	0.1.4	MIT OR Apache-2.0	modern-pairing-probe,native-tvos
+inout	0.2.5	MIT OR Apache-2.0	zag-isideload
+ipnet	2.12.2	MIT OR Apache-2.0	native-tvos,zag-isideload
+itoa	1.0.18	MIT OR Apache-2.0	native-tvos,zag-isideload
+itoa	1.0.19	MIT OR Apache-2.0	modern-pairing-probe,native-usb
+jktcp	0.1.7	MIT	native-tvos
+jni	0.22.4	MIT OR Apache-2.0	zag-isideload
+jni-macros	0.22.4	MIT OR Apache-2.0	zag-isideload
+jni-sys	0.4.1	MIT OR Apache-2.0	zag-isideload
+jni-sys-macros	0.4.1	MIT OR Apache-2.0	zag-isideload
+jobserver	0.1.35	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb
+js-sys	0.3.106	MIT OR Apache-2.0	zag-isideload
+js-sys	0.3.107	MIT OR Apache-2.0	modern-pairing-probe,native-usb
+js-sys	0.3.91	MIT OR Apache-2.0	native-tvos
+lazy_static	1.5.0	MIT OR Apache-2.0	native-tvos
+lazy_static	1.5.1	MIT OR Apache-2.0	modern-pairing-probe,native-usb
+libc	0.2.189	MIT OR Apache-2.0	native-tvos
+libc	0.2.191	MIT OR Apache-2.0	modern-pairing-probe,native-usb,zag-isideload
+libloading	0.9.0	ISC	native-tvos
+libm	0.2.16	MIT	modern-pairing-probe,native-tvos,native-usb
+litemap	0.8.3	Unicode-3.0	zag-isideload
+lock_api	0.4.14	MIT OR Apache-2.0	native-tvos,native-usb
+log	0.4.34	MIT OR Apache-2.0	zag-isideload
+log	0.4.35	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb
+md-5	0.10.6	MIT OR Apache-2.0	modern-pairing-probe,native-tvos
+mdns-sd	0.19.2	Apache-2.0 OR MIT	native-tvos,native-usb
+memchr	2.8.3	Unlicense OR MIT	native-tvos,native-usb,zag-isideload
+memchr	2.8.4	Unlicense OR MIT	modern-pairing-probe
+memoffset	0.9.1	MIT	native-tvos
+mime	0.3.17	MIT OR Apache-2.0	zag-isideload
+miniz_oxide	0.9.1	MIT OR Zlib OR Apache-2.0	native-tvos,native-usb,zag-isideload
+mio	1.2.3	MIT	native-tvos
+mio	1.2.4	MIT	zag-isideload
+mio	1.2.5	MIT	modern-pairing-probe,native-usb
+multiversion_no_op	1.0.0	Apache-2.0 OR MIT	native-tvos,zag-isideload
+netconfig-rs	0.1.6	MIT	native-tvos
+netlink-packet-core	0.8.1	MIT	native-tvos
+netlink-packet-route	0.25.1	MIT	native-tvos
+netlink-packet-route	0.28.0	MIT	native-tvos
+netlink-sys	0.8.8	MIT	native-tvos
+nix	0.30.1	MIT	native-tvos
+nix	0.31.2	MIT	native-tvos
+ns-keyed-archive	0.1.5	MIT OR Apache-2.0	native-tvos
+nskeyedarchiver_converter	0.1.3	MIT OR Apache-2.0	native-tvos
+num-bigint	0.4.8	MIT OR Apache-2.0	modern-pairing-probe,native-tvos
+num-bigint-dig	0.8.6	MIT/Apache-2.0	modern-pairing-probe,native-tvos,native-usb
+num-conv	0.2.2	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb,zag-isideload
+num-integer	0.1.47	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb
+num-iter	0.1.46	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb
+num-traits	0.2.19	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb,zag-isideload
+obfstr	0.4.4	MIT	native-tvos
+once_cell	1.21.4	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb,zag-isideload
+opaque-debug	0.3.1	MIT OR Apache-2.0	modern-pairing-probe,native-tvos
+openssl	0.10.82	Apache-2.0	native-tvos
+openssl-macros	0.1.1	MIT/Apache-2.0	native-tvos
+openssl-probe	0.2.2	MIT OR Apache-2.0	zag-isideload
+openssl-sys	0.9.118	MIT	native-tvos
+p256	0.13.2	Apache-2.0 OR MIT	native-tvos
+p384	0.13.1	Apache-2.0 OR MIT	native-tvos
+parking	2.2.1	Apache-2.0 OR MIT	native-tvos,native-usb
+parking_lot	0.12.5	MIT OR Apache-2.0	native-tvos
+parking_lot_core	0.9.12	MIT OR Apache-2.0	native-tvos
+paste	1.0.15	MIT OR Apache-2.0	native-tvos
+pbkdf2	0.13.0	MIT OR Apache-2.0	zag-isideload
+pem-rfc7468	0.7.0	Apache-2.0 OR MIT	modern-pairing-probe,native-tvos,native-usb
+percent-encoding	2.3.2	MIT OR Apache-2.0	zag-isideload
+pin-project	1.1.13	Apache-2.0 OR MIT	native-tvos
+pin-project	1.2.0	Apache-2.0 OR MIT	native-usb
+pin-project-internal	1.1.13	Apache-2.0 OR MIT	native-tvos
+pin-project-internal	1.2.0	Apache-2.0 OR MIT	native-usb
+pin-project-lite	0.2.17	Apache-2.0 OR MIT	native-tvos,zag-isideload
+pin-project-lite	0.2.18	Apache-2.0 OR MIT	native-usb
+pin-project-lite	0.2.19	Apache-2.0 OR MIT	modern-pairing-probe
+pin-utils	0.1.0	MIT OR Apache-2.0	native-tvos
+piper	0.2.5	MIT OR Apache-2.0	native-tvos
+pkcs1	0.7.5	Apache-2.0 OR MIT	modern-pairing-probe,native-tvos,native-usb
+pkcs5	0.7.1	Apache-2.0 OR MIT	native-tvos
+pkcs8	0.10.2	Apache-2.0 OR MIT	modern-pairing-probe,native-tvos,native-usb
+pkg-config	0.3.34	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb
+plist	1.10.1	MIT	native-tvos
+plist	1.10.3	MIT	zag-isideload
+plist	1.10.5	MIT	modern-pairing-probe,native-usb
+plist-macro	0.1.6	MIT	modern-pairing-probe,native-tvos,native-usb,zag-isideload
+poly1305	0.8.0	Apache-2.0 OR MIT	modern-pairing-probe,native-tvos
+polyval	0.6.2	Apache-2.0 OR MIT	native-tvos
+polyval	0.7.3	Apache-2.0 OR MIT	zag-isideload
+potential_utf	0.1.6	Unicode-3.0	zag-isideload
+powerfmt	0.2.0	MIT OR Apache-2.0	native-tvos
+powerfmt	0.2.1	MIT OR Apache-2.0	modern-pairing-probe,native-usb,zag-isideload
+ppv-lite86	0.2.21	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb,zag-isideload
+primeorder	0.13.6	Apache-2.0 OR MIT	native-tvos
+proc-macro2	1.0.107	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb,zag-isideload
+quick-xml	0.42.0	MIT	modern-pairing-probe,native-tvos,native-usb,zag-isideload
+quote	1.0.47	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb,zag-isideload
+r-efi	5.3.0	MIT OR Apache-2.0 OR LGPL-2.1-or-later	native-tvos,zag-isideload
+r-efi	6.0.0	MIT OR Apache-2.0 OR LGPL-2.1-or-later	native-tvos,native-usb,zag-isideload
+r-efi	7.2.0	MIT OR Apache-2.0 OR LGPL-2.1-or-later	modern-pairing-probe
+rand	0.10.3	MIT OR Apache-2.0	native-tvos
+rand	0.10.4	MIT OR Apache-2.0	modern-pairing-probe,native-usb
+rand	0.8.8	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb,zag-isideload
+rand	0.9.5	MIT OR Apache-2.0	native-tvos,zag-isideload
+rand_chacha	0.3.1	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb,zag-isideload
+rand_chacha	0.9.0	MIT OR Apache-2.0	native-tvos,zag-isideload
+rand_core	0.10.1	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb,zag-isideload
+rand_core	0.6.4	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb,zag-isideload
+rand_core	0.9.5	MIT OR Apache-2.0	native-tvos,zag-isideload
+redox_syscall	0.5.18	MIT	native-tvos
+reqwest	0.13.5	MIT OR Apache-2.0	zag-isideload
+reqwest-middleware	0.5.2	MIT OR Apache-2.0	zag-isideload
+rfc6979	0.4.0	Apache-2.0 OR MIT	native-tvos
+ring	0.17.14	Apache-2.0 AND ISC	modern-pairing-probe,native-tvos,native-usb,zag-isideload
+rootcause	0.12.1	MIT/Apache-2.0	zag-isideload
+rootcause-internals	0.12.1	MIT/Apache-2.0	zag-isideload
+route_manager	0.2.11	Apache-2.0	native-tvos
+rsa	0.9.10	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb
+rustc-hash	2.1.3	Apache-2.0 OR MIT	zag-isideload
+rustc_version	0.4.1	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,zag-isideload
+rustls	0.23.45	Apache-2.0 OR ISC OR MIT	native-tvos
+rustls	0.23.46	Apache-2.0 OR ISC OR MIT	native-usb,zag-isideload
+rustls	0.23.48	Apache-2.0 OR ISC OR MIT	modern-pairing-probe
+rustls-native-certs	0.8.5	Apache-2.0 OR ISC OR MIT	zag-isideload
+rustls-pki-types	1.15.1	MIT OR Apache-2.0	native-tvos,zag-isideload
+rustls-pki-types	1.16.0	MIT OR Apache-2.0	modern-pairing-probe,native-usb
+rustls-platform-verifier	0.7.1	MIT OR Apache-2.0	zag-isideload
+rustls-platform-verifier-android	0.2.0	MIT OR Apache-2.0	zag-isideload
+rustls-rustcrypto	0.0.2-alpha	MIT OR Apache-2.0	native-tvos
+rustls-webpki	0.102.8	ISC	native-tvos
+rustls-webpki	0.103.15	ISC	native-tvos
+rustls-webpki	0.103.16	ISC	zag-isideload
+rustls-webpki	0.103.17	ISC	modern-pairing-probe,native-usb
+rustversion	1.0.23	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb,zag-isideload
+same-file	1.0.6	Unlicense/MIT	zag-isideload
+schannel	0.1.30	MIT	zag-isideload
+scopeguard	1.2.0	MIT OR Apache-2.0	native-tvos,native-usb,zag-isideload
+sec1	0.7.3	Apache-2.0 OR MIT	native-tvos
+security-framework	3.7.0	MIT OR Apache-2.0	native-tvos,zag-isideload
+security-framework-sys	2.17.0	MIT OR Apache-2.0	native-tvos,zag-isideload
+semver	1.0.28	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,zag-isideload
+serde	1.0.229	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb,zag-isideload
+serde_core	1.0.229	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb,zag-isideload
+serde_derive	1.0.229	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb,zag-isideload
+serde_json	1.0.151	MIT OR Apache-2.0	native-tvos
+serde_json	1.0.154	MIT OR Apache-2.0	native-usb,zag-isideload
+serde_json	1.0.157	MIT OR Apache-2.0	modern-pairing-probe
+serdect	0.4.3	Apache-2.0 OR MIT	zag-isideload
+sha1	0.10.7	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb,zag-isideload
+sha2	0.10.9	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb
+sha2	0.11.1	MIT OR Apache-2.0	zag-isideload
+shlex	2.0.1	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb,zag-isideload
+signal-hook-registry	1.4.8	MIT OR Apache-2.0	native-tvos
+signature	2.2.0	Apache-2.0 OR MIT	modern-pairing-probe,native-tvos,native-usb
+simd-adler32	0.3.10	MIT	native-tvos,native-usb,zag-isideload
+simd_cesu8	1.2.0	Apache-2.0 OR MIT	zag-isideload
+simdutf8	0.1.5	MIT OR Apache-2.0	native-tvos,zag-isideload
+siphasher	1.0.4	MIT OR Apache-2.0	modern-pairing-probe,native-tvos
+slab	0.4.12	MIT	modern-pairing-probe,native-tvos,native-usb,zag-isideload
+smallvec	1.16.2	MIT OR Apache-2.0	native-tvos
+smallvec	1.16.4	MIT OR Apache-2.0	zag-isideload
+smallvec	1.16.6	MIT OR Apache-2.0	modern-pairing-probe,native-usb
+socket-pktinfo	0.3.2	MIT	native-tvos,native-usb
+socket2	0.6.5	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb,zag-isideload
+spin	0.9.9	MIT	modern-pairing-probe,native-tvos,native-usb
+spki	0.7.3	Apache-2.0 OR MIT	modern-pairing-probe,native-tvos,native-usb
+srp	0.7.0-rc.3	MIT OR Apache-2.0	zag-isideload
+stable_deref_trait	1.2.1	MIT OR Apache-2.0	zag-isideload
+subtle	2.6.1	BSD-3-Clause	modern-pairing-probe,native-tvos,native-usb,zag-isideload
+syn	2.0.119	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb,zag-isideload
+syn	3.0.10	MIT OR Apache-2.0	modern-pairing-probe,native-usb
+syn	3.0.6	MIT OR Apache-2.0	native-tvos
+syn	3.0.9	MIT OR Apache-2.0	zag-isideload
+sync_wrapper	1.0.2	Apache-2.0	zag-isideload
+synstructure	0.14.0	MIT	zag-isideload
+system-configuration-sys	0.6.0	MIT OR Apache-2.0	native-tvos
+thiserror	2.0.21	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb,zag-isideload
+thiserror-impl	2.0.21	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb,zag-isideload
+time	0.3.55	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb,zag-isideload
+time-core	0.1.9	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb,zag-isideload
+time-macros	0.2.32	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb,zag-isideload
+tinystr	0.8.5	Unicode-3.0	zag-isideload
+tls_codec	0.4.2	Apache-2.0 OR MIT	modern-pairing-probe,native-tvos,native-usb
+tls_codec_derive	0.4.2	Apache-2.0 OR MIT	modern-pairing-probe,native-tvos,native-usb
+tokio	1.53.1	MIT	native-tvos
+tokio	1.54.1	MIT	modern-pairing-probe,native-usb,zag-isideload
+tokio-macros	2.7.2	MIT	modern-pairing-probe,native-tvos,native-usb,zag-isideload
+tokio-openssl	0.6.5	MIT/Apache-2.0	native-tvos
+tokio-rustls	0.26.6	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb,zag-isideload
+tokio-tungstenite	0.29.0	MIT	zag-isideload
+tokio-util	0.7.19	MIT	native-tvos
+tokio-util	0.7.20	MIT	native-usb,zag-isideload
+tower	0.5.3	MIT	zag-isideload
+tower-http	0.6.11	MIT	zag-isideload
+tower-layer	0.3.3	MIT	zag-isideload
+tower-service	0.3.3	MIT	zag-isideload
+tracing	0.1.44	MIT	modern-pairing-probe,native-tvos,native-usb,zag-isideload
+tracing-attributes	0.1.31	MIT	modern-pairing-probe,native-tvos,native-usb
+tracing-core	0.1.36	MIT	modern-pairing-probe,native-tvos,native-usb,zag-isideload
+triomphe	0.1.17	MIT OR Apache-2.0	zag-isideload
+try-lock	0.2.5	MIT	zag-isideload
+tun-rs	2.8.1	Apache-2.0	native-tvos
+tungstenite	0.29.0	MIT OR Apache-2.0	zag-isideload
+typenum	1.20.1	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb,zag-isideload
+unicode-ident	1.0.26	(MIT OR Apache-2.0) AND Unicode-3.0	native-tvos
+unicode-ident	1.0.27	(MIT OR Apache-2.0) AND Unicode-3.0	modern-pairing-probe,native-usb,zag-isideload
+universal-hash	0.5.1	MIT OR Apache-2.0	modern-pairing-probe,native-tvos
+universal-hash	0.6.1	MIT OR Apache-2.0	zag-isideload
+untrusted	0.9.0	ISC	modern-pairing-probe,native-tvos,native-usb,zag-isideload
+url	2.5.8	MIT OR Apache-2.0	zag-isideload
+urlencoding	2.1.3	MIT	zag-isideload
+utf8_iter	1.0.4	Apache-2.0 OR MIT	zag-isideload
+uuid	1.26.1	Apache-2.0 OR MIT	native-tvos
+uuid	1.29.0	Apache-2.0 OR MIT	zag-isideload
+uuid	1.29.3	Apache-2.0 OR MIT	modern-pairing-probe
+vcpkg	0.2.15	MIT/Apache-2.0	native-tvos
+version_check	0.9.5	MIT/Apache-2.0	modern-pairing-probe,native-tvos,native-usb,zag-isideload
+walkdir	2.5.0	Unlicense/MIT	zag-isideload
+want	0.3.2	MIT	zag-isideload
+wasi	0.11.1+wasi-snapshot-preview1	Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT	modern-pairing-probe,native-tvos,native-usb,zag-isideload
+wasip2	1.0.2+wasi-0.2.9	Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT	native-tvos
+wasip2	1.0.4+wasi-0.2.12	Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT	zag-isideload
+wasm-bindgen	0.2.114	MIT OR Apache-2.0	native-tvos
+wasm-bindgen	0.2.129	MIT OR Apache-2.0	zag-isideload
+wasm-bindgen	0.2.130	MIT OR Apache-2.0	modern-pairing-probe,native-usb
+wasm-bindgen-futures	0.4.64	MIT OR Apache-2.0	native-tvos
+wasm-bindgen-futures	0.4.79	MIT OR Apache-2.0	zag-isideload
+wasm-bindgen-macro	0.2.114	MIT OR Apache-2.0	native-tvos
+wasm-bindgen-macro	0.2.129	MIT OR Apache-2.0	zag-isideload
+wasm-bindgen-macro	0.2.130	MIT OR Apache-2.0	modern-pairing-probe,native-usb
+wasm-bindgen-macro-support	0.2.114	MIT OR Apache-2.0	native-tvos
+wasm-bindgen-macro-support	0.2.129	MIT OR Apache-2.0	zag-isideload
+wasm-bindgen-macro-support	0.2.130	MIT OR Apache-2.0	modern-pairing-probe,native-usb
+wasm-bindgen-shared	0.2.114	MIT OR Apache-2.0	native-tvos
+wasm-bindgen-shared	0.2.129	MIT OR Apache-2.0	zag-isideload
+wasm-bindgen-shared	0.2.130	MIT OR Apache-2.0	modern-pairing-probe,native-usb
+wasmtimer	0.4.3	MIT	native-tvos
+web-sys	0.3.106	MIT OR Apache-2.0	zag-isideload
+web-sys	0.3.91	MIT OR Apache-2.0	native-tvos
+web-time	1.1.0	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb,zag-isideload
+webpki-root-certs	1.0.11	CDLA-Permissive-2.0	zag-isideload
+webpki-roots	0.26.11	CDLA-Permissive-2.0	zag-isideload
+webpki-roots	1.0.11	CDLA-Permissive-2.0	zag-isideload
+webpki-roots	1.0.12	CDLA-Permissive-2.0	native-tvos
+widestring	1.2.1	MIT OR Apache-2.0	native-tvos
+winapi-util	0.1.11	Unlicense OR MIT	zag-isideload
+windows	0.61.3	MIT OR Apache-2.0	native-tvos
+windows-collections	0.2.0	MIT OR Apache-2.0	native-tvos
+windows-core	0.61.2	MIT OR Apache-2.0	native-tvos
+windows-core	0.62.2	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb
+windows-future	0.2.1	MIT OR Apache-2.0	native-tvos
+windows-implement	0.60.2	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb
+windows-interface	0.59.3	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb
+windows-link	0.1.3	MIT OR Apache-2.0	native-tvos
+windows-link	0.2.1	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb,zag-isideload
+windows-numerics	0.2.0	MIT OR Apache-2.0	native-tvos
+windows-result	0.3.4	MIT OR Apache-2.0	native-tvos
+windows-result	0.4.1	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb
+windows-strings	0.4.2	MIT OR Apache-2.0	native-tvos
+windows-strings	0.5.1	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb
+windows-sys	0.52.0	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb,zag-isideload
+windows-sys	0.59.0	MIT OR Apache-2.0	native-tvos
+windows-sys	0.60.2	MIT OR Apache-2.0	native-tvos,native-usb
+windows-sys	0.61.2	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb,zag-isideload
+windows-targets	0.52.6	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb,zag-isideload
+windows-targets	0.53.5	MIT OR Apache-2.0	native-tvos,native-usb
+windows-threading	0.1.0	MIT OR Apache-2.0	native-tvos
+windows_aarch64_gnullvm	0.52.6	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb,zag-isideload
+windows_aarch64_gnullvm	0.53.1	MIT OR Apache-2.0	native-tvos,native-usb
+windows_aarch64_msvc	0.52.6	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb,zag-isideload
+windows_aarch64_msvc	0.53.1	MIT OR Apache-2.0	native-tvos,native-usb
+windows_i686_gnu	0.52.6	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb,zag-isideload
+windows_i686_gnu	0.53.1	MIT OR Apache-2.0	native-tvos,native-usb
+windows_i686_gnullvm	0.52.6	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb,zag-isideload
+windows_i686_gnullvm	0.53.1	MIT OR Apache-2.0	native-tvos,native-usb
+windows_i686_msvc	0.52.6	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb,zag-isideload
+windows_i686_msvc	0.53.1	MIT OR Apache-2.0	native-tvos,native-usb
+windows_x86_64_gnu	0.52.6	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb,zag-isideload
+windows_x86_64_gnu	0.53.1	MIT OR Apache-2.0	native-tvos,native-usb
+windows_x86_64_gnullvm	0.52.6	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb,zag-isideload
+windows_x86_64_gnullvm	0.53.1	MIT OR Apache-2.0	native-tvos,native-usb
+windows_x86_64_msvc	0.52.6	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb,zag-isideload
+windows_x86_64_msvc	0.53.1	MIT OR Apache-2.0	native-tvos,native-usb
+winreg	0.55.0	MIT	native-tvos
+wit-bindgen	0.51.0	Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT	native-tvos
+wit-bindgen	0.57.1	Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT	zag-isideload
+writeable	0.6.4	Unicode-3.0	zag-isideload
+x25519-dalek	2.0.1	BSD-3-Clause	modern-pairing-probe,native-tvos
+x509-cert	0.2.5	Apache-2.0 OR MIT	modern-pairing-probe,native-tvos,native-usb
+yoke	0.8.4	Unicode-3.0	zag-isideload
+yoke-derive	0.8.4	Unicode-3.0	zag-isideload
+zerocopy	0.8.59	BSD-2-Clause OR Apache-2.0 OR MIT	native-tvos
+zerocopy	0.8.63	BSD-2-Clause OR Apache-2.0 OR MIT	zag-isideload
+zerocopy	0.8.66	BSD-2-Clause OR Apache-2.0 OR MIT	modern-pairing-probe,native-usb
+zerocopy-derive	0.8.59	BSD-2-Clause OR Apache-2.0 OR MIT	native-tvos
+zerocopy-derive	0.8.63	BSD-2-Clause OR Apache-2.0 OR MIT	zag-isideload
+zerocopy-derive	0.8.66	BSD-2-Clause OR Apache-2.0 OR MIT	modern-pairing-probe,native-usb
+zerofrom	0.1.8	Unicode-3.0	zag-isideload
+zerofrom-derive	0.1.8	Unicode-3.0	zag-isideload
+zeroize	1.9.0	Apache-2.0 OR MIT	native-tvos
+zeroize	1.9.1	Apache-2.0 OR MIT	zag-isideload
+zeroize	1.9.2	Apache-2.0 OR MIT	modern-pairing-probe,native-usb
+zeroize_derive	1.5.0	Apache-2.0 OR MIT	modern-pairing-probe,native-tvos,native-usb
+zerotrie	0.2.5	Unicode-3.0	zag-isideload
+zerovec	0.11.9	Unicode-3.0	zag-isideload
+zerovec-derive	0.11.7	Unicode-3.0	zag-isideload
+zlib-rs	0.6.8	Zlib	native-tvos,zag-isideload
+zlib-rs	0.6.9	Zlib	native-usb
+zmij	1.0.23	MIT	modern-pairing-probe,native-tvos,native-usb,zag-isideload
