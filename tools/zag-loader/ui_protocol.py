@@ -232,6 +232,9 @@ class Channel:
 
     def apple_failure(self, error):
         message = APPLE_GUIDANCE.get(error.stage, "Apple operation failed.") if isinstance(error.stage, str) else "Apple operation failed."
+        if error.stage == "Apple sign-in or verification" and type(error.code) is int and error.code == -29004:
+            message = ("Apple rejected the sign-in environment. This does not mean your password is wrong. "
+                       "Check your computer's date and time, and try again later. Avoid repeated sign-in attempts.")
         if error.stage == "Apple app identifier registration" and type(error.code) is int and error.code == 9120:
             message = ("Personal Team App ID limit reached. Apple allows up to 10 App IDs per 7 days. "
                        "Extensions need their own IDs. Some identifiers may already have been registered "
