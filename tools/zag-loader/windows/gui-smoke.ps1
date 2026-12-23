@@ -1,6 +1,8 @@
 param(
     [Parameter(Mandatory = $true)][string] $Installer,
-    [Parameter(Mandatory = $true)][string] $Captures
+    # Optional: without it, the UI and account checks run but no screenshots
+    # are taken (the capture step needs a fully interactive desktop).
+    [string] $Captures = ''
 )
 # The installed GUI smoke test, separate from packaging (package.ps1
 # -SkipGuiSmoke): install the packaged installer silently into a temporary
@@ -13,8 +15,10 @@ if ($smoke.ExitCode -ne 0) { throw "Installer failed (exit $($smoke.ExitCode))" 
 $uninstaller = Join-Path $testRoot 'unins000.exe'
 try {
     $smokeLog = Join-Path $env:RUNNER_TEMP 'zag-gui-smoke.log'
-    $env:ZAG_SMOKE_SCREENSHOTS = $Captures
-    $null = New-Item -ItemType Directory -Path $Captures -Force
+    if ($Captures) {
+        $env:ZAG_SMOKE_SCREENSHOTS = $Captures
+        $null = New-Item -ItemType Directory -Path $Captures -Force
+    }
     $savedPath = $env:Path
     $savedDotnet = $env:DOTNET_ROOT
     try {
@@ -25,6 +29,7 @@ try {
         $env:Path = $savedPath
         $env:DOTNET_ROOT = $savedDotnet
     }
+    Get-Content -LiteralPath $smokeLog -ErrorAction SilentlyContinue | Select-String 'PASS:' | ForEach-Object { Write-Host $_.Line }
     if ($gui.ExitCode -ne 0) {
         Get-Content -LiteralPath $smokeLog | Write-Error
         throw "Installed GUI smoke test failed (exit $($gui.ExitCode))"
@@ -34,5 +39,5 @@ try {
     $uninstall = Start-Process $uninstaller -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -PassThru -Wait
     if ($uninstall.ExitCode -ne 0) { throw "Uninstall failed (exit $($uninstall.ExitCode))" }
 }
-if (@(Get-ChildItem $Captures -Filter '*.png').Count -ne 4) { throw 'Missing installed UI screenshots' }
+if ($Captures -and @(Get-ChildItem $Captures -Filter '*.png').Count -ne 4) { throw 'Missing installed UI screenshots' }
 Write-Host 'PASS: installed GUI smoke test'

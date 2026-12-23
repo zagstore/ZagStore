@@ -1,4 +1,4 @@
-name: Zag Loader 1.2.3 Windows isideload 0.6.4 candidate (-29004 diagnostics, account menu)
+name: Zag Loader 1.2.3 Windows isideload 0.6.4 candidate (-29004 diagnostics, account menu, launch crash fix)
 on:
   push:
     branches: ['candidate/loader-auth-064-windows']
@@ -103,9 +103,13 @@ jobs:
       - name: Build and package Windows 1.2.3 (8) with standard integrity checks
         run: |
           tools/zag-loader/windows/package.ps1 -Components (Join-Path $env:RUNNER_TEMP 'reused-components') -Output (Join-Path $env:RUNNER_TEMP 'windows-candidate') -SkipGuiSmoke
+      - name: Installed app smoke test, including + Apple ID, account menus and Sign Out (synthetic account, every prompt cancelled)
+        timeout-minutes: 10
+        run: |
+          tools/zag-loader/windows/gui-smoke.ps1 -Installer (Join-Path $env:RUNNER_TEMP 'windows-candidate/ZagLoader-1.2.3-build.8-windows-x64-unsigned.exe')
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: ZagLoader-1.2.3-build.8-windows-x64-auth064-29004-diagnostics
+          name: ZagLoader-1.2.3-build.8-windows-x64-auth064-29004-diagnostics-r2
           path: ${{ runner.temp }}/windows-candidate
           if-no-files-found: error
           retention-days: 7
