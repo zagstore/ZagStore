@@ -1207,3 +1207,5 @@
 "This Apple ID already has the maximum number of archived authentication devices." = "Apple ID นี้มีอุปกรณ์ยืนยันตัวตนที่เก็บถาวรครบจำนวนสูงสุดแล้ว";
 "The current authentication device could not be archived. Nothing was changed." = "ไม่สามารถเก็บถาวรอุปกรณ์ยืนยันตัวตนปัจจุบันได้ ไม่มีการเปลี่ยนแปลงใด ๆ";
 "The current authentication device was archived, but it could not be set aside. Try again; nothing was lost." = "เก็บถาวรอุปกรณ์ยืนยันตัวตนปัจจุบันแล้ว แต่ไม่สามารถพักไว้ได้ โปรดลองอีกครั้ง ไม่มีสิ่งใดสูญหาย";
+"Zag Loader could not read its saved settings, so it started with defaults. The unreadable settings file is kept in the Zag Loader folder and is not overwritten." = "Zag Loader อ่านการตั้งค่าที่บันทึกไว้ไม่ได้ จึงเริ่มทำงานด้วยค่าเริ่มต้น ไฟล์การตั้งค่าที่อ่านไม่ได้จะถูกเก็บไว้ในโฟลเดอร์ Zag Loader และไม่ถูกเขียนทับ";
+"Zag Loader could not open its saved settings, so it started with defaults. Settings are not saved until Zag Loader is restarted, so the existing file is not overwritten." = "Zag Loader เปิดการตั้งค่าที่บันทึกไว้ไม่ได้ จึงเริ่มทำงานด้วยค่าเริ่มต้น จะไม่มีการบันทึกการตั้งค่าจนกว่าจะเริ่ม Zag Loader ใหม่ เพื่อไม่ให้ไฟล์เดิมถูกเขียนทับ";

@@ -1207,3 +1207,5 @@
 "This Apple ID already has the maximum number of archived authentication devices." = "وصل معرّف Apple ID هذا بالفعل إلى الحد الأقصى لأجهزة المصادقة المؤرشفة.";
 "The current authentication device could not be archived. Nothing was changed." = "تعذّرت أرشفة جهاز المصادقة الحالي. لم يتم تغيير أي شيء.";
 "The current authentication device was archived, but it could not be set aside. Try again; nothing was lost." = "تمت أرشفة جهاز المصادقة الحالي، لكن تعذّر وضعه جانبًا. حاول مرة أخرى؛ لم يُفقد أي شيء.";
+"Zag Loader could not read its saved settings, so it started with defaults. The unreadable settings file is kept in the Zag Loader folder and is not overwritten." = "تعذّر على Zag Loader قراءة إعداداته المحفوظة، لذا بدأ بالإعدادات الافتراضية. يُحتفظ بملف الإعدادات غير المقروء في مجلد Zag Loader ولا يُستبدل.";
+"Zag Loader could not open its saved settings, so it started with defaults. Settings are not saved until Zag Loader is restarted, so the existing file is not overwritten." = "تعذّر على Zag Loader فتح إعداداته المحفوظة، لذا بدأ بالإعدادات الافتراضية. لا تُحفظ الإعدادات حتى إعادة تشغيل Zag Loader، كي لا يُستبدل الملف الموجود.";

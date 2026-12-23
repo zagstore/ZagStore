@@ -175,6 +175,76 @@ Check(AdiRecovery.Outcome(true, "") == (AdiRecovery.Ready, true), "after recover
 Check(AdiRecovery.Outcome(false, "no_profile") == (AdiRecovery.Ready, true), "without a saved device the next sign-in provisions one");
 Check(AdiRecovery.Outcome(false, "recent") == (AdiRecovery.Recent, false), "a second recovery within a day is refused without signing in");
 Check(AdiRecovery.Outcome(false, "limit") == (AdiRecovery.Limit, false), "the archive limit is reported without signing in");
+
+// R4: rememberedIds Apple IDs are shown at once and never depend on other startup work.
+var rememberedIds = new List<string> { "a@example.com", "B@example.com", "c@example.com" };
+Check(AccountStartup.Remembered(rememberedIds).Select(r => r.Email).SequenceEqual(rememberedIds), "all rememberedIds accounts shown in order at launch");
+using (var sessionReply = System.Text.Json.JsonDocument.Parse("""[{"account":"b@example.com","name":"Team B","expires":4102444800},{"account":"x@example.com","name":"X","expires":1},"junk",{"account":7},{"account":"c@example.com","expires":"soon"}]"""))
+{
+    var merged = AccountStartup.WithSessions(rememberedIds, sessionReply.RootElement);
+    Check(merged.Select(r => r.Email).SequenceEqual(rememberedIds), "session status never removes, adds or reorders accounts");
+    Check(merged[1] == new AccountStartup.Row("B@example.com", "Team B", 4102444800), "session details matched case-insensitively, stored spelling kept");
+    Check(merged[0].Expires is null && merged[2].Expires is null, "accounts without a valid session stay rememberedIds (signed out)");
+}
+foreach (var malformed in new[] { "{}", "\"error\"", "null", "[]", "[[1]]" })
+    using (var sessionReply = System.Text.Json.JsonDocument.Parse(malformed))
+        Check(AccountStartup.WithSessions(rememberedIds, sessionReply.RootElement).Count == 3, "malformed session status keeps every account: " + malformed);
+Check(AccountStartup.WithSessions(rememberedIds, default).Count == 3, "missing session status keeps every account");
+var known = new[] { new AccountStartup.Row("b@example.com", "Team B", 99) };
+var kept = AccountStartup.Keeping(rememberedIds, known);
+Check(kept.Count == 3 && kept[1] == new AccountStartup.Row("B@example.com", "Team B", 99) && kept[0].Expires is null,
+      "a refresh keeps known details while it runs, without hiding anyone");
+var refreshes = new AccountStartup.Generation();
+int firstRefresh = refreshes.Next(), secondRefresh = refreshes.Next();
+Check(!refreshes.IsCurrent(firstRefresh) && refreshes.IsCurrent(secondRefresh), "a stale session reply cannot override a newer refresh");
+var reported = new List<string>();
+bool sessionsRan = false;
+var hung = new TaskCompletionSource();
+var startupRun = AccountStartup.RunIndependently(new Func<Task>[]
+{
+    () => hung.Task,                                             // slow device discovery
+    () => throw new InvalidOperationException("update"),        // fails before awaiting
+    () => Task.FromException(new IOException("apple tv")),      // unavailable helper
+    () => { sessionsRan = true; return Task.CompletedTask; },   // sessions
+}, error => reported.Add(error.Message));
+Check(sessionsRan, "sessions are restored while device discovery is still pending");
+Check(reported.SequenceEqual(new[] { "update", "apple tv" }), "failed startup steps are reported, not propagated");
+Check(!startupRun.IsCompleted, "a slow step does not hold the others");
+hung.SetResult();
+Check(startupRun.Wait(1000), "startup completes when the slow step does");
+
+// R4: desktop.json is never silently replaced.
+var prefsRoot = Path.Combine(Path.GetTempPath(), "zag-prefs-" + Guid.NewGuid().ToString("N"));
+Directory.CreateDirectory(prefsRoot);
+var prefsPath = Path.Combine(prefsRoot, "desktop.json");
+bool Usable(TestPreferences value) => value.Accounts is not null;
+Check(PreferencesFile.Read<TestPreferences>(prefsPath, Usable).State == PreferencesFile.State.Missing, "first launch has no settings");
+PreferencesFile.WriteAtomic(prefsPath, """{"Accounts":["a@example.com"],"Active":"a@example.com"}""");
+var loaded = PreferencesFile.Read<TestPreferences>(prefsPath, Usable);
+Check(loaded.State == PreferencesFile.State.Loaded && loaded.Value!.Accounts!.SequenceEqual(new[] { "a@example.com" }), "saved accounts load");
+Check(Directory.GetFiles(prefsRoot, "*.tmp").Length == 0, "an atomic save leaves no temporary file");
+PreferencesFile.WriteAtomic(prefsPath, """{"Accounts":["a@example.com","b@example.com"]}""");
+Check(PreferencesFile.Read<TestPreferences>(prefsPath, Usable).Value!.Accounts!.Count == 2, "an atomic save replaces the previous settings");
+foreach (var bad in new[] { "{\"Accounts\":[\"trunc", "null", "{\"Accounts\":null}", "[1,2]", new string(' ', PreferencesFile.Limit + 1) })
+{
+    File.WriteAllText(prefsPath, bad);
+    Check(PreferencesFile.Read<TestPreferences>(prefsPath, Usable).State == PreferencesFile.State.Unreadable, "unreadable settings detected: " + bad[..Math.Min(bad.Length, 20)]);
+}
+File.WriteAllText(prefsPath, "{\"Accounts\":[\"trunc");
+var keptPath = PreferencesFile.SetAside(prefsPath, new DateTimeOffset(2026, 12, 24, 9, 0, 0, TimeSpan.Zero));
+Check(keptPath is not null && File.ReadAllText(keptPath) == "{\"Accounts\":[\"trunc" && !File.Exists(prefsPath), "unreadable settings are kept under a new name");
+File.WriteAllText(prefsPath, "second");
+var keptAgain = PreferencesFile.SetAside(prefsPath, new DateTimeOffset(2026, 12, 24, 9, 0, 0, TimeSpan.Zero));
+Check(keptAgain != keptPath && File.ReadAllText(keptPath!) == "{\"Accounts\":[\"trunc" && File.ReadAllText(keptAgain!) == "second",
+      "an earlier kept file is never replaced");
+Check(PreferencesFile.SetAside(prefsPath, DateTimeOffset.Now) is null, "nothing to keep when the file is gone");
+using (File.Open(Path.Combine(prefsRoot, "locked.json"), FileMode.Create, FileAccess.ReadWrite, FileShare.None))
+{
+    if (OperatingSystem.IsWindows())
+        Check(PreferencesFile.Read<TestPreferences>(Path.Combine(prefsRoot, "locked.json"), Usable).State == PreferencesFile.State.Unavailable,
+              "settings that cannot be opened are reported as unavailable (saving blocked)");
+}
+Directory.Delete(prefsRoot, true);
 Directory.Delete(root, true);
 Console.WriteLine($"SUCCESS: {passed} Windows logic checks passed");
 
@@ -189,3 +259,5 @@ sealed class Recorder : HttpMessageHandler
         return new HttpResponseMessage(System.Net.HttpStatusCode.OK);
     }
 }
+
+sealed class TestPreferences { public List<string>? Accounts { get; set; } = []; public string? Active { get; set; } }

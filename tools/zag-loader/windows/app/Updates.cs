@@ -62,6 +62,7 @@ public sealed partial class MainWindow
 
     private async Task CheckUpdateCapabilityAsync()
     {
+        if (StartupTestGate is { } gate) await gate;
         try
         {
             var capabilities = await Engine.UpdateCapabilitiesAsync();

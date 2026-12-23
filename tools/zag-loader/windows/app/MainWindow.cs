@@ -56,6 +56,17 @@ public sealed partial class MainWindow : Window
     private readonly DispatcherTimer refresh = new() { Interval = TimeSpan.FromSeconds(12) };
     private List<Device> devices = [];
     private List<Account> accounts = [];
+    // Session refreshes: only the newest may change the list.
+    private readonly AccountStartup.Generation sessionRefresh = new();
+    private readonly TaskCompletionSource sessionsShown = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    // Smoke tests never read or write the user's saved settings.
+    private readonly bool isolatedPreferences;
+    private static PreferencesFile.State preferencesState;
+    private static bool preferencesKeepPending;
+    /// Installed startup test only (--startup-test): device discovery, the
+    /// Apple TV list and the update check wait on this task, which never
+    /// completes, to prove that accounts do not depend on them.
+    internal static Task? StartupTestGate;
     private Device? selected;
     private bool busy;
     private bool probing;
@@ -102,6 +113,9 @@ public sealed partial class MainWindow : Window
     internal MainWindow(bool smoke)
     {
         preferences = smoke ? new() : LoadPreferences();
+        isolatedPreferences = smoke;
+        // Remembered Apple IDs are shown from the first frame; sessions follow.
+        accounts = ToAccounts(AccountStartup.Remembered(preferences.Accounts));
         language.Select(preferences.Language);
         ApplyTheme();
         Title = "Zag Loader";
@@ -125,18 +139,13 @@ public sealed partial class MainWindow : Window
         {
             _ = RefreshTranslationsOnLaunchAsync();
             _ = RefreshChannelCaptionAsync();
-            try
-            {
-                await CheckUpdateCapabilityAsync();
-                await RefreshPairedTvRowsAsync();
-                await RefreshDevicesAsync();
-                await RefreshSessionsAsync();
-            }
-            catch (Exception error) when (error is not (OutOfMemoryException or StackOverflowException))
-            {
-                ReportUnexpected(error);
-            }
+            // Independent: no slow, failing or unavailable step delays another.
+            var startup = AccountStartup.RunIndependently(new Func<Task>[]
+                { RefreshSessionsAsync, CheckUpdateCapabilityAsync, RefreshPairedTvRowsAsync, RefreshDevicesAsync },
+                ReportUnexpected);
             refresh.Start();
+            ReportPreferencesProblem();
+            await startup;
             RequestAnalyticsConsent();
             ConfigureAnalytics();
             analyticsTimer.Start();
@@ -252,13 +261,13 @@ public sealed partial class MainWindow : Window
 
     private static Preferences LoadPreferences()
     {
+        var (state, saved) = PreferencesFile.Read<Preferences>(PreferencesPath, value => value.Accounts is not null);
+        preferencesState = state;
+        preferencesKeepPending = state == PreferencesFile.State.Unreadable;
+        if (saved is null)
+            return new();
         try
         {
-            if (!File.Exists(PreferencesPath) || new FileInfo(PreferencesPath).Length > 64 * 1024)
-                return new();
-            var saved = JsonSerializer.Deserialize<Preferences>(File.ReadAllText(PreferencesPath));
-            if (saved?.Accounts is null)
-                return new();
             saved.Accounts = saved.Accounts.Where(ValidEmail).Distinct(StringComparer.OrdinalIgnoreCase).Take(32).ToList();
             if (!saved.Accounts.Contains(saved.Active ?? "", StringComparer.OrdinalIgnoreCase))
                 saved.Active = saved.Accounts.FirstOrDefault();
@@ -289,15 +298,16 @@ public sealed partial class MainWindow : Window
 
     private void SavePreferences()
     {
-        if (capturing) return;
-        Directory.CreateDirectory(UserDirectory);
-        string temp = Path.Combine(UserDirectory, Guid.NewGuid().ToString("N") + ".tmp");
-        try
+        if (capturing || isolatedPreferences) return;
+        if (preferencesState == PreferencesFile.State.Unavailable)
+            throw new IOException("Saved settings could not be opened at launch; they are not overwritten.");
+        if (preferencesKeepPending)
         {
-            File.WriteAllText(temp, JsonSerializer.Serialize(preferences));
-            File.Move(temp, PreferencesPath, overwrite: true);
+            // Keep the unreadable file under a new name before saving over its path.
+            PreferencesFile.SetAside(PreferencesPath, DateTimeOffset.Now);
+            preferencesKeepPending = false;
         }
-        finally { File.Delete(temp); }
+        PreferencesFile.WriteAtomic(PreferencesPath, JsonSerializer.Serialize(preferences));
     }
 
     private void ApplyTheme()
@@ -952,6 +962,9 @@ public sealed partial class MainWindow : Window
         hint.Margin = new Thickness(0,14,0,10);
         side.Children.Add(hint);
         accountList = new RefractionList();
+        // Scrolls (with the shared scrollbar style) instead of pushing the
+        // account controls below it out of reach.
+        accountList.MaxHeight = AccountStartup.ListMaxHeight;
         AutomationProperties.SetName(accountList,T("Apple IDs"));
         accountList.SelectionChanged += (_,_) =>
         {
@@ -1856,6 +1869,7 @@ public sealed partial class MainWindow : Window
         tvListBusy = true;
         try
         {
+            if (StartupTestGate is { } gate) await gate;
             var caps = await Engine.TvAsync("capabilities");
             tvInstallEnabled = caps.Flag("ok") && caps.Flag("native_install_dev");
             var report = await Engine.TvAsync("list");
@@ -1977,6 +1991,7 @@ public sealed partial class MainWindow : Window
         var lastWarning = deviceWarning;
         try
         {
+            if (StartupTestGate is { } gate) await gate;
             var cap = await Engine.DeviceAsync("capabilities");
             installEnabled = cap.Flag("native_install_dev");
             var discovery = await Engine.DeviceAsync("discover-devices");
@@ -2036,6 +2051,57 @@ public sealed partial class MainWindow : Window
     /// packaged engine with a synthetic account and in-memory preferences.
     /// Every prompt is cancelled. On a runner with no ADI profile, the first
     /// prompt is the local ADI consent, which comes before any Apple request.
+    private static string SettingsFingerprint() => File.Exists(PreferencesPath)
+        ? Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(PreferencesPath))) : "absent";
+
+    private static T? Descendant<T>(DependencyObject root) where T : DependencyObject
+    {
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is T found) return found;
+            if (Descendant<T>(child) is { } nested) return nested;
+        }
+        return null;
+    }
+
+    /// Installed startup test (CI only, --startup-test): real saved settings,
+    /// with device discovery, Apple TV and update checks held pending.
+    internal async Task StartupSmokeAsync(int expected, bool unreadable)
+    {
+        static void Require(bool ok, string what)
+        {
+            if (!ok) throw new InvalidOperationException("Startup test: " + what);
+        }
+        int Rows() => accountList.Items.OfType<RefractionTile>().Count(tile => tile.Tag is Account);
+        Require(Rows() == expected && preferences.Accounts.Count == expected,
+                $"{Rows()} of {expected} remembered Apple IDs shown at launch");
+        Require(StartupTestGate is { IsCompleted: false }, "device discovery should still be pending");
+        var shown = await Task.WhenAny(sessionsShown.Task, Task.Delay(TimeSpan.FromSeconds(45)));
+        Require(shown == sessionsShown.Task, "session status was not restored while device discovery was pending");
+        Require(Rows() == expected, "remembered Apple IDs after session status");
+        var signedOut = AccountMenu.Actions(false).Select(action => T(AccountMenu.Title(action))).ToArray();
+        foreach (var tile in accountList.Items.OfType<RefractionTile>().Where(tile => tile.Tag is Account))
+            Require(tile.ContextMenu.Items.OfType<MenuItem>().Select(item => (string)item.Header).SequenceEqual(signedOut),
+                    "an account without a session keeps the signed-out menu");
+        if (expected > 5)
+        {
+            UpdateLayout();
+            Require(Descendant<ScrollViewer>(accountList) is { ScrollableHeight: > 0 }
+                    && accountList.ActualHeight <= AccountStartup.ListMaxHeight + 1, "the Apple ID list scrolls");
+            Require(addAccountCommand.IsVisible && addAccountCommand.TranslatePoint(
+                        new Point(0, addAccountCommand.ActualHeight), accountList).Y <= AccountStartup.ListMaxHeight + 120,
+                    "account controls stay directly below the list");
+        }
+        if (unreadable)
+        {
+            Require(preferencesState == PreferencesFile.State.Unreadable, "unreadable settings detected");
+            SavePreferences();
+        }
+        Console.Error.WriteLine($"PASS: startup shows {expected} remembered Apple ID(s) immediately; sessions restored while discovery is pending"
+            + (unreadable ? "; unreadable settings kept" : ""));
+    }
+
     internal async Task AccountSmokeAsync()
     {
         static void Require(bool ok, string what)
@@ -2046,6 +2112,7 @@ public sealed partial class MainWindow : Window
             .OfType<MenuItem>().Select(item => (string)item.Header).ToArray();
         string[] Expected(bool signedIn) => AccountMenu.Actions(signedIn).Select(a => T(AccountMenu.Title(a))).ToArray();
 
+        var savedSettings = SettingsFingerprint();
         var email = $"zag-smoke-{Guid.NewGuid():N}@example.invalid";
         preferences.Accounts = [email];
         preferences.Active = email;
@@ -2115,7 +2182,8 @@ public sealed partial class MainWindow : Window
         await SignOutAsync(email, forget: false);
         Require(preferences.Accounts.SequenceEqual([email]) && preferences.Active == email, "Sign Out removed the account");
         Require(progress.Visibility != Visibility.Visible, "Sign Out showed installation progress");
-        Console.Error.WriteLine("PASS: account UI smoke test (" + prompts.Count + " prompt(s) cancelled)");
+        Require(SettingsFingerprint() == savedSettings, "the smoke test changed the user's saved settings");
+        Console.Error.WriteLine("PASS: account UI smoke test (" + prompts.Count + " prompt(s) cancelled; user settings untouched)");
     }
 
     internal async Task CaptureSmokeAsync(string directory)
@@ -2212,32 +2280,57 @@ public sealed partial class MainWindow : Window
     private static bool ValidDeviceId(string id) =>
         Regex.IsMatch(id, @"\A(?:[0-9A-Fa-f]{40}|[0-9A-Fa-f]{8}-[0-9A-Fa-f]{16})\z");
 
+    /// Remembered accounts are rendered at once; the engine's session status
+    /// only adds details afterwards and never removes an account. A newer
+    /// refresh discards an older reply.
     private async Task RefreshSessionsAsync()
     {
-        accounts = preferences.Accounts.Select(email => new Account(email, "", null)).ToList();
-        if (accounts.Count > 0)
+        var remembered = preferences.Accounts.ToList();
+        var generation = sessionRefresh.Next();
+        accounts = ToAccounts(AccountStartup.Keeping(remembered, accounts.Select(a => new AccountStartup.Row(a.Email, a.Team, a.Expires))));
+        RenderAccounts();
+        try
         {
-            try
-            {
-                var response = await Engine.SessionsAsync(preferences.Accounts);
-                if (response.ValueKind != JsonValueKind.Array)
-                    return;
-                var rows = response.EnumerateArray().ToArray();
-                accounts = accounts.Select(account =>
-                {
-                    var found = rows.FirstOrDefault(row => string.Equals(row.Text("account"), account.Email, StringComparison.OrdinalIgnoreCase));
-                    var expiry = found.Field("expires");
-                    return new Account(account.Email, found.Text("name"),
-                        expiry.ValueKind == JsonValueKind.Number && expiry.TryGetInt64(out long unix) ? unix : null);
-                }).ToList();
-            }
+            if (remembered.Count == 0)
+                return;
+            JsonElement response;
+            try { response = await Engine.SessionsAsync(remembered); }
             catch (Exception error) when (error is IOException or InvalidOperationException or JsonException or
                                             OperationCanceledException or System.ComponentModel.Win32Exception)
             {
+                if (!sessionRefresh.IsCurrent(generation)) return;
                 status.Text = T("Could not read local Apple ID sessions.");
+                accounts = ToAccounts(AccountStartup.Remembered(remembered));
+                RenderAccounts();
+                return;
             }
+            if (!sessionRefresh.IsCurrent(generation))
+                return;
+            if (response.ValueKind != JsonValueKind.Array)
+                status.Text = T("Could not read local Apple ID sessions.");
+            accounts = ToAccounts(AccountStartup.WithSessions(remembered, response));
+            RenderAccounts();
         }
-        RenderAccounts();
+        finally { sessionsShown.TrySetResult(); }
+    }
+
+    private static List<Account> ToAccounts(IEnumerable<AccountStartup.Row> rows) =>
+        rows.Select(row => new Account(row.Email, row.Team, row.Expires)).ToList();
+
+    private void ReportPreferencesProblem()
+    {
+        var message = preferencesState switch
+        {
+            PreferencesFile.State.Unreadable => PreferencesFile.UnreadableMessage,
+            PreferencesFile.State.Unavailable => PreferencesFile.UnavailableMessage,
+            _ => null
+        };
+        if (message is null || isolatedPreferences) return;
+        status.Text = T(message);
+        if (StartupTestGate is null)
+            Question.Show(this, T(message), "Zag Loader", MessageBoxButton.OK, MessageBoxImage.Warning, MessageBoxResult.OK);
+        else
+            Console.Error.WriteLine("Startup test: settings problem reported (" + preferencesState + ")");
     }
 
     private Task RunOperationAsync(Func<Task> execute) => RunOperationAsync(OperationScope.Device, execute);

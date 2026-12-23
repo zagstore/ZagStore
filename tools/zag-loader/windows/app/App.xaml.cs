@@ -29,12 +29,15 @@ public partial class App : Application
         }
 #else
         bool smoke = e.Args is ["--smoke-test"];
+        // CI only: launch with the real saved settings while device discovery,
+        // the Apple TV list and the update check are held pending.
+        bool startupTest = e.Args is ["--startup-test", _] or ["--startup-test", _, "unreadable"];
         // Last resort for exceptions from event handlers (async void): report
         // them in the window instead of closing Zag Loader. The smoke test
         // fails on any of them.
         DispatcherUnhandledException += (_, args) =>
         {
-            if (smoke)
+            if (smoke || startupTest)
             {
                 Console.Error.WriteLine(args.Exception);
                 args.Handled = true;
@@ -49,8 +52,16 @@ public partial class App : Application
         };
         try
         {
+            if (startupTest)
+                ZagLoader.MainWindow.StartupTestGate = new TaskCompletionSource().Task;
             MainWindow = new MainWindow(smoke);
             MainWindow.Show();
+            if (startupTest)
+            {
+                await ((ZagLoader.MainWindow)MainWindow).StartupSmokeAsync(int.Parse(e.Args[1]), e.Args.Length == 3);
+                Shutdown(0);
+                return;
+            }
             if (smoke)
             {
                 var capabilities = await Engine.DeviceAsync("capabilities");
@@ -80,7 +91,7 @@ public partial class App : Application
         }
         catch (Exception error)
         {
-            if (!smoke)
+            if (!smoke && !startupTest)
                 MessageBox.Show(error.Message, "Zag Loader", MessageBoxButton.OK, MessageBoxImage.Error);
             else
                 Console.Error.WriteLine(error);

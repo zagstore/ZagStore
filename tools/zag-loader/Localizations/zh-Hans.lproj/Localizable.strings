@@ -1207,3 +1207,5 @@
 "This Apple ID already has the maximum number of archived authentication devices." = "此 Apple ID 的已归档认证设备已达到上限。";
 "The current authentication device could not be archived. Nothing was changed." = "无法归档当前认证设备。未做任何更改。";
 "The current authentication device was archived, but it could not be set aside. Try again; nothing was lost." = "当前认证设备已归档，但无法将其搁置。请重试；没有丢失任何内容。";
+"Zag Loader could not read its saved settings, so it started with defaults. The unreadable settings file is kept in the Zag Loader folder and is not overwritten." = "Zag Loader 无法读取已保存的设置，因此以默认设置启动。无法读取的设置文件保留在 Zag Loader 文件夹中，不会被覆盖。";
+"Zag Loader could not open its saved settings, so it started with defaults. Settings are not saved until Zag Loader is restarted, so the existing file is not overwritten." = "Zag Loader 无法打开已保存的设置，因此以默认设置启动。在重新启动 Zag Loader 之前不会保存设置，以免覆盖现有文件。";
