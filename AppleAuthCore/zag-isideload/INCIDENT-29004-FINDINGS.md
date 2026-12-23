@@ -175,3 +175,6 @@ Physical validation of the integrated -29004 recovery is **pending, not
 failed**. It wasn't executed; the automated coverage was accepted. The
 procedure is in tools/zag-loader/windows/diagnostics/ADI-Recovery-Validation.md.
 The cause of -29004 is still not established.
+Sign Out & Forget: physical test **pending**. It won't be run on real Apple IDs
+because it is destructive. Automated coverage (AccountMenu.Remembered tests, the
+installed smoke test's forget path) is retained.
