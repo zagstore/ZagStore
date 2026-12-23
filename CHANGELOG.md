@@ -2,6 +2,16 @@
 
 This file tracks public Zag Store releases. Beta 2 and every later release require iOS/iPadOS 16.4 or later. Entries summarize published release notes, not independent physical-device verification. The distribution IPAs are unsigned.
 
+## 1.1.0 Beta 3 (build 16): 23 December 2026
+
+[Release notes](https://github.com/zagstore/zag-store-releases/releases/tag/v1.1.0-beta.3) · [Download](https://github.com/zagstore/zag-store-releases/releases/tag/v1.1.0-beta.3)
+
+- Zag Containers: apps run in a separate Containers runtime process (based on LiveContainer, modified, AGPL-3.0), with Your Workspace, profiles per app, windows, the dock and a memory overview. Profiles share runtime storage and aren't separate iOS security sandboxes.
+- Picture in Picture for Containers windows, from a window's options or automatically when leaving Zag Store. Presentation only: iOS doesn't pass touches to Picture in Picture.
+- Four configurations from one build: Standard, Zag VPN, Containers, and Containers + Zag VPN. Updates keep the installed configuration.
+- Settings → Acknowledgements names the LiveContainer and litehook modifications and links the corresponding source.
+- Built with Xcode 27.2 and the iOS 27.2 SDK (native iPhone Duo support). Minimum iOS/iPadOS 16.4. Install Containers with Zag Loader 1.2.2.
+
 ## 1.0.1 (build 10), Stable: 10 December 2026
 
 [Release notes](https://github.com/zagstore/ZagStore/releases/tag/v1.0.1) · [Download](https://github.com/zagstore/zag-store-releases/releases/tag/v1.0.1)
