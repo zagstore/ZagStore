@@ -63,3 +63,39 @@ Read the "Timeline:" section of Copy Diagnostics after a fresh Windows sign-in:
 - `adi_state_saved saved=false`: profile persistence failure on Windows, which is a
   possible common cause with the session persistence defects.
 - Sign-in succeeds: 2a934703 (transport parity) was sufficient.
+
+## R2 live result (23 Dec): timeline analysis
+Timeline: `adi_state state=found` → `anisette_returned complete=true` (no dialog,
+no provisioning) → `session_restore_requested state=missing` →
+`apple_password_requested` → `apple_rejected code=-29004` 470 ms later
+(lookup 200, srp-init 200, clock skew −2 s).
+
+- The Windows ADI profile for this Apple ID already existed (profiles are
+  per Apple ID). It was provisioned by an earlier build through the old
+  transport, so the 2a934703 provisioning-header change was never
+  exercised. "Header changes proven insufficient" is not supported.
+- ADI persistence works on Windows (profile found and restored). The session
+  store is empty only because no sign-in has succeeded. No shared cause with
+  the persistence defects is evident.
+- Ruled out by source comparison: client configuration (identical
+  mac_device=nil, serial "", overrides on both); identity regeneration
+  (identity.json travels with the state); state handling (Python saves only
+  after provisioning on both); the macOS patch (error text only, unused path);
+  Mbed TLS (3.6.5 vs 3.6.2, same LTS line); identity or scope changes since 1.2.1.
+- Remaining real difference: the plist backend (libplist 2.8.0 vs
+  CoreFoundation). Integers are unsigned vs signed, plus dict and date
+  handling. 77c913e fixes this only for negative values and keys, and no
+  concrete provisioning field affected by it has been identified.
+- iLoader uses a remote anisette server, so it isn't comparable to local ADI
+  and isn't an option.
+
+## Next discriminating step (no build)
+One sign-in on Windows with an established Apple ID that has never been used
+on Windows and works on macOS. It provisions a fresh per-account profile
+through the current transport and leaves existing data untouched.
+- Succeeds: Windows ADI output is accepted. The failing account is tied to its
+  old Windows profile. Next: a fresh profile for it through a new scope
+  version (old profile kept), with Petar's approval.
+- -29004: Windows ADI output is rejected regardless of account and transport.
+  Next: an offline byte-for-byte header comparison between the libplist and
+  CoreFoundation builds from one throwaway state and a fixed clock.
