@@ -82,6 +82,10 @@ public sealed partial class MainWindow : Window
     // device may help (-29004 with a saved device), and those already offered.
     private string? recoveryAccount;
     private readonly HashSet<string> recoveryOffered = new(StringComparer.OrdinalIgnoreCase);
+    // Apple IDs the engine found eligible for a new authentication device in
+    // this app session; offered from the notice and menu until resolved.
+    private readonly HashSet<string> recoveryEligible = new(StringComparer.OrdinalIgnoreCase);
+    private readonly RecoveryLog recoveryLog = new();
     private string diagnosticText = "";
     private Button copyDiagnostics = null!;
     private string search = "";
@@ -352,17 +356,20 @@ public sealed partial class MainWindow : Window
 
     // ZAG_WINDOWS_UI_PARITY_V3: persistent, deduplicated notice cards.
     private enum DesktopNoticeKind { Information, Success, Warning, Error }
-    private sealed record DesktopNotice(string Id, DesktopNoticeKind Kind, string Message, Action? Action = null, string? ActionTitle = null);
+    private sealed record DesktopNotice(string Id, DesktopNoticeKind Kind, string Message, Action? Action = null, string? ActionTitle = null,
+                                        Action? Secondary = null, string? SecondaryTitle = null);
     private readonly Dictionary<string,DesktopNotice> desktopNotices = new();
     private readonly Dictionary<string,string> dismissedNotices = new();
     private StackPanel? desktopNoticeStack;
-    private void PostDesktopNotice(string id, DesktopNoticeKind kind, string message, Action? action = null, string? actionTitle = null)
+    private void PostDesktopNotice(string id, DesktopNoticeKind kind, string message, Action? action = null, string? actionTitle = null,
+                                   Action? secondary = null, string? secondaryTitle = null)
     {
         if (string.IsNullOrWhiteSpace(message)) return;
         if (dismissedNotices.TryGetValue(id,out var dismissed) && dismissed == message) return;
         dismissedNotices.Remove(id);
-        if (desktopNotices.TryGetValue(id,out var old) && old.Kind == kind && old.Message == message) return;
-        desktopNotices[id] = new DesktopNotice(id,kind,message,action,actionTitle);
+        if (desktopNotices.TryGetValue(id,out var old) && old.Kind == kind && old.Message == message &&
+            old.SecondaryTitle == secondaryTitle) return;
+        desktopNotices[id] = new DesktopNotice(id,kind,message,action,actionTitle,secondary,secondaryTitle);
         RenderDesktopNotices();
     }
     private void ClearDesktopNotice(string id)
@@ -396,12 +403,15 @@ public sealed partial class MainWindow : Window
                 DesktopNoticeKind.Error => "Operation failed", _ => "Notice" }),13,"Ink",true);
             title.Foreground = ink; content.Children.Add(title);
             var message = Label(entry.Message,12,"Muted"); message.Margin = new Thickness(0,3,0,0); content.Children.Add(message);
-            if (entry.Action is not null && entry.ActionTitle is not null)
+            var actions = new WrapPanel { Margin = new Thickness(0,5,0,0) };
+            foreach (var (run, label) in new[] { (entry.Secondary, entry.SecondaryTitle), (entry.Action, entry.ActionTitle) })
             {
-                var action = Action(entry.ActionTitle,(_,_) => entry.Action(),"Plain");
+                if (run is null || label is null) continue;
+                var action = Action(label,(_,_) => run(),"Plain");
                 action.Foreground = ink; action.Cursor = System.Windows.Input.Cursors.Hand; action.HorizontalAlignment = HorizontalAlignment.Left;
-                action.Margin = new Thickness(0,5,0,0); content.Children.Add(action);
+                action.Margin = new Thickness(0,0,12,0); actions.Children.Add(action);
             }
+            if (actions.Children.Count > 0) content.Children.Add(actions);
             card.Children.Add(content);
             desktopNoticeStack.Children.Add(new Border { Background = Paint("Surface"), BorderBrush = ink,
                 BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(18), Padding = new Thickness(12),
@@ -409,7 +419,7 @@ public sealed partial class MainWindow : Window
         }
         desktopNoticeStack.Visibility = desktopNoticeStack.Children.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
-    private void FinishDesktopOperation(string priorStatus, bool failed)
+    private void FinishDesktopOperation(string priorStatus, bool failed, string? recoveryEmail = null)
     {
         if (capturing || status is null) return;
         string message = status.Text;
@@ -419,13 +429,18 @@ public sealed partial class MainWindow : Window
             message == T("Installed over Wi-Fi. Connect through USB to resume Signing Setup.") ||
             message == T("Installed. Signing Setup has not been verified.") ||
             diagnosticText.Contains("Signing Setup incomplete",StringComparison.Ordinal) ||
-            message.Contains(T("cancelled"),StringComparison.CurrentCultureIgnoreCase) ? DesktopNoticeKind.Warning :
+            message.Contains(T("cancelled"),StringComparison.CurrentCultureIgnoreCase) ||
+            message == T(AdiRecovery.Recent) || message == T(AdiRecovery.Limit) ? DesktopNoticeKind.Warning :
             message == T("Installation complete") || message == T("Signing Setup complete") ||
             message.StartsWith(T("Apple TV connection verified"),StringComparison.CurrentCulture) ||
             message.StartsWith(T("Wi-Fi debugging enabled"),StringComparison.CurrentCulture) ? DesktopNoticeKind.Success : DesktopNoticeKind.Information;
         dismissedNotices.Remove("operation-result"); // each explicit operation gets its own result
-        Action? retry = (kind is DesktopNoticeKind.Error or DesktopNoticeKind.Warning) && diagnosticText.Length > 0 ? () => { try { Clipboard.SetText(diagnosticText); } catch (System.Runtime.InteropServices.COMException) { } } : null;
-        PostDesktopNotice("operation-result",kind,message,retry,retry is null ? null : "Copy Diagnostics");
+        Action? retry = (kind is DesktopNoticeKind.Error or DesktopNoticeKind.Warning) && (diagnosticText.Length > 0 || !recoveryLog.IsEmpty)
+            ? () => { try { Clipboard.SetText(DiagnosticsReport()); } catch (System.Runtime.InteropServices.COMException) { } } : null;
+        // Persistent on the error notice: independent of the list and of a dismissed modal.
+        Action? recover = recoveryEmail is { } eligible ? () => { if (!busy) _ = OfferAdiRecoveryAsync(eligible, AdiRecovery.Source.Notice); } : null;
+        PostDesktopNotice("operation-result",kind,message,retry,retry is null ? null : "Copy Diagnostics",
+                          recover, recover is null ? null : AdiRecovery.Action);
         // Never include Apple IDs, PINs, device identifiers or raw helper errors in an OS notification.
         if (preferences.CompletionNotifications && kind != DesktopNoticeKind.Information &&
             !Application.Current.Windows.OfType<Window>().Any(w => w.IsActive))
@@ -1177,7 +1192,7 @@ public sealed partial class MainWindow : Window
         AutomationProperties.SetLiveSetting(status,AutomationLiveSetting.Polite);
         copyDiagnostics = Action("Copy Diagnostics",(_,_) =>
         {
-            try { Clipboard.SetText(diagnosticText); }
+            try { Clipboard.SetText(DiagnosticsReport()); }
             catch (System.Runtime.InteropServices.COMException) { status.Text = T("Clipboard unavailable"); }
         });
         copyDiagnostics.Visibility = Visibility.Collapsed;
@@ -1292,7 +1307,7 @@ public sealed partial class MainWindow : Window
             // Same actions, order and availability as macOS (AccountMenu).
             var menu = new ContextMenu();
             var email = account.Email;
-            foreach (var action in AccountMenu.Actions(Valid(account)))
+            foreach (var action in AccountMenu.Actions(Valid(account), recoveryEligible.Contains(email)))
             {
                 var item = new MenuItem { Header = T(AccountMenu.Title(action)) };
                 // A resource reference never throws and follows Light/Dark changes.
@@ -2335,7 +2350,7 @@ public sealed partial class MainWindow : Window
 
     private Task RunOperationAsync(Func<Task> execute) => RunOperationAsync(OperationScope.Device, execute);
 
-    private async Task RunOperationAsync(OperationScope scope, Func<Task> execute)
+    private async Task RunOperationAsync(OperationScope scope, Func<Task> execute, bool preserveDiagnostics = false)
     {
         if (busy)
             return;
@@ -2343,8 +2358,11 @@ public sealed partial class MainWindow : Window
         string priorStatus = status.Text;
         bool operationFailed = false;
         ClearDesktopNotice("operation-result");
-        diagnosticText = "";
-        authTimeline.Clear();
+        if (!preserveDiagnostics)
+        {
+            diagnosticText = "";
+            authTimeline.Clear();
+        }
         recoveryAccount = null;
         copyDiagnostics.Visibility = Visibility.Collapsed;
         if (OperationUi.ShowsInstallationProgress(scope))
@@ -2374,11 +2392,12 @@ public sealed partial class MainWindow : Window
                                        or JsonException or OperationCanceledException or System.ComponentModel.Win32Exception)
         {
             operationFailed = true;
-            status.Text = error is OperationCanceledException ? T("The helper did not respond in time.") : T(error.Message);
+            status.Text = error is OperationCanceledException ? T("The helper did not respond in time.") : EngineMessage.Translate(error.Message, T);
             // Diagnostics: whether this window changed the engine's message.
             authTimeline.App("engine_message", ("terms_adjusted", Engine.LastFailureAdjusted),
                 ("translated", status.Text != error.Message), ("apple_text_in_status", false));
-            diagnosticText = "Zag Loader " + VersionLabel(CurrentVersion.ToString(3),CurrentVersion.Revision) + " Windows\n" + diagnosticText + error.GetType().Name;
+            diagnosticText = (diagnosticText.StartsWith(DiagnosticsHeader(),StringComparison.Ordinal) ? diagnosticText : DiagnosticsHeader() + diagnosticText)
+                             + error.GetType().Name;
             foreach (Match step in Regex.Matches(error.Message, @"(?:lookup|(?:reauth-)?srp-(?:init|complete)|verification-request|code-submission|apptokens|teams) [1-5]\d\d|Apple code -?\d{1,10}|[a-z_]+\.py:\d{1,6}"))
                 if (diagnosticText.Length < 2048) diagnosticText += "\n" + step.Value;
             // The ordered ADI / sign-in timeline: phases, times and status codes only.
@@ -2394,22 +2413,47 @@ public sealed partial class MainWindow : Window
         }
         finally
         {
+            string? noticeRecovery = null;
+            if (operationFailed && recoveryAccount is { } signalled)
+            {
+                if (recoveryEligible.Add(signalled)) recoveryLog.Add("recovery_available");
+                noticeRecovery = AdiRecovery.NoticeAccount(operationFailed, signalled, recoveryEligible);
+            }
+            else if (!operationFailed && sessionEmail is { } succeeded)
+                recoveryEligible.Remove(succeeded); // signed in: nothing to recover
             newAccount = false;
             sessionEmail = null;
             automaticSessionAccount = null;
             busy = false;
             progress.Visibility = Visibility.Collapsed;
-            FinishDesktopOperation(priorStatus,operationFailed);
+            FinishDesktopOperation(priorStatus,operationFailed,noticeRecovery);
+            if (noticeRecovery is not null) RenderAccounts();
             if (desktopNotices.ContainsKey("operation-result")) { status.Text = T("Ready"); copyDiagnostics.Visibility = Visibility.Collapsed; }
             UpdateActions();
         }
         var offer = recoveryAccount;
         recoveryAccount = null;
-        if (AdiRecovery.ShouldOffer(operationFailed, offer, recoveryOffered))
+        switch (AdiRecovery.Decide(operationFailed, offer, recoveryOffered))
         {
-            recoveryOffered.Add(offer!);
-            await OfferAdiRecoveryAsync(offer!);
+            case AdiRecovery.Presentation.Automatic:
+                recoveryOffered.Add(offer!);
+                await OfferAdiRecoveryAsync(offer!, AdiRecovery.Source.Automatic);
+                break;
+            case AdiRecovery.Presentation.Suppressed:
+                // Shown once per session; the notice and the menu still offer it.
+                recoveryLog.Add("recovery_suppressed", ("reason", "already_presented"));
+                break;
         }
+    }
+
+    private string DiagnosticsHeader() =>
+        "Zag Loader " + VersionLabel(CurrentVersion.ToString(3),CurrentVersion.Revision) + " Windows\nRevision " + BuildRevision.Current + "\n";
+
+    /// Copy Diagnostics: the failure report and this session's recovery lifecycle.
+    private string DiagnosticsReport()
+    {
+        var report = diagnosticText.Length > 0 ? diagnosticText : DiagnosticsHeader();
+        return recoveryLog.IsEmpty ? report : report.TrimEnd('\n') + "\nRecovery:\n" + recoveryLog.Text;
     }
 
     private Task<JsonElement> RunEngineAsync(IEnumerable<string> arguments, Action<JsonElement>? observe = null) =>
@@ -2492,7 +2536,7 @@ public sealed partial class MainWindow : Window
     {
         status.Text = T("Unexpected Zag Loader engine failure.");
         var frames = string.Join("\n", (error.StackTrace ?? "").Split('\n').Select(line => line.Trim()).Take(12));
-        diagnosticText = "Zag Loader " + VersionLabel(CurrentVersion.ToString(3),CurrentVersion.Revision) + " Windows\n" +
+        diagnosticText = DiagnosticsHeader() +
                          diagnosticText + error.GetType().FullName + "\n" + frames;
         if (!authTimeline.IsEmpty) diagnosticText += "\nTimeline:\n" + authTimeline.Text;
         copyDiagnostics.Visibility = Visibility.Visible;
@@ -2615,6 +2659,7 @@ public sealed partial class MainWindow : Window
         AccountAction.ManageCertificates => CertificatesAsync(),
         AccountAction.SignOut => SignOutAsync(email, forget: false),
         AccountAction.SignOutAndForget => SignOutAsync(email, forget: true),
+        AccountAction.SetUpNewDevice => OfferAdiRecoveryAsync(email, AdiRecovery.Source.Menu),
         _ => Task.CompletedTask
     };
 
@@ -2658,20 +2703,35 @@ public sealed partial class MainWindow : Window
     /// Explicit, confirmed recovery for one Apple ID; see AdiRecovery. Cancel
     /// changes nothing. On success the normal sign-in starts, which shows the
     /// native ADI consent dialog for the new device.
-    private async Task OfferAdiRecoveryAsync(string email)
+    private async Task OfferAdiRecoveryAsync(string email, AdiRecovery.Source source)
     {
+        if (busy) return;
+        var from = ("source", AdiRecovery.Name(source));
+        recoveryLog.Add("recovery_presented", from);
         var sheet = new ChoiceSheet(this, T, AdiRecovery.Title, T(AdiRecovery.Explanation) + "\n\n" + email,
                                     [(AdiRecovery.Title, "recover")]);
         if (sheet.ShowDialog() != true || sheet.Answer != "recover")
+        {
+            // Still eligible: the notice and the menu keep offering it.
+            recoveryLog.Add("recovery_dismissed", from);
             return;
+        }
+        recoveryLog.Add("recovery_accepted", from);
         bool signIn = false;
+        string? outcome = null;
         await RunOperationAsync(OperationScope.Account, async () =>
         {
             var result = await RunEngineAsync(["adi-recover", "--account", email]);
-            var (message, start) = AdiRecovery.Outcome(result.Flag("recovered"), result.Text("reason"));
+            bool recovered = result.Flag("recovered");
+            string reason = result.Text("reason");
+            outcome = AdiRecovery.OutcomeName(recovered, reason);
+            var (message, start) = AdiRecovery.Outcome(recovered, reason);
+            if (AdiRecovery.Resolved(recovered, reason)) recoveryEligible.Remove(email);
             signIn = start;
             status.Text = T(message);
-        });
+        }, preserveDiagnostics: true);
+        recoveryLog.Add("recovery_outcome", ("result", outcome ?? "failed"));
+        RenderAccounts();
         if (signIn)
             await SignInAsync(false, email);
     }

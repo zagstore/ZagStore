@@ -62,11 +62,12 @@ class AuthTimelineTests(unittest.TestCase):
         rows = timeline(events)
         self.assertEqual([r["phase"] for r in rows], [
             "adi_preflight", "adi_state", "adi_consent_requested", "adi_consent_accepted",
-            "adi_provision_started", "adi_provision_succeeded", "adi_state_saved", "anisette_returned"])
+            "adi_provision_started", "adi_provision_succeeded", "adi_state_saved", "adi_provenance_saved", "anisette_returned"])
         self.assertEqual(rows[1]["state"], "missing")
         self.assertEqual(rows[5]["trace"], TRACE)
         self.assertIs(rows[6]["saved"], True)
-        self.assertIs(rows[7]["complete"], True)
+        self.assertIs(rows[7]["saved"], True)
+        self.assertIs(rows[8]["complete"], True)
         times = [r["t"] for r in rows]
         self.assertEqual(times, sorted(times))
         self.assertTrue(all(type(t) is int and t >= 0 for t in times))

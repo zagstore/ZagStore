@@ -674,7 +674,7 @@ TIMELINE_PHASES = frozenset({
     "adi_headers_failed", "adi_state_saved", "anisette_requested", "anisette_returned",
     "apple_password_requested", "apple_two_factor_requested", "apple_signed_in", "apple_rejected",
     "session_restore_requested", "session_rejected", "session_validated",
-    "apple_status", "apple_account_shape",
+    "apple_status", "apple_account_shape", "recovery_eligibility", "adi_provenance_saved",
 })
 _FIELD_TYPES = frozenset({"dict", "array", "data", "string", "integer", "boolean", "real", "date", "other"})
 # Fields Apple returns from a successful SRP init challenge.
@@ -768,12 +768,61 @@ def auth_timeline(approve, phase, **facts):
         elif key in ("status_fields", "response_fields"):
             require(type(value) is str and re.fullmatch(r"(?:[A-Za-z0-9_?-]{1,40}:[a-z]{3,8})(?: [A-Za-z0-9_?-]{1,40}:[a-z]{3,8}){0,31}|none", value),
                     "Invalid timeline value")
-        elif key in ("trimmed", "uppercase", "inner_space", "ascii"):
+        elif key in ("trimmed", "uppercase", "inner_space", "ascii", "eligible"):
             require(type(value) is bool, "Invalid timeline value")
+        elif key == "reason":
+            require(value in RECOVERY_REASONS, "Invalid timeline value")
+        elif key == "provenance":
+            require(value in ("known", "unknown"), "Invalid timeline value")
+        elif key == "age_days":
+            require(type(value) is int and 0 <= value <= 100000, "Invalid timeline value")
+        elif key == "provisioned_by":
+            require(type(value) is str and (value == "unknown" or re.fullmatch(r"[0-9a-f]{7,12}", value)), "Invalid timeline value")
+        elif key == "schema":
+            require(value in (PROVISIONING_SCHEMA, "unknown"), "Invalid timeline value")
         else:
             raise ValueError("Invalid timeline field")
         event[key] = value
     channel.send(event)
+
+
+# Why a -29004 sign-in is or is not offered a new authentication device.
+RECOVERY_REASONS = frozenset({"saved_device", "new_device", "no_native"})
+# Windows ADI provisioning as done since 1.2.3 (macOS URLSession request
+# headers and response decoding, 2a934703). Devices provisioned before
+# provenance was recorded report "unknown"; nothing is inferred for them.
+PROVISIONING_SCHEMA = "windows-transport-2"
+
+
+def build_revision():
+    value = os.environ.get("ZAG_LOADER_REVISION", "")
+    return value if re.fullmatch(r"[0-9a-f]{7,12}", value) else "unknown"
+
+
+def provenance_item(item):
+    return scope("anisette-provenance-v1", item)
+
+
+def provenance_record(state, now, revision):
+    """Non-secret facts about a newly provisioned device, bound to its digest."""
+    return json.dumps({"v": 1, "created": int(now), "revision": revision, "schema": PROVISIONING_SCHEMA,
+                       "sha256": hashlib.sha256(state).hexdigest()}, separators=(",", ":")).encode()
+
+
+def provenance_facts(raw, state, now):
+    """Timeline facts for a saved device: known only when the record matches
+    this exact device; otherwise (legacy, restored or replaced) unknown."""
+    try:
+        record = json.loads(raw) if raw is not None and len(raw) <= 4096 else None
+        if (type(record) is dict and record.get("v") == 1 and record.get("sha256") == hashlib.sha256(state).hexdigest()
+                and type(record.get("created")) is int and 0 <= now - record["created"] <= 100000 * 86400
+                and record.get("schema") == PROVISIONING_SCHEMA
+                and (record.get("revision") == "unknown" or re.fullmatch(r"[0-9a-f]{7,12}", str(record.get("revision"))))):
+            return {"provenance": "known", "age_days": int((now - record["created"]) // 86400),
+                    "provisioned_by": record["revision"], "schema": record["schema"]}
+    except (ValueError, TypeError, UnicodeError, RecursionError):
+        pass
+    return {"provenance": "unknown", "provisioned_by": "unknown", "schema": "unknown"}
 
 
 class NativeAnisette:
@@ -801,7 +850,14 @@ class NativeAnisette:
             self.state = self.store.read(self.item)
             # Whether this sign-in uses a saved profile (recovery may be offered).
             self.restored = self.state is not None
-            auth_timeline(self.approve, "adi_state", state="found" if self.state is not None else "missing")
+            facts = {}
+            if self.state is not None and TIMELINE_ENABLED:
+                try:
+                    raw = self.store.read(provenance_item(self.item))
+                except (OSError, ValueError):
+                    raw = None
+                facts = provenance_facts(raw, self.state, time.time())
+            auth_timeline(self.approve, "adi_state", state="found" if self.state is not None else "missing", **facts)
         if self.state is None:
             require(prepare, "Apple ADI provisioning cancelled")
             if automatic_provisioning_consent(self.approve):
@@ -847,6 +903,13 @@ class NativeAnisette:
             if TIMELINE_ENABLED:
                 # Persistence check: the next launch must find this same profile.
                 auth_timeline(self.approve, "adi_state_saved", saved=self.store.read(self.item) == state)
+                # Provenance never blocks sign-in; a failure only leaves it unknown.
+                try:
+                    self.store.write(provenance_item(self.item), provenance_record(state, time.time(), build_revision()))
+                    saved = True
+                except (OSError, ValueError):
+                    saved = False
+                auth_timeline(self.approve, "adi_provenance_saved", saved=saved)
         auth_timeline(self.approve, "anisette_returned", complete=anisette_header_shape(result["headers"]))
         return result["headers"]
 
@@ -1215,6 +1278,11 @@ class Provisioning:
                 auth_timeline(self.approve, "apple_rejected", code=code, trace=failure.trace)
             else:
                 auth_timeline(self.approve, "apple_rejected", trace=failure.trace)
+            if os.name == "nt" and code == -29004 and message.get("stage") == "Apple sign-in or verification":
+                # Recorded for every such rejection: offered only for a saved device.
+                restored = self.native is not None and getattr(self.native, "restored", False)
+                auth_timeline(self.approve, "recovery_eligibility", eligible=restored,
+                              reason="saved_device" if restored else "new_device" if self.native is not None else "no_native")
             if (os.name == "nt" and code == -29004 and message.get("stage") == "Apple sign-in or verification"
                     and self.native is not None and getattr(self.native, "restored", False)):
                 # Windows: the UI may offer, never start, a new local ADI device.

@@ -176,6 +176,105 @@ Check(AdiRecovery.Outcome(false, "no_profile") == (AdiRecovery.Ready, true), "wi
 Check(AdiRecovery.Outcome(false, "recent") == (AdiRecovery.Recent, false), "a second recovery within a day is refused without signing in");
 Check(AdiRecovery.Outcome(false, "limit") == (AdiRecovery.Limit, false), "the archive limit is reported without signing in");
 
+// Recovery stays reachable: modal once, then the notice and the account menu.
+{
+    var presented = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    var eligible = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "saved@example.com" };
+    Check(AdiRecovery.Decide(true, "saved@example.com", presented) == AdiRecovery.Presentation.Automatic,
+          "an existing device rejected with -29004 opens the recovery modal");
+    presented.Add("saved@example.com"); // the modal was shown and dismissed
+    Check(AdiRecovery.Decide(true, "saved@example.com", presented) == AdiRecovery.Presentation.Suppressed,
+          "after a dismissed modal, a repeated failure is recorded as suppressed, not hidden");
+    Check(AdiRecovery.NoticeAccount(true, "saved@example.com", eligible) == "saved@example.com",
+          "a dismissed modal leaves recovery on the error notice");
+    Check(AdiRecovery.NoticeAccount(true, "Saved@Example.com", eligible) == "Saved@Example.com",
+          "the notice offers recovery for an Apple ID that is not in the list (no list lookup)");
+    Check(AdiRecovery.NoticeAccount(true, null, eligible) is null && AdiRecovery.NoticeAccount(false, "saved@example.com", eligible) is null,
+          "no recovery action without an engine signal or after success");
+    Check(AdiRecovery.NoticeAccount(true, "fresh@example.com", eligible) is null,
+          "a newly provisioned device that Apple rejected is not offered another one");
+    Check(AdiRecovery.Decide(false, "saved@example.com", new HashSet<string>()) == AdiRecovery.Presentation.None, "no modal without a failure");
+    Check(AccountMenu.Actions(false, recoveryAvailable: true).SequenceEqual(
+              [AccountAction.SignIn, AccountAction.SetUpNewDevice, AccountAction.SignOutAndForget]),
+          "an eligible signed-out Apple ID offers recovery from its menu");
+    Check(AccountMenu.Actions(false).SequenceEqual([AccountAction.SignIn, AccountAction.SignOutAndForget]) &&
+          AccountMenu.Actions(true, recoveryAvailable: true).SequenceEqual(
+              [AccountAction.CheckAppIds, AccountAction.ManageCertificates, AccountAction.SignOut, AccountAction.SignOutAndForget]),
+          "other and authenticated Apple IDs keep exactly the macOS menus");
+    Check(AccountMenu.Title(AccountAction.SetUpNewDevice) == "Set Up New Authentication Device…" &&
+          !AccountMenu.Destructive(AccountAction.SetUpNewDevice), "the recovery menu item opens the confirmation, it is not destructive");
+    Check(AdiRecovery.Resolved(true, "") && AdiRecovery.Resolved(false, "no_profile") &&
+          !AdiRecovery.Resolved(false, "recent") && !AdiRecovery.Resolved(false, "limit"),
+          "safety limits keep the Apple ID eligible; nothing is replaced");
+    Check(AdiRecovery.OutcomeName(false, "limit") == "limit" && AdiRecovery.OutcomeName(false, "unexpected text") == "unknown",
+          "outcomes are fixed words, never engine text");
+}
+// Authentication errors are translated around the code and request steps (as on macOS).
+{
+    const string declined = "Apple declined this sign-in at its first step, before checking the password. Apple did not give Zag Loader a reason. Avoid repeated sign-in attempts.";
+    var pt = new Dictionary<string, string>
+    {
+        [declined] = "A Apple recusou este início de sessão no primeiro passo.",
+        ["{0} (Apple code {1})"] = "{0} (código Apple {1})",
+        ["Installer exited ({0})"] = "O instalador terminou ({0})",
+    };
+    string T(string key) => pt.GetValueOrDefault(key, key);
+    Check(EngineMessage.Translate(declined + " (Apple code -29004)\nlookup 200 → srp-init 200", T) ==
+          "A Apple recusou este início de sessão no primeiro passo. (código Apple -29004)\nlookup 200 → srp-init 200",
+          "the -29004 guidance is translated; the code and request steps are kept exactly");
+    Check(EngineMessage.Translate(declined, T) == pt[declined], "an exact catalogue message is translated");
+    Check(EngineMessage.Translate("Installer exited (3)", T) == "O instalador terminou (3)", "parameterised engine messages are translated");
+    Check(EngineMessage.Translate("Unknown engine text (Apple code 5)", T) == "Unknown engine text (código Apple 5)",
+          "untranslated guidance stays in English and keeps its code");
+    Check(EngineMessage.Translate("Failed. Diagnostics: srp-init 200", T) == "Failed. Diagnostics: srp-init 200", "diagnostic suffixes are never altered");
+}
+// Copy Diagnostics: exact candidate revision and the whole recovery lifecycle.
+{
+    Check(BuildRevision.From("1.2.3+83552807bd7e6d3f662fec7ece590b52441ebdf8") == "83552807bd7e", "the exact candidate revision is reported");
+    Check(BuildRevision.From("1.2.3") == "unknown" && BuildRevision.From(null) == "unknown" && BuildRevision.From("1.2.3+user@example.com") == "unknown",
+          "a build without a source revision reports unknown");
+    var log = new RecoveryLog();
+    log.Add("recovery_available");
+    log.Add("recovery_presented", ("source", "automatic"));
+    log.Add("recovery_dismissed", ("source", "automatic"));
+    log.Add("recovery_suppressed", ("reason", "already_presented"));
+    log.Add("recovery_presented", ("source", "notice"));
+    log.Add("recovery_accepted", ("source", "notice"));
+    log.Add("recovery_outcome", ("result", "recovered"));
+    var phases = log.Text.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => l.Split(' ')[2]).ToArray();
+    Check(phases.SequenceEqual(["recovery_available", "recovery_presented", "recovery_dismissed", "recovery_suppressed",
+                                "recovery_presented", "recovery_accepted", "recovery_outcome"]),
+          "diagnostics keep the complete recovery lifecycle in order");
+    Check(log.Text.Contains("source=notice") && log.Text.Contains("result=recovered"), "presentation source and outcome are shown");
+    bool refused = false;
+    try { log.Add("recovery_outcome", ("account", "user@example.com")); } catch (ArgumentException) { refused = true; }
+    Check(refused && !log.Text.Contains('@'), "an Apple ID can never enter the recovery diagnostics");
+    var bounded = new RecoveryLog();
+    for (int i = 0; i < 500; i++) bounded.Add("recovery_presented", ("source", "menu"));
+    Check(bounded.Text.Length <= 2000, "the recovery diagnostics are bounded");
+    using var eligibility = System.Text.Json.JsonDocument.Parse(
+        "{\"type\":\"auth_timeline\",\"phase\":\"recovery_eligibility\",\"t\":5,\"eligible\":false,\"reason\":\"new_device\"}");
+    Check(AuthTimeline.Line(eligibility.RootElement) == "+5 ms recovery_eligibility eligible=false reason=new_device",
+          "the eligibility decision and its reason are shown");
+    using var provenance = System.Text.Json.JsonDocument.Parse(
+        "{\"type\":\"auth_timeline\",\"phase\":\"adi_state\",\"t\":9,\"state\":\"found\",\"provenance\":\"known\",\"age_days\":3,\"provisioned_by\":\"83552807bd7e\",\"schema\":\"windows-transport-2\"}");
+    Check(AuthTimeline.Line(provenance.RootElement) ==
+          "+9 ms adi_state state=found provenance=known age_days=3 provisioned_by=83552807bd7e schema=windows-transport-2",
+          "the saved device's age, provisioning revision and schema are shown");
+    using var legacy = System.Text.Json.JsonDocument.Parse(
+        "{\"type\":\"auth_timeline\",\"phase\":\"adi_state\",\"t\":9,\"state\":\"found\",\"provenance\":\"unknown\",\"provisioned_by\":\"unknown\",\"schema\":\"unknown\"}");
+    Check(AuthTimeline.Line(legacy.RootElement)!.EndsWith("provenance=unknown provisioned_by=unknown schema=unknown"),
+          "a legacy device reports unknown, without an invented age");
+    foreach (var bad in new[] {
+        "{\"type\":\"auth_timeline\",\"phase\":\"adi_state\",\"t\":9,\"provisioned_by\":\"user@example.com\"}",
+        "{\"type\":\"auth_timeline\",\"phase\":\"adi_state\",\"t\":9,\"schema\":\"guess\"}",
+        "{\"type\":\"auth_timeline\",\"phase\":\"recovery_eligibility\",\"t\":9,\"reason\":\"other\"}" })
+    {
+        using var rejected = System.Text.Json.JsonDocument.Parse(bad);
+        Check(AuthTimeline.Line(rejected.RootElement) is null, "rejected diagnostic value: " + bad);
+    }
+}
+
 // R4: rememberedIds Apple IDs are shown at once and never depend on other startup work.
 var rememberedIds = new List<string> { "a@example.com", "B@example.com", "c@example.com" };
 Check(AccountStartup.Remembered(rememberedIds).Select(r => r.Email).SequenceEqual(rememberedIds), "all rememberedIds accounts shown in order at launch");

@@ -14,6 +14,7 @@
     <Compile Include="../app/AccountMenu.cs" Link="AccountMenu.cs" />
     <Compile Include="../app/OperationScope.cs" Link="OperationScope.cs" />
     <Compile Include="../app/AdiRecovery.cs" Link="AdiRecovery.cs" />
+    <Compile Include="../app/EngineMessage.cs" Link="EngineMessage.cs" />
     <Compile Include="../app/AccountStartup.cs" Link="AccountStartup.cs" />
     <Compile Include="../app/PreferencesFile.cs" Link="PreferencesFile.cs" />
   </ItemGroup>

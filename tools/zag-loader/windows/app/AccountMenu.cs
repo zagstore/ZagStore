@@ -2,7 +2,7 @@ namespace ZagLoader;
 
 /// Apple ID account actions. The same rules as DesktopAccountMenu.swift on
 /// macOS: labels, order and availability must stay identical on both.
-internal enum AccountAction { SignIn, CheckAppIds, ManageCertificates, SignOut, SignOutAndForget }
+internal enum AccountAction { SignIn, CheckAppIds, ManageCertificates, SignOut, SignOutAndForget, SetUpNewDevice }
 
 internal static class AccountMenu
 {
@@ -12,9 +12,15 @@ internal static class AccountMenu
     internal static bool Authenticated(long? expires, DateTimeOffset now) =>
         expires is { } unix && unix > now.ToUnixTimeSeconds() + 60;
 
-    internal static IReadOnlyList<AccountAction> Actions(bool authenticated) => authenticated
+    /// Windows only: a signed-out Apple ID that Apple declined with -29004
+    /// on its saved authentication device also offers Set Up New
+    /// Authentication Device (see AdiRecovery). Without that, the menus are
+    /// exactly the macOS ones.
+    internal static IReadOnlyList<AccountAction> Actions(bool authenticated, bool recoveryAvailable = false) => authenticated
         ? [AccountAction.CheckAppIds, AccountAction.ManageCertificates, AccountAction.SignOut, AccountAction.SignOutAndForget]
-        : [AccountAction.SignIn, AccountAction.SignOutAndForget];
+        : recoveryAvailable
+            ? [AccountAction.SignIn, AccountAction.SetUpNewDevice, AccountAction.SignOutAndForget]
+            : [AccountAction.SignIn, AccountAction.SignOutAndForget];
 
     /// Translation-catalogue keys (Localizations/*.lproj), shared with macOS.
     internal static string Title(AccountAction action) => action switch
@@ -24,6 +30,7 @@ internal static class AccountMenu
         AccountAction.ManageCertificates => "Manage Certificates",
         AccountAction.SignOut => "Sign Out",
         AccountAction.SignOutAndForget => "Sign Out & Forget",
+        AccountAction.SetUpNewDevice => AdiRecovery.Action,
         _ => throw new ArgumentOutOfRangeException(nameof(action))
     };
 

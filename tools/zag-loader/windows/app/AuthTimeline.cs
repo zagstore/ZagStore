@@ -15,6 +15,7 @@ internal sealed class AuthTimeline
     private static readonly Regex Trace = new(@"\A[A-Za-z0-9 ()>,./+:-]{1,4000}\z");
     private static readonly Regex Operation = new(@"\A[a-z][a-z0-9-]{0,39}\z");
     private static readonly Regex Fields = new(@"\A(?:[A-Za-z0-9_?-]{1,40}:[a-z]{3,8})(?: [A-Za-z0-9_?-]{1,40}:[a-z]{3,8}){0,31}\z|\Anone\z");
+    private static readonly Regex Revision = new(@"\A(?:[0-9a-f]{7,12}|unknown)\z");
     private readonly StringBuilder text = new();
 
     internal void Clear() => text.Clear();
@@ -53,7 +54,8 @@ internal sealed class AuthTimeline
             !t.TryGetInt64(out long ms) || ms is < 0 or > 86_400_000)
             return null;
         var facts = new[] { "state", "status", "requests", "code", "srp_fields", "complete", "saved", "trimmed", "uppercase",
-                            "inner_space", "ascii", "operation", "status_fields", "response_fields", "trace", "message" };
+                            "inner_space", "ascii", "operation", "status_fields", "response_fields", "trace", "message",
+                            "eligible", "reason", "provenance", "age_days", "provisioned_by", "schema" };
         // The engine sends nothing else: an unknown field rejects the whole event.
         if (message.EnumerateObject().Any(p => p.Name is not ("type" or "phase" or "t") && !facts.Contains(p.Name)))
             return null;
@@ -65,7 +67,12 @@ internal sealed class AuthTimeline
             {
                 "state" when value.ValueKind == JsonValueKind.String && value.GetString() is "found" or "missing" => value.GetString(),
                 "status" or "requests" or "code" or "srp_fields" when value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out long number) && Math.Abs(number) < 1_000_000_000 => number.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                "complete" or "saved" or "trimmed" or "uppercase" or "inner_space" or "ascii" when value.ValueKind is JsonValueKind.True or JsonValueKind.False => value.GetBoolean() ? "true" : "false",
+                "reason" when value.ValueKind == JsonValueKind.String && value.GetString() is "saved_device" or "new_device" or "no_native" => value.GetString(),
+                "provenance" when value.ValueKind == JsonValueKind.String && value.GetString() is "known" or "unknown" => value.GetString(),
+                "schema" when value.ValueKind == JsonValueKind.String && value.GetString() is "windows-transport-2" or "unknown" => value.GetString(),
+                "provisioned_by" when value.ValueKind == JsonValueKind.String && Revision.IsMatch(value.GetString()!) => value.GetString(),
+                "age_days" when value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out long days) && days is >= 0 and <= 100_000 => days.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                "complete" or "saved" or "trimmed" or "uppercase" or "inner_space" or "ascii" or "eligible" when value.ValueKind is JsonValueKind.True or JsonValueKind.False => value.GetBoolean() ? "true" : "false",
                 "trace" when value.ValueKind == JsonValueKind.String && Trace.IsMatch(value.GetString()!) => value.GetString(),
                 "operation" when value.ValueKind == JsonValueKind.String && Operation.IsMatch(value.GetString()!) => value.GetString(),
                 "status_fields" or "response_fields" when value.ValueKind == JsonValueKind.String && Fields.IsMatch(value.GetString()!) => value.GetString(),

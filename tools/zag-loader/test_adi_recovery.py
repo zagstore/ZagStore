@@ -182,6 +182,65 @@ class RecoveryOfferTests(unittest.TestCase):
         self.assertFalse(self.offers(True, -29004, stage="Apple developer session"))
         self.assertFalse(self.offers(True, -29004, nt=False), "macOS protocol unchanged")
 
+    def timeline(self, restored, code=-29004, nt=True):
+        from unittest.mock import patch
+        portal, events = self.portal(restored)
+        with patch.object(desktop.os, "name", "nt" if nt else "posix"), patch.object(desktop, "TIMELINE_ENABLED", nt):
+            with self.assertRaises(Exception):
+                portal.handle({"event": "failure", "stage": "Apple sign-in or verification", "code": code})
+        lines = [json.loads(line) for line in events.getvalue().splitlines() if line.strip()]
+        return [e for e in lines if e.get("phase") == "recovery_eligibility"]
+
+    def test_eligibility_decision_is_recorded_with_its_reason(self):
+        [saved] = self.timeline(True)
+        self.assertEqual((saved["eligible"], saved["reason"]), (True, "saved_device"))
+        [fresh] = self.timeline(False)
+        self.assertEqual((fresh["eligible"], fresh["reason"]), (False, "new_device"),
+                         "a newly provisioned device rejected with -29004 is reported, not offered")
+        self.assertEqual(self.timeline(True, code=-20970), [])
+        self.assertEqual(self.timeline(True, nt=False), [], "macOS protocol unchanged")
+
+
+class ProvenanceTests(unittest.TestCase):
+    """Saved-device facts for diagnostics: known only for this exact device."""
+    STATE = b"ADI-STATE"
+
+    def test_new_device_provenance_round_trip(self):
+        record = desktop.provenance_record(self.STATE, NOW, "83552807bd7e")
+        self.assertNotIn(EMAIL.encode(), record)
+        facts = desktop.provenance_facts(record, self.STATE, NOW + 3 * 86400 + 5)
+        self.assertEqual(facts, {"provenance": "known", "age_days": 3, "provisioned_by": "83552807bd7e",
+                                 "schema": desktop.PROVISIONING_SCHEMA})
+
+    def test_legacy_restored_or_replaced_devices_are_unknown(self):
+        unknown = {"provenance": "unknown", "provisioned_by": "unknown", "schema": "unknown"}
+        self.assertEqual(desktop.provenance_facts(None, self.STATE, NOW), unknown, "legacy device: no record")
+        other = desktop.provenance_record(b"OTHER-STATE", NOW, "83552807bd7e")
+        self.assertEqual(desktop.provenance_facts(other, self.STATE, NOW), unknown, "record of another device")
+        self.assertEqual(desktop.provenance_facts(b"{not json", self.STATE, NOW), unknown)
+        future = desktop.provenance_record(self.STATE, NOW + 86400, "83552807bd7e")
+        self.assertEqual(desktop.provenance_facts(future, self.STATE, NOW), unknown, "never invent an age")
+
+    def test_build_revision_is_validated(self):
+        from unittest.mock import patch
+        for value, expected in (("83552807bd7e", "83552807bd7e"), ("", "unknown"), ("user@example.com", "unknown"),
+                                ("83552807BD7E", "unknown"), ("x" * 12, "unknown")):
+            with patch.dict(desktop.os.environ, {"ZAG_LOADER_REVISION": value}):
+                self.assertEqual(desktop.build_revision(), expected)
+
+    def test_timeline_accepts_only_fixed_provenance_values(self):
+        from unittest.mock import patch
+        import io
+        from ui_protocol import Channel
+        channel = Channel(input_stream=io.BytesIO(), event_stream=io.BytesIO(), isolate_output=False)
+        with patch.object(desktop, "TIMELINE_ENABLED", True):
+            desktop.auth_timeline(channel.ask, "adi_state", state="found", provenance="known", age_days=2,
+                                  provisioned_by="83552807bd7e", schema=desktop.PROVISIONING_SCHEMA)
+            for bad in ({"provisioned_by": EMAIL}, {"schema": "guess"}, {"age_days": -1}, {"reason": "other"},
+                        {"provenance": "maybe"}):
+                with self.assertRaises(ValueError):
+                    desktop.auth_timeline(channel.ask, "adi_state", state="found", **bad)
+
 
 if __name__ == "__main__":
     unittest.main()

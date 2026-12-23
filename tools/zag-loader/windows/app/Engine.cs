@@ -36,6 +36,8 @@ internal static class Engine
         };
         Analytics.ClearEnvironment(info.Environment);
         analytics?.AddEnvironment(info.Environment);
+        // Not secret: lets the engine record which build provisioned an ADI device.
+        info.Environment["ZAG_LOADER_REVISION"] = BuildRevision.Current;
         foreach (var argument in arguments)
             info.ArgumentList.Add(argument);
         return Process.Start(info) ?? throw new InvalidOperationException("Could not launch the Zag Loader helper.");
