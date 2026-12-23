@@ -16,6 +16,6 @@ jobs:
         with:
           persist-credentials: false
       - name: Focused offline authentication tests
-        run: cargo test --locked --lib auth::
+        run: 'cargo test --locked --lib auth::'
       - name: Type-check desktop engine with production network feature
         run: cargo check --locked --features live-network --example zag_desktop
