@@ -7018,6 +7018,27 @@ private struct InstallerView: View {
         }
     }
 
+    /// Sign Out ends the local session and keeps the account in the list;
+    /// Sign Out & Forget asks first, then also removes this one account.
+    /// Neither revokes certificates or deletes apps.
+    private func performAccountAction(_ action: DesktopAccountAction, _ account: String) {
+        switch action {
+        case .signIn:
+            beginAccountSignIn(account)
+        case .checkAppIDs:
+            selectAccount(account)
+            installer.begin(upgrade: false, team: "", appIDsOnly: true)
+        case .manageCertificates:
+            selectAccount(account)
+            showCertificates = true
+        case .signOut:
+            forgetAfterSignOut = nil
+            installer.begin(upgrade: false, team: "", signOut: account)
+        case .signOutAndForget:
+            forgetConfirmationAccount = account
+        }
+    }
+
     private var deviceCommandContext: DesktopDeviceCommandContext {
         DesktopDeviceCommandContext(enabled: { command in
             canPerformDeviceCommand(command, id: device.stableID)
@@ -7230,6 +7251,7 @@ private struct InstallerView: View {
         .contentShape(Rectangle())
     }
     @State private var forgetAfterSignOut: String?
+    @State private var forgetConfirmationAccount: String?
     @State private var showAppIDInventory = false
     @AppStorage("zLoader.preferredReleaseChannel") private var releaseChannel = "beta"
     @State private var channelCaptions: [String: ChannelCaptionState] = [:]
@@ -7645,27 +7667,14 @@ private struct InstallerView: View {
                     .padding(.trailing, 10)
                     .popover(isPresented: Binding(get: { menuAccount == account }, set: { if !$0 && menuAccount == account { menuAccount = nil } })) {
                         VStack(alignment: .leading, spacing: 8) {
-                        if !signed || !sessionKnown {
-                            Button(DesktopLanguage.copy("Sign In")) { menuAccount = nil; beginAccountSignIn(account) }
-                                .disabled(completed)
-                        }
-                        Button(DesktopLanguage.copy("Check App IDs")) {
-                            menuAccount = nil
-                            selectAccount(account)
-                            installer.begin(upgrade: false, team: "", appIDsOnly: true)
-                        }
-                        if signed && sessionKnown {
-                            Button(DesktopLanguage.copy("Sign Out")) {
+                        // Same actions, order and availability as Windows (DesktopAccountMenu).
+                        ForEach(DesktopAccountMenu.actions(authenticated: signed && sessionKnown), id: \.title) { action in
+                            Button(DesktopLanguage.copy(action.title), role: action.destructive ? .destructive : nil) {
                                 menuAccount = nil
-                                forgetAfterSignOut = nil
-                                installer.begin(upgrade: false, team: "", signOut: account)
-                            }.disabled(completed)
+                                performAccountAction(action, account)
+                            }
+                            .disabled(completed && action != .checkAppIDs && action != .manageCertificates)
                         }
-                        Button(signed && sessionKnown ? DesktopLanguage.copy("Sign Out & Forget") : DesktopLanguage.copy("Forget Apple ID"), role: .destructive) {
-                            menuAccount = nil
-                            forgetAfterSignOut = account
-                            installer.begin(upgrade: false, team: "", signOut: account)
-                        }.disabled(completed)
                         }
                         .buttonStyle(.plain)
                         .padding(12)
@@ -8617,6 +8626,17 @@ private struct InstallerView: View {
         }
         .sheet(isPresented: $showInstalledApps) {
             if let inventoryDevice { DesktopInstalledAppsView(device: inventoryDevice, installer: installer, updates: updates) }
+        }
+        .sheet(isPresented: Binding(get: { forgetConfirmationAccount != nil }, set: { if !$0 { forgetConfirmationAccount = nil } })) {
+            RefractionStandardDialog(title: "Sign Out & Forget",
+                detail: DesktopAccountMenu.forgetConfirmation + "\n\n" + (forgetConfirmationAccount ?? ""),
+                symbol: "person.crop.circle.badge.xmark", primary: "Sign Out & Forget", destructive: true) { choice, _ in
+                    let account = forgetConfirmationAccount
+                    forgetConfirmationAccount = nil
+                    guard choice == 0, let account else { return }
+                    forgetAfterSignOut = account
+                    installer.begin(upgrade: false, team: "", signOut: account)
+                }
         }
         .sheet(isPresented: Binding(get: { pairingExportResult != nil }, set: { if !$0 { pairingExportResult = nil } })) {
             RefractionStandardDialog(title: "Device Pairing", detail: pairingExportResult ?? "",
