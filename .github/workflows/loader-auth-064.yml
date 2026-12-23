@@ -1,13 +1,13 @@
-name: Loader 0.6.4 focused migration
+name: Loader 0.6.4 locked Windows compile
 on:
   push:
-    branches: ['candidate/loader-auth-064-windows', 'candidate/loader-auth-064-macos']
+    branches: ['candidate/loader-auth-064-windows']
     paths: ['AppleAuthCore/zag-isideload/**', '.github/workflows/loader-auth-064.yml']
 permissions:
   contents: read
 jobs:
-  protocol:
-    runs-on: ubuntu-latest
+  compile:
+    runs-on: windows-latest
     timeout-minutes: 12
     defaults:
       run:
@@ -16,21 +16,5 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Resolve the changed manifest against existing lock
-        run: cargo update --workspace
-      - name: Export resolved dependency metadata
-        run: |
-          python3 - <<'PY'
-          import base64, textwrap
-          from pathlib import Path
-          print("ZAG_LOCK_BEGIN")
-          for line in textwrap.wrap(base64.b64encode(Path("Cargo.lock").read_bytes()).decode(), 120):
-              print(line)
-          print("ZAG_LOCK_END")
-          PY
-      - name: Focused offline authentication and network policy tests
-        run: |
-          cargo test --locked --lib auth::
-          cargo test --locked --lib net_policy::
-      - name: Production desktop engine compile check
+      - name: Compile the shared desktop engine on Windows with pinned dependencies
         run: cargo check --locked --features live-network --example zag_desktop

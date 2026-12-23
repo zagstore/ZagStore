@@ -1,5 +1,7 @@
 # zag-isideload: provenance and licence evidence
 
+> Historical audit: this document records the 0.5.2 fork before the December 2026 migration. The exact original upstream commit is `326e56229d0727cb6e7b34c8cf03e37e2cd3e17d`; the initial audit recorded an incorrect SHA. See [UPSTREAM-0.6.4-INTEGRATION.md](UPSTREAM-0.6.4-INTEGRATION.md) for the current selective 0.6.4 candidate and its validation.
+
 Status, 18 November 2026: **a preliminary technical and licence audit, prepared for independent review.**
 - It is not a legal opinion, and this licence review is **not independently completed**.
 - Nothing in this crate is used by Zag Store yet.
