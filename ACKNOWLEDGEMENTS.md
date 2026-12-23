@@ -29,7 +29,11 @@ Feather in turn acknowledges these projects, several of which Zag Store still us
 | --- | --- | --- |
 | [Zsign](https://github.com/zhlynn/zsign), via `Zsign/` | IPA signing | MIT (`Zsign/LICENSE`) |
 | [LiveContainer](https://github.com/LiveContainer/LiveContainer) code in Zsign | Signing fixes | Apache-2.0 (`Zsign/LICENSE_LC`) |
+| [LiveContainer](https://github.com/LiveContainer/LiveContainer), via `ZagContainers/LiveContainer/` | The Zag Containers runtime, modified | AGPL-3.0 (`ZagContainers/LiveContainer/LICENSE`) |
+| [litehook](https://github.com/LiveContainer/litehook) (Lars Fröder), within the runtime | Symbol hooking, modified | MIT (`ZagContainers/LiveContainer/litehook/LICENSE`) |
 | [idevicekit](https://github.com/claration/idevicekit) and [idevice](https://github.com/jkcoxson/idevice), via `IDeviceKitten/` | Device communication | MIT |
+
+Zag Containers is based on LiveContainer by its contributors. The runtime keeps LiveContainer's AGPL-3.0 licence and copyright notices; what that requires for publishing is in [the source distribution requirements](https://github.com/zagstore/ZagStore/blob/v1.1.0-beta.3/docs/SOURCE-DISTRIBUTION-REQUIREMENTS.md). Corresponding source: [ZagContainers-LiveContainer](https://github.com/zagstore/ZagContainers-LiveContainer/tree/v1.1.0-beta.3) and [ZagContainers-litehook](https://github.com/zagstore/ZagContainers-litehook/tree/v1.1.0-beta.3).
 
 ## Swift packages
 

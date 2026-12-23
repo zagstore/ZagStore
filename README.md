@@ -11,7 +11,7 @@
 
 [![Stable](https://img.shields.io/badge/status-stable-4777f8?style=flat-square)](https://zagstore.app/how-it-works/)
 [![Stable: 1.0.1](https://img.shields.io/badge/stable-1.0.1-4777f8?style=flat-square)](https://github.com/zagstore/ZagStore/releases/tag/v1.0.1)
-[![Beta: 1.1.0 Beta 2 (Build 15)](https://img.shields.io/badge/beta-1.1.0%20Beta%202%20%28Build%2015%29-e35cd6?style=flat-square)](https://github.com/zagstore/zag-store-releases/releases/tag/v1.1.0-beta.2)
+[![Beta: 1.1.0 Beta 3 (Build 16)](https://img.shields.io/badge/beta-1.1.0%20Beta%203%20%28Build%2016%29-e35cd6?style=flat-square)](https://github.com/zagstore/zag-store-releases/releases/tag/v1.1.0-beta.3)
 [![iOS 16.4+](https://img.shields.io/badge/iOS%20%26%20iPadOS-16.4%2B-0f1729?style=flat-square&logo=apple&logoColor=white)](docs/INSTALL.md#requirements)
 [![SwiftUI](https://img.shields.io/badge/SwiftUI-Liquid%20Glass-13d5ed?style=flat-square&logo=swift&logoColor=white)](docs/FEATURES.md)
 [![Rust pairing core](https://img.shields.io/badge/pairing%20core-Rust-bc44e5?style=flat-square&logo=rust&logoColor=white)](RPPairingCore)
@@ -24,6 +24,9 @@
 <br>
 
 **Zag Store is a native app store for iPhone and iPad, built around your own Apple ID or signing certificate.** Discover apps and games from your repositories, sign and install eligible apps on your device, and manage updates and renewal in one place.
+
+> [!NOTE]
+> **New in [1.1.0 Beta 3](#zag-store-110-beta-3-build-16): Zag Containers.** Run apps signed for Zag Store in its Containers runtime, a separate process based on [LiveContainer](https://github.com/LiveContainer/LiveContainer), with Your Workspace, profiles, windows, the dock and Picture in Picture. Beta 3 comes in four configurations: Standard, Zag VPN, Containers and Containers + Zag VPN. Install Containers with your Apple ID using [Zag Loader 1.2.2](https://zagloader.zagstore.app/).
 
 <br>
 
@@ -64,29 +67,30 @@ Free Apple ID signing remains subject to Apple's Personal Team limits, verificat
 
 <br>
 
-## Zag Store 1.1.0 Beta 2 (Build 15)
+## Zag Store 1.1.0 Beta 3 (Build 16)
 
-Released 15 December 2026, in two editions with the same version and build. Beta 2 makes setting up Zag Store with [Zag Loader 1.2.1](https://zagloader.zagstore.app/) faster, clearer and easier to recover, on Windows and Mac.
+Released 23 December 2026, in four configurations with the same version and build. Beta 3 introduces **Zag Containers**: run apps signed for Zag Store in Zag Store's Containers runtime, a separate process based on LiveContainer. Install it with your Apple ID using [Zag Loader 1.2.2](https://zagloader.zagstore.app/) on Windows and Mac.
 
-| Edition | Build | For | Downloads |
+| Configuration | Build | For | Downloads |
 | --- | --- | --- | --- |
-| **Zag Store** | 15 | Free Apple ID signing with Zag Loader, or your own certificate | [Unsigned IPA](https://github.com/zagstore/zag-store-releases/releases/download/v1.1.0-beta.2/ZagStore-1.1.0-beta.2-r2.ipa) · [SHA-256](https://github.com/zagstore/zag-store-releases/releases/download/v1.1.0-beta.2/ZagStore-1.1.0-beta.2-r2.ipa.sha256) |
-| **Zag Store + VPN** | 15 | A certificate and provisioning profile that grant Packet Tunnel | [Unsigned IPA](https://github.com/zagstore/zag-store-releases/releases/download/v1.1.0-beta.2/ZagStore-1.1.0-beta.2-r2-vpn.ipa) · [SHA-256](https://github.com/zagstore/zag-store-releases/releases/download/v1.1.0-beta.2/ZagStore-1.1.0-beta.2-r2-vpn.ipa.sha256) |
+| **Zag Store** | 16 | Free Apple ID signing with Zag Loader, or your own certificate | [Unsigned IPA](https://github.com/zagstore/zag-store-releases/releases/download/v1.1.0-beta.3/ZagStore-1.1.0-beta.3.ipa) · [SHA-256](https://github.com/zagstore/zag-store-releases/releases/download/v1.1.0-beta.3/ZagStore-1.1.0-beta.3.ipa.sha256) |
+| **Zag Store + VPN** | 16 | A certificate and provisioning profile that grant Packet Tunnel | [Unsigned IPA](https://github.com/zagstore/zag-store-releases/releases/download/v1.1.0-beta.3/ZagStore-1.1.0-beta.3-vpn.ipa) · [SHA-256](https://github.com/zagstore/zag-store-releases/releases/download/v1.1.0-beta.3/ZagStore-1.1.0-beta.3-vpn.ipa.sha256) |
+| **Zag Store + Containers** | 16 | Apple ID signing with Zag Loader 1.2.2 (Include Zag Containers); Developer Mode on | [Unsigned IPA](https://github.com/zagstore/zag-store-releases/releases/download/v1.1.0-beta.3/ZagStore-1.1.0-beta.3-containers.ipa) · [SHA-256](https://github.com/zagstore/zag-store-releases/releases/download/v1.1.0-beta.3/ZagStore-1.1.0-beta.3-containers.ipa.sha256) |
+| **Containers + VPN** | 16 | Development signing whose profile also grants Packet Tunnel | [Unsigned IPA](https://github.com/zagstore/zag-store-releases/releases/download/v1.1.0-beta.3/ZagStore-1.1.0-beta.3-containers-vpn.ipa) · [SHA-256](https://github.com/zagstore/zag-store-releases/releases/download/v1.1.0-beta.3/ZagStore-1.1.0-beta.3-containers-vpn.ipa.sha256) |
 | **Stable 1.0.1** | 10 | Everyone who prefers the Stable channel | [Stable downloads](https://github.com/zagstore/zag-store-releases/releases/tag/v1.0.1) |
 
-- **Streamlined Signing Setup.** Zag Loader installs Zag Store and completes Signing Setup with it in one guided flow, with progress for each stage.
-- **Identity transfer and pairing handoff.** Your Apple ID signing identity and the device pairing are handed to Zag Store as part of Signing Setup, with stage-specific activation and retry without restarting the app. A valid signing identity already on the device is kept rather than refused.
-- **Setup recovery.** Signing Setup no longer stalls while verifying. An interrupted or expired setup ends with a clear explanation.
-- **Resume Signing Setup without reinstalling.** If setup is interrupted, resume it from Zag Loader. Zag Store stays installed with its apps and data.
-- **Native iPhone Duo support.** Built with the iOS 27.2 SDK, so the native foldable layouts are included. If you installed Build 15 before this revision, reinstall it from Zag Loader or zagstore.app; Software Update doesn't offer the same build again.
-- **Languages.** Bulgarian is complete, and more interface messages follow the selected app language.
+- **Zag Containers.** Your Workspace, profiles per app, windows with layouts and content scale, the dock and a memory overview. Apps never run inside Zag Store itself. Profiles share runtime storage: they keep app data apart for convenience, but they aren't separate iOS security sandboxes.
+- **Picture in Picture for Containers windows**, from a window's options or automatically when leaving Zag Store. iOS doesn't pass touches to Picture in Picture.
+- **Configurations are kept on update.** A Zag VPN or Containers installation is never silently replaced by one without it.
+- **Native iPhone Duo support**, built with Xcode 27.2 and the iOS 27.2 SDK. The Duo layouts haven't been tested on foldable hardware for this build.
+- **Built on LiveContainer.** Zag Containers is based on [LiveContainer](https://github.com/LiveContainer/LiveContainer) by its contributors, with [litehook](https://github.com/LiveContainer/litehook) by Lars Fröder, both modified and keeping their AGPL-3.0 and MIT licences. Corresponding source: [ZagContainers-LiveContainer](https://github.com/zagstore/ZagContainers-LiveContainer/tree/v1.1.0-beta.3) and [ZagContainers-litehook](https://github.com/zagstore/ZagContainers-litehook/tree/v1.1.0-beta.3), also linked from Settings → Acknowledgements.
 
-**Choosing an edition.** Both editions are the same app and replace each other in place. Zag Store + VPN adds only the integrated Zag VPN packet-tunnel extension. It needs a certificate and provisioning profile that grant Packet Tunnel for the app and its `.Tunnel` extension, so it isn't for free Apple ID signing. Everyone else should use the standard edition, which works with a compatible external VPN for direct installs. When you install from [zagstore.app](https://zagstore.app/install/), the signing service gives certificates that grant Packet Tunnel the VPN edition, and every other certificate the standard edition.
+**Choosing a configuration.** Use the selector on [zagstore.app/install](https://zagstore.app/install/). With an Apple ID, use Zag Loader 1.2.2 and choose whether to include Containers; Zag VPN isn't possible with an Apple ID, because Apple grants Packet Tunnel only to paid developer profiles. With your own certificate, install from Safari; Containers needs the development signing that Zag Loader sets up.
 
-[Read the beta release notes](https://github.com/zagstore/zag-store-releases/releases/tag/v1.1.0-beta.2) · [All beta downloads](https://github.com/zagstore/zag-store-releases/releases/tag/v1.1.0-beta.2) · [Install from Safari](https://zagstore.app/install/)
+[Read the beta release notes](https://github.com/zagstore/zag-store-releases/releases/tag/v1.1.0-beta.3) · [All beta downloads](https://github.com/zagstore/zag-store-releases/releases/tag/v1.1.0-beta.3) · [Install](https://zagstore.app/install/)
 
 > [!IMPORTANT]
-> Zag Loader 1.2.1 installs the Beta channel's current release. Choose **Beta** in Zag Loader's release channel to get Zag Store 1.1.0 Beta 2 (Build 15). Existing Beta installations are offered Build 15 in **Settings → Software Update**, and the VPN edition updates to the VPN edition. Stable 1.0.1 remains available; Nightly has no published build yet.
+> Choose **Beta** in Zag Loader 1.2.2's release channel to get Zag Store 1.1.0 Beta 3 (Build 16), and turn on **Include Zag Containers** if you want it. Existing Beta installations are offered Build 16 in **Settings → Software Update**, in the configuration they already use. Stable 1.0.1 remains available; Nightly has no published build yet.
 
 ## Zag Store 1.0.1: the first stable release
 
@@ -139,7 +143,7 @@ Released 15 December 2026, in two editions with the same version and build. Beta
 
 </div>
 
-Use [Zag Loader 1.2.1](https://zagloader.zagstore.app/) (Build 6) on Windows or Mac to install Zag Store with your own Apple ID and complete Signing Setup in the same flow. Choose the **Beta** release channel to install Zag Store 1.1.0 Beta 2 (Build 15). The Windows installer is not Authenticode-signed, and the macOS builds are ad-hoc signed and not notarised; check the SHA-256 checksums on the official website.
+Use [Zag Loader 1.2.2](https://zagloader.zagstore.app/) (Build 7) on Windows or Mac to install Zag Store with your own Apple ID and complete Signing Setup in the same flow. Choose the **Beta** release channel to install Zag Store 1.1.0 Beta 3 (Build 16), and turn on **Include Zag Containers** for Zag Containers. The Windows installer is not Authenticode-signed, and the macOS builds are ad-hoc signed and not notarised; check the SHA-256 checksums on the official website.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/zloader-121-windows-dark.png">
@@ -155,7 +159,7 @@ Use [Zag Loader 1.2.1](https://zagloader.zagstore.app/) (Build 6) on Windows or 
 
 <p align="center"><sub>Zag Loader 1.2.1 (6) on macOS. Both screenshots use example email addresses.</sub></p>
 
-**Already have a compatible signing certificate?** [Install Zag Store directly from Safari](https://zagstore.app/install/) or download the unsigned IPA for [Stable 1.0.1](https://github.com/zagstore/zag-store-releases/releases/tag/v1.0.1) or [Beta 2 (Build 15)](https://github.com/zagstore/zag-store-releases/releases/tag/v1.1.0-beta.2), in either edition.
+**Already have a compatible signing certificate?** [Install Zag Store directly from Safari](https://zagstore.app/install/) or download the unsigned IPA for [Stable 1.0.1](https://github.com/zagstore/zag-store-releases/releases/tag/v1.0.1) or [Beta 3 (Build 16)](https://github.com/zagstore/zag-store-releases/releases/tag/v1.1.0-beta.3), in the Standard or VPN configuration.
 
 <a href="https://zagstore.app/source/">
 <picture>
@@ -328,7 +332,7 @@ Getting sideloaded apps onto an iPhone has usually meant a computer, a cable and
 
 ### Native Apple ID signing and Zag Loader
 
-[Zag Loader 1.2.1](https://zagloader.zagstore.app/) installs Zag Store from Windows or macOS and completes Signing Setup with it: the Apple ID signing identity and the device pairing are handed to Zag Store in one guided flow, and an interrupted setup can be resumed without reinstalling.
+[Zag Loader 1.2.2](https://zagloader.zagstore.app/) installs Zag Store from Windows or macOS and completes Signing Setup with it: the Apple ID signing identity and the device pairing are handed to Zag Store in one guided flow, and an interrupted setup can be resumed without reinstalling.
 
 - **Your own Apple ID.** Sign eligible apps using Apple Personal Team provisioning; Apple's account verification and signing limits still apply.
 - **Multiple remembered Apple IDs.** Choose an active account for new installations while keeping the original signing account associated with each app.
@@ -425,11 +429,11 @@ Jailbreak statistics are published only as weekly totals of at least 10 devices,
 | Developer diagnostics: controlled test install, House Arrest browser, update-signature diagnostics | 🟡 Experimental |
 | Ed25519-signed metadata for the Stable and Beta channels | 🟢 Stable |
 | Native Apple ID signing and multiple remembered accounts | 🟢 Stable |
-| Zag Loader desktop companion | 🟢 Released: [1.2.1 (6)](https://github.com/zagstore/ZagLoader/releases/tag/v1.2.1) for Windows x64 (installer and portable) and macOS Intel and Apple Silicon; Linux planned |
-| A downloadable unsigned IPA, with its SHA-256 checksum | 🟢 [Stable 1.0.1](https://github.com/zagstore/zag-store-releases/releases/tag/v1.0.1) · 🟣 [Beta 2 (Build 15), both editions](https://github.com/zagstore/zag-store-releases/releases/tag/v1.1.0-beta.2) |
+| Zag Loader desktop companion | 🟢 Released: [1.2.2 (7)](https://github.com/zagstore/ZagLoader/releases/tag/v1.2.2) for Windows x64 (installer and portable) and macOS Intel and Apple Silicon; Linux planned |
+| A downloadable unsigned IPA, with its SHA-256 checksum | 🟢 [Stable 1.0.1](https://github.com/zagstore/zag-store-releases/releases/tag/v1.0.1) · 🟣 [Beta 3 (Build 16), all four configurations](https://github.com/zagstore/zag-store-releases/releases/tag/v1.1.0-beta.3) |
 | Streamlined Signing Setup with identity transfer, pairing handoff and resumable setup | 🟣 Beta 2 |
 | Integrated Zag VPN and experimental localisation | 🟣 Beta |
-| Native foldable implementation | 🟣 Beta 2 (Build 15), built with the iOS 27.2 SDK; physical Duo testing pending |
+| Native foldable implementation | 🟣 Beta 3 (Build 16), built with the iOS 27.2 SDK; physical Duo testing pending |
 | Installing catalogue apps directly from zagstore.app | 🔵 Planned |
 | Pages for every repository app on the website | 🔵 Planned |
 | Optional accounts and settings sync | 🔵 Planned |
@@ -474,7 +478,7 @@ Read the full, evidence-based account in **[From Feather to Zag Store](docs/FROM
 1. **Download [Zag Loader 1.2.1](https://zagloader.zagstore.app/).**
    - **Windows 10 version 2004 or later (x64):** run the installer, which installs for your account without administrator rights, or extract the portable package. For USB connections, install Apple's [Apple Devices app](https://apps.microsoft.com/detail/9np83lwlpz9k). The installer is not Authenticode-signed, so SmartScreen may warn you; check the checksum first.
    - **macOS 13 or later:** choose Apple Silicon or Intel, open the DMG and move Zag Loader to Applications. It is ad-hoc signed and not notarised, so macOS may ask you to confirm before it opens.
-2. **Choose the Beta release channel** in Zag Loader to install Zag Store 1.1.0 Beta 2 (Build 15).
+2. **Choose the Beta release channel** in Zag Loader to install Zag Store 1.1.0 Beta 3 (Build 16).
 3. **Connect your iPhone or iPad**, trust the computer, and sign in with your Apple ID.
 4. **Install Zag Store and follow the Signing Setup prompts.** Zag Loader hands your signing identity and the device pairing to Zag Store. If setup is interrupted, choose to resume Signing Setup in Zag Loader; you don't need to reinstall Zag Store.
 
@@ -488,7 +492,7 @@ Apple's Personal Team limits, account verification and periodic renewal still ap
 
 The [installation guide](docs/INSTALL.md) covers requirements, mobile data, older iOS versions and troubleshooting.
 
-**Prefer to sign it yourself?** Download the unsigned IPA from the **[Stable distribution release](https://github.com/zagstore/zag-store-releases/releases/tag/v1.0.1)** or **[Beta 2 (Build 15) distribution release](https://github.com/zagstore/zag-store-releases/releases/tag/v1.1.0-beta.2)** (standard and VPN editions), check its SHA-256 checksum, and sign and install it with a compatible tool you trust. The [installation guide](docs/INSTALL.md#alternative-sign-the-unsigned-ipa-yourself) explains how.
+**Prefer to sign it yourself?** Download the unsigned IPA from the **[Stable distribution release](https://github.com/zagstore/zag-store-releases/releases/tag/v1.0.1)** or **[Beta 3 (Build 16) distribution release](https://github.com/zagstore/zag-store-releases/releases/tag/v1.1.0-beta.3)** (all four configurations), check its SHA-256 checksum, and sign and install it with a compatible tool you trust. The [installation guide](docs/INSTALL.md#alternative-sign-the-unsigned-ipa-yourself) explains how.
 
 ## Build from source
 
@@ -499,7 +503,7 @@ bash RPPairingCore/build-rust.sh   # the Rust pairing core, once
 make iphoneos                       # → packages/ZagStore.ipa (unsigned)
 ```
 
-You need macOS with Xcode 26 or later and [Rust](https://rustup.rs). Beta 2 (Build 15) was built from the release source tag [`v1.1.0-beta.2`](https://github.com/zagstore/ZagStore/tree/v1.1.0-beta.2) with Xcode 27.2, the iOS 27.2 SDK and `CURRENT_PROJECT_VERSION=15`, which compiles in the native foldable implementation; Zag Store + VPN is packaged from that IPA with `scripts/zag-build-vpn-companion.sh`. See **[Building Zag Store](docs/BUILDING.md)** for details, tests and the repository layout.
+You need macOS with Xcode 26 or later and [Rust](https://rustup.rs). Beta 3 (Build 16) was built from the release source tag [`v1.1.0-beta.3`](https://github.com/zagstore/ZagStore/tree/v1.1.0-beta.3) with Xcode 27.2, the iOS 27.2 SDK and `CURRENT_PROJECT_VERSION=16`, which compiles in the native foldable implementation; see `docs/BUILDING-1.1.0-BETA3.md` in that tag for the four configurations. See **[Building Zag Store](docs/BUILDING.md)** for details, tests and the repository layout.
 
 ## Documentation
 
@@ -516,7 +520,7 @@ You need macOS with Xcode 26 or later and [Rust](https://rustup.rs). Beta 2 (Bui
 
 ## Acknowledgements and licence
 
-Zag Store is a fork of **[Feather](https://github.com/claration/Feather)** and keeps Feather's GPL-3.0 licence and copyright notices. It is independent, and isn't affiliated with Apple or the Feather project. The main open-source components:
+Zag Store is a fork of **[Feather](https://github.com/claration/Feather)** and keeps Feather's GPL-3.0 licence and copyright notices. Zag Containers is based on **[LiveContainer](https://github.com/LiveContainer/LiveContainer)** and keeps its AGPL-3.0 licence and notices. It is independent, and isn't affiliated with Apple or the Feather project. The main open-source components:
 
 | Project | Used for | Licence |
 | --- | --- | --- |
@@ -524,6 +528,8 @@ Zag Store is a fork of **[Feather](https://github.com/claration/Feather)** and k
 | [AltSourceKit](AltSourceKit), [NimbleKit](NimbleKit) | Repository models and SwiftUI helpers, from Feather | MIT |
 | [idevice](https://github.com/jkcoxson/idevice) | Device communication, via the [IDeviceKit-Zag](https://github.com/zagorskey/IDeviceKit-Zag) fork | MIT |
 | [Zsign](https://github.com/zhlynn/zsign) | IPA signing, via the [Zsign-Zag](https://github.com/zagorskey/Zsign-Zag) fork | MIT, with LiveContainer code under Apache-2.0 |
+| [LiveContainer](https://github.com/LiveContainer/LiveContainer) | The Zag Containers runtime, modified ([source](https://github.com/zagstore/ZagContainers-LiveContainer/tree/v1.1.0-beta.3)) | AGPL-3.0 |
+| [litehook](https://github.com/LiveContainer/litehook) (Lars Fröder) | Symbol hooking in the runtime, modified ([source](https://github.com/zagstore/ZagContainers-litehook/tree/v1.1.0-beta.3)) | MIT |
 | [ElleKit](https://github.com/evelyneee/ellekit) | Tweak injection support | [BSD-style](LICENSE_ELLEKIT) |
 | [Nuke](https://github.com/kean/Nuke) | Image loading and caching | MIT |
 | [OpenSSL](https://github.com/krzyzanowskim/OpenSSL) | Cryptography | Apache-2.0 |
