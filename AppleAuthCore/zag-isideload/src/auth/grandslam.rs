@@ -301,6 +301,10 @@ impl GrandSlamErrorChecker for Dictionary {
                 bail!(SideloadError::PlistParseError("Invalid GrandSlam status".into()));
             };
             if code != 0 {
+                // Windows diagnostics only; macOS behaviour is unchanged.
+                if cfg!(windows) {
+                    crate::auth::trace::record_rejection(crate::auth::trace::rejection_shape(&self, result, code));
+                }
                 bail!(SideloadError::AuthWithMessage(
                     code, result.get_str("em").unwrap_or("Unknown error").to_string(),
                 ));

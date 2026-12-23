@@ -10,9 +10,11 @@ namespace ZagLoader;
 /// match the shared trace pattern are shown. Nothing else is accepted.
 internal sealed class AuthTimeline
 {
-    private const int Limit = 3500;
+    private const int Limit = 5000;
     private static readonly Regex Phase = new(@"\A[a-z_]{1,40}\z");
     private static readonly Regex Trace = new(@"\A[A-Za-z0-9 ()>,./+:-]{1,4000}\z");
+    private static readonly Regex Operation = new(@"\A[a-z][a-z0-9-]{0,39}\z");
+    private static readonly Regex Fields = new(@"\A(?:[A-Za-z0-9_?-]{1,40}:[a-z]{3,8})(?: [A-Za-z0-9_?-]{1,40}:[a-z]{3,8}){0,31}\z|\Anone\z");
     private readonly StringBuilder text = new();
 
     internal void Clear() => text.Clear();
@@ -20,6 +22,19 @@ internal sealed class AuthTimeline
     internal bool IsEmpty => text.Length == 0;
 
     internal string Text => text.ToString();
+
+    /// A line the Windows app itself adds (never engine or server text).
+    internal void App(string phase, params (string Name, bool Value)[] facts)
+    {
+        var line = "app " + phase + string.Concat(facts.Select(f => " " + f.Name + "=" + (f.Value ? "true" : "false")));
+        if (text.Length + line.Length + 1 <= Limit) text.Append(line).Append('\n');
+    }
+
+    /// Apple's message as the engine sanitised it, checked again: printable,
+    /// at most 300 characters, no address or link left.
+    internal static bool SafeMessage(string value) =>
+        value.Length is > 0 and <= 300 && !value.Any(char.IsControl) && !value.Contains('@') &&
+        !value.Contains("://", StringComparison.Ordinal) && !Regex.IsMatch(value, @"\d{6,}");
 
     internal void Observe(JsonElement message)
     {
@@ -37,7 +52,8 @@ internal sealed class AuthTimeline
             !message.TryGetProperty("t", out var t) || t.ValueKind != JsonValueKind.Number ||
             !t.TryGetInt64(out long ms) || ms is < 0 or > 86_400_000)
             return null;
-        var facts = new[] { "state", "status", "requests", "code", "complete", "saved", "trace" };
+        var facts = new[] { "state", "status", "requests", "code", "srp_fields", "complete", "saved", "trimmed", "uppercase",
+                            "inner_space", "ascii", "operation", "status_fields", "response_fields", "trace", "message" };
         // The engine sends nothing else: an unknown field rejects the whole event.
         if (message.EnumerateObject().Any(p => p.Name is not ("type" or "phase" or "t") && !facts.Contains(p.Name)))
             return null;
@@ -48,9 +64,12 @@ internal sealed class AuthTimeline
             string? shown = name switch
             {
                 "state" when value.ValueKind == JsonValueKind.String && value.GetString() is "found" or "missing" => value.GetString(),
-                "status" or "requests" or "code" when value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out long number) && Math.Abs(number) < 1_000_000_000 => number.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                "complete" or "saved" when value.ValueKind is JsonValueKind.True or JsonValueKind.False => value.GetBoolean() ? "true" : "false",
+                "status" or "requests" or "code" or "srp_fields" when value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out long number) && Math.Abs(number) < 1_000_000_000 => number.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                "complete" or "saved" or "trimmed" or "uppercase" or "inner_space" or "ascii" when value.ValueKind is JsonValueKind.True or JsonValueKind.False => value.GetBoolean() ? "true" : "false",
                 "trace" when value.ValueKind == JsonValueKind.String && Trace.IsMatch(value.GetString()!) => value.GetString(),
+                "operation" when value.ValueKind == JsonValueKind.String && Operation.IsMatch(value.GetString()!) => value.GetString(),
+                "status_fields" or "response_fields" when value.ValueKind == JsonValueKind.String && Fields.IsMatch(value.GetString()!) => value.GetString(),
+                "message" when value.ValueKind == JsonValueKind.String && SafeMessage(value.GetString()!) => "\u201C" + value.GetString() + "\u201D",
                 _ => null
             };
             if (shown is null) return null;

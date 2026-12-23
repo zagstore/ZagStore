@@ -2267,6 +2267,9 @@ public sealed partial class MainWindow : Window
         {
             operationFailed = true;
             status.Text = error is OperationCanceledException ? T("The helper did not respond in time.") : T(error.Message);
+            // Diagnostics: whether this window changed the engine's message.
+            authTimeline.App("engine_message", ("terms_adjusted", Engine.LastFailureAdjusted),
+                ("translated", status.Text != error.Message), ("apple_text_in_status", false));
             diagnosticText = "Zag Loader " + VersionLabel(CurrentVersion.ToString(3),CurrentVersion.Revision) + " Windows\n" + diagnosticText + error.GetType().Name;
             foreach (Match step in Regex.Matches(error.Message, @"(?:lookup|(?:reauth-)?srp-(?:init|complete)|verification-request|code-submission|apptokens|teams) [1-5]\d\d|Apple code -?\d{1,10}|[a-z_]+\.py:\d{1,6}"))
                 if (diagnosticText.Length < 2048) diagnosticText += "\n" + step.Value;
@@ -2404,6 +2407,9 @@ public sealed partial class MainWindow : Window
                 if (login.ShowDialog() != true)
                     return Task.FromResult<string?>(null);
                 var email = login.Email.Trim();
+                // Diagnostics: the typed Apple ID's shape, never the address.
+                authTimeline.App("apple_id_typed", ("outer_whitespace", login.Email != email),
+                    ("uppercase", email != email.ToLowerInvariant()), ("ascii", email.All(char.IsAscii)));
                 if (!ValidEmail(email))
                     throw new InvalidOperationException(T("Enter a valid Apple ID email address."));
                 sessionEmail = email;

@@ -84,7 +84,7 @@ Check(AuthTimeline.Line(Event("{\"type\":\"auth_timeline\",\"phase\":\"apple_rej
 Check(AuthTimeline.Line(Event("{\"type\":\"auth_timeline\",\"phase\":\"adi_state\",\"t\":3,\"state\":\"missing\"}"))
       == "+3 ms adi_state state=missing", "whether a saved ADI profile was found is shown");
 foreach (var unsafeEvent in new[] {
-    "{\"type\":\"auth_timeline\",\"phase\":\"apple_rejected\",\"t\":1,\"message\":\"x\"}",
+    "{\"type\":\"auth_timeline\",\"phase\":\"apple_rejected\",\"t\":1,\"password\":\"x\"}",
     "{\"type\":\"auth_timeline\",\"phase\":\"adi_state\",\"t\":1,\"state\":\"SECRET\"}",
     "{\"type\":\"auth_timeline\",\"phase\":\"apple_rejected\",\"t\":1,\"code\":\"-29004\"}",
     "{\"type\":\"auth_timeline\",\"phase\":\"Bad Phase\",\"t\":1}",
@@ -93,10 +93,23 @@ foreach (var unsafeEvent in new[] {
     "{\"type\":\"auth_timeline\",\"phase\":\"apple_rejected\",\"t\":1,\"trace\":\"srp-init 200\\r\\nX-Apple-I-MD: OTP\"}",
     "{\"type\":\"session_diagnostic\",\"phase\":\"session_saved\",\"t\":1}" })
     Check(AuthTimeline.Line(Event(unsafeEvent)) is null, "rejected timeline event: " + unsafeEvent);
+Check(AuthTimeline.Line(Event("{\"type\":\"auth_timeline\",\"phase\":\"apple_status\",\"t\":9,\"code\":-20970,\"srp_fields\":0,\"operation\":\"srp-init\",\"status_fields\":\"ec:integer em:string\",\"response_fields\":\"Status:dict\",\"message\":\"Your account information was entered incorrectly.\"}"))
+      == "+9 ms apple_status code=-20970 srp_fields=0 operation=srp-init status_fields=ec:integer em:string response_fields=Status:dict message=“Your account information was entered incorrectly.”",
+      "Apple's own message and the response shape are shown");
+foreach (var unsafeStatus in new[] {
+    "{\"type\":\"auth_timeline\",\"phase\":\"apple_status\",\"t\":1,\"message\":\"mail me at a@b.example\"}",
+    "{\"type\":\"auth_timeline\",\"phase\":\"apple_status\",\"t\":1,\"message\":\"call 5550109999\"}",
+    "{\"type\":\"auth_timeline\",\"phase\":\"apple_status\",\"t\":1,\"message\":\"see https://x.example\"}",
+    "{\"type\":\"auth_timeline\",\"phase\":\"apple_status\",\"t\":1,\"status_fields\":\"ec=-1\"}",
+    "{\"type\":\"auth_timeline\",\"phase\":\"apple_status\",\"t\":1,\"operation\":\"SRP init\"}" })
+    Check(AuthTimeline.Line(Event(unsafeStatus)) is null, "rejected Apple status: " + unsafeStatus);
+var appLine = new AuthTimeline();
+appLine.App("apple_id_typed", ("outer_whitespace", true), ("uppercase", false));
+Check(appLine.Text == "app apple_id_typed outer_whitespace=true uppercase=false\n", "app-side diagnostics are booleans only");
 var timelineLog = new AuthTimeline();
 for (int i = 0; i < 400; i++)
     timelineLog.Observe(Event("{\"type\":\"auth_timeline\",\"phase\":\"anisette_requested\",\"t\":" + i + "}"));
-Check(timelineLog.Text.Length <= 3500 && timelineLog.Text.StartsWith("+0 ms anisette_requested\n"), "the timeline is bounded and keeps the earliest events");
+Check(timelineLog.Text.Length <= 5000 && timelineLog.Text.StartsWith("+0 ms anisette_requested\n"), "the timeline is bounded and keeps the earliest events");
 timelineLog.Clear();
 Check(timelineLog.IsEmpty, "each operation starts a new timeline");
 

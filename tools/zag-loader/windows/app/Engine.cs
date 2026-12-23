@@ -207,6 +207,8 @@ internal static class Engine
             .Concat(arguments), prompt, observe, null);
 
     private static Process? active;
+    /// Diagnostics: whether the last engine failure text had Mac terms replaced.
+    internal static bool LastFailureAdjusted { get; private set; }
     private static volatile bool cancelRequested;
 
     /// Same behaviour as the macOS Cancel installation link: the engine is
@@ -226,6 +228,7 @@ internal static class Engine
     {
         using var child = Start(Python, arguments, analytics);
         cancelRequested = false;
+        LastFailureAdjusted = false;
         active = child;
         try
         {
@@ -256,10 +259,12 @@ internal static class Engine
                         result = item.Field("result").Clone();
                         break;
                     case "error":
-                        failure = item.Text("message", "The operation failed.")
+                        var original = item.Text("message", "The operation failed.");
+                        failure = original
                             .Replace("this Mac", "this PC").Replace("Mac signing identity", "original signing identity")
                             .Replace("Mac's date, macOS trust settings", "PC's date, Windows trust settings")
                             .Replace("Keychain", "Windows credential store");
+                        LastFailureAdjusted = failure != original;
                         break;
                     default:
                         observe(item);

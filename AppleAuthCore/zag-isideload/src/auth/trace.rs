@@ -27,9 +27,74 @@ static TRACE: Mutex<Vec<TraceEntry>> = Mutex::new(Vec::new());
 /// after 2FA is named as re-authentication.
 static VERIFICATION_SENT: AtomicBool = AtomicBool::new(false);
 
+/// Zag Store fork, Windows diagnostics: the last GrandSlam rejection.
+/// Apple's message (`em`) without control characters and at most 400
+/// characters, and the names and plist types of the Status and response
+/// fields (never their values). The desktop relay prints it only on Windows;
+/// the consumer sanitises and redacts the message again.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Rejection {
+    pub code: i64,
+    pub operation: Option<String>,
+    pub message: Option<String>,
+    pub status_fields: Vec<(String, &'static str)>,
+    pub response_fields: Vec<(String, &'static str)>,
+}
+
+static REJECTION: Mutex<Option<Rejection>> = Mutex::new(None);
+
+fn plist_type(value: &plist::Value) -> &'static str {
+    match value {
+        plist::Value::Dictionary(_) => "dict",
+        plist::Value::Array(_) => "array",
+        plist::Value::Data(_) => "data",
+        plist::Value::String(_) => "string",
+        plist::Value::Integer(_) => "integer",
+        plist::Value::Boolean(_) => "boolean",
+        plist::Value::Real(_) => "real",
+        plist::Value::Date(_) => "date",
+        _ => "other",
+    }
+}
+
+fn field_shape(fields: &plist::Dictionary) -> Vec<(String, &'static str)> {
+    fields
+        .iter()
+        .take(32)
+        .map(|(name, value)| {
+            let safe = name.len() <= 40 && !name.is_empty()
+                && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+            (if safe { name.clone() } else { "?".into() }, plist_type(value))
+        })
+        .collect()
+}
+
+/// The shape of a rejected GrandSlam response, attributed to the last request.
+pub fn rejection_shape(response: &plist::Dictionary, status: &plist::Dictionary, code: i64) -> Rejection {
+    let message = status.get("em").and_then(|v| v.as_string()).map(|text| {
+        text.chars().filter(|c| !c.is_control()).take(400).collect::<String>()
+    }).filter(|text| !text.trim().is_empty());
+    Rejection {
+        code,
+        operation: entries().last().map(|e| e.operation.clone()),
+        message,
+        status_fields: field_shape(status),
+        response_fields: field_shape(response),
+    }
+}
+
+pub fn record_rejection(rejection: Rejection) {
+    *REJECTION.lock().unwrap_or_else(|e| e.into_inner()) = Some(rejection);
+}
+
+pub fn rejection() -> Option<Rejection> {
+    REJECTION.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
 /// Starts a new trace for one sign-in.
 pub fn reset() {
     TRACE.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    *REJECTION.lock().unwrap_or_else(|e| e.into_inner()) = None;
     VERIFICATION_SENT.store(false, Ordering::SeqCst);
 }
 
@@ -224,5 +289,25 @@ mod tests {
         };
         assert_eq!(summary(&[entry]), "reauth-srp-complete 503 (text/html, retry-after 120, 190 B, http/1.1, 55 ms, skew -1s)");
         assert_eq!(sanitize(Some(&http::HeaderValue::from_static("x\"<script>")), 40), None);
+    }
+
+    #[test]
+    fn rejection_keeps_only_names_types_and_a_bounded_message() {
+        let mut status = plist::Dictionary::new();
+        status.insert("ec".into(), plist::Value::Integer((-20970i64).into()));
+        status.insert("em".into(), plist::Value::String(format!("Bad\u{7}{}", "x".repeat(500))));
+        status.insert("bad key!".into(), plist::Value::String("secret".into()));
+        let mut response = plist::Dictionary::new();
+        response.insert("Status".into(), plist::Value::Dictionary(status.clone()));
+        response.insert("B".into(), plist::Value::Data(vec![1, 2, 3]));
+        let shape = rejection_shape(&response, &status, -20970);
+        assert_eq!(shape.code, -20970);
+        let message = shape.message.clone().unwrap();
+        assert!(message.starts_with("Badx") && message.chars().count() == 400);
+        assert!(shape.status_fields.contains(&("ec".into(), "integer")));
+        assert!(shape.status_fields.contains(&("?".into(), "string")));
+        assert!(shape.response_fields.contains(&("B".into(), "data")));
+        let printed = format!("{:?}", shape);
+        assert!(!printed.contains("secret"));
     }
 }

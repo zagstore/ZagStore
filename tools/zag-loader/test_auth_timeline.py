@@ -104,7 +104,7 @@ class AuthTimelineTests(unittest.TestCase):
     def test_only_allowlisted_values_leave_the_process(self):
         ui, _ = channel()
         with patch.object(desktop, "TIMELINE_ENABLED", True):
-            for phase, facts in (("not_a_phase", {}), ("apple_rejected", {"message": "x"}),
+            for phase, facts in (("not_a_phase", {}), ("apple_rejected", {"password": "x"}),
                                  ("adi_state", {"state": "SECRET"}), ("apple_rejected", {"code": "-29004"}),
                                  ("adi_state_saved", {"saved": 1})):
                 with self.subTest(phase=phase, facts=facts), self.assertRaises(ValueError):
@@ -123,6 +123,39 @@ class AuthTimelineTests(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertFalse(desktop.anisette_header_shape(dict(HEADERS, **{name: value})))
         self.assertTrue(desktop.anisette_header_shape({k.lower(): v for k, v in HEADERS.items()}))
+
+    def test_apple_message_is_sanitised_and_redacted(self):
+        text = "Your account information was entered incorrectly.\u0007 Contact a@b.example or https://x.example/y, +1 (555) 010-9999"
+        clean = desktop.sanitized_apple_message(text)
+        self.assertTrue(clean.startswith("Your account information was entered incorrectly."))
+        for leaked in ("a@b", "https", "555", "\u0007"):
+            self.assertNotIn(leaked, clean)
+        self.assertLessEqual(len(desktop.sanitized_apple_message("x" * 1000)), 300)
+        self.assertIsNone(desktop.sanitized_apple_message(" \n "))
+        self.assertIsNone(desktop.sanitized_apple_message(42))
+        self.assertIn("-20970", desktop.sanitized_apple_message("code -20970"), "short codes are kept")
+
+    def test_field_shape_keeps_names_and_types_only(self):
+        self.assertEqual(desktop.field_shape([["ec", "integer"], ["em", "string"], ["?", "dict"]]), "ec:integer em:string ?:dict")
+        self.assertEqual(desktop.field_shape([]), "none")
+        for bad in ([["ec", "secret-type"]], [["bad key", "string"]], [["ec"]], "ec:integer", [["x", "string"]] * 33):
+            self.assertIsNone(desktop.field_shape(bad))
+
+    def test_apple_status_and_account_shape_reach_the_timeline(self):
+        ui, events = channel()
+        with patch.object(desktop, "TIMELINE_ENABLED", True):
+            desktop.auth_timeline(ui.ask, "apple_status", code=-20970, operation="srp-init",
+                                  message="Your account information was entered incorrectly. Ask user@example.com",
+                                  status_fields="ec:integer em:string", response_fields="Status:dict", srp_fields=0)
+            desktop.auth_timeline(ui.ask, "apple_account_shape", trimmed=False, uppercase=True, inner_space=False, ascii=True)
+            for facts in ({"operation": "SRP INIT"}, {"status_fields": "ec=1"}, {"srp_fields": "0"}, {"uppercase": 1}):
+                with self.subTest(facts=facts), self.assertRaises(ValueError):
+                    desktop.auth_timeline(ui.ask, "apple_status", **facts)
+        rows = timeline(events)
+        self.assertEqual(rows[0]["message"], "Your account information was entered incorrectly. Ask [redacted]")
+        self.assertEqual((rows[0]["operation"], rows[0]["srp_fields"]), ("srp-init", 0))
+        self.assertIs(rows[1]["uppercase"], True)
+        self.assertNotIn("user@example.com", events.getvalue().decode())
 
 
 if __name__ == "__main__":

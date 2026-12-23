@@ -1469,12 +1469,18 @@ async fn main() {
     let mut stage = "installer configuration";
     if let Err(error) = run(&mut stage).await {
         let code = developer_code(&error);
-        let _ = writeln!(
-            io::stdout(),
-            "{}",
-            json!({"event":"failure","stage":stage,"code":code,"network_hint":network_hint(&error), "http_status":http_diagnostic(&error).0, "operation":http_diagnostic(&error).1,
-                "trace":isideload::auth::trace::summary(&isideload::auth::trace::entries()), "retry_after":isideload::auth::trace::retry_after()})
-        );
+        let mut failure = json!({"event":"failure","stage":stage,"code":code,"network_hint":network_hint(&error), "http_status":http_diagnostic(&error).0, "operation":http_diagnostic(&error).1,
+            "trace":isideload::auth::trace::summary(&isideload::auth::trace::entries()), "retry_after":isideload::auth::trace::retry_after()});
+        // Windows diagnostics only: Apple's own message and the response's
+        // field names and types, for the sanitised timeline.
+        if cfg!(windows) {
+            if let Some(rejection) = isideload::auth::trace::rejection().filter(|r| Some(r.code) == code) {
+                let pairs = |fields: &[(String, &'static str)]| fields.iter().map(|(n, t)| json!([n, t])).collect::<Vec<_>>();
+                failure["apple_status"] = json!({"operation": rejection.operation, "message": rejection.message,
+                    "status_fields": pairs(&rejection.status_fields), "response_fields": pairs(&rejection.response_fields)});
+            }
+        }
+        let _ = writeln!(io::stdout(), "{}", failure);
         std::process::exit(1);
     }
 }

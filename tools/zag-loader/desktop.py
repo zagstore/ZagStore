@@ -674,7 +674,40 @@ TIMELINE_PHASES = frozenset({
     "adi_headers_failed", "adi_state_saved", "anisette_requested", "anisette_returned",
     "apple_password_requested", "apple_two_factor_requested", "apple_signed_in", "apple_rejected",
     "session_restore_requested", "session_rejected", "session_validated",
+    "apple_status", "apple_account_shape",
 })
+_FIELD_TYPES = frozenset({"dict", "array", "data", "string", "integer", "boolean", "real", "date", "other"})
+# Fields Apple returns from a successful SRP init challenge.
+_SRP_INIT_FIELDS = frozenset({"s", "i", "B", "c", "sp"})
+
+
+def sanitized_apple_message(text):
+    """Apple's own `em` for diagnostics: printable text only, with addresses,
+    links and long numbers (phone numbers, identifiers) redacted, at most 300
+    characters. None when nothing usable remains."""
+    import unicodedata
+    if type(text) is not str or len(text) > 4000:
+        return None
+    text = unicodedata.normalize("NFC", text)
+    text = "".join(c if unicodedata.category(c)[0] in "LMNPSZ" else " " for c in text)
+    text = re.sub(r"\S*@\S*", "[redacted]", text)
+    text = re.sub(r"(?i)(?:https?://|www\.)\S+", "[link]", text)
+    text = re.sub(r"\d[\d\s().+-]{4,}\d", "[number]", text)
+    text = " ".join(text.split())[:300].strip()
+    return text or None
+
+
+def field_shape(fields):
+    """`ec:integer em:string` from the engine's [[name, type], ...]; None if invalid."""
+    if type(fields) is not list or len(fields) > 32:
+        return None
+    parts = []
+    for item in fields:
+        if (type(item) is not list or len(item) != 2 or type(item[0]) is not str or type(item[1]) is not str
+                or not re.fullmatch(r"[A-Za-z0-9_-]{1,40}|\?", item[0]) or item[1] not in _FIELD_TYPES):
+            return None
+        parts.append(f"{item[0]}:{item[1]}")
+    return " ".join(parts) or "none"
 
 
 def anisette_header_shape(headers):
@@ -716,7 +749,7 @@ def auth_timeline(approve, phase, **facts):
     event = {"type": "auth_timeline", "phase": phase,
              "t": int((time.monotonic() - _TIMELINE_START) * 1000)}
     for key, value in facts.items():
-        if key in ("status", "requests", "code"):
+        if key in ("status", "requests", "code", "srp_fields"):
             require(type(value) is int and -10**9 < value < 10**9, "Invalid timeline value")
         elif key == "state":
             require(value in ("found", "missing"), "Invalid timeline value")
@@ -726,6 +759,17 @@ def auth_timeline(approve, phase, **facts):
             value = sanitized_trace(value)
             if value is None:
                 continue
+        elif key == "operation":
+            require(type(value) is str and re.fullmatch(r"[a-z][a-z0-9-]{0,39}", value), "Invalid timeline value")
+        elif key == "message":
+            value = sanitized_apple_message(value)
+            if value is None:
+                continue
+        elif key in ("status_fields", "response_fields"):
+            require(type(value) is str and re.fullmatch(r"(?:[A-Za-z0-9_?-]{1,40}:[a-z]{3,8})(?: [A-Za-z0-9_?-]{1,40}:[a-z]{3,8}){0,31}|none", value),
+                    "Invalid timeline value")
+        elif key in ("trimmed", "uppercase", "inner_space", "ascii"):
+            require(type(value) is bool, "Invalid timeline value")
         else:
             raise ValueError("Invalid timeline field")
         event[key] = value
@@ -899,6 +943,11 @@ class Provisioning:
             else:
                 email = self.approve("Apple ID: ").strip()
             require(email, "Apple ID is required")
+            # Windows diagnostics: how the received Apple ID looks, never the address.
+            # The engine sends it to Apple exactly as received (already trimmed).
+            auth_timeline(self.approve, "apple_account_shape", trimmed=email != email.strip(),
+                          uppercase=email != email.lower(), inner_space=any(c.isspace() for c in email.strip()),
+                          ascii=email.isascii())
             self.email = email
             if self.native:
                 profile = "clean-room-windows-parity-v1" if os.name == "nt" else "clean-room-mac-legacy-v1"
@@ -1163,6 +1212,23 @@ class Provisioning:
                 auth_timeline(self.approve, "apple_rejected", code=code, trace=failure.trace)
             else:
                 auth_timeline(self.approve, "apple_rejected", trace=failure.trace)
+            status = message.get("apple_status")
+            if TIMELINE_ENABLED and type(status) is dict and type(code) is int:
+                # Apple's own message and the response shape (names and types only).
+                facts = {"code": code}
+                if type(status.get("operation")) is str and re.fullmatch(r"[a-z][a-z0-9-]{0,39}", status["operation"]):
+                    facts["operation"] = status["operation"]
+                if status.get("message") is not None:
+                    facts["message"] = status["message"]
+                for name in ("status_fields", "response_fields"):
+                    shape = field_shape(status.get(name))
+                    if shape is not None:
+                        facts[name] = shape
+                response = field_shape(status.get("response_fields"))
+                if facts.get("operation") == "srp-init" and response is not None:
+                    names = {part.split(":")[0] for part in response.split()}
+                    facts["srp_fields"] = len(names & _SRP_INIT_FIELDS)  # of the 5 SRP challenge fields
+                auth_timeline(self.approve, "apple_status", **facts)
             if failure.trace:
                 print(f"Apple sign-in failed. requests: {failure.trace}", file=__import__("sys").stderr, flush=True)
             raise failure
