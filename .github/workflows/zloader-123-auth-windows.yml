@@ -1,4 +1,4 @@
-name: Zag Loader 1.2.3 Windows isideload 0.6.4 candidate (R4: accounts independent of device discovery, scrolling Apple ID list, settings resilience, upgrade test; R3 recovery)
+name: Zag Loader 1.2.3 Windows isideload 0.6.4 candidate (R4 - accounts independent of device discovery, scrolling Apple ID list, settings resilience, upgrade test; R3 recovery)
 on:
   push:
     branches: ['candidate/loader-auth-064-windows']
