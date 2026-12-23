@@ -124,3 +124,25 @@ provisioning all 200), saved and read back. SRP init was then rejected with
 - Missing evidence: Apple's own `em` text and the status fields beside `ec`. The
   engine reads `em` (AuthWithMessage), but the UI replaces it with generic
   guidance and Windows discards stderr.
+
+## Live success (23 Dec)
+Same Apple ID, same R2 build, same fresh Windows ADI profile: sign-in, 2FA and
+completion succeeded. The Apple ID now works on Windows and macOS with native
+anisette and no remote service.
+
+| Attempt | ADI profile | Result |
+|---|---|---|
+| R2 #1 | original (old builds, old transport) | -29004 at SRP init |
+| R2 #2 | fresh (R2 transport) | -20970 at SRP init (owner may have mistyped) |
+| R2 #3 | same fresh profile | success, 2FA, signed in |
+
+Not established: whether the old profile itself, the provisioning transport it
+was created with, or something else caused -29004. -20970 is consistent with
+its public meaning ("account information entered incorrectly"), but a mistyped
+password can't be confirmed. Our wording no longer claims a reason for -29004
+(9b2e8128).
+
+State: the original profile is in %LOCALAPPDATA%\Zag Loader\ADI-backup-*. The
+fresh profile and the new session are in use; keep both.
+R3 (Apple's em and response shape on Windows) is committed locally as
+9b2e8128, not built.
