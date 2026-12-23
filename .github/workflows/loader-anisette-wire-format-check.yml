@@ -1,0 +1,20 @@
+name: Loader native plist wire-format check
+on:
+  push:
+    branches: ['candidate/loader-auth-122-windows']
+    paths: ['.github/workflows/loader-anisette-wire-format-check.yml']
+permissions:
+  contents: read
+jobs:
+  native-plist-flags:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: AppleAuthCore/zag-isideload
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Test exact local-provider CPD wire types
+        run: cargo test --locked --lib anisette::tests::local_headers_are_validated_and_only_anisette_fields_are_forwarded -- --exact
