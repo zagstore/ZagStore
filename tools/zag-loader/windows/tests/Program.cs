@@ -73,6 +73,32 @@ using (var analytics = new Analytics(root, requests))
     analytics.AddEnvironment(after);
     Check(requests.Count == 1 && after.Count == 0, "after withdrawal, nothing is sent, including events written later");
 }
+
+// Authentication timeline: only allowlisted, typed facts reach Copy Diagnostics.
+static System.Text.Json.JsonElement Event(string json) => System.Text.Json.JsonDocument.Parse(json).RootElement.Clone();
+Check(AuthTimeline.Line(Event("{\"type\":\"auth_timeline\",\"phase\":\"adi_provision_succeeded\",\"t\":1520,\"trace\":\"lookup 200 (text/xml, 30 B, new, http/1.1, tx 1, 12 ms)\"}"))
+      == "+1520 ms adi_provision_succeeded trace=lookup 200 (text/xml, 30 B, new, http/1.1, tx 1, 12 ms)",
+      "a provisioning step is shown with its time and sanitised trace");
+Check(AuthTimeline.Line(Event("{\"type\":\"auth_timeline\",\"phase\":\"apple_rejected\",\"t\":4100,\"code\":-29004}"))
+      == "+4100 ms apple_rejected code=-29004", "Apple's rejection code is shown in order");
+Check(AuthTimeline.Line(Event("{\"type\":\"auth_timeline\",\"phase\":\"adi_state\",\"t\":3,\"state\":\"missing\"}"))
+      == "+3 ms adi_state state=missing", "whether a saved ADI profile was found is shown");
+foreach (var unsafeEvent in new[] {
+    "{\"type\":\"auth_timeline\",\"phase\":\"apple_rejected\",\"t\":1,\"message\":\"x\"}",
+    "{\"type\":\"auth_timeline\",\"phase\":\"adi_state\",\"t\":1,\"state\":\"SECRET\"}",
+    "{\"type\":\"auth_timeline\",\"phase\":\"apple_rejected\",\"t\":1,\"code\":\"-29004\"}",
+    "{\"type\":\"auth_timeline\",\"phase\":\"Bad Phase\",\"t\":1}",
+    "{\"type\":\"auth_timeline\",\"phase\":\"apple_rejected\",\"t\":-1}",
+    "{\"type\":\"auth_timeline\",\"phase\":\"apple_rejected\",\"t\":\"1\"}",
+    "{\"type\":\"auth_timeline\",\"phase\":\"apple_rejected\",\"t\":1,\"trace\":\"srp-init 200\\r\\nX-Apple-I-MD: OTP\"}",
+    "{\"type\":\"session_diagnostic\",\"phase\":\"session_saved\",\"t\":1}" })
+    Check(AuthTimeline.Line(Event(unsafeEvent)) is null, "rejected timeline event: " + unsafeEvent);
+var timelineLog = new AuthTimeline();
+for (int i = 0; i < 400; i++)
+    timelineLog.Observe(Event("{\"type\":\"auth_timeline\",\"phase\":\"anisette_requested\",\"t\":" + i + "}"));
+Check(timelineLog.Text.Length <= 3500 && timelineLog.Text.StartsWith("+0 ms anisette_requested\n"), "the timeline is bounded and keeps the earliest events");
+timelineLog.Clear();
+Check(timelineLog.IsEmpty, "each operation starts a new timeline");
 Directory.Delete(root, true);
 Console.WriteLine($"SUCCESS: {passed} Windows logic checks passed");
 

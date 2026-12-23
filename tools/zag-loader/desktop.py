@@ -15,6 +15,7 @@ import ssl
 import stat
 import subprocess
 import tempfile
+import time
 from urllib.parse import urlsplit
 import warnings
 import uuid
@@ -662,6 +663,75 @@ def portable_authentication_identity(state):
         return None
 
 
+# Windows-only sanitised authentication timeline (Zag Loader 1.2.3 diagnostics).
+# macOS keeps its existing protocol unchanged: its UI rejects unknown events.
+TIMELINE_ENABLED = os.name == "nt"
+_TIMELINE_START = time.monotonic()
+TIMELINE_PHASES = frozenset({
+    "adi_identity_loaded", "adi_preflight", "adi_state", "adi_consent_requested",
+    "adi_consent_automatic", "adi_consent_accepted", "adi_consent_declined",
+    "adi_provision_started", "adi_provision_succeeded", "adi_provision_failed",
+    "adi_headers_failed", "adi_state_saved", "anisette_requested", "anisette_returned",
+    "apple_password_requested", "apple_two_factor_requested", "apple_signed_in", "apple_rejected",
+    "session_restore_requested", "session_rejected", "session_validated",
+})
+
+
+def anisette_header_shape(headers):
+    """True when the local anisette has the structure apple-auth's Mac
+    identity always produces. Only this boolean leaves the process."""
+    if not isinstance(headers, dict):
+        return False
+    lower = {str(k).lower(): v for k, v in headers.items()}
+
+    def b64(name):
+        value = lower.get(name)
+        try:
+            return isinstance(value, str) and len(base64.b64decode(value, validate=True)) > 0
+        except ValueError:
+            return False
+
+    device = lower.get("x-mme-device-id")
+    return (b64("x-apple-i-md") and b64("x-apple-i-md-m")
+            and isinstance(device, str)
+            and re.fullmatch(r"[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}", device) is not None
+            and lower.get("x-apple-i-md-lu") == base64.b64encode(device.encode()).decode()
+            and isinstance(lower.get("x-apple-i-md-rinfo"), str) and lower["x-apple-i-md-rinfo"].isdigit()
+            and isinstance(lower.get("x-apple-i-client-time"), str)
+            and re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", lower["x-apple-i-client-time"]) is not None)
+
+
+def auth_timeline(approve, phase, **facts):
+    """One timestamped, allowlisted Windows timeline event; never a secret.
+
+    Facts: integers (status, requests, code), state found/missing, booleans
+    (complete, saved) and sanitised request traces. Anything else is refused."""
+    if not TIMELINE_ENABLED:
+        return
+    from ui_protocol import Channel, sanitized_trace
+    channel = getattr(approve, "__self__", None)
+    if not isinstance(channel, Channel):
+        return
+    require(phase in TIMELINE_PHASES, "Invalid authentication timeline phase")
+    event = {"type": "auth_timeline", "phase": phase,
+             "t": int((time.monotonic() - _TIMELINE_START) * 1000)}
+    for key, value in facts.items():
+        if key in ("status", "requests", "code"):
+            require(type(value) is int and -10**9 < value < 10**9, "Invalid timeline value")
+        elif key == "state":
+            require(value in ("found", "missing"), "Invalid timeline value")
+        elif key in ("complete", "saved"):
+            require(type(value) is bool, "Invalid timeline value")
+        elif key == "trace":
+            value = sanitized_trace(value)
+            if value is None:
+                continue
+        else:
+            raise ValueError("Invalid timeline field")
+        event[key] = value
+    channel.send(event)
+
+
 class NativeAnisette:
     def __init__(self, helper, store, approve):
         self.helper = helper
@@ -681,19 +751,34 @@ class NativeAnisette:
 
     def headers(self, prepare):
         require(self.item is not None, "Missing local anisette account scope")
+        auth_timeline(self.approve, "adi_preflight" if prepare else "anisette_requested")
         if prepare:
             self.state = self.store.read(self.item)
+            auth_timeline(self.approve, "adi_state", state="found" if self.state is not None else "missing")
         if self.state is None:
-            require(prepare and (automatic_provisioning_consent(self.approve) or
-                    confirm_action(self.approve, "Allow a new local ADI profile to provision with Apple?", "ANISETTE", "Continue")
-                    == "ANISETTE"), "Apple ADI provisioning cancelled")
+            require(prepare, "Apple ADI provisioning cancelled")
+            if automatic_provisioning_consent(self.approve):
+                auth_timeline(self.approve, "adi_consent_automatic")
+            else:
+                auth_timeline(self.approve, "adi_consent_requested")
+                approved = False
+                try:
+                    approved = confirm_action(self.approve, "Allow a new local ADI profile to provision with Apple?",
+                                              "ANISETTE", "Continue") == "ANISETTE"
+                finally:
+                    # A cancelled dialog raises; record it before the error propagates.
+                    auth_timeline(self.approve, "adi_consent_accepted" if approved else "adi_consent_declined")
+                require(approved, "Apple ADI provisioning cancelled")
             mode = "provision"
+            auth_timeline(self.approve, "adi_provision_started")
         else:
             mode = "headers"
         result = self._execute(mode, self.state or b"", "Derive local anisette")
         if "status" in result:
             status, count = result["status"], result["requests"]
             require(type(status) is int and type(count) is int, "Invalid local ADI status")
+            auth_timeline(self.approve, "adi_provision_failed" if mode == "provision" else "adi_headers_failed",
+                          status=status, requests=count, trace=result.get("trace"))
             hint = result.get("network_hint")
             detail = f" {hint}" if isinstance(hint, str) else ""
             from ui_protocol import sanitized_trace
@@ -707,10 +792,15 @@ class NativeAnisette:
             trace = sanitized_trace(result.get("trace"))
             if trace:
                 print(f"Apple ADI provisioning succeeded. requests: {trace}", file=__import__("sys").stderr, flush=True)
+            auth_timeline(self.approve, "adi_provision_succeeded", trace=result.get("trace"))
             state = base64.b64decode(result["state"], validate=True)
             require(state and len(state) <= 1024 * 1024, "Invalid local ADI state")
             self.store.write(self.item, state)
             self.state = state
+            if TIMELINE_ENABLED:
+                # Persistence check: the next launch must find this same profile.
+                auth_timeline(self.approve, "adi_state_saved", saved=self.store.read(self.item) == state)
+        auth_timeline(self.approve, "anisette_returned", complete=anisette_header_shape(result["headers"]))
         return result["headers"]
 
 
@@ -860,11 +950,14 @@ class Provisioning:
         if event == "saved_session":
             require(self.session_enabled and not self.session_checked, "Unexpected saved session request")
             self.session_checked = True
+            auth_timeline(self.approve, "session_restore_requested",
+                          state="found" if self.saved_session is not None else "missing")
             return self.saved_session
         if event == "session_rejected":
             require(self.session_enabled and self.session_checked and self.saved_session is not None,
                     "Unexpected saved session rejection")
             self.store.delete_session(session_scope(self.email))
+            auth_timeline(self.approve, "session_rejected")
             channel = getattr(self.approve, "__self__", None)
             from ui_protocol import Channel
             if isinstance(channel, Channel):
@@ -883,6 +976,7 @@ class Provisioning:
             require(self.team is not None and value["accountID"] == self.account_id,
                     "Validated session does not match authenticated account")
             self.session_finalized = True
+            auth_timeline(self.approve, "session_validated", saved=self.keep_session)
             if self.saved_session is not None:
                 require(value == self.saved_session, "Saved Apple ID session identity changed")
             if self.keep_session:
@@ -912,9 +1006,12 @@ class Provisioning:
         if event in ("native_identity", "native_headers"):
             require(self.native is not None, "Local anisette is not configured")
             if event == "native_identity":
-                return self.native.identity()
+                identity = self.native.identity()
+                auth_timeline(self.approve, "adi_identity_loaded")
+                return identity
             return self.native.headers(message["prepare"])
         if event == "password":
+            auth_timeline(self.approve, "apple_password_requested")
             if self._pending_password is not None:
                 password, self._pending_password = self._pending_password, None
                 return password
@@ -932,6 +1029,7 @@ class Provisioning:
             self.store.write(item, message["value"].encode())
             return True
         if event == "two_factor":
+            auth_timeline(self.approve, "apple_two_factor_requested")
             return two_factor(message, self.approve)
         if event == "team":
             account = message["account"]
@@ -1061,6 +1159,10 @@ class Provisioning:
             from ui_protocol import AppleFailure
             failure = AppleFailure(message.get("stage"), code, message.get("network_hint"),
                                    message.get("trace"), message.get("retry_after"))
+            if type(code) is int:
+                auth_timeline(self.approve, "apple_rejected", code=code, trace=failure.trace)
+            else:
+                auth_timeline(self.approve, "apple_rejected", trace=failure.trace)
             if failure.trace:
                 print(f"Apple sign-in failed. requests: {failure.trace}", file=__import__("sys").stderr, flush=True)
             raise failure
@@ -1068,6 +1170,7 @@ class Provisioning:
             from ui_protocol import sanitized_trace
             trace = sanitized_trace(message.get("trace"))
             require(trace is not None, "Invalid sign-in trace")
+            auth_timeline(self.approve, "apple_signed_in", trace=trace)
             print(f"Apple sign-in succeeded. requests: {trace}", file=__import__("sys").stderr, flush=True)
             return True
         require(self.identity is not None, "Missing authenticated signing identity")

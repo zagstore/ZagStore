@@ -1,0 +1,129 @@
+"""Windows-only sanitised authentication timeline: order, content and limits."""
+import base64
+import io
+import json
+import unittest
+from unittest.mock import Mock, patch
+
+import desktop
+from ui_protocol import Channel
+
+SECRETS = ("OTP-SECRET", "MACHINE-SECRET", "STATE-SECRET", "hunter2")
+DEVICE = "0A1B2C3D-4E5F-6071-8293-A4B5C6D7E8F9"
+HEADERS = {
+    "X-Apple-I-MD": base64.b64encode(b"OTP-SECRET").decode(),
+    "X-Apple-I-MD-M": base64.b64encode(b"MACHINE-SECRET").decode(),
+    "X-Mme-Device-Id": DEVICE,
+    "X-Apple-I-MD-LU": base64.b64encode(DEVICE.encode()).decode(),
+    "X-Apple-I-MD-RINFO": "17106176",
+    "X-Apple-I-Client-Time": "2026-12-23T18:00:00Z",
+}
+TRACE = "lookup 200 (text/xml, 30 B, new, http/1.1, tx 1, 12 ms) > start-provisioning 200 (text/xml, 9 B, new, http/1.1, tx 1, 30 ms)"
+
+
+def channel(replies=()):
+    wire = b"".join((json.dumps({"value": r}) + "\n").encode() for r in replies)
+    events = io.BytesIO()
+    return Channel(input_stream=io.BytesIO(wire), event_stream=events, isolate_output=False), events
+
+
+def timeline(events):
+    rows = [json.loads(line) for line in events.getvalue().splitlines()]
+    return [row for row in rows if row["type"] == "auth_timeline"]
+
+
+class AuthTimelineTests(unittest.TestCase):
+    def native(self, approve, state=None, result=None):
+        store = Mock()
+        saved = {}
+        store.read.side_effect = lambda item: saved.get(item, state)
+        store.write.side_effect = lambda item, value: saved.__setitem__(item, value)
+        native = desktop.NativeAnisette("helper", store, approve)
+        native.item = desktop.scope("anisette", "clean-room-windows-parity-v1", "test@example.com")
+        native._execute = Mock(return_value=result)
+        return native, store
+
+    def test_macos_protocol_is_unchanged(self):
+        # The macOS UI terminates on unknown events, so nothing is emitted there.
+        ui, events = channel(["ANISETTE"])
+        result = {"headers": HEADERS, "state": base64.b64encode(b"STATE-SECRET").decode(), "trace": TRACE}
+        with patch.object(desktop, "TIMELINE_ENABLED", False):
+            native, store = self.native(ui.ask, result=result)
+            native.headers(True)
+        self.assertEqual(timeline(events), [])
+        self.assertEqual(store.read.call_count, 1, "no extra readback on macOS")
+
+    def test_fresh_provisioning_is_ordered_timestamped_and_secret_free(self):
+        ui, events = channel(["ANISETTE"])
+        result = {"headers": HEADERS, "state": base64.b64encode(b"STATE-SECRET").decode(), "trace": TRACE}
+        with patch.object(desktop, "TIMELINE_ENABLED", True):
+            native, _ = self.native(ui.ask, result=result)
+            self.assertEqual(native.headers(True), HEADERS)
+        rows = timeline(events)
+        self.assertEqual([r["phase"] for r in rows], [
+            "adi_preflight", "adi_state", "adi_consent_requested", "adi_consent_accepted",
+            "adi_provision_started", "adi_provision_succeeded", "adi_state_saved", "anisette_returned"])
+        self.assertEqual(rows[1]["state"], "missing")
+        self.assertEqual(rows[5]["trace"], TRACE)
+        self.assertIs(rows[6]["saved"], True)
+        self.assertIs(rows[7]["complete"], True)
+        times = [r["t"] for r in rows]
+        self.assertEqual(times, sorted(times))
+        self.assertTrue(all(type(t) is int and t >= 0 for t in times))
+        wire = events.getvalue().decode()
+        for secret in SECRETS + (HEADERS["X-Apple-I-MD"], DEVICE):
+            self.assertNotIn(secret, wire)
+
+    def test_declined_dialog_and_failed_provisioning_are_recorded(self):
+        ui, events = channel([])  # the dialog is cancelled
+        with patch.object(desktop, "TIMELINE_ENABLED", True):
+            native, _ = self.native(ui.ask)
+            with self.assertRaises(Exception):
+                native.headers(True)
+        self.assertEqual(timeline(events)[-1]["phase"], "adi_consent_declined")
+        ui, events = channel(["ANISETTE"])
+        with patch.object(desktop, "TIMELINE_ENABLED", True):
+            native, store = self.native(ui.ask, result={"status": -45061, "requests": 3, "trace": TRACE})
+            with self.assertRaisesRegex(ValueError, "status -45061 after 3"):
+                native.headers(True)
+        failed = timeline(events)[-1]
+        self.assertEqual((failed["phase"], failed["status"], failed["requests"], failed["trace"]),
+                         ("adi_provision_failed", -45061, 3, TRACE))
+        store.write.assert_not_called()
+
+    def test_saved_profile_skips_the_dialog_and_reports_incomplete_headers(self):
+        ui, events = channel([])
+        with patch.object(desktop, "TIMELINE_ENABLED", True):
+            native, _ = self.native(ui.ask, state=b"STATE-SECRET", result={"headers": {"X-Apple-I-MD": "x"}})
+            native.headers(True)
+        rows = timeline(events)
+        self.assertEqual([r["phase"] for r in rows], ["adi_preflight", "adi_state", "anisette_returned"])
+        self.assertEqual(rows[1]["state"], "found")
+        self.assertIs(rows[2]["complete"], False)
+
+    def test_only_allowlisted_values_leave_the_process(self):
+        ui, _ = channel()
+        with patch.object(desktop, "TIMELINE_ENABLED", True):
+            for phase, facts in (("not_a_phase", {}), ("apple_rejected", {"message": "x"}),
+                                 ("adi_state", {"state": "SECRET"}), ("apple_rejected", {"code": "-29004"}),
+                                 ("adi_state_saved", {"saved": 1})):
+                with self.subTest(phase=phase, facts=facts), self.assertRaises(ValueError):
+                    desktop.auth_timeline(ui.ask, phase, **facts)
+            ui, events = channel()
+            desktop.auth_timeline(ui.ask, "apple_rejected", code=-29004, trace="srp-init 200\r\nX-Apple-I-MD: OTP")
+        self.assertEqual(timeline(events), [{"type": "auth_timeline", "phase": "apple_rejected",
+                                             "t": timeline(events)[0]["t"], "code": -29004}],
+                         "an unsafe trace is dropped, never forwarded")
+
+    def test_header_shape_checks_structure_only(self):
+        self.assertTrue(desktop.anisette_header_shape(HEADERS))
+        for name, value in (("X-Apple-I-MD", "not base64!"), ("X-Mme-Device-Id", "lowercase-not-uuid"),
+                            ("X-Apple-I-MD-LU", "AAAA"), ("X-Apple-I-MD-RINFO", "abc"),
+                            ("X-Apple-I-Client-Time", "2026-12-23 18:00")):
+            with self.subTest(name=name):
+                self.assertFalse(desktop.anisette_header_shape(dict(HEADERS, **{name: value})))
+        self.assertTrue(desktop.anisette_header_shape({k.lower(): v for k, v in HEADERS.items()}))
+
+
+if __name__ == "__main__":
+    unittest.main()

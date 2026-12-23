@@ -64,6 +64,7 @@ public sealed partial class MainWindow : Window
     private string? deviceWarning;
     private string? sessionEmail;
     private string? automaticSessionAccount;
+    private readonly AuthTimeline authTimeline = new();
     private string diagnosticText = "";
     private Button copyDiagnostics = null!;
     private string search = "";
@@ -2157,6 +2158,7 @@ public sealed partial class MainWindow : Window
         bool operationFailed = false;
         ClearDesktopNotice("operation-result");
         diagnosticText = "";
+        authTimeline.Clear();
         copyDiagnostics.Visibility = Visibility.Collapsed;
         progressLabel.Text = T("Preparing…");
         progress.Visibility = Visibility.Visible;
@@ -2183,6 +2185,8 @@ public sealed partial class MainWindow : Window
             diagnosticText = "Zag Loader " + VersionLabel(CurrentVersion.ToString(3),CurrentVersion.Revision) + " Windows\n" + diagnosticText + error.GetType().Name;
             foreach (Match step in Regex.Matches(error.Message, @"(?:lookup|(?:reauth-)?srp-(?:init|complete)|verification-request|code-submission|apptokens|teams) [1-5]\d\d|Apple code -?\d{1,10}|[a-z_]+\.py:\d{1,6}"))
                 if (diagnosticText.Length < 2048) diagnosticText += "\n" + step.Value;
+            // The ordered ADI / sign-in timeline: phases, times and status codes only.
+            if (!authTimeline.IsEmpty) diagnosticText += "\nTimeline:\n" + authTimeline.Text;
             copyDiagnostics.Visibility = Visibility.Visible;
         }
         finally
@@ -2206,6 +2210,7 @@ public sealed partial class MainWindow : Window
 
     private void ObserveProgress(JsonElement message)
     {
+        authTimeline.Observe(message);
         var phase = message.Text("phase");
         if (diagnosticText.Length < 1024)
         {
