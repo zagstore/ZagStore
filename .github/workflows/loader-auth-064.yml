@@ -2,7 +2,7 @@ name: Loader 0.6.4 locked Windows compile
 on:
   push:
     branches: ['candidate/loader-auth-064-windows']
-    paths: ['AppleAuthCore/zag-isideload/**', '.github/workflows/loader-auth-064.yml']
+    paths: ['AppleAuthCore/zag-isideload/src/**']
 permissions:
   contents: read
 jobs:

@@ -1,7 +1,7 @@
-name: Zag Loader 1.2.3 Windows authentication candidate
+name: Zag Loader 1.2.3 Windows isideload 0.6.4 candidate
 on:
   push:
-    branches: ['candidate/loader-auth-122-windows']
+    branches: ['candidate/loader-auth-064-windows']
     paths: ['.github/workflows/zloader-123-auth-windows.yml']
 permissions:
   contents: read
@@ -74,6 +74,9 @@ jobs:
           }
       - name: Install pinned Rust toolchain
         run: rustup toolchain install $env:RUST_TOOLCHAIN --profile minimal --target $env:WINDOWS_TARGET
+      - name: Focused saved-session storage tests
+        working-directory: tools/zag-loader
+        run: python -m unittest test_session_write.py
       - name: Build only the updated Apple authentication helper
         working-directory: AppleAuthCore/zag-isideload
         shell: pwsh
@@ -90,7 +93,7 @@ jobs:
           tools/zag-loader/windows/package.ps1 -Components (Join-Path $env:RUNNER_TEMP 'reused-components') -Output (Join-Path $env:RUNNER_TEMP 'windows-candidate') -SkipGuiSmoke
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: ZagLoader-1.2.3-build.8-windows-x64-auth-candidate
+          name: ZagLoader-1.2.3-build.8-windows-x64-auth064-candidate
           path: ${{ runner.temp }}/windows-candidate
           if-no-files-found: error
           retention-days: 7

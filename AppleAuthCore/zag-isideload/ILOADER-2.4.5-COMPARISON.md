@@ -14,3 +14,9 @@ Reviewed upstream releases v2.3.7 through v2.4.5 (34 commits) including the thre
 | Translation additions and unrelated packaging or UI | Not needed for the login fix; leave current translation system and UX unchanged. |
 
 This work is not a demonstrated fix for Apple -29004. It occurs before 2FA, session reuse or provisioning; the user's successful iLoader login is useful comparative evidence, not proof of why Apple rejected Zag. No credentials or live sign-in attempts in CI. No changes to public releases or feeds.
+
+## Validation
+
+CI run 51389474450 passed 6 saved-session tests, 16 auth tests, 8 network policy tests and the production example compile check. Exact lockfile dependency version changes: plist 1.10.3 -> 1.10.5, rustls 0.23.46 -> 0.23.48, rustls-webpki 0.103.16 -> 0.103.17. No other resolved package versions changed. Both platform-specific desktop.py variants passed the same six offline synthetic saved-session tests locally. The Windows package remains a candidate and requires fresh sign-in acceptance.
+
+Windows TLS implementation also differs from upstream; Zag retains its existing strict transport policy. Receiving an Apple application-level response is not evidence of a failed TLS handshake. The iLoader account case-normalisation and unrelated client/provider changes are not treated as a demonstrated fix for -29004.
