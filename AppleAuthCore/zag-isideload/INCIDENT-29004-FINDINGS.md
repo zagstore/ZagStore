@@ -154,3 +154,12 @@ profile, and only after confirmation. The profile is archived, read back and
 indexed before it is set aside. Interruption-safe, 1 per 24 h, at most 5
 archives. Fresh provisioning goes through the normal consent dialog. This
 does not establish the cause of -29004; it automates what worked once.
+
+## R3 upgrade: Apple ID "missing" from the sidebar (confirmed on hardware)
+No data loss. The records were identical to the preserved copies, and
+desktop.json held all four Apple IDs. The sidebar was drawn from an empty
+in-memory list and filled only by the last step of a serial startup chain:
+update check → Apple TV list → device discovery → sessions. Accounts appeared
+only after the first device refresh; an exception earlier in the chain would
+have skipped them entirely. Fixed in R4 (6ee72d74): accounts render in the first
+frame, and startup steps run independently.
