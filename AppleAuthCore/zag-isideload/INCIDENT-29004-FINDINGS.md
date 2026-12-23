@@ -99,3 +99,28 @@ through the current transport and leaves existing data untouched.
 - -29004: Windows ADI output is rejected regardless of account and transport.
   Next: an offline byte-for-byte header comparison between the libplist and
   CoreFoundation builds from one throwaway state and a fixed clock.
+
+## Fresh-profile test (23 Dec): -29004 became -20970
+Same Apple ID and R2 build, with the account's old ADI profile set aside (backed
+up). A completely new ADI device was created: new device_id, hardware binding
+and local user hash (identity.json is created inside the new state when none
+exists), provisioned through the 2a934703 transport (lookup, start and finish
+provisioning all 200), saved and read back. SRP init was then rejected with
+-20970.
+- Neither code is in isideload, apple-auth or our engine. Public iLoader reports
+  pair -20970 with Apple's text "Your account information was entered
+  incorrectly", including users who say their credentials were correct. No
+  public source for -29004; "sign-in environment" is our own UI wording.
+- Both rejections happen at SRP init, which carries only the username `u`
+  (sent exactly as typed), the SRP public value, `ps` and `cpd` (client data
+  including anisette). The password is not used until SRP complete.
+- The code changed when only the ADI device changed, so Apple's decision at SRP
+  init depends on the ADI device. The old Windows device got -29004; a brand-new
+  one gets -20970. Other Apple IDs succeed on Windows, so Windows ADI output is
+  not rejected in general.
+- The plist backend is unlikely to matter here: it only encodes and decodes the
+  provisioning messages (all accepted). Header/OTP generation is ADI crypto
+  (Mbed TLS), not plist.
+- Missing evidence: Apple's own `em` text and the status fields beside `ec`. The
+  engine reads `em` (AuthWithMessage), but the UI replaces it with generic
+  guidance and Windows discards stderr.
