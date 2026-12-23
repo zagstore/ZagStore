@@ -25,6 +25,9 @@
 
 **Zag Store is a native app store for iPhone and iPad, built around your own Apple ID or signing certificate.** Discover apps and games from your repositories, sign and install eligible apps on your device, and manage updates and renewal in one place.
 
+> [!NOTE]
+> **New in [1.1.0 Beta 3](#zag-store-110-beta-3-build-16): Zag Containers.** Run apps signed for Zag Store in its Containers runtime, a separate process based on [LiveContainer](https://github.com/LiveContainer/LiveContainer), with Your Workspace, profiles, windows, the dock and Picture in Picture. Beta 3 comes in four configurations: Standard, Zag VPN, Containers and Containers + Zag VPN. Install Containers with your Apple ID using [Zag Loader 1.2.2](https://zagloader.zagstore.app/).
+
 <br>
 
 <picture>
@@ -80,7 +83,7 @@ Released 23 December 2026, in four configurations with the same version and buil
 - **Picture in Picture for Containers windows**, from a window's options or automatically when leaving Zag Store. iOS doesn't pass touches to Picture in Picture.
 - **Configurations are kept on update.** A Zag VPN or Containers installation is never silently replaced by one without it.
 - **Native iPhone Duo support**, built with Xcode 27.2 and the iOS 27.2 SDK. The Duo layouts haven't been tested on foldable hardware for this build.
-- **Source.** Settings → Acknowledgements links the corresponding source of the modified [LiveContainer](https://github.com/zagstore/ZagContainers-LiveContainer/tree/v1.1.0-beta.3) (AGPL-3.0) and [litehook](https://github.com/zagstore/ZagContainers-litehook/tree/v1.1.0-beta.3) (MIT).
+- **Built on LiveContainer.** Zag Containers is based on [LiveContainer](https://github.com/LiveContainer/LiveContainer) by its contributors, with [litehook](https://github.com/LiveContainer/litehook) by Lars Fröder, both modified and keeping their AGPL-3.0 and MIT licences. Corresponding source: [ZagContainers-LiveContainer](https://github.com/zagstore/ZagContainers-LiveContainer/tree/v1.1.0-beta.3) and [ZagContainers-litehook](https://github.com/zagstore/ZagContainers-litehook/tree/v1.1.0-beta.3), also linked from Settings → Acknowledgements.
 
 **Choosing a configuration.** Use the selector on [zagstore.app/install](https://zagstore.app/install/). With an Apple ID, use Zag Loader 1.2.2 and choose whether to include Containers; Zag VPN isn't possible with an Apple ID, because Apple grants Packet Tunnel only to paid developer profiles. With your own certificate, install from Safari; Containers needs the development signing that Zag Loader sets up.
 
@@ -517,7 +520,7 @@ You need macOS with Xcode 26 or later and [Rust](https://rustup.rs). Beta 3 (Bui
 
 ## Acknowledgements and licence
 
-Zag Store is a fork of **[Feather](https://github.com/claration/Feather)** and keeps Feather's GPL-3.0 licence and copyright notices. It is independent, and isn't affiliated with Apple or the Feather project. The main open-source components:
+Zag Store is a fork of **[Feather](https://github.com/claration/Feather)** and keeps Feather's GPL-3.0 licence and copyright notices. Zag Containers is based on **[LiveContainer](https://github.com/LiveContainer/LiveContainer)** and keeps its AGPL-3.0 licence and notices. It is independent, and isn't affiliated with Apple or the Feather project. The main open-source components:
 
 | Project | Used for | Licence |
 | --- | --- | --- |
@@ -525,6 +528,8 @@ Zag Store is a fork of **[Feather](https://github.com/claration/Feather)** and k
 | [AltSourceKit](AltSourceKit), [NimbleKit](NimbleKit) | Repository models and SwiftUI helpers, from Feather | MIT |
 | [idevice](https://github.com/jkcoxson/idevice) | Device communication, via the [IDeviceKit-Zag](https://github.com/zagorskey/IDeviceKit-Zag) fork | MIT |
 | [Zsign](https://github.com/zhlynn/zsign) | IPA signing, via the [Zsign-Zag](https://github.com/zagorskey/Zsign-Zag) fork | MIT, with LiveContainer code under Apache-2.0 |
+| [LiveContainer](https://github.com/LiveContainer/LiveContainer) | The Zag Containers runtime, modified ([source](https://github.com/zagstore/ZagContainers-LiveContainer/tree/v1.1.0-beta.3)) | AGPL-3.0 |
+| [litehook](https://github.com/LiveContainer/litehook) (Lars Fröder) | Symbol hooking in the runtime, modified ([source](https://github.com/zagstore/ZagContainers-litehook/tree/v1.1.0-beta.3)) | MIT |
 | [ElleKit](https://github.com/evelyneee/ellekit) | Tweak injection support | [BSD-style](LICENSE_ELLEKIT) |
 | [Nuke](https://github.com/kean/Nuke) | Image loading and caching | MIT |
 | [OpenSSL](https://github.com/krzyzanowskim/OpenSSL) | Cryptography | Apache-2.0 |
