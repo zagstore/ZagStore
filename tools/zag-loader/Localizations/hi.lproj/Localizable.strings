@@ -1089,7 +1089,7 @@
 "Unsupported imported nested application layout." = "Unsupported आयातित नेस्टेड एप्लिकेशन लेआउट।";
 "Upgrade cancelled." = "रद्द करना";
 "Validated session does not match authenticated account." = "मान्य सत्र प्रमाणित खाते से मेल नहीं खाता है।";
-"{0} (Apple code {1})" = "{0} (Apple code) {1})";
+"{0} (Apple code {1})" = "{0} (Apple कोड {1})";
 "{0} App ID slots at last check" = "{0} App ID पिछले चेक पर स्लॉट";
 "{0} refreshed · {1} unconfirmed" = "{0} ताज़ा · {1} unconfirmed";
 "Collapsed" = "पतन";

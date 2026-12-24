@@ -1089,7 +1089,7 @@
 "Unsupported imported nested application layout." = "Unsupported מיובאת יישום.";
 "Upgrade cancelled." = "עדכון בוטל.";
 "Validated session does not match authenticated account." = "הפעלה מתואמת לא תואמת את החשבון.";
-"{0} (Apple code {1})" = "{0} - Apple Code {1}";
+"{0} (Apple code {1})" = "{0} (קוד Apple {1})";
 "{0} App ID slots at last check" = "{0} App ID חריצים בבדיקה אחרונה";
 "{0} refreshed · {1} unconfirmed" = "{0} רענון) {1} לא מוגן";
 "Collapsed" = "מת";

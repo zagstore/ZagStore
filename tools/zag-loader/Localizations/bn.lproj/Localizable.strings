@@ -1089,7 +1089,7 @@
 "Unsupported imported nested application layout." = "অসমর্থিত বিন্যাস বেছে নিন";
 "Upgrade cancelled." = "আপডেট বাতিল করা হয়েছে।";
 "Validated session does not match authenticated account." = "পাসওয়ার্ডে গরমিল।";
-"{0} (Apple code {1})" = "{0} (PPM কোড) {1})";
+"{0} (Apple code {1})" = "{0} (Apple কোড {1})";
 "{0} App ID slots at last check" = "{0} App ID সর্বশেষ পরীক্ষা";
 "{0} refreshed · {1} unconfirmed" = "{0} নতুন করে সাজানো {1} অসমর্থিত";
 "Collapsed" = "সংকুচিত";

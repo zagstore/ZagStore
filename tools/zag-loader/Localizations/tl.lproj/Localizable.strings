@@ -1089,7 +1089,7 @@
 "Unsupported imported nested application layout." = "Ang di - suportadong inangkat na aplikasyon ay nakaayos.";
 "Upgrade cancelled." = "Ang upgrade ay kinansela.";
 "Validated session does not match authenticated account." = "Ang patiunang sesyon ay hindi katugma ng mapananaligang ulat.";
-"{0} (Apple code {1})" = "{0} (Apple code {1} )";
+"{0} (Apple code {1})" = "{0} (Apple code {1})";
 "{0} App ID slots at last check" = "{0} App ID slots sa huling tseke";
 "{0} refreshed · {1} unconfirmed" = "{0} freed · {1} un pinagtibay";
 "Collapsed" = "Nabaligtad";

@@ -1089,7 +1089,7 @@
 "Unsupported imported nested application layout." = "Niet-ondersteunde geïmporteerde geneste toepassingsindeling.";
 "Upgrade cancelled." = "Upgrade geannuleerd.";
 "Validated session does not match authenticated account." = "Gevalideerde sessie komt niet overeen met geverifieerde account.";
-"{0} (Apple code {1})" = "{0} (Applecode {1})";
+"{0} (Apple code {1})" = "{0} (Apple-code {1})";
 "{0} App ID slots at last check" = "{0} App ID slots bij laatste controle";
 "{0} refreshed · {1} unconfirmed" = "{0} vernieuwd · {1} niet bevestigd";
 "Collapsed" = "Ingestort";

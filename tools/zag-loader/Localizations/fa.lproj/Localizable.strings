@@ -1089,7 +1089,7 @@
 "Unsupported imported nested application layout." = "عدم پشتیبانی طرح نرم افزاری";
 "Upgrade cancelled." = "ارتقاء لغو شد.";
 "Validated session does not match authenticated account." = "جلسه معتبر با حساب معتبر مطابقت ندارد.";
-"{0} (Apple code {1})" = "{0} (کد اپل) {1})";
+"{0} (Apple code {1})" = "{0} (کد Apple {1})";
 "{0} App ID slots at last check" = "{0} App ID اسلات در آخرین چک";
 "{0} refreshed · {1} unconfirmed" = "{0} تجدید · {1} تایید نشده";
 "Collapsed" = "سقوط";

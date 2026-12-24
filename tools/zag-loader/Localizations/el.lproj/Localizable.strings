@@ -1089,7 +1089,7 @@
 "Unsupported imported nested application layout." = "Μη υποστηριζόμενη διάταξη ενσωματωμένης εφαρμογής.";
 "Upgrade cancelled." = "Η αναβάθμιση ακυρώθηκε.";
 "Validated session does not match authenticated account." = "Η επικύρωση συνεδρίας δεν ταιριάζει με τον αυθεντικό λογαριασμό.";
-"{0} (Apple code {1})" = "{0} (κωδικός εφαρμογής {1})";
+"{0} (Apple code {1})" = "{0} (κωδικός Apple {1})";
 "{0} App ID slots at last check" = "{0} App ID υποδοχές στο τέλος του ελέγχου";
 "{0} refreshed · {1} unconfirmed" = "{0} ανανεωμένο · {1} ανεπιβεβαίωτο";
 "Collapsed" = "Καταρρέει";

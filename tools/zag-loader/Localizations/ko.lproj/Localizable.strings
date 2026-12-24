@@ -1089,7 +1089,7 @@
 "Unsupported imported nested application layout." = "지원되는 수입된 배열된 신청 배치.";
 "Upgrade cancelled." = "업그레이드 취소.";
 "Validated session does not match authenticated account." = "검증된 세션은 인증된 계정과 일치하지 않습니다.";
-"{0} (Apple code {1})" = "{0} (애플 코드 {1})";
+"{0} (Apple code {1})" = "{0} (Apple 코드 {1})";
 "{0} App ID slots at last check" = "마지막 체크에 {0} App ID 구멍";
 "{0} refreshed · {1} unconfirmed" = "{0} 새로 고침 · {1} 확인";
 "Collapsed" = "뚱 베어";

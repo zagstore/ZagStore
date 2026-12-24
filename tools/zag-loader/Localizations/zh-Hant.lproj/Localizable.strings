@@ -1089,7 +1089,7 @@
 "Unsupported imported nested application layout." = "不支援的匯入巢套應用程式布局 。";
 "Upgrade cancelled." = "升級已取消 。";
 "Validated session does not match authenticated account." = "已驗證的片段不匹配已驗證的帳號 。";
-"{0} (Apple code {1})" = "{0}( pople 代號 {1})";
+"{0} (Apple code {1})" = "{0}（Apple 代碼 {1}）";
 "{0} App ID slots at last check" = "{0} App ID 上次檢查時的槽";
 "{0} refreshed · {1} unconfirmed" = "{0} 刷新 ^ {1} 未经证实";
 "Collapsed" = "折叠";

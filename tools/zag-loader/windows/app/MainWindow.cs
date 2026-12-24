@@ -78,6 +78,10 @@ public sealed partial class MainWindow : Window
     private readonly AuthTimeline authTimeline = new();
     private Button addAccountCommand = null!;
     private Func<JsonElement, Task<string?>>? smokePrompt;
+    // Installed smoke test only: answers the recovery offer (true = set up)
+    // after the sheet has loaded, and observes the end of a recovery.
+    private Func<bool>? smokeRecoveryChoice;
+    private Action? smokeRecoveryFinished;
     // The Apple ID for which the engine signalled that a new authentication
     // device may help (-29004 with a saved device), and those already offered.
     private string? recoveryAccount;
@@ -2095,10 +2099,20 @@ public sealed partial class MainWindow : Window
         var shown = await Task.WhenAny(sessionsShown.Task, Task.Delay(TimeSpan.FromSeconds(45)));
         Require(shown == sessionsShown.Task, "session status was not restored while device discovery was pending");
         Require(Rows() == expected, "remembered Apple IDs after session status");
-        var signedOut = AccountMenu.Actions(false).Select(action => T(AccountMenu.Title(action))).ToArray();
+        // Upgrade test: Apple IDs with a saved session from the previous
+        // candidate are shown signed in, the others signed out; none offers
+        // recovery at startup.
+        int signedIn = 0;
+        int.TryParse(Environment.GetEnvironmentVariable("ZAG_STARTUP_SIGNED_IN"), out var expectedSignedIn);
         foreach (var tile in accountList.Items.OfType<RefractionTile>().Where(tile => tile.Tag is Account))
-            Require(tile.ContextMenu.Items.OfType<MenuItem>().Select(item => (string)item.Header).SequenceEqual(signedOut),
-                    "an account without a session keeps the signed-out menu");
+        {
+            bool valid = AccountMenu.Authenticated(((Account)tile.Tag).Expires, DateTimeOffset.UtcNow);
+            if (valid) signedIn++;
+            var menu = AccountMenu.Actions(valid).Select(action => T(AccountMenu.Title(action)));
+            Require(tile.ContextMenu.Items.OfType<MenuItem>().Select(item => (string)item.Header).SequenceEqual(menu),
+                    "an account keeps the menu for its saved session");
+        }
+        Require(signedIn == expectedSignedIn, $"{signedIn} of {expectedSignedIn} saved sessions restored after the upgrade");
         if (expected > 5)
         {
             UpdateLayout();
@@ -2113,7 +2127,7 @@ public sealed partial class MainWindow : Window
             Require(preferencesState == PreferencesFile.State.Unreadable, "unreadable settings detected");
             SavePreferences();
         }
-        Console.Error.WriteLine($"PASS: startup shows {expected} remembered Apple ID(s) immediately; sessions restored while discovery is pending"
+        Console.Error.WriteLine($"PASS: startup shows {expected} remembered Apple ID(s) immediately, {signedIn} signed in; sessions restored while discovery is pending"
             + (unreadable ? "; unreadable settings kept" : ""));
     }
 
@@ -2193,12 +2207,174 @@ public sealed partial class MainWindow : Window
         Require(offer.IsLoaded, "recovery offer did not load");
         offer.Close();
 
+        await RecoverySmokeAsync(email);
+
         // Sign Out keeps the account; the window is still alive afterwards.
         await SignOutAsync(email, forget: false);
         Require(preferences.Accounts.SequenceEqual([email]) && preferences.Active == email, "Sign Out removed the account");
         Require(progress.Visibility != Visibility.Visible, "Sign Out showed installation progress");
         Require(SettingsFingerprint() == savedSettings, "the smoke test changed the user's saved settings");
         Console.Error.WriteLine("PASS: account UI smoke test (" + prompts.Count + " prompt(s) cancelled; user settings untouched)");
+    }
+
+    /// Installed recovery smoke test (CI only). Packaged window, catalogues and
+    /// engine; synthetic Apple IDs; the engine's recovery signal is replayed
+    /// after a synthetic -29004 failure, so no Apple request is made. Proves:
+    /// the offer stays reachable after the modal is dismissed (notice and
+    /// menu) and for an Apple ID that is not in the list; a cancelled sign-in
+    /// keeps it; a second failure suppresses the modal only; the signed-in
+    /// account is unaffected; the full lifecycle and the failure report
+    /// survive the recovery operation; Copy Diagnostics names this build's
+    /// revision and no Apple ID; Portuguese recovery controls and errors.
+    private async Task RecoverySmokeAsync(string signedIn)
+    {
+        static void Require(bool ok, string what)
+        {
+            if (!ok) throw new InvalidOperationException("Recovery smoke test: " + what);
+        }
+        FrameworkElement Row(string email) => accountList.Items.OfType<FrameworkElement>()
+            .Single(row => row.Tag is Account account && account.Email == email);
+        string[] Menu(string email) => Row(email).ContextMenu.Items.OfType<MenuItem>().Select(item => (string)item.Header).ToArray();
+        string[] Expected(bool valid, bool recovery) => AccountMenu.Actions(valid, recovery).Select(a => T(AccountMenu.Title(a))).ToArray();
+        DesktopNotice? Notice() => desktopNotices.GetValueOrDefault("operation-result");
+        bool NoticeOffers() => Notice() is { Secondary: not null, SecondaryTitle: AdiRecovery.Action };
+        async Task Idle(Func<bool> done, string what)
+        {
+            var wait = Stopwatch.StartNew();
+            while ((busy || !done()) && wait.Elapsed < TimeSpan.FromSeconds(90)) await Task.Delay(100);
+            Require(!busy && done(), what);
+        }
+        const string failure = "Apple declined this sign-in at its first step, before checking the password. " +
+                               "Apple did not give Zag Loader a reason. Avoid repeated sign-in attempts. (Apple code -29004)";
+        Task Fail(string email) => RunOperationAsync(OperationScope.Account, () =>
+        {
+            sessionEmail = email;
+            using (var signal = JsonDocument.Parse("""{"type":"adi_recovery_available"}"""))
+                ObserveProgress(signal.RootElement);
+            throw new InvalidOperationException(failure);
+        });
+
+        var revision = Environment.GetEnvironmentVariable("ZAG_EXPECTED_REVISION");
+        Require(BuildRevision.Current != "unknown", "the packaged build does not record its source revision");
+        Require(string.IsNullOrEmpty(revision) || revision.StartsWith(BuildRevision.Current, StringComparison.Ordinal),
+                "the packaged revision is not the candidate revision");
+
+        var savedAccounts = preferences.Accounts.ToList();
+        var savedActive = preferences.Active;
+        var listed = $"zag-recovery-{Guid.NewGuid():N}@example.invalid";
+        var absent = $"zag-recovery-{Guid.NewGuid():N}@example.invalid";
+        preferences.Accounts = [signedIn, listed];
+        RenderAccounts();
+        int offers = 0, prompts = 0;
+        string? afterRecovery = null;
+        smokePrompt = _ => { prompts++; return Task.FromResult<string?>(null); };
+        smokeRecoveryFinished = () => afterRecovery = DiagnosticsReport();
+        try
+        {
+            // 1. Listed Apple ID: the modal once, dismissed; notice and menu keep it.
+            smokeRecoveryChoice = () => { offers++; return false; };
+            await Fail(listed);
+            Require(offers == 1, "the automatic offer was not shown");
+            Require(recoveryEligible.Contains(listed) && NoticeOffers(), "dismissing the offer removed the notice action");
+            Require(Menu(listed).SequenceEqual(Expected(false, true)), "the account menu does not offer recovery after dismissal");
+            Require(Menu(signedIn).SequenceEqual(Expected(true, false)), "the signed-in account menu changed");
+
+            // 2. A cancelled sign-in keeps recovery available.
+            await SignInAsync(false, listed);
+            Require(prompts > 0 && recoveryEligible.Contains(listed) && Menu(listed).SequenceEqual(Expected(false, true)),
+                    "cancelling a sign-in removed recovery");
+
+            // 3. Second failure, in Portuguese: no second modal; localised notice, menu and error.
+            var portuguese = new Localisation();
+            portuguese.Select("pt-BR");
+            language.Select("pt-BR");
+            try
+            {
+                await Fail(listed);
+                Require(offers == 1, "the automatic offer was shown twice in one session");
+                Require(NoticeOffers() && Notice()!.Message == EngineMessage.Translate(failure, portuguese.Get),
+                        "the Portuguese failure notice or its recovery action is missing");
+                Require(Menu(listed).Contains("Configurar novo dispositivo de autenticação…"), "Portuguese recovery menu item");
+            }
+            finally
+            {
+                language.Select(preferences.Language);
+                RenderAccounts();
+            }
+
+            // 4. Apple ID not in the list: the modal, dismissed; the notice keeps it.
+            await Fail(absent);
+            Require(offers == 2 && !preferences.Accounts.Contains(absent) && NoticeOffers(),
+                    "no recovery for an Apple ID that is not in the list");
+
+            // 5. Accept from the notice (packaged engine: no saved device, nothing changes).
+            smokeRecoveryChoice = () => { offers++; return true; };
+            afterRecovery = null;
+            Notice()!.Secondary!();
+            await Idle(() => afterRecovery is not null, "recovery from the notice did not finish");
+            Require(!recoveryEligible.Contains(absent), "a resolved Apple ID still offers recovery");
+            Require(afterRecovery!.Contains("InvalidOperationException", StringComparison.Ordinal)
+                    && afterRecovery.Contains("Apple code -29004", StringComparison.Ordinal),
+                    "the failure report did not survive the recovery operation");
+
+            // 6. Accept from the account menu.
+            afterRecovery = null;
+            Row(listed).ContextMenu.Items.OfType<MenuItem>().Single(item => (string)item.Header == T(AdiRecovery.Action))
+                .RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            await Idle(() => afterRecovery is not null, "recovery from the menu did not finish");
+            Require(!recoveryEligible.Contains(listed) && Menu(listed).SequenceEqual(Expected(false, false)),
+                    "the menu still offers recovery after it was resolved");
+            Require(Menu(signedIn).SequenceEqual(Expected(true, false)), "the signed-in account menu changed");
+
+            // 7. Copy Diagnostics: revision and the whole lifecycle, no Apple ID.
+            var report = DiagnosticsReport();
+            Require(report.Contains("\nRevision " + BuildRevision.Current + "\n", StringComparison.Ordinal), "Copy Diagnostics revision");
+            Require(!report.Contains('@'), "an Apple ID appeared in Copy Diagnostics");
+            var lifecycle = report[(report.IndexOf("\nRecovery:\n", StringComparison.Ordinal) + 11)..]
+                .Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line => line[(line.IndexOf(" ms ", StringComparison.Ordinal) + 4)..]);
+            string[] expected =
+            [
+                "recovery_available", "recovery_presented source=automatic", "recovery_dismissed source=automatic",
+                "recovery_suppressed reason=already_presented",
+                "recovery_available", "recovery_presented source=automatic", "recovery_dismissed source=automatic",
+                "recovery_presented source=notice", "recovery_accepted source=notice", "recovery_outcome result=no_profile",
+                "recovery_presented source=menu", "recovery_accepted source=menu", "recovery_outcome result=no_profile",
+            ];
+            Require(lifecycle.SequenceEqual(expected), "recovery lifecycle in Copy Diagnostics:\n" + string.Join("\n", lifecycle));
+        }
+        finally
+        {
+            smokePrompt = null;
+            smokeRecoveryChoice = null;
+            smokeRecoveryFinished = null;
+            preferences.Accounts = savedAccounts;
+            preferences.Active = savedActive;
+            ClearDesktopNotice("operation-result");
+            RenderAccounts();
+        }
+
+        // 8. Every packaged catalogue carries the recovery and authentication phrases.
+        var catalogue = new Localisation();
+        foreach (var tag in catalogue.Languages)
+        {
+            catalogue.Select(tag);
+            bool english = tag is "en" or "en-US";
+            foreach (var phrase in new[] { AdiRecovery.Action, AdiRecovery.Title, AdiRecovery.Explanation, AdiRecovery.Ready,
+                                           AdiRecovery.Recent, AdiRecovery.Limit, "Copy Diagnostics", "Dismiss" })
+                Require(english == (catalogue.Get(phrase) == phrase), $"{tag}: untranslated recovery phrase");
+            Require(english == (EngineMessage.Translate(failure, catalogue.Get) == failure), $"{tag}: untranslated -29004 message");
+            Require(EngineMessage.Translate(failure, catalogue.Get).Contains("-29004", StringComparison.Ordinal), $"{tag}: Apple code lost");
+        }
+        Require(catalogue.Languages.Length >= 40, "packaged catalogues missing");
+        var pt = new Localisation();
+        pt.Select("pt-BR");
+        Require(pt.Get(AdiRecovery.Action) == "Configurar novo dispositivo de autenticação…" &&
+                pt.Get("Include Zag Containers") == "Incluir Zag Containers" &&
+                EngineMessage.Translate(failure, pt.Get) == "A Apple recusou este início de sessão na primeira etapa, antes de verificar a senha. " +
+                    "A Apple não informou um motivo ao Zag Loader. Evite tentativas repetidas de início de sessão. (código Apple -29004)",
+                "Portuguese recovery control or authentication error");
+        Console.Error.WriteLine($"PASS: recovery smoke test ({offers} offers; notice, menu, unlisted Apple ID, suppression, " +
+                                $"lifecycle and revision {BuildRevision.Current}; {catalogue.Languages.Length} catalogues)");
     }
 
     internal async Task CaptureSmokeAsync(string directory)
@@ -2356,7 +2532,7 @@ public sealed partial class MainWindow : Window
             return;
         busy = true;
         string priorStatus = status.Text;
-        bool operationFailed = false;
+        bool operationFailed = false, promptCancelled = false;
         ClearDesktopNotice("operation-result");
         if (!preserveDiagnostics)
         {
@@ -2386,6 +2562,7 @@ public sealed partial class MainWindow : Window
         {
             // No credentials were submitted to the engine. Returning from
             // the account dialog is not an authentication or engine failure.
+            promptCancelled = true;
             status.Text = priorStatus;
         }
         catch (Exception error) when (error is IOException or InvalidOperationException or UnauthorizedAccessException
@@ -2419,8 +2596,8 @@ public sealed partial class MainWindow : Window
                 if (recoveryEligible.Add(signalled)) recoveryLog.Add("recovery_available");
                 noticeRecovery = AdiRecovery.NoticeAccount(operationFailed, signalled, recoveryEligible);
             }
-            else if (!operationFailed && sessionEmail is { } succeeded)
-                recoveryEligible.Remove(succeeded); // signed in: nothing to recover
+            else if (!operationFailed && !promptCancelled && sessionEmail is { } succeeded)
+                recoveryEligible.Remove(succeeded); // signed in: nothing to recover (a cancelled prompt keeps it)
             newAccount = false;
             sessionEmail = null;
             automaticSessionAccount = null;
@@ -2710,7 +2887,17 @@ public sealed partial class MainWindow : Window
         recoveryLog.Add("recovery_presented", from);
         var sheet = new ChoiceSheet(this, T, AdiRecovery.Title, T(AdiRecovery.Explanation) + "\n\n" + email,
                                     [(AdiRecovery.Title, "recover")]);
-        if (sheet.ShowDialog() != true || sheet.Answer != "recover")
+        bool accepted;
+        if (smokeRecoveryChoice is { } choose)
+        {
+            sheet.Show();
+            sheet.UpdateLayout();
+            bool loaded = sheet.IsLoaded;
+            sheet.Close();
+            accepted = choose() && loaded;
+        }
+        else accepted = sheet.ShowDialog() == true && sheet.Answer == "recover";
+        if (!accepted)
         {
             // Still eligible: the notice and the menu keep offering it.
             recoveryLog.Add("recovery_dismissed", from);
@@ -2731,6 +2918,7 @@ public sealed partial class MainWindow : Window
             status.Text = T(message);
         }, preserveDiagnostics: true);
         recoveryLog.Add("recovery_outcome", ("result", outcome ?? "failed"));
+        smokeRecoveryFinished?.Invoke();
         RenderAccounts();
         if (signIn)
             await SignInAsync(false, email);

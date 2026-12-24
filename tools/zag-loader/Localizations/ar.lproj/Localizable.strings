@@ -1089,7 +1089,7 @@
 "Unsupported imported nested application layout." = "بنية التطبيقات المتداخلة المستوردة غير مدعومة.";
 "Upgrade cancelled." = "ألغيت الصعود";
 "Validated session does not match authenticated account." = "الدورة المقيدة لا تضاهي الحساب الموثق.";
-"{0} (Apple code {1})" = "{0} (رمز آبار) {1})";
+"{0} (Apple code {1})" = "{0} (رمز Apple {1})";
 "{0} App ID slots at last check" = "{0} App ID فتحات في آخر شيك";
 "{0} refreshed · {1} unconfirmed" = "{0} refreshed ; {1} unconfirmed";
 "Collapsed" = "ملتوية";

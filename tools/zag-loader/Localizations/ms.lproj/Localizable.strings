@@ -1089,7 +1089,7 @@
 "Unsupported imported nested application layout." = "Bentangan aplikasi tersarang yang tidak didukung.";
 "Upgrade cancelled." = "Dibatalkan.";
 "Validated session does not match authenticated account." = "Sesi disahkan tidak cocok dengan akun terotentikasi.";
-"{0} (Apple code {1})" = "{0} (kode Apple {1})";
+"{0} (Apple code {1})" = "{0} (kod Apple {1})";
 "{0} App ID slots at last check" = "{0} App ID Slot di pemeriksaan terakhir";
 "{0} refreshed · {1} unconfirmed" = "{0} disegarkan · {1} belum dikonfirmasi";
 "Collapsed" = "Kuncup";

@@ -1089,7 +1089,7 @@
 "Unsupported imported nested application layout." = "Непідтриманий імпортний макет додатків.";
 "Upgrade cancelled." = "Оновлення скасовано.";
 "Validated session does not match authenticated account." = "Виконується сеанс не відповідає автентифікованому обліковому запису.";
-"{0} (Apple code {1})" = "{0} (Додатковий код {1} )";
+"{0} (Apple code {1})" = "{0} (код Apple {1})";
 "{0} App ID slots at last check" = "{0} App ID слоти за останній чек";
 "{0} refreshed · {1} unconfirmed" = "{0} оновлений · {1} unconfirmed";
 "Collapsed" = "Згорнути";

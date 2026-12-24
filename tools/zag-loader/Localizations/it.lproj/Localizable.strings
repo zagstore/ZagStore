@@ -1089,7 +1089,7 @@
 "Unsupported imported nested application layout." = "Non supportato importato layout di applicazione nidificata.";
 "Upgrade cancelled." = "Aggiornamento annullato.";
 "Validated session does not match authenticated account." = "La sessione convalidata non corrisponde all'account autenticato.";
-"{0} (Apple code {1})" = "{0} (codice di applicazione {1} )";
+"{0} (Apple code {1})" = "{0} (codice Apple {1})";
 "{0} App ID slots at last check" = "{0} App ID slot all'ultimo controllo";
 "{0} refreshed · {1} unconfirmed" = "{0} aggiornato · {1} non confermato";
 "Collapsed" = "Compresso";

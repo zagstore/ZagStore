@@ -1089,7 +1089,7 @@
 "Unsupported imported nested application layout." = "Nepodporované importované vnorené rozloženie aplikácie.";
 "Upgrade cancelled." = "Aktualizácia zrušená.";
 "Validated session does not match authenticated account." = "Overené sedenie nezodpovedá overenému účtu.";
-"{0} (Apple code {1})" = "{0} (Jablkový kód {1})";
+"{0} (Apple code {1})" = "{0} (kód Apple {1})";
 "{0} App ID slots at last check" = "{0} App ID sloty pri poslednej kontrole";
 "{0} refreshed · {1} unconfirmed" = "{0} obnovená · {1} nepotvrdená";
 "Collapsed" = "Zrážané";

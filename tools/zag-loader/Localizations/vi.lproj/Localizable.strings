@@ -1089,7 +1089,7 @@
 "Unsupported imported nested application layout." = "Name";
 "Upgrade cancelled." = "Nâng cấp bị hủy bỏ.";
 "Validated session does not match authenticated account." = "Phiên chạy đã thẩm tra không khớp với tài khoản đã xác thực.";
-"{0} (Apple code {1})" = "{0} ( Mã vạch {1})";
+"{0} (Apple code {1})" = "{0} (mã Apple {1})";
 "{0} App ID slots at last check" = "{0} App ID lần thử khe";
 "{0} refreshed · {1} unconfirmed" = "{0} Mới {1} Chưa xác thực";
 "Collapsed" = "Co lại";

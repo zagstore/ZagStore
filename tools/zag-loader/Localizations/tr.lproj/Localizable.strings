@@ -1089,7 +1089,7 @@
 "Unsupported imported nested application layout." = "Desteksiz ithal edilen uygulama düzeni.";
 "Upgrade cancelled." = "Yükselti iptal edildi.";
 "Validated session does not match authenticated account." = "Geçerli seans gerçekleştirilmiş bir hesapla eşleşmez.";
-"{0} (Apple code {1})" = "{0} (Apple kodu {1} )";
+"{0} (Apple code {1})" = "{0} (Apple kodu {1})";
 "{0} App ID slots at last check" = "{0} App ID yuvaları son kontrolde";
 "{0} refreshed · {1} unconfirmed" = "{0} yenilendi · {1} onaylanmadı";
 "Collapsed" = "Collapd";

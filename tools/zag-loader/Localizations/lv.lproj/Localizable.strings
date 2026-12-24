@@ -1089,7 +1089,7 @@
 "Unsupported imported nested application layout." = "Neatbalstīts importēts ligzdas programmas izkārtojums.";
 "Upgrade cancelled." = "Modernizācija atcelta.";
 "Validated session does not match authenticated account." = "Apstiprinātā sesija nesakrīt ar autentificēto kontu.";
-"{0} (Apple code {1})" = "{0} (Ābola kods {1})";
+"{0} (Apple code {1})" = "{0} (Apple kods {1})";
 "{0} App ID slots at last check" = "{0} App ID sloti beidzot pārbaudi";
 "{0} refreshed · {1} unconfirmed" = "{0} atsvaidzināts · {1} neapstiprināts";
 "Collapsed" = "Sabrukuši";

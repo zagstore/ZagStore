@@ -1089,7 +1089,7 @@
 "Unsupported imported nested application layout." = "Amenajarea nesusţinută a aplicaţiilor cu cuiburi importate.";
 "Upgrade cancelled." = "Upgrade anulat.";
 "Validated session does not match authenticated account." = "Sesiunea validată nu corespunde contului autentificat.";
-"{0} (Apple code {1})" = "{0} (Cod Apple {1})";
+"{0} (Apple code {1})" = "{0} (cod Apple {1})";
 "{0} App ID slots at last check" = "Sloturi {0} App ID la ultima verificare";
 "{0} refreshed · {1} unconfirmed" = "{0} reîmprospătat · {1} neconfirmat";
 "Collapsed" = "Colapsed";

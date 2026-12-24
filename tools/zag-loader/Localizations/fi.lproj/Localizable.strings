@@ -1089,7 +1089,7 @@
 "Unsupported imported nested application layout." = "Ei tuettua tuotua pesittyä sovellusta.";
 "Upgrade cancelled." = "Päivitys peruttu.";
 "Validated session does not match authenticated account." = "Validoitu istunto ei vastaa todennettua tiliä.";
-"{0} (Apple code {1})" = "{0} (Applen koodi) {1})";
+"{0} (Apple code {1})" = "{0} (Apple-koodi {1})";
 "{0} App ID slots at last check" = "{0} App ID lähtö viime tarkistaa";
 "{0} refreshed · {1} unconfirmed" = "{0} virkistetty · {1} vahvistamaton";
 "Collapsed" = "Romahtanut";

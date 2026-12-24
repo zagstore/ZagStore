@@ -1,6 +1,6 @@
 param(
-    [Parameter(Mandatory = $true)][string] $Previous,   # installer of the earlier candidate (R3)
-    [Parameter(Mandatory = $true)][string] $Installer   # installer under test (R4)
+    [Parameter(Mandatory = $true)][string] $Previous,   # installer of the earlier candidate
+    [Parameter(Mandatory = $true)][string] $Installer   # installer under test
 )
 # Installed upgrade and restart test (CI only; uses the runner's own profile).
 # 1. Install the previous candidate, then seed its saved settings with 12
@@ -11,6 +11,10 @@ param(
 #    and the update check are held pending; the list must scroll.
 # 4. The remembered Apple IDs and the active one are unchanged afterwards.
 # 5. An unreadable settings file is reported and kept, never overwritten.
+# Saved credentials: 3 synthetic sessions and 5 synthetic ADI device records
+# are written through the previous candidate's store format before the
+# upgrade; afterwards every record file is byte-identical, still decrypts to
+# what was written, and the 3 sessions are shown signed in.
 $ErrorActionPreference = 'Stop'
 $root = Join-Path $env:RUNNER_TEMP 'zag-upgrade-install'
 $data = Join-Path $env:LOCALAPPDATA 'Zag Loader'
@@ -27,6 +31,16 @@ function Launch([string[]] $arguments, [string] $name) {
     if ($run.ExitCode -ne 0) { Get-Content -LiteralPath $log | Write-Error; throw "Startup test '$name' failed (exit $($run.ExitCode))" }
 }
 function Digest([string] $path) { (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash }
+$credentials = Join-Path $data 'Credentials'
+if (Test-Path -LiteralPath $credentials) { throw 'The runner already has Zag Loader credentials; refusing to replace them.' }
+$seedState = Join-Path $env:RUNNER_TEMP 'zag-upgrade-credentials.state'
+function Credentials([string] $mode) {
+    $env:PYTHONPATH = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+    try { python -B (Join-Path $PSScriptRoot 'seed-upgrade-credentials.py') $mode ($accounts -join ',') $seedState }
+    finally { Remove-Item Env:PYTHONPATH -ErrorAction SilentlyContinue }
+    if ($LASTEXITCODE -ne 0) { throw "Saved credential check failed ($mode)" }
+}
+function CredentialDigests { (Get-ChildItem -LiteralPath $credentials -File | Sort-Object Name | ForEach-Object { $_.Name + ' ' + (Digest $_.FullName) }) -join "`n" }
 $accounts = @(1..12 | ForEach-Object { "zag-upgrade-$_@example.invalid" })
 try {
     Install $Previous
@@ -35,11 +49,20 @@ try {
                         Accounts = $accounts; Active = $accounts[3]; PendingSetup = @{} } | ConvertTo-Json -Compress
     [IO.File]::WriteAllText($prefs, $seed, (New-Object Text.UTF8Encoding $false))
     $seeded = Digest $prefs
+    Credentials 'seed'
+    $seededCredentials = CredentialDigests
+    if (@(Get-ChildItem -LiteralPath $credentials -File).Count -ne 8) { throw 'Expected 8 seeded credential records' }
     Install $Installer
     if ((Digest $prefs) -ne $seeded) { throw 'Installing over the previous candidate changed the saved settings.' }
     Write-Host 'PASS: upgrade installation left the saved settings byte-identical'
-    Launch @('12') 'first-launch'
-    Launch @('12') 'restart'
+    $env:ZAG_STARTUP_SIGNED_IN = '3'
+    try {
+        Launch @('12') 'first-launch'
+        Launch @('12') 'restart'
+    } finally { Remove-Item Env:ZAG_STARTUP_SIGNED_IN -ErrorAction SilentlyContinue }
+    if ((CredentialDigests) -cne $seededCredentials) { throw 'The upgrade or a launch changed a saved session or ADI device record.' }
+    Credentials 'verify'
+    Write-Host 'PASS: 3 saved sessions and 5 ADI device records byte-identical and readable after the upgrade and two launches; sessions shown signed in'
     $after = Get-Content -LiteralPath $prefs -Raw | ConvertFrom-Json
     if ((@($after.Accounts) -join "`n") -cne ($accounts -join "`n")) { throw 'Remembered Apple IDs changed across launches.' }
     if ($after.Active -cne $accounts[3]) { throw 'The active Apple ID changed across launches.' }
@@ -64,4 +87,5 @@ try {
     }
 }
 if (-not (Test-Path -LiteralPath $prefs)) { throw 'Uninstalling removed the saved settings.' }
+if ((CredentialDigests) -cne $seededCredentials) { throw 'Uninstalling changed the saved credentials.' }
 Write-Host 'PASS: installed upgrade and restart test (saved settings survive uninstall)'
