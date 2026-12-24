@@ -215,7 +215,9 @@ struct Membership {
     name: Option<String>,
 }
 
-fn personal_team(row: &TeamRow) -> bool {
+/// A well-formed team identifier whose membership Apple does not report as
+/// inactive, expired, disabled, revoked or pending.
+fn active_team(row: &TeamRow) -> bool {
     let statuses = ["inactive", "expired", "disabled", "revoked", "pending"];
     row.team_id.len() == 10
         && row
@@ -226,6 +228,10 @@ fn personal_team(row: &TeamRow) -> bool {
             .status
             .as_deref()
             .is_some_and(|s| statuses.contains(&s.to_ascii_lowercase().as_str()))
+}
+
+fn personal_team(row: &TeamRow) -> bool {
+    active_team(row)
         && (row
             .memberships
             .iter()
@@ -463,6 +469,42 @@ async fn revocable_inventory(
     }
     if candidates.len() > 16 { bail!("Oversized replacement certificate inventory"); }
     Ok(candidates)
+}
+
+#[cfg(test)]
+mod team_tests {
+    use super::*;
+
+    fn row(id: &str, name: &str, status: Option<&str>, kind: Option<&str>, memberships: &[&str]) -> TeamRow {
+        TeamRow {
+            team_id: id.into(),
+            name: Some(name.into()),
+            status: status.map(Into::into),
+            membership_type: kind.map(Into::into),
+            memberships: memberships.iter().map(|m| Membership { name: Some((*m).into()) }).collect(),
+        }
+    }
+
+    #[test]
+    fn free_personal_teams_are_eligible_and_paid_teams_are_not() {
+        let free = row("ABCDE12345", "Jane Doe (Personal Team)", Some("active"), Some("Individual"), &["Xcode Free Provisioning Program"]);
+        let paid = row("FGHIJ67890", "Jane Doe", Some("active"), Some("Individual"), &["Apple Developer Program"]);
+        let company = row("KLMNO13579", "Example Ltd", Some("active"), Some("Company/Organization"), &["Apple Developer Program"]);
+        assert!(personal_team(&free) && active_team(&free));
+        assert!(!personal_team(&paid) && active_team(&paid));
+        assert!(!personal_team(&company) && active_team(&company));
+    }
+
+    #[test]
+    fn inactive_or_malformed_teams_are_never_active() {
+        for status in ["inactive", "Expired", "disabled", "revoked", "pending"] {
+            assert!(!active_team(&row("ABCDE12345", "T", Some(status), Some("Individual"), &["Apple Developer Program"])));
+            assert!(!personal_team(&row("ABCDE12345", "T (Personal Team)", Some(status), None, &[])));
+        }
+        for id in ["abcde12345", "ABCDE1234", "ABCDE123456", "ABCDE-1234"] {
+            assert!(!active_team(&row(id, "T", Some("active"), None, &[])));
+        }
+    }
 }
 
 #[cfg(test)]
@@ -1009,8 +1051,12 @@ async fn run(stage: &mut &'static str) -> Result<(), Report> {
                     "expiresAtMs": expires.checked_mul(1000).ok_or_else(|| report!("Invalid token expiry"))?}))
     } else { None };
     let personal: Vec<_> = teams.iter().filter(|row| personal_team(row)).collect();
+    // Signing uses free Personal Teams only. When the Apple ID has none but has an
+    // active paid Program or organisation team, say so instead of "no team": the
+    // sign-in itself succeeded. No paid team identifier or name leaves the engine.
+    let paid_only = personal.is_empty() && teams.iter().any(|row| active_team(row) && !personal_team(row));
     let choice = relay(
-        json!({"event":"team","account":adsid,"teams":personal.iter()
+        json!({"event":"team","account":adsid,"paid_only":paid_only,"teams":personal.iter()
         .map(|t| json!({"id":t.team_id,"name":t.name})).collect::<Vec<_>>()}),
     )?;
     let team_id = &personal
