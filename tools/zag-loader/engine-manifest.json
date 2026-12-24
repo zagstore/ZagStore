@@ -2,7 +2,7 @@
   "engine": "zag-isideload",
   "version": "0.6.4+zag.1",
   "files": 43,
-  "source_sha256": "8975a1507670fa4a0509b73455a8c8f72ac296d5b869fc6686c0e8515c819eba",
+  "source_sha256": "578bc9b1615e9fe38a7c5f68025a7f7d859febd3e3ed804d70f385754ae8a14c",
   "platforms": [
     "windows-x64",
     "macos-arm64",

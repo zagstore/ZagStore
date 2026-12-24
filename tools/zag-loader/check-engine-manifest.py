@@ -22,14 +22,20 @@ PLATFORMS = ["windows-x64", "macos-arm64", "macos-x86_64"]
 
 
 def engine_state():
-    files = subprocess.run(["git", "-C", str(ROOT), "ls-files", "-z", "--", ENGINE],
-                           check=True, capture_output=True).stdout.decode().split("\0")
-    files = sorted(f for f in files if f and "/target/" not in f)
-    if not files:
+    # Git's stored content (blob ids), so checkouts with CRLF line endings
+    # (Windows) give the same digest; uncommitted engine edits are refused.
+    if subprocess.run(["git", "-C", str(ROOT), "diff", "--quiet", "HEAD", "--", ENGINE]).returncode != 0:
+        raise SystemExit("Engine source has uncommitted changes")
+    rows = subprocess.run(["git", "-C", str(ROOT), "ls-files", "-s", "-z", "--", ENGINE],
+                          check=True, capture_output=True).stdout.decode().split("\0")
+    entries = sorted((row.split("\t", 1)[1], row.split()[1]) for row in rows if row)
+    entries = [(name, blob) for name, blob in entries if "/target/" not in name]
+    if not entries:
         raise SystemExit("Engine source is missing")
     digest = hashlib.sha256()
-    for name in files:
-        digest.update(name.encode() + b"\0" + hashlib.sha256((ROOT / name).read_bytes()).hexdigest().encode() + b"\n")
+    for name, blob in entries:
+        digest.update(name.encode() + b"\0" + blob.encode() + b"\n")
+    files = entries
     cargo = (ROOT / ENGINE / "Cargo.toml").read_text(encoding="utf-8")
     version = re.search(r'^version = "([^"]+)"', cargo, re.M).group(1)
     return {"engine": "zag-isideload", "version": version, "files": len(files),
