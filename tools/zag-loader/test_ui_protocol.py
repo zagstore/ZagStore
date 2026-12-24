@@ -7,6 +7,7 @@ import subprocess
 import sys
 
 from ui_protocol import Channel, AppleFailure, run_native_install
+import ui_protocol
 import ipa_preview
 import tempfile
 import zipfile
@@ -361,7 +362,7 @@ class ProtocolTests(unittest.TestCase):
         channel.apple_failure(failure)
         message = json.loads(out.getvalue())["message"]
         for expected in ("verification code was accepted", "Nothing on this Mac", "may not ask for another code"):
-            self.assertIn(expected, message)
+            self.assertIn(ui_protocol.platform_wording(expected), message)
         self.assertNotIn("reset", message.lower())
 
     def test_retry_after_is_stated_and_validated(self):
@@ -396,7 +397,7 @@ class ProtocolTests(unittest.TestCase):
         channel, output = self.make_channel(b"")
         message = "Apple ID authenticated, but the saved Keychain session could not be read back"
         channel.failure(message)
-        self.assertEqual(json.loads(output.getvalue())["message"], message + ".")
+        self.assertEqual(json.loads(output.getvalue())["message"], ui_protocol.platform_wording(message) + ".")
 
     def test_failure_guidance_is_allowlisted(self):
         channel, out = self.make_channel(b"")
