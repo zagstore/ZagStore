@@ -99,11 +99,11 @@ jobs:
           $env:ZAG_TEST_WINDOWS_ADI_DLL = $dll[0].FullName
           python -B -m unittest -v test_windows_anisette test_auth_timeline test_adi_recovery test_windows_credentials
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Protocol, parity and language catalogue tests (all 40 catalogues)
+      - name: Protocol and parity tests; all 40 language catalogues validated (the catalogue merge tool is macOS-only and tested there)
         working-directory: tools/zag-loader
         shell: pwsh
         run: |
-          python -B -m unittest -v test_ui_protocol test_windows_parity test_language_catalogs
+          python -B -m unittest -v test_ui_protocol test_windows_parity
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -B validate-language-catalogs.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
