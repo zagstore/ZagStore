@@ -17,5 +17,6 @@
     <Compile Include="../app/EngineMessage.cs" Link="EngineMessage.cs" />
     <Compile Include="../app/AccountStartup.cs" Link="AccountStartup.cs" />
     <Compile Include="../app/PreferencesFile.cs" Link="PreferencesFile.cs" />
+    <Compile Include="../app/CodeEntryModel.cs" Link="CodeEntryModel.cs" />
   </ItemGroup>
 </Project>

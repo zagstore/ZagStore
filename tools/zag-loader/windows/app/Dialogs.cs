@@ -117,96 +117,103 @@ internal class FormDialog : Window
         return cancel;
     }
 
-    // The password control owns IME, paste and accessibility. Only the length
-    // drives the visual cells. No digits are copied to labels or automation.
-
-    // Six visible ASCII digits; invalid text is never sent to the helper.
-    // Filled green cells indicate input completion, not server verification.
-    protected void VisibleCodeEntry(TextBox input, Action submit)
+    // Six visible ASCII digits, edited exactly like macOS RefractionCodeInput
+    // (CodeEntryModel mirrors RefractionCodeEdit). The hidden TextBox only receives
+    // keys, IME-free text and paste; its Text stays empty, so digits never reach
+    // undo history, automation values, logs or storage. Filled green ("Live") cells
+    // indicate input completion, not server verification. The sixth valid digit,
+    // or a pasted complete code, submits once through the gate.
+    protected (Func<string> Code, Action Clear) VisibleCodeEntry(TextBox input, Action<string> submit, SubmissionGate gate,
+                                                                Action<bool>? complete = null)
     {
-        input.MaxLength = 6;
+        var digits = CodeEntryModel.Empty();
+        int focus = 0;
         input.Opacity = 0;
+        input.IsUndoEnabled = false;
+        input.AcceptsReturn = false;
+        input.AcceptsTab = false;
         System.Windows.Input.InputMethod.SetIsInputMethodEnabled(input,false);
-        var cells = new System.Windows.Controls.Primitives.UniformGrid { Columns = 6, IsHitTestVisible = false };
-        for (int i=0; i<6; i++)
+        var cells = new System.Windows.Controls.Primitives.UniformGrid { Columns = CodeEntryModel.Length, IsHitTestVisible = false };
+        for (int i=0; i<CodeEntryModel.Length; i++)
             cells.Children.Add(new Border { CornerRadius = new CornerRadius(17), Background = Refraction.Paint("Ghost"),
                 Margin = new Thickness(4,0,4,0), Child = new TextBlock { FontSize = 24, FontWeight = FontWeights.SemiBold,
                     HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } });
-        var host = new Grid { Height = 50 };
+        // Code digits keep left-to-right order in every interface language, as on macOS.
+        var host = new Grid { Height = 50, FlowDirection = FlowDirection.LeftToRight };
         host.Children.Add(input); host.Children.Add(cells);
-        bool submitted = false;
-        bool Valid(string value) => value.Length == 6 && value.All(char.IsAsciiDigit);
+        var warning = new TextBlock { Text = Text("Enter exactly six digits."), Foreground = Refraction.Paint("Attention"),
+            FontSize = 12, TextAlignment = TextAlignment.Center, Margin = new Thickness(0,8,0,0), Visibility = Visibility.Collapsed };
+        string Code() => string.Concat(digits);
         void Draw()
         {
-            var digits = input.Text;
-            for (int i=0;i<6;i++)
+            for (int i=0;i<CodeEntryModel.Length;i++)
             {
                 var cell = (Border)cells.Children[i];
-                bool filled = i < digits.Length && char.IsAsciiDigit(digits[i]);
-                bool focused = input.IsKeyboardFocused && i == Math.Min(5,digits.Length);
-                cell.BorderBrush = Refraction.Paint(filled ? "Live" : focused ? "Accent" : "Edge");
+                bool filled = digits[i].Length == 1;
+                bool focused = input.IsKeyboardFocused && i == focus;
+                cell.BorderBrush = Refraction.Paint(focused ? "Accent" : filled ? "Live" : "Edge");
                 cell.BorderThickness = new Thickness(filled || focused ? 2 : 1);
                 var label = (TextBlock)cell.Child;
-                label.Text = filled ? digits[i].ToString() : "";
+                label.Text = digits[i];
                 label.Foreground = Refraction.Paint(filled ? "Live" : "Ink");
             }
+            AutomationProperties.SetHelpText(input, Text("Verification digit {0} of 6").Replace("{0}", (focus+1).ToString()));
+            complete?.Invoke(!gate.Used && CodeEntryModel.Valid(digits));
         }
-        input.PreviewTextInput += (_,e) => e.Handled = e.Text.Length == 0 || !e.Text.All(char.IsAsciiDigit);
+        void Submit()
+        {
+            if (IsVisible && CodeEntryModel.Valid(digits) && gate.TryEnter()) submit(Code());
+        }
+        void Apply((string[] Digits, int Focus)? edit, bool fromInput)
+        {
+            if (edit is null) { if (fromInput) warning.Visibility = Visibility.Visible; return; }
+            warning.Visibility = Visibility.Collapsed;
+            digits = edit.Value.Digits; focus = edit.Value.Focus;
+            Draw();
+            if (fromInput && CodeEntryModel.Valid(digits) && !gate.Used)
+                // Let the sixth visible cell paint before the dialog closes.
+                Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, new Action(Submit));
+        }
+        input.PreviewTextInput += (_,e) =>
+        {
+            e.Handled = true;
+            if (e.Text.Length > 0 && !gate.Used) Apply(CodeEntryModel.Insert(e.Text, digits, focus), true);
+        };
         DataObject.AddPastingHandler(input,(_,e) =>
         {
-            if (!e.DataObject.GetDataPresent(DataFormats.UnicodeText) || e.DataObject.GetData(DataFormats.UnicodeText) is not string pasted)
-            { e.CancelCommand(); return; }
-            string digits = new string(pasted.Where(char.IsAsciiDigit).ToArray());
-            if (pasted.Any(c=>!char.IsAsciiDigit(c) && c != ' ' && c != '-') || digits.Length is 0 or > 6)
-            { e.CancelCommand(); return; }
-            e.CancelCommand(); input.SelectedText = digits[..Math.Min(digits.Length,6-input.Text.Length+input.SelectionLength)];
+            e.CancelCommand();
+            if (gate.Used) return;
+            var pasted = e.DataObject.GetDataPresent(DataFormats.UnicodeText) ? e.DataObject.GetData(DataFormats.UnicodeText) as string : null;
+            Apply(pasted is null ? null : CodeEntryModel.Insert(pasted, digits, focus), true);
         });
-        input.TextChanged += (_,_) =>
+        input.PreviewKeyDown += (_,e) =>
         {
-            if (input.Text.Any(c=>!char.IsAsciiDigit(c)))
-            { input.Text = new string(input.Text.Where(char.IsAsciiDigit).Take(6).ToArray()); input.CaretIndex = input.Text.Length; return; }
-            Draw();
-            if (!submitted && Valid(input.Text))
+            switch (e.Key)
             {
-                submitted = true;
-                // Let the sixth visible cell paint before closing the dialog.
-                Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, new Action(() =>
-                { if (IsVisible && Valid(input.Text)) submit(); else submitted = false; }));
+                case System.Windows.Input.Key.Back: if (!gate.Used) Apply(CodeEntryModel.Erase(digits, focus, true), false); break;
+                case System.Windows.Input.Key.Delete: if (!gate.Used) Apply(CodeEntryModel.Erase(digits, focus, false), false); break;
+                case System.Windows.Input.Key.Left: focus = Math.Max(0, focus-1); Draw(); break;
+                case System.Windows.Input.Key.Right: focus = Math.Min(CodeEntryModel.Length-1, focus+1); Draw(); break;
+                case System.Windows.Input.Key.Home: focus = 0; Draw(); break;
+                case System.Windows.Input.Key.End: focus = CodeEntryModel.Length-1; Draw(); break;
+                // Enter submits a complete code through the same gate, so it can never
+                // repeat an automatic submission already in progress.
+                case System.Windows.Input.Key.Enter: Submit(); break;
+                case System.Windows.Input.Key.Space: warning.Visibility = Visibility.Visible; break;
+                default: return;
             }
+            e.Handled = true;
+        };
+        host.PreviewMouseLeftButtonDown += (_,e) =>
+        {
+            var x = e.GetPosition(host).X;
+            focus = Math.Clamp((int)(x / Math.Max(1, host.ActualWidth / CodeEntryModel.Length)), 0, CodeEntryModel.Length-1);
+            input.Focus(); Draw(); e.Handled = true;
         };
         input.IsKeyboardFocusedChanged += (_,_) => Draw();
         AutomationProperties.SetName(input,Text("Verification code"));
-        Form.Children.Add(host); Draw();
-    }
-
-    protected void CodeEntry(PasswordBox input,int count)
-    {
-        var cells = new System.Windows.Controls.Primitives.UniformGrid { Columns = count, IsHitTestVisible = false };
-        for (int i=0; i<count; i++)
-            cells.Children.Add(new Border { CornerRadius = new CornerRadius(17), Background = Refraction.Paint("Ghost"),
-                Margin = new Thickness(4,0,4,0), Child = new TextBlock { FontSize = 24,
-                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } });
-        var host = new Grid { Height = 50 };
-        input.Opacity = 0;
-        host.Children.Add(input);
-        host.Children.Add(cells);
-        void Draw()
-        {
-            using var secure = input.SecurePassword;
-            for (int i=0;i<count;i++)
-            {
-                var cell = (Border)cells.Children[i];
-                bool focus = input.IsKeyboardFocused && i == Math.Min(count-1,secure.Length);
-                cell.BorderBrush = Refraction.Paint(focus ? "Accent" : "Edge");
-                cell.BorderThickness = new Thickness(focus ? 2 : 1);
-                ((TextBlock)cell.Child).Text = i < secure.Length ? "•" : "";
-            }
-        }
-        input.PasswordChanged += (_,_) => Draw();
-        input.IsKeyboardFocusedChanged += (_,_) => Draw();
-        AutomationProperties.SetName(input,Text("Verification code"));
-        Form.Children.Add(host);
-        Draw();
+        Form.Children.Add(host); Form.Children.Add(warning); Draw();
+        return (Code, () => { digits = CodeEntryModel.Empty(); focus = 0; input.Clear(); Draw(); });
     }
 }
 
@@ -378,10 +385,18 @@ internal sealed class ReplyDialog : FormDialog
         {
             Form.Children.Add(new TextBlock { Text = message, TextAlignment = TextAlignment.Center,
                 TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0,0,0,16) });
-            VisibleCodeEntry(plain,() => DialogResult = true);
-            var submit = Actions("Pair",() => plain.Text.Length == 6 && plain.Text.All(char.IsAsciiDigit));
+            var gate = new SubmissionGate();
+            Button? submit = null;
+            (pin, clearPin) = VisibleCodeEntry(plain, value => { pinAnswer = value; DialogResult = true; }, gate,
+                ready => { if (submit is not null) submit.IsEnabled = ready; });
+            submit = Actions("Pair",() =>
+            {
+                var value = pin();
+                if (value.Length != 6 || !value.All(char.IsAsciiDigit) || !gate.TryEnter()) return false;
+                pinAnswer = value;
+                return true;
+            });
             submit.IsEnabled = false;
-            plain.TextChanged += (_,_) => submit.IsEnabled = plain.Text.Length == 6 && plain.Text.All(char.IsAsciiDigit);
         }
         else
         {
@@ -391,8 +406,11 @@ internal sealed class ReplyDialog : FormDialog
         Loaded += (_, _) => field.Focus();
     }
 
-    internal string Answer => secure ? password.Password : plain.Text;
-    internal void ClearPassword() { password.Clear(); plain.Clear(); }
+    private Func<string>? pin;
+    private Action? clearPin;
+    private string pinAnswer = "";
+    internal string Answer => pin is not null ? pinAnswer : secure ? password.Password : plain.Text;
+    internal void ClearPassword() { password.Clear(); plain.Clear(); clearPin?.Invoke(); pinAnswer = ""; }
 }
 
 internal sealed class SettingsDialog : FormDialog
@@ -507,7 +525,10 @@ internal sealed class SettingsDialog : FormDialog
 
 internal sealed class VerificationDialog : FormDialog
 {
-    private readonly PasswordBox code = new() { MaxLength = 16 };
+    // Visible digits as on macOS; the sink TextBox never holds the code.
+    private readonly TextBox code = new();
+    private readonly SubmissionGate gate = new();
+    private Action clearCode = () => { };
     internal string Answer { get; private set; } = "";
 
     internal VerificationDialog(Window owner, Func<string, string> text, string message)
@@ -533,28 +554,33 @@ internal sealed class VerificationDialog : FormDialog
                 continue;
             }
             var option = parts[0];
-            var button = new RefractionButton { Content = Text(parts[1]), Margin = new Thickness(0, 0, 6, 6) };
+            // The number's last two digits are data: translate the template, not the row.
+            var label = System.Text.RegularExpressions.Regex.Match(parts[1], @"\ASMS to number ending in ([0-9]{2})\z") is { Success: true } sms
+                ? Text("SMS to number ending in {0}").Replace("{0}", sms.Groups[1].Value)
+                : Text(parts[1]);
+            var button = new RefractionButton { Content = label, Margin = new Thickness(0, 0, 6, 6) };
             button.Foreground = Refraction.Paint("Accent");
-            button.Click += (_, _) => { Answer = option; DialogResult = true; };
+            button.Click += (_, _) => { if (!gate.TryEnter()) return; Answer = option; DialogResult = true; };
             methods.Children.Add(button);
         }
         if (codeAllowed)
         {
             Form.Children.Add(new TextBlock { Text = Text("Enter the six-digit verification code."),
                 Foreground = Refraction.Paint("Secondary"), TextAlignment = TextAlignment.Center, Margin = new Thickness(0,0,0,16) });
-            CodeEntry(code,6);
-            var verify = Actions("Verify",() =>
+            // Submission (sixth digit, complete paste, Enter or Verify) passes the gate
+            // once; the delivery-method buttons stay available until then.
+            Button? verify = null;
+            var (entered, clear) = VisibleCodeEntry(code, value => { Answer = value; DialogResult = true; }, gate,
+                ready => { if (verify is not null) verify.IsEnabled = ready; });
+            clearCode = clear;
+            verify = Actions("Verify",() =>
             {
-                Answer = code.Password;
-                return Answer.Count(char.IsAsciiDigit) == 6 &&
-                       Answer.All(character => char.IsAsciiDigit(character) || character is '-' or ' ');
+                var value = entered();
+                if (value.Length != 6 || !value.All(char.IsAsciiDigit) || !gate.TryEnter()) return false;
+                Answer = value;
+                return true;
             },cancel:false);
             verify.IsEnabled = false;
-            code.PasswordChanged += (_,_) =>
-            {
-                using var value = code.SecurePassword;
-                verify.IsEnabled = value.Length >= 6;
-            };
             Loaded += (_,_) => code.Focus();
         }
         var instruction = string.Join("\n",headings.Where(x => x != "Apple verification options:"));
@@ -571,7 +597,7 @@ internal sealed class VerificationDialog : FormDialog
 
     internal void ClearPassword()
     {
-        code.Clear();
+        clearCode();
         Answer = "";
     }
 }

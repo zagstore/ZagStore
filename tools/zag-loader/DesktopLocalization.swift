@@ -473,6 +473,87 @@ enum DesktopTemplate {
     }
 }
 
+// Structured interface text from the engine (ui_protocol.UIText). Each part is
+// a catalogue template with parameters, or verbatim technical text. Parts are
+// used only when their English rendering reproduces the engine's message
+// exactly, so a translation can never show something the message does not say.
+enum DesktopTextPart: Equatable {
+    indirect case template(String, [DesktopTextArgument], joiner: String)
+    case verbatim(String, joiner: String)
+}
+
+enum DesktopTextArgument: Equatable {
+    case value(String)
+    case template(String, [String])
+}
+
+enum DesktopTextParts {
+    static let maximumParts = 32
+
+    static func parse(_ object: Any?, message: String) -> [DesktopTextPart]? {
+        guard let rows = object as? [[String: Any]], !rows.isEmpty, rows.count <= maximumParts else { return nil }
+        var parts: [DesktopTextPart] = []
+        for row in rows {
+            let joiner = row["j"] as? String ?? ""
+            guard joiner.count <= 2, Set(row.keys).isSubset(of: ["t", "a", "v", "j"]) else { return nil }
+            if let text = row["v"] as? String, row["t"] == nil, row["a"] == nil, text.count <= 2048 {
+                parts.append(.verbatim(text, joiner: joiner))
+            } else if let template = row["t"] as? String, row["v"] == nil, template.count <= 2048 {
+                var arguments: [DesktopTextArgument] = []
+                for item in row["a"] as? [Any] ?? [] {
+                    if let value = item as? String, value.count <= 512 {
+                        arguments.append(.value(value))
+                    } else if let nested = item as? [String: Any], Set(nested.keys).isSubset(of: ["t", "a"]),
+                              let inner = nested["t"] as? String, inner.count <= 1024,
+                              let values = (nested["a"] ?? [String]()) as? [String], values.count <= 8 {
+                        arguments.append(.template(inner, values))
+                    } else { return nil }
+                }
+                guard arguments.count <= 8, (row["a"] == nil || row["a"] is [Any]) else { return nil }
+                parts.append(.template(template, arguments, joiner: joiner))
+            } else { return nil }
+        }
+        return render(parts, lookup: { $0 }, isolate: false) == message ? parts : nil
+    }
+
+    static func render(_ parts: [DesktopTextPart], lookup: (String) -> String, isolate: Bool) -> String {
+        parts.map { part in
+            switch part {
+            case let .verbatim(text, joiner):
+                return joiner + (isolate ? DesktopBidi.isolate(text) : text)
+            case let .template(template, arguments, joiner):
+                let values = arguments.map { argument -> String in
+                    switch argument {
+                    case let .value(value): return value
+                    case let .template(inner, values):
+                        return DesktopTemplate.substitute(lookup(inner), arguments: values, isolate: isolate)
+                    }
+                }
+                return joiner + DesktopTemplate.substitute(lookup(template), arguments: values, isolate: isolate)
+            }
+        }.joined()
+    }
+}
+
+/// The parts last received for each engine message (bounded).
+final class DesktopStructuredText: @unchecked Sendable {
+    static let shared = DesktopStructuredText()
+    private let lock = NSLock()
+    private var parts: [String: [DesktopTextPart]] = [:]
+
+    func register(_ message: String, parts object: Any?) {
+        guard let parsed = DesktopTextParts.parse(object, message: message) else { return }
+        lock.lock(); defer { lock.unlock() }
+        if parts.count >= 64 { parts.removeAll() }
+        parts[message] = parsed
+    }
+
+    func parts(for message: String) -> [DesktopTextPart]? {
+        lock.lock(); defer { lock.unlock() }
+        return parts[message]
+    }
+}
+
 enum DesktopLanguageFlags {
     // A bundled vector flag for the language itself or its declared region;
     // nil selects the native globe. Artwork is never downloaded.

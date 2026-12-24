@@ -623,14 +623,16 @@ def continuation_event(message, approve):
 def two_factor(event, approve):
     numbers = [number for number in event["numbers"]
                if re.fullmatch(r"[0-9]{2}", number["last_two"])][:20]
-    choices = ["d — Send to trusted Apple devices", "q — Cancel"]
+    from ui_protocol import t, join
+    choices = [t("d — Send to trusted Apple devices"), t("q — Cancel")]
     if not event["unknown"]:
-        method = "SMS" if event["sms"] else "trusted device"
-        choices[:0] = [f"c — Enter the current {method} code", f"r — Resend {method} code"]
-    choices += [f"{index} — SMS to number ending in {number['last_two']}"
+        choices[:0] = ([t("c — Enter the current SMS code"), t("r — Resend SMS code")] if event["sms"] else
+                       [t("c — Enter the current trusted device code"), t("r — Resend trusted device code")])
+    choices += [t("{0} — SMS to number ending in {1}", index, number["last_two"])
                 for index, number in enumerate(numbers, 1)]
     heading = "Apple verification options:"
     delivery = event.get("delivery")
+    # l10n: shown
     guidance = {
         "sms_not_resent": "Apple did not send another SMS code. Do not keep resending. Use an earlier code only if still valid, or choose a different verification method.",
         "sms_already_active": "Apple reports an existing SMS challenge; a new text message is not confirmed.",
@@ -638,15 +640,16 @@ def two_factor(event, approve):
         "challenge_active": "A verification challenge is active. Apple has not confirmed that a new code reached your device.",
         "retry": "Apple requested another verification attempt. Use the latest code for the selected method.",
     }
+    lines = [heading]
     if isinstance(delivery, str) and delivery in guidance:
-        heading += "\n" + guidance[delivery]
+        lines.append(guidance[delivery])
     elif event["retry"]:
-        heading += "\nApple requested another verification attempt. Use the latest code for the selected method."
+        lines.append("Apple requested another verification attempt. Use the latest code for the selected method.")
     if not event["unknown"]:
-        heading += "\nPaste your six-digit code directly, or choose an option below."
+        lines.append("Paste your six-digit code directly, or choose an option below.")
     else:
-        heading += "\nChoose a delivery method before entering a code."
-    prompt = heading + "\n" + "\n".join(choices) + "\nEnter your choice: "
+        lines.append("Choose a delivery method before entering a code.")
+    prompt = join(*lines, *choices, "Enter your choice: ", sep="\n")
     from ui_protocol import Channel
     channel = getattr(approve, "__self__", None)
     # The GUI may receive a verification code in this dialog, so use a secure
@@ -707,7 +710,7 @@ TIMELINE_PHASES = frozenset({
     "adi_headers_failed", "adi_state_saved", "anisette_requested", "anisette_returned",
     "apple_password_requested", "apple_two_factor_requested", "apple_signed_in", "apple_rejected",
     "session_restore_requested", "session_rejected", "session_validated",
-    "apple_status", "apple_account_shape", "recovery_eligibility", "adi_provenance_saved",
+    "apple_status", "apple_account_shape", "recovery_eligibility", "adi_provenance_saved", "apple_protocol",
     "reauth_continuation_scheduled", "reauth_continuation_declined", "reauth_continuation_resuming",
     "reauth_continuation_outcome",
 })
@@ -810,6 +813,12 @@ def auth_timeline(approve, phase, **facts):
             require(type(value) is bool, "Invalid timeline value")
         elif key == "reason":
             require(value in RECOVERY_REASONS, "Invalid timeline value")
+        elif key == "trigger":
+            require(value in RECOVERY_TRIGGERS, "Invalid timeline value")
+        elif key == "condition":
+            require(value in PROTOCOL_CONDITIONS, "Invalid timeline value")
+        elif key == "hsc":
+            require(value == 434, "Invalid timeline value")
         elif key == "provenance":
             require(value in ("known", "unknown"), "Invalid timeline value")
         elif key == "age_days":
@@ -832,6 +841,13 @@ def auth_timeline(approve, phase, **facts):
 
 # Why a -29004 sign-in is or is not offered a new authentication device.
 RECOVERY_REASONS = frozenset({"saved_device", "new_device", "no_native"})
+# What made a sign-in eligible: Apple code -29004, or Apple's anisette
+# resynchronisation demand (hsc 434), which the local ADI bridge cannot
+# complete. Both concern this PC's saved authentication device.
+RECOVERY_TRIGGERS = frozenset({"apple_code", "resync_required"})
+PROTOCOL_CONDITIONS = frozenset({"resync_required"})
+# The engine's fixed guidance for AuthProtocolError::ResynchronisationRequired.
+RESYNC_GUIDANCE = "Apple requested authentication resynchronisation that this Loader cannot complete."
 # Windows ADI provisioning as done since 1.2.3 (macOS URLSession request
 # headers and response decoding, 2a934703). Devices provisioned before
 # provenance was recorded report "unknown"; nothing is inferred for them.
@@ -1101,7 +1117,7 @@ class Provisioning:
                         self.store.delete_session(item)
                         channel.send({"type": "session_cleared", "account": email})
                 return config
-            require(self.endpoint and confirm_action(self.approve, f"Use approved anisette service {self.endpoint}?", "ANISETTE", "Continue")
+            require(self.endpoint and confirm_action(self.approve, __import__("ui_protocol").t("Use approved anisette service {0}?", self.endpoint), "ANISETTE", "Continue")
                     == "ANISETTE", "Remote anisette cancelled")
             self.anisette_scope = scope("anisette", self.endpoint, email.casefold())
             return {"provider": "remote", "endpoint": self.endpoint, "email": email, "udid": self.udid,
@@ -1217,10 +1233,10 @@ class Provisioning:
                     "Unexpected runtime App Group request")
             group = runtime_group_identifier(self.team)
             require(message.get("group") == group, "Unexpected runtime App Group")
-            require(confirm_action(self.approve,
+            require(confirm_action(self.approve, __import__("ui_protocol").t(
                 "Zag Containers needs one App Group shared by Zag Store and its LiveProcess extension. "
-                "Allow Apple to register or reuse " + group + " and assign it to those two App IDs? "
-                "Existing signing identities are not replaced by this capability operation.",
+                "Allow Apple to register or reuse {0} and assign it to those two App IDs? "
+                "Existing signing identities are not replaced by this capability operation.", group),
                 "RUNTIME-GROUP", "Continue") == "RUNTIME-GROUP",
                 "Runtime App Group provisioning cancelled")
             return True
@@ -1265,24 +1281,26 @@ class Provisioning:
             # Negative or inconsistent quota fields are not a reliable balance.
             known = (available is not None and available >= 0
                      and (maximum is None or available <= maximum))
-            summary = (f"Apple reports {registered} registered App IDs. "
-                       f"This app uses {len(self.components)} IDs: {reused} reusable, {needed} new. ")
+            from ui_protocol import t, join
+            summary = [t("Apple reports {0} registered App IDs.", registered),
+                       t("This app uses {0} IDs: {1} reusable, {2} new.", len(self.components), reused, needed)]
             if maximum is not None and maximum > 0:
-                summary += f"Apple reports a maximum of {maximum} App IDs. "
+                summary.append(t("Apple reports a maximum of {0} App IDs.", maximum))
             else:
-                summary += "Personal Teams allow up to 10 IDs per 7 days. "
+                summary.append("Personal Teams allow up to 10 IDs per 7 days.")
             if known:
-                summary += f"Apple reports {available} available App ID slots. "
+                summary.append(t("Apple reports {0} available App ID slots.", available))
                 if needed > available:
                     from ui_protocol import AppIDCapacityFailure
                     raise AppIDCapacityFailure(registered, reused, needed, available)
             else:
-                summary += "Apple did not report a usable quota balance; inventory count is not a guaranteed quota balance. "
+                summary.append("Apple did not report a usable quota balance; inventory count is not a guaranteed quota balance.")
                 if needed and registered + needed > 10:
-                    summary += ("The reported inventory suggests insufficient capacity. "
-                                "Cancel and select another eligible Apple ID or wait for IDs to expire "
-                                "unless you know capacity is available. ")
-            summary += "Continue with provisioning? No existing certificates or IDs will be revoked."
+                    summary.append("The reported inventory suggests insufficient capacity. "
+                                   "Cancel and select another eligible Apple ID or wait for IDs to expire "
+                                   "unless you know capacity is available.")
+            summary.append("Continue with provisioning? No existing certificates or IDs will be revoked.")
+            summary = join(*summary)
             require(confirm_action(self.approve, summary, "IMPORT-APP-IDS", "Continue")
                     == "IMPORT-APP-IDS", "Installation cancelled")
             return True
@@ -1322,12 +1340,20 @@ class Provisioning:
                 auth_timeline(self.approve, "apple_rejected", code=code, trace=failure.trace)
             else:
                 auth_timeline(self.approve, "apple_rejected", trace=failure.trace)
-            if os.name == "nt" and code == -29004 and message.get("stage") == "Apple sign-in or verification":
+            sign_in = message.get("stage") == "Apple sign-in or verification"
+            # The engine reports Apple's anisette resynchronisation demand
+            # (GrandSlam Status.hsc 434 at srp-init) by its fixed guidance and
+            # no Apple code; the local ADI bridge cannot synchronise.
+            resync = sign_in and code is None and message.get("network_hint") == RESYNC_GUIDANCE
+            if resync:
+                auth_timeline(self.approve, "apple_protocol", condition="resync_required", hsc=434, operation="srp-init")
+            trigger = "apple_code" if code == -29004 and sign_in else "resync_required" if resync else None
+            if os.name == "nt" and trigger is not None:
                 # Recorded for every such rejection: offered only for a saved device.
                 restored = self.native is not None and getattr(self.native, "restored", False)
-                auth_timeline(self.approve, "recovery_eligibility", eligible=restored,
+                auth_timeline(self.approve, "recovery_eligibility", eligible=restored, trigger=trigger,
                               reason="saved_device" if restored else "new_device" if self.native is not None else "no_native")
-            if (os.name == "nt" and code == -29004 and message.get("stage") == "Apple sign-in or verification"
+            if (os.name == "nt" and trigger is not None
                     and self.native is not None and getattr(self.native, "restored", False)):
                 # Windows: the UI may offer, never start, a new local ADI device.
                 from ui_protocol import Channel
@@ -1580,10 +1606,10 @@ class AppIDInventory(Provisioning):
                     require(len(selected) == 1, "Selected certificate is no longer available")
                     index = selected[0]
                     serial = self.inventory[index]["serial"]
-                    require(confirm_action(self.approve,
-                        f"Revoke development certificate SN {serial} for Personal Team {self.team}? "
+                    require(confirm_action(self.approve, __import__("ui_protocol").t(
+                        "Revoke development certificate SN {0} for Personal Team {1}? "
                         "Every app signed with this certificate may stop working on all devices. "
-                        "No replacement will be issued and local keys will be retained.",
+                        "No replacement will be issued and local keys will be retained.", serial, self.team),
                         "REVOKE-CERTIFICATE", "Revoke Certificate") == "REVOKE-CERTIFICATE",
                         "Certificate revocation cancelled")
                     self.revocation_requested = True

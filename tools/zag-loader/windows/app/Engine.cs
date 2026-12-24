@@ -75,7 +75,7 @@ internal static class Engine
             {
                 var code=parsed.RootElement.Field("error").Text("code");
                 var safe=System.Text.RegularExpressions.Regex.IsMatch(code,@"\A[a-z0-9_]{1,64}\z") ? code : "unknown_error";
-                throw new InvalidOperationException("Apple TV pairing could not be verified ("+safe+").");
+                throw new InvalidOperationException("Apple TV pairing could not be verified ("+safe+")."); // l10n-exempt shown via the "Apple TV pairing could not be verified ({0})." template (EngineMessage)
             }
             return parsed.RootElement.Clone();
         }
@@ -247,6 +247,8 @@ internal static class Engine
                 switch (item.Text("type"))
                 {
                     case "prompt":
+                        if (item.TryGetProperty("parts", out var promptParts))
+                            EngineMessage.Register(item.Text("message"), promptParts);
                         var answer = await prompt(item);
                         if (answer is null && item.Text("message") is
                             ("Apple ID session credentials: " or "Apple ID credentials: " or "Apple ID session: "))
@@ -267,6 +269,8 @@ internal static class Engine
                             .Replace("Mac's date, macOS trust settings", "PC's date, Windows trust settings")
                             .Replace("Keychain", "Windows credential store");
                         LastFailureAdjusted = failure != original;
+                        if (item.TryGetProperty("parts", out var failureParts))
+                            EngineMessage.Register(failure, failureParts);
                         break;
                     default:
                         observe(item);

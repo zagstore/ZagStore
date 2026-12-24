@@ -197,6 +197,10 @@ enum DesktopLanguage: String, CaseIterable, Identifiable {
     }
     // Display-only formatting. The engine's raw message and action are never changed.
     static func engineMessage(_ message: String) -> String {
+        if let parts = DesktopStructuredText.shared.parts(for: message) {
+            let id = currentID
+            return DesktopTextParts.render(parts, lookup: { library.value($0, language: id) ?? $0 }, isolate: isRightToLeft(id))
+        }
         let exact = copy(message)
         if exact != message { return exact }
         let patterns: [(String, String)] = [
@@ -3784,6 +3788,7 @@ final class InstallerController: ObservableObject {
                     task?.terminate()
                     return
                 }
+                DesktopStructuredText.shared.register(message, parts: object["parts"])
                 let confirmation = object["confirmation"] as? String
                 let action = object["action"] as? String
                 guard (confirmation == nil && action == nil) || (!secure && confirmation?.isEmpty == false && (["Install", "Upgrade", "Replace", "Continue", "Resume Setup", "Create Certificate", "Update", "Reinstall", "Request"].contains(action ?? "") || (action == "Remove extensions" && confirmation == "REMOVE EXTENSIONS") || (checkingCertificates && action == "Revoke Certificate" && confirmation == "REVOKE-CERTIFICATE"))) else {
@@ -4063,6 +4068,7 @@ final class InstallerController: ObservableObject {
             case "error":
                 receivedError = true
                 status = (object["message"] as? String) ?? "Installation failed"
+                DesktopStructuredText.shared.register(status, parts: object["parts"])
                 // Engine error events contain fixed local guidance, not raw child output.
                 safeFailure = String(status.prefix(512))
                 diagnosticErrors.append(safeFailure)
@@ -9033,7 +9039,7 @@ private struct InstallerView: View {
                     if accountPrompt {
                         let accounts = RememberedAccounts.decode(rememberedAppleIDs)
                         if !accounts.isEmpty {
-                            Menu("Choose remembered Apple ID") {
+                            Menu(DesktopLanguage.copy("Choose remembered Apple ID")) {
                                 ForEach(accounts, id: \.self) { account in
                                     Button(account) { reply = account; rememberAccount = true }
                                 }

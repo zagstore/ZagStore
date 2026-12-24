@@ -47,10 +47,12 @@ IDENTITY_REJECTION_CAPABILITY = "identity-rejection-v1"
 # authenticated "kept" answer instead of refusing the transferred identity.
 IDENTITY_KEPT_CAPABILITY = "identity-kept-v1"
 IDENTITY_REPLACEMENT_CAPABILITY = "identity-replacement-retry-v1"
+# l10n: shown
 KEPT_GUIDANCE = ("Zag Store on this device already has its own working signing identity for this Apple ID and team, "
                  "so it kept it and signs apps with it. No certificate was created, replaced or revoked. This copy of "
                  "Zag Store was signed by this computer, so renew it from here, or reinstall it from Zag Store on the device.")
 # Receiver refusal reasons. Each maps to a distinct, non-destructive recovery.
+# l10n: shown
 IDENTITY_REJECTIONS = {
     "existing-identity-active": (
         "Zag Store on this device already uses a different signing certificate that Apple still lists as active. "
@@ -80,6 +82,7 @@ IDENTITY_REJECTIONS = {
 }
 
 
+# l10n: shown
 UNCONFIRMED_GUIDANCE = ("Signing identity delivered over USB, but Zag Store has not confirmed that it adopted it. "
                         "Check the Signing Setup screen on the device. Retrying is safe and sends the same certificate.")
 

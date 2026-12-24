@@ -265,7 +265,19 @@ Check(AdiRecovery.Outcome(false, "limit") == (AdiRecovery.Limit, false), "the ar
         "{\"type\":\"auth_timeline\",\"phase\":\"adi_state\",\"t\":9,\"state\":\"found\",\"provenance\":\"unknown\",\"provisioned_by\":\"unknown\",\"schema\":\"unknown\"}");
     Check(AuthTimeline.Line(legacy.RootElement)!.EndsWith("provenance=unknown provisioned_by=unknown schema=unknown"),
           "a legacy device reports unknown, without an invented age");
+    // R6 field report: Apple's anisette resynchronisation demand (hsc 434).
+    using var resync = System.Text.Json.JsonDocument.Parse(
+        "{\"type\":\"auth_timeline\",\"phase\":\"apple_protocol\",\"t\":7,\"condition\":\"resync_required\",\"hsc\":434,\"operation\":\"srp-init\"}");
+    Check(AuthTimeline.Line(resync.RootElement) == "+7 ms apple_protocol operation=srp-init condition=resync_required hsc=434",
+          "the resynchronisation condition is shown in Copy Diagnostics");
+    using var resyncEligible = System.Text.Json.JsonDocument.Parse(
+        "{\"type\":\"auth_timeline\",\"phase\":\"recovery_eligibility\",\"t\":8,\"eligible\":true,\"reason\":\"saved_device\",\"trigger\":\"resync_required\"}");
+    Check(AuthTimeline.Line(resyncEligible.RootElement) == "+8 ms recovery_eligibility eligible=true reason=saved_device trigger=resync_required",
+          "the recovery trigger is shown with the eligibility decision");
     foreach (var bad in new[] {
+        "{\"type\":\"auth_timeline\",\"phase\":\"apple_protocol\",\"t\":9,\"condition\":\"other\"}",
+        "{\"type\":\"auth_timeline\",\"phase\":\"apple_protocol\",\"t\":9,\"hsc\":435}",
+        "{\"type\":\"auth_timeline\",\"phase\":\"recovery_eligibility\",\"t\":9,\"trigger\":\"anything\"}",
         "{\"type\":\"auth_timeline\",\"phase\":\"adi_state\",\"t\":9,\"provisioned_by\":\"user@example.com\"}",
         "{\"type\":\"auth_timeline\",\"phase\":\"adi_state\",\"t\":9,\"schema\":\"guess\"}",
         "{\"type\":\"auth_timeline\",\"phase\":\"recovery_eligibility\",\"t\":9,\"reason\":\"other\"}" })
@@ -354,6 +366,57 @@ Check(AuthTimeline.Line(Event("{\"type\":\"auth_timeline\",\"phase\":\"reauth_co
       "a wait beyond 120 seconds is refused");
 Check(AuthTimeline.Line(Event("{\"type\":\"auth_timeline\",\"phase\":\"reauth_continuation_outcome\",\"t\":1,\"outcome\":\"user@example.invalid\"}")) is null,
       "an unknown outcome is refused");
+// Apple ID verification and Apple TV PIN entry: macOS RefractionCodeEdit semantics.
+{
+    var e0 = CodeEntryModel.Empty();
+    var typed = CodeEntryModel.Insert("4", e0, 0)!.Value;
+    Check(typed.Digits[0] == "4" && typed.Focus == 1, "a typed digit fills the focused cell and advances focus");
+    var over = CodeEntryModel.Insert("7", typed.Digits, 0)!.Value;
+    Check(over.Digits[0] == "7" && over.Digits.Count(d => d.Length == 1) == 1, "typing into a filled cell replaces it, never concatenates");
+    foreach (var paste in new[] { "123456", "123 456", "12-34-56", " 123456\n" })
+    {
+        var full = CodeEntryModel.Insert(paste, typed.Digits, 3)!.Value;
+        Check(string.Concat(full.Digits) == "123456" && full.Focus == 5 && CodeEntryModel.Valid(full.Digits),
+              $"a complete pasted code fills from the first cell wherever the focus is ({paste.Trim().Length} chars)");
+    }
+    Check(CodeEntryModel.Insert("12a456", e0, 0) is null && CodeEntryModel.Insert("1234567", e0, 0) is null &&
+          CodeEntryModel.Insert("١٢٣٤٥٦", e0, 0) is null && CodeEntryModel.Insert(" ", e0, 0) is null,
+          "letters, seven digits, non-ASCII digits and blanks are refused without changing the cells");
+    Check(CodeEntryModel.Insert("123", e0, 4) is null, "a partial paste that would overflow the last cell is refused");
+    var five = CodeEntryModel.Insert("12345", e0, 0)!.Value;
+    Check(!CodeEntryModel.Valid(five.Digits) && five.Focus == 5, "five digits are not complete and focus the sixth cell");
+    var back = CodeEntryModel.Erase(five.Digits, 5, true)!.Value;
+    Check(back.Digits[4] == "" && back.Focus == 4 && back.Digits[3] == "4",
+          "Backspace on an empty cell clears the previous digit and moves focus back");
+    var here = CodeEntryModel.Erase(five.Digits, 2, true)!.Value;
+    Check(here.Digits[2] == "" && here.Focus == 2 && here.Digits[3] == "4", "Backspace on a filled cell clears only that cell");
+    var del = CodeEntryModel.Erase(five.Digits, 0, false)!.Value;
+    Check(del.Digits[0] == "" && del.Focus == 0, "Delete clears the focused cell without moving focus");
+    Check(CodeEntryModel.Erase(e0, 0, true)!.Value.Focus == 0, "Backspace in the first empty cell stays in the first cell");
+    var gap = CodeEntryModel.Insert("123456", e0, 0)!.Value.Digits; gap[2] = "";
+    Check(!CodeEntryModel.Valid(gap) && !CodeEntryModel.Valid(["1","2","3","4","5","66"]), "a code with an empty or oversized cell is never valid");
+    var gate = new SubmissionGate();
+    int sent = 0;
+    foreach (var _ in new[] { "sixth digit", "Enter", "Verify", "Enter again" }) if (gate.TryEnter()) sent++;
+    Check(sent == 1 && gate.Used, "one completed entry is submitted exactly once across auto-submit, Enter and Verify");
+    Check(new SubmissionGate().TryEnter(), "a new prompt after an incorrect code accepts a new submission");
+    var dialogs = File.ReadAllText(Path.Combine(appSource, "Dialogs.cs"));
+    var verification = dialogs[dialogs.IndexOf("internal sealed class VerificationDialog", StringComparison.Ordinal)..];
+    verification = verification[..verification.IndexOf("internal sealed record CertificateRow", StringComparison.Ordinal)];
+    Check(!verification.Contains("PasswordBox") && verification.Contains("VisibleCodeEntry(code,") &&
+          !dialogs.Contains("protected void CodeEntry(PasswordBox"),
+          "Apple ID verification uses the visible digit entry, not the masked one");
+    var entry = dialogs[dialogs.IndexOf("VisibleCodeEntry(TextBox input", StringComparison.Ordinal)..];
+    entry = entry[..entry.IndexOf("internal static class Question", StringComparison.Ordinal)];
+    Check(entry.Contains("gate.TryEnter()") && entry.Contains("Key.Enter: Submit()") && entry.Contains("e.CancelCommand()") &&
+          !entry.Contains("input.Text =") && !entry.Contains("SelectedText") && entry.Contains("\"Live\"") &&
+          entry.Contains("FlowDirection.LeftToRight") && entry.Contains("IsUndoEnabled = false"),
+          "the entry keeps digits out of the sink TextBox, submits through the gate, and paints complete cells green");
+    Check(verification.Contains("if (!gate.TryEnter()) return; Answer = option;"),
+          "a delivery-method button cannot follow an automatic code submission");
+    Check(!System.Text.RegularExpressions.Regex.IsMatch(code, @"(Log|Trace|Timeline|WriteLine)\w*\([^;]*(Answer|entered\(\)|pin\(\)|Code\(\))"),
+          "no verification code or PIN value is passed to logs, traces or diagnostics");
+}
 var continuationMessage = "Your verification code was accepted, but Apple's sign-in service is temporarily unavailable. Please wait a few minutes and try signing in again.";
 Check(EngineMessage.Translate(continuationMessage, s => s == continuationMessage ? "TRANSLATED" : s) == "TRANSLATED",
       "the continuation failure is translated as one catalogue phrase");

@@ -36,6 +36,7 @@ def verify_target(helper, record, udid, os_version):
 
 
 # Never surface arbitrary native messages: they can contain private device data.
+# l10n: shown
 NATIVE_FAILURE_MESSAGES = {
     "already_installed": "The existing app is not eligible for in-place replacement.",
     "destination_mismatch": "Existing application identity or version could not be verified. No replacement was performed.",
@@ -103,8 +104,12 @@ def install(helper, record, udid, signed, digest, bundle, version, build, expect
                     "Native installer confirmation did not match the selected application and device")
             verb = phrases[expected]
             label = {"INSTALL": "Install", "REINSTALL": "Reinstall", "UPDATE": "Update"}[verb]
-            detail = " as an in-place replacement without uninstalling" if verb != "INSTALL" else ""
-            channel.ask(f"{label} this signed tvOS application{detail} on the selected Apple TV?\n{bundle} · {version} ({build})",
+            from ui_protocol import t, join, verbatim
+            question = (t("Install this signed tvOS application on the selected Apple TV?") if verb == "INSTALL" else
+                        t("Reinstall this signed tvOS application as an in-place replacement without uninstalling on the selected Apple TV?"
+                          if verb == "REINSTALL" else
+                          "Update this signed tvOS application as an in-place replacement without uninstalling on the selected Apple TV?"))
+            channel.ask(join(question, verbatim(f"{bundle} · {version} ({build})"), sep="\n"),
                         confirmation=expected, action=label)
             child.stdin.write((expected + "\n").encode("ascii")); child.stdin.flush()
             channel.progress("installation")
@@ -192,7 +197,7 @@ def main():
                 suffix = ext.imported_suffix(args.bundle)
                 source, components = ext.component_plan(app, suffix, device_os=args.os)
                 if args.remove_extensions and len(components) > 1:
-                    channel.ask(f"Remove all {len(components)-1} extension(s) from the private signing copy? Top Shelf and other features may stop working. The original IPA will not change.",
+                    channel.ask(__import__("ui_protocol").t("Remove all {0} extension(s) from the private signing copy? Top Shelf and other features may stop working. The original IPA will not change.", len(components)-1),
                                 confirmation="REMOVE EXTENSIONS", action="Remove extensions")
                     source, components = ext.remove_extensions(app, suffix, device_os=args.os)
                 if len(components) > 1:
@@ -200,8 +205,8 @@ def main():
                     require(capabilities.get("ok") is True and capabilities.get("native_install_dev") is True
                             and capabilities.get("tvos_app_extensions") is True,
                             "This native tvOS helper does not yet support application extensions")
-                channel.ask(f"Provision this tvOS app and its {len(components)-1} extension(s) ({len(components)} App IDs total) for the selected Apple TV? "
-                            "Existing certificates will be reused, never revoked.",
+                channel.ask(__import__("ui_protocol").t("Provision this tvOS app and its {0} extension(s) ({1} App IDs total) for the selected Apple TV? "
+                            "Existing certificates will be reused, never revoked.", len(components)-1, len(components)),
                             confirmation="PROVISION", action="Continue")
                 def choose_team(teams):
                     rows = [r for r in teams if isinstance(r, dict) and isinstance(r.get("id"), str) and tv.artifact().TEAM.fullmatch(r["id"])]
@@ -209,7 +214,8 @@ def main():
                     if len(rows) == 1:
                         return rows[0]["id"]
                     choices = "\n".join(f"{i}. {r['id']}" for i, r in enumerate(rows, 1))
-                    choice = channel.ask("Choose a Personal Team by number:\n" + choices)
+                    choice = channel.ask(__import__("ui_protocol").join("Choose a Personal Team by number:",
+                                                                        __import__("ui_protocol").verbatim(choices), sep="\n"))
                     require(choice.isascii() and choice.isdecimal() and len(choice) <= 3 and 1 <= int(choice) <= len(rows), "Invalid Personal Team selection")
                     return rows[int(choice)-1]["id"]
                 channel.progress("authentication")
@@ -239,6 +245,7 @@ def main():
         return 1
     except (ValueError, OSError, KeyError, TypeError, subprocess.SubprocessError) as error:
         # Do not expose arbitrary child errors, credentials or filesystem paths.
+        # l10n: shown
         safe = str(error) if isinstance(error, ValueError) and str(error) in {
             "Apple TV connection could not be verified", "Apple TV pairing did not match",
             "Selected Apple TV identity or version changed", "The selected IPA changed after import",
@@ -260,7 +267,7 @@ def main():
             "Unexpected native installation confirmation",
             "Native Apple TV installation failed. Check the device before retrying.",
         }.union(NATIVE_FAILURE_MESSAGES.values()) else "tvOS operation did not complete. Check the selected IPA, Apple TV connection and signing identity before retrying."
-        channel.send({"type":"error", "message":safe})
+        channel.error(__import__("ui_protocol").t(safe))
         return 1
 
 

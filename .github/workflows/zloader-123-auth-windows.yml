@@ -1,4 +1,4 @@
-name: Zag Loader 1.2.3 Windows shared 0.6.4 engine candidate (R6 auth064-continuation - post-2FA continuation, shared engine, core terminology; upgrade from R5)
+name: Zag Loader 1.2.3 (8) Windows R7 final candidate (shared 0.6.4 engine, R7 localisation, 2FA parity; upgrade from R5)
 on:
   push:
     branches: ['candidate/loader-auth-064-windows']
@@ -141,7 +141,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           $zip = Join-Path $env:RUNNER_TEMP 'windows-candidate/ZagLoader-1.2.3-build.8-windows-x64.zip'
-          $check = Join-Path $env:RUNNER_TEMP 'r6-contents'
+          $check = Join-Path $env:RUNNER_TEMP 'r7-contents'
           [IO.Compression.ZipFile]::ExtractToDirectory($zip, $check)
           $version = [Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $check 'ZagLoader.dll'))
           if ($version.ProductVersion -cne "1.2.3+$env:GITHUB_SHA") { throw "Packaged revision $($version.ProductVersion) is not $env:GITHUB_SHA" }
@@ -167,31 +167,31 @@ jobs:
           ZAG_EXPECTED_REVISION: ${{ github.sha }}
         run: |
           tools/zag-loader/windows/gui-smoke.ps1 -Installer (Join-Path $env:RUNNER_TEMP 'windows-candidate/ZagLoader-1.2.3-build.8-windows-x64-unsigned.exe')
-      - name: Split and label the R6 packages
+      - name: Split and label the R7 packages
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $out = Join-Path $env:RUNNER_TEMP 'windows-candidate'
           $sums = Get-Content (Join-Path $out 'SHA256SUMS.txt')
           foreach ($kind in @(@('installer', 'ZagLoader-1.2.3-build.8-windows-x64-unsigned.exe'), @('portable', 'ZagLoader-1.2.3-build.8-windows-x64.zip'))) {
-            $dir = Join-Path $env:RUNNER_TEMP "r6-$($kind[0])"
+            $dir = Join-Path $env:RUNNER_TEMP "r7-$($kind[0])"
             $null = New-Item -ItemType Directory -Path $dir -Force
             Copy-Item (Join-Path $out $kind[1]) $dir
             $line = @($sums | Where-Object { $_.EndsWith("  $($kind[1])", [StringComparison]::Ordinal) })
             if ($line.Count -ne 1) { throw "No checksum for $($kind[1])" }
             Set-Content (Join-Path $dir 'SHA256SUMS.txt') $line -Encoding ascii
-            Set-Content (Join-Path $dir 'CANDIDATE.txt') @('Zag Loader 1.2.3 (8) Windows x64 - private candidate auth064-continuation-r6 (not a release)', "Source revision: $env:GITHUB_SHA", "CI run: $env:GITHUB_RUN_ID", "Shared engine: $((Get-Content tools/zag-loader/engine-manifest.json -Raw | ConvertFrom-Json).version) $((Get-Content tools/zag-loader/engine-manifest.json -Raw | ConvertFrom-Json).source_sha256)") -Encoding ascii
+            Set-Content (Join-Path $dir 'CANDIDATE.txt') @('Zag Loader 1.2.3 (8) Windows x64 - private candidate r7-final (not a release)', "Source revision: $env:GITHUB_SHA", "CI run: $env:GITHUB_RUN_ID", "Shared engine: $((Get-Content tools/zag-loader/engine-manifest.json -Raw | ConvertFrom-Json).version) $((Get-Content tools/zag-loader/engine-manifest.json -Raw | ConvertFrom-Json).source_sha256)") -Encoding ascii
             Write-Host $line
           }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: ZagLoader-1.2.3-build.8-windows-x64-auth064-continuation-r6-installer
-          path: ${{ runner.temp }}/r6-installer
+          name: ZagLoader-1.2.3-build.8-windows-x64-r7-final-installer
+          path: ${{ runner.temp }}/r7-installer
           if-no-files-found: error
           retention-days: 7
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: ZagLoader-1.2.3-build.8-windows-x64-auth064-continuation-r6-portable
-          path: ${{ runner.temp }}/r6-portable
+          name: ZagLoader-1.2.3-build.8-windows-x64-r7-final-portable
+          path: ${{ runner.temp }}/r7-portable
           if-no-files-found: error
           retention-days: 7

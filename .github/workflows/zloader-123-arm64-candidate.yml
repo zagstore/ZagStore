@@ -1,4 +1,4 @@
-name: Zag Loader ARM64 1.2.3 (8) private candidate auth064-continuation-r6 (shared 0.6.4 engine)
+name: Zag Loader ARM64 1.2.3 (8) private R7 final candidate (shared 0.6.4 engine)
 
 # Start when the Intel build's exact dependency lockfile is supplied.
 # No source or production release is changed by this workflow.
@@ -164,24 +164,24 @@ jobs:
 
           # The inner ditto ZIP preserves executable modes and framework links
           # when transported through the outer GitHub Actions artifact.
-          /usr/bin/ditto -c -k --sequesterRsrc --keepParent "$APP" "$OUT/Zag-Loader-1.2.3-build.8-arm64-auth064-continuation-r6.zip"
+          /usr/bin/ditto -c -k --sequesterRsrc --keepParent "$APP" "$OUT/Zag-Loader-1.2.3-build.8-arm64-r7-final.zip"
           (
             cd "$OUT"
-            /usr/bin/shasum -a 256 Zag-Loader-1.2.3-build.8-arm64-auth064-continuation-r6.zip > SHA256SUMS
+            /usr/bin/shasum -a 256 Zag-Loader-1.2.3-build.8-arm64-r7-final.zip > SHA256SUMS
             /usr/bin/shasum -a 256 -c SHA256SUMS
           )
           printf '%s\n' "$ZLOADER_SOURCE_REVISION" > "$OUT/source-revision.txt"
           cp tools/zag-loader/engine-manifest.json "$OUT/engine-manifest.json"
           git submodule status --recursive > "$OUT/submodules.txt"
           /usr/bin/shasum -a 256 tools/zag-loader/native-usb/Cargo.lock tools/zag-loader/native-tvos/Cargo.lock > "$OUT/native-locks.sha256"
-          printf '%s\n' 'Private ad-hoc signed ARM64 1.2.3 (8) test candidate auth064-continuation-r6; not a release, not notarised. Shared 0.6.4 engine. Physical Apple Silicon validation pending.' > "$OUT/README.txt"
+          printf '%s\n' 'Private ad-hoc signed ARM64 1.2.3 (8) test candidate r7-final; not a release, not notarised. Shared 0.6.4 engine. Physical Apple Silicon validation pending.' > "$OUT/README.txt"
 
       - name: Upload ARM64 build artifact (no release or feed publication)
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: zag-loader-1.2.3-build.8-arm64-auth064-continuation-r6
+          name: zag-loader-1.2.3-build.8-arm64-r7-final
           path: |
-            ${{ runner.temp }}/zloader-ci/Zag-Loader-1.2.3-build.8-arm64-auth064-continuation-r6.zip
+            ${{ runner.temp }}/zloader-ci/Zag-Loader-1.2.3-build.8-arm64-r7-final.zip
             ${{ runner.temp }}/zloader-ci/SHA256SUMS
             ${{ runner.temp }}/zloader-ci/source-revision.txt
             ${{ runner.temp }}/zloader-ci/submodules.txt

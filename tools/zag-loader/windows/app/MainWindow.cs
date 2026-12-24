@@ -2095,6 +2095,7 @@ public sealed partial class MainWindow : Window
 
     /// Installed startup test (CI only, --startup-test): real saved settings,
     /// with device discovery, Apple TV and update checks held pending.
+    // l10n-exempt-begin smoke tests: CI and developer output, never shown to users
     internal async Task StartupSmokeAsync(int expected, bool unreadable)
     {
         static void Require(bool ok, string what)
@@ -2521,6 +2522,7 @@ public sealed partial class MainWindow : Window
         RefreshContainersOption();
     }
 
+    // l10n-exempt-end
     private static bool ValidDeviceId(string id) =>
         Regex.IsMatch(id, @"\A(?:[0-9A-Fa-f]{40}|[0-9A-Fa-f]{8}-[0-9A-Fa-f]{16})\z");
 
@@ -2574,7 +2576,7 @@ public sealed partial class MainWindow : Window
         if (StartupTestGate is null)
             Question.Show(this, T(message), "Zag Loader", MessageBoxButton.OK, MessageBoxImage.Warning, MessageBoxResult.OK);
         else
-            Console.Error.WriteLine("Startup test: settings problem reported (" + preferencesState + ")");
+            Console.Error.WriteLine("Startup test: settings problem reported (" + preferencesState + ")"); // l10n-exempt test output
     }
 
     private Task RunOperationAsync(Func<Task> execute) => RunOperationAsync(OperationScope.Device, execute);
@@ -2817,7 +2819,7 @@ public sealed partial class MainWindow : Window
         var message = prompt.Text("message");
         var confirmation = prompt.Text("confirmation");
         if (!string.IsNullOrEmpty(confirmation))
-            return Task.FromResult(Question.Show(this, T(message), Title,
+            return Task.FromResult(Question.Show(this, EngineMessage.Translate(message, T), Title,
                 MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel)
                 == MessageBoxResult.OK ? confirmation : null);
         if (message == SessionReuse.Prompt && prompt.Flag("secure") && automaticSessionAccount is { } reuse)
@@ -2914,7 +2916,7 @@ public sealed partial class MainWindow : Window
             return Choose("Signing Setup", message.Split(" Type HANDOFF")[0], [("Transfer signing key", "HANDOFF")]);
         if (!prompt.Flag("secure") && message != "Apple ID: " && !message.Contains("24-character verification code", StringComparison.Ordinal))
             throw new InvalidOperationException(T("Unrecognised request. The operation was cancelled."));
-        var dialog = new ReplyDialog(this, T, T(message), prompt.Flag("secure") || message.Contains("verification code"));
+        var dialog = new ReplyDialog(this, T, EngineMessage.Translate(message, T), prompt.Flag("secure") || message.Contains("verification code"));
         string? answer = dialog.ShowDialog() == true ? dialog.Answer : null;
         dialog.ClearPassword();
         return Task.FromResult(answer);

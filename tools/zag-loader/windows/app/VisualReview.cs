@@ -1,3 +1,4 @@
+// l10n-exempt-begin visual review fixture: sample content for screenshot review builds
 #if VISUAL_REVIEW
 using System.IO;
 using System.Windows;
@@ -105,3 +106,4 @@ public sealed partial class MainWindow
     }
 }
 #endif
+// l10n-exempt-end

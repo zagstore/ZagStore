@@ -167,13 +167,16 @@ class RecoveryOfferTests(unittest.TestCase):
         portal.native.restored = restored
         return portal, events
 
-    def offers(self, restored, code, stage="Apple sign-in or verification", nt=True):
+    def failure(self, restored, code, stage="Apple sign-in or verification", nt=True, hint=None):
         from unittest.mock import patch
         portal, events = self.portal(restored)
         with patch.object(desktop.os, "name", "nt" if nt else "posix"), patch.object(desktop, "TIMELINE_ENABLED", nt):
             with self.assertRaises(Exception):
-                portal.handle({"event": "failure", "stage": stage, "code": code})
-        return b"adi_recovery_available" in events.getvalue()
+                portal.handle({"event": "failure", "stage": stage, "code": code, "network_hint": hint})
+        return events.getvalue()
+
+    def offers(self, restored, code, stage="Apple sign-in or verification", nt=True, hint=None):
+        return b"adi_recovery_available" in self.failure(restored, code, stage, nt, hint)
 
     def test_offered_only_for_minus_29004_with_a_saved_profile_on_windows(self):
         self.assertTrue(self.offers(True, -29004))
@@ -199,6 +202,59 @@ class RecoveryOfferTests(unittest.TestCase):
                          "a newly provisioned device rejected with -29004 is reported, not offered")
         self.assertEqual(self.timeline(True, code=-20970), [])
         self.assertEqual(self.timeline(True, nt=False), [], "macOS protocol unchanged")
+
+
+class ResynchronisationTests(RecoveryOfferTests):
+    """R6 field report: Apple answered srp-init with hsc 434 (anisette
+    resynchronisation). The engine reports no Apple code, only its fixed
+    guidance; the native ADI bridge has no synchronise operation."""
+    RESYNC = "Apple requested authentication resynchronisation that this Loader cannot complete."
+
+    def events(self, restored, **kwargs):
+        raw = self.failure(restored, None, hint=self.RESYNC, **kwargs)
+        return [json.loads(line) for line in raw.splitlines() if line.strip()]
+
+    def test_guidance_is_the_engines_fixed_text(self):
+        from pathlib import Path
+        engine = Path(__file__).resolve().parents[2] / "AppleAuthCore/zag-isideload/src/lib.rs"
+        self.assertIn('Self::ResynchronisationRequired => "%s"' % self.RESYNC, engine.read_text(encoding="utf-8"))
+        self.assertEqual(desktop.RESYNC_GUIDANCE, self.RESYNC)
+
+    def test_saved_device_is_offered_the_consented_recovery(self):
+        self.assertTrue(self.offers(True, None, hint=self.RESYNC))
+        [eligibility] = [e for e in self.events(True) if e.get("phase") == "recovery_eligibility"]
+        self.assertEqual((eligibility["eligible"], eligibility["reason"], eligibility["trigger"]),
+                         (True, "saved_device", "resync_required"))
+
+    def test_condition_is_recorded_without_any_response_content(self):
+        [condition] = [e for e in self.events(True) if e.get("phase") == "apple_protocol"]
+        self.assertEqual({k: v for k, v in condition.items() if k != "t"},
+                         {"type": "auth_timeline", "phase": "apple_protocol", "condition": "resync_required",
+                          "hsc": 434, "operation": "srp-init"})
+
+    def test_eligibility_is_not_broadened(self):
+        self.assertFalse(self.offers(False, None, hint=self.RESYNC), "a device provisioned in this attempt")
+        self.assertFalse(self.offers(True, None, hint=self.RESYNC, nt=False), "macOS protocol unchanged")
+        self.assertFalse(self.offers(True, None, stage="Apple developer session", hint=self.RESYNC))
+        self.assertFalse(self.offers(True, -20101, hint=self.RESYNC), "an Apple code is classified by its code")
+        for other in ("Apple returned an invalid authentication response. Please try again later.",
+                      "Apple returned an incomplete or unsupported SRP challenge. Please try again later.",
+                      "The server is temporarily unavailable. Try again later.", None):
+            self.assertFalse(self.offers(True, None, hint=other), other)
+
+    def test_minus_29004_keeps_its_trigger(self):
+        [eligibility] = self.timeline(True)
+        self.assertEqual(eligibility["trigger"], "apple_code")
+
+    def test_unknown_condition_values_are_refused(self):
+        import io
+        from unittest.mock import patch
+        from ui_protocol import Channel
+        channel = Channel(input_stream=io.BytesIO(), event_stream=io.BytesIO(), isolate_output=False)
+        with patch.object(desktop, "TIMELINE_ENABLED", True):
+            for facts in ({"condition": "other"}, {"hsc": 435}, {"trigger": "anything"}):
+                with self.assertRaises(ValueError):
+                    desktop.auth_timeline(channel.ask, "apple_protocol", **facts)
 
 
 class ProvenanceTests(unittest.TestCase):

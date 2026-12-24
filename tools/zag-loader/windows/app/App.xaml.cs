@@ -62,6 +62,7 @@ public partial class App : Application
                 Shutdown(0);
                 return;
             }
+            // l10n-exempt-begin packaged self-checks: CI output, never shown to users
             if (smoke)
             {
                 var capabilities = await Engine.DeviceAsync("capabilities");
@@ -88,6 +89,7 @@ public partial class App : Application
                     await ((ZagLoader.MainWindow)MainWindow).CaptureSmokeAsync(folder);
                 Shutdown(0);
             }
+            // l10n-exempt-end
         }
         catch (Exception error)
         {

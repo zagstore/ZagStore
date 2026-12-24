@@ -27,6 +27,97 @@ def sanitized_trace(value):
     return value if isinstance(value, str) and TRACE_PATTERN.fullmatch(value) else None
 
 
+# Interface text. A UIText is the English message (shown in diagnostics and to
+# older interfaces) that also carries its catalogue parts: each part is a
+# template from Localizations/en.lproj with its parameters, or verbatim
+# technical text. The interfaces translate each template and insert the
+# parameters unchanged, so no assembled sentence is ever a catalogue key.
+# Windows wording is chosen here, so both interfaces receive the template they
+# translate (the Windows interface no longer needs to rewrite the English).
+WINDOWS_WORDING = (("this Mac", "this PC"), ("Mac signing identity", "original signing identity"),
+                   ("Mac's date, macOS trust settings", "PC's date, Windows trust settings"),
+                   ("Keychain", "Windows credential store"))
+MAX_TEXT_PARTS = 32
+
+
+def platform_wording(text):
+    if sys.platform == "win32":
+        for mac, windows in WINDOWS_WORDING:
+            text = text.replace(mac, windows)
+    return text
+
+
+def _filled(template, args):
+    return re.sub(r"\{([0-9])\}", lambda m: args[int(m[1])] if int(m[1]) < len(args) else m[0], template)
+
+
+class UIText(str):
+    __slots__ = ("parts",)
+
+    def __new__(cls, text, parts):
+        value = super().__new__(cls, text)
+        value.parts = tuple(parts)
+        return value
+
+
+def _argument(value):
+    if isinstance(value, UIText) and len(value.parts) == 1 and "t" in value.parts[0]:
+        return value.parts[0], str(value)
+    return str(value), str(value)
+
+
+def t(template, *args):
+    """A catalogue template; parameters are inserted verbatim (or, for a
+    one-part UIText, translated)."""
+    template = platform_wording(template)
+    wire, english = zip(*(_argument(a) for a in args)) if args else ((), ())
+    part = {"t": template}
+    if wire:
+        part["a"] = list(wire)
+    return UIText(_filled(template, english), [part])
+
+
+def verbatim(text):
+    """Technical text (codes, request steps, diagnostics) shown untranslated."""
+    return UIText(text, [{"v": text}])
+
+
+def join(*pieces, sep=" "):
+    parts, text = [], []
+    for piece in pieces:
+        if piece is None or piece == "":
+            continue
+        piece = piece if isinstance(piece, UIText) else t(piece)
+        for index, part in enumerate(piece.parts):
+            part = dict(part)
+            if parts and index == 0:
+                part["j"] = sep
+            parts.append(part)
+        text.append(str(piece))
+    return UIText(sep.join(text), parts)
+
+
+def wire_parts(message):
+    """The parts to send with message, or None if it carries none or they do
+    not reproduce it exactly (the interface then shows the message as before)."""
+    parts = getattr(message, "parts", None)
+    if not parts or len(parts) > MAX_TEXT_PARTS or render_english(parts) != str(message):
+        return None
+    return [dict(part) for part in parts]
+
+
+def render_english(parts):
+    out = []
+    for part in parts:
+        out.append(part.get("j", ""))
+        if "v" in part:
+            out.append(part["v"])
+        else:
+            args = [render_english([a]) if isinstance(a, dict) else a for a in part.get("a", [])]
+            out.append(_filled(part["t"], args))
+    return "".join(out)
+
+
 class AppleFailure(ValueError):
     def __init__(self, stage, code, hint, trace=None, retry_after=None):
         super().__init__("Apple operation failed")
@@ -47,21 +138,22 @@ class AppleFailure(ValueError):
         operation, status = self.failed_request()
         parts = []
         if operation and operation.startswith("reauth-srp") and " code-submission 200 " in f" {self.trace} ":
-            parts.append("Your verification code was accepted, but Apple did not complete the final sign-in step. "
-                         "Nothing on this Mac or your devices was changed. Sign in again later: "
-                         "Apple may not ask for another code.")
+            parts.append(t("Your verification code was accepted, but Apple did not complete the final sign-in step. "
+                           "Nothing on this Mac or your devices was changed. Sign in again later: "
+                           "Apple may not ask for another code."))
         if self.retry_guidance():
             parts.append(self.retry_guidance())
-        return " ".join(parts) or None
+        return join(*parts) if parts else None
 
     def retry_guidance(self):
         """Apple's requested wait, from Retry-After, or None."""
         if self.retry_after and self.retry_after.isdigit():
             seconds = int(self.retry_after)
-            wait = f"{seconds // 60} minutes" if seconds >= 120 else f"{seconds} seconds"
-            return f"Apple asked to wait {wait} before trying again."
+            if seconds >= 120:
+                return t("Apple asked to wait {0} minutes before trying again.", seconds // 60)
+            return t("Apple asked to wait {0} seconds before trying again.", seconds)
         if self.retry_after:
-            return f"Apple asked to wait until {self.retry_after} before trying again."
+            return t("Apple asked to wait until {0} before trying again.", self.retry_after)
         return None
 
 
@@ -71,12 +163,14 @@ class AppIDCapacityFailure(ValueError):
         if not all(type(v) is int and 0 <= v <= 1000 for v in counts) or reused > registered or needed <= available:
             raise ValueError("Invalid App ID quota balance")
         self.registered, self.reused, self.needed, self.available = counts
-        super().__init__(f"Apple reports {registered} registered App IDs, {available} available slots. "
-                         f"This IPA requires {needed} new App IDs ({reused} reusable). "
-                         "Insufficient App ID capacity. No certificate or App ID provisioning was started in this attempt. "
-                         "Wait for IDs to expire or select another eligible Apple ID.")
+        self.text = t("Apple reports {0} registered App IDs, {1} available slots. "
+                      "This IPA requires {2} new App IDs ({3} reusable). "
+                      "Insufficient App ID capacity. No certificate or App ID provisioning was started in this attempt. "
+                      "Wait for IDs to expire or select another eligible Apple ID.", registered, available, needed, reused)
+        super().__init__(str(self.text))
 
 
+# l10n: shown (every string here must be a catalogue key; see audit-localisation.py)
 APPLE_GUIDANCE = {
     "anisette preflight": "Authentication preparation failed. Check connectivity.",
     "Apple sign-in or verification": "Apple sign-in or verification failed. Check your account and verification method.",
@@ -93,8 +187,10 @@ APPLE_GUIDANCE = {
 }
 # The engine's guidance when Apple accepted the code but the sign-in that
 # follows found the service unavailable, even after its one continuation.
+# l10n: shown
 CONTINUATION_GUIDANCE = ("Your verification code was accepted, but Apple's sign-in service is temporarily "
                          "unavailable. Please wait a few minutes and try signing in again.")
+# l10n: shown
 NETWORK_GUIDANCE = frozenset((
     "Apple returned an invalid authentication response. Please try again later.",
     "Apple requested authentication resynchronisation that this Loader cannot complete.",
@@ -140,7 +236,10 @@ class Channel:
     def ask(self, message, *, secret=False, confirmation=None, action=None):
         if not isinstance(message, str) or not message or len(message) > 2048:
             raise ValueError("Invalid installer prompt")
-        payload = {"type": "prompt", "message": message, "secure": bool(secret)}
+        payload = {"type": "prompt", "message": str(message), "secure": bool(secret)}
+        parts = wire_parts(message)
+        if parts:
+            payload["parts"] = parts
         if confirmation is not None:
             if secret or not isinstance(confirmation, str) or not confirmation or len(confirmation) > 256 or not (action in ("Install", "Upgrade", "Replace", "Continue", "Resume Setup", "Create Certificate", "Update", "Reinstall", "Request") or (action == "Remove extensions" and confirmation == "REMOVE EXTENSIONS") or (action == "Revoke Certificate" and confirmation == "REVOKE-CERTIFICATE")):
                 raise ValueError("Invalid confirmation contract")
@@ -246,33 +345,42 @@ class Channel:
             raise ValueError("Invalid native installation progress")
         self.send({"type": "progress", "stage": "installation", "phase": phase, "percent": percent})
 
+    def error(self, message):
+        """An error event: the English message, plus its catalogue parts."""
+        payload = {"type": "error", "message": str(message)}
+        parts = wire_parts(message)
+        if parts:
+            payload["parts"] = parts
+        self.send(payload)
+
     def apple_failure(self, error):
-        message = APPLE_GUIDANCE.get(error.stage, "Apple operation failed.") if isinstance(error.stage, str) else "Apple operation failed."
+        base = APPLE_GUIDANCE.get(error.stage, "Apple operation failed.") if isinstance(error.stage, str) else "Apple operation failed."
         if error.stage == "Apple sign-in or verification" and type(error.code) is int and error.code == -29004:
             # Apple gives no reason with this code. Describe only what is known:
             # it is refused at the first sign-in step, before the password is checked.
-            message = ("Apple declined this sign-in at its first step, before checking the password. "
-                       "Apple did not give Zag Loader a reason. Avoid repeated sign-in attempts.")
+            base = ("Apple declined this sign-in at its first step, before checking the password. "
+                    "Apple did not give Zag Loader a reason. Avoid repeated sign-in attempts.")
         if error.stage == "Apple app identifier registration" and type(error.code) is int and error.code == 9120:
-            message = ("Personal Team App ID limit reached. Apple allows up to 10 App IDs per 7 days. "
-                       "Extensions need their own IDs. Some identifiers may already have been registered "
-                       "during this attempt. Wait for IDs to expire before retrying with this team, "
-                       "or choose another eligible Apple ID. No certificates or App IDs were automatically revoked.")
+            base = ("Personal Team App ID limit reached. Apple allows up to 10 App IDs per 7 days. "
+                    "Extensions need their own IDs. Some identifiers may already have been registered "
+                    "during this attempt. Wait for IDs to expire before retrying with this team, "
+                    "or choose another eligible Apple ID. No certificates or App IDs were automatically revoked.")
         if error.stage == "Apple certificate submission or issuance lookup" and type(error.code) is int and error.code == 7460:
-            message = ("Apple refused another development certificate, possibly because the Personal Team has reached its certificate limit. "
-                       "Reuse a matching existing certificate and private key, or use an eligible account with available capacity. "
-                       "No certificate was revoked and no second issuance was attempted.")
+            base = ("Apple refused another development certificate, possibly because the Personal Team has reached its certificate limit. "
+                    "Reuse a matching existing certificate and private key, or use an eligible account with available capacity. "
+                    "No certificate was revoked and no second issuance was attempted.")
+        message = t(base)
         guidance = error.guidance() if isinstance(error, AppleFailure) else None
         if error.stage == "Apple sign-in or verification" and error.hint == CONTINUATION_GUIDANCE:
             # Replaces, not extends: the verification did not fail.
             retry = error.retry_guidance() if isinstance(error, AppleFailure) else None
-            message = CONTINUATION_GUIDANCE + (" " + retry if retry else "")
+            message = join(t(CONTINUATION_GUIDANCE), retry)
         elif guidance:
-            message += " " + guidance
+            message = join(message, guidance)
         elif isinstance(error.hint, str) and error.hint in NETWORK_GUIDANCE:
-            message += " " + error.hint
+            message = join(message, t(error.hint))
         if type(error.code) is int and -(2**31) <= error.code < 2**31:
-            message += f" (Apple code {error.code})"
+            message = join(message, t("(Apple code {0})", error.code))
         if sys.platform == "win32" and isinstance(error, AppleFailure) and error.trace:
             # Project only known operations and HTTP status. Never surface response text.
             steps = []
@@ -282,10 +390,11 @@ class Channel:
                     steps.append(" ".join(match.groups()))
             if steps:
                 if steps[-1] == "apptokens 200" and error.code == -80046:
-                    message = "Apple declined the developer application token (Apple code -80046). Team discovery has not started."
-                message += "\n" + " → ".join(steps[:24])
-        self.send({"type": "error", "message": message})
+                    message = t("Apple declined the developer application token (Apple code {0}). Team discovery has not started.", -80046)
+                message = join(message, verbatim(" → ".join(steps[:24])), sep="\n")
+        self.error(message)
 
+    # l10n: shown
     COMPONENT_STAGES = {
         "Apple Development certificate requirement": "The signing certificate check",
         "Verify signed bundle and nested code": "Signature verification of the app and its nested code",
@@ -314,25 +423,30 @@ class Channel:
         code = getattr(error, "code", None)
         code = code if type(code) is int and -255 <= code <= 255 else None
         details = [d for d in getattr(error, "details", ()) if isinstance(d, str) and cls.COMPONENT_PHRASES.fullmatch(d)][:8]
-        text = stage + " failed"
-        if component:
-            text += f" for {component}"
-        if code is not None:
-            text += f" (exit {code})"
-        text += ": " + ("; ".join(details) if details else "no recognised detail") + "."
-        return text + " Nothing was installed. The signed copy was rejected before installation."
+        detail = verbatim("; ".join(details)) if details else t("no recognised detail")
+        stage = t(stage)
+        if component and code is not None:
+            text = t("{0} failed for {1} (exit {2}): {3}.", stage, component, code, detail)
+        elif component:
+            text = t("{0} failed for {1}: {2}.", stage, component, detail)
+        elif code is not None:
+            text = t("{0} failed (exit {1}): {2}.", stage, code, detail)
+        else:
+            text = t("{0} failed: {1}.", stage, detail)
+        return join(text, t("Nothing was installed. The signed copy was rejected before installation."))
 
     def component_failure(self, error):
-        self.send({"type": "error", "message": self.component_message(error)})
+        self.error(self.component_message(error))
 
     def app_id_capacity_failure(self, error):
         # Construct only from bounded numeric fields, never forward arbitrary error text.
         checked = AppIDCapacityFailure(error.registered, error.reused, error.needed, error.available)
-        self.send({"type": "error", "message": str(checked)})
+        self.error(checked.text)
 
     def failure(self, message, *, error=None):
         # Exact local validation messages only; never infer Apple error codes
         # or display arbitrary authentication payloads in the main interface.
+        # l10n: shown
         guidance = {
             # Anticipated pre-installation validation failures (1.2.2): say what was checked,
             # that the device was not changed, and what to do next.
@@ -387,6 +501,7 @@ class Channel:
             "Signing Setup cancelled": "Signing Setup cancelled.",
         }
         # Allow only fixed strings generated by local validation, never arbitrary exception text.
+        # l10n: shown
         for local in (
             "Unsupported imported nested application layout", "Invalid imported extension metadata",
             "Imported extension identifier is not a child of the main app",
@@ -445,8 +560,9 @@ class Channel:
             "Local anisette is not configured",
             "TypeError", "KeyError", "OSError", "BadZipFile", "InvalidFileException",
         ):
-            guidance.setdefault(local, local + ".")  # keep a fuller explanation above
+            guidance.setdefault(local, local if local.endswith(".") else local + ".")  # keep a fuller explanation above
         if sys.platform == "win32":
+            # l10n: shown
             guidance.update({
                 "Invalid signing recovery request": "Could not verify the original signing identity. Use the same Apple ID and team, connect over USB, and prepare a fresh transfer in Zag Store. No app was removed.",
                 "Apple root certificate missing": "Apple trust certificate missing. Reinstall Zag Loader.",
@@ -459,14 +575,16 @@ class Channel:
                 "Previous certificate issuance is unresolved. Check Apple certificate inventory before retrying.":
                     "Apple has not confirmed the earlier request. Open Certificates to check before retrying.",
             })
-            if re.fullmatch(r"Apple ADI failed with status \d{1,6} after \d{1,3} Apple requests\.", message):
-                guidance[message] = message
+            adi = re.fullmatch(r"Apple ADI failed with status (\d{1,6}) after (\d{1,3}) Apple requests\.", message)
+            if adi:
+                guidance[message] = t("Apple ADI failed with status {0} after {1} Apple requests.", *adi.groups())
         detail = guidance.get(message)
+        detail = None if detail is None else (detail if isinstance(detail, UIText) else t(detail))
 
         if detail is None:
-            detail = "Unexpected Zag Loader engine failure."
+            detail = t("Unexpected Zag Loader engine failure.")
             if error is None:
-                detail += " Diagnostics: no exception context available."
+                detail = join(detail, t("Diagnostics: no exception context available."))
 
         if error is not None:
             import os
@@ -500,13 +618,10 @@ class Channel:
                     )
                 tb = tb.tb_next
 
-            detail += f" Diagnostics: {category}"
-            if locations:
-                detail += " at " + " → ".join(locations[-4:])
-            detail += "."
+            where = category + (" at " + " → ".join(locations[-4:]) if locations else "")
+            detail = join(detail, t("Diagnostics: {0}.", verbatim(where)))
 
-
-        self.send({"type": "error", "message": detail})
+        self.error(detail)
 
     def confirm(self, message, expected, action):
         return self.ask(message, confirmation=expected, action=action)

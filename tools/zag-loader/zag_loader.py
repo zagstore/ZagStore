@@ -714,7 +714,10 @@ def validate_and_install(signed, release, team, apple_root, scratch, device, tar
             signed, release, team, apple_root, certificate,
             previous=prior, check_authorization=check_authorization)
     if not automatic_install or replace_same_build:
-        artifact.require(confirm_action(approve, f"{operation} {label}?", confirmation,
+        artifact.require(confirm_action(approve, ui_protocol.t({
+            "Re-sign and replace the exact installed build in place": "Re-sign and replace the exact installed build in place {0}?",
+            "Upgrade in place": "Upgrade in place {0}?",
+            "Install as a separate app": "Install as a separate app {0}?"}[operation], label), confirmation,
                                          "Replace" if replace_same_build else ("Upgrade" if installed is not None else "Install")) == confirmation,
                          "Installation cancelled")
     artifact.require(device.usb_device() == (target, udid), "The trusted USB device changed")
@@ -772,14 +775,15 @@ def install_imported(source, expected_bundle, expected_version, expected_build, 
     device.check_compatibility(info)
     root = scratch / "apple-root.pem"
     desktop.prepare_profile_root(artifact, ROOT, root)
-    artifact.require(confirm_action(approve,
-        f"Sign {display_name} ({source_bundle}) version {release['version']} ({release['build']}) with your Apple ID? "
-        + (f"Separate instance: {instance}. " if instance is not None else "")
-        + ("All application extensions will be removed; related features may stop working. " if remove_extensions else "")
-        + f"Up to {len(components)} app identifiers may be registered (including extensions). "
+    t = ui_protocol.t
+    artifact.require(confirm_action(approve, ui_protocol.join(
+        t("Sign {0} ({1}) version {2} ({3}) with your Apple ID?", display_name, source_bundle, release['version'], release['build']),
+        t("Separate instance: {0}.", instance) if instance is not None else None,
+        "All application extensions will be removed; related features may stop working." if remove_extensions else None,
+        t("Up to {0} app identifiers may be registered (including extensions).", len(components)),
         "The application name will be used for new App ID labels at Apple. "
         "Unsupported original capabilities may not work. "
-        "Only install IPAs you trust.", "IMPORT-PROVISION", "Continue") == "IMPORT-PROVISION",
+        "Only install IPAs you trust."), "IMPORT-PROVISION", "Continue") == "IMPORT-PROVISION",
         "Installation cancelled")
     def check_snapshot(_):
         artifact.require(artifact.sha(snapshot) == staged["sha256"], "Selected IPA snapshot changed")
@@ -833,10 +837,12 @@ def install_imported(source, expected_bundle, expected_version, expected_build, 
             install_action = "Reinstall" if candidate == current else "Update"
             prior_receipt = receipt
             portal.upgrade = True
-            artifact.require(confirm_action(approve,
-                f"{install_action} {display_name} in place? Installed: {prior_app['version']} ({prior_app['bundleVersion']}); "
-                f"selected: {release['version']} ({release['build']}). No app will be uninstalled. "
-                "The original signing certificate must be reused.", "IMPORT-REUSE", "Continue") == "IMPORT-REUSE",
+            artifact.require(confirm_action(approve, ui_protocol.t(
+                ("Reinstall {0} in place? Installed: {1} ({2}); selected: {3} ({4}). No app will be uninstalled. "
+                 "The original signing certificate must be reused.") if install_action == "Reinstall" else
+                ("Update {0} in place? Installed: {1} ({2}); selected: {3} ({4}). No app will be uninstalled. "
+                 "The original signing certificate must be reused."), display_name, prior_app['version'], prior_app['bundleVersion'],
+                release['version'], release['build']), "IMPORT-REUSE", "Continue") == "IMPORT-REUSE",
                 "Installation cancelled")
         check_snapshot(release)
         channel.progress("provisioning")
@@ -864,8 +870,9 @@ def install_imported(source, expected_bundle, expected_version, expected_build, 
     earlier = device.preflight_signed(signed, release, team, root, identity.certificate,
                                        previous=previous, check_authorization=check_snapshot, imported_bundle=original)
     artifact.require(earlier["sha256"] == evidence["sha256"], "Signed imported IPA changed after component verification")
-    prompt = (f"Install {display_name} as a separate application?" if previous is None else
-              f"{install_action} {display_name} in place without uninstalling the existing application?")
+    prompt = (ui_protocol.t("Install {0} as a separate application?", display_name) if previous is None else
+              ui_protocol.t("Reinstall {0} in place without uninstalling the existing application?" if install_action == "Reinstall"
+                            else "Update {0} in place without uninstalling the existing application?", display_name))
     confirmation = "IMPORT-INSTALL" if previous is None else "IMPORT-" + install_action.upper()
     artifact.require(confirm_action(approve, prompt, confirmation, install_action) == confirmation,
                      "Installation cancelled")
@@ -1095,7 +1102,7 @@ def install_verified(release, local_source, apple_root, endpoint, upgrade_team, 
         # An unexpected existing installation still needs its original prompt.
         if not setup_consent or preparation_message is not None:
             preparation_message = preparation_message or (
-                f"Use {team} as your Personal Team and allow Apple provisioning?"
+                ui_protocol.t("Use {0} as your Personal Team and allow Apple provisioning?", team)
             )
             artifact.require(
                 confirm_action(approve, preparation_message, "PROVISION", "Continue") == "PROVISION",
@@ -1124,10 +1131,9 @@ def install_verified(release, local_source, apple_root, endpoint, upgrade_team, 
                      "Local candidate does not advertise experimental account bootstrap")
     if account_bootstrap:
         if not setup_consent:
-            artifact.require(confirm_action(approve,
-                ("Use the Apple ID from this PC in Zag Store if its account library is empty? " if sys.platform == "win32"
-                 else "Use the Apple ID from this Mac in Zag Store if its account library is empty? ")
-                + "Only its developer session and signing identity will be transferred privately over the selected trusted connection.",
+            artifact.require(confirm_action(approve, ui_protocol.join(
+                "Use the Apple ID from this Mac in Zag Store if its account library is empty?",
+                "Only its developer session and signing identity will be transferred privately over the selected trusted connection."),
                 "ACCOUNT", "Continue") == "ACCOUNT", "Apple ID transfer cancelled")
         portal.account_bootstrap = True
     progress("authentication")
@@ -1282,10 +1288,10 @@ def install_local_gui(source, sha256, version, build, scratch, device, cache, ap
 
     artifact.require(confirm_action(
         approve,
-        f"Use unpublished Zag Store {version} (Build {build})? "
-        "The selected file matches its supplied SHA-256 and application metadata. "
-        "This is a local testing build, not an authenticated official release. "
-        "This does not change the official release channels.",
+        ui_protocol.t("Use unpublished Zag Store {0} (Build {1})? "
+                      "The selected file matches its supplied SHA-256 and application metadata. "
+                      "This is a local testing build, not an authenticated official release. "
+                      "This does not change the official release channels.", version, build),
         "LOCAL-BUILD", "Continue") == "LOCAL-BUILD",
         "Local candidate installation cancelled")
 
@@ -1602,7 +1608,7 @@ def main():
                         if gui_helper is not None:
                             bundle = artifact.mapped_bundle(args.team)
                             if not automatic_setup_consent(approve):
-                                artifact.require(confirm_action(approve, f"Resume Signing Setup for {bundle}?", "SETUP", "Resume Setup") == "SETUP",
+                                artifact.require(confirm_action(approve, ui_protocol.t("Resume Signing Setup for {0}?", bundle), "SETUP", "Resume Setup") == "SETUP",
                                                  "Signing Setup cancelled")
                         if args.mode == "setup" and channel is not None:
                             channel.progress("handoff")

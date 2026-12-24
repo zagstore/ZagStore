@@ -301,7 +301,7 @@ public sealed partial class MainWindow
     {
         var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Engine.Root));
         if (root.IndexOfAny(['%', '!', '^', '"', '\r', '\n']) >= 0 || Path.GetDirectoryName(root) is null)
-            throw new InvalidOperationException("This folder’s name prevents an automatic update. Move Zag Loader to a folder without % ! ^ or quotation marks, then check again.");
+            throw new InvalidOperationException(T("This folder’s name prevents an automatic update. Move Zag Loader to a folder without {0} or quotation marks, then check again.").Replace("{0}", "% ! ^"));
         var tag = Convert.ToHexString(RandomNumberGenerator.GetBytes(4)).ToLowerInvariant();
         var stage = root + ".update-" + tag;
         var previous = root + ".previous-" + tag;
