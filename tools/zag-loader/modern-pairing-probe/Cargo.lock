@@ -1631,11 +1631,8 @@ name = "zag-modern-pairing-probe"
 version = "0.1.0"
 dependencies = [
  "idevice",
- "plist",
- "rustls",
  "serde_json",
  "tokio",
- "tokio-rustls",
  "uuid",
  "zeroize",
 ]

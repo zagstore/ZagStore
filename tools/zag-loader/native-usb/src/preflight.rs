@@ -115,10 +115,7 @@ pub async fn verify(path: &Path) -> Result<PreflightPlan, Box<dyn Error>> {
 }
 
 pub fn device_binding(plan: &PreflightPlan, status: &Value) -> Result<Value, Box<dyn Error>> {
-    let transport_ok = status.get("transport").and_then(Value::as_str) == Some("system-usbmuxd")
-        || (cfg!(windows) && status.get("transport").and_then(Value::as_str) == Some("direct-wifi")
-            && status.get("connection").and_then(Value::as_str).is_some_and(|t| t.starts_with("direct-wifi@") && crate::valid_target_transport(t)));
-    if !transport_ok
+    if status.get("transport").and_then(Value::as_str) != Some("system-usbmuxd")
         || status.get("trust_verified").and_then(Value::as_bool) != Some(true)
         || status.get("developer_mode").and_then(Value::as_bool) != Some(true) {
         return Err("Trusted developer-mode device is unavailable".into());
@@ -165,7 +162,7 @@ mod tests {
     fn plan() -> PreflightPlan {
         PreflightPlan {
             schema:1,
-            ipa_path:std::env::temp_dir().join("signed.ipa").into_os_string().into_string().unwrap(),
+            ipa_path:"/tmp/signed.ipa".into(),
             ipa_sha256:"0".repeat(64),
             ipa_bytes:256,
             bundle_identifier:"app.zagstore.ios.FTB8PRW638".into(),
@@ -189,9 +186,6 @@ mod tests {
         assert!(validate(&req).is_err());
         req = plan();
         req.ipa_bytes = 0;
-        assert!(validate(&req).is_err());
-        req = plan();
-        req.ipa_path = "signed.ipa".into();
         assert!(validate(&req).is_err());
     }
     #[test]

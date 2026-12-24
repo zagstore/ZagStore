@@ -45,25 +45,6 @@ def mobile_device_family(info):
     return None
 
 
-def valid_target_transport(value):
-    if value in ("usb", "network"):
-        return True
-    if sys.platform != "win32" or not isinstance(value, str) or not value.startswith("direct-wifi@"):
-        return False
-    import ipaddress
-    try:
-        text = value[12:]
-        raw, separator, scope = text.partition("%")
-        ip = ipaddress.ip_address(raw)
-        if ip.version == 4:
-            return not separator and any(ip in ipaddress.IPv4Network(net) for net in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))
-        if ip.is_link_local:
-            return bool(separator and scope.isascii() and scope.isdecimal() and len(scope)<=10 and 0<int(scope)<=4294967295)
-        return not separator and ip in ipaddress.IPv6Network("fc00::/7")
-    except ValueError:
-        return False
-
-
 class StandaloneUSB:
     """Native USB adapter; installation is disabled in ordinary builds.
 
@@ -76,13 +57,12 @@ class StandaloneUSB:
         if self.executable.is_symlink() or not self.executable.is_file() or not os.access(self.executable, os.X_OK):
             raise ValueError("Standalone USB helper is missing from Zag Loader")
         mode = self.executable.stat()
-        if not stat.S_ISREG(mode.st_mode) or (sys.platform != "win32"
-                and (mode.st_uid != os.getuid() or mode.st_mode & 0o022)):
+        if not stat.S_ISREG(mode.st_mode) or mode.st_uid != os.getuid() or mode.st_mode & 0o022:
             raise ValueError("Standalone USB helper has insecure ownership or permissions")
         artifact.require((target_udid is None and target_transport is None) or
                          (isinstance(target_udid, str) and
                           re.fullmatch(r"(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{8}-[0-9a-fA-F]{16})", target_udid)
-                          and valid_target_transport(target_transport)),
+                          and target_transport in ("usb", "network")),
                          "Invalid explicit device binding")
         self.target_udid = target_udid
         self.target_transport = target_transport
@@ -119,7 +99,7 @@ class StandaloneUSB:
             record = json.loads(result.stdout)
         except (ValueError, UnicodeError) as error:
             raise ValueError("Native USB helper returned an invalid response") from error
-        artifact.require(isinstance(record, dict) and record.get("transport") == ("direct-wifi" if isinstance(self.target_transport, str) and self.target_transport.startswith("direct-wifi@") else "system-usbmuxd")
+        artifact.require(isinstance(record, dict) and record.get("transport") == "system-usbmuxd"
                          and record.get("trust_verified") is True
                          and record.get("developer_mode") is True,
                          "USB trust or Developer Mode is unavailable")
@@ -410,18 +390,12 @@ class StandaloneUSB:
                              "Encrypted signing response did not match native delivery")
         return receipt
 
-    def modern_pairing_helper(self):
-        # Packaged beside zag-usb on both platforms. Windows protects the
-        # install directory with its ACL; POSIX checks ownership and mode.
-        return self.executable.with_name("zag-modern-pairing-create" + (".exe" if sys.platform == "win32" else ""))
-
     def modern_pairing_available(self):
-        helper = self.modern_pairing_helper()
+        helper = self.executable.with_name("zag-modern-pairing-create")
         try:
             info = helper.lstat()
-            return (stat.S_ISREG(info.st_mode) and os.access(helper, os.X_OK)
-                    and (sys.platform == "win32"
-                         or (info.st_uid == os.getuid() and info.st_mode & 0o022 == 0)))
+            return (stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid()
+                    and info.st_mode & 0o022 == 0 and os.access(helper, os.X_OK))
         except OSError:
             return False
 
@@ -502,7 +476,7 @@ class StandaloneUSB:
         artifact.require(destination.suffix == ".plist" and not destination.exists()
                          and not destination.is_symlink(),
                          "Invalid modern pairing destination")
-        helper = self.modern_pairing_helper()
+        helper = self.executable.with_name("zag-modern-pairing-create")
         try:
             result = subprocess.run([str(helper), "--create", self.target_udid, str(destination)],
                                     capture_output=True, timeout=95, check=False)
@@ -519,9 +493,8 @@ class StandaloneUSB:
                          and reply.get("os_version") == info["ProductVersion"],
                          "Modern pairing was not confirmed; no automatic retry")
         mode = destination.lstat()
-        artifact.require(stat.S_ISREG(mode.st_mode) and 0 < mode.st_size <= 32768
-                         and (sys.platform == "win32"
-                              or (mode.st_uid == os.getuid() and mode.st_mode & 0o077 == 0)),
+        artifact.require(stat.S_ISREG(mode.st_mode) and mode.st_uid == os.getuid()
+                         and mode.st_mode & 0o077 == 0 and 0 < mode.st_size <= 32768,
                          "Invalid private modern pairing record")
 
     def prepare_zag_pairing(self, identifier, destination):
@@ -546,9 +519,8 @@ class StandaloneUSB:
         artifact.require(result.returncode == 0 and result.stdout.strip() == b'{"prepared":true}',
                          "Dedicated pairing was not confirmed. Unlock the original device and retry.")
         info = Path(destination).lstat()
-        artifact.require(stat.S_ISREG(info.st_mode) and 0 < info.st_size <= 32768
-                         and (sys.platform == "win32" or
-                              (info.st_mode & 0o077 == 0 and info.st_uid == os.getuid())),
+        artifact.require(stat.S_ISREG(info.st_mode) and info.st_mode & 0o077 == 0
+                         and info.st_uid == os.getuid() and 0 < info.st_size <= 32768,
                          "Invalid dedicated pairing record")
 
     def copy_from_app(self, identifier, bundle, remote, destination):
@@ -842,7 +814,7 @@ def install_imported(source, expected_bundle, expected_version, expected_build, 
         channel.progress("provisioning")
         return team
     auth, helper, openssl, anisette = cache.installer_tools(ROOT, native=True)
-    store = desktop.credential_store(helper)
+    store = desktop.Keychain(helper)
     portal = ImportedProvisioning(None, udid, store, openssl, choose_team, approve, anisette,
                                   components=components, imported_bundle=original, imported_name=display_name)
     channel.progress("authentication")
@@ -1023,11 +995,10 @@ def install_verified(release, local_source, apple_root, endpoint, upgrade_team, 
         installed = installed_app(device, target, artifact.mapped_bundle(upgrade_team))
         check_destination(installed, release, upgrade, replace_same_build=replace_same_build)
 
-    transfer_code = None
     auto_upgrade = defer_setup and upgrade_team is None and not fresh_local and not local_team_discovery
 
     def choose_team(teams):
-        nonlocal installed, upgrade, replace_same_build, transfer_code
+        nonlocal installed, upgrade, replace_same_build
         teams = [team for team in teams if isinstance(team["id"], str) and artifact.TEAM.fullmatch(team["id"])
                  and (upgrade_team is None or team["id"] == upgrade_team)]
         artifact.require(teams, "Apple returned no matching Personal Team")
@@ -1056,17 +1027,8 @@ def install_verified(release, local_source, apple_root, endpoint, upgrade_team, 
                           and current.get("bundleVersion") == release["build"])
             check_destination(current, release, True, replace_same_build=same_build)
             receipt = store.read(desktop.scope("installed-leaf", udid.casefold(), team))
-            if (receipt is None and sys.platform == "win32" and isinstance(device, StandaloneUSB)
-                    and device.target_transport == "usb" and isinstance(channel, ui_protocol.Channel)):
-                transfer_code = channel.ask(
-                    "No signing receipt was found on this PC. In the installed Zag Store, select Prepare Signing Identity Transfer. "
-                    "Keep that screen open and enter its 24-character verification code. You will need the original signing key. "
-                    "Cancel if the app cannot prepare a transfer.", secret=True).strip().lower()
-                portal.verified_transfer_leaf = handoff.verified_transfer_leaf(
-                    device, target, udid, team, portal.account_id, transfer_code, scratch)
-            else:
-                artifact.require(receipt is not None and re.fullmatch(rb"[0-9a-f]{64}", receipt),
-                                 "Original signing receipt unavailable. In-place recovery is blocked.")
+            artifact.require(receipt is not None and re.fullmatch(rb"[0-9a-f]{64}", receipt),
+                             "Original signing receipt unavailable. In-place recovery is blocked.")
             if same_build:
                 preparation_message = (
                     f"Prepare an in-place replacement of {artifact.mapped_bundle(team)} "
@@ -1105,7 +1067,7 @@ def install_verified(release, local_source, apple_root, endpoint, upgrade_team, 
         return team
 
     auth, helper, openssl, anisette = cache.installer_tools(ROOT, native=endpoint is None)
-    store = desktop.credential_store(helper)
+    store = desktop.Keychain(helper)
     portal = desktop.Provisioning(endpoint, udid, store, openssl, choose_team, approve, anisette, upgrade or fresh_local, components, runtime_group=runtime_group)
     # Offer portability for capable official releases, including verified
     # in-place upgrades. The receiving app validates an empty account library,
@@ -1114,9 +1076,7 @@ def install_verified(release, local_source, apple_root, endpoint, upgrade_team, 
     if isinstance(channel, ui_protocol.Channel):
         channel.setup_capabilities(info.get("ZagAutomaticSigningSetup") is True,
                                    info.get("ZagDesktopAccountBootstrap") is True)
-    wired_setup_required = (sys.platform == "win32" and isinstance(device, StandaloneUSB)
-                            and device.target_transport != "usb")
-    account_bootstrap = (not wired_setup_required and (defer_setup or account_bootstrap_dev)
+    account_bootstrap = ((defer_setup or account_bootstrap_dev)
                          and endpoint is None and anisette is not None
                          and info.get("ZagAutomaticSigningSetup") is True
                          and info.get("ZagDesktopAccountBootstrap") is True)
@@ -1125,24 +1085,13 @@ def install_verified(release, local_source, apple_root, endpoint, upgrade_team, 
     if account_bootstrap:
         if not setup_consent:
             artifact.require(confirm_action(approve,
-                ("Use the Apple ID from this PC in Zag Store if its account library is empty? " if sys.platform == "win32"
-                 else "Use the Apple ID from this Mac in Zag Store if its account library is empty? ")
-                + "Only its developer session and signing identity will be transferred privately over the selected trusted connection.",
+                "Use the Apple ID from this Mac in Zag Store if its account library is empty? "
+                "Only its developer session and signing identity will be transferred privately over the selected trusted connection.",
                 "ACCOUNT", "Continue") == "ACCOUNT", "Apple ID transfer cancelled")
         portal.account_bootstrap = True
     progress("authentication")
     team, identity, profiles = portal.run(auth)
     progress("signing")
-    if transfer_code is not None:
-        original_authorization = check_authorization
-
-        def check_authorization(candidate):
-            original_authorization(candidate)
-            expected = handoff.verified_transfer_leaf(device, target, udid, team, portal.account_id, transfer_code, scratch)
-            artifact.require(expected == portal.verified_transfer_leaf == hashlib.sha256(identity.certificate).hexdigest(),
-                             "Invalid signing recovery request")
-
-        check_authorization(release)
     signed = desktop.sign(artifact, app, relative, team, udid, identity, profiles, components, root, helper, scratch, runtime_group=runtime_group)
     progress("installation")
     result = validate_and_install(signed, release, team, root, scratch, device, target, udid,
@@ -1160,9 +1109,6 @@ def install_verified(release, local_source, apple_root, endpoint, upgrade_team, 
     if defer_setup and info.get("ZagAutomaticSigningSetup") is not True:
         result["signing_setup"] = "unsupported"
     if info.get("ZagAutomaticSigningSetup") is True:
-        if wired_setup_required:
-            result["signing_setup"] = "requires_usb"
-            return result
         if defer_setup and not setup_consent and not (account_bootstrap and portal.account_credential):
             portal.account_credential = None
             result["signing_setup"] = "incomplete"
@@ -1192,13 +1138,8 @@ def stage_local_candidate(source, candidate, expected_sha, version, build):
     version_number(version)
     version_number(build)
     digest = hashlib.sha256()
-    if sys.platform == "win32":
-        from windows_files import open_regular_input
-        stream = open_regular_input(source)
-    else:
-        fd = os.open(source, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-        stream = os.fdopen(fd, "rb")
-    with stream:
+    fd = os.open(source, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, "rb") as stream:
         info = os.fstat(stream.fileno())
         artifact.require(stat.S_ISREG(info.st_mode) and 0 < info.st_size <= releases.MAX_IPA,
                          "Local candidate must be a nonempty regular IPA within the size limit")
@@ -1305,35 +1246,21 @@ def native_gui_helper(args):
                      and args.mode in ("install", "setup", "install-imported", "install-local-candidate")
                      and not args.native_install_dev and args.native_dev_helper is None,
                      "Native GUI developer mode requires bundled standalone install or setup")
-    windows = sys.platform == "win32"
     if args.mode == "install-local-candidate":
-        if windows:
-            # The dedicated GUI action explicitly authorises this private workflow.
-            # Retain all packaged helper, device binding, artifact and signer checks.
-            artifact.require(getattr(args, "automatic_setup_consent", False) is True
-                             and args.target_transport == "usb" and args.target_udid is not None,
-                             "Windows Local Zag Store requires an explicitly selected USB device and setup consent")
-        else:
-            info_path = ROOT.parent.parent / "Info.plist"
-            artifact.require(info_path.is_file(),
-                             "Local candidate capability unavailable")
-            with info_path.open("rb") as stream:
-                info = plistlib.load(stream)
-            artifact.require(info.get("ZagLocalCandidateDevelopment") is True
-                             and info.get("ZagNativeInstallDevelopment") is True
-                             and info.get("ZagEngineBundled") is True
-                             and args.target_transport == "usb",
-                             "Local candidate development mode is disabled")
-    if windows:
-        artifact.require(args.mode in ("install", "install-imported", "setup", "install-local-candidate")
-                         and valid_target_transport(args.target_transport)
-                         and (args.mode not in ("setup", "install-local-candidate") or args.target_transport == "usb")
-                         and args.target_udid is not None,
-                         "Select a trusted device. Signing setup requires USB.")
+        info_path = ROOT.parent.parent / "Info.plist"
+        artifact.require(info_path.is_file(),
+                         "Local candidate capability unavailable")
+        with info_path.open("rb") as stream:
+            info = plistlib.load(stream)
+        artifact.require(info.get("ZagLocalCandidateDevelopment") is True
+                         and info.get("ZagNativeInstallDevelopment") is True
+                         and info.get("ZagEngineBundled") is True
+                         and args.target_transport == "usb",
+                         "Local candidate development mode is disabled")
     expected = ROOT / "helpers"
     artifact.require(args.precompiled_helpers == expected and not expected.is_symlink(),
                      "Native GUI developer mode requires its bundled helpers")
-    helper = expected / ("zag-usb.exe" if windows else "zag-usb")
+    helper = expected / "zag-usb"
     StandaloneUSB(ROOT, helper)  # Check ownership, permissions and executable type.
     result = subprocess.run([str(helper), "capabilities"], capture_output=True, timeout=10)
     artifact.require(result.returncode == 0 and len(result.stdout) <= 4096,
@@ -1356,7 +1283,7 @@ def list_account_app_ids(cache, approve, *, authentication_only=False, certifica
         artifact.require(re.fullmatch(r"[0-9]{1,5}", choice) and 1 <= int(choice) <= len(teams), "Team selection cancelled")
         return teams[int(choice) - 1]["id"]
     auth, signer, openssl, anisette = cache.installer_tools(ROOT, native=True)
-    portal = desktop.AppIDInventory(desktop.credential_store(signer), openssl, choose_team, approve, anisette,
+    portal = desktop.AppIDInventory(desktop.Keychain(signer), openssl, choose_team, approve, anisette,
                                     authentication_only=authentication_only, certificates_only=certificates_only,
                                     certificate_import_scope=certificate_import_scope, certificate_export=certificate_export,
                                     certificate_revoke=certificate_revoke)
@@ -1377,7 +1304,7 @@ def main():
     parser.add_argument("--native-dev-helper", type=Path, help=argparse.SUPPRESS)
     parser.add_argument("--native-gui-dev", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--target-udid", help=argparse.SUPPRESS)
-    parser.add_argument("--target-transport", type=lambda value: value if valid_target_transport(value) else parser.error("Invalid device transport"), help=argparse.SUPPRESS)
+    parser.add_argument("--target-transport", choices=("usb", "network"), help=argparse.SUPPRESS)
     modes = parser.add_subparsers(dest="mode", required=True)
     modes.add_parser("app-ids", help="Read-only Apple Personal Team App ID inventory")
     certificates = modes.add_parser("certificates", help="Apple Personal Team development certificate inventory")
@@ -1457,11 +1384,9 @@ def main():
             artifact.require(not args.ui_pipe and args.precompiled_helpers is not None
                              and 0 < len(args.account) <= 32,
                              "Session status requires packaged helpers and explicit accounts")
-            signer = None
-            if not windows:
-                cache = desktop.PrecompiledCache(args.precompiled_helpers)
-                signer, _ = cache.signer_tools(ROOT)
-            store = desktop.credential_store(signer)
+            cache = desktop.PrecompiledCache(args.precompiled_helpers)
+            signer, _ = cache.signer_tools(ROOT)
+            store = desktop.Keychain(signer)
             print(json.dumps([desktop.local_session_status(store, email.strip()) for email in args.account]))
             return 0
         if args.ui_pipe:
@@ -1533,10 +1458,8 @@ def main():
                 result = adi_recovery.recover(desktop.credential_store(None), args.account.strip())
             elif args.mode == "sign-out":
                 account = args.account.strip()
-                signer = None
-                if not windows:
-                    signer, _ = cache.signer_tools(ROOT)
-                desktop.credential_store(signer).delete_session(desktop.session_scope(account))
+                signer, _ = cache.signer_tools(ROOT)
+                desktop.Keychain(signer).delete_session(desktop.session_scope(account))
                 result = {"signed_out": account}
             elif args.mode == "sign-in":
                 session, account, team = list_account_app_ids(cache, approve, authentication_only=True)

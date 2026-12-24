@@ -119,7 +119,6 @@ find-msvc-tools	0.1.17	MIT OR Apache-2.0	modern-pairing-probe
 flagset	0.4.7	Apache-2.0	modern-pairing-probe,native-tvos,native-usb
 flate2	1.1.10	MIT OR Apache-2.0	native-tvos,zag-isideload
 flate2	1.1.11	MIT OR Apache-2.0	native-usb
-flume	0.11.1	Apache-2.0/MIT	native-tvos
 flume	0.12.0	Apache-2.0/MIT	native-tvos
 fnv	1.0.7	Apache-2.0 / MIT	zag-isideload
 foreign-types	0.3.2	MIT/Apache-2.0	native-tvos
@@ -173,7 +172,6 @@ icu_provider	2.4.0	Unicode-3.0	zag-isideload
 idevice-srp	0.6.0	MIT OR Apache-2.0	modern-pairing-probe,native-tvos
 idna	1.1.0	MIT OR Apache-2.0	zag-isideload
 idna_adapter	1.2.2	Apache-2.0 OR MIT	zag-isideload
-if-addrs	0.15.0	MIT OR BSD-3-Clause	native-tvos
 indexmap	2.14.2	Apache-2.0 OR MIT	modern-pairing-probe,native-tvos,native-usb,zag-isideload
 inout	0.1.4	MIT OR Apache-2.0	modern-pairing-probe,native-tvos
 inout	0.2.5	MIT OR Apache-2.0	zag-isideload
@@ -200,7 +198,6 @@ lock_api	0.4.14	MIT OR Apache-2.0	native-tvos
 log	0.4.34	MIT OR Apache-2.0	zag-isideload
 log	0.4.35	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb
 md-5	0.10.6	MIT OR Apache-2.0	modern-pairing-probe,native-tvos
-mdns-sd	0.19.2	Apache-2.0 OR MIT	native-tvos
 memchr	2.8.3	Unlicense OR MIT	native-tvos,native-usb,zag-isideload
 memchr	2.8.4	Unlicense OR MIT	modern-pairing-probe
 memoffset	0.9.1	MIT	native-tvos
@@ -334,7 +331,6 @@ slab	0.4.12	MIT	modern-pairing-probe,native-tvos,native-usb,zag-isideload
 smallvec	1.16.2	MIT OR Apache-2.0	native-tvos
 smallvec	1.16.4	MIT OR Apache-2.0	zag-isideload
 smallvec	1.16.6	MIT OR Apache-2.0	modern-pairing-probe,native-usb
-socket-pktinfo	0.3.2	MIT	native-tvos
 socket2	0.6.5	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb,zag-isideload
 spin	0.9.9	MIT	modern-pairing-probe,native-tvos,native-usb
 spki	0.7.3	Apache-2.0 OR MIT	modern-pairing-probe,native-tvos,native-usb
@@ -434,27 +430,17 @@ windows-strings	0.4.2	MIT OR Apache-2.0	native-tvos
 windows-strings	0.5.1	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb
 windows-sys	0.52.0	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb,zag-isideload
 windows-sys	0.59.0	MIT OR Apache-2.0	native-tvos
-windows-sys	0.60.2	MIT OR Apache-2.0	native-tvos
 windows-sys	0.61.2	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb,zag-isideload
 windows-targets	0.52.6	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb,zag-isideload
-windows-targets	0.53.5	MIT OR Apache-2.0	native-tvos
 windows-threading	0.1.0	MIT OR Apache-2.0	native-tvos
 windows_aarch64_gnullvm	0.52.6	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb,zag-isideload
-windows_aarch64_gnullvm	0.53.1	MIT OR Apache-2.0	native-tvos
 windows_aarch64_msvc	0.52.6	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb,zag-isideload
-windows_aarch64_msvc	0.53.1	MIT OR Apache-2.0	native-tvos
 windows_i686_gnu	0.52.6	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb,zag-isideload
-windows_i686_gnu	0.53.1	MIT OR Apache-2.0	native-tvos
 windows_i686_gnullvm	0.52.6	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb,zag-isideload
-windows_i686_gnullvm	0.53.1	MIT OR Apache-2.0	native-tvos
 windows_i686_msvc	0.52.6	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb,zag-isideload
-windows_i686_msvc	0.53.1	MIT OR Apache-2.0	native-tvos
 windows_x86_64_gnu	0.52.6	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb,zag-isideload
-windows_x86_64_gnu	0.53.1	MIT OR Apache-2.0	native-tvos
 windows_x86_64_gnullvm	0.52.6	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb,zag-isideload
-windows_x86_64_gnullvm	0.53.1	MIT OR Apache-2.0	native-tvos
 windows_x86_64_msvc	0.52.6	MIT OR Apache-2.0	modern-pairing-probe,native-tvos,native-usb,zag-isideload
-windows_x86_64_msvc	0.53.1	MIT OR Apache-2.0	native-tvos
 winreg	0.55.0	MIT	native-tvos
 wit-bindgen	0.51.0	Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT	native-tvos
 wit-bindgen	0.57.1	Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT	zag-isideload
