@@ -1,0 +1,202 @@
+name: Zag Loader ARM64 1.2.3 (8) private candidate auth064-continuation-r6 (shared 0.6.4 engine)
+
+# Start when the Intel build's exact dependency lockfile is supplied.
+# No source or production release is changed by this workflow.
+on:
+  push:
+    branches:
+      - 'candidate/loader-1.2.3-macos'
+  workflow_dispatch:
+
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zag-loader-candidate-arm64-1-2-3
+  cancel-in-progress: false
+
+jobs:
+  arm64-candidate:
+    runs-on: macos-26
+    timeout-minutes: 90
+    env:
+      ZLOADER_SOURCE_REVISION: ${{ github.sha }}
+      ZAG_LAUNCH_PUBLIC_KEY: mmrUMaubenBt8Glyy3kp0+Cku33hlZuMlXPh2ki/ij4=
+      ZAG_PAIRING_HANDOFF_DEV: '1'
+      ZAG_LOCAL_CANDIDATE_DEV: '1'
+      ZAG_LOADER_ANALYTICS_ENABLED: '1'
+      ZAG_PUBLIC_DESKTOP_UPDATES: '1'
+      ZAG_TVOS_DEVELOPMENT: '1'
+      ZAG_TVOS_PUBLIC_RELEASE: '1'
+      ZAG_LOADER_VERSION: '1.2.3'
+      ZAG_LOADER_BUILD: '8'
+      MACOSX_DEPLOYMENT_TARGET: '13.0'
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - name: Check out exact Intel candidate revision and pinned submodules
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.sha }}
+          submodules: recursive
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Check runner and source identity
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          test "$(uname -m)" = arm64
+          test "$(sysctl -n sysctl.proc_translated 2>/dev/null || true)" != 1
+          test "$(git rev-parse HEAD)" = "$ZLOADER_SOURCE_REVISION"
+          git submodule status --recursive
+          if git submodule status --recursive | grep -Eq '^[-+U]'; then
+            echo "Submodule checkout does not match the pinned source" >&2
+            exit 1
+          fi
+          git diff --exit-code
+          sw_vers
+          xcodebuild -version
+          rustc --version
+          cargo --version
+          python3 --version
+          df -h .
+
+      - name: One shared engine (engine-manifest.json), engine and protocol regression tests
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          python3 tools/zag-loader/check-engine-manifest.py
+          cargo test --locked --lib --manifest-path AppleAuthCore/zag-isideload/Cargo.toml
+          (cd tools/zag-loader && python3 -B -m unittest test_auth_continuation test_ui_protocol test_runtime_capabilities test_release_editions)
+          python3 -B tools/zag-loader/validate-language-catalogs.py
+
+      - name: Verify frozen dependency lockfile
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          for helper in native-usb native-tvos modern-pairing-probe; do
+            DIR="tools/zag-loader/$helper"
+            test -s "$DIR/Cargo.lock"
+            /usr/bin/shasum -a 256 "$DIR/Cargo.lock"
+            cargo metadata --locked --manifest-path "$DIR/Cargo.toml" --format-version 1 --no-deps >/dev/null
+          done
+          git diff --exit-code
+
+      - name: Bootstrap pinned Sparkle and ARM64 Python
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          bash tools/zag-loader/bootstrap-sparkle.sh
+          bash tools/zag-loader/bootstrap-python.sh
+          PYTHON_STAGE="$HOME/Library/Caches/app.zagstore.desktop-installer-ui/python-3.14.10-aarch64"
+          test -x "$PYTHON_STAGE/bin/python3"
+          echo "ZLOADER_PYTHON_STAGE=$PYTHON_STAGE" >> "$GITHUB_ENV"
+          echo "$PYTHON_STAGE/bin" >> "$GITHUB_PATH"
+
+      - name: Build and validate native ARM64 candidate
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          mkdir -p "$RUNNER_TEMP/zloader-ci"
+          APP="$RUNNER_TEMP/Zag Loader.app"
+          bash tools/zag-loader/build-1.0.0-candidate.sh "$ZLOADER_PYTHON_STAGE" "$APP" \
+            2>&1 | tee "$RUNNER_TEMP/zloader-ci/build.log"
+
+      - name: Verify exact candidate and package without publishing
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          APP="$RUNNER_TEMP/Zag Loader.app"
+          OUT="$RUNNER_TEMP/zloader-ci"
+          /usr/bin/codesign --verify --deep --strict "$APP"
+          python3 tools/zag-loader/audit-desktop-architectures.py "$APP" \
+            --require arm64 --deployment 13.0 --strict-deployment
+          python3 - "$APP" <<'PY'
+          import os, pathlib, plistlib, sys
+          app = pathlib.Path(sys.argv[1])
+          p = plistlib.loads((app / "Contents/Info.plist").read_bytes())
+          assert p["SUPublicEDKey"] == os.environ["ZAG_LAUNCH_PUBLIC_KEY"]
+          assert p["CFBundleShortVersionString"] == "1.2.3"
+          assert p["CFBundleVersion"] == "8"
+          assert p["ZagLaunchPreview"] is True
+          assert p["ZagPairingHandoffDevelopment"] is True
+          assert p["ZagLocalCandidateDevelopment"] is True
+          assert p["ZagLoaderAnalyticsEnabled"] is True
+          assert p["ZagPublicUpdates"] is True
+          assert p["ZagTVOSDevelopment"] is True
+          assert p["ZagTVOSAppExtensions"] is True
+          assert p["ZagEngineBundled"] is True
+          assert p["ZagNativeInstallDevelopment"] is True
+          assert not p.get("ZagPrivateDesktopUpdates")
+          assert p["ZagUpdatesReady"] is True
+          assert p["SUEnableAutomaticChecks"] is True
+          assert p["SURequireSignedFeed"] is True
+          assert p["SUVerifyUpdateBeforeExtraction"] is True
+          assert p["SUFeedURL"] == "https://zagloader.zagstore.app/updates/stable/arm64/appcast.xml"
+          assert p["LSMinimumSystemVersion"] == "13.0"
+          revision = (app / "Contents/Resources/ThirdPartyNotices/SourceRevision.txt").read_text().strip()
+          assert revision == os.environ["ZLOADER_SOURCE_REVISION"]
+          print("PASS: exact ARM64 candidate source, version and public update key")
+          PY
+          echo "=== NATIVE ARM64 RUNTIME PROBES ==="
+
+          ENGINE="$APP/Contents/Resources/DesktopEngine"
+
+          test "$("$ENGINE/helpers/zag-usb" capabilities)" = '{"native_install_dev":true}'
+          python3 - "$ENGINE" <<'PY_TVOS'
+          import json, pathlib, subprocess, sys
+          engine = pathlib.Path(sys.argv[1])
+          c = json.loads(subprocess.check_output([str(engine / "helpers/zag-tvos"), "capabilities"], timeout=10))
+          assert all(c.get(k) is True for k in ("ok", "native_install_dev", "tvos_app_extensions", "tvos_import_updates", "keychain")), c
+          for n in ("tvos_gui.py", "tvos_signing.py", "tvos_extensions.py"):
+              assert (engine / "tools/zag-loader" / n).is_file()
+          print("PASS: native ARM64 tvOS pairing, extension and update capabilities")
+          PY_TVOS
+          "$ENGINE/python/bin/python3" -B "$ENGINE/tools/zag-loader/tvos_gui.py" --help >/dev/null
+
+          "$ENGINE/helpers/openssl" version
+
+          "$ENGINE/python/bin/python3" -I -B -c \
+              'import sys, ssl, hashlib, ctypes, plistlib, zipfile; assert sys.version_info[:3] == (3,14,10); print("PASS: Native Python runtime")'
+
+          echo "PASS: Public ARM64 package configuration"
+
+          # The inner ditto ZIP preserves executable modes and framework links
+          # when transported through the outer GitHub Actions artifact.
+          /usr/bin/ditto -c -k --sequesterRsrc --keepParent "$APP" "$OUT/Zag-Loader-1.2.3-build.8-arm64-auth064-continuation-r6.zip"
+          (
+            cd "$OUT"
+            /usr/bin/shasum -a 256 Zag-Loader-1.2.3-build.8-arm64-auth064-continuation-r6.zip > SHA256SUMS
+            /usr/bin/shasum -a 256 -c SHA256SUMS
+          )
+          printf '%s\n' "$ZLOADER_SOURCE_REVISION" > "$OUT/source-revision.txt"
+          cp tools/zag-loader/engine-manifest.json "$OUT/engine-manifest.json"
+          git submodule status --recursive > "$OUT/submodules.txt"
+          /usr/bin/shasum -a 256 tools/zag-loader/native-usb/Cargo.lock tools/zag-loader/native-tvos/Cargo.lock > "$OUT/native-locks.sha256"
+          printf '%s\n' 'Private ad-hoc signed ARM64 1.2.3 (8) test candidate auth064-continuation-r6; not a release, not notarised. Shared 0.6.4 engine. Physical Apple Silicon validation pending.' > "$OUT/README.txt"
+
+      - name: Upload ARM64 build artifact (no release or feed publication)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: zag-loader-1.2.3-build.8-arm64-auth064-continuation-r6
+          path: |
+            ${{ runner.temp }}/zloader-ci/Zag-Loader-1.2.3-build.8-arm64-auth064-continuation-r6.zip
+            ${{ runner.temp }}/zloader-ci/SHA256SUMS
+            ${{ runner.temp }}/zloader-ci/source-revision.txt
+            ${{ runner.temp }}/zloader-ci/submodules.txt
+            ${{ runner.temp }}/zloader-ci/native-locks.sha256
+            ${{ runner.temp }}/zloader-ci/README.txt
+            ${{ runner.temp }}/zloader-ci/engine-manifest.json
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+      - name: Retain diagnostic build log
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: zLoader-arm64-build-log
+          path: ${{ runner.temp }}/zloader-ci/build.log
+          if-no-files-found: ignore
+          retention-days: 7

@@ -134,6 +134,8 @@ mod tests {
 // ZAG_DIRECT_QUERY_V3
 #[path = "direct_mdns.rs"]
 mod direct_mdns;
+// The direct query exists on Windows only; macOS compiles this file for its decoder tests.
+#[cfg(windows)]
 pub fn browse_until(service_type:&str,window:Duration,enough:&dyn Fn(&Answer)->bool)->Result<Vec<Answer>,Failure>{
     if !matches!(service_type,MANUAL_PAIRING|TUNNEL){return Err(Failure::new("invalid_argument","unsupported Bonjour service"));}
     let domain=format!("{service_type}.local.");

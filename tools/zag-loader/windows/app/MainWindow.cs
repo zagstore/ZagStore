@@ -2217,6 +2217,7 @@ public sealed partial class MainWindow : Window
         offer.Close();
 
         await RecoverySmokeAsync(email);
+        ContinuationSmoke();
 
         // Sign Out keeps the account; the window is still alive afterwards.
         await SignOutAsync(email, forget: false);
@@ -2224,6 +2225,43 @@ public sealed partial class MainWindow : Window
         Require(progress.Visibility != Visibility.Visible, "Sign Out showed installation progress");
         Require(SettingsFingerprint() == savedSettings, "the smoke test changed the user's saved settings");
         Console.Error.WriteLine("PASS: account UI smoke test (" + prompts.Count + " prompt(s) cancelled; user settings untouched)");
+    }
+
+    /// Installed continuation smoke test (CI only): the engine's continuation
+    /// messages, replayed, show the localised finishing status with a Cancel
+    /// link during the wait, keep the window responsive, and clear afterwards.
+    private void ContinuationSmoke()
+    {
+        static void Require(bool ok, string what)
+        {
+            if (!ok) throw new InvalidOperationException("Continuation smoke test: " + what);
+        }
+        static JsonElement Message(string json) => JsonDocument.Parse(json).RootElement.Clone();
+        Require(progress.Visibility != Visibility.Visible, "progress shown before the wait");
+        ObserveProgress(Message("{\"type\":\"auth_continuation\",\"phase\":\"scheduled\",\"status\":503,\"delay\":10,\"retry_after\":\"absent\"}"));
+        UpdateLayout();
+        Require(status.Text == T("Verification accepted. Finishing sign-in…") && progressLabel.Text == status.Text,
+                "finishing status not shown");
+        Require(progress.Visibility == Visibility.Visible && cancelText.Text == T("Cancel"), "Cancel not offered during the wait");
+        ObserveProgress(Message("{\"type\":\"auth_continuation\",\"phase\":\"resuming\"}"));
+        ObserveProgress(Message("{\"type\":\"auth_continuation\",\"phase\":\"outcome\",\"outcome\":\"signed_in\",\"status\":null}"));
+        Require(progress.Visibility != Visibility.Visible && cancelText.Text == T("Cancel installation"), "wait UI not cleared");
+        const string unavailable = "Your verification code was accepted, but Apple's sign-in service is temporarily unavailable. Please wait a few minutes and try signing in again.";
+        var catalogue = new Localisation();
+        foreach (var tag in catalogue.Languages)
+        {
+            catalogue.Select(tag);
+            bool english = tag.StartsWith("en", StringComparison.Ordinal);
+            foreach (var phrase in new[] { "Verification accepted. Finishing sign-in…", unavailable })
+                Require(english == (catalogue.Get(phrase) == phrase), $"{tag}: untranslated continuation phrase");
+        }
+        var pt = new Localisation();
+        pt.Select("pt-BR");
+        Require(pt.Get("Verification accepted. Finishing sign-in…") == "Verificação aceita. Concluindo o início de sessão…",
+                "Portuguese finishing status");
+        Require(pt.Get("Sign In") == "Iniciar sessão" && pt.Get("Sign Out") == "Encerrar sessão", "Portuguese account terms");
+        status.Text = T("Ready");
+        Console.Error.WriteLine("PASS: continuation smoke test (finishing status, Cancel during the wait, cleared afterwards, Portuguese)");
     }
 
     /// Installed recovery smoke test (CI only). Packaged window, catalogues and

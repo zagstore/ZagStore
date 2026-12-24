@@ -1,4 +1,4 @@
-name: Zag Loader 1.2.3 Windows isideload 0.6.4 candidate (R5 auth064-recovery - persistent -29004 recovery, recovery diagnostics, translations; upgrade from R4)
+name: Zag Loader 1.2.3 Windows shared 0.6.4 engine candidate (R6 auth064-continuation - post-2FA continuation, shared engine, core terminology; upgrade from R5)
 on:
   push:
     branches: ['candidate/loader-auth-064-windows']
@@ -60,17 +60,22 @@ jobs:
           path: ${{ runner.temp }}/reused-components/tvos
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: ZagLoader-1.2.3-build.8-windows-x64-auth064-accounts-r4
+          name: ZagLoader-1.2.3-build.8-windows-x64-auth064-recovery-r5-installer
           repository: ${{ github.repository }}
-          run-id: 51445851925
+          run-id: 51474602237
           github-token: ${{ github.token }}
-          path: ${{ runner.temp }}/previous-r4
-      - name: Verify the previous candidate (R4) used for the upgrade test
+          path: ${{ runner.temp }}/previous-r5
+      - name: Verify the previous candidate (R5) used for the upgrade test
         shell: pwsh
         run: |
-          $exe = Join-Path $env:RUNNER_TEMP 'previous-r4/ZagLoader-1.2.3-build.8-windows-x64-unsigned.exe'
-          if ((Get-FileHash $exe -Algorithm SHA256).Hash -ine 'e636a350b82c937a063260a402f7c43723bed80b1343c9c6906f91e023d6a810') { throw 'R4 installer digest mismatch' }
-          Write-Host 'PASS: R4 installer matches the validated candidate (release-1.2.3/SHA256SUMS.txt)'
+          $exe = Join-Path $env:RUNNER_TEMP 'previous-r5/ZagLoader-1.2.3-build.8-windows-x64-unsigned.exe'
+          if ((Get-FileHash $exe -Algorithm SHA256).Hash -ine 'a1eaae1923c59e9bc2d3bd6aab65d403a6d182f62212903a8357787f90c496eb') { throw 'R5 installer digest mismatch' }
+          Write-Host 'PASS: R5 installer matches the candidate given to physical validation'
+      - name: One shared engine (engine-manifest.json) and engine regression tests, including the post-2FA continuation
+        shell: pwsh
+        run: |
+          python -B tools/zag-loader/check-engine-manifest.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Verify reused helper digests against the approved 1.2.2 payload
         shell: pwsh
         run: |
@@ -87,6 +92,12 @@ jobs:
           }
       - name: Install pinned Rust toolchain
         run: rustup toolchain install $env:RUST_TOOLCHAIN --profile minimal --target $env:WINDOWS_TARGET
+      - name: Engine library tests (continuation, Retry-After, cancellation, fresh Anisette, rejections)
+        working-directory: AppleAuthCore/zag-isideload
+        shell: pwsh
+        run: |
+          cargo "+$env:RUST_TOOLCHAIN" test --locked --lib --target $env:WINDOWS_TARGET
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Focused saved-session storage tests
         working-directory: tools/zag-loader
         run: python -m unittest test_session_write.py
@@ -103,7 +114,7 @@ jobs:
         working-directory: tools/zag-loader
         shell: pwsh
         run: |
-          python -B -m unittest -v test_ui_protocol test_windows_parity
+          python -B -m unittest -v test_ui_protocol test_windows_parity test_auth_continuation
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -B validate-language-catalogs.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -130,7 +141,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           $zip = Join-Path $env:RUNNER_TEMP 'windows-candidate/ZagLoader-1.2.3-build.8-windows-x64.zip'
-          $check = Join-Path $env:RUNNER_TEMP 'r5-contents'
+          $check = Join-Path $env:RUNNER_TEMP 'r6-contents'
           [IO.Compression.ZipFile]::ExtractToDirectory($zip, $check)
           $version = [Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $check 'ZagLoader.dll'))
           if ($version.ProductVersion -cne "1.2.3+$env:GITHUB_SHA") { throw "Packaged revision $($version.ProductVersion) is not $env:GITHUB_SHA" }
@@ -146,41 +157,41 @@ jobs:
           }
           if (@(Get-ChildItem (Join-Path $check 'tools/zag-loader/Localizations') -Directory -Filter '*.lproj').Count -ne 40) { throw 'Expected 40 packaged catalogues' }
           Write-Host "PASS: $($files.Count) packaged catalogue and engine files identical to the tested source (40 catalogues)"
-      - name: Installed upgrade from R4 and restart test (12 remembered Apple IDs, 3 saved sessions and 5 ADI device records byte-identical, discovery held pending, unreadable settings kept)
+      - name: Installed upgrade from R5 and restart test (12 remembered Apple IDs, 3 saved sessions and 5 ADI device records byte-identical, discovery held pending, unreadable settings kept)
         timeout-minutes: 10
         run: |
-          tools/zag-loader/windows/upgrade-startup-test.ps1 -Previous (Join-Path $env:RUNNER_TEMP 'previous-r4/ZagLoader-1.2.3-build.8-windows-x64-unsigned.exe') -Installer (Join-Path $env:RUNNER_TEMP 'windows-candidate/ZagLoader-1.2.3-build.8-windows-x64-unsigned.exe')
-      - name: Installed app smoke test (+ Apple ID, account menus, recovery after dismissal, unlisted Apple ID, notice and menu recovery, lifecycle and revision in Copy Diagnostics, Portuguese, Sign Out; synthetic accounts and session rows, every prompt cancelled)
+          tools/zag-loader/windows/upgrade-startup-test.ps1 -Previous (Join-Path $env:RUNNER_TEMP 'previous-r5/ZagLoader-1.2.3-build.8-windows-x64-unsigned.exe') -Installer (Join-Path $env:RUNNER_TEMP 'windows-candidate/ZagLoader-1.2.3-build.8-windows-x64-unsigned.exe')
+      - name: Installed app smoke test (continuation status and Cancel, + Apple ID, account menus, recovery after dismissal, unlisted Apple ID, notice and menu recovery, lifecycle and revision in Copy Diagnostics, Portuguese, Sign Out; synthetic accounts and session rows, every prompt cancelled)
         timeout-minutes: 10
         env:
           ZAG_EXPECTED_REVISION: ${{ github.sha }}
         run: |
           tools/zag-loader/windows/gui-smoke.ps1 -Installer (Join-Path $env:RUNNER_TEMP 'windows-candidate/ZagLoader-1.2.3-build.8-windows-x64-unsigned.exe')
-      - name: Split and label the R5 packages
+      - name: Split and label the R6 packages
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $out = Join-Path $env:RUNNER_TEMP 'windows-candidate'
           $sums = Get-Content (Join-Path $out 'SHA256SUMS.txt')
           foreach ($kind in @(@('installer', 'ZagLoader-1.2.3-build.8-windows-x64-unsigned.exe'), @('portable', 'ZagLoader-1.2.3-build.8-windows-x64.zip'))) {
-            $dir = Join-Path $env:RUNNER_TEMP "r5-$($kind[0])"
+            $dir = Join-Path $env:RUNNER_TEMP "r6-$($kind[0])"
             $null = New-Item -ItemType Directory -Path $dir -Force
             Copy-Item (Join-Path $out $kind[1]) $dir
             $line = @($sums | Where-Object { $_.EndsWith("  $($kind[1])", [StringComparison]::Ordinal) })
             if ($line.Count -ne 1) { throw "No checksum for $($kind[1])" }
             Set-Content (Join-Path $dir 'SHA256SUMS.txt') $line -Encoding ascii
-            Set-Content (Join-Path $dir 'CANDIDATE.txt') @('Zag Loader 1.2.3 (8) Windows x64 - private candidate auth064-recovery-r5 (not a release)', "Source revision: $env:GITHUB_SHA", "CI run: $env:GITHUB_RUN_ID") -Encoding ascii
+            Set-Content (Join-Path $dir 'CANDIDATE.txt') @('Zag Loader 1.2.3 (8) Windows x64 - private candidate auth064-continuation-r6 (not a release)', "Source revision: $env:GITHUB_SHA", "CI run: $env:GITHUB_RUN_ID", "Shared engine: $((Get-Content tools/zag-loader/engine-manifest.json -Raw | ConvertFrom-Json).version) $((Get-Content tools/zag-loader/engine-manifest.json -Raw | ConvertFrom-Json).source_sha256)") -Encoding ascii
             Write-Host $line
           }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: ZagLoader-1.2.3-build.8-windows-x64-auth064-recovery-r5-installer
-          path: ${{ runner.temp }}/r5-installer
+          name: ZagLoader-1.2.3-build.8-windows-x64-auth064-continuation-r6-installer
+          path: ${{ runner.temp }}/r6-installer
           if-no-files-found: error
           retention-days: 7
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: ZagLoader-1.2.3-build.8-windows-x64-auth064-recovery-r5-portable
-          path: ${{ runner.temp }}/r5-portable
+          name: ZagLoader-1.2.3-build.8-windows-x64-auth064-continuation-r6-portable
+          path: ${{ runner.temp }}/r6-portable
           if-no-files-found: error
           retention-days: 7
