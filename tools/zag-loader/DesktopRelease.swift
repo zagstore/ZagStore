@@ -112,16 +112,33 @@ struct DesktopRelease {
                 try await AssetTransfer.download(url, to: URL(fileURLWithPath: args[3]))
                 return
             }
-            let channel = args.count == 1 ? "beta" : (args.count == 3 && args[1] == "channel" ? args[2] : "")
-            guard ["stable", "beta", "nightly"].contains(channel) else { throw DesktopNetworkError.invalidResponse }
+            // [channel NAME] [edition SUFFIX]; the edition is another signed
+            // configuration of the same release (Zag Store 1.1.0 Beta 3+).
+            var channel = "beta", edition = "", rest = Array(args.dropFirst())
+            while rest.count >= 2 {
+                switch rest[0] {
+                case "channel": channel = rest[1]
+                case "edition": edition = rest[1]
+                default: throw DesktopNetworkError.invalidResponse
+                }
+                rest.removeFirst(2)
+            }
+            guard rest.isEmpty, ["stable", "beta", "nightly"].contains(channel),
+                  edition.isEmpty || ZagUpdateMetadataV2.companionSuffixes.contains(edition)
+            else { throw DesktopNetworkError.invalidResponse }
             let store = ZagUpdateRollbackStore(service: "app.zagstore.desktop-installer.release-v2")
             let endpoint = URL(string: "https://raw.githubusercontent.com/zagstore/zag-store-releases/main/releases/v2/\(channel).json")!
-            let payload = try await ZagUpdateV2Discovery.fetchVerified(from: endpoint, channel: channel, store: store,
+            let primary = try await ZagUpdateV2Discovery.fetchVerified(from: endpoint, channel: channel, store: store,
                                                                        session: URLSession(configuration: .ephemeral))
+            let payload = edition.isEmpty ? primary :
+                // Same sequence as the primary, so its anti-rollback record is kept separately.
+                try await ZagUpdateV2Discovery.fetchVerifiedCompanion(
+                    primary: primary, suffix: edition,
+                    store: ZagUpdateRollbackStore(service: "app.zagstore.desktop-installer.release-v2" + edition))
             let result = [
                 "version": payload.version, "build": payload.build, "minimum_os": payload.minimumIOSVersion,
                 "url": payload.ipaURL, "sha256": payload.sha256, "expires": payload.expiresAt,
-                "sequence": String(payload.sequence),
+                "sequence": String(payload.sequence), "edition": edition,
             ]
             FileHandle.standardOutput.write(try JSONEncoder().encode(result))
         } catch {

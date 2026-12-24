@@ -1,12 +1,11 @@
 //! Development-only capability probe. Never creates or changes a pairing.
 use idevice::{
+    IdeviceService,
+    lockdown::LockdownClient,
     provider::{IdeviceProvider, UsbmuxdProvider},
+    remote_pairing::RemotePairingLockdownService,
     usbmuxd::{Connection, UsbmuxdAddr},
 };
-mod trusted;
-use trusted::{open_trusted_lockdown, remote_pairing_service};
-#[cfg(windows)]
-use trusted::connection_kind;
 use serde_json::{Value, json};
 use std::time::Duration;
 
@@ -34,7 +33,8 @@ async fn inspect(id: &str) -> Result<Value, &'static str> {
         label: "Zag Loader capability probe".into(),
     };
     let record = provider.get_pairing_file().await.map_err(|_| "usb_trust_missing")?;
-    let mut lockdown = open_trusted_lockdown(&provider, &record).await?;
+    let mut lockdown = LockdownClient::connect(&provider).await.map_err(|_| "lockdown_unavailable")?;
+    lockdown.start_session(&record).await.map_err(|_| "usb_trust_failed")?;
     let identity = lockdown.get_value(Some("UniqueDeviceID"), None).await
         .map_err(|_| "identity_unavailable")?;
     if !identity.as_string().is_some_and(|s| s.eq_ignore_ascii_case(id)) {
@@ -53,7 +53,7 @@ async fn inspect(id: &str) -> Result<Value, &'static str> {
     let model = model.as_string().ok_or("invalid_model")?.to_owned();
     let _ = lockdown.stop_session().await;
     drop(lockdown);
-    let service = remote_pairing_service(&provider).await
+    let service = RemotePairingLockdownService::connect(&provider).await
         .map_err(|_| "remote_pairing_service_unavailable")?;
     let mut client = service.into_client("Zag Loader capability probe")
         .map_err(|_| "remote_pairing_socket_unavailable")?;

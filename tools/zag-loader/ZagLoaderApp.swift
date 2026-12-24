@@ -249,8 +249,8 @@ enum DesktopLanguage: String, CaseIterable, Identifiable {
         guard !launchChecked else { return }
         launchChecked = true
         guard UserDefaults.standard.object(forKey: Self.automaticKey) as? Bool ?? true, configured else { return }
-        // One automatic attempt per day, regardless of how often views appear.
-        if let last = DesktopLanguage.library.feedState().lastAttempt, Date().timeIntervalSince(last) < Self.automaticInterval { return }
+        // ZAG_TRANSLATION_COLD_START_121_20261215: exactly one silent check per process cold start.
+        // A relaunch may receive a newly published catalogue; never block startup.
         await check(silent: true)
     }
 
@@ -2004,6 +2004,137 @@ private func notifyOperationCompletion(_ notice: RefractionNotice) {
     }
 }
 
+// ZAG_LOADER_HEADER_PARITY_121: same preference as Settings and the app delegate.
+// ZAG_WEBSITE_THEME_PARITY_121: production .appearance, tokens.css/main.css.
+// 30-point options, 3-point padding + 1-point border, 16-point SVG viewBox.
+private struct RefractionHeaderAppearance: View {
+    @AppStorage("zLoader.appearance") private var appearance = DesktopAppearance.system.rawValue
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var hovered: DesktopAppearance?
+    @FocusState private var focused: DesktopAppearance?
+    private let items: [DesktopAppearance] = [.system, .light, .dark]
+
+    private var selectedIndex: Int { items.firstIndex { $0.rawValue == appearance } ?? 0 }
+
+    private func selectedThumb(_ p: RefractionPalette) -> some View {
+        let spectrum = LinearGradient(colors: [RefractionPalette.rgb(0x13d5ed),
+            RefractionPalette.rgb(0x4777f8), RefractionPalette.rgb(0xbc44e5)],
+            startPoint: .leading, endPoint: .trailing)
+        return Capsule().fill(p.elevated)
+            .shadow(color: p.dark ? .clear : RefractionPalette.rgb(0x162246).opacity(0.06), radius: 1, y: 1)
+            .shadow(color: p.dark ? .clear : RefractionPalette.rgb(0x162246).opacity(0.05), radius: 7, y: 4)
+            .overlay {
+                if p.dark {
+                    Capsule().stroke(RefractionPalette.rgb(0x96aaff).opacity(0.07), lineWidth: 1)
+                        .padding(-0.5)
+                    Capsule().strokeBorder(LinearGradient(colors: [Color.white.opacity(0.06), .clear],
+                        startPoint: .top, endPoint: .bottom), lineWidth: 1)
+                }
+            }
+            .overlay { Capsule().strokeBorder(spectrum, lineWidth: 1).opacity(p.dark ? 0.8 : 0.3) }
+            .frame(width: 30, height: 30)
+    }
+
+    private func option(_ item: DesktopAppearance, palette p: RefractionPalette) -> some View {
+        let chosen = appearance == item.rawValue
+        let title = item == .system ? "Automatic" : item.title
+        let highlighted = chosen || hovered == item
+        return Button {
+            withAnimation(reduceMotion ? nil : .timingCurve(0.16, 1, 0.3, 1, duration: 0.52)) {
+                appearance = item.rawValue
+            }
+            item.apply()
+        } label: {
+            RefractionWebsiteAppearanceGlyph(item: item, ink: highlighted ? p.primary : p.tertiary)
+                .frame(width: 16, height: 16)
+                .animation(reduceMotion ? nil : .timingCurve(0.25, 1, 0.5, 1, duration: 0.38), value: highlighted)
+                .frame(width: 30, height: 30)
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .focused($focused, equals: item)
+        .modifier(RefractionHandCursor())
+        .onHover { inside in
+            if inside { hovered = item }
+            else if hovered == item { hovered = nil }
+        }
+        .overlay {
+            if focused == item {
+                Capsule().strokeBorder(p.focus, lineWidth: 2).padding(-4)
+                    .allowsHitTesting(false)
+            }
+        }
+        .help(Text(verbatim: DesktopLanguage.copy(title)))
+        .accessibilityLabel(Text(verbatim: DesktopLanguage.copy(title)))
+        .accessibilityAddTraits(chosen ? .isSelected : [])
+    }
+
+    var body: some View {
+        let p = RefractionPalette(dark: scheme == .dark)
+        ZStack(alignment: .leading) {
+            selectedThumb(p)
+                .offset(x: CGFloat(selectedIndex) * 30)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            HStack(spacing: 0) {
+                ForEach(items) { item in option(item, palette: p) }
+            }
+        }
+        .frame(width: 90, height: 30)
+        .padding(4)
+        .background(p.glass, in: Capsule())
+        .overlay { Capsule().strokeBorder(p.subtle, lineWidth: 1).allowsHitTesting(false) }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text(verbatim: DesktopLanguage.copy("Appearance")))
+    }
+}
+
+// Website SVG geometry (20x20 viewBox, 1.5 stroke), ported to native Canvas.
+private struct RefractionWebsiteAppearanceGlyph: View {
+    let item: DesktopAppearance
+    let ink: Color
+    var body: some View {
+        Canvas { context, size in
+            var ctx = context
+            ctx.scaleBy(x: size.width / 20, y: size.height / 20)
+            switch item {
+            case .system:
+                ctx.stroke(Path(ellipseIn: CGRect(x: 3.75, y: 3.75, width: 12.5, height: 12.5)),
+                    with: .color(ink), lineWidth: 1.5)
+                var path = Path()
+                path.move(to: CGPoint(x: 10, y: 3.75))
+                path.addRelativeArc(center: CGPoint(x: 10, y: 10), radius: 6.25,
+                    startAngle: .degrees(-90), delta: .degrees(180))
+                path.closeSubpath()
+                ctx.fill(path, with: .color(ink))
+            case .light:
+                ctx.stroke(Path(ellipseIn: CGRect(x: 6.6, y: 6.6, width: 6.8, height: 6.8)),
+                    with: .color(ink), lineWidth: 1.5)
+                var rays = Path()
+                let points: [(CGFloat, CGFloat, CGFloat, CGFloat)] = [
+                    (10,2.2,10,4.1),(10,15.9,10,17.8),(2.2,10,4.1,10),(15.9,10,17.8,10),
+                    (4.5,4.5,5.8,5.8),(14.2,14.2,15.5,15.5),(4.5,15.5,5.8,14.2),(14.2,5.8,15.5,4.5)]
+                for (x1,y1,x2,y2) in points {
+                    rays.move(to: CGPoint(x: x1, y: y1)); rays.addLine(to: CGPoint(x: x2, y: y2))
+                }
+                ctx.stroke(rays, with: .color(ink), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+            case .dark:
+                var path = Path()
+                path.move(to: CGPoint(x: 16.2, y: 12.4))
+                // SVG A6.6 6.6 0 0 1 7.6 3.8 / a6.6 6.6 0 1 0 8.6 8.6.
+                path.addRelativeArc(center: CGPoint(x: 13.713835714721704, y: 6.2861642852782955),
+                    radius: 6.6, startAngle: .radians(1.1845741598653297), delta: .radians(2.343240660654031))
+                path.addRelativeArc(center: CGPoint(x: 10.086164285278294, y: 9.913835714721703),
+                    radius: 6.6, startAngle: .radians(-1.9570184937244635), delta: .radians(-3.9399446465255554))
+                path.closeSubpath()
+                ctx.stroke(path, with: .color(ink), style: StrokeStyle(lineWidth: 1.5, lineJoin: .round))
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
 private struct RefractionVersionPill: View {
     @Environment(\.colorScheme) private var scheme
 
@@ -2022,7 +2153,7 @@ private struct RefractionVersionPill: View {
             .lineLimit(1)
             .fixedSize(horizontal: true, vertical: false)
             .padding(.horizontal, 10)
-            .frame(height: 26)
+            .frame(height: 24)
             .background(palette.ghost, in: Capsule())
             .overlay { Capsule().strokeBorder(palette.border, lineWidth: 1) }
             .accessibilityLabel(Text(verbatim: DesktopLanguage.copy("Version {0}, build {1}", arguments: [String(describing: version), String(describing: build)])))
@@ -2058,7 +2189,7 @@ private struct RefractionDonateButton: View {
                     .foregroundStyle(.white)
             }
             .padding(.horizontal, 14)
-            .frame(height: 30)
+            .frame(height: 38)
             .background {
                 shape.fill(LinearGradient(
                     colors: [ZagPalette.rgb(hovered ? 0xb33b72 : 0xa92c65),
@@ -3314,7 +3445,7 @@ final class InstallerController: ObservableObject {
     private var receivedError = false
     private var cancellationRequested = false
 
-    fileprivate func begin(upgrade: Bool, team: String, resumeSetup: Bool = false, channel: String = "beta", targetID: String? = nil, targetTransport: String? = nil, localCandidate: (URL, ImportedApplication, String)? = nil, importedURL: URL? = nil, importedMetadata: ImportedApplication? = nil, customization: ImportedCustomization? = nil, appIDsOnly: Bool = false, signOut: String? = nil, signInOnly: Bool = false, certificatesOnly: Bool = false, certificateImport: PortalCertificateSnapshot? = nil, certificateExport: (String, URL)? = nil, certificateRevoke: String? = nil, reuseSession: LocalAppleSessionStatus? = nil, tvRecord: String? = nil, tvOS: String? = nil) {
+    fileprivate func begin(upgrade: Bool, team: String, resumeSetup: Bool = false, channel: String = "beta", edition: String = "standard", targetID: String? = nil, targetTransport: String? = nil, localCandidate: (URL, ImportedApplication, String)? = nil, importedURL: URL? = nil, importedMetadata: ImportedApplication? = nil, customization: ImportedCustomization? = nil, appIDsOnly: Bool = false, signOut: String? = nil, signInOnly: Bool = false, certificatesOnly: Bool = false, certificateImport: PortalCertificateSnapshot? = nil, certificateExport: (String, URL)? = nil, certificateRevoke: String? = nil, reuseSession: LocalAppleSessionStatus? = nil, tvRecord: String? = nil, tvOS: String? = nil) {
         guard !busy, !externalDeviceOperation, !fullUpdateTest else { return }
         guard updateOperationBlocked?() != true else {
             postNotice(.init(id: "update-in-progress", scope: .operation, kind: .information,
@@ -3423,7 +3554,7 @@ final class InstallerController: ObservableObject {
                 process.arguments = (process.arguments ?? []) + [
                     "install-local-candidate", url.path,
                     "--sha256", digest, "--version", metadata.version,
-                    "--build", metadata.build]
+                    "--build", metadata.build, "--edition", edition]
             } else if let importedURL, let importedMetadata {
                 process.arguments = (process.arguments ?? []) + ["install-imported", importedURL.path,
                     "--bundle", importedMetadata.bundle, "--version", importedMetadata.version, "--build", importedMetadata.build]
@@ -3432,7 +3563,7 @@ final class InstallerController: ObservableObject {
                 }
             } else {
                 process.arguments = (process.arguments ?? []) + (resumeSetup ? ["setup", "--team", selectedTeam] :
-                    ["install", "--channel", channel] + (upgrade ? ["--upgrade", selectedTeam] : []))
+                    ["install", "--channel", channel, "--edition", edition] + (upgrade ? ["--upgrade", selectedTeam] : []))
             }
         } else {
             process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
@@ -3440,7 +3571,7 @@ final class InstallerController: ObservableObject {
                 process.arguments = ["python3", script, "--ui-pipe", "sign-out", "--account", signOut]
             } else {
                 process.arguments = appIDsOnly ? ["python3", script, "--ui-pipe", inventoryCommand] :
-                    ["python3", script, "--ui-pipe", "install", "--channel", channel]
+                    ["python3", script, "--ui-pipe", "install", "--channel", channel, "--edition", edition]
                     + (upgrade ? ["--upgrade", selectedTeam] : [])
             }
         }
@@ -3649,7 +3780,7 @@ final class InstallerController: ObservableObject {
                 }
                 let confirmation = object["confirmation"] as? String
                 let action = object["action"] as? String
-                guard (confirmation == nil && action == nil) || (!secure && confirmation?.isEmpty == false && (["Install", "Upgrade", "Replace", "Continue", "Resume Setup", "Create Certificate", "Update", "Reinstall"].contains(action ?? "") || (action == "Remove extensions" && confirmation == "REMOVE EXTENSIONS") || (checkingCertificates && action == "Revoke Certificate" && confirmation == "REVOKE-CERTIFICATE"))) else {
+                guard (confirmation == nil && action == nil) || (!secure && confirmation?.isEmpty == false && (["Install", "Upgrade", "Replace", "Continue", "Resume Setup", "Create Certificate", "Update", "Reinstall", "Request"].contains(action ?? "") || (action == "Remove extensions" && confirmation == "REMOVE EXTENSIONS") || (checkingCertificates && action == "Revoke Certificate" && confirmation == "REVOKE-CERTIFICATE"))) else {
                     status = "Invalid installer confirmation"
                     task?.terminate()
                     return
@@ -3886,17 +4017,10 @@ final class InstallerController: ObservableObject {
                         independentRenewalVerified = ["activated", "unchanged"].contains(pairing) &&
                             result["installation_verified"] as? Bool == true
                     }
-                    if result["signing_identity"] as? String == "kept_existing" {
-                        // The device kept its own valid identity; this copy renews from the computer.
-                        status = "Installed · Zag Store kept its own working signing identity"
-                    } else if setupVerified {
+                    if setupVerified {
                         status = "Installed and Signing Setup verified"
                     } else if result["signing_identity"] as? String == "imported" {
                         status = "Installed · Signing identity ready · Pairing optional"
-                    } else if ["rejected", "unconfirmed"].contains(result["signing_identity"] as? String ?? ""),
-                              let guidance = result["identity_guidance"] as? String, !guidance.isEmpty {
-                        // Delivery is not adoption: show the receiver's reason or the unconfirmed state.
-                        status = String(guidance.prefix(512))
                     } else if result["signing_setup"] as? String == "unsupported" {
                         status = "Installed. This iOS build does not support desktop Signing Setup or Apple ID transfer."
                     } else if result["signing_setup"] as? String == "incomplete" {
@@ -4859,7 +4983,7 @@ private enum DesktopTVPairingUI {
             let input = Pipe()
             let process = Process()
             process.executableURL = helper
-            process.arguments = ["pair", "--target", candidate.target, "--seconds", "4", "--ui-pipe"] + (replacing ? ["--replace"] : [])
+            process.arguments = ["pair", "--target", candidate.target, "--host-name", "Zag Loader - macOS", "--seconds", "4", "--ui-pipe"] + (replacing ? ["--replace"] : [])
             process.standardInput = input
             process.standardOutput = output
             process.standardError = FileHandle.nullDevice
@@ -5143,6 +5267,77 @@ private enum RememberedAccounts {
     static func encode(_ values: [String]) -> String {
         guard let data = try? JSONEncoder().encode(Array(values.prefix(20))) else { return "[]" }
         return String(decoding: data, as: UTF8.self)
+    }
+}
+
+/// The zagstore.app installation page's switch (.zi-switch), shared with Windows:
+/// 51×31 pill; off = --bg-sunken with a 1-pt --border-strong edge; on = --spectrum-brand
+/// (cyan → blue → magenta), crossfading over 350 ms ease; 27-pt white thumb travelling
+/// 20 pt over 480 ms cubic-bezier(.16, 1, .3, 1); disabled = switch at 50%; label 15.5 pt
+/// semibold, 18 pt before the switch. No motion with Reduce Motion.
+enum ZagSwitchTokens {
+    static let width: CGFloat = 51, height: CGFloat = 31, thumb: CGFloat = 27, inset: CGFloat = 2, travel: CGFloat = 20
+    static let labelSize: CGFloat = 15.5, gap: CGFloat = 18, disabledOpacity = 0.5
+    static let cyan = Color(red: 0x13 / 255, green: 0xd5 / 255, blue: 0xed / 255)
+    static let blue = Color(red: 0x47 / 255, green: 0x77 / 255, blue: 0xf8 / 255)
+    static let magenta = Color(red: 0xbc / 255, green: 0x44 / 255, blue: 0xe5 / 255)
+    static func track(_ dark: Bool) -> Color { dark ? Color(red: 0x03 / 255, green: 0x04 / 255, blue: 0x0a / 255) : Color(red: 0xee / 255, green: 0xf2 / 255, blue: 0xf9 / 255) }
+    static func edge(_ dark: Bool) -> Color { dark ? Color(red: 160 / 255, green: 180 / 255, blue: 1).opacity(0.20) : Color(red: 30 / 255, green: 48 / 255, blue: 90 / 255).opacity(0.18) }
+    static func label(_ dark: Bool) -> Color { dark ? Color(red: 0xf3 / 255, green: 0xf5 / 255, blue: 0xfb / 255) : Color(red: 0x0f / 255, green: 0x17 / 255, blue: 0x29 / 255) }
+    static let shade = Color(red: 10 / 255, green: 16 / 255, blue: 40 / 255)
+    static let thumbMotion = Animation.timingCurve(0.16, 1, 0.3, 1, duration: 0.48)
+    static let fillMotion = Animation.timingCurve(0.25, 0.1, 0.25, 1, duration: 0.35)
+}
+
+private struct ZagSwitchButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { configuration.label }
+}
+
+struct ZagSwitchToggleStyle: ToggleStyle {
+    /// Shows a configuration fixed by the selected file: full colour, not changeable.
+    var locked = false
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        let dark = colorScheme == .dark
+        let on = configuration.isOn
+        return Button { if !locked { configuration.isOn.toggle() } } label: {
+            HStack(spacing: ZagSwitchTokens.gap) {
+                configuration.label
+                    .font(.system(size: ZagSwitchTokens.labelSize, weight: .semibold))
+                    .foregroundStyle(ZagSwitchTokens.label(dark))
+                    .lineLimit(1)
+                ZStack(alignment: .leading) {
+                    Capsule().fill(ZagSwitchTokens.track(dark))
+                    Capsule().strokeBorder(ZagSwitchTokens.edge(dark), lineWidth: 1)
+                        .opacity(on ? 0 : 1)
+                        .animation(reduceMotion ? nil : ZagSwitchTokens.fillMotion, value: on)
+                    Capsule().fill(LinearGradient(stops: [.init(color: ZagSwitchTokens.cyan, location: 0),
+                                                         .init(color: ZagSwitchTokens.blue, location: 0.5),
+                                                         .init(color: ZagSwitchTokens.magenta, location: 1)],
+                                                  startPoint: .leading, endPoint: .trailing))
+                        .opacity(on ? 1 : 0)
+                        .animation(reduceMotion ? nil : ZagSwitchTokens.fillMotion, value: on)
+                    Circle().fill(Color.white)
+                        .overlay { Circle().strokeBorder(ZagSwitchTokens.shade.opacity(0.06), lineWidth: 0.5) }
+                        .frame(width: ZagSwitchTokens.thumb, height: ZagSwitchTokens.thumb)
+                        .shadow(color: ZagSwitchTokens.shade.opacity(0.28), radius: 3, x: 0, y: 2)
+                        .offset(x: ZagSwitchTokens.inset + (on ? ZagSwitchTokens.travel : 0))
+                        .animation(reduceMotion ? nil : ZagSwitchTokens.thumbMotion, value: on)
+                }
+                .frame(width: ZagSwitchTokens.width, height: ZagSwitchTokens.height)
+                .opacity(isEnabled ? 1 : ZagSwitchTokens.disabledOpacity)
+            }
+            .contentShape(Rectangle())
+        }
+        // Not .plain, which greys the label when disabled: as on the website, only the switch dims.
+        .buttonStyle(ZagSwitchButtonStyle())
+        .accessibilityRepresentation {
+            Toggle(isOn: configuration.$isOn) { configuration.label }
+                .disabled(locked || !isEnabled)
+        }
     }
 }
 
@@ -7161,6 +7356,7 @@ private struct InstallerView: View {
     @State private var recoveryMessage: String?
     @State private var checkingRecovery = false
     @State private var upgrade = false
+    @AppStorage("ZagLoaderIncludeContainers") private var includeContainers = false
     @State private var team = ""
     @State private var reply = ""
     @AppStorage("rememberedAppleID") private var rememberedAppleID = ""
@@ -7287,6 +7483,38 @@ private struct InstallerView: View {
     @State private var importError = false
     @State private var importRequest = UUID()
     @State private var dropTargeted = false
+
+    /// The configuration a selected local Zag Store IPA carries, from its extensions:
+    /// true = Containers (only LiveProcess), false = Standard (none), nil = none selected,
+    /// not inspected yet, or another configuration. The engine checks the file again.
+    private var localContainersDetected: Bool? {
+        guard importedIPA != nil, localCandidateSHA != nil, let app = importedApplication,
+              app.bundle == "app.zagstore.ios", (app.unreadableExtensions ?? 0) == 0 else { return nil }
+        switch app.extensions ?? [] {
+        case []: return false
+        case ["app.zagstore.ios.LiveProcess"]: return true
+        default: return nil
+        }
+    }
+
+    /// Why Include Zag Containers can't apply to the current selection, or nil.
+    private var containersUnavailableReason: String? {
+        if device.isAppleTV { return "Zag Containers is available for iPhone and iPad." }
+        if importedIPA != nil && localCandidateSHA == nil {
+            return "Zag Containers applies to Zag Store installations. For a Zag Store IPA, use Local Zag Store."
+        }
+        if importedIPA != nil && localContainersDetected == nil {
+            return importedApplication == nil ? "Checking the selected IPA…"
+                : "This IPA is neither the Standard nor the Containers configuration. Apple ID installations support only these two."
+        }
+        return nil
+    }
+
+    private var containersNote: String? {
+        containersUnavailableReason ?? localContainersDetected.map {
+            $0 ? "Containers configuration, detected from the selected IPA." : "Standard configuration, detected from the selected IPA."
+        }
+    }
 
     @MainActor private func selectLocalCandidate() {
         guard !device.isAppleTV else { return }
@@ -7602,10 +7830,10 @@ private struct InstallerView: View {
                                     .help(account)
                                 HStack(spacing: 0) {
                                     Text(verbatim: DesktopLanguage.copy(status))
-                                        .foregroundStyle(selected && signed && sessionKnown ? Color.green : muted)
+                                        .foregroundColor(selected && signed && sessionKnown ? Color.green : muted)
                                         .contentTransition(.opacity)
                                     if signed && sessionKnown, let name = session?.name, !name.isEmpty {
-                                        Text(" · " + name).foregroundStyle(muted)
+                                        Text(verbatim: " · " + name).foregroundColor(muted)
                                     }
                                 }
                                 .font(.system(size: 12))
@@ -7717,23 +7945,29 @@ private struct InstallerView: View {
                 } else {
                     Text(DesktopLanguage.copy("Z")).font(.largeTitle.bold()).frame(width: 64, height: 64)
                 }
+                // ZAG_SHARED_HEADER_ROW_121_R2: all four controls share one physical row.
+                // ZAG_HEADER_64_PARITY_V2: 38 + 2 + 24 = 64, matching the artwork.
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(alignment: .center, spacing: 16) {
-                        Text(DesktopLanguage.copy("Zag Loader")).font(.system(size: 35, weight: .bold))
+                        Text(DesktopLanguage.copy("Zag Loader"))
+                            .font(.system(size: 32, weight: .bold))
                             .foregroundStyle(dark ? Color.white : Color.primary)
+                            .lineLimit(1)
                             .accessibilityLabel(Text(verbatim: DesktopLanguage.copy("Zag Loader")))
-                            // Optical title centre: all three controls share the same layout line.
-                            .alignmentGuide(VerticalAlignment.center) { $0[VerticalAlignment.center] + 4 }
+                            .offset(y: -3) // ZAG_TITLE_TV_NOTICES_121: optical title alignment only
                         DesktopLanguageMenu()
+                            .fixedSize(horizontal: true, vertical: false)
                         Spacer(minLength: 12)
-                        RefractionVersionPill()
+                        RefractionHeaderAppearance()
                             .fixedSize(horizontal: true, vertical: false)
                         RefractionDonateButton()
                             .fixedSize(horizontal: true, vertical: false)
                     }
-                    Text(DesktopLanguage.copy("Your Device. Your Apps."))
-                        .font(.system(size: 16, weight: .medium)).foregroundStyle(muted)
-                }.frame(minHeight: 64, alignment: .center)
+                    .frame(height: 38, alignment: .center)
+                    RefractionVersionPill()
+                        .fixedSize(horizontal: true, vertical: false)
+                }
+                .frame(height: 64, alignment: .topLeading)
             }
             .frame(maxWidth: .infinity)
             VStack(alignment: .leading, spacing: 16) {
@@ -7927,6 +8161,8 @@ private struct InstallerView: View {
             if !nativeDevelopment && importedIPA == nil {
                 Toggle(DesktopLanguage.copy("Upgrade an existing Personal Team copy"), isOn: $upgrade)
                     .disabled(installer.busy)
+            }
+            if !nativeDevelopment && importedIPA == nil {
                 if upgrade {
                     TextField(DesktopLanguage.copy("Original Personal Team ID (10 characters)"), text: $team).environment(\.layoutDirection, .leftToRight)
                         .textFieldStyle(.roundedBorder)
@@ -8026,6 +8262,7 @@ private struct InstallerView: View {
             }
             Spacer(minLength: 0)
             VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .center, spacing: 12) {
                 if localCandidateEnabled && !completed && !device.isAppleTV {
                     Button {
                         selectLocalCandidate()
@@ -8048,8 +8285,23 @@ private struct InstallerView: View {
                     .buttonStyle(.plain)
                     .modifier(RefractionHandCursor())
                     .disabled(installer.busy || inspectingIPA)
-                    .help(Text(verbatim: DesktopLanguage.copy("Install an unpublished Zag Store candidate with full Signing Setup")))
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .help(Text(verbatim: DesktopLanguage.copy("Installation includes signing setup, pairing and, if needed, local Apple authentication provisioning and a first development certificate. On USB, the selected Apple ID session can be transferred if Zag Store has no accounts.")))
+                }
+                Spacer(minLength: 0)
+                // Zag Store configuration, for online releases and local Zag Store IPAs
+                // (whose extensions must match). Always shown; disabled with a reason
+                // where Containers can't apply.
+                Toggle(DesktopLanguage.copy("Include Zag Containers"),
+                       isOn: localContainersDetected.map { Binding.constant($0) } ?? $includeContainers)
+                    .toggleStyle(ZagSwitchToggleStyle(locked: localContainersDetected != nil))
+                    .disabled(installer.busy || containersUnavailableReason != nil)
+                    .help(DesktopLanguage.copy(containersNote ?? "When upgrading, choose the configuration already installed so Containers is kept."))
+                }
+                if let note = containersNote {
+                    Text(verbatim: DesktopLanguage.copy(note))
+                        .font(.system(size: 12)).foregroundStyle(muted)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 if !fullUpdateTest && !installer.busy && !completed, let issue = readinessIssue {
                     HStack(alignment: .top, spacing: 8) {
@@ -8065,17 +8317,12 @@ private struct InstallerView: View {
                     .background(surface, in: RoundedRectangle(cornerRadius: RefractionPalette.radius))
                     .overlay { RoundedRectangle(cornerRadius: RefractionPalette.radius).strokeBorder(border, lineWidth: 1) }
                 }
-                if nativeDevelopment && device.usb && !device.isAppleTV && !completed && !installer.busy && (importedIPA == nil || localCandidateSHA != nil) {
-                    Text(DesktopLanguage.copy("Installation includes signing setup, pairing and, if needed, local Apple authentication provisioning and a first development certificate. On USB, the selected Apple ID session can be transferred if Zag Store has no accounts."))
-                        .font(.caption).foregroundStyle(muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
                 InstallerProgressControl(title: actionTitle,
                                          milestone: installer.externalDeviceOperation ? "Device maintenance" : installer.prompt == nil ? installer.milestone : "Awaiting your confirmation",
                                          progress: installer.externalDeviceOperation ? 0 : installer.progressFraction,
                                          measuredPercent: installer.externalDeviceOperation || installer.prompt != nil ? nil : installer.measuredPercent,
                                          busy: installer.busy,
-                                         enabled: completed || (device.isAppleTV ? tvInstallReady : (device.ready && !discoveryFailed && !nativeUSBPreview && importedCompatibilityIssue == nil && (importedIPA == nil || (nativeDevelopment && importedApplication != nil && (importedApplication?.unreadableExtensions ?? 0) == 0 && !inspectingIPA && (localCandidateSHA != nil ? device.usb : importedCustomization.valid))))),
+                                         enabled: completed || (device.isAppleTV ? tvInstallReady : (device.ready && !discoveryFailed && !nativeUSBPreview && importedCompatibilityIssue == nil && (importedIPA == nil || (nativeDevelopment && importedApplication != nil && (importedApplication?.unreadableExtensions ?? 0) == 0 && !inspectingIPA && (localCandidateSHA != nil ? device.usb && localContainersDetected != nil : importedCustomization.valid))))),
                                          success: completed,
                                          failed: !installer.busy && !installer.safeFailure.isEmpty && !completed,
                                          cancellable: !installer.externalDeviceOperation,
@@ -8093,9 +8340,10 @@ private struct InstallerView: View {
                         guard localCandidateEnabled, device.ready, device.usb,
                               !discoveryFailed, importedCompatibilityIssue == nil,
                               let url = importedIPA, let app = importedApplication,
-                              app.bundle == "app.zagstore.ios" else { return }
-                        installer.begin(upgrade: false, team: "", targetID: device.udid,
-                                        targetTransport: "usb",
+                              app.bundle == "app.zagstore.ios",
+                              let containers = localContainersDetected else { return }
+                        installer.begin(upgrade: false, team: "", edition: containers ? "containers" : "standard",
+                                        targetID: device.udid, targetTransport: "usb",
                                         localCandidate: (url, app, digest),
                                         reuseSession: activeReusableSession)
                     } else if let importedIPA, let importedApplication, nativeDevelopment {
@@ -8104,11 +8352,12 @@ private struct InstallerView: View {
                                         targetTransport: device.usb ? "usb" : "network", importedURL: importedIPA,
                                         importedMetadata: importedApplication, customization: importedCustomization, reuseSession: activeReusableSession)
                     } else if importedIPA == nil {
-                        installer.begin(upgrade: upgrade, team: team, channel: releaseChannel,
+                        installer.begin(upgrade: upgrade, team: team, channel: releaseChannel, edition: includeContainers ? "containers" : "standard",
                                         targetID: device.udid, targetTransport: device.usb ? "usb" : "network",
                                         reuseSession: activeReusableSession)
                     }
                 }, cancel: { installer.cancel() })
+                .help(Text(verbatim: nativeDevelopment && device.usb && !device.isAppleTV && (importedIPA == nil || localCandidateSHA != nil) ? DesktopLanguage.copy("Installation includes signing setup, pairing and, if needed, local Apple authentication provisioning and a first development certificate. On USB, the selected Apple ID session can be transferred if Zag Store has no accounts.") : ""))
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

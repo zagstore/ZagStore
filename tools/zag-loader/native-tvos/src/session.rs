@@ -31,17 +31,17 @@ pub async fn discover_until(
     window: Duration,
     enough: impl Fn(&discovery::Answer) -> bool + Send + 'static,
 ) -> Result<Vec<Service>, Failure> {
-    #[cfg(any(target_vendor = "apple", windows))]
+    #[cfg(target_vendor = "apple")]
     {
         let answers = tokio::task::spawn_blocking(move || discovery::browse_until(service_type, window, &enough))
             .await
             .map_err(|_| Failure::new("bonjour_error", "Bonjour worker stopped"))??;
         Ok(discovery::merge(answers))
     }
-    #[cfg(not(any(target_vendor = "apple", windows)))]
+    #[cfg(not(target_vendor = "apple"))]
     {
         let _ = (service_type, window, enough);
-        Err(Failure::new("unsupported_platform", "native Bonjour discovery needs macOS, iOS or Windows"))
+        Err(Failure::new("unsupported_platform", "native Bonjour discovery needs macOS or iOS"))
     }
 }
 

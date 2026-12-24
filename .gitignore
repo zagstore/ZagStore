@@ -19,6 +19,3 @@ LocusPairingExperiment/
 
 # Local Zag Store artwork backups
 .zag-*backup*/
-
-# Private local packaging outputs, including device-specific test builds
-/PrivateCandidates/

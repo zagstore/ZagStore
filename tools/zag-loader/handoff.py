@@ -268,7 +268,7 @@ def private_write(path, content, *, limit=MAX_WIRE_SIZE):
     """
     if not isinstance(content, bytes) or not 0 < len(content) <= limit:
         raise ValueError("Invalid private setup message size")
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
     try:
         with os.fdopen(fd, "wb") as destination:
             destination.write(content)
@@ -301,30 +301,6 @@ def validate_request(raw, udid, bundle, team):
     return request["keyScope"], certificate
 
 
-def verified_transfer_leaf(device, target, udid, team, account, code, scratch):
-    """Read the running app's signer through the existing manual USB transfer.
-    No key is transmitted and no installation receipt is written here.
-    """
-    bundle = "app.zagstore.ios." + team
-    desktop.require(device.target_transport == "usb" and device.usb_device() == (target, udid)
-                    and account and re.fullmatch(r"[0-9a-f]{24}", code),
-                    "Invalid signing recovery request")
-    path = scratch / ("recovery-" + secrets.token_hex(12))
-    try:
-        device.copy_from_app(target, bundle, REQUEST, path)
-        scope, leaf = read_request(path, code, udid, bundle, team)
-        data = strict_pairing_json(path.read_bytes())
-        desktop.require(type(data["protocolVersion"]) is int and len(base64.b64decode(data["recipient"], validate=True)) == 32
-                        and uuid.UUID(data["nonce"]).version == 4
-                        and scope == desktop.scope("signing-key", account, team),
-                        "Invalid signing recovery request")
-        return hashlib.sha256(leaf).hexdigest()
-    except (ValueError, KeyError, TypeError, AttributeError, OSError, OverflowError, RecursionError):
-        raise ValueError("Invalid signing recovery request") from None
-    finally:
-        path.unlink(missing_ok=True)
-
-
 def exact_destination(device, target, bundle):
     # Native Installation Proxy can omit development apps in broad inventory.
     # Use the exact targeted lookup when the adapter supports it; never infer
@@ -353,7 +329,7 @@ def send(repo, cache, scratch, device, team, approve=input):
     device.copy_from_app(target, bundle, REQUEST, request)
     item, certificate = read_request(request, code, udid, bundle, team)
     signer, openssl = cache.signer_tools(repo)
-    keychain = desktop.credential_store(signer)
+    keychain = desktop.Keychain(signer)
     leaf = hashlib.sha256(certificate).hexdigest().encode("ascii")
     receipt = keychain.read(desktop.scope("installed-leaf", udid.casefold(), team))
     desktop.require(receipt is None or receipt == leaf, "The iPhone certificate differs from the last verified desktop installation")
@@ -380,29 +356,8 @@ def verify_key(openssl, key, certificate):
                                          certificate, "Check the iPhone signing certificate")
     desktop.require(public == certificate_public, "The desktop private key does not match the iPhone certificate")
 
-def windows_seal(repo, cache, request, payload, *, pairing=False):
-    with request.open("rb") as stream:
-        raw = stream.read(PAIRING_PAYLOAD + 1)
-    desktop.require(0 < len(raw) <= (PAIRING_PAYLOAD if pairing else MAX_SIZE),
-                    "Invalid signing handoff request size")
-    info = strict_pairing_json(raw)
-    recipient = base64.b64decode(info["recipient"], validate=True)
-    desktop.require(len(recipient) == 32, "Invalid signing handoff recipient")
-    signer, _ = cache.signer_tools(repo)
-    sealed = desktop.command(
-        [signer, "seal-pairing" if pairing else "seal-handoff", request],
-        recipient + payload, "Encrypt private setup payload for the iPhone")
-    desktop.require(len(sealed) == 32 + 12 + len(payload) + 16,
-                    "Invalid encrypted setup payload")
-    return json.dumps({"sender": base64.b64encode(sealed[:32]).decode("ascii"),
-                       "box": base64.b64encode(sealed[32:]).decode("ascii")},
-                      separators=(",", ":")).encode("ascii")
-
-
 def encrypt_payload(repo, cache, request, payload, *, account_v2=False):
     desktop.require(isinstance(payload, bytes) and 0 < len(payload) <= (ACCOUNT_V2_PAYLOAD if account_v2 else 4096), "Invalid encrypted setup payload")
-    if os.name == "nt":
-        return windows_seal(repo, cache, request, payload)
     helper = cache.build_swift("handoff", [
         Path(__file__).with_name("DesktopHandoff.swift"),
         repo / "Feather/Utilities/ZagIdentityHandoffEnvelope.swift",
@@ -456,7 +411,7 @@ def retry(repo, cache, scratch, device, team, *, phase_changed=lambda _: None, a
     installed = exact_destination(device, target, bundle)
     desktop.require(len(installed) == 1, "The selected Personal Team copy is not installed on the USB device")
     signer, openssl = cache.signer_tools(repo)
-    store = desktop.credential_store(signer)
+    store = desktop.Keychain(signer)
     saved = store.read(receipt_scope(udid, team))
     desktop.require(saved is not None, "No automatic setup receipt. Use the manual handoff recovery command.")
     receipt = json.loads(saved)
@@ -587,10 +542,7 @@ def pairing_exchange(repo, cache, scratch, device, target, udid, bundle, secret,
 
     try:
         phase_changed("awaiting_pairing")
-        # Zag Store's button says "This Mac" on every computer; name it plainly on Windows.
-        button = "Use Pairing from This Mac" + (" (this PC)" if os.name == "nt" else "")
-        notify(f"Connect LocalDevVPN and choose {button} in Signing Setup." if modern
-               else f"On iOS 16, choose {button} in Signing Setup or Not Now.")
+        notify("Connect LocalDevVPN and choose Use Pairing from This Mac in Signing Setup." if modern else "On iOS 16, choose Use Pairing from This Mac in Signing Setup or Not Now.")
         while time.monotonic() < deadline:
             ack_raw = read(PAIRING_ACK, "pairing-ack")
             if ack_raw is not None:
@@ -670,13 +622,10 @@ def pairing_exchange(repo, cache, scratch, device, target, udid, bundle, secret,
                         clear = json.dumps({"protocolVersion": 1, "format": MODERN_PAIRING_FORMAT if modern else LEGACY_PAIRING_FORMAT,
                             "udid": udid, "record": base64.b64encode(record).decode()}, separators=(",", ":")).encode()
                         private_write(request_file, request_raw, limit=PAIRING_PAYLOAD)
-                        if os.name == "nt":
-                            sealed = windows_seal(repo, cache, request_file, clear, pairing=True)
-                        else:
-                            helper = cache.build_swift("handoff", [
-                                Path(__file__).with_name("DesktopHandoff.swift"),
-                                repo / "Feather/Utilities/ZagIdentityHandoffEnvelope.swift"])
-                            sealed = desktop.command([helper, "--pairing-v1", request_file], clear, "Encrypt dedicated pairing")
+                        helper = cache.build_swift("handoff", [
+                            Path(__file__).with_name("DesktopHandoff.swift"),
+                            repo / "Feather/Utilities/ZagIdentityHandoffEnvelope.swift"])
+                        sealed = desktop.command([helper, "--pairing-v1", request_file], clear, "Encrypt dedicated pairing")
                         desktop.require(0 < len(sealed) <= PAIRING_PAYLOAD, "Invalid encrypted pairing response")
                         private_write(response_file, wrap(secret, bootstrap, "pairing-response", sealed),
                                       limit=PAIRING_WIRE)
@@ -729,7 +678,7 @@ def automatic(repo, cache, scratch, device, target, udid, team, item, certificat
                      and re.fullmatch(r"(?:17\.(?:[4-9]|[1-9][0-9]+)|(?:1[89]|2[0-6])\.[0-9]+)(?:\.[0-9]+)?", info["ProductVersion"])
                      and callable(getattr(device, "modern_pairing_available", None))
                      and device.modern_pairing_available())
-    pairing_enabled = ((os.name == "nt" or os.environ.get("ZAG_PAIRING_HANDOFF_DEV") == "1")
+    pairing_enabled = (os.environ.get("ZAG_PAIRING_HANDOFF_DEV") == "1"
                        and bool(legacy_mobile or modern_mobile)
                        and getattr(device, "target_transport", None) == "usb"
                        and getattr(device, "native_install_dev", False) is True

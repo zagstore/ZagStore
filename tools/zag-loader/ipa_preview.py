@@ -185,12 +185,8 @@ def stage_for_signing(source, destination, artifact):
     import hashlib
     source, destination = Path(source), Path(destination)
     digest = hashlib.sha256()
-    if os.name == "nt":
-        from windows_files import open_regular_input
-        stream = open_regular_input(source)
-    else:
-        stream = os.fdopen(os.open(source, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb")
-    with stream:
+    fd = os.open(source, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, "rb") as stream:
         meta = os.fstat(stream.fileno())
         if not stat.S_ISREG(meta.st_mode) or not 0 < meta.st_size <= MAX_IPA:
             raise ValueError("Invalid IPA source")
@@ -332,7 +328,7 @@ def imported_components(app, original):
         if (not re.fullmatch(r"(?:\.[A-Za-z0-9-]+)+", suffix) or len(suffix) > 180
                 or suffix.casefold() in {v.casefold() for v in components.values()}):
             raise ValueError("Invalid or duplicate imported extension identifier")
-        components[relative.as_posix()] = suffix
+        components[str(relative)] = suffix
     validate_imported_components(components)
     return components
 

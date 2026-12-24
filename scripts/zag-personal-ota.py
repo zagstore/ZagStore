@@ -80,14 +80,7 @@ def sha(path):
     return digest.hexdigest()
 
 
-windows_openssl = None
-windows_signer = None
-
-
 def command(*args, stage=None, component=None):
-    if sys.platform == "win32" and args[0] == "openssl":
-        require(windows_openssl is not None, "Bundled OpenSSL is unavailable")
-        args = (str(windows_openssl), *args[1:])
     result = subprocess.run(args, capture_output=True, check=False, timeout=120)
     tool = Path(args[0]).name
     if result.returncode:
@@ -166,15 +159,6 @@ def verify_identity(metadata, team, probe=False):
     return identifier, build
 
 
-def windows_archive_component(name):
-    # Win32 resolves device names and alternate streams even in private folders.
-    names = {"CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"}
-    return (not name.endswith((" ", "."))
-            and not any(c in '<>:"|?*' or ord(c) < 32 for c in name)
-            and name.split(".", 1)[0].rstrip(" ").upper() not in names
-            and not re.fullmatch(r"(?:COM|LPT)[0-9¹²³]", name.split(".", 1)[0].rstrip(" ").upper()))
-
-
 def extract(archive, destination):
     entries = archive.infolist()
     require(len(entries) <= 100_000 and sum(e.file_size for e in entries) <= 2 * 1024**3, "Archive exceeds staging bounds")
@@ -187,8 +171,6 @@ def extract(archive, destination):
         require(raw and raw == item.orig_filename and "\\" not in raw and not relative.is_absolute()
                 and all(p not in ("", ".", "..") for p in raw.rstrip("/").split("/"))
                 and kind in (0, stat.S_IFREG, stat.S_IFDIR), "Unsafe IPA entry")
-        require(sys.platform != "win32" or all(windows_archive_component(part) for part in relative.parts),
-                "Unsafe Windows IPA entry")
         key = str(relative).casefold()
         require(key not in seen, "Duplicate IPA entry")
         seen.add(key)
@@ -203,10 +185,7 @@ def extract(archive, destination):
             # Match unzip's ordinary file modes. Keep the top-level scratch
             # directory private and do not restore set-id or sticky bits.
             archived_permissions = (item.external_attr >> 16) & 0o777
-            if sys.platform != "win32":
-                path.chmod(archived_permissions or 0o644)
-    if sys.platform == "win32":
-        return
+            path.chmod(archived_permissions or 0o644)
     for item in reversed(entries):
         if item.is_dir() and (permissions := (item.external_attr >> 16) & 0o777):
             (destination / item.filename).chmod(permissions)
@@ -240,15 +219,34 @@ def validate_profile(profile, entitlements, signer, team, identifier, udid, now)
     return expires
 
 
+MEMORY_ENTITLEMENTS = ("com.apple.developer.kernel.increased-memory-limit",
+                       "com.apple.developer.kernel.extended-virtual-addressing")
+
+
+def runtime_entitlements(team, identifier, allowed):
+    """Exactly what desktop.personal_entitlements signs for a Containers component: its
+    App ID, team, isolated Keychain group and the runtime App Group, plus each optional
+    memory entitlement only where Apple's profile grants it as boolean true. Anything
+    else, or a memory entitlement the profile does not grant, is a mismatch."""
+    qualified = team + "." + identifier
+    expected = {"application-identifier": qualified,
+                "com.apple.developer.team-identifier": team,
+                "get-task-allow": True,
+                "keychain-access-groups": [qualified],
+                "com.apple.security.application-groups": ["group.app.zagstore.runtime." + team]}
+    for key in MEMORY_ENTITLEMENTS:
+        if isinstance(allowed, dict) and allowed.get(key) is True:
+            expected[key] = True
+    return expected
+
+
 def validate(ipa, team, udid, root, probe=False, expected_signer=None, *,
              imported_destination=None, imported_components=None, renewal_evidence=False):
     if imported_destination is not None:
         require(not probe and expected_signer is not None and TEAM.fullmatch(team)
                 and re.fullmatch(r"app\.zloader\.imported\.[a-f0-9]{32}\." + team, imported_destination),
                 "Invalid imported validation scope")
-    windows = sys.platform == "win32"
-    require(sys.platform == "darwin" or (windows and windows_signer is not None
-            and expected_signer is not None and not probe), "Full artifact verification is unavailable")
+    require(sys.platform == "darwin", "Run full artifact validation on macOS")
     pinned = command("openssl", "x509", "-in", str(root), "-outform", "DER")
     require(hashlib.sha256(pinned).hexdigest() == APPLE_ROOT, "Unexpected profile trust anchor")
     require(ipa.is_file() and not ipa.is_symlink() and 0 < ipa.stat().st_size <= 512 * 1024 * 1024,
@@ -268,14 +266,12 @@ def validate(ipa, team, udid, root, probe=False, expected_signer=None, *,
                         and re.fullmatch(r"[0-9]{1,9}(?:\.[0-9]{1,9}){0,3}", build), "Imported signed identity mismatch")
             extract(archive, directory)
         app = directory / relative
-        if not windows:
-            command("codesign", "--verify", "--deep", "--strict", str(app),
-                    stage="Verify signed bundle and nested code", component=relative)
-            for file in sorted(app.rglob("*")):
-                if file.is_file() and is_macho(file):
-                    command("codesign", "--verify", "--strict", str(file),
-                            stage="Verify Mach-O executable", component=file.relative_to(directory))
-        manifest = {}
+        command("codesign", "--verify", "--deep", "--strict", str(app),
+                stage="Verify signed bundle and nested code", component=relative)
+        for file in sorted(app.rglob("*")):
+            if file.is_file() and is_macho(file):
+                command("codesign", "--verify", "--strict", str(file),
+                        stage="Verify Mach-O executable", component=file.relative_to(directory))
         expiry = []
         renewal_components = []
         components = [app] + sorted(p for p in app.rglob("*") if p.is_dir() and p.suffix in (".appex", ".app"))
@@ -292,7 +288,7 @@ def validate(ipa, team, udid, root, probe=False, expected_signer=None, *,
             seen = set()
             for component in components:
                 relative_component = component.relative_to(app)
-                path = "" if component == app else relative_component.as_posix()
+                path = "" if component == app else str(relative_component)
                 info = plistlib.loads((component / "Info.plist").read_bytes())
                 identifier = info.get("CFBundleIdentifier")
                 if component == app:
@@ -304,7 +300,7 @@ def validate(ipa, team, udid, root, probe=False, expected_signer=None, *,
                             and isinstance(identifier, str) and identifier.startswith(bundle + "."),
                             "Unexpected imported nested application")
                     suffix = identifier[len(bundle):]
-                    require(len(suffix) <= 180 and re.fullmatch(r"(?:\.[A-Za-z0-9-]+)+", suffix),
+                    require(len(suffix) <= 180 and re.fullmatch(r"(?:\\.[A-Za-z0-9-]+)+", suffix),
                             "Invalid imported extension identifier")
                 require(suffix.casefold() not in seen, "Duplicate signed component identifier")
                 seen.add(suffix.casefold())
@@ -319,20 +315,13 @@ def validate(ipa, team, udid, root, probe=False, expected_signer=None, *,
             require(identifier == bundle or (isinstance(identifier, str) and identifier.startswith(bundle + ".")),
                     "Unexpected signed component identifier")
             component_path = component.relative_to(directory)
+            verify_development_certificate(component, component_path)
             prefix = directory / f"certificate-{index}-"
+            command("codesign", "--display", "--extract-certificates=" + str(prefix), str(component),
+                    stage="Extract signing certificate", component=component_path)
             leaf = Path(str(prefix) + "0")
-            if windows:
-                signer = expected_signer
-                leaf.write_bytes(signer)
-                if index == 0:
-                    command(str(windows_signer), "certificate", str(leaf),
-                            stage="Apple Development certificate requirement", component=component_path)
-            else:
-                verify_development_certificate(component, component_path)
-                command("codesign", "--display", "--extract-certificates=" + str(prefix), str(component),
-                        stage="Extract signing certificate", component=component_path)
-                require(leaf.is_file(), f"Extract signing certificate [{component_path}]: codesign returned no leaf")
-                signer = leaf.read_bytes()
+            require(leaf.is_file(), f"Extract signing certificate [{component_path}]: codesign returned no leaf")
+            signer = leaf.read_bytes()
             if index == 0:
                 require(expected_signer is None or signer == expected_signer, "Signed IPA does not use the selected certificate")
                 primary_signer = signer
@@ -343,29 +332,13 @@ def validate(ipa, team, udid, root, probe=False, expected_signer=None, *,
             require(certificate_expiry > now, "Expired signing certificate")
             profile = plistlib.loads(command("openssl", "smime", "-verify", "-inform", "DER", "-purpose", "any",
                                               "-CAfile", str(root), "-no-CApath",
-                                              *(("-no-CAstore",) if windows else ()),
                                               "-in", str(component / "embedded.mobileprovision")))
-            if windows:
-                from desktop import development_entitlements
-                entitlements = development_entitlements(profile, team, identifier)
-                if runtime:
-                    # The signer applies exactly these; the group must be granted by Apple's profile.
-                    entitlements["com.apple.security.application-groups"] = ["group.app.zagstore.runtime." + team]
-                manifest["" if component == app else component.relative_to(app).as_posix()] = {
-                    "provision": (component / "embedded.mobileprovision").read_bytes(),
-                    "entitlements": plistlib.dumps(entitlements),
-                }
-            else:
-                entitlements = read_signed_entitlements(component, component_path)
+            entitlements = read_signed_entitlements(component, component_path)
             if runtime:
                 qualified = team + "." + identifier
                 required_group = "group.app.zagstore.runtime." + team
                 allowed = profile.get("Entitlements", {})
-                expected = {"application-identifier": qualified,
-                            "com.apple.developer.team-identifier": team,
-                            "get-task-allow": True,
-                            "keychain-access-groups": [qualified],
-                            "com.apple.security.application-groups": [required_group]}
+                expected = runtime_entitlements(team, identifier, allowed)
                 groups = allowed.get("com.apple.security.application-groups", []) if isinstance(allowed, dict) else []
                 require(identifier == (bundle if component == app else bundle + ".LiveProcess")
                         and isinstance(allowed, dict)
@@ -378,12 +351,10 @@ def validate(ipa, team, udid, root, probe=False, expected_signer=None, *,
             if renewal_evidence:
                 # An unavailable code hash must not prevent ordinary installation.
                 # It does prevent later profile-only renewal based on this receipt.
-                code_hash = None
-                if not windows:
-                    display = subprocess.run(["codesign", "--display", "--verbose=4", "--arch", "arm64", str(component)],
-                                             capture_output=True, check=False, timeout=120)
-                    hashes = re.findall(rb"(?m)^CDHash=([a-fA-F0-9]{40})$", display.stderr)
-                    code_hash = hashes[0].decode("ascii").lower() if display.returncode == 0 and len(hashes) == 1 else None
+                display = subprocess.run(["codesign", "--display", "--verbose=4", "--arch", "arm64", str(component)],
+                                         capture_output=True, check=False, timeout=120)
+                hashes = re.findall(rb"(?m)^CDHash=([a-fA-F0-9]{40})$", display.stderr)
+                code_hash = hashes[0].decode("ascii").lower() if display.returncode == 0 and len(hashes) == 1 else None
                 renewal_components.append({
                     "identifier": identifier,
                     "cdhash": code_hash,
@@ -393,11 +364,6 @@ def validate(ipa, team, udid, root, probe=False, expected_signer=None, *,
                     "certificate_expires": certificate_expiry.isoformat(),
                     "signed_entitlements": base64.b64encode(plistlib.dumps(entitlements)).decode("ascii"),
                 })
-        if windows:
-            manifest_file = directory / "verify-components.plist"
-            manifest_file.write_bytes(plistlib.dumps(manifest))
-            command(str(windows_signer), "verify", str(app), str(directory / "certificate-0-0"),
-                    str(manifest_file), stage="Verify signed bundle and nested code", component=relative)
         require(sha(ipa) == original_digest, "IPA changed during verification")
     result = {"sha256": original_digest, "bundle_identifier": bundle, "build": build,
               "effective_expiration": min(expiry).isoformat(), "components": len(components)}

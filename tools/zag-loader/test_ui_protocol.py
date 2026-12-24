@@ -108,6 +108,23 @@ class ProtocolTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 channel.confirm("Install exact destination?", "INSTALL", "Install")
 
+    def test_every_engine_confirmation_is_a_valid_contract(self):
+        # 1.2.2 regression: the optional memory prompts used an action the
+        # contract refused ("Invalid confirmation contract"), failing every
+        # Containers installation. Check each button confirmation the engine sends.
+        import re
+        root = Path(__file__).resolve().parent
+        sources = [root / n for n in ("desktop.py", "zag_loader.py")]
+        pairs = set()
+        for source in sources:
+            pairs |= set(re.findall(r'"([A-Z][A-Z-]+)", *"([A-Z][A-Za-z ]+)"\) *== *"\1"', source.read_text()))
+        self.assertIn(("MEMORY", "Request"), pairs)
+        self.assertIn(("ADDRESSING", "Request"), pairs)
+        for expected, action in sorted(pairs):
+            channel, output = self.make_channel(('{"value":"%s"}\n' % expected).encode())
+            self.assertEqual(channel.confirm("Confirm", expected, action), expected, (expected, action))
+            self.assertEqual(json.loads(output.getvalue())["action"], action)
+
     def test_cancelled_and_broken_connection_fail_closed(self):
         for wire in (b'{"cancel":true}\n', b""):
             channel, _ = self.make_channel(wire)
@@ -389,6 +406,22 @@ class ProtocolTests(unittest.TestCase):
         channel.failure("unexpected private-token-value")
         self.assertNotIn(b"private-token-value", out.getvalue())
         self.assertIn("Diagnostics", json.loads(out.getvalue())["message"])
+
+    def test_anticipated_validation_failures_are_explained(self):
+        for message, phrase in (
+                ("Runtime App Group or isolated Keychain entitlement mismatch", "Your device was not changed"),
+                ("Signed release is not newer than the installed build", "Downgrades are blocked"),
+                ("Local GUI candidates must be newer than the installed build", "Downgrades are blocked"),
+                ("Unexpected integrated Store component inventory", "official Containers IPA")):
+            with self.subTest(message=message):
+                channel, out = self.make_channel(b"")
+                try:
+                    exec(compile("raise ValueError(message)", "zag-personal-ota.py", "exec"))
+                except ValueError as error:
+                    channel.failure(message, error=error)
+                text = json.loads(out.getvalue())["message"]
+                self.assertIn(phrase, text)
+                self.assertNotIn("Unexpected Zag Loader engine failure", text)
 
     def test_failure_reports_safe_exception_context(self):
         for category in (ValueError, KeyError):
