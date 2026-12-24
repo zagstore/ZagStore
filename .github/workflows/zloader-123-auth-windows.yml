@@ -146,7 +146,7 @@ jobs:
           }
           if (@(Get-ChildItem (Join-Path $check 'tools/zag-loader/Localizations') -Directory -Filter '*.lproj').Count -ne 40) { throw 'Expected 40 packaged catalogues' }
           Write-Host "PASS: $($files.Count) packaged catalogue and engine files identical to the tested source (40 catalogues)"
-      - name: Installed upgrade from R4 and restart test (12 remembered Apple IDs, 3 saved sessions, 5 ADI device records, discovery held pending, unreadable settings kept)
+      - name: Installed upgrade from R4 and restart test (12 remembered Apple IDs, 3 saved sessions and 5 ADI device records byte-identical, discovery held pending, unreadable settings kept)
         timeout-minutes: 10
         run: |
           tools/zag-loader/windows/upgrade-startup-test.ps1 -Previous (Join-Path $env:RUNNER_TEMP 'previous-r4/ZagLoader-1.2.3-build.8-windows-x64-unsigned.exe') -Installer (Join-Path $env:RUNNER_TEMP 'windows-candidate/ZagLoader-1.2.3-build.8-windows-x64-unsigned.exe')
