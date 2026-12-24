@@ -73,7 +73,8 @@ class ContinuationGuidanceTests(unittest.TestCase):
                 trace="lookup 200 > srp-init 200 > srp-complete 200 > code-submission 200 > reauth-srp-init 503 (text/html, 190 B)"):
         ui, events = channel()
         ui.apple_failure(AppleFailure(stage, None, hint, trace, retry_after))
-        return rows(events)[-1]["message"]
+        # Windows adds a line of request steps after the guidance.
+        return rows(events)[-1]["message"].split("\n")[0]
 
     def test_continuation_failure_says_the_code_was_accepted_and_nothing_more(self):
         text = self.message(CONTINUATION_GUIDANCE)

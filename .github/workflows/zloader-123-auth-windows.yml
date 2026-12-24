@@ -2,7 +2,7 @@ name: Zag Loader 1.2.3 Windows shared 0.6.4 engine candidate (R6 auth064-continu
 on:
   push:
     branches: ['candidate/loader-auth-064-windows']
-    paths: ['.github/workflows/zloader-123-auth-windows.yml', 'tools/zag-loader/engine-manifest.json']
+    paths: ['.github/workflows/zloader-123-auth-windows.yml', 'tools/zag-loader/**', 'AppleAuthCore/**']
 permissions:
   contents: read
   actions: read
