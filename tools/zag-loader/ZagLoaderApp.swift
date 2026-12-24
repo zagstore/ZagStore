@@ -1344,6 +1344,8 @@ private struct RefractionPalette {
     var accent: Color { Self.rgb(dark ? 0x8ea3ff : 0x2f4fd6) }
     var focus: Color { Self.rgb(dark ? 0x8ea3ff : 0x3a5ce8) }
     var live: Color { Self.rgb(dark ? 0x35cba5 : 0x0f9a7a) }
+    /// Destructive actions; same values as the Windows "Danger" brush.
+    var danger: Color { Self.rgb(dark ? 0xff6b6b : 0xc42b36) }
     var glass: Color { Self.rgb(dark ? 0x121628 : 0xffffff).opacity(dark ? 0.56 : 0.62) }
     var ghost: Color { Color.white.opacity(dark ? 0.03 : 0.55) }
     var subtle: Color { Self.rgb(dark ? 0xa0b4ff : 0x1e305a).opacity(0.10) }
@@ -1872,6 +1874,7 @@ private struct RefractionDeviceMenuAnchor<MenuContent: View>: ViewModifier {
 private struct RefractionDeviceMenuLink: View {
     let title: String
     let systemImage: String
+    var destructive = false
     let action: () -> Void
     @Environment(\.isEnabled) private var enabled
     @Environment(\.colorScheme) private var scheme
@@ -1893,21 +1896,21 @@ private struct RefractionDeviceMenuLink: View {
                                     .font(.system(size: 8, weight: .semibold))
                                     .offset(x: 3, y: 2)
                             }
-                    } else {
+                    } else if !systemImage.isEmpty {
                         Image(systemName: systemImage)
                     }
                 }
-                .frame(width: 18)
+                .frame(width: systemImage.isEmpty ? 0 : 18)
                 .accessibilityHidden(true)
                 Text(verbatim: DesktopLanguage.copy(title)).lineLimit(1)
                 Spacer(minLength: 0)
             }
             .font(.system(size: 13, weight: .medium))
-            .foregroundStyle(enabled ? (hovered ? palette.accent : Color.primary) : palette.secondary.opacity(0.55))
+            .foregroundStyle(enabled ? (destructive ? palette.danger : (hovered ? palette.accent : Color.primary)) : palette.secondary.opacity(0.55))
             .padding(.horizontal, 8)
             .padding(.vertical, 6)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(hovered && enabled ? palette.accent.opacity(0.10) : Color.clear,
+            .background(hovered && enabled ? (destructive ? palette.danger : palette.accent).opacity(0.10) : Color.clear,
                         in: RoundedRectangle(cornerRadius: 6, style: .continuous))
             .contentShape(Rectangle())
         }
@@ -7923,19 +7926,19 @@ private struct InstallerView: View {
                     .accessibilityLabel(Text(verbatim: DesktopLanguage.copy("Apple ID options")))
                     .padding(.trailing, 10)
                     .popover(isPresented: Binding(get: { menuAccount == account }, set: { if !$0 && menuAccount == account { menuAccount = nil } })) {
-                        VStack(alignment: .leading, spacing: 8) {
-                        // Same actions, order and availability as Windows (DesktopAccountMenu).
+                        VStack(alignment: .leading, spacing: 1) {
+                        // Same actions, order and availability as Windows (DesktopAccountMenu);
+                        // rows styled exactly like the device menu.
                         ForEach(DesktopAccountMenu.actions(authenticated: signed && sessionKnown), id: \.title) { action in
-                            Button(DesktopLanguage.copy(action.title), role: action.destructive ? .destructive : nil) {
+                            RefractionDeviceMenuLink(title: action.title, systemImage: "", destructive: action.destructive) {
                                 menuAccount = nil
                                 performAccountAction(action, account)
                             }
                             .disabled(completed && action != .checkAppIDs && action != .manageCertificates)
                         }
                         }
-                        .buttonStyle(.plain)
-                        .padding(12)
-                        .frame(minWidth: 150, alignment: .leading)
+                        .padding(6)
+                        .frame(width: 230)
                     }
                 }
                     .background(selectionTileSurface, in: RoundedRectangle(cornerRadius: RefractionPalette.radius, style: .continuous))
