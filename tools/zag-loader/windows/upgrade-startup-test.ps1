@@ -40,7 +40,15 @@ function Credentials([string] $mode) {
     finally { Remove-Item Env:PYTHONPATH -ErrorAction SilentlyContinue }
     if ($LASTEXITCODE -ne 0) { throw "Saved credential check failed ($mode)" }
 }
-function CredentialDigests { (Get-ChildItem -LiteralPath $credentials -File | Sort-Object Name | ForEach-Object { $_.Name + ' ' + (Digest $_.FullName) }) -join "`n" }
+# Only the seeded records are compared: the app also keeps its Zag Store
+# release history (anti-rollback records and a lock file) in this folder.
+$seededNames = @()
+function CredentialDigests { ($seededNames | ForEach-Object { $path = Join-Path $credentials $_; $_ + ' ' + $(if (Test-Path -LiteralPath $path) { Digest $path } else { 'missing' }) }) -join "`n" }
+function OtherCredentialFiles {
+    $other = @(Get-ChildItem -LiteralPath $credentials -File | Where-Object { $seededNames -notcontains $_.Name })
+    if (@($other | Where-Object { $_.Name -like 'session-*' }).Count -ne 0) { throw 'A saved Apple ID session appeared that was not seeded.' }
+    Write-Host ("  other app records in the credential store (not sessions): " + $other.Count + " (" + (($other | ForEach-Object { $_.Name.Split('-')[0] + '-' + $_.Extension }) | Sort-Object -Unique) -join ', ' + ")")
+}
 $accounts = @(1..12 | ForEach-Object { "zag-upgrade-$_@example.invalid" })
 try {
     Install $Previous
@@ -50,8 +58,9 @@ try {
     [IO.File]::WriteAllText($prefs, $seed, (New-Object Text.UTF8Encoding $false))
     $seeded = Digest $prefs
     Credentials 'seed'
+    $seededNames = @(Get-ChildItem -LiteralPath $credentials -File | Sort-Object Name | ForEach-Object Name)
+    if ($seededNames.Count -ne 8) { throw 'Expected 8 seeded credential records' }
     $seededCredentials = CredentialDigests
-    if (@(Get-ChildItem -LiteralPath $credentials -File).Count -ne 8) { throw 'Expected 8 seeded credential records' }
     Install $Installer
     if ((Digest $prefs) -ne $seeded) { throw 'Installing over the previous candidate changed the saved settings.' }
     Write-Host 'PASS: upgrade installation left the saved settings byte-identical'
@@ -62,6 +71,7 @@ try {
     } finally { Remove-Item Env:ZAG_STARTUP_SIGNED_IN -ErrorAction SilentlyContinue }
     if ((CredentialDigests) -cne $seededCredentials) { throw 'The upgrade or a launch changed a saved session or ADI device record.' }
     Credentials 'verify'
+    OtherCredentialFiles
     Write-Host 'PASS: 3 saved sessions and 5 ADI device records byte-identical and readable after the upgrade and two launches; sessions shown signed in'
     $after = Get-Content -LiteralPath $prefs -Raw | ConvertFrom-Json
     if ((@($after.Accounts) -join "`n") -cne ($accounts -join "`n")) { throw 'Remembered Apple IDs changed across launches.' }
