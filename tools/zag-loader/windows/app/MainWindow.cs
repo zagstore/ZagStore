@@ -2261,10 +2261,15 @@ public sealed partial class MainWindow : Window
 
         var savedAccounts = preferences.Accounts.ToList();
         var savedActive = preferences.Active;
+        var savedRows = accounts.ToList();
         var listed = $"zag-recovery-{Guid.NewGuid():N}@example.invalid";
         var absent = $"zag-recovery-{Guid.NewGuid():N}@example.invalid";
         preferences.Accounts = [signedIn, listed];
+        // The list shows session rows: the signed-in row and a signed-out one.
+        accounts = [.. savedRows.Where(row => row.Email == signedIn), new Account(listed, "", null)];
         RenderAccounts();
+        Require(Menu(signedIn).SequenceEqual(Expected(true, false)) && Menu(listed).SequenceEqual(Expected(false, false)),
+                "account rows before the recovery test");
         int offers = 0, prompts = 0;
         string? afterRecovery = null;
         smokePrompt = _ => { prompts++; return Task.FromResult<string?>(null); };
@@ -2349,6 +2354,7 @@ public sealed partial class MainWindow : Window
             smokeRecoveryFinished = null;
             preferences.Accounts = savedAccounts;
             preferences.Active = savedActive;
+            accounts = savedRows;
             ClearDesktopNotice("operation-result");
             RenderAccounts();
         }

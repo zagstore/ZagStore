@@ -150,7 +150,7 @@ jobs:
         timeout-minutes: 10
         run: |
           tools/zag-loader/windows/upgrade-startup-test.ps1 -Previous (Join-Path $env:RUNNER_TEMP 'previous-r4/ZagLoader-1.2.3-build.8-windows-x64-unsigned.exe') -Installer (Join-Path $env:RUNNER_TEMP 'windows-candidate/ZagLoader-1.2.3-build.8-windows-x64-unsigned.exe')
-      - name: Installed app smoke test (+ Apple ID, account menus, recovery after dismissal, unlisted Apple ID, notice and menu recovery, lifecycle and revision in Copy Diagnostics, Portuguese, Sign Out; synthetic accounts, every prompt cancelled)
+      - name: Installed app smoke test (+ Apple ID, account menus, recovery after dismissal, unlisted Apple ID, notice and menu recovery, lifecycle and revision in Copy Diagnostics, Portuguese, Sign Out; synthetic accounts and session rows, every prompt cancelled)
         timeout-minutes: 10
         env:
           ZAG_EXPECTED_REVISION: ${{ github.sha }}

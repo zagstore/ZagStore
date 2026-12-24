@@ -35,7 +35,7 @@ try {
     }
     Get-Content -LiteralPath $smokeLog -ErrorAction SilentlyContinue | Select-String 'PASS:' | ForEach-Object { Write-Host $_.Line }
     if ($gui.ExitCode -ne 0) {
-        Get-Content -LiteralPath $smokeLog | Write-Error
+        Get-Content -LiteralPath $smokeLog | ForEach-Object { Write-Host $_ }
         throw "Installed GUI smoke test failed (exit $($gui.ExitCode))"
     }
 } finally {
