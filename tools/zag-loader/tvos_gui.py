@@ -151,6 +151,7 @@ def main():
     parser.add_argument("--udid", required=True)
     parser.add_argument("--os", required=True)
     parser.add_argument("--ipa", type=Path, required=True)
+    parser.add_argument("--source-sha256")
     for field in ("bundle", "version", "build"):
         parser.add_argument("--" + field, required=True)
     parser.add_argument("--remove-extensions", action="store_true")
@@ -160,17 +161,31 @@ def main():
     desktop.secret = lambda prompt: channel.ask(prompt, secret=True)
     signal.signal(signal.SIGTERM, terminated)
     try:
-        require(sys.platform == "darwin" and re.fullmatch(r"[a-f0-9]{16}", args.record)
+        windows = sys.platform == "win32"
+        require((windows or sys.platform == "darwin") and re.fullmatch(r"[a-f0-9]{16}", args.record)
                 and tv.UDID.fullmatch(args.udid), "Invalid Apple TV target")
+        require((not windows and args.source_sha256 is None) or
+                (isinstance(args.source_sha256, str) and re.fullmatch(r"[a-f0-9]{64}", args.source_sha256)),
+                "The selected IPA changed after import")
         tv.version(args.os)
-        with desktop.locked_cache(args.helpers) as cache:
-            helper = cache.executable("zag-tvos")
+        if windows:
+            from windows_account import locked_accounts
+            cache_scope = locked_accounts(args.helpers)
+        else:
+            cache_scope = desktop.locked_cache(args.helpers)
+        with cache_scope as cache:
+            helper = cache.executable("zag-tvos.exe" if windows else "zag-tvos")
             auth, signer, openssl, anisette = cache.installer_tools(tv.ROOT, native=True)
+            if windows:
+                signer, openssl = cache.signer_tools(tv.ROOT)
+                tv.artifact().windows_signer = signer
+                tv.artifact().windows_openssl = openssl
             channel.progress("preflight")
             verify_target(helper, args.record, args.udid, args.os)
             with tempfile.TemporaryDirectory(prefix="zag-tvos-gui-") as tmp:
                 scratch = Path(tmp)
-                app, relative = tv.extract_ipa(args.ipa, scratch / "source")
+                app, relative = tv.extract_ipa(args.ipa, scratch / "source",
+                                               expected_sha256=args.source_sha256)
                 source = tv.check_tvos_bundle(app, device_os=args.os, allow_extensions=True)
                 require((source["bundle"], str(source["version"]), str(source["build"])) ==
                         (args.bundle, args.version, args.build), "The selected IPA changed after import")
@@ -198,7 +213,7 @@ def main():
                     require(choice.isascii() and choice.isdecimal() and len(choice) <= 3 and 1 <= int(choice) <= len(rows), "Invalid Personal Team selection")
                     return rows[int(choice)-1]["id"]
                 channel.progress("authentication")
-                portal = Provisioning(None, args.udid, desktop.Keychain(signer), openssl, choose_team,
+                portal = Provisioning(None, args.udid, desktop.credential_store(signer), openssl, choose_team,
                                       channel.ask, anisette, False, components, platform="tvos")
                 team, identity, profiles = portal.run(auth)
                 channel.progress("signing")

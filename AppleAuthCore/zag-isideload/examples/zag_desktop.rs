@@ -51,6 +51,29 @@ fn field<'a>(value: &'a Value, key: &str) -> Result<&'a str, Report> {
         .ok_or_else(|| report!("Missing installer field"))
 }
 
+/// Reports the post-verification continuation to the installer. Phases, HTTP
+/// status and the wait only. After the wait the installer must answer `true`,
+/// or the sign-in stops before its next request (cancelled or gone).
+struct ContinuationRelay;
+impl isideload::auth::continuation::Observer for ContinuationRelay {
+    fn event(&self, event: &isideload::auth::continuation::Event) -> Result<(), Report> {
+        use isideload::auth::continuation::Event::*;
+        let message = match *event {
+            Scheduled { status, delay, retry_after } =>
+                json!({"event":"auth_continuation","phase":"scheduled","status":status,"delay":delay,"retry_after":retry_after}),
+            Declined { status, retry_after } =>
+                json!({"event":"auth_continuation","phase":"declined","status":status,"retry_after":retry_after}),
+            Resuming => json!({"event":"auth_continuation","phase":"resuming"}),
+            Outcome { outcome, status } =>
+                json!({"event":"auth_continuation","phase":"outcome","outcome":outcome,"status":status}),
+        };
+        if relay(message)? != true {
+            bail!("Sign-in cancelled");
+        }
+        Ok(())
+    }
+}
+
 struct AnisetteStorage;
 impl SideloadingStorage for AnisetteStorage {
     fn store(&self, key: &str, value: &str) -> Result<(), Report> {
@@ -912,6 +935,7 @@ async fn run(stage: &mut &'static str) -> Result<(), Report> {
     // Building the account fetches GrandSlam's URL bag, the first traced request.
     isideload::auth::trace::reset();
     let mut account = builder.build().await?;
+    account.set_continuation_observer(std::sync::Arc::new(ContinuationRelay));
     account
         .anisette_generator
         .get_anisette_data(account.grandslam_client.clone())
@@ -1364,6 +1388,10 @@ fn http_diagnostic(report: &Report)
     -> (Option<u16>, Option<&'static str>)
 {
     for node in report.iter_reports() {
+        // GrandSlam service failures (502/503/504, no plist) keep their status.
+        if let Some(failure) = node.downcast_current_context::<isideload::auth::continuation::ServiceUnavailable>() {
+            return (Some(failure.status), None);
+        }
         let direct = node.downcast_current_context::<reqwest::Error>();
         let wrapped = node
             .downcast_current_context::<reqwest_middleware::Error>()
@@ -1415,6 +1443,9 @@ fn network_hint(report: &Report) -> Option<&'static str> {
     for node in report.iter_reports() {
         if let Some(error) = node.downcast_current_context::<isideload::AuthProtocolError>() {
             return Some(error.guidance());
+        }
+        if node.downcast_current_context::<isideload::auth::continuation::ServiceUnavailable>().is_some() {
+            return Some("The server is temporarily unavailable. Try again later.");
         }
         if let Some(isideload::SideloadError::PlistParseError(kind)) =
             node.downcast_current_context::<isideload::SideloadError>() {

@@ -64,7 +64,7 @@
 "Third-party acknowledgements…" = "제 3 자 인정 ...";
 "Installed Apps…" = "설치 된 앱 ...";
 "Manage Pairing File…" = "Pairing 파일 관리 ...";
-"Manage Certificates…" = "인증서 관리 ...";
+"Manage Certificates…" = "인증서 관리…";
 "Activity…" = "활동...";
 "Diagnostics…" = "진단 ...";
 "Language packs" = "언어 팩";
@@ -81,7 +81,7 @@
 "48 hours" = "48시간";
 "No checked devices" = "표시된 장치";
 "Clear History…" = "명확한 역사...";
-"Resume Signing Setup" = "이력서 서명 설정";
+"Resume Signing Setup" = "서명 설정 재개";
 "Select a copy" = "자주 묻는 질문";
 "Remove all application extensions" = "모든 응용 프로그램 확장 제거";
 "Enable Finder file sharing" = "Enable Finder 파일 공유";
@@ -108,7 +108,7 @@
 "App IDs refreshed" = "앱 ID 새로 고침";
 "Apple Development:" = "Apple 개발:";
 "Apple ID" = "Apple ID";
-"Apple ID authenticated" = "Apple ID 인증";
+"Apple ID authenticated" = "Apple ID 인증됨";
 "Apple ID authenticated without a saved session" = "Apple ID 저장된 세션 없이 인증";
 "Apple ID credentials: " = "Apple ID 자격: ";
 "Apple ID options" = "Apple ID 옵션";
@@ -119,8 +119,8 @@
 "Apple ID sign-in did not complete" = "Apple ID 로그인 완료하지 않았다";
 "Apple ID sign-in failed" = "Apple ID 로그인 실패";
 "Apple ID signed in and saved" = "Apple ID 서명 및 저장";
-"Apple ID signed out" = "Apple ID 서명";
-"Apple ID verification" = "Apple ID 인증";
+"Apple ID signed out" = "Apple ID에서 로그아웃됨";
+"Apple ID verification" = "Apple ID 확인";
 "Apple ID: " = "Apple ID: ";
 "Apple IDs" = "Apple IDs";
 "Apple Personal Team" = "Apple 개인 팀";
@@ -139,13 +139,13 @@
 "Apple pending certificate " = "Apple 출원 ";
 "Apple pending certificate recovery: " = "Apple 보류 증명서 회복: ";
 "Apple pending certificate retry: " = "Apple 보류 증명서 retry: ";
-"Apple verification code: " = "Apple 검증 코드: ";
+"Apple verification code: " = "Apple 확인 코드: ";
 "Apple verification options:" = "Apple 검증 옵션:";
 "Application installed" = "첨부파일";
 "Approval required" = "자주 묻는 질문";
 "Apps signed with the selected certificate may stop working on all devices. Only that certificate will be revoked; a replacement will be requested automatically." = "선택한 인증서에 서명 한 앱은 모든 장치에서 작동 중지 할 수 있습니다. 그 인증서 만 수정됩니다. 교체는 자동으로 요청됩니다.";
 "Authenticated network connection · Power state not reported" = "인증된 네트워크 연결 · 전원 상태 보고";
-"Authenticating Apple ID" = "Apple ID 인증";
+"Authenticating Apple ID" = "Apple ID 인증 중";
 "Automatic Refresh" = "자동 새로 고침";
 "Automatic pairing completed" = "자동 페어링 완료";
 "Available" = "지원하다";
@@ -162,7 +162,7 @@
 "Cancelling. Certificate requests may require reconciliation." = "취소. 인증서 요청은 재구성이 필요할 수 있습니다.";
 "Certificate check cancelled" = "인증 취소";
 "Certificate inventory loaded" = "인증서 재고로드";
-"Check App IDs" = "앱 ID 확인";
+"Check App IDs" = "App ID 확인";
 "Check Device Information and verify installation compatibility." = "Device Information 확인 및 설치 호환성 확인";
 "Check Python 3, Xcode, Cargo and the development checkout." = "Python 3, Xcode, Cargo 및 개발 체크 아웃을 확인하십시오.";
 "Check for Updates" = "자주 묻는 질문";
@@ -191,7 +191,7 @@
 "Choose an account for your next installation." = "다음 설치에 대한 계정을 선택하십시오.";
 "Choose another application package" = "다른 응용 프로그램 패키지 선택";
 "Choose certificate…" = "인증서를 선택하십시오 ...";
-"Choose how to receive your verification code." = "인증 코드를 수신하는 방법을 선택하십시오.";
+"Choose how to receive your verification code." = "확인 코드를 받을 방법을 선택하십시오.";
 "Choose pairing on your device" = "당신의 장치에 페어링 선택";
 "Choose remembered Apple ID" = "기억 Apple ID를 선택하십시오";
 "Choose your Apple TV. A six-digit PIN will appear on its screen." = "Apple TV를 선택하십시오. 6자리 PIN는 화면에 나타납니다.";
@@ -268,7 +268,7 @@
 "Enter securely" = "자주 묻는 질문";
 "Enter the SHA-256 supplied independently by the build producer." = "SHA-256는 독립적으로 빌드 프로듀서에 의해 공급되었습니다.";
 "Enter the original 10-character Personal Team ID" = "본래 10character 개인적인 팀 ID를 입력하십시오";
-"Enter the six-digit verification code." = "6자리 검증 코드를 입력하십시오.";
+"Enter the six-digit verification code." = "6자리 확인 코드를 입력하십시오.";
 "Enter your choice" = "당신의 선택";
 "Error: " = "오류: ";
 "Errors" = "계정 관리";
@@ -301,7 +301,7 @@
 "Forget Apple TV…" = "Apple TV를 ...";
 "Help improve Zag Loader by sharing anonymous download, installation and activation statistics. Apple IDs, device identifiers, credentials and pairing files are never collected." = "익명 다운로드, 설치 및 활성화 통계를 공유하여 Zag Loader를 개선하십시오. Apple ID, 장치 식별자, 자격 증명 및 페어링 파일은 결코 수집되지 않습니다.";
 "Help support development, infrastructure and testing for Zag Store and Zag Loader. Contributions are entirely voluntary." = "Zag Store 및 Zag Loader에 대한 개발, 인프라 및 테스트를 지원합니다. 기여는 전적으로 배운 것입니다.";
-"Hide password" = "비밀번호";
+"Hide password" = "암호 숨기기";
 "IPA Details & Signing Options" = "IPA 세부사항 & 표시 선택권";
 "IPA unavailable" = "IPA 사용 불가";
 "Identity status unavailable" = "Identity 상태 사용 불가";
@@ -525,7 +525,7 @@
 "Release channel" = "공지사항";
 "Release unavailable" = "다운로드";
 "Remember an Apple ID when signing in." = "로그인할 때 Apple ID를 기억하십시오.";
-"Remember this Apple ID on this Mac" = "이 Mac에서이 Apple ID를 기억하십시오";
+"Remember this Apple ID on this Mac" = "이 Mac에서 이 Apple ID 기억하기";
 "Remove Login Item" = "비밀번호";
 "Remove extensions" = "확장 제거";
 "Remove the installation and refresh history stored on this Mac." = "설치를 제거하고이 Mac에 저장된 역사를 새로 고침합니다.";
@@ -536,7 +536,7 @@
 "Request new certificate" = "새 인증서";
 "Requesting replacement certificate" = "관련 상품";
 "Required" = "견적 요청";
-"Resend verification code" = "인증 코드";
+"Resend verification code" = "확인 코드 다시 보내기";
 "Resume Setup" = "Resume 설정";
 "Resume Signing Setup or import a pairing file in Zag Store." = "반환 서명 설정 또는 Zag Store의 페어링 파일을 가져옵니다.";
 "Retry certificate request" = "Retry 인증서 요청";
@@ -545,7 +545,7 @@
 "Review IPA options" = "IPA 옵션 검토";
 "Revoke & Continue" = "& 계속";
 "Revoke Certificate" = "관련 상품";
-"Revoke Certificate…" = "Revoke 인증서 ...";
+"Revoke Certificate…" = "인증서 폐기…";
 "SHA-256 checksum" = "SHA-256 체크섬";
 "SHA-256: " = "SHA-256: ";
 "SN " = "SN ";
@@ -576,10 +576,10 @@
 "Share anonymous usage statistics?" = "익명 사용 통계를 공유?";
 "Sharing is currently disabled. You can help improve Zag Loader by sharing anonymous usage statistics." = "공유는 현재 비활성화되어 있습니다. 익명 사용 통계를 공유함으로써 Zag Loader를 개선할 수 있습니다.";
 "Sharing is currently enabled. You can stop sharing at any time." = "공유는 현재 활성화됩니다. 언제든지 공유를 중지 할 수 있습니다.";
-"Show password" = "비밀번호";
-"Sign In" = "이름 *";
-"Sign Out" = "이름 *";
-"Sign Out & Forget" = "로그인 & 위젯";
+"Show password" = "암호 표시";
+"Sign In" = "로그인";
+"Sign Out" = "로그아웃";
+"Sign Out & Forget" = "로그아웃 및 삭제";
 "Sign in to manage your Personal Team certificates" = "개인 팀 인증서 관리";
 "Sign in to view your registered App IDs" = "등록 된 앱 ID를 보려면 로그인";
 "Sign in to your Apple ID" = "Apple ID에 로그인";
@@ -1309,3 +1309,5 @@
 "Apple declined the developer application token (Apple code -80046). Team discovery has not started." = "Apple이 개발자 애플리케이션 토큰을 거부했습니다(Apple 코드 -80046). 팀 검색이 시작되지 않았습니다.";
 "Apple declined this sign-in at its first step, before checking the password. Apple did not give Zag Loader a reason. Avoid repeated sign-in attempts." = "Apple이 암호를 확인하기 전 첫 단계에서 이 로그인을 거부했습니다. Apple은 Zag Loader에 이유를 알려 주지 않았습니다. 로그인을 반복해서 시도하지 마십시오.";
 "Set Up New Authentication Device…" = "새 인증 기기 설정…";
+"Verification accepted. Finishing sign-in…" = "인증이 승인되었습니다. 로그인을 완료하는 중…";
+"Your verification code was accepted, but Apple's sign-in service is temporarily unavailable. Please wait a few minutes and try signing in again." = "인증 코드가 승인되었지만 Apple 로그인 서비스를 일시적으로 사용할 수 없습니다. 몇 분 후에 다시 로그인해 보십시오.";

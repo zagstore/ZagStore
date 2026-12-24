@@ -210,6 +210,69 @@ class MacTrustSettlementTests(unittest.TestCase):
             }).encode()
         )
 
+    def test_modern_creator_is_discovered_on_windows_and_posix(self):
+        # Windows packages zag-modern-pairing-create.exe beside zag-usb.exe and
+        # has no POSIX owner or mode bits. Without it, iOS 17.4+ devices were
+        # never offered Loader-assisted pairing from Windows.
+        loader, device = self.adapter()
+        self.assertFalse(device.modern_pairing_available())
+        if loader.sys.platform != "win32":
+            # POSIX ownership and mode checks; Windows relies on the install ACL.
+            posix = device.executable.with_name("zag-modern-pairing-create")
+            posix.write_bytes(b"offline mock")
+            posix.chmod(0o700)
+            self.assertTrue(device.modern_pairing_available())
+            posix.chmod(0o722)
+            self.assertFalse(device.modern_pairing_available())
+            posix.unlink()
+        with patch.object(loader.sys, "platform", "win32"):
+            self.assertEqual(device.modern_pairing_helper().name, "zag-modern-pairing-create.exe")
+            self.assertFalse(device.modern_pairing_available())
+            windows = device.executable.with_name("zag-modern-pairing-create.exe")
+            windows.write_bytes(b"offline mock")
+            windows.chmod(0o755)
+            self.assertTrue(device.modern_pairing_available())
+            windows.unlink()
+            windows.mkdir()
+            self.assertFalse(device.modern_pairing_available())
+
+    def test_bootstrap_offers_modern_pairing_to_ipados_26_when_creator_is_packaged(self):
+        # Windows enables the same gate by platform; the environment opt-in is equivalent here.
+        import handoff
+        device = Mock()
+        device.device_info = {"ProductType": "iPad11,6", "ProductVersion": "26.7.3"}
+        device.native_install_dev = True
+        device.target_transport = "usb"
+        device.modern_pairing_available = lambda: True
+        captured = {}
+        def copy_to(target, bundle, local, remote):
+            if remote == handoff.BOOTSTRAP:
+                captured.update(json.loads(local.read_bytes()))
+                raise OSError("stop after bootstrap")
+        device.copy_to_app.side_effect = copy_to
+        device.usb_device.return_value = ("target", self.UDID)
+        with tempfile.TemporaryDirectory() as folder, \
+             patch.dict(handoff.os.environ, {"ZAG_PAIRING_HANDOFF_DEV": "1"}), \
+             patch.object(handoff, "exact_destination", return_value=[{"bundleIdentifier": "app.zagstore.ios.ABCDE12345"}]):
+            with self.assertRaises(OSError):
+                handoff.automatic(Path("."), Mock(), Path(folder), device, "target", self.UDID, "ABCDE12345",
+                                  "scope", b"leaf", b"key", "openssl",
+                                  {"bundleIdentifier": "app.zagstore.ios.ABCDE12345"}, notify=Mock())
+        self.assertEqual(captured.get("pairingTransfer"), 1)
+        self.assertIn(handoff.MODERN_PAIRING_FORMAT, captured["pairingCapabilities"])
+        self.assertIn(handoff.PAIRING_WITHOUT_IDENTITY, captured["pairingCapabilities"])
+        # Without the creator, the device is honestly offered no assisted pairing.
+        device.modern_pairing_available = lambda: False
+        captured.clear()
+        with tempfile.TemporaryDirectory() as folder, \
+             patch.dict(handoff.os.environ, {"ZAG_PAIRING_HANDOFF_DEV": "1"}), \
+             patch.object(handoff, "exact_destination", return_value=[{"bundleIdentifier": "app.zagstore.ios.ABCDE12345"}]):
+            with self.assertRaises(OSError):
+                handoff.automatic(Path("."), Mock(), Path(folder), device, "target", self.UDID, "ABCDE12345",
+                                  "scope", b"leaf", b"key", "openssl",
+                                  {"bundleIdentifier": "app.zagstore.ios.ABCDE12345"}, notify=Mock())
+        self.assertNotIn("pairingTransfer", captured)
+
     def test_only_resolved_states_allow_dedicated_pairing(self):
         loader, device = self.adapter()
 

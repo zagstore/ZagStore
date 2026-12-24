@@ -19,6 +19,7 @@ use crate::{
     anisette::{AnisetteData, AnisetteDataGenerator},
     auth::{
         builder::AppleAccountBuilder,
+        continuation,
         grandslam::{GrandSlam, GrandSlamErrorChecker},
     },
     util::plist::{PlistDataExtract, SensitivePlistAttachment},
@@ -48,6 +49,7 @@ pub struct AppleAccount {
     login_state: LoginState,
     last_error: Option<String>,
     err_429_retries: Option<u32>,
+    continuation_observer: Option<Arc<dyn continuation::Observer>>,
 }
 
 #[derive(Debug, Clone)]
@@ -269,7 +271,14 @@ impl AppleAccount {
             trusted_phone_numbers: None,
             last_error: None,
             err_429_retries,
+            continuation_observer: None,
         })
+    }
+
+    /// Zag Store fork: receives the post-verification continuation's phases
+    /// and may cancel it before its request (see `auth::continuation`).
+    pub fn set_continuation_observer(&mut self, observer: Arc<dyn continuation::Observer>) {
+        self.continuation_observer = Some(observer);
     }
 
     /// Log in to the Apple ID account
@@ -299,6 +308,9 @@ impl AppleAccount {
         debug!("Initial login successful");
 
         let mut attempts = 0;
+        // Set only by an accepted verification code; one continuation per sign-in.
+        let mut continuation_available = false;
+        let mut continuation_used = false;
 
         loop {
             attempts += 1;
@@ -336,6 +348,7 @@ impl AppleAccount {
                                 .verify_trusted_device_2fa(code)
                                 .await
                                 .context("Failed to verify trusted device 2FA")?;
+                            continuation_available = matches!(self.login_state, LoginState::NeedsLogin) && !continuation_used;
                         }
                         TwoFactorCallbackResponse::SendSms(selected_number_id) => {
                             self.login_state = self.select_number(selected_number_id)?;
@@ -374,6 +387,7 @@ impl AppleAccount {
                                 .verify_sms_2fa(code, id)
                                 .await
                                 .context("Failed to verify SMS 2FA")?;
+                            continuation_available = matches!(self.login_state, LoginState::NeedsLogin) && !continuation_used;
                         }
                         TwoFactorCallbackResponse::SendSms(selected_number_id) => {
                             self.login_state = self.select_number(selected_number_id)?;
@@ -398,10 +412,12 @@ impl AppleAccount {
                 }
                 LoginState::NeedsLogin => {
                     debug!("Logging in again...");
-                    self.login_state = self
-                        .login_inner(password)
-                        .await
-                        .context("Failed to login again")?;
+                    let mut eligible = std::mem::take(&mut continuation_available);
+                    let offered = eligible;
+                    let mut step = Reauthenticating { account: self, password };
+                    let result = continuation::reauthenticate(&mut step, &mut eligible).await;
+                    continuation_used |= offered && !eligible;
+                    self.login_state = result.context("Failed to login again")?;
                 }
                 LoginState::NeedsUnknown2FA => {
                     info!(
@@ -475,12 +491,13 @@ impl AppleAccount {
         let mut cpd = anisette_data.get_client_provided_data();
 
         let srp_client = srp::Client::<G2048, Sha256>::new_with_options(false);
-        let a: Vec<u8> = (0..32).map(|_| rand::random::<u8>()).collect();
+        let a = fresh_srp_secret();
         let a_pub = srp_client.compute_public_ephemeral(&a);
 
         let mut raw_response = self
             .send_init_request(&gs_service_url, &cpd, &a_pub)
-            .await?;
+            .await
+            .context(continuation::SrpInitRequest)?;
 
         if resync_requested(&raw_response) {
             let sim = resync_sim(&raw_response)
@@ -496,6 +513,7 @@ impl AppleAccount {
             raw_response = self
                 .send_init_request(&gs_service_url, &cpd, &a_pub)
                 .await
+                .context(continuation::SrpInitRequest)
                 .context("Failed to send resynced init request")?;
             if resync_requested(&raw_response) {
                 bail!(AuthProtocolError::ResynchronisationRequired);
@@ -858,6 +876,38 @@ fn censor_email(email: &str) -> String {
     }
 }
 
+/// A new SRP private ephemeral for every sign-in attempt.
+fn fresh_srp_secret() -> Vec<u8> {
+    (0..32).map(|_| rand::random::<u8>()).collect()
+}
+
+/// The sign-in after an accepted verification, for `continuation::reauthenticate`.
+/// Each attempt is a whole `login_inner`: fresh Anisette data and SRP key, same
+/// ADI device. It never submits a verification code.
+struct Reauthenticating<'a> {
+    account: &'a mut AppleAccount,
+    password: &'a str,
+}
+
+#[async_trait::async_trait]
+impl continuation::Reauthentication for Reauthenticating<'_> {
+    async fn attempt(&mut self, continuation: bool) -> Result<LoginState, Report> {
+        if continuation {
+            self.account.anisette_generator.discard_cached();
+        }
+        self.account.login_inner(self.password).await
+    }
+    async fn wait(&mut self, delay: std::time::Duration) {
+        tokio::time::sleep(delay).await;
+    }
+    fn observe(&self, event: &continuation::Event) -> Result<(), Report> {
+        match &self.account.continuation_observer {
+            Some(observer) => observer.event(event),
+            None => Ok(()),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -976,5 +1026,69 @@ mod tests {
         response["securityCode"]["securityCodeCooldown"] = false.into();
         response["trustedPhoneNumber"] = serde_json::json!(number(9));
         assert!(AppleAccount::classify_sms_send_response(412, &response.to_string(), 1).is_err());
+    }
+    /// Local Anisette that counts reads and provisioning; one ADI device.
+    struct Device {
+        reads: Arc<std::sync::atomic::AtomicUsize>,
+        provisions: Arc<std::sync::atomic::AtomicUsize>,
+    }
+
+    #[async_trait::async_trait]
+    impl crate::anisette::AnisetteProvider for Device {
+        async fn get_anisette_data(&self) -> Result<crate::anisette::AnisetteDataResponse, Report> {
+            let read = self.reads.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            let mut headers = std::collections::HashMap::new();
+            for (name, value) in [("X-Apple-I-MD-M", "M".to_string()), ("X-Apple-I-MD", format!("OTP{read}")),
+                ("X-Apple-I-MD-RINFO", "17106176".into()), ("X-Apple-I-MD-LU", "LU".into()),
+                ("X-Apple-I-Client-Time", "2026-12-24T00:00:00Z".into()), ("X-Apple-I-TimeZone", "UTC".into()),
+                ("X-Apple-Locale", "en_US".into()), ("X-MMe-Client-Info", "<info>".into()),
+                ("X-Mme-Device-Id", "DEVICE".into())] {
+                headers.insert(name.to_string(), value);
+            }
+            Ok(crate::anisette::AnisetteDataResponse::Data(AnisetteData::from_local_headers(&headers)?))
+        }
+        async fn get_client_info(&self) -> Result<crate::anisette::AnisetteClientInfo, Report> {
+            Ok(crate::anisette::AnisetteClientInfo { client_info: String::new(), user_agent: String::new() })
+        }
+        async fn provision(&mut self, _: &Arc<GrandSlam>, _: bool) -> Result<(), Report> {
+            self.provisions.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Ok(())
+        }
+    }
+
+    #[tokio::test]
+    async fn every_sign_in_attempt_reads_fresh_anisette_from_the_same_device() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let (reads, provisions) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)));
+        let provider = Device { reads: reads.clone(), provisions: provisions.clone() };
+        let generator = AnisetteDataGenerator::new(Arc::new(tokio::sync::RwLock::new(provider)));
+        let mut account = AppleAccount {
+            email: "user@example.invalid".into(), spd: None, anisette_generator: generator,
+            grandslam_client: Arc::new(GrandSlam::offline_for_tests()), trusted_phone_numbers: None,
+            login_state: LoginState::NeedsLogin, last_error: None, err_429_retries: None, continuation_observer: None,
+        };
+        // The offline URL bag has no gsService: each attempt stops after its Anisette read.
+        let mut step = Reauthenticating { account: &mut account, password: "not-a-password" };
+        use continuation::Reauthentication;
+        assert!(step.attempt(false).await.is_err());
+        assert!(step.attempt(false).await.is_err());
+        assert_eq!(reads.load(Ordering::SeqCst), 1, "ordinary attempts keep the existing 60-second reuse");
+        assert!(step.attempt(true).await.is_err());
+        assert_eq!(reads.load(Ordering::SeqCst), 2, "the continuation reads fresh data");
+        assert_eq!(provisions.load(Ordering::SeqCst), 0, "the ADI device is never reprovisioned or reset");
+        let first = account.anisette_generator.get_anisette_data(account.grandslam_client.clone()).await.unwrap();
+        account.anisette_generator.discard_cached();
+        let second = account.anisette_generator.get_anisette_data(account.grandslam_client.clone()).await.unwrap();
+        let (first, second) = (first.get_client_provided_data(), second.get_client_provided_data());
+        assert_eq!(first.get("X-Mme-Device-Id"), second.get("X-Mme-Device-Id"), "same ADI identity");
+        assert_eq!(first.get("X-Apple-I-MD-M"), second.get("X-Apple-I-MD-M"), "same machine");
+        assert_ne!(first.get("X-Apple-I-MD"), second.get("X-Apple-I-MD"), "fresh one-time data");
+    }
+
+    #[test]
+    fn every_sign_in_attempt_has_a_new_srp_key() {
+        let (a, b) = (fresh_srp_secret(), fresh_srp_secret());
+        assert_eq!((a.len(), b.len()), (32, 32));
+        assert_ne!(a, b);
     }
 }

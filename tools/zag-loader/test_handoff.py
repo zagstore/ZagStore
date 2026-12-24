@@ -1,4 +1,5 @@
 import base64
+import contextlib
 import hashlib
 import json
 from pathlib import Path
@@ -348,17 +349,26 @@ class HandoffTests(unittest.TestCase):
             result = handoff.automatic(Path("."), self.cache, self.scratch, self.device, "target", UDID, TEAM,
                                        self.scope, self.leaf, b"existing-key", "openssl",
                                        {"bundleIdentifier": BUNDLE}, notify=Mock())
-        self.assertEqual(result, {
-            "signing_setup": "verified",
-            "signing_identity": "verified",
-            "identity_fingerprint": hashlib.sha256(self.leaf).hexdigest(),
-            "handoff_transaction": state.bootstrap["id"],
-        })
+        self.assertEqual(result, {"signing_setup": "verified", "signing_identity": "verified",
+                                  "identity_fingerprint": hashlib.sha256(self.leaf).hexdigest(),
+                                  "handoff_transaction": state.bootstrap["id"]})
+        self.assertEqual(state.bootstrap["identityCapabilities"],
+                         [handoff.IDENTITY_REJECTION_CAPABILITY, handoff.IDENTITY_KEPT_CAPABILITY])
+        self.assertEqual(state.bootstrap["hostPlatform"], handoff.host_platform())
+
         self.device.launch_app.assert_called_once_with("target", BUNDLE)
         self.assertFalse((self.scratch / "setup-bootstrap.json").exists())
         encrypt.assert_called_once()
         wait.assert_called_once_with(2)
         self.assertEqual(state.delivery_attempts, 2)
+
+    def test_host_platform_names_the_sending_computer(self):
+        with patch.object(handoff.os, "name", "nt"):
+            self.assertEqual(handoff.host_platform(), "windows")
+        with patch.object(handoff.os, "name", "posix"), patch.object(handoff.sys, "platform", "darwin"):
+            self.assertEqual(handoff.host_platform(), "macos")
+        with patch.object(handoff.os, "name", "posix"), patch.object(handoff.sys, "platform", "linux"):
+            self.assertEqual(handoff.host_platform(), "other")
 
     def test_pairing_only_continuation_after_identity_conflict(self):
         # The device never acknowledges signing success; the separately
@@ -391,14 +401,10 @@ class HandoffTests(unittest.TestCase):
             result = handoff.automatic(Path("."), self.cache, self.scratch, self.device,
                                        "target", UDID, TEAM, self.scope, self.leaf,
                                        b"existing-key", "openssl", {"bundleIdentifier": BUNDLE}, notify=Mock())
-        self.assertEqual(result, {
-            "signing_setup": "incomplete",
-            "pairing_transfer": "activated",
-            "installation_verified": False,
-            "signing_identity": "not_adopted",
-            "identity_fingerprint": hashlib.sha256(self.leaf).hexdigest(),
-            "handoff_transaction": state["id"],
-        })
+        self.assertEqual(result, {"signing_setup": "incomplete", "pairing_transfer": "activated", "installation_verified": False,
+                                  "signing_identity": "not_adopted",
+                                  "identity_fingerprint": hashlib.sha256(self.leaf).hexdigest(),
+                                  "handoff_transaction": state["id"]})
         exchange.assert_called_once()
 
     def test_imported_identity_does_not_claim_renewal_verification(self):
@@ -426,12 +432,147 @@ class HandoffTests(unittest.TestCase):
             result = handoff.automatic(Path("."), self.cache, self.scratch, self.device,
                                        "target", UDID, TEAM, self.scope, self.leaf,
                                        b"existing-key", "openssl", {"bundleIdentifier": BUNDLE}, notify=Mock())
-        self.assertEqual(result, {
-            "signing_setup": "incomplete",
-            "signing_identity": "imported",
-            "identity_fingerprint": hashlib.sha256(self.leaf).hexdigest(),
-            "handoff_transaction": state["id"],
-        })
+        self.assertEqual(result, {"signing_setup": "incomplete", "signing_identity": "imported",
+                                  "identity_fingerprint": hashlib.sha256(self.leaf).hexdigest(),
+                                  "handoff_transaction": state["id"]})
+
+    def run_completion(self, acknowledgements, *, pairing=False, clock=None):
+        """Drive one automatic setup whose final acknowledgements are scripted.
+        Each entry is (label, payload) or None for "nothing written yet"."""
+        if pairing:
+            self.device.device_info = {"ProductType": "iPad11,6", "ProductVersion": "16.7.16"}
+            self.device.native_install_dev = True
+            self.device.target_transport = "usb"
+        state = {"acks": list(acknowledgements), "responses": 0}
+        def copy_to(target, bundle, local, remote):
+            if remote == handoff.BOOTSTRAP:
+                boot = json.loads(local.read_bytes())
+                state.update(id=boot["id"], secret=base64.b64decode(boot["secret"]), boot=boot,
+                             request=self.request_bytes(expires=boot["expires"] - 10))
+            else:
+                self.assertEqual(remote, handoff.SETUP_RESPONSE)
+                state["responses"] += 1
+        def copy_from(target, bundle, remote, local):
+            if remote == handoff.SETUP_REQUEST:
+                local.write_bytes(handoff.wrap(state["secret"], state["id"], "request", state["request"]))
+                return
+            self.assertEqual(remote, handoff.ACKNOWLEDGEMENT)
+            item = state["acks"].pop(0) if state["acks"] else None
+            if item is None:
+                raise OSError("No acknowledgement yet")
+            label, payload = item
+            if callable(payload):
+                payload = payload(state["request"])
+            local.write_bytes(handoff.wrap(state["secret"], state["id"], label, payload))
+        self.device.copy_to_app.side_effect = copy_to
+        self.device.copy_from_app.side_effect = copy_from
+        notify = Mock()
+        ticks = iter(range(0, 10 ** 7, 7))
+        patches = [patch.object(handoff, "encrypt", return_value=b"ciphertext"), patch.object(handoff.time, "sleep"),
+                   patch.object(handoff.time, "monotonic", side_effect=clock or (lambda: next(ticks)))]
+        if pairing:
+            patches.append(patch.dict(handoff.os.environ, {"ZAG_PAIRING_HANDOFF_DEV": "1"}))
+            patches.append(patch.object(handoff, "pairing_exchange",
+                                        return_value={"pairing_transfer": "activated", "installation_verified": False}))
+        with contextlib.ExitStack() as stack:
+            mocks = [stack.enter_context(item) for item in patches]
+            result = handoff.automatic(Path("."), self.cache, self.scratch, self.device, "target", UDID, TEAM,
+                                       self.scope, self.leaf, b"existing-key", "openssl",
+                                       {"bundleIdentifier": BUNDLE}, notify=notify)
+        return result, state, notify, mocks
+
+    def test_receiver_rejection_reports_each_reason_without_claiming_adoption(self):
+        stored = hashlib.sha256(b"other-certificate").hexdigest()
+        for code in handoff.IDENTITY_REJECTIONS:
+            with self.subTest(code=code):
+                payload = lambda request: json.dumps({"code": code, "stored": stored, "storedActive": True,
+                                                      "request": hashlib.sha256(request).hexdigest()}).encode()
+                result, state, notify, _ = self.run_completion([("rejected", payload)])
+                self.assertEqual(result, {"signing_setup": "incomplete", "signing_identity": "rejected",
+                                          "identity_rejection": code, "device_identity_fingerprint": stored,
+                                          "identity_guidance": handoff.IDENTITY_REJECTIONS[code],
+                                          "device_identity_active": True,
+                                          "identity_fingerprint": hashlib.sha256(self.leaf).hexdigest(),
+                                          "handoff_transaction": state["id"]})
+                self.assertIn(handoff.IDENTITY_REJECTIONS[code], [call.args[0] for call in notify.call_args_list])
+                self.assertEqual(state["responses"], 1)
+
+    def test_rejected_identity_still_allows_separate_pairing(self):
+        payload = lambda request: json.dumps({"code": "existing-identity-active",
+                                              "request": hashlib.sha256(request).hexdigest()}).encode()
+        result, state, _, mocks = self.run_completion([("rejected", payload), None, ("pairing-only", b"")], pairing=True)
+        self.assertEqual(result["signing_identity"], "rejected")
+        self.assertEqual(result["identity_rejection"], "existing-identity-active")
+        self.assertEqual(result["pairing_transfer"], "activated")
+        self.assertEqual(result["signing_setup"], "incomplete")
+        mocks[-1].assert_called_once()
+
+    def test_malformed_or_unknown_rejection_is_refused(self):
+        def bound(**fields):
+            return lambda request: json.dumps({"request": hashlib.sha256(request).hexdigest(), **fields}).encode()
+        for payload in (b"{}", bound(code="unknown"), bound(code="pending-request", stored="XYZ"),
+                        bound(code="pending-request", extra=1), bound(code="pending-request", storedActive="yes"),
+                        bound(code="pending-request", storedActive=1),
+                        b'{"code":"pending-request"}',  # not bound to a request
+                        b'{"code":"pending-request","request":"' + b"0" * 64 + b'"}'):
+            with self.subTest(payload=payload), self.assertRaisesRegex(ValueError, "Invalid identity rejection"):
+                self.run_completion([("rejected", payload)])
+
+    def test_kept_device_identity_is_ready_without_a_new_certificate(self):
+        stored = hashlib.sha256(b"device-created-certificate").hexdigest()
+        payload = lambda request: json.dumps({"stored": stored, "request": hashlib.sha256(request).hexdigest()}).encode()
+        result, state, notify, _ = self.run_completion([("kept", payload)])
+        self.assertEqual(result["signing_setup"], "incomplete")
+        self.assertEqual(result["signing_identity"], "kept_existing")
+        self.assertEqual(result["device_identity_fingerprint"], stored)
+        self.assertEqual(result["identity_fingerprint"], hashlib.sha256(self.leaf).hexdigest())
+        self.assertIn(handoff.KEPT_GUIDANCE, [call.args[0] for call in notify.call_args_list])
+        self.assertEqual(state["responses"], 1)
+
+    def test_kept_answer_for_another_request_or_malformed_is_refused(self):
+        earlier = hashlib.sha256(b"earlier request").hexdigest()
+        stored = hashlib.sha256(b"x").hexdigest()
+        for payload in (json.dumps({"stored": stored, "request": earlier}).encode(),
+                        lambda r: json.dumps({"request": hashlib.sha256(r).hexdigest()}).encode(),
+                        lambda r: json.dumps({"stored": "zz", "request": hashlib.sha256(r).hexdigest()}).encode(),
+                        lambda r: json.dumps({"stored": stored, "request": hashlib.sha256(r).hexdigest(), "extra": 1}).encode()):
+            with self.subTest(payload=payload), self.assertRaisesRegex(ValueError, "Invalid identity answer"):
+                self.run_completion([("kept", payload)])
+
+    def test_rejection_for_another_request_cannot_be_replayed(self):
+        # Authentic for this transaction, but answering an earlier request.
+        earlier = hashlib.sha256(b"earlier request").hexdigest()
+        payload = json.dumps({"code": "existing-identity-inactive", "request": earlier}).encode()
+        with self.assertRaisesRegex(ValueError, "Invalid identity rejection"):
+            self.run_completion([("rejected", payload)])
+
+    def test_unverified_identity_is_never_described_as_replaceable(self):
+        guidance = handoff.IDENTITY_REJECTIONS["existing-identity-unverified"]
+        self.assertIn("Nothing was changed", guidance)
+        self.assertNotIn("replace", guidance.lower())
+        for text in handoff.IDENTITY_REJECTIONS.values():
+            self.assertNotRegex(text.lower(), r"download.*(key|identity)|recover.*key from apple")
+
+    def test_delivery_without_acknowledgement_is_unconfirmed_not_failed_or_adopted(self):
+        result, state, notify, _ = self.run_completion([])
+        self.assertEqual(result, {"signing_setup": "incomplete", "signing_identity": "unconfirmed",
+                                  "identity_guidance": handoff.UNCONFIRMED_GUIDANCE,
+                                  "identity_fingerprint": hashlib.sha256(self.leaf).hexdigest(),
+                                  "handoff_transaction": state["id"]})
+        self.assertEqual(state["responses"], 1)
+        self.assertTrue(any("has not confirmed" in call.args[0] for call in notify.call_args_list))
+
+    def test_acknowledgement_for_a_different_request_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "different request"):
+            self.run_completion([("verified", hashlib.sha256(b"another request").digest())])
+
+    def test_repeated_handoff_sends_the_same_certificate_binding(self):
+        fingerprints = set()
+        for _ in range(2):
+            result, state, _, _ = self.run_completion([])
+            fingerprints.add(result["identity_fingerprint"])
+            self.assertEqual(base64.b64decode(state["boot"]["certificate"]), self.leaf)
+        self.assertEqual(fingerprints, {hashlib.sha256(self.leaf).hexdigest()})
 
     def test_account_candidate_has_a_separate_authenticated_exchange(self):
         state = {"phase": "account-request"}
@@ -476,12 +617,9 @@ class HandoffTests(unittest.TestCase):
                                        "target", UDID, TEAM, self.scope, self.leaf, b"existing-key",
                                        "openssl", {"bundleIdentifier": BUNDLE}, notify=Mock(),
                                        account_credential=credential)
-        self.assertEqual(result, {
-            "signing_setup": "incomplete",
-            "signing_identity": "imported",
-            "identity_fingerprint": hashlib.sha256(self.leaf).hexdigest(),
-            "handoff_transaction": state["id"],
-        })
+        self.assertEqual(result, {"signing_setup": "incomplete", "signing_identity": "imported",
+                                  "identity_fingerprint": hashlib.sha256(self.leaf).hexdigest(),
+                                  "handoff_transaction": state["id"]})
         seal.assert_called_once()
         self.assertEqual(seal.call_args.args[-1], credential)
         self.assertFalse((self.scratch / "account-setup-request.json").exists())

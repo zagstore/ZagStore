@@ -248,6 +248,12 @@ impl AnisetteDataGenerator {
         }
     }
 
+    /// Zag Store fork: the next read asks the provider again (the same ADI
+    /// device) instead of reusing data up to 60 seconds old. Never provisions.
+    pub fn discard_cached(&mut self) {
+        self.data = None;
+    }
+
     pub async fn get_client_info(&self) -> Result<AnisetteClientInfo, Report> {
         let provider = self.provider.read().await;
         provider.get_client_info().await

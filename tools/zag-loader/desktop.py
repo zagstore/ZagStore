@@ -137,6 +137,13 @@ class Keychain:
         return result.stdout
 
 
+def credential_store(helper):
+    if os.name == "nt":
+        from windows_credentials import WindowsCredentials
+        return WindowsCredentials()
+    return Keychain(helper)
+
+
 def session_scope(email):
     require(isinstance(email, str) and 0 < len(email) <= 320
             and email == email.strip() and all(ord(c) >= 32 and ord(c) != 127 for c in email),
@@ -342,8 +349,12 @@ class Identity:
         path = Path(filename).expanduser()
         require(path.suffix.lower() in (".p12", ".pfx"), "Select a PKCS#12 certificate file")
         try:
-            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-            with os.fdopen(fd, "rb") as source:
+            if os.name == "nt":
+                from windows_files import open_regular_input
+                source = open_regular_input(path)
+            else:
+                source = os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb")
+            with source:
                 info = os.fstat(source.fileno())
                 require(stat.S_ISREG(info.st_mode) and 0 < info.st_size <= 4 * 1024 * 1024,
                         "Invalid PKCS#12 certificate file")
@@ -355,16 +366,25 @@ class Identity:
         require(0 < len(password.encode("utf-8")) <= 1024 and not any(c in password for c in "\r\n\0"),
                 "Use a password-protected PKCS#12 certificate")
         # Keep the password off argv and out of environment variables and logs.
-        reader, writer = os.pipe()
-        try:
-            os.write(writer, password.encode("utf-8") + b"\n")
-        finally:
-            os.close(writer)
-        try:
-            result = subprocess.run([self.openssl, "pkcs12", "-nodes", "-passin", f"fd:{reader}"],
-                                    input=payload, pass_fds=(reader,), capture_output=True, timeout=120)
-        finally:
-            os.close(reader)
+        if os.name == "nt":
+            # OpenSSL accepts the password on stdin. Only the already encrypted
+            # PKCS#12 snapshot needs a file.
+            with tempfile.TemporaryDirectory(prefix="zag-certificate-") as folder:
+                snapshot = Path(folder) / "certificate.p12"
+                snapshot.write_bytes(payload)
+                result = subprocess.run([self.openssl, "pkcs12", "-nodes", "-in", str(snapshot), "-passin", "stdin"],
+                                        input=password.encode("utf-8") + b"\n", capture_output=True, timeout=120)
+        else:
+            reader, writer = os.pipe()
+            try:
+                os.write(writer, password.encode("utf-8") + b"\n")
+            finally:
+                os.close(writer)
+            try:
+                result = subprocess.run([self.openssl, "pkcs12", "-nodes", "-passin", f"fd:{reader}"],
+                                        input=payload, pass_fds=(reader,), capture_output=True, timeout=120)
+            finally:
+                os.close(reader)
         require(result.returncode == 0, "Could not unlock the PKCS#12 certificate")
         keys = re.findall(rb"-----BEGIN (?:RSA |EC |DSA )?PRIVATE KEY-----[\s\S]*?-----END (?:RSA |EC |DSA )?PRIVATE KEY-----", result.stdout)
         leaves = re.findall(rb"-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----", result.stdout)
@@ -389,6 +409,13 @@ class Identity:
         if existing is not None:
             return existing
         pending = self.store.read(self.pending_item) not in (None, b"")
+        if os.name == "nt" and certificates and allow_replacement and not recovery and not self.upgrade:
+            from ui_protocol import Channel
+            if isinstance(getattr(self.approve, "__self__", None), Channel):
+                choice = self.approve("Apple existing certificate options: ")
+                if choice == "import":
+                    return self.import_existing(certificates)
+                require(choice == "continue", "Installation cancelled")
         if allow_replacement and not recovery and not self.upgrade and pending and certificates:
             # An unresolved request with a nonmatching certificate inventory
             # must not force a blind retry. Offer a separately authorized replacement.
@@ -471,9 +498,10 @@ class Identity:
             self.store.write(self.key_item, self.key)
         # All CSR fields are explicit. Do not depend on a build-machine
         # openssl.cnf or load a user-supplied request configuration.
-        csr = command([self.openssl, "req", "-config", "/dev/null", "-new", "-key", "/dev/stdin",
-                       "-subj", "/CN=Zag Loader"],
-                      self.key, "Create certificate request")
+        csr_args = ([Path(self.openssl).with_name("zag-desktop-signer.exe"), "csr"] if os.name == "nt" else
+                    [self.openssl, "req", "-config", "/dev/null", "-new", "-key", "/dev/stdin",
+                     "-subj", "/CN=Zag Loader"])
+        csr = command(csr_args, self.key, "Create certificate request")
         # Save before returning the CSR. A failed response can hide successful issuance.
         machine_id = self.store.read(self.machine_item)
         if machine_id is None:
@@ -557,6 +585,39 @@ def secret(prompt):
             return getpass(prompt)
         except GetPassWarning as error:
             raise ValueError("Secure Terminal input is unavailable") from error
+
+
+def continuation_event(message, approve):
+    """The engine's post-verification continuation: validate, record, show.
+
+    Answering True lets the engine send its single retry; this process is gone
+    if the user cancelled, so the engine then stops without a request."""
+    phase = message.get("phase")
+    require(phase in ("scheduled", "declined", "resuming", "outcome"), "Invalid sign-in continuation")
+    facts = {}
+    if phase in ("scheduled", "declined"):
+        require(type(message.get("status")) is int and message["status"] in (502, 503, 504)
+                and message.get("retry_after") in CONTINUATION_RETRY_AFTER, "Invalid sign-in continuation")
+        facts = {"status": message["status"], "retry_after": message["retry_after"]}
+        if phase == "scheduled":
+            require(type(message.get("delay")) is int and 1 <= message["delay"] <= 120, "Invalid sign-in continuation")
+            facts["delay"] = message["delay"]
+    elif phase == "outcome":
+        status = message.get("status")
+        require(message.get("outcome") in CONTINUATION_OUTCOMES
+                and (status is None or (type(status) is int and 500 <= status <= 599)), "Invalid sign-in continuation")
+        facts = {"outcome": message["outcome"]}
+        if status is not None:
+            facts["status"] = status
+    auth_timeline(approve, "reauth_continuation_" + phase, **facts)
+    from ui_protocol import Channel
+    channel = getattr(approve, "__self__", None)
+    if isinstance(channel, Channel):
+        channel.auth_continuation(phase, **facts)
+    else:
+        print("Sign-in continuation: " + " ".join([phase] + [f"{k}={v}" for k, v in facts.items()]),
+              file=__import__("sys").stderr, flush=True)
+    return True
 
 
 def two_factor(event, approve):
@@ -647,7 +708,12 @@ TIMELINE_PHASES = frozenset({
     "apple_password_requested", "apple_two_factor_requested", "apple_signed_in", "apple_rejected",
     "session_restore_requested", "session_rejected", "session_validated",
     "apple_status", "apple_account_shape", "recovery_eligibility", "adi_provenance_saved",
+    "reauth_continuation_scheduled", "reauth_continuation_declined", "reauth_continuation_resuming",
+    "reauth_continuation_outcome",
 })
+# The post-verification continuation (engine auth::continuation); fixed words only.
+CONTINUATION_RETRY_AFTER = frozenset({"absent", "invalid", "seconds", "date"})
+CONTINUATION_OUTCOMES = frozenset({"signed_in", "verification_requested", "service_unavailable", "failed"})
 _FIELD_TYPES = frozenset({"dict", "array", "data", "string", "integer", "boolean", "real", "date", "other"})
 # Fields Apple returns from a successful SRP init challenge.
 _SRP_INIT_FIELDS = frozenset({"s", "i", "B", "c", "sp"})
@@ -752,6 +818,12 @@ def auth_timeline(approve, phase, **facts):
             require(type(value) is str and (value == "unknown" or re.fullmatch(r"[0-9a-f]{7,12}", value)), "Invalid timeline value")
         elif key == "schema":
             require(value in (PROVISIONING_SCHEMA, "unknown"), "Invalid timeline value")
+        elif key == "delay":
+            require(type(value) is int and 1 <= value <= 120, "Invalid timeline value")
+        elif key == "retry_after":
+            require(value in CONTINUATION_RETRY_AFTER, "Invalid timeline value")
+        elif key == "outcome":
+            require(value in CONTINUATION_OUTCOMES, "Invalid timeline value")
         else:
             raise ValueError("Invalid timeline field")
         event[key] = value
@@ -806,9 +878,14 @@ class NativeAnisette:
         self.restored = False
         self.state = None
 
+    def _execute(self, mode, state, stage):
+        if os.name == "nt":
+            from windows_anisette import WindowsAnisetteLibrary
+            return WindowsAnisetteLibrary(self.helper).run(mode, state)
+        return json.loads(command([self.helper, mode], state, stage))
+
     def identity(self):
-        result = json.loads(command([self.helper, "identity"], b"", "Load clean-room Apple ADI provider"))
-        return result["identity"]
+        return self._execute("identity", b"", "Load clean-room Apple ADI provider")["identity"]
 
     def headers(self, prepare):
         require(self.item is not None, "Missing local anisette account scope")
@@ -843,7 +920,7 @@ class NativeAnisette:
             auth_timeline(self.approve, "adi_provision_started")
         else:
             mode = "headers"
-        result = json.loads(command([self.helper, mode], self.state or b"", "Derive local anisette"))
+        result = self._execute(mode, self.state or b"", "Derive local anisette")
         if "status" in result:
             status, count = result["status"], result["requests"]
             require(type(status) is int and type(count) is int, "Invalid local ADI status")
@@ -983,7 +1060,8 @@ class Provisioning:
                           ascii=email.isascii())
             self.email = email
             if self.native:
-                self.native.item = scope("anisette", "clean-room-mac-legacy-v1", email.casefold())
+                profile = "clean-room-windows-parity-v1" if os.name == "nt" else "clean-room-mac-legacy-v1"
+                self.native.item = scope("anisette", profile, email.casefold())
                 config = {"provider": "native", "email": email, "udid": self.udid, "suffixes": list(self.components.values()),
                           "allow_certificate_replacement": not self.upgrade and not self.runtime_group and self.platform == "ios"}
                 if self.runtime_group:
@@ -1127,8 +1205,9 @@ class Provisioning:
             stored_leaf = self.store.read(self.receipt_item) if self.upgrade else None
             require(not (self.runtime_group and self.upgrade) or stored_leaf is not None,
                     "Runtime upgrade requires the original installed signing receipt")
-            expected = None
+            expected = getattr(self, "verified_transfer_leaf", None)
             if stored_leaf is not None:
+                require(expected is None or stored_leaf == expected.encode("ascii"), "Signing receipt changed during recovery")
                 expected = stored_leaf.decode("ascii")
                 require(re.fullmatch(r"[0-9a-f]{64}", expected), "Installed signing receipt is unreadable")
             self.identity = Identity(self.store, account, self.team, self.openssl, self.approve, self.upgrade, expected)
@@ -1226,7 +1305,7 @@ class Provisioning:
             payload = json.dumps(credential, separators=(",", ":")).encode()
             require(len(payload) <= 4096, "Portable developer credential exceeds handoff limit")
             # Only the profile used by this native provisioning session.
-            if self.native.item == scope("anisette", "clean-room-mac-legacy-v1", self.email.casefold()):
+            if os.name != "nt" and self.native.item == scope("anisette", "clean-room-mac-legacy-v1", self.email.casefold()):
                 identity = portable_authentication_identity(self.native.state)
                 if identity is not None:
                     candidate = json.dumps({**credential, "identity": identity}, separators=(",", ":")).encode()
@@ -1275,6 +1354,8 @@ class Provisioning:
             if failure.trace:
                 print(f"Apple sign-in failed. requests: {failure.trace}", file=__import__("sys").stderr, flush=True)
             raise failure
+        if event == "auth_continuation":
+            return continuation_event(message, self.approve)
         if event == "sign_in_trace":
             from ui_protocol import sanitized_trace
             trace = sanitized_trace(message.get("trace"))
@@ -1411,20 +1492,28 @@ def export_development_identity(identity, encoded, destination):
     with tempfile.TemporaryDirectory(prefix="zag-cert-export-") as folder:
         cert = Path(folder) / "certificate.pem"
         cert.write_bytes(pem)
-        reader, writer = os.pipe()
-        try:
+        if os.name == "nt":
+            cert = Path(folder) / "certificate.der"
+            cert.write_bytes(der)
+            helper = Path(identity.openssl).with_name("zag-desktop-signer.exe")
+            result = subprocess.run([helper, "export-pkcs12", cert],
+                                    input=password.encode("utf-8") + b"\x00" + identity.key,
+                                    capture_output=True, timeout=120)
+        else:
+            reader, writer = os.pipe()
             try:
-                os.write(writer, password.encode("utf-8") + b"\n")
+                try:
+                    os.write(writer, password.encode("utf-8") + b"\n")
+                finally:
+                    os.close(writer)
+                result = subprocess.run([identity.openssl, "pkcs12", "-export", "-inkey", "/dev/stdin",
+                                         "-in", str(cert), "-passout", f"fd:{reader}"],
+                                        input=identity.key, pass_fds=(reader,), capture_output=True, timeout=120)
             finally:
-                os.close(writer)
-            result = subprocess.run([identity.openssl, "pkcs12", "-export", "-inkey", "/dev/stdin",
-                                     "-in", str(cert), "-passout", f"fd:{reader}"],
-                                    input=identity.key, pass_fds=(reader,), capture_output=True, timeout=120)
-        finally:
-            os.close(reader)
+                os.close(reader)
     require(result.returncode == 0 and 0 < len(result.stdout) <= 4 * 1024 * 1024,
             "Could not create encrypted PKCS#12 export")
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0), 0o600)
     try:
         with os.fdopen(fd, "wb") as output:
             output.write(result.stdout)
@@ -1542,7 +1631,7 @@ class AppIDInventory(Provisioning):
                 available = None
             self.inventory = {"maximum": maximum, "available": available, "rows": rows}
             return True
-        require(event in ("native_identity", "native_headers", "password", "two_factor", "failure", "sign_in_trace",
+        require(event in ("native_identity", "native_headers", "password", "two_factor", "failure", "sign_in_trace", "auth_continuation",
                           "saved_session", "session_rejected", "session_validated"),
                 "Read-only App ID inventory refused a provisioning event")
         return super().handle(message)
@@ -1579,23 +1668,28 @@ EXTENDED_VIRTUAL_ADDRESSING = "com.apple.developer.kernel.extended-virtual-addre
 MEMORY_CAPABILITY_IDS = ("INCREASED_MEMORY_LIMIT", "EXTENDED_VIRTUAL_ADDRESSING")
 
 
-def personal_entitlements(artifact, profile, certificate, team, udid, suffix="", *, imported_bundle=None, runtime_group=False):
-    if imported_bundle is not None:
-        from ipa_preview import mapped_import_bundle
-        require(not suffix or (isinstance(suffix, str) and len(suffix) <= 180
-                               and re.fullmatch(r"(?:\\.[A-Za-z0-9-]+)+", suffix)),
-                "Invalid imported extension identifier")
-        identifier = mapped_import_bundle(imported_bundle, team) + suffix
-    else:
-        identifier = artifact.mapped_bundle(team) + suffix
-    qualified = f"{team}.{identifier}"
+def development_entitlements(profile, team, identifier):
     require(profile.get("LocalProvision") is True, "Apple did not issue a Personal Team profile")
-    entitlements = {
+    qualified = f"{team}.{identifier}"
+    return {
         "application-identifier": qualified,
         "com.apple.developer.team-identifier": team,
         "get-task-allow": True,
         "keychain-access-groups": [qualified],
     }
+
+
+def personal_entitlements(artifact, profile, certificate, team, udid, suffix="", *, imported_bundle=None, runtime_group=False):
+    if imported_bundle is not None:
+        from ipa_preview import mapped_import_bundle
+        require(not suffix or (isinstance(suffix, str) and len(suffix) <= 180
+                               and re.fullmatch(r"(?:\.[A-Za-z0-9-]+)+", suffix)),
+                "Invalid imported extension identifier")
+        identifier = mapped_import_bundle(imported_bundle, team) + suffix
+    else:
+        identifier = artifact.mapped_bundle(team) + suffix
+    entitlements = development_entitlements(profile, team, identifier)
+    qualified = f"{team}.{identifier}"
     if runtime_group:
         require(imported_bundle is None and suffix in ("", ".LiveProcess"),
                 "Unexpected runtime group component")
@@ -1642,7 +1736,7 @@ def signing_components(app, original):
         suffix = identifier[len(original):]
         require(re.fullmatch(r"(?:\.[A-Za-z0-9-]+)+", suffix) and suffix not in components.values(),
                 "Invalid or repeated extension identifier")
-        components[str(relative)] = suffix
+        components[relative.as_posix()] = suffix
     return components
 
 
@@ -1678,7 +1772,7 @@ def sign(artifact, app, relative, team, udid, identity, profiles, components, ro
     with zipfile.ZipFile(signed, "x", compression=zipfile.ZIP_DEFLATED, compresslevel=3) as archive:
         for path in sorted(app.rglob("*")):
             require(not path.is_symlink(), "Unexpected symbolic link after signing")
-            archive.write(path, relative / path.relative_to(app))
+            archive.write(path, relative.joinpath(*path.relative_to(app).parts).as_posix())
     return signed
 
 

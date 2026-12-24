@@ -60,7 +60,7 @@ impl Service {
             "name": self.txt("name").map(diagnostics::field),
             "model": diagnostics::field(model),
             "identifier": self.txt("identifier").map(diagnostics::field),
-            "eligible": crate::is_apple_tv(None, Some(model)),
+            "eligible": crate::is_apple_tv(None, Some(model)) || (cfg!(windows) && self.service_type == MANUAL_PAIRING && model.is_empty()),
             "port": self.port,
             "addresses": self.addresses.len(),
         })
@@ -68,7 +68,7 @@ impl Service {
 }
 
 /// A raw per-interface answer, before merging.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Answer {
     pub service_type: String,
     pub instance: String,
@@ -106,7 +106,8 @@ pub fn merge(answers: Vec<Answer>) -> Vec<Service> {
     for answer in answers {
         let txt = parse_txt(&answer.txt);
         let existing = services.iter_mut().find(|s| {
-            s.service_type == answer.service_type && s.instance == answer.instance && s.port == answer.port && s.txt == txt
+            s.service_type == answer.service_type && s.instance == answer.instance && s.port == answer.port
+                && s.txt == txt && (!cfg!(windows) || s.host.eq_ignore_ascii_case(&answer.host))
         });
         let service = match existing {
             Some(service) => service,
@@ -123,7 +124,8 @@ pub fn merge(answers: Vec<Answer>) -> Vec<Service> {
             }
         };
         for ip in answer.addresses {
-            if !service.addresses.iter().any(|(known, _)| *known == ip) {
+            let scoped = cfg!(windows) && matches!(ip, IpAddr::V6(v6) if v6.is_unicast_link_local());
+            if !service.addresses.iter().any(|(known, interface)| *known == ip && (!scoped || *interface == answer.interface)) {
                 service.addresses.push((ip, answer.interface));
             }
         }
@@ -147,7 +149,7 @@ pub fn pairing_target<'a>(services: &'a [Service], target: &str) -> Result<&'a S
         [one] => *one,
         _ => return Err(Failure::new("ambiguous_target", format!("{} different devices match the target; use the advertised identifier", matches.len()))),
     };
-    if !crate::is_apple_tv(None, service.txt("model")) {
+    if !crate::is_apple_tv(None, service.txt("model")) && !(cfg!(windows) && service.txt("model").unwrap_or_default().is_empty()) {
         return Err(Failure::new("unsupported_device", format!("the target is not an Apple TV ({})", diagnostics::field(service.txt("model").unwrap_or("unknown model")))));
     }
     if service.addresses.is_empty() {
@@ -193,6 +195,13 @@ pub fn proves_identity(answer: &Answer, alt_irk: &[u8; 16]) -> bool {
 
 #[cfg(target_vendor = "apple")]
 pub use dnssd::{browse, browse_until};
+
+#[cfg(any(windows, test))]
+#[cfg_attr(not(windows), allow(dead_code))]
+#[path = "windows_discovery.rs"]
+mod windows;
+#[cfg(windows)]
+pub use windows::browse_until;
 
 /// The system Bonjour client (`dns_sd.h`, part of libSystem on macOS and iOS).
 #[cfg(target_vendor = "apple")]
@@ -485,12 +494,20 @@ mod tests {
             answer(MANUAL_PAIRING, "Living Room", 6, 62565, ATV, "192.168.1.20"),
             answer(MANUAL_PAIRING, "Living Room", 22, 62565, ATV, "192.168.1.20"),
             answer(MANUAL_PAIRING, "Living Room", 23, 62565, ATV, "fe80::1"),
+            // An identical scoped answer must not be added twice.
+            answer(MANUAL_PAIRING, "Living Room", 23, 62565, ATV, "fe80::1"),
         ]);
         assert_eq!(services.len(), 1);
-        assert_eq!(services[0].addresses.len(), 2);
+        assert_eq!(services[0].addresses.len(), if cfg!(windows) { 3 } else { 2 });
         assert!(services[0].addresses[0].0.is_ipv4(), "IPv4 is tried first");
         let endpoints = services[0].endpoints();
-        assert!(matches!(endpoints[1], SocketAddr::V6(v6) if v6.scope_id() == 6));
+        assert_eq!(endpoints[0], "192.168.1.20:62565".parse::<SocketAddr>().unwrap());
+        let link_local = "fe80::1".parse().unwrap();
+        assert_eq!(endpoints[1], SocketAddr::V6(SocketAddrV6::new(link_local, 62565, 0, 6)));
+        // Windows retains both link-local scopes: identical IPv6 addresses
+        // on different interfaces are distinct routable endpoints.
+        #[cfg(windows)]
+        assert_eq!(endpoints[2], SocketAddr::V6(SocketAddrV6::new(link_local, 62565, 0, 23)));
         assert_eq!(pairing_target(&services, "Living Room").unwrap().port, 62565);
     }
 
@@ -506,6 +523,9 @@ mod tests {
         assert_eq!(pairing_target(&services, "ID-2").unwrap().instance, "Bedroom");
         assert_eq!(pairing_target(&services, "Living Room").unwrap().port, 1);
         assert_eq!(pairing_target(&services, "Kitchen").unwrap_err().code, "unsupported_device");
+        #[cfg(windows)]
+        assert_eq!(pairing_target(&services, "NoModel").unwrap().instance, "NoModel");
+        #[cfg(not(windows))]
         assert_eq!(pairing_target(&services, "NoModel").unwrap_err().code, "unsupported_device");
         // Only the manual-pairing service is a pairing target.
         assert_eq!(pairing_target(&services, "Office").unwrap_err().code, "not_found");

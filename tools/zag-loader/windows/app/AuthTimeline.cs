@@ -55,7 +55,8 @@ internal sealed class AuthTimeline
             return null;
         var facts = new[] { "state", "status", "requests", "code", "srp_fields", "complete", "saved", "trimmed", "uppercase",
                             "inner_space", "ascii", "operation", "status_fields", "response_fields", "trace", "message",
-                            "eligible", "reason", "provenance", "age_days", "provisioned_by", "schema" };
+                            "eligible", "reason", "provenance", "age_days", "provisioned_by", "schema",
+                            "delay", "retry_after", "outcome" };
         // The engine sends nothing else: an unknown field rejects the whole event.
         if (message.EnumerateObject().Any(p => p.Name is not ("type" or "phase" or "t") && !facts.Contains(p.Name)))
             return null;
@@ -71,6 +72,9 @@ internal sealed class AuthTimeline
                 "provenance" when value.ValueKind == JsonValueKind.String && value.GetString() is "known" or "unknown" => value.GetString(),
                 "schema" when value.ValueKind == JsonValueKind.String && value.GetString() is "windows-transport-2" or "unknown" => value.GetString(),
                 "provisioned_by" when value.ValueKind == JsonValueKind.String && Revision.IsMatch(value.GetString()!) => value.GetString(),
+                "delay" when value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out long delay) && delay is >= 1 and <= 120 => delay.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                "retry_after" when value.ValueKind == JsonValueKind.String && value.GetString() is "absent" or "invalid" or "seconds" or "date" => value.GetString(),
+                "outcome" when value.ValueKind == JsonValueKind.String && value.GetString() is "signed_in" or "verification_requested" or "service_unavailable" or "failed" => value.GetString(),
                 "age_days" when value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out long days) && days is >= 0 and <= 100_000 => days.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 "complete" or "saved" or "trimmed" or "uppercase" or "inner_space" or "ascii" or "eligible" when value.ValueKind is JsonValueKind.True or JsonValueKind.False => value.GetBoolean() ? "true" : "false",
                 "trace" when value.ValueKind == JsonValueKind.String && Trace.IsMatch(value.GetString()!) => value.GetString(),

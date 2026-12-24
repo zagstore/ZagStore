@@ -1,7 +1,10 @@
+import hashlib
 import plistlib
+import re
 import struct
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -89,7 +92,6 @@ class Components(unittest.TestCase):
         identity = SimpleNamespace(certificate=b'leaf', key=b'key')
         team = 'ABCDEFGHIJ'
         profiles = {suffix: ('profile' + suffix).encode() for suffix in plan.values()}
-        import re
         with patch.object(tv, 'artifact', return_value=SimpleNamespace(TEAM=re.compile('[A-Z0-9]{10}'))), \
              patch.object(tv, 'verified_profile', return_value={}), \
              patch.object(tv, 'profile_entitlements', side_effect=lambda p,c,t,i,u: {'application-identifier':t+'.'+i}), \
@@ -111,6 +113,55 @@ class Components(unittest.TestCase):
             with self.assertRaises(StopAfterManifest):
                 ext.sign_components(self.app, Path('Payload/Main.app'), team, 'device', identity, profiles, plan,
                                     self.suffix, self.root/'root', 'signer', self.root)
+
+    def test_windows_revalidates_exact_embedded_profiles_and_entitlements(self):
+        team = "ABCDEFGHIJ"
+        destination = f"{tv.PREFIX}.{team}{self.suffix}"
+        make_bundle(self.child, "com.example.test.shelf")
+        plan = self.plan()
+        profiles = {suffix: ("approved" + suffix).encode() for suffix in plan.values()}
+        for relative, suffix in plan.items():
+            (self.app / relative / "embedded.mobileprovision").write_bytes(profiles[suffix])
+        validator = SimpleNamespace(TEAM=re.compile("[A-Z0-9]{10}"))
+        with patch.object(ext.sys, "platform", "win32"), \
+             patch.object(tv, "artifact", return_value=validator), \
+             patch.object(tv, "extract_ipa", return_value=(self.app, Path("Payload/Main.app"))), \
+             patch.object(ext, "component_plan", return_value=({"bundle": destination}, plan)), \
+             patch.object(tv, "verified_profile", return_value={}), \
+             patch.object(tv, "profile_entitlements", side_effect=lambda p,c,t,i,u: {"application-identifier":f"{t}.{i}"}), \
+             patch.object(tv, "verify_windows_signed_bundle") as verify:
+            for relative, suffix in plan.items():
+                info_file = self.app / relative / "Info.plist"
+                info = plistlib.loads(info_file.read_bytes())
+                info["CFBundleIdentifier"] = f"{tv.PREFIX}.{team}{suffix}"
+                info_file.write_bytes(plistlib.dumps(info))
+            ext.validate_signed_components(Path("unused.ipa"), team, "fixture", b"leaf", "27.2.1",
+                                           self.root / "root", destination, plan, self.suffix, profiles)
+            _, certificate, manifest, _ = verify.call_args.args
+            self.assertEqual(certificate, b"leaf")
+            self.assertEqual(set(manifest), set(plan))
+            for relative, suffix in plan.items():
+                self.assertEqual(manifest[relative]["provision"], profiles[suffix])
+                entitlements = plistlib.loads(manifest[relative]["entitlements"])
+                self.assertEqual(entitlements["application-identifier"], f"{team}.{tv.PREFIX}.{team}{suffix}")
+            verify.reset_mock()
+            (self.child / "embedded.mobileprovision").write_bytes(b"substitute")
+            with self.assertRaisesRegex(ValueError, "Embedded tvOS profile"):
+                ext.validate_signed_components(Path("unused.ipa"), team, "fixture", b"leaf", "27.2.1",
+                                               self.root / "root", destination, plan, self.suffix, profiles)
+            verify.assert_not_called()
+
+    def test_source_snapshot_is_hash_bound(self):
+        archive = self.root / "input.ipa"
+        with zipfile.ZipFile(archive, "w") as zip_file:
+            for path in self.app.rglob("*"):
+                zip_file.write(path, path.relative_to(self.root).as_posix())
+        digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+        with self.assertRaisesRegex(ValueError, "changed after import"):
+            tv.extract_ipa(archive, self.root / "wrong", expected_sha256="0" * 64)
+        extracted, relative = tv.extract_ipa(archive, self.root / "verified", expected_sha256=digest)
+        self.assertEqual(relative.as_posix(), "Payload/Main.app")
+        self.assertEqual((extracted / "Info.plist").read_bytes(), (self.app / "Info.plist").read_bytes())
 
 
 if __name__ == '__main__': unittest.main()

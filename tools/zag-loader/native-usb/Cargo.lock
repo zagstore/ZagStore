@@ -1627,11 +1627,13 @@ dependencies = [
  "mdns-sd",
  "plist",
  "rsa",
+ "rustls",
  "serde",
  "serde_json",
  "sha1",
  "sha2",
  "tokio",
+ "tokio-rustls",
  "x509-cert",
 ]
 

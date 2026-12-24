@@ -1309,3 +1309,5 @@
 "Apple declined the developer application token (Apple code -80046). Team discovery has not started." = "Apple declined the developer application token (Apple code -80046). Team discovery has not started.";
 "Apple declined this sign-in at its first step, before checking the password. Apple did not give Zag Loader a reason. Avoid repeated sign-in attempts." = "Apple declined this sign-in at its first step, before checking the password. Apple did not give Zag Loader a reason. Avoid repeated sign-in attempts.";
 "Set Up New Authentication Device…" = "Set Up New Authentication Device…";
+"Verification accepted. Finishing sign-in…" = "Verification accepted. Finishing sign-in…";
+"Your verification code was accepted, but Apple's sign-in service is temporarily unavailable. Please wait a few minutes and try signing in again." = "Your verification code was accepted, but Apple's sign-in service is temporarily unavailable. Please wait a few minutes and try signing in again.";

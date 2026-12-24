@@ -345,6 +345,19 @@ using (File.Open(Path.Combine(prefsRoot, "locked.json"), FileMode.Create, FileAc
 }
 Directory.Delete(prefsRoot, true);
 Directory.Delete(root, true);
+// Post-verification continuation: phases, status, wait and outcome only.
+Check(AuthTimeline.Line(Event("{\"type\":\"auth_timeline\",\"phase\":\"reauth_continuation_scheduled\",\"t\":9100,\"status\":503,\"retry_after\":\"absent\",\"delay\":10}"))
+      == "+9100 ms reauth_continuation_scheduled status=503 delay=10 retry_after=absent", "continuation wait is recorded");
+Check(AuthTimeline.Line(Event("{\"type\":\"auth_timeline\",\"phase\":\"reauth_continuation_outcome\",\"t\":19400,\"outcome\":\"signed_in\"}"))
+      == "+19400 ms reauth_continuation_outcome outcome=signed_in", "continuation outcome is recorded");
+Check(AuthTimeline.Line(Event("{\"type\":\"auth_timeline\",\"phase\":\"reauth_continuation_scheduled\",\"t\":1,\"delay\":600}")) is null,
+      "a wait beyond 120 seconds is refused");
+Check(AuthTimeline.Line(Event("{\"type\":\"auth_timeline\",\"phase\":\"reauth_continuation_outcome\",\"t\":1,\"outcome\":\"user@example.invalid\"}")) is null,
+      "an unknown outcome is refused");
+var continuationMessage = "Your verification code was accepted, but Apple's sign-in service is temporarily unavailable. Please wait a few minutes and try signing in again.";
+Check(EngineMessage.Translate(continuationMessage, s => s == continuationMessage ? "TRANSLATED" : s) == "TRANSLATED",
+      "the continuation failure is translated as one catalogue phrase");
+
 Console.WriteLine($"SUCCESS: {passed} Windows logic checks passed");
 
 sealed class Recorder : HttpMessageHandler

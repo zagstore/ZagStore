@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import re
 import subprocess
+import sys
 from urllib.parse import urlsplit
 import zipfile
 
@@ -88,9 +89,13 @@ def discover(repo, cache, expected_tag=None, channel="beta", edition=""):
 def acquire(artifact, release, helper, path):
     check_fresh(release)
     release_tag(release["url"])
-    with path.open("xb"):
-        pass
-    run_helper([helper, "asset", release["url"], path], 615, "Official IPA download")
+    if sys.platform == "win32":
+        import windows_release
+        windows_release.acquire(release["url"], path)
+    else:
+        with path.open("xb"):
+            pass
+        run_helper([helper, "asset", release["url"], path], 615, "Official IPA download")
     require(0 < path.stat().st_size <= MAX_IPA and artifact.sha(path) == release["sha256"],
             "Official IPA digest differs from the signed manifest")
     with zipfile.ZipFile(path) as archive:

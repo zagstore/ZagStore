@@ -112,15 +112,15 @@
 "Apple ID authenticated without a saved session" = "Apple ID autenticado sin una sesión guardada";
 "Apple ID credentials: " = "Apple ID credenciales: ";
 "Apple ID options" = "Opciones del ID de Apple";
-"Apple ID password: " = "Contraseña Apple ID: ";
+"Apple ID password: " = "Contraseña del Apple ID: ";
 "Apple ID session credentials: " = "Apple ID credenciales de sesión: ";
 "Apple ID session: " = "Sesión Apple ID: ";
 "Apple ID sign-in cancelled." = "Se canceló el registro Apple ID.";
 "Apple ID sign-in did not complete" = "El registro Apple ID no terminó";
-"Apple ID sign-in failed" = "El registro Apple ID falló";
+"Apple ID sign-in failed" = "Error al iniciar sesión con el Apple ID";
 "Apple ID signed in and saved" = "Apple ID firmó y salvó";
-"Apple ID signed out" = "Apple ID firmado";
-"Apple ID verification" = "Verificación del ID de Apple";
+"Apple ID signed out" = "Sesión del Apple ID cerrada";
+"Apple ID verification" = "Verificación del Apple ID";
 "Apple ID: " = "Apple ID: ";
 "Apple IDs" = "IDs de Apple";
 "Apple Personal Team" = "Equipo personal de Apple";
@@ -145,7 +145,7 @@
 "Approval required" = "Se requiere aprobación";
 "Apps signed with the selected certificate may stop working on all devices. Only that certificate will be revoked; a replacement will be requested automatically." = "Las aplicaciones firmadas con el certificado seleccionado pueden dejar de funcionar en todos los dispositivos. Sólo ese certificado será revocado; un reemplazo será solicitado automáticamente.";
 "Authenticated network connection · Power state not reported" = "Conexión de red autenticada · Estado de potencia no reportado";
-"Authenticating Apple ID" = "Authenticating Apple ID";
+"Authenticating Apple ID" = "Autenticando el Apple ID";
 "Automatic Refresh" = "Actualización automática";
 "Automatic pairing completed" = "Combinación automática completada";
 "Available" = "Disponible";
@@ -191,7 +191,7 @@
 "Choose an account for your next installation." = "Elige una cuenta para la próxima instalación.";
 "Choose another application package" = "Elija otro paquete de aplicación";
 "Choose certificate…" = "Elegir certificado…";
-"Choose how to receive your verification code." = "Elija cómo recibir su código de verificación.";
+"Choose how to receive your verification code." = "Elige cómo recibir tu código de verificación.";
 "Choose pairing on your device" = "Elija emparejar en el dispositivo";
 "Choose remembered Apple ID" = "Elija recordado Apple ID";
 "Choose your Apple TV. A six-digit PIN will appear on its screen." = "Elija su Apple TV . Un PIN de seis dígitos aparecerá en su pantalla.";
@@ -268,7 +268,7 @@
 "Enter securely" = "Ingrese de forma segura";
 "Enter the SHA-256 supplied independently by the build producer." = "Introduzca el SHA-256 suministrado independientemente por el productor de construcción.";
 "Enter the original 10-character Personal Team ID" = "Introduzca el ID original del equipo personal de 10 caracteres";
-"Enter the six-digit verification code." = "Introduzca el código de verificación de seis dígitos.";
+"Enter the six-digit verification code." = "Introduce el código de verificación de seis dígitos.";
 "Enter your choice" = "Ingrese su elección";
 "Error: " = "Error: ";
 "Errors" = "Errores";
@@ -525,13 +525,13 @@
 "Release channel" = "Canal de lanzamiento";
 "Release unavailable" = "Liberación no disponible";
 "Remember an Apple ID when signing in." = "Guarda un ID de Apple al iniciar sesión.";
-"Remember this Apple ID on this Mac" = "Recuerde este Apple ID en este Mac";
+"Remember this Apple ID on this Mac" = "Recordar este Apple ID en este Mac";
 "Remove Login Item" = "Eliminar el elemento de acceso";
 "Remove extensions" = "Quitar extensiones";
 "Remove the installation and refresh history stored on this Mac." = "Quitar la instalación y refrescar la historia almacenada en este Mac.";
 "Remove this Apple TV’s saved pairing from your Mac? Installed apps, certificates and Apple IDs are not affected. To revoke remote authorization as well, use Remote App and Devices on Apple TV." = "Eliminar el emparejamiento guardado de Apple TV de tu Mac? Aplicaciones instaladas, certificados y Apple IDs no se ven afectados. Para revocar la autorización remota, también, use la aplicación remota y dispositivos en Apple TV .";
 "Removing the saved pairing from this Mac…" = "La eliminación de los pares salvados de este Mac...";
-"Replace development certificate" = "Sustituir certificado de desarrollo";
+"Replace development certificate" = "Reemplazar el certificado de desarrollo";
 "Reported team: {0}" = "Equipo informado: {0}";
 "Request new certificate" = "Solicitar nuevo certificado";
 "Requesting replacement certificate" = "Solicitud de certificado de sustitución";
@@ -545,7 +545,7 @@
 "Review IPA options" = "Opciones de revisión IPA";
 "Revoke & Continue" = "Revoke &quot; Continue";
 "Revoke Certificate" = "Revocar certificado";
-"Revoke Certificate…" = "Certificado de revocación...";
+"Revoke Certificate…" = "Revocar certificado…";
 "SHA-256 checksum" = "SHA-256 checksum";
 "SHA-256: " = "SHA-256: ";
 "SN " = "SN ";
@@ -1309,3 +1309,5 @@
 "Apple declined the developer application token (Apple code -80046). Team discovery has not started." = "Apple rechazó el token de aplicación de desarrollador (código de Apple -80046). La detección de equipos no ha comenzado.";
 "Apple declined this sign-in at its first step, before checking the password. Apple did not give Zag Loader a reason. Avoid repeated sign-in attempts." = "Apple rechazó este inicio de sesión en su primer paso, antes de comprobar la contraseña. Apple no indicó ningún motivo a Zag Loader. Evita intentos repetidos de inicio de sesión.";
 "Set Up New Authentication Device…" = "Configurar nuevo dispositivo de autenticación…";
+"Verification accepted. Finishing sign-in…" = "Verificación aceptada. Finalizando el inicio de sesión…";
+"Your verification code was accepted, but Apple's sign-in service is temporarily unavailable. Please wait a few minutes and try signing in again." = "Se aceptó tu código de verificación, pero el servicio de inicio de sesión de Apple no está disponible temporalmente. Espera unos minutos e intenta iniciar sesión de nuevo.";

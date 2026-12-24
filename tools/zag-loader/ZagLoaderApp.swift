@@ -3340,6 +3340,8 @@ final class InstallerController: ObservableObject {
     @Published private(set) var signingInAppleID = false
     @Published private(set) var appleSignInOutcome: String?
     @Published private(set) var appleSessionDiagnostics: [String] = []
+    /// The engine is waiting before its one post-verification continuation.
+    private var continuationWaiting = false
     @Published private(set) var signedInAccount: String?
     @Published fileprivate var savedAppleSession: LocalAppleSessionStatus?
     @Published fileprivate var confirmedAppleSessions: [String: LocalAppleSessionStatus] = [:]
@@ -3651,6 +3653,7 @@ final class InstallerController: ObservableObject {
             appleSignInOutcome = nil
             appleSessionDiagnostics = []
         }
+        continuationWaiting = false
         signedInAccount = nil
         savedAppleSession = nil
         signOutAccount = signOut
@@ -3886,6 +3889,28 @@ final class InstallerController: ObservableObject {
                 }
                 let expiry = (row["expires"] as? Double).map { Date(timeIntervalSince1970: $0) }
                 appIDRows.append(DesktopAppIDRow(identifier: identifier, name: name, expires: expiry))
+            case "auth_continuation":
+                // Apple accepted the code; the engine waits once, then finishes sign-in.
+                guard let phase = object["phase"] as? String,
+                      ["scheduled", "declined", "resuming", "outcome"].contains(phase) else {
+                    receivedError = true
+                    status = "Invalid Apple ID diagnostic response"
+                    task?.terminate()
+                    return
+                }
+                var line = "continuation_" + phase
+                if let code = object["status"] as? Int, (500...599).contains(code) { line += " status=\(code)" }
+                if let delay = object["delay"] as? Int, (1...120).contains(delay) { line += " delay=\(delay)s" }
+                if let given = object["retry_after"] as? String, ["absent", "invalid", "seconds", "date"].contains(given) { line += " retry_after=\(given)" }
+                if let outcome = object["outcome"] as? String,
+                   ["signed_in", "verification_requested", "service_unavailable", "failed"].contains(outcome) { line += " outcome=\(outcome)" }
+                appleSessionDiagnostics.append(line)
+                if appleSessionDiagnostics.count > 20 { appleSessionDiagnostics.removeFirst() }
+                continuationWaiting = phase == "scheduled" || phase == "resuming"
+                if continuationWaiting {
+                    milestone = "Verification accepted. Finishing sign-in…"
+                    status = milestone
+                }
             case "session_diagnostic":
                 let allowed = ["credentials_keep", "credentials_no_keep", "keychain_found",
                                "keychain_missing", "keychain_invalid", "developer_authenticated",
@@ -4115,6 +4140,11 @@ final class InstallerController: ObservableObject {
     func cancel() {
         guard busy, !externalDeviceOperation, !cancellationRequested else { return }
         cancellationRequested = true
+        if continuationWaiting {
+            // Ending the engine before it resumes: no further Apple request.
+            appleSessionDiagnostics.append("continuation_cancelled")
+            continuationWaiting = false
+        }
         let session = sessionID
         if prompt != nil, let input,
            let wire = try? JSONSerialization.data(withJSONObject: ["cancel": true]) {

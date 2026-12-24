@@ -7,6 +7,7 @@ import hashlib
 import plistlib
 import re
 import shutil
+import sys
 import tempfile
 import zipfile
 from pathlib import Path
@@ -96,7 +97,7 @@ def sign_components(app, relative, team, udid, identity, profiles, components,
     with zipfile.ZipFile(signed, "x", compression=zipfile.ZIP_DEFLATED, compresslevel=3) as archive:
         for path in sorted(app.rglob("*")):
             require(not path.is_symlink(), "Unexpected symbolic link after signing")
-            archive.write(path, relative / path.relative_to(app))
+            archive.write(path, relative.joinpath(*path.relative_to(app).parts).as_posix())
     return signed, destination
 
 
@@ -111,8 +112,11 @@ def validate_signed_components(ipa, team, udid, certificate, device_os, root,
         summary, found = component_plan(app, suffix, device_os=device_os, signed=True)
         require(summary["bundle"] == expected_bundle and found == components,
                 "Signed tvOS component inventory mismatch")
-        tv.artifact().command("codesign", "--verify", "--deep", "--strict", str(app),
-                              stage="Verify signed tvOS bundle", component=relative)
+        windows = sys.platform == "win32"
+        manifest = {}
+        if not windows:
+            tv.artifact().command("codesign", "--verify", "--deep", "--strict", str(app),
+                                  stage="Verify signed tvOS bundle", component=relative)
         for index, (path, child_suffix) in enumerate(found.items()):
             target = app / path
             identifier = f"{tv.PREFIX}.{team}{child_suffix}"
@@ -122,10 +126,15 @@ def validate_signed_components(ipa, team, udid, certificate, device_os, root,
             require(raw == profiles[child_suffix], "Embedded tvOS profile does not match approved profile")
             profile = tv.verified_profile(raw, root, scratch, f"verified-{index}.mobileprovision")
             expected = tv.profile_entitlements(profile, certificate, team, identifier, udid)
-            tv.artifact().command("codesign", "--verify", "--strict", str(target),
-                                  stage="Verify signed tvOS component", component=relative / path)
-            entitlements = tv.artifact().read_signed_entitlements(target, relative / path)
-            require(isinstance(entitlements, dict) and all(entitlements.get(k) == v for k, v in expected.items())
-                    and tv.artifact().grants(entitlements, profile.get("Entitlements")),
-                    "Signed tvOS component entitlements do not match the approved profile")
+            if windows:
+                manifest[path] = {"provision": raw, "entitlements": plistlib.dumps(expected)}
+            else:
+                tv.artifact().command("codesign", "--verify", "--strict", str(target),
+                                      stage="Verify signed tvOS component", component=relative / path)
+                entitlements = tv.artifact().read_signed_entitlements(target, relative / path)
+                require(isinstance(entitlements, dict) and all(entitlements.get(k) == v for k, v in expected.items())
+                        and tv.artifact().grants(entitlements, profile.get("Entitlements")),
+                        "Signed tvOS component entitlements do not match the approved profile")
+        if windows:
+            tv.verify_windows_signed_bundle(app, certificate, manifest, scratch)
         return summary

@@ -37,6 +37,8 @@ pub enum AuthProtocolError {
     ResynchronisationRequired,
     #[error("invalid or unsupported SRP challenge")]
     InvalidChallenge,
+    #[error("sign-in service unavailable after verification")]
+    ServiceUnavailableAfterVerification,
 }
 impl AuthProtocolError {
     pub fn guidance(&self) -> &'static str {
@@ -44,6 +46,7 @@ impl AuthProtocolError {
             Self::InvalidResponse => "Apple returned an invalid authentication response. Please try again later.",
             Self::ResynchronisationRequired => "Apple requested authentication resynchronisation that this Loader cannot complete.",
             Self::InvalidChallenge => "Apple returned an incomplete or unsupported SRP challenge. Please try again later.",
+            Self::ServiceUnavailableAfterVerification => "Your verification code was accepted, but Apple's sign-in service is temporarily unavailable. Please wait a few minutes and try signing in again.",
         }
     }
 }

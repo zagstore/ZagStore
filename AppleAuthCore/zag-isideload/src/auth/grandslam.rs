@@ -187,6 +187,20 @@ impl GrandSlam {
             break result;
         };
 
+        // Zag Store fork: 502/503/504 without a GrandSlam plist is a service
+        // failure, typed so the post-verification continuation can tell it
+        // from Apple's rejections. The body is never reported.
+        let status = result.status().as_u16();
+        if matches!(status, 502..=504) {
+            let retry_after = crate::auth::continuation::parse_retry_after(
+                result.headers().get(reqwest::header::RETRY_AFTER), std::time::SystemTime::now());
+            let body = result.bytes().await.unwrap_or_default();
+            if let Some(failure) = crate::auth::continuation::ServiceUnavailable::classify(status, &body, retry_after) {
+                bail!(failure);
+            }
+            bail!("Received error response from grandslam (HTTP {status})");
+        }
+
         let resp = result
             .error_for_status()
             .context("Received error response from grandslam")?

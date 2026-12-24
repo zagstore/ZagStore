@@ -1114,14 +1114,23 @@ public sealed partial class MainWindow : Window
         progressLabel.HorizontalAlignment = HorizontalAlignment.Center;
         progressLabel.SetBinding(VisibilityProperty,new System.Windows.Data.Binding("Visibility") { Source = progress });
         seal.Children.Add(progressLabel);
+        cancelText = Label(T("Cancel installation"),13,"Blue",true);
         var cancel = new Button { Cursor = System.Windows.Input.Cursors.Hand, HorizontalAlignment = HorizontalAlignment.Center,
             Background = Brushes.Transparent, BorderThickness = new Thickness(0), Margin = new Thickness(0,8,0,0),
-            Content = Label(T("Cancel installation"),13,"Blue",true) };
+            Content = cancelText };
         cancel.Template = new ControlTemplate(typeof(Button)) { VisualTree = new FrameworkElementFactory(typeof(ContentPresenter)) };
         cancel.SetBinding(VisibilityProperty,new System.Windows.Data.Binding("Visibility") { Source = progress });
         cancel.Click += (_,_) =>
         {
-            if (Engine.Cancel())
+            bool continuing = continuationProgress;
+            if (!Engine.Cancel()) return;
+            if (continuing)
+            {
+                // The engine stops with this process tree: no further Apple request.
+                authTimeline.App("reauth_continuation_cancelled");
+                progressLabel.Text = status.Text = T("Cancelling sign-in.");
+            }
+            else
                 progressLabel.Text = status.Text = T("Cancelling. Certificate requests may require reconciliation.");
         };
         AutomationProperties.SetName(cancel,T("Cancel installation"));
@@ -2608,6 +2617,7 @@ public sealed partial class MainWindow : Window
             sessionEmail = null;
             automaticSessionAccount = null;
             busy = false;
+            EndContinuationProgress();
             progress.Visibility = Visibility.Collapsed;
             FinishDesktopOperation(priorStatus,operationFailed,noticeRecovery);
             if (noticeRecovery is not null) RenderAccounts();
@@ -2646,9 +2656,46 @@ public sealed partial class MainWindow : Window
             observe?.Invoke(message);
         }, analytics);
 
+    /// True while the progress area is shown for a post-verification continuation.
+    private bool continuationProgress;
+    private TextBlock cancelText = null!;
+
+    /// Apple accepted the code; the engine waits once before finishing sign-in.
+    /// The progress area (and its Cancel link) is shown for the wait.
+    private void ObserveContinuation(JsonElement message)
+    {
+        switch (message.Text("phase"))
+        {
+            case "scheduled" or "resuming":
+                status.Text = T("Verification accepted. Finishing sign-in…");
+                if (progress.Visibility != Visibility.Visible)
+                {
+                    continuationProgress = true;
+                    cancelText.Text = T("Cancel");
+                    progress.IsIndeterminate = true;
+                    progress.Visibility = Visibility.Visible;
+                }
+                if (continuationProgress) progressLabel.Text = status.Text;
+                break;
+            case "declined" or "outcome":
+                EndContinuationProgress();
+                break;
+        }
+    }
+
+    private void EndContinuationProgress()
+    {
+        if (!continuationProgress) return;
+        continuationProgress = false;
+        progress.Visibility = Visibility.Collapsed;
+        cancelText.Text = T("Cancel installation");
+    }
+
     private void ObserveProgress(JsonElement message)
     {
         authTimeline.Observe(message);
+        if (message.Text("type") == "auth_continuation")
+            ObserveContinuation(message);
         if (message.Text("type") == "adi_recovery_available" && sessionEmail is { } submitted)
             recoveryAccount = submitted;
         var phase = message.Text("phase");

@@ -204,12 +204,7 @@ NOTICES="$APP/Contents/Resources/ThirdPartyNotices"
 mkdir -p "$NOTICES"
 cp "$ROOT/AppleAuthCore/zag-isideload/LICENSE-isideload-MIT" "$NOTICES/isideload-MIT.txt"
 cp "$ROOT/AppleAuthCore/zag-isideload/LICENSE-MPL-2.0" "$NOTICES/MPL-2.0.txt"
-cp "$ROOT/AppleAuthCore/zag-isideload/LICENCE-INVENTORY.tsv" "$NOTICES/isideload-LICENCE-INVENTORY.tsv"
-for f in README.txt Rust-crates-NOTICES.txt Rust-crates.tsv IDeviceKit-LICENSE.txt Zsign-LICENSE.txt Zsign-LICENSE-LC.txt; do
-    cp "$ROOT/tools/zag-loader/third-party/macos/$f" "$NOTICES/$f"
-done
-cp "$SPARKLE_ROOT/LICENSE" "$NOTICES/Sparkle-LICENSE.txt"
-cp "$ROOT/LICENSE" "$NOTICES/ZagStore-LICENSE.txt"
+cp "$ROOT/docs/free-developer-accounts/G2-THIRD-PARTY-NOTICES-DRAFT.md" "$NOTICES/Review-Draft.md"
 printf '%s\n' "$(git -C "$ROOT" rev-parse HEAD)" > "$NOTICES/SourceRevision.txt"
 for variant in zagstore zagstore_dark; do
     source="$ROOT/tools/zag-loader/icons/${variant}_installer.png"

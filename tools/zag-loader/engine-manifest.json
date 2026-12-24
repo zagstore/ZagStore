@@ -1,0 +1,11 @@
+{
+  "engine": "zag-isideload",
+  "version": "0.6.4+zag.1",
+  "files": 43,
+  "source_sha256": "8975a1507670fa4a0509b73455a8c8f72ac296d5b869fc6686c0e8515c819eba",
+  "platforms": [
+    "windows-x64",
+    "macos-arm64",
+    "macos-x86_64"
+  ]
+}
