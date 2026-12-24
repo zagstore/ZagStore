@@ -1089,7 +1089,7 @@
 "Unsupported imported nested application layout." = "Hindi sinusuportahang layout ng na-import na nested app.";
 "Upgrade cancelled." = "Kinansela ang upgrade.";
 "Validated session does not match authenticated account." = "Hindi tugma ang na-validate na session sa na-authenticate na account.";
-"{0} (Apple code {1})" = "{0} (Apple code {1})";
+"{0} (Apple code {1})" = "{0} (code ng Apple {1})";
 "{0} App ID slots at last check" = "Mga slot ng App ID sa huling pagtingin: {0}";
 "{0} refreshed · {1} unconfirmed" = "{0} na-renew · {1} hindi nakumpirma";
 "Collapsed" = "Naka-collapse";
@@ -1577,7 +1577,7 @@
 "Enter the current trusted device code" = "Ilagay ang kasalukuyang code mula sa pinagkakatiwalaang device";
 "Resend SMS code" = "Ipadalang Muli ang SMS Code";
 "Resend trusted device code" = "Ipadalang Muli ang Code sa Pinagkakatiwalaang Device";
-"(Apple code {0})" = "(Apple code {0})";
+"(Apple code {0})" = "(code ng Apple {0})";
 "Diagnostics: {0}." = "Diagnostics: {0}.";
 "Diagnostics: no exception context available." = "Diagnostics: walang available na konteksto ng exception.";
 "Nothing was installed. The signed copy was rejected before installation." = "Walang na-install. Tinanggihan ang naka-sign na kopya bago ang pag-install.";
