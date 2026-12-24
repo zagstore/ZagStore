@@ -120,11 +120,10 @@ Get-ChildItem $Components -Recurse -File -Filter 'OpenSSL-LICENSE.txt' |
     Copy-Item -Destination $notices
 $adiNotices = Join-Path $Components 'clean-room-adi/share/apple_auth'
 Copy-Item $adiNotices (Join-Path $notices 'apple-auth') -Recurse
-# Retain the full notices shipped with the verified 1.2.2 r5 payload.
-foreach ($name in @('libplist-LGPL-NOTICE.txt', 'Rust-crates-NOTICES.txt', 'Rust-crates.tsv')) {
-    Copy-Item (Join-Path $PSScriptRoot "release-1.2.2/licenses/$name") $notices
-}
-foreach ($name in @('README.txt', 'InnoSetup-LICENSE.txt')) {
+# libplist notice as shipped in 1.2.2; Rust crate notices regenerated for 1.2.3 from the
+# Cargo.lock files of this revision (third-party/rust-notices.py).
+Copy-Item (Join-Path $PSScriptRoot 'release-1.2.2/licenses/libplist-LGPL-NOTICE.txt') $notices
+foreach ($name in @('README.txt', 'InnoSetup-LICENSE.txt', 'Rust-crates-NOTICES.txt', 'Rust-crates.tsv')) {
     Copy-Item (Join-Path $PSScriptRoot "licenses/$name") $notices
 }
 

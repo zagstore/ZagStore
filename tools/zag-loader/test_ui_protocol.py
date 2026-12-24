@@ -399,6 +399,15 @@ class ProtocolTests(unittest.TestCase):
         channel.failure(message)
         self.assertEqual(json.loads(output.getvalue())["message"], ui_protocol.platform_wording(message) + ".")
 
+    def test_paid_team_only_guidance(self):
+        import desktop
+        channel, output = self.make_channel(b"")
+        channel.failure(desktop.PAID_TEAM_ONLY)
+        message = json.loads(output.getvalue())["message"]
+        self.assertEqual(message, ui_protocol.platform_wording(ui_protocol.PAID_TEAM_GUIDANCE))
+        self.assertIn("signed in", message)
+        self.assertIn("nothing was changed", message)
+
     def test_failure_guidance_is_allowlisted(self):
         channel, out = self.make_channel(b"")
         channel.failure("Expected a six-digit Apple verification code")

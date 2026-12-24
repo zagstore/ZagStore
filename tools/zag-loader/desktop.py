@@ -839,6 +839,11 @@ def auth_timeline(approve, phase, **facts):
     channel.send(event)
 
 
+# Signing uses free Personal Teams only (1.2.3). The engine reports an Apple ID whose only
+# active team is a paid Program or organisation team, so the interface can say that
+# sign-in succeeded and why nothing was installed.
+PAID_TEAM_ONLY = "Apple ID has only a paid Apple Developer Program team"
+
 # Why a -29004 sign-in is or is not offered a new authentication device.
 RECOVERY_REASONS = frozenset({"saved_device", "new_device", "no_native"})
 # What made a sign-in eligible: Apple code -29004, or Apple's anisette
@@ -1210,6 +1215,7 @@ class Provisioning:
             account = message["account"]
             require(isinstance(account, str) and account, "Missing authenticated Apple account ID")
             self.account_id = account
+            require(not (message.get("paid_only") is True and not message["teams"]), PAID_TEAM_ONLY)
             self.team = self.choose_team(message["teams"])
             self.capture_session_team_name(message["teams"])
             if self.imported_bundle is None:
@@ -1588,6 +1594,7 @@ class AppIDInventory(Provisioning):
         if event == "team":
             require(self.team is None, "Duplicate App ID inventory team")
             self.account_id = message["account"]
+            require(not (message.get("paid_only") is True and not message["teams"]), PAID_TEAM_ONLY)
             self.team = self.choose_team(message["teams"])
             self.capture_session_team_name(message["teams"])
             return self.team

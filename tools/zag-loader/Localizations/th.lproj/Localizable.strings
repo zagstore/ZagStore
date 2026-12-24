@@ -1581,3 +1581,4 @@
 "Diagnostics: {0}." = "การวินิจฉัย: {0}";
 "Diagnostics: no exception context available." = "การวินิจฉัย: ไม่มีบริบทของข้อยกเว้น";
 "Nothing was installed. The signed copy was rejected before installation." = "ไม่มีการติดตั้งสิ่งใด สำเนาที่เซ็นแล้วถูกปฏิเสธก่อนการติดตั้ง";
+"Your Apple ID signed in, but it has only a paid Apple Developer Program team. This version of Zag Loader signs apps only with a free Personal Team, so nothing was changed. Support for paid teams is planned." = "Apple ID ของคุณลงชื่อเข้าใช้แล้ว แต่มีเพียงทีม Apple Developer Program แบบชำระเงิน Zag Loader เวอร์ชันนี้เซ็นแอปด้วย Personal Team แบบฟรีเท่านั้น จึงไม่มีการเปลี่ยนแปลงใดๆ มีแผนจะรองรับทีมแบบชำระเงินในอนาคต";

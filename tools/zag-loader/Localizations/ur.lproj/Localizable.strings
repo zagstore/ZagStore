@@ -1581,3 +1581,4 @@
 "Diagnostics: {0}." = "تشخیص: {0}۔";
 "Diagnostics: no exception context available." = "تشخیص: کوئی استثنائی سیاق دستیاب نہیں۔";
 "Nothing was installed. The signed copy was rejected before installation." = "کچھ انسٹال نہیں ہوا۔ دستخط شدہ کاپی انسٹالیشن سے پہلے مسترد کر دی گئی۔";
+"Your Apple ID signed in, but it has only a paid Apple Developer Program team. This version of Zag Loader signs apps only with a free Personal Team, so nothing was changed. Support for paid teams is planned." = "آپ کی Apple ID سے سائن ان ہو گیا، لیکن اس کے پاس صرف ایک ادا شدہ Apple Developer Program ٹیم ہے۔ Zag Loader کا یہ ورژن ایپس پر صرف مفت Personal Team کے ساتھ دستخط کرتا ہے، اس لیے کچھ تبدیل نہیں ہوا۔ ادا شدہ ٹیموں کی سپورٹ منصوبے میں شامل ہے۔";

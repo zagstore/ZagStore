@@ -1581,3 +1581,4 @@
 "Diagnostics: {0}." = "Διαγνωστικά: {0}.";
 "Diagnostics: no exception context available." = "Διαγνωστικά: δεν υπάρχει διαθέσιμο πλαίσιο εξαίρεσης.";
 "Nothing was installed. The signed copy was rejected before installation." = "Δεν εγκαταστάθηκε τίποτα. Το υπογεγραμμένο αντίγραφο απορρίφθηκε πριν από την εγκατάσταση.";
+"Your Apple ID signed in, but it has only a paid Apple Developer Program team. This version of Zag Loader signs apps only with a free Personal Team, so nothing was changed. Support for paid teams is planned." = "Το Apple ID σας συνδέθηκε, αλλά έχει μόνο μια επί πληρωμή ομάδα του Apple Developer Program. Αυτή η έκδοση του Zag Loader υπογράφει εφαρμογές μόνο με δωρεάν Personal Team, γι’ αυτό δεν άλλαξε τίποτα. Η υποστήριξη ομάδων επί πληρωμή έχει προγραμματιστεί.";

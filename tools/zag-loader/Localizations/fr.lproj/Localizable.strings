@@ -1581,3 +1581,4 @@
 "Diagnostics: {0}." = "Diagnostic : {0}.";
 "Diagnostics: no exception context available." = "Diagnostic : aucun contexte d’exception disponible.";
 "Nothing was installed. The signed copy was rejected before installation." = "Rien n’a été installé. La copie signée a été refusée avant l’installation.";
+"Your Apple ID signed in, but it has only a paid Apple Developer Program team. This version of Zag Loader signs apps only with a free Personal Team, so nothing was changed. Support for paid teams is planned." = "Votre identifiant Apple est connecté, mais il ne dispose que d’une équipe payante de l’Apple Developer Program. Cette version de Zag Loader signe les apps uniquement avec une Personal Team gratuite, donc rien n’a été modifié. La prise en charge des équipes payantes est prévue.";

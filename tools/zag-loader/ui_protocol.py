@@ -38,6 +38,9 @@ WINDOWS_WORDING = (("this Mac", "this PC"), ("Mac signing identity", "original s
                    ("Mac's date, macOS trust settings", "PC's date, Windows trust settings"),
                    ("Keychain", "Windows credential store"))
 MAX_TEXT_PARTS = 32
+# l10n: shown
+PAID_TEAM_GUIDANCE = ("Your Apple ID signed in, but it has only a paid Apple Developer Program team. This version of Zag Loader"
+                      " signs apps only with a free Personal Team, so nothing was changed. Support for paid teams is planned.")
 
 
 def platform_wording(text):
@@ -477,6 +480,7 @@ class Channel:
                 "Choose a verification method or enter the current six-digit code for an active challenge.",
             "Expected a six-digit Apple verification code":
                 "Enter the six-digit verification code from Apple and try again.",
+            "Apple ID has only a paid Apple Developer Program team": PAID_TEAM_GUIDANCE,
             "Apple returned no matching Personal Team":
                 "No matching Personal Team was found. Check the Apple ID and team used for this installation.",
             "Upgrade requires an active Apple certificate for the existing local signing key":

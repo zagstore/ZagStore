@@ -1581,3 +1581,4 @@
 "Diagnostics: {0}." = "Diagnostika: {0}.";
 "Diagnostics: no exception context available." = "Diagnostika: išimties konteksto nėra.";
 "Nothing was installed. The signed copy was rejected before installation." = "Niekas neįdiegta. Pasirašyta kopija buvo atmesta prieš diegimą.";
+"Your Apple ID signed in, but it has only a paid Apple Developer Program team. This version of Zag Loader signs apps only with a free Personal Team, so nothing was changed. Support for paid teams is planned." = "Jūsų „Apple ID“ prisijungė, bet turi tik mokamą „Apple Developer Program“ komandą. Ši „Zag Loader“ versija pasirašo programas tik nemokama „Personal Team“, todėl niekas nepakeista. Mokamų komandų palaikymas planuojamas.";

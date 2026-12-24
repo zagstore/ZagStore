@@ -1581,3 +1581,4 @@
 "Diagnostics: {0}." = "診斷：{0}。";
 "Diagnostics: no exception context available." = "診斷：沒有可用的例外狀況內容。";
 "Nothing was installed. The signed copy was rejected before installation." = "未安裝任何內容。已簽署的副本在安裝前遭到拒絕。";
+"Your Apple ID signed in, but it has only a paid Apple Developer Program team. This version of Zag Loader signs apps only with a free Personal Team, so nothing was changed. Support for paid teams is planned." = "你的 Apple ID 已登入，但它只有付費的 Apple Developer Program 團隊。此版本的 Zag Loader 僅使用免費的 Personal Team 為 App 簽署，因此未做任何變更。對付費團隊的支援已在規劃中。";

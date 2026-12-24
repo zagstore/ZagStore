@@ -162,6 +162,26 @@ class PersistentSessionTests(unittest.TestCase):
                                 "teams": [{"id": TEAM, "name": "Example Person"}]})
         self.assertTrue(restored_portal.handle({"event": "session_validated", "session": session}))
 
+    def test_paid_team_only_account_is_explained_and_free_path_unchanged(self):
+        # 1.2.3 signs with free Personal Teams only. The engine flags an Apple ID whose
+        # only active team is a paid Program team; nothing is chosen or provisioned.
+        portal, store = self.portal()
+        portal.handle({"event": "saved_session"})
+        with self.assertRaises(ValueError) as raised:
+            portal.handle({"event": "team", "account": "123456", "paid_only": True, "teams": []})
+        self.assertEqual(str(raised.exception), desktop.PAID_TEAM_ONLY)
+        self.assertIsNone(portal.team)
+        store.write_session.assert_not_called()
+        # Free Personal Teams (and older engines without the flag) behave as before.
+        for message in ({"event": "team", "account": "123456", "teams": [{"id": TEAM, "name": "Example Person"}]},
+                        {"event": "team", "account": "123456", "paid_only": False, "teams": []},
+                        {"event": "team", "account": "123456", "paid_only": True,
+                         "teams": [{"id": TEAM, "name": "Example Person"}]}):
+            with self.subTest(message=message):
+                fresh, _ = self.portal()
+                fresh.handle({"event": "saved_session"})
+                self.assertEqual(fresh.handle(message), TEAM)
+
     def test_session_validation_keeps_identity_and_header_safety(self):
         for changes, reason in (
             ({"account": "other@example.com"}, "account mismatch"),

@@ -1642,8 +1642,8 @@ def main():
                                              "Choose the configuration to keep: --edition standard or containers")
                             edition = releases.edition_suffix(args.edition or "standard")
                             release, release_helper = releases.discover(ROOT, cache, args.expect_tag, args.channel, edition)
-                            result = install_release(release, release_helper, args.apple_root,
-                                                     "" if windows else os.environ.get("ZAG_ANISETTE_URL", ""),
+                            # Native Anisette only, on every platform: no remote-service override.
+                            result = install_release(release, release_helper, args.apple_root, "",
                                                      args.upgrade, scratch, device, cache, approve=approve,
                                                      defer_setup=gui_helper is not None)
         if channel is not None:

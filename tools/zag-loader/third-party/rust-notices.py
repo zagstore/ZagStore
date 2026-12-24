@@ -83,7 +83,7 @@ for (n, v) in sorted(crates, key=lambda k: (k[0].lower(), k[1])):
         else:
             seen[h] = f'{n} {v} ({name})'
             body.append(f'--- {name}\n\n{t}\n')
-head = (f'Third-party Rust crates in Zag Loader 1.2.1 (6) for {label}\n\n'
+head = (f'Third-party Rust crates in {label}\n\n'
         f'The native helpers compile in the {len(crates)} crates below, from crates.io, at the exact versions\n'
         'pinned by the Cargo.lock files of the corresponding source revision. For each crate this file\n'
         'reproduces the licence, copyright and notice files it publishes. Where a crate offers a choice\n'

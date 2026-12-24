@@ -1581,3 +1581,4 @@
 "Diagnostics: {0}." = "Diagnostiikka: {0}.";
 "Diagnostics: no exception context available." = "Diagnostiikka: poikkeuksen kontekstia ei ole saatavilla.";
 "Nothing was installed. The signed copy was rejected before installation." = "Mitään ei asennettu. Allekirjoitettu kopio hylättiin ennen asennusta.";
+"Your Apple ID signed in, but it has only a paid Apple Developer Program team. This version of Zag Loader signs apps only with a free Personal Team, so nothing was changed. Support for paid teams is planned." = "Apple ID ‑tunnuksesi on kirjautunut sisään, mutta sillä on vain maksullinen Apple Developer Program ‑tiimi. Tämä Zag Loader ‑versio allekirjoittaa apit vain maksuttomalla Personal Teamilla, joten mitään ei muutettu. Maksullisten tiimien tuki on suunnitteilla.";

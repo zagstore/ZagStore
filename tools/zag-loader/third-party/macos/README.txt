@@ -1,4 +1,4 @@
-Zag Loader 1.2.1 (6) for macOS: licences and notices
+Zag Loader 1.2.3 (8) for macOS: licences and notices
 
 Zag Loader is free software under the GNU General Public License version 3
 (ZagStore-LICENSE.txt). Complete corresponding source, at the revision in

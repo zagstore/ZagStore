@@ -267,6 +267,8 @@ def main():
             "Unexpected native installation confirmation",
             "Native Apple TV installation failed. Check the device before retrying.",
         }.union(NATIVE_FAILURE_MESSAGES.values()) else "tvOS operation did not complete. Check the selected IPA, Apple TV connection and signing identity before retrying."
+        if isinstance(error, ValueError) and str(error) == desktop.PAID_TEAM_ONLY:
+            safe = __import__("ui_protocol").PAID_TEAM_GUIDANCE
         channel.error(__import__("ui_protocol").t(safe))
         return 1
 
