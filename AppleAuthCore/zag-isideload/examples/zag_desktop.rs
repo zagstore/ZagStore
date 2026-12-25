@@ -74,6 +74,63 @@ impl isideload::auth::continuation::Observer for ContinuationRelay {
     }
 }
 
+/// Reports the bounded developer-access retry (auth::service_retry) to the
+/// installer and performs its wait. Operation, HTTP status and the wait only.
+/// During the wait the installer is asked once a second; if it is gone or
+/// cancelled, the engine stops at once and the request is not repeated.
+struct RetryRelay;
+#[async_trait::async_trait]
+impl isideload::auth::service_retry::Pacer for RetryRelay {
+    fn observe(&mut self, event: &isideload::auth::service_retry::Event) -> Result<(), Report> {
+        use isideload::auth::service_retry::Event::*;
+        let message = match *event {
+            Scheduled { operation, status, delay, retry_after } =>
+                json!({"event":"service_retry","phase":"scheduled","operation":operation.name(),"status":status,"delay":delay,"retry_after":retry_after}),
+            Declined { operation, status, retry_after } =>
+                json!({"event":"service_retry","phase":"declined","operation":operation.name(),"status":status,"retry_after":retry_after}),
+            Resuming { operation } => json!({"event":"service_retry","phase":"resuming","operation":operation.name()}),
+            Outcome { operation, outcome, status } =>
+                json!({"event":"service_retry","phase":"outcome","operation":operation.name(),"outcome":outcome,"status":status}),
+        };
+        if relay(message)? != true {
+            bail!("Sign-in cancelled");
+        }
+        Ok(())
+    }
+
+    async fn wait(&mut self, operation: isideload::auth::service_retry::Operation, delay: std::time::Duration) -> Result<(), Report> {
+        let mut remaining = delay.as_secs();
+        while remaining > 0 {
+            tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+            remaining -= 1;
+            if relay(json!({"event":"service_retry","phase":"waiting","operation":operation.name(),"remaining":remaining}))? != true {
+                bail!("Sign-in cancelled");
+            }
+        }
+        Ok(())
+    }
+}
+
+/// The read-only team list, for one bounded retry.
+struct TeamList<'a>(&'a mut DeveloperSession);
+#[async_trait::async_trait]
+impl isideload::auth::service_retry::Step for TeamList<'_> {
+    type Output = Dictionary;
+    async fn attempt(&mut self) -> Result<Dictionary, Report> {
+        self.0.send_dev_request_no_response(&dev_url("listTeams", Any), None).await
+    }
+}
+
+/// The Xcode developer token for the signed-in account, for one bounded retry.
+struct XcodeToken<'a>(&'a mut AppleAccount);
+#[async_trait::async_trait]
+impl isideload::auth::service_retry::Step for XcodeToken<'_> {
+    type Output = AppToken;
+    async fn attempt(&mut self) -> Result<AppToken, Report> {
+        self.0.get_app_token("xcode.auth").await
+    }
+}
+
 struct AnisetteStorage;
 impl SideloadingStorage for AnisetteStorage {
     fn store(&self, key: &str, value: &str) -> Result<(), Report> {
@@ -983,6 +1040,8 @@ async fn run(stage: &mut &'static str) -> Result<(), Report> {
         .get_anisette_data(account.grandslam_client.clone())
         .await?;
     let persistent = config["persistent_session"] == true && config["provider"] == "native";
+    // One bounded retry per developer-access operation for this whole run.
+    let mut retry_budget = isideload::auth::service_retry::Budget::default();
     let mut restored = None;
     if persistent {
         let saved = relay(json!({"event":"saved_session"}))?;
@@ -998,7 +1057,9 @@ async fn run(stage: &mut &'static str) -> Result<(), Report> {
                 let mut candidate = DeveloperSession::new(token.clone(), adsid.clone(),
                     account.grandslam_client.clone(), account.anisette_generator.clone());
                 // Strict read-only validation before any team selection or mutation.
-                let result = candidate.send_dev_request_no_response(&dev_url("listTeams", Any), None).await;
+                let result = isideload::auth::service_retry::once(
+                    isideload::auth::service_retry::Operation::ListTeams, &mut retry_budget,
+                    &mut RetryRelay, &mut TeamList(&mut candidate)).await;
                 match result {
                     Ok(dict) => {
                         let rows: Vec<TeamRow> = dict.get_struct("teams")?;
@@ -1029,10 +1090,14 @@ async fn run(stage: &mut &'static str) -> Result<(), Report> {
         *stage = "Apple developer session";
         let adsid = account.spd.as_ref().ok_or_else(|| report!("Missing authenticated identity"))?.get_string("adsid")?;
         if adsid.is_empty() { bail!("Missing authenticated identity"); }
-        let token = account.get_app_token("xcode.auth").await?;
+        let token = isideload::auth::service_retry::once(
+            isideload::auth::service_retry::Operation::AppToken, &mut retry_budget,
+            &mut RetryRelay, &mut XcodeToken(&mut account)).await?;
         let mut session = DeveloperSession::new(token.clone(), adsid.clone(),
             account.grandslam_client.clone(), account.anisette_generator.clone());
-        let dict = session.send_dev_request_no_response(&dev_url("listTeams", Any), None).await?;
+        let dict = isideload::auth::service_retry::once(
+            isideload::auth::service_retry::Operation::ListTeams, &mut retry_budget,
+            &mut RetryRelay, &mut TeamList(&mut session)).await?;
         let teams: Vec<TeamRow> = dict.get_struct("teams")?;
         let trace = isideload::auth::trace::entries();
         relay(json!({"event":"sign_in_trace","trace":isideload::auth::trace::summary(&trace)}))?;
@@ -1433,11 +1498,11 @@ async fn run(stage: &mut &'static str) -> Result<(), Report> {
 fn http_diagnostic(report: &Report)
     -> (Option<u16>, Option<&'static str>)
 {
+    // GrandSlam service failures (502/503/504, no plist) keep their status;
+    // developer-services ones also carry the HTTP error, whose endpoint is kept.
+    let service = report.iter_reports().find_map(|node|
+        node.downcast_current_context::<isideload::auth::continuation::ServiceUnavailable>().map(|f| f.status));
     for node in report.iter_reports() {
-        // GrandSlam service failures (502/503/504, no plist) keep their status.
-        if let Some(failure) = node.downcast_current_context::<isideload::auth::continuation::ServiceUnavailable>() {
-            return (Some(failure.status), None);
-        }
         let direct = node.downcast_current_context::<reqwest::Error>();
         let wrapped = node
             .downcast_current_context::<reqwest_middleware::Error>()
@@ -1481,7 +1546,7 @@ fn http_diagnostic(report: &Report)
         return (Some(status.as_u16()), endpoint);
     }
 
-    (None, None)
+    (service, None)
 }
 
 fn network_hint(report: &Report) -> Option<&'static str> {
@@ -1548,9 +1613,9 @@ async fn main() {
         let code = developer_code(&error);
         let mut failure = json!({"event":"failure","stage":stage,"code":code,"network_hint":network_hint(&error), "http_status":http_diagnostic(&error).0, "operation":http_diagnostic(&error).1,
             "trace":isideload::auth::trace::summary(&isideload::auth::trace::entries()), "retry_after":isideload::auth::trace::retry_after()});
-        // Windows diagnostics only: Apple's own message and the response's
-        // field names and types, for the sanitised timeline.
-        if cfg!(windows) {
+        // Apple's own message and the response's field names and types, for the
+        // sanitised timeline (desktop.py redacts and bounds it) on every platform.
+        {
             if let Some(rejection) = isideload::auth::trace::rejection().filter(|r| Some(r.code) == code) {
                 let pairs = |fields: &[(String, &'static str)]| fields.iter().map(|(n, t)| json!([n, t])).collect::<Vec<_>>();
                 failure["apple_status"] = json!({"operation": rejection.operation, "message": rejection.message,

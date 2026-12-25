@@ -112,9 +112,19 @@ impl DeveloperSession {
                     .context("Failed to get anisette headers")?,
             )
             .send()
-            .await?
-            .error_for_status()
-            .context("Developer request failed")?
+            .await?;
+        // Zag Store fork: 502/503/504 is a typed service failure with Apple's
+        // Retry-After, for the bounded developer-access retry (auth::service_retry).
+        let status = text.status().as_u16();
+        let text = if matches!(status, 502..=504) {
+            let retry_after = crate::auth::continuation::parse_retry_after(
+                text.headers().get(reqwest::header::RETRY_AFTER), std::time::SystemTime::now());
+            text.error_for_status()
+                .context(crate::auth::continuation::ServiceUnavailable { status, retry_after })?
+        } else {
+            text.error_for_status().context("Developer request failed")?
+        };
+        let text = text
             .text()
             .await
             .context("Failed to read developer request response text")?;
