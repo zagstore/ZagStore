@@ -3003,7 +3003,8 @@ private struct InstallerProgressControl: View {
     let enabled: Bool
     let success: Bool
     let failed: Bool
-    var cancellable = true
+    /// Catalogue key of the cancel link (DesktopOperationScope), or nil.
+    var cancelTitle: String? = "Cancel installation"
     let action: () -> Void
     let cancel: () -> Void
 
@@ -3045,8 +3046,8 @@ private struct InstallerProgressControl: View {
                 }
             }
             .frame(height: RefractionPalette.sealHeight)
-            if busy && cancellable {
-                RefractionCancelLink(title: "Cancel installation", action: cancel)
+            if busy, let cancelTitle {
+                RefractionCancelLink(title: cancelTitle, action: cancel)
             }
         }
     }
@@ -3348,8 +3349,19 @@ final class InstallerController: ObservableObject {
     @Published private(set) var appleSignInOutcome: String?
     @Published private(set) var appleSessionDiagnostics: [String] = []
     /// The engine is waiting before its one post-verification continuation.
-    private var continuationWaiting = false
-    private var developerRetryWaiting = false
+    @Published private(set) var continuationWaiting = false
+    @Published private(set) var developerRetryWaiting = false
+    /// macOS is showing its own Keychain dialog (explained first by the engine).
+    /// It has its own Cancel; Zag Loader never ends the helper while it is open.
+    @Published private(set) var keychainDialogOpen = false
+    /// Installation, Apple ID or device operation (DesktopOperationScope).
+    @Published private(set) var operationScope: DesktopOperationScope = .installation
+    /// The link under the main pill for the running operation, or nil.
+    var cancelTitle: String? {
+        DesktopOperationScope.cancelTitle(externalDeviceOperation ? .device : operationScope,
+                                          waiting: continuationWaiting || developerRetryWaiting,
+                                          keychainDialog: keychainDialogOpen)
+    }
     /// This operation's validated timeline lines (DesktopAuthHistory), for Copy Diagnostics.
     private(set) var authTimelineText = ""
     @Published private(set) var signedInAccount: String?
@@ -3675,6 +3687,11 @@ final class InstallerController: ObservableObject {
         }
         continuationWaiting = false
         developerRetryWaiting = false
+        keychainDialogOpen = false
+        operationScope = DesktopOperationScope.of(
+            signOut: signOut != nil, signIn: signInOnly,
+            certificates: certificatesOnly || certificateImport != nil || certificateExport != nil || certificateRevoke != nil,
+            appIDs: appIDsOnly)
         authTimelineText = ""
         signedInAccount = nil
         savedAppleSession = nil
@@ -3964,6 +3981,21 @@ final class InstallerController: ObservableObject {
                     milestone = "Apple's developer service is temporarily unavailable. Zag Loader is retrying automatically…"
                     status = milestone
                 }
+            case "keychain":
+                // The engine explained (and the user continued) before macOS asks.
+                guard let phase = object["phase"] as? String, ["waiting", "finished"].contains(phase) else {
+                    receivedError = true
+                    status = "Invalid Keychain status"
+                    task?.terminate()
+                    return
+                }
+                keychainDialogOpen = phase == "waiting"
+                appleSessionDiagnostics.append("keychain_dialog_" + phase)
+                if appleSessionDiagnostics.count > 20 { appleSessionDiagnostics.removeFirst() }
+                if keychainDialogOpen {
+                    milestone = "Waiting for your answer in the macOS Keychain dialog…"
+                    status = milestone
+                }
             case "session_diagnostic":
                 let allowed = ["credentials_keep", "credentials_no_keep", "keychain_found",
                                "keychain_missing", "keychain_invalid", "developer_authenticated",
@@ -4192,7 +4224,8 @@ final class InstallerController: ObservableObject {
     }
 
     func cancel() {
-        guard busy, !externalDeviceOperation, !cancellationRequested else { return }
+        // While macOS shows its Keychain dialog, its own Cancel ends the request.
+        guard busy, !externalDeviceOperation, !keychainDialogOpen, !cancellationRequested else { return }
         cancellationRequested = true
         if continuationWaiting {
             // Ending the engine before it resumes: no further Apple request.
@@ -4212,7 +4245,8 @@ final class InstallerController: ObservableObject {
         } else {
             task?.terminate()
         }
-        status = signingInAppleID ? "Cancelling sign-in." : checkingCertificates ? "Cancelling certificate check." : (checkingAppIDs ? "Cancelling App ID inventory check." : "Cancelling. Certificate requests may require reconciliation.")
+        // Sign Out (cancellable only at the Keychain explanation) is no certificate request.
+        status = signingInAppleID ? "Cancelling sign-in." : checkingCertificates ? "Cancelling certificate check." : (checkingAppIDs ? "Cancelling App ID inventory check." : (operationScope == .account ? "Cancelling…" : "Cancelling. Certificate requests may require reconciliation."))
         DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in
             guard let self, self.sessionID == session, self.busy, let process = self.task, process.isRunning else { return }
             process.terminate()
@@ -4396,6 +4430,10 @@ final class InstallerController: ObservableObject {
         automaticSessionAccount = nil
         pendingImportedArtwork = nil
         recoveryBundle = nil
+        // Every outcome (success, failure, cancellation) returns to the idle pill.
+        continuationWaiting = false
+        developerRetryWaiting = false
+        keychainDialogOpen = false
         busy = false
         prompt = nil
     }
@@ -8423,7 +8461,7 @@ private struct InstallerView: View {
                                          enabled: completed || (device.isAppleTV ? tvInstallReady : (device.ready && !discoveryFailed && !nativeUSBPreview && importedCompatibilityIssue == nil && (importedIPA == nil || (nativeDevelopment && importedApplication != nil && (importedApplication?.unreadableExtensions ?? 0) == 0 && !inspectingIPA && (localCandidateSHA != nil ? device.usb && localContainersDetected != nil : importedCustomization.valid))))),
                                          success: completed,
                                          failed: !installer.busy && !installer.safeFailure.isEmpty && !completed,
-                                         cancellable: !installer.externalDeviceOperation,
+                                         cancelTitle: installer.cancelTitle,
                                          action: {
                     if completed {
                         installer.dismissCompletion()

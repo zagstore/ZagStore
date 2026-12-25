@@ -1583,3 +1583,11 @@
 "Nothing was installed. The signed copy was rejected before installation." = "Intet blev installeret. Den signerede kopi blev afvist før installationen.";
 "Your Apple ID signed in, but it has only a paid Apple Developer Program team. This version of Zag Loader signs apps only with a free Personal Team, so nothing was changed. Support for paid teams is planned." = "Dit Apple-id er logget ind, men har kun et betalt Apple Developer Program-team. Denne version af Zag Loader signerer kun apps med et gratis Personal Team, så intet blev ændret. Understøttelse af betalte teams er planlagt.";
 "Apple's developer service is temporarily unavailable. Zag Loader is retrying automatically…" = "Apples udviklertjeneste er midlertidigt utilgængelig. Zag Loader prøver automatisk igen …";
+"macOS will now ask whether Zag Loader may use its saved data in your Keychain. This is expected once after an update. Enter your login keychain password (usually your Mac password) and choose Always Allow." = "macOS spørger nu, om Zag Loader må bruge sine gemte data i din nøglering. Det er forventet én gang efter en opdatering. Indtast adgangskoden til din login-nøglering (normalt din Mac-adgangskode), og vælg \"Tillad altid\".";
+"Your login keychain is locked. macOS will now ask for your login keychain password (usually your Mac password) to unlock it." = "Din login-nøglering er låst. macOS beder nu om adgangskoden til din login-nøglering (normalt din Mac-adgangskode) for at låse den op.";
+"Waiting for your answer in the macOS Keychain dialog…" = "Venter på dit svar i macOS' nøgleringsdialog …";
+"macOS did not allow Zag Loader to use its saved data in your Keychain. Nothing was changed." = "macOS tillod ikke Zag Loader at bruge sine gemte data i din nøglering. Intet blev ændret.";
+"The Keychain request was cancelled. Nothing was changed." = "Nøgleringsanmodningen blev annulleret. Intet blev ændret.";
+"Your login keychain is still locked, so nothing was changed. Unlock it in Keychain Access and try again." = "Din login-nøglering er stadig låst, så intet blev ændret. Lås den op i Nøglering, og prøv igen.";
+"The saved sign-in is still in your Keychain, so this Apple ID was not signed out. Try again." = "Det gemte login er stadig i din nøglering, så dette Apple-id blev ikke logget ud. Prøv igen.";
+"Invalid Keychain status" = "Ugyldig nøgleringsstatus";

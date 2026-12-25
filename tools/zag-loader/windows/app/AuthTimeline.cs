@@ -91,7 +91,7 @@ internal sealed class AuthTimeline
         var facts = new[] { "state", "status", "requests", "code", "srp_fields", "complete", "saved", "trimmed", "uppercase",
                             "inner_space", "ascii", "operation", "status_fields", "response_fields", "trace", "message",
                             "eligible", "reason", "provenance", "age_days", "provisioned_by", "schema",
-                            "delay", "retry_after", "outcome", "trigger", "condition", "hsc", "stage" };
+                            "delay", "retry_after", "outcome", "trigger", "condition", "hsc", "stage", "keychain" };
         // The engine sends nothing else: an unknown field rejects the whole event.
         if (message.EnumerateObject().Any(p => p.Name is not ("type" or "phase" or "t") &&
                                                !(history && p.Name is "at" or "run") && !facts.Contains(p.Name)))
@@ -129,6 +129,7 @@ internal sealed class AuthTimeline
                 "status_fields" or "response_fields" when value.ValueKind == JsonValueKind.String && Fields.IsMatch(value.GetString()!) => value.GetString(),
                 "message" when value.ValueKind == JsonValueKind.String && SafeMessage(value.GetString()!) => "\u201C" + value.GetString() + "\u201D",
                 "stage" when value.ValueKind == JsonValueKind.String && Stages.Contains(value.GetString()!) => "\u201C" + value.GetString() + "\u201D",
+                "keychain" when value.ValueKind == JsonValueKind.String && value.GetString() is "permission_required" or "locked" or "granted" or "denied" or "cancelled" or "missing" or "removed" or "still_present" or "failed" => value.GetString(),
                 _ => null
             };
             if (shown is null) return null;

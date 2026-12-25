@@ -1478,6 +1478,8 @@ def main():
             channel.persistent_sessions = True
             desktop.secret = lambda prompt: channel.ask(prompt, secret=True)
             approve = channel.ask
+            # macOS Keychain permission is explained in the app before macOS asks.
+            desktop.KEYCHAIN_APPROVE = approve
         else:
             artifact.require(args.mode != "sign-in", "Account sign-in requires the private graphical transport")
             artifact.require(args.mode == "prepare" or sys.stdin.isatty(), "Use interactive macOS Terminal")
@@ -1661,7 +1663,9 @@ def main():
         if getattr(error, "component_check", False) is True:
             message = ui_protocol.Channel.component_message(error)
         else:
-            message = str(error) if type(error) is ValueError or isinstance(error, ui_protocol.AppIDCapacityFailure) else type(error).__name__
+            message = (str(error) if type(error) is ValueError
+                       or isinstance(error, (ui_protocol.AppIDCapacityFailure, desktop.KeychainUnavailable))
+                       else type(error).__name__)
         if channel is not None:
             if isinstance(error, ui_protocol.AppleFailure):
                 channel.apple_failure(error)

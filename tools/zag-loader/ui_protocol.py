@@ -215,7 +215,29 @@ APPLE_GUIDANCE = {
 }
 # The engine's guidance when Apple accepted the code but the sign-in that
 # follows found the service unavailable, even after its one continuation.
-# l10n: shown
+# macOS Keychain access (desktop.Keychain). Explained in Zag Loader before
+# macOS shows its own dialog; shown as a Continue/Cancel confirmation.
+# Windows stores credentials in Credential Manager and never shows these.
+# l10n: shown (macOS only)
+KEYCHAIN_EXPLAIN_PERMISSION = ("macOS will now ask whether Zag Loader may use its saved data in your Keychain. "
+                               "This is expected once after an update. Enter your login keychain password "
+                               "(usually your Mac password) and choose Always Allow.")
+# l10n: shown (macOS only)
+KEYCHAIN_EXPLAIN_LOCKED = ("Your login keychain is locked. macOS will now ask for your login keychain "
+                           "password (usually your Mac password) to unlock it.")
+# l10n: shown (macOS only)
+KEYCHAIN_WAITING = "Waiting for your answer in the macOS Keychain dialog…"
+# l10n: shown (macOS only)
+KEYCHAIN_DENIED = "macOS did not allow Zag Loader to use its saved data in your Keychain. Nothing was changed."
+# l10n: shown (macOS only)
+KEYCHAIN_CANCELLED = "The Keychain request was cancelled. Nothing was changed."
+# l10n: shown (macOS only)
+KEYCHAIN_LOCKED = ("Your login keychain is still locked, so nothing was changed. "
+                   "Unlock it in Keychain Access and try again.")
+# l10n: shown (macOS only)
+KEYCHAIN_NOT_REMOVED = ("The saved sign-in is still in your Keychain, so this Apple ID was not signed out. "
+                        "Try again.")
+# l10n: shown (macOS only)
 # Shown while the engine waits to retry a developer-access request once.
 # l10n: shown
 SERVICE_RETRY_STATUS = ("Apple's developer service is temporarily unavailable. "
@@ -366,6 +388,12 @@ class Channel:
         if phase not in ("scheduled", "declined", "resuming", "outcome") or not set(facts) <= {"status", "delay", "retry_after", "outcome"}:
             raise ValueError("Invalid sign-in continuation")
         self.send({"type": "auth_continuation", "phase": phase, **facts})
+
+    def keychain(self, phase):
+        """The macOS Keychain dialog is open ("waiting") or answered ("finished")."""
+        if phase not in ("waiting", "finished"):
+            raise ValueError("Invalid Keychain status")
+        self.send({"type": "keychain", "phase": phase})
 
     def service_retry(self, phase, **facts):
         """Bounded developer-access retry status for the UI (validated by desktop.py)."""
@@ -618,6 +646,10 @@ class Channel:
             adi = re.fullmatch(r"Apple ADI failed with status (\d{1,6}) after (\d{1,3}) Apple requests\.", message)
             if adi:
                 guidance[message] = t("Apple ADI failed with status {0} after {1} Apple requests.", *adi.groups())
+        if sys.platform == "darwin":
+            # macOS Keychain outcomes (desktop.Keychain): already precise, shown as they are.
+            for local in (KEYCHAIN_DENIED, KEYCHAIN_CANCELLED, KEYCHAIN_LOCKED, KEYCHAIN_NOT_REMOVED):
+                guidance.setdefault(local, local)
         detail = guidance.get(message)
         detail = None if detail is None else (detail if isinstance(detail, UIText) else t(detail))
 
@@ -640,7 +672,7 @@ class Channel:
                 "OSError", "PermissionError", "FileNotFoundError",
                 "EOFError", "TimeoutExpired", "CalledProcessError",
                 "JSONDecodeError", "UnicodeDecodeError",
-                "BadZipFile", "RuntimeError",
+                "BadZipFile", "RuntimeError", "KeychainUnavailable",
             }
             if category not in allowed_categories:
                 category = "EngineError"

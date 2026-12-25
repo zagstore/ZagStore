@@ -21,7 +21,7 @@ enum DesktopAuthHistory {
     static let facts = ["state", "status", "requests", "code", "srp_fields", "complete", "saved", "trimmed", "uppercase",
                         "inner_space", "ascii", "operation", "status_fields", "response_fields", "trace", "message",
                         "eligible", "reason", "provenance", "age_days", "provisioned_by", "schema",
-                        "delay", "retry_after", "outcome", "trigger", "condition", "hsc", "stage"]
+                        "delay", "retry_after", "outcome", "trigger", "condition", "hsc", "stage", "keychain"]
     static let stages: Set<String> = [
         "anisette preflight", "Apple sign-in or verification", "Apple developer session",
         "development certificate inventory", "Apple certificate submission or issuance lookup",
@@ -83,6 +83,7 @@ enum DesktopAuthHistory {
             return text.flatMap { matches($0, "^(?:(?:[A-Za-z0-9_?-]{1,40}:[a-z]{3,8})(?: [A-Za-z0-9_?-]{1,40}:[a-z]{3,8}){0,31}|none)$") ? $0 : nil }
         case "message": return text.flatMap { safeMessage($0) ? "\u{201C}" + $0 + "\u{201D}" : nil }
         case "stage": return text.flatMap { stages.contains($0) ? "\u{201C}" + $0 + "\u{201D}" : nil }
+        case "keychain": return ["permission_required", "locked", "granted", "denied", "cancelled", "missing", "removed", "still_present", "failed"].contains(text ?? "") ? text : nil
         default: return nil
         }
     }

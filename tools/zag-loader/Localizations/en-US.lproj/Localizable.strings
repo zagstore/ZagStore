@@ -1583,3 +1583,11 @@
 "Nothing was installed. The signed copy was rejected before installation." = "Nothing was installed. The signed copy was rejected before installation.";
 "Your Apple ID signed in, but it has only a paid Apple Developer Program team. This version of Zag Loader signs apps only with a free Personal Team, so nothing was changed. Support for paid teams is planned." = "Your Apple ID signed in, but it has only a paid Apple Developer Program team. This version of Zag Loader signs apps only with a free Personal Team, so nothing was changed. Support for paid teams is planned.";
 "Apple's developer service is temporarily unavailable. Zag Loader is retrying automatically…" = "Apple's developer service is temporarily unavailable. Zag Loader is retrying automatically…";
+"macOS will now ask whether Zag Loader may use its saved data in your Keychain. This is expected once after an update. Enter your login keychain password (usually your Mac password) and choose Always Allow." = "macOS will now ask whether Zag Loader may use its saved data in your Keychain. This is expected once after an update. Enter your login keychain password (usually your Mac password) and choose Always Allow.";
+"Your login keychain is locked. macOS will now ask for your login keychain password (usually your Mac password) to unlock it." = "Your login keychain is locked. macOS will now ask for your login keychain password (usually your Mac password) to unlock it.";
+"Waiting for your answer in the macOS Keychain dialog…" = "Waiting for your answer in the macOS Keychain dialog…";
+"macOS did not allow Zag Loader to use its saved data in your Keychain. Nothing was changed." = "macOS did not allow Zag Loader to use its saved data in your Keychain. Nothing was changed.";
+"The Keychain request was cancelled. Nothing was changed." = "The Keychain request was cancelled. Nothing was changed.";
+"Your login keychain is still locked, so nothing was changed. Unlock it in Keychain Access and try again." = "Your login keychain is still locked, so nothing was changed. Unlock it in Keychain Access and try again.";
+"The saved sign-in is still in your Keychain, so this Apple ID was not signed out. Try again." = "The saved sign-in is still in your Keychain, so this Apple ID was not signed out. Try again.";
+"Invalid Keychain status" = "Invalid Keychain status";

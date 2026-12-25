@@ -1583,3 +1583,11 @@
 "Nothing was installed. The signed copy was rejected before installation." = "ไม่มีการติดตั้งสิ่งใด สำเนาที่เซ็นแล้วถูกปฏิเสธก่อนการติดตั้ง";
 "Your Apple ID signed in, but it has only a paid Apple Developer Program team. This version of Zag Loader signs apps only with a free Personal Team, so nothing was changed. Support for paid teams is planned." = "Apple ID ของคุณลงชื่อเข้าใช้แล้ว แต่มีเพียงทีม Apple Developer Program แบบชำระเงิน Zag Loader เวอร์ชันนี้เซ็นแอปด้วย Personal Team แบบฟรีเท่านั้น จึงไม่มีการเปลี่ยนแปลงใดๆ มีแผนจะรองรับทีมแบบชำระเงินในอนาคต";
 "Apple's developer service is temporarily unavailable. Zag Loader is retrying automatically…" = "บริการสำหรับนักพัฒนาของ Apple ไม่พร้อมใช้งานชั่วคราว Zag Loader กำลังลองใหม่โดยอัตโนมัติ…";
+"macOS will now ask whether Zag Loader may use its saved data in your Keychain. This is expected once after an update. Enter your login keychain password (usually your Mac password) and choose Always Allow." = "macOS จะถามว่า Zag Loader สามารถใช้ข้อมูลที่บันทึกไว้ในพวงกุญแจของคุณได้หรือไม่ ซึ่งเป็นเรื่องปกติหนึ่งครั้งหลังการอัปเดต ป้อนรหัสผ่านพวงกุญแจเข้าสู่ระบบ (โดยทั่วไปคือรหัสผ่าน Mac ของคุณ) แล้วเลือก “อนุญาตเสมอ”";
+"Your login keychain is locked. macOS will now ask for your login keychain password (usually your Mac password) to unlock it." = "พวงกุญแจเข้าสู่ระบบของคุณถูกล็อกอยู่ macOS จะขอรหัสผ่านพวงกุญแจเข้าสู่ระบบ (โดยทั่วไปคือรหัสผ่าน Mac ของคุณ) เพื่อปลดล็อก";
+"Waiting for your answer in the macOS Keychain dialog…" = "กำลังรอคำตอบของคุณในหน้าต่างพวงกุญแจของ macOS…";
+"macOS did not allow Zag Loader to use its saved data in your Keychain. Nothing was changed." = "macOS ไม่อนุญาตให้ Zag Loader ใช้ข้อมูลที่บันทึกไว้ในพวงกุญแจของคุณ ไม่มีสิ่งใดเปลี่ยนแปลง";
+"The Keychain request was cancelled. Nothing was changed." = "คำขอพวงกุญแจถูกยกเลิก ไม่มีสิ่งใดเปลี่ยนแปลง";
+"Your login keychain is still locked, so nothing was changed. Unlock it in Keychain Access and try again." = "พวงกุญแจเข้าสู่ระบบของคุณยังคงถูกล็อก จึงไม่มีสิ่งใดเปลี่ยนแปลง ปลดล็อกในการเข้าถึงพวงกุญแจแล้วลองอีกครั้ง";
+"The saved sign-in is still in your Keychain, so this Apple ID was not signed out. Try again." = "การลงชื่อเข้าที่บันทึกไว้ยังอยู่ในพวงกุญแจของคุณ จึงยังไม่ได้ลงชื่อออกจาก Apple ID นี้ ลองอีกครั้ง";
+"Invalid Keychain status" = "สถานะพวงกุญแจไม่ถูกต้อง";

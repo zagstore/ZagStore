@@ -1583,3 +1583,11 @@
 "Nothing was installed. The signed copy was rejected before installation." = "何もインストールされていません。署名済みコピーはインストール前に拒否されました。";
 "Your Apple ID signed in, but it has only a paid Apple Developer Program team. This version of Zag Loader signs apps only with a free Personal Team, so nothing was changed. Support for paid teams is planned." = "Apple ID でサインインしましたが、この Apple ID には有料の Apple Developer Program チームしかありません。このバージョンの Zag Loader は無料の Personal Team でのみアプリに署名するため、何も変更されていません。有料チームへの対応は予定されています。";
 "Apple's developer service is temporarily unavailable. Zag Loader is retrying automatically…" = "Apple のデベロッパサービスが一時的に利用できません。Zag Loader が自動的に再試行しています…";
+"macOS will now ask whether Zag Loader may use its saved data in your Keychain. This is expected once after an update. Enter your login keychain password (usually your Mac password) and choose Always Allow." = "macOS が、Zag Loader がキーチェーンに保存したデータを使用してよいかを確認します。アップデート後に 1 回表示されるのは想定どおりです。ログインキーチェーンのパスワード（通常は Mac のパスワード）を入力し、「常に許可」を選択してください。";
+"Your login keychain is locked. macOS will now ask for your login keychain password (usually your Mac password) to unlock it." = "ログインキーチェーンがロックされています。macOS がロックを解除するため、ログインキーチェーンのパスワード（通常は Mac のパスワード）を求めます。";
+"Waiting for your answer in the macOS Keychain dialog…" = "macOS のキーチェーンダイアログで応答を待っています…";
+"macOS did not allow Zag Loader to use its saved data in your Keychain. Nothing was changed." = "macOS は、Zag Loader がキーチェーンに保存したデータを使用することを許可しませんでした。何も変更されていません。";
+"The Keychain request was cancelled. Nothing was changed." = "キーチェーンへのリクエストはキャンセルされました。何も変更されていません。";
+"Your login keychain is still locked, so nothing was changed. Unlock it in Keychain Access and try again." = "ログインキーチェーンがまだロックされているため、何も変更されていません。キーチェーンアクセスでロックを解除してから、もう一度お試しください。";
+"The saved sign-in is still in your Keychain, so this Apple ID was not signed out. Try again." = "保存されたサインインがまだキーチェーンにあるため、この Apple ID からサインアウトしていません。もう一度お試しください。";
+"Invalid Keychain status" = "キーチェーンの状態が無効です";

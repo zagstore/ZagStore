@@ -1583,3 +1583,11 @@
 "Nothing was installed. The signed copy was rejected before installation." = "아무것도 설치되지 않았습니다. 서명된 사본이 설치 전에 거부되었습니다.";
 "Your Apple ID signed in, but it has only a paid Apple Developer Program team. This version of Zag Loader signs apps only with a free Personal Team, so nothing was changed. Support for paid teams is planned." = "Apple ID로 로그인했지만 유료 Apple Developer Program 팀만 있습니다. 이 버전의 Zag Loader는 무료 Personal Team으로만 앱에 서명하므로 아무것도 변경되지 않았습니다. 유료 팀 지원은 예정되어 있습니다.";
 "Apple's developer service is temporarily unavailable. Zag Loader is retrying automatically…" = "Apple 개발자 서비스를 일시적으로 사용할 수 없습니다. Zag Loader가 자동으로 다시 시도하는 중입니다…";
+"macOS will now ask whether Zag Loader may use its saved data in your Keychain. This is expected once after an update. Enter your login keychain password (usually your Mac password) and choose Always Allow." = "이제 macOS가 Zag Loader가 키체인에 저장된 데이터를 사용해도 되는지 묻습니다. 업데이트 후 한 번 표시되는 것은 정상입니다. 로그인 키체인 암호(보통 Mac 암호)를 입력하고 '항상 허용'을 선택하십시오.";
+"Your login keychain is locked. macOS will now ask for your login keychain password (usually your Mac password) to unlock it." = "로그인 키체인이 잠겨 있습니다. 이제 macOS가 잠금을 해제하기 위해 로그인 키체인 암호(보통 Mac 암호)를 요청합니다.";
+"Waiting for your answer in the macOS Keychain dialog…" = "macOS 키체인 대화상자에서 응답을 기다리는 중…";
+"macOS did not allow Zag Loader to use its saved data in your Keychain. Nothing was changed." = "macOS가 Zag Loader의 키체인에 저장된 데이터 사용을 허용하지 않았습니다. 아무것도 변경되지 않았습니다.";
+"The Keychain request was cancelled. Nothing was changed." = "키체인 요청이 취소되었습니다. 아무것도 변경되지 않았습니다.";
+"Your login keychain is still locked, so nothing was changed. Unlock it in Keychain Access and try again." = "로그인 키체인이 여전히 잠겨 있어 아무것도 변경되지 않았습니다. 키체인 접근에서 잠금을 해제한 후 다시 시도하십시오.";
+"The saved sign-in is still in your Keychain, so this Apple ID was not signed out. Try again." = "저장된 로그인이 아직 키체인에 있어 이 Apple ID에서 로그아웃하지 않았습니다. 다시 시도하십시오.";
+"Invalid Keychain status" = "유효하지 않은 키체인 상태";

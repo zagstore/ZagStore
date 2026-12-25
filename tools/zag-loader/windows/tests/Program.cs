@@ -97,6 +97,10 @@ Check(AuthTimeline.Line(Event("{\"type\":\"auth_timeline\",\"phase\":\"apple_sta
       == "+9 ms apple_status code=-20970 srp_fields=0 operation=srp-init status_fields=ec:integer em:string response_fields=Status:dict message=“Your account information was entered incorrectly.”",
       "Apple's own message and the response shape are shown");
 // The developer-access retry and the bounded history (same rules as DesktopAuthHistory.swift).
+Check(AuthTimeline.Line(Event("{\"type\":\"auth_timeline\",\"phase\":\"keychain_access\",\"t\":7,\"operation\":\"delete-session\",\"keychain\":\"removed\"}"))
+      == "+7 ms keychain_access operation=delete-session keychain=removed", "keychain outcome matches macOS");
+Check(AuthTimeline.Line(Event("{\"type\":\"auth_timeline\",\"phase\":\"keychain_access\",\"t\":7,\"keychain\":\"TOKEN\"}")) is null,
+      "unknown keychain outcome dropped");
 Check(AuthTimeline.Line(Event("{\"type\":\"auth_timeline\",\"phase\":\"developer_retry_scheduled\",\"t\":812,\"operation\":\"list-teams\",\"status\":503,\"retry_after\":\"absent\",\"delay\":10}"))
       == "+812 ms developer_retry_scheduled status=503 operation=list-teams delay=10 retry_after=absent",
       "a developer-access retry decision is shown");

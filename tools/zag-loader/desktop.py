@@ -101,36 +101,138 @@ def command(args, data=None, stage="Desktop helper"):
     return result.stdout
 
 
+# Helper exit codes (DesktopSigner.swift KeychainExit).
+KEYCHAIN_MISSING, KEYCHAIN_PERMISSION, KEYCHAIN_LOCKED, KEYCHAIN_DENIED, KEYCHAIN_CANCELLED = 3, 4, 5, 6, 7
+# A quiet call never waits for a person (no dialog is possible), so this bound
+# only catches a stuck helper. The interactive repeat has no bound: the user may
+# be typing a password into the macOS dialog, which also offers Cancel.
+KEYCHAIN_QUIET_TIMEOUT = 60
+# The graphical transport's approve (Channel.ask), registered by zag_loader.py.
+# Without it, nothing interactive is attempted (command line, session status).
+KEYCHAIN_APPROVE = None
+KEYCHAIN_OUTCOMES = frozenset({"permission_required", "locked", "granted", "denied", "cancelled",
+                               "missing", "removed", "still_present", "failed"})
+
+
+class KeychainUnavailable(ValueError):
+    """macOS did not give access; nothing was read, written or removed."""
+
+    def __init__(self, message, outcome):
+        super().__init__(message)
+        self.outcome = outcome
+
+
 class Keychain:
+    """The macOS login keychain through the desktop helper.
+
+    Each call is first made non-interactively. Items saved by an earlier helper
+    build need permission once (the helper is unsigned until 1.2.4), and a locked
+    keychain needs unlocking: Zag Loader explains that first, and only after the
+    user continues does it repeat the call interactively so macOS can ask. One
+    explanation per run; a denial or cancellation is not asked again in the run.
+    Inaccessible items are never deleted or recreated to work around a refusal."""
+
     def __init__(self, helper):
         self.helper = helper
+        self.explained = False
+        self.refused = None
+
+    def _timeline(self, operation, outcome):
+        if KEYCHAIN_APPROVE is not None:
+            auth_timeline(KEYCHAIN_APPROVE, "keychain_access", operation=operation, keychain=outcome)
+
+    def _refusal(self, code):
+        import ui_protocol
+        if code == KEYCHAIN_LOCKED:
+            return KeychainUnavailable(ui_protocol.KEYCHAIN_LOCKED, "locked")
+        if code == KEYCHAIN_CANCELLED:
+            return KeychainUnavailable(ui_protocol.KEYCHAIN_CANCELLED, "cancelled")
+        return KeychainUnavailable(ui_protocol.KEYCHAIN_DENIED, "denied")
+
+    def _call(self, operation, arguments, data=None):
+        quiet = subprocess.run([self.helper, operation, *arguments], input=data,
+                               capture_output=True, timeout=KEYCHAIN_QUIET_TIMEOUT)
+        if quiet.returncode not in (KEYCHAIN_PERMISSION, KEYCHAIN_LOCKED):
+            return quiet
+        import ui_protocol
+        self._timeline(operation, "locked" if quiet.returncode == KEYCHAIN_LOCKED else "permission_required")
+        if self.refused is not None:
+            raise self._refusal(self.refused)
+        approve = KEYCHAIN_APPROVE
+        channel = getattr(approve, "__self__", None)
+        if not isinstance(channel, ui_protocol.Channel):
+            raise self._refusal(KEYCHAIN_LOCKED if quiet.returncode == KEYCHAIN_LOCKED else KEYCHAIN_DENIED)
+        if not self.explained or quiet.returncode == KEYCHAIN_LOCKED:
+            explanation = (ui_protocol.KEYCHAIN_EXPLAIN_LOCKED if quiet.returncode == KEYCHAIN_LOCKED
+                           else ui_protocol.KEYCHAIN_EXPLAIN_PERMISSION)
+            try:
+                accepted = confirm_action(approve, explanation, "KEYCHAIN", "Continue") == "KEYCHAIN"
+            except ValueError as error:
+                if str(error) != "Installation cancelled":
+                    raise
+                accepted = False
+            if not accepted:
+                self.refused = KEYCHAIN_CANCELLED
+                self._timeline(operation, "cancelled")
+                raise self._refusal(KEYCHAIN_CANCELLED)
+            self.explained = True
+        channel.keychain("waiting")
+        try:
+            process = subprocess.Popen([self.helper, operation, *arguments, "--interactive"],
+                                       stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            stdout, stderr = process.communicate(data)
+        finally:
+            channel.keychain("finished")
+        result = subprocess.CompletedProcess(process.args, process.returncode, stdout, stderr)
+        if result.returncode in (KEYCHAIN_DENIED, KEYCHAIN_CANCELLED, KEYCHAIN_LOCKED, KEYCHAIN_PERMISSION):
+            self.refused = result.returncode
+            self._timeline(operation, {KEYCHAIN_CANCELLED: "cancelled", KEYCHAIN_LOCKED: "locked"}.get(result.returncode, "denied"))
+            raise self._refusal(result.returncode)
+        self._timeline(operation, "granted" if result.returncode in (0, KEYCHAIN_MISSING) else "failed")
+        return result
 
     def read(self, item):
-        result = subprocess.run([self.helper, "read", item], capture_output=True, timeout=120)
-        if result.returncode == 3:
+        result = self._call("read", [item])
+        if result.returncode == KEYCHAIN_MISSING:
             return None
         require(result.returncode == 0, "Could not read desktop installer Keychain item")
         return result.stdout
 
     def write(self, item, value):
-        command([self.helper, "write", item], value, "Keychain write")
+        require(self._call("write", [item], value).returncode == 0, "Keychain write failed")
 
     def read_session(self, item):
-        result = subprocess.run([self.helper, "read-session", item], capture_output=True, timeout=120)
-        if result.returncode == 3:
+        result = self._call("read-session", [item])
+        if result.returncode == KEYCHAIN_MISSING:
             return None
         require(result.returncode == 0, "Could not read saved Apple ID session")
         return result.stdout
 
     def write_session(self, item, value):
-        command([self.helper, "write-session", item], value, "Keychain session write")
+        require(self._call("write-session", [item], value).returncode == 0, "Keychain session write failed")
+
+    def session_exists(self, item):
+        """Whether a saved session item exists; its secret is never read."""
+        result = subprocess.run([self.helper, "exists-session", item], capture_output=True,
+                                timeout=KEYCHAIN_QUIET_TIMEOUT)
+        if result.returncode == KEYCHAIN_LOCKED:
+            raise self._refusal(KEYCHAIN_LOCKED)
+        require(result.returncode in (0, KEYCHAIN_MISSING), "Keychain session check failed")
+        return result.returncode == 0
 
     def delete_session(self, item):
-        command([self.helper, "delete-session", item], stage="Keychain session deletion")
+        """Remove a saved session, then confirm it is gone (without reading it)."""
+        import ui_protocol
+        result = self._call("delete-session", [item])
+        require(result.returncode == 0, "Keychain session deletion failed")
+        if self.session_exists(item):
+            self._timeline("delete-session", "still_present")
+            raise ValueError(ui_protocol.KEYCHAIN_NOT_REMOVED)
+        self._timeline("delete-session", "removed")
 
     def recover_key(self, certificate):
-        result = subprocess.run([self.helper, "recover-key"], input=certificate, capture_output=True, timeout=120)
-        if result.returncode == 3:
+        result = self._call("recover-key", [], certificate)
+        if result.returncode == KEYCHAIN_MISSING:
             return None
         require(result.returncode == 0 and 0 < len(result.stdout) <= 32768,
                 "Could not recover the local signing identity")
@@ -217,7 +319,12 @@ def persist_validated_session(store, email, value, previous, notify):
 
 def local_session_status(store, email):
     """Only local, non-secret metadata; no Apple requests or Keychain writes."""
-    raw = store.read_session(session_scope(email))
+    try:
+        raw = store.read_session(session_scope(email))
+    except KeychainUnavailable:
+        # Needs macOS permission or an unlocked keychain: never asked at launch.
+        # The account is shown as not confirmed; Sign In explains and asks.
+        return {"account": email, "expires": None, "name": ""}
     if raw is None:
         return {"account": email, "expires": None, "name": ""}
     try:
@@ -756,7 +863,7 @@ TIMELINE_PHASES = frozenset({
     "reauth_continuation_scheduled", "reauth_continuation_declined", "reauth_continuation_resuming",
     "reauth_continuation_outcome",
     "developer_retry_scheduled", "developer_retry_declined", "developer_retry_resuming",
-    "developer_retry_outcome",
+    "developer_retry_outcome", "keychain_access",
 })
 # The bounded developer-access retry (engine auth::service_retry); fixed words only.
 SERVICE_RETRY_OPERATIONS = frozenset({"apptokens", "list-teams"})
@@ -880,6 +987,8 @@ def auth_timeline(approve, phase, **facts):
             require(value in CONTINUATION_RETRY_AFTER, "Invalid timeline value")
         elif key == "outcome":
             require(value in CONTINUATION_OUTCOMES | SERVICE_RETRY_OUTCOMES, "Invalid timeline value")
+        elif key == "keychain":
+            require(value in KEYCHAIN_OUTCOMES, "Invalid timeline value")
         elif key == "stage":
             from ui_protocol import APPLE_GUIDANCE
             require(value in APPLE_GUIDANCE, "Invalid timeline value")

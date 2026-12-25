@@ -16,7 +16,8 @@ fails visibly. This audit makes it fail in CI instead. It checks that:
    WPF properties are never assigned untranslated prose.
 4. Every engine (Python) template that can reach the interface is a key:
    arguments of t()/join()/ask()/confirm_action(), and every statement
-   marked `# l10n: shown`, including its Windows wording.
+   marked `# l10n: shown`, including its Windows wording (none for
+   `# l10n: shown (macOS only)`, text the Windows interface never receives).
 5. No translation is accidentally English: a value identical to its English
    key is allowed only for keys listed as intentionally untranslated.
 
@@ -128,15 +129,17 @@ def python_templates():
     import ui_protocol  # noqa: E402  (wording rules live with the protocol)
     found = {}
 
-    def add(text, where):
+    def add(text, where, macos_only=False):
         if isinstance(text, str) and re.search(r"[A-Za-z]{2}", text):
             found.setdefault(text, where)
+            if macos_only:
+                return  # never reaches the Windows interface: no Windows wording
             variant = text
             for mac, windows in ui_protocol.WINDOWS_WORDING:
                 variant = variant.replace(mac, windows)
             found.setdefault(variant, where + " (Windows wording)")
 
-    def strings(node, where, *, skip_keys=True):
+    def strings(node, where, *, skip_keys=True, macos_only=False):
         for child in ast.walk(node):
             if isinstance(child, ast.Dict) and skip_keys:
                 for key in child.keys:
@@ -148,7 +151,7 @@ def python_templates():
         for child in ast.walk(node):
             if isinstance(child, ast.Constant) and isinstance(child.value, str) and not getattr(child, "l10n_key", False):
                 if isinstance(child, ast.Constant) and not getattr(child, "l10n_skip", False):
-                    add(child.value, f"{where}:{child.lineno}")
+                    add(child.value, f"{where}:{child.lineno}", macos_only)
 
     for name in PYTHON_UI:
         path = ROOT / name
@@ -156,9 +159,10 @@ def python_templates():
         tree = ast.parse(source)
         lines = source.splitlines()
         marked = {i + 2 for i, line in enumerate(lines) if line.strip().startswith("# l10n: shown")}
+        macos_only = {i + 2 for i, line in enumerate(lines) if line.strip() == "# l10n: shown (macOS only)"}
         for node in ast.walk(tree):
             if isinstance(node, ast.stmt) and node.lineno in marked:
-                strings(node, name)
+                strings(node, name, macos_only=node.lineno in macos_only)
             if not isinstance(node, ast.Call):
                 continue
             func = node.func.id if isinstance(node.func, ast.Name) else node.func.attr if isinstance(node.func, ast.Attribute) else ""

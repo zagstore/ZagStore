@@ -14,6 +14,9 @@ enum DesktopAuthHistoryTests {
             == "+9000 ms developer_retry_outcome operation=apptokens outcome=succeeded")
         precondition(DesktopAuthHistory.line(object(#"{"type":"auth_timeline","phase":"apple_rejected","t":5,"stage":"Apple developer session","trace":"apptokens 200 (text/xml, 9 B) > developer-services 503 (text/html, 0 B)"}"#))
             == "+5 ms apple_rejected trace=apptokens 200 (text/xml, 9 B) > developer-services 503 (text/html, 0 B) stage=\u{201C}Apple developer session\u{201D}")
+        precondition(DesktopAuthHistory.line(object(#"{"type":"auth_timeline","phase":"keychain_access","t":7,"operation":"delete-session","keychain":"removed"}"#))
+            == "+7 ms keychain_access operation=delete-session keychain=removed")
+        precondition(DesktopAuthHistory.line(object(#"{"type":"auth_timeline","phase":"keychain_access","t":7,"keychain":"TOKEN"}"#)) == nil)
         // Unknown fields, secrets and malformed values drop the whole event.
         for bad in [#"{"type":"auth_timeline","phase":"apple_rejected","t":5,"password":"hunter2"}"#,
                     #"{"type":"auth_timeline","phase":"apple_rejected","t":5,"token":"TOKEN"}"#,

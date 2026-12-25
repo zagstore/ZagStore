@@ -1583,3 +1583,11 @@
 "Nothing was installed. The signed copy was rejected before installation." = "未安装任何内容。已签名的副本在安装前被拒绝。";
 "Your Apple ID signed in, but it has only a paid Apple Developer Program team. This version of Zag Loader signs apps only with a free Personal Team, so nothing was changed. Support for paid teams is planned." = "你的 Apple ID 已登录，但它只有付费的 Apple Developer Program 团队。此版本的 Zag Loader 仅使用免费的 Personal Team 为 App 签名，因此未做任何更改。对付费团队的支持已在计划中。";
 "Apple's developer service is temporarily unavailable. Zag Loader is retrying automatically…" = "Apple 开发者服务暂时不可用。Zag Loader 正在自动重试…";
+"macOS will now ask whether Zag Loader may use its saved data in your Keychain. This is expected once after an update. Enter your login keychain password (usually your Mac password) and choose Always Allow." = "macOS 现在将询问 Zag Loader 是否可以使用其存储在你钥匙串中的数据。更新后出现一次属于正常情况。请输入登录钥匙串密码（通常是你的 Mac 密码），然后选择“始终允许”。";
+"Your login keychain is locked. macOS will now ask for your login keychain password (usually your Mac password) to unlock it." = "你的登录钥匙串已锁定。macOS 现在将要求输入登录钥匙串密码（通常是你的 Mac 密码）以将其解锁。";
+"Waiting for your answer in the macOS Keychain dialog…" = "正在等待你在 macOS 钥匙串对话框中的回应…";
+"macOS did not allow Zag Loader to use its saved data in your Keychain. Nothing was changed." = "macOS 未允许 Zag Loader 使用其存储在你钥匙串中的数据。未做任何更改。";
+"The Keychain request was cancelled. Nothing was changed." = "钥匙串请求已取消。未做任何更改。";
+"Your login keychain is still locked, so nothing was changed. Unlock it in Keychain Access and try again." = "你的登录钥匙串仍处于锁定状态，因此未做任何更改。请在“钥匙串访问”中将其解锁，然后重试。";
+"The saved sign-in is still in your Keychain, so this Apple ID was not signed out. Try again." = "存储的登录信息仍在你的钥匙串中，因此此 Apple ID 未退出登录。请重试。";
+"Invalid Keychain status" = "钥匙串状态无效";
