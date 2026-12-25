@@ -1591,3 +1591,13 @@
 "Your login keychain is still locked, so nothing was changed. Unlock it in Keychain Access and try again." = "A bejelentkezési kulcskarika továbbra is zárolva van, ezért semmi sem változott. Oldja fel a Kulcskarikában, majd próbálja újra.";
 "The saved sign-in is still in your Keychain, so this Apple ID was not signed out. Try again." = "A mentett bejelentkezés még a kulcskarikában van, ezért ez az Apple ID nem lett kijelentkeztetve. Próbálja újra.";
 "Invalid Keychain status" = "Érvénytelen kulcskarika-állapot";
+"Keychain access required" = "Kulcskarika-hozzáférés szükséges";
+"Upgrade" = "Frissítés";
+"Replace" = "Csere";
+"Reinstall" = "Újratelepítés";
+"Request" = "Kérés";
+"Unexpected response from the Zag Loader engine" = "Váratlan válasz a Zag Loader motorjától";
+"Zag Loader engine response interrupted" = "A Zag Loader motorjának válasza megszakadt";
+"The Zag Loader engine did not finish responding. Check the device before retrying." = "A Zag Loader motorja nem fejezte be a válaszát. Újrapróbálkozás előtt ellenőrizze az eszközt.";
+"Unable to start the Zag Loader engine" = "A Zag Loader motorja nem indítható el";
+"Finish the Zag Loader update before starting another operation." = "Másik művelet indítása előtt fejezze be a Zag Loader frissítését.";

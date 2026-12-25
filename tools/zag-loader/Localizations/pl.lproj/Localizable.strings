@@ -1591,3 +1591,13 @@
 "Your login keychain is still locked, so nothing was changed. Unlock it in Keychain Access and try again." = "Twój pęk kluczy logowania jest nadal zablokowany, więc niczego nie zmieniono. Odblokuj go w aplikacji Dostęp do pęku kluczy i spróbuj ponownie.";
 "The saved sign-in is still in your Keychain, so this Apple ID was not signed out. Try again." = "Zapisane logowanie nadal znajduje się w pęku kluczy, więc ten Apple ID nie został wylogowany. Spróbuj ponownie.";
 "Invalid Keychain status" = "Nieprawidłowy stan pęku kluczy";
+"Keychain access required" = "Wymagany dostęp do pęku kluczy";
+"Upgrade" = "Uaktualnij";
+"Replace" = "Zastąp";
+"Reinstall" = "Zainstaluj ponownie";
+"Request" = "Poproś";
+"Unexpected response from the Zag Loader engine" = "Nieoczekiwana odpowiedź silnika Zag Loader";
+"Zag Loader engine response interrupted" = "Przerwana odpowiedź silnika Zag Loader";
+"The Zag Loader engine did not finish responding. Check the device before retrying." = "Silnik Zag Loader nie dokończył odpowiedzi. Przed ponowną próbą sprawdź urządzenie.";
+"Unable to start the Zag Loader engine" = "Nie można uruchomić silnika Zag Loader";
+"Finish the Zag Loader update before starting another operation." = "Zakończ uaktualnianie Zag Loader przed rozpoczęciem innej operacji.";

@@ -1591,3 +1591,13 @@
 "Your login keychain is still locked, so nothing was changed. Unlock it in Keychain Access and try again." = "O seu porta-chaves de sessão continua bloqueado, por isso nada foi alterado. Desbloqueie-o no Acesso a Porta-chaves e tente novamente.";
 "The saved sign-in is still in your Keychain, so this Apple ID was not signed out. Try again." = "A sessão guardada continua no seu porta-chaves, por isso a sessão deste ID Apple não foi terminada. Tente novamente.";
 "Invalid Keychain status" = "Estado do porta-chaves inválido";
+"Keychain access required" = "Acesso ao Porta-chaves necessário";
+"Upgrade" = "Atualizar versão";
+"Replace" = "Substituir";
+"Reinstall" = "Reinstalar";
+"Request" = "Pedir";
+"Unexpected response from the Zag Loader engine" = "Resposta inesperada do motor do Zag Loader";
+"Zag Loader engine response interrupted" = "Resposta do motor do Zag Loader interrompida";
+"The Zag Loader engine did not finish responding. Check the device before retrying." = "O motor do Zag Loader não concluiu a resposta. Verifique o dispositivo antes de tentar novamente.";
+"Unable to start the Zag Loader engine" = "Não é possível iniciar o motor do Zag Loader";
+"Finish the Zag Loader update before starting another operation." = "Conclua a atualização do Zag Loader antes de iniciar outra operação.";

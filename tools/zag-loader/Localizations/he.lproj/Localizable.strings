@@ -1591,3 +1591,13 @@
 "Your login keychain is still locked, so nothing was changed. Unlock it in Keychain Access and try again." = "צרור המפתחות להתחברות עדיין נעול, ולכן דבר לא שונה. יש לבטל את נעילתו ב״גישה לצרור מפתחות״ ולנסות שוב.";
 "The saved sign-in is still in your Keychain, so this Apple ID was not signed out. Try again." = "ההתחברות השמורה עדיין נמצאת בצרור המפתחות, ולכן לא בוצעה יציאה מ-Apple ID זה. יש לנסות שוב.";
 "Invalid Keychain status" = "מצב צרור מפתחות לא חוקי";
+"Keychain access required" = "נדרשת גישה ל-Keychain";
+"Upgrade" = "שדרוג";
+"Replace" = "החלפה";
+"Reinstall" = "התקנה מחדש";
+"Request" = "בקשה";
+"Unexpected response from the Zag Loader engine" = "תגובה לא צפויה מהמנוע של Zag Loader";
+"Zag Loader engine response interrupted" = "תגובת המנוע של Zag Loader נקטעה";
+"The Zag Loader engine did not finish responding. Check the device before retrying." = "המנוע של Zag Loader לא השלים את תגובתו. בדוק את המכשיר לפני ניסיון חוזר.";
+"Unable to start the Zag Loader engine" = "לא ניתן להפעיל את המנוע של Zag Loader";
+"Finish the Zag Loader update before starting another operation." = "השלם את עדכון Zag Loader לפני התחלת פעולה אחרת.";

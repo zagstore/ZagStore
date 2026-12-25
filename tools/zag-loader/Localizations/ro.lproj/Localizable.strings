@@ -1591,3 +1591,13 @@
 "Your login keychain is still locked, so nothing was changed. Unlock it in Keychain Access and try again." = "Brelocul tău de autentificare este încă blocat, așa că nu s-a modificat nimic. Deblochează-l în Acces brelocuri și încearcă din nou.";
 "The saved sign-in is still in your Keychain, so this Apple ID was not signed out. Try again." = "Autentificarea salvată este încă în brelocul tău, așa că acest ID Apple nu a fost deconectat. Încearcă din nou.";
 "Invalid Keychain status" = "Stare a brelocului nevalidă";
+"Keychain access required" = "Este necesar accesul la Portchei";
+"Upgrade" = "Actualizați versiunea";
+"Replace" = "Înlocuiți";
+"Reinstall" = "Reinstalați";
+"Request" = "Solicitați";
+"Unexpected response from the Zag Loader engine" = "Răspuns neașteptat de la motorul Zag Loader";
+"Zag Loader engine response interrupted" = "Răspunsul motorului Zag Loader a fost întrerupt";
+"The Zag Loader engine did not finish responding. Check the device before retrying." = "Motorul Zag Loader nu și-a finalizat răspunsul. Verificați dispozitivul înainte de a reîncerca.";
+"Unable to start the Zag Loader engine" = "Motorul Zag Loader nu poate fi pornit";
+"Finish the Zag Loader update before starting another operation." = "Finalizați actualizarea Zag Loader înainte de a porni o altă operație.";

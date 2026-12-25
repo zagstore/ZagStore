@@ -219,12 +219,13 @@ internal class FormDialog : Window
 
 internal static class Question
 {
+    /// action: the catalogue key of the confirming button, naming the operation.
     internal static MessageBoxResult Show(Window owner,string message,string title,MessageBoxButton buttons,
-        MessageBoxImage image,MessageBoxResult fallback)
+        MessageBoxImage image,MessageBoxResult fallback,string? action = null)
     {
         var app = (MainWindow)Application.Current.MainWindow;
         var sheet = new ChoiceSheet(owner,app.Translate,title,message,
-            [(buttons == MessageBoxButton.YesNo ? "Yes" : "Continue","confirm")]);
+            [(action ?? (buttons == MessageBoxButton.YesNo ? "Yes" : "Continue"),"confirm")]);
         return sheet.ShowDialog() == true ? (buttons == MessageBoxButton.YesNo ? MessageBoxResult.Yes : MessageBoxResult.OK) : fallback;
     }
 }
@@ -376,8 +377,9 @@ internal sealed class ReplyDialog : FormDialog
     private readonly PasswordBox password = new() { MaxLength = 2048 };
     private readonly bool secure;
 
-    internal ReplyDialog(Window owner, Func<string, string> text, string message, bool secure, bool tv = false)
-        : base(owner, text, text(tv ? "Pair Apple TV" : "Zag Loader"))
+    internal ReplyDialog(Window owner, Func<string, string> text, string message, bool secure, bool tv = false,
+                         string title = "Zag Loader")
+        : base(owner, text, text(tv ? "Pair Apple TV" : title))
     {
         this.secure = secure && !tv;
         Control field = this.secure ? password : plain;
@@ -743,7 +745,8 @@ internal sealed class ChoiceSheet : FormDialog
                 if (list.SelectedItem is not RefractionTile { Tag: ValueTuple<string,string> choice }) return false;
                 if (Question.Show(this,choice.Item1+"\n\n"+
                     Text("Revoke this certificate and request a replacement? Every app signed with it may stop working on all devices."),
-                    Text("Revoke Certificate"),MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No) != MessageBoxResult.Yes)
+                    Text("Revoke Certificate"),MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No,
+                    action: "Revoke Certificate") != MessageBoxResult.Yes)
                     return false;
                 Answer = choice.Item2;
                 return true;
@@ -847,7 +850,8 @@ internal sealed class IpaDialog : FormDialog
             }
             if (remove.IsChecked == true && Question.Show(this,
                 Text("Remove all extensions from the installation copy? Some app features may stop working."),
-                Title, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+                Title, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No,
+                action: "Remove extensions") != MessageBoxResult.Yes)
                 return false;
             if (name.Text != ipa.Text("name")) Arguments.Add("--display-name=" + name.Text.Trim());
             if (version.Text != ipa.Text("version")) Arguments.Add("--custom-version=" + version.Text);

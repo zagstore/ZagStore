@@ -167,9 +167,7 @@ class Keychain:
                            else ui_protocol.KEYCHAIN_EXPLAIN_PERMISSION)
             try:
                 accepted = confirm_action(approve, explanation, "KEYCHAIN", "Continue") == "KEYCHAIN"
-            except ValueError as error:
-                if str(error) != "Installation cancelled":
-                    raise
+            except ui_protocol.PromptCancelled:
                 accepted = False
             if not accepted:
                 self.refused = KEYCHAIN_CANCELLED

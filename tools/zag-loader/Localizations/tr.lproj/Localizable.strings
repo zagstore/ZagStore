@@ -1591,3 +1591,13 @@
 "Your login keychain is still locked, so nothing was changed. Unlock it in Keychain Access and try again." = "Giriş anahtar zinciriniz hâlâ kilitli, bu yüzden hiçbir şey değiştirilmedi. Anahtar Zinciri Erişimi’nde kilidini açıp yeniden deneyin.";
 "The saved sign-in is still in your Keychain, so this Apple ID was not signed out. Try again." = "Kayıtlı oturum hâlâ anahtar zincirinizde olduğu için bu Apple Kimliği’nden çıkış yapılmadı. Yeniden deneyin.";
 "Invalid Keychain status" = "Geçersiz anahtar zinciri durumu";
+"Keychain access required" = "Anahtar Zinciri erişimi gerekiyor";
+"Upgrade" = "Yükselt";
+"Replace" = "Değiştir";
+"Reinstall" = "Yeniden yükle";
+"Request" = "İste";
+"Unexpected response from the Zag Loader engine" = "Zag Loader motorundan beklenmeyen yanıt";
+"Zag Loader engine response interrupted" = "Zag Loader motoru yanıtı kesildi";
+"The Zag Loader engine did not finish responding. Check the device before retrying." = "Zag Loader motoru yanıtını tamamlamadı. Yeniden denemeden önce aygıtı denetleyin.";
+"Unable to start the Zag Loader engine" = "Zag Loader motoru başlatılamıyor";
+"Finish the Zag Loader update before starting another operation." = "Başka bir işlem başlatmadan önce Zag Loader güncellemesini tamamlayın.";

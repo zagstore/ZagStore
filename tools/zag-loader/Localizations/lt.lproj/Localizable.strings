@@ -1591,3 +1591,13 @@
 "Your login keychain is still locked, so nothing was changed. Unlock it in Keychain Access and try again." = "Jūsų prisijungimo raktų paketas vis dar užrakintas, todėl niekas nepakeista. Atrakinkite jį programoje „Keychain Access“ ir bandykite dar kartą.";
 "The saved sign-in is still in your Keychain, so this Apple ID was not signed out. Try again." = "Išsaugotas prisijungimas vis dar yra jūsų raktų pakete, todėl iš šio Apple ID neatsijungta. Bandykite dar kartą.";
 "Invalid Keychain status" = "Netinkama raktų paketo būsena";
+"Keychain access required" = "Reikia prieigos prie „Keychain“";
+"Upgrade" = "Naujovinti";
+"Replace" = "Pakeisti";
+"Reinstall" = "Įdiegti iš naujo";
+"Request" = "Prašyti";
+"Unexpected response from the Zag Loader engine" = "Netikėtas „Zag Loader“ variklio atsakymas";
+"Zag Loader engine response interrupted" = "„Zag Loader“ variklio atsakymas nutrūko";
+"The Zag Loader engine did not finish responding. Check the device before retrying." = "„Zag Loader“ variklis neužbaigė atsakymo. Prieš bandydami dar kartą, patikrinkite įrenginį.";
+"Unable to start the Zag Loader engine" = "Nepavyksta paleisti „Zag Loader“ variklio";
+"Finish the Zag Loader update before starting another operation." = "Prieš pradėdami kitą operaciją, užbaikite Zag Loader naujinimą.";

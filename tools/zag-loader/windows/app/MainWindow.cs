@@ -1141,6 +1141,7 @@ public sealed partial class MainWindow : Window
             else
                 progressLabel.Text = status.Text = T("Cancelling. Certificate requests may require reconciliation.");
         };
+        cancelLink = cancel;
         AutomationProperties.SetName(cancel,T("Cancel installation"));
         var sealArea = new StackPanel();
         localZagStore = Action("Local Zag Store",async (_,_) => await BrowseLocalZagStoreAsync());
@@ -2629,6 +2630,7 @@ public sealed partial class MainWindow : Window
         if (busy)
             return;
         busy = true;
+        operationScope = scope;
         string priorStatus = status.Text;
         bool operationFailed = false, promptCancelled = false;
         ClearDesktopNotice("operation-result");
@@ -2655,6 +2657,11 @@ public sealed partial class MainWindow : Window
                 if (probing) throw new InvalidOperationException("Device discovery is still finishing. Retry the operation.");
             }
             await execute();
+        }
+        catch (Engine.CancelledException) when (scope != OperationScope.Installation)
+        {
+            promptCancelled = true;
+            status.Text = T("Operation cancelled");
         }
         catch (CredentialPromptCancelledException)
         {
@@ -2748,6 +2755,16 @@ public sealed partial class MainWindow : Window
     /// True while the progress area is shown for a post-verification continuation.
     private bool continuationProgress;
     private TextBlock cancelText = null!;
+    private FrameworkElement? cancelLink;
+
+    /// The visible text and the screen-reader name always say the same.
+    private void SetCancelLabel(string key)
+    {
+        cancelText.Text = T(key);
+        if (cancelLink is not null) AutomationProperties.SetName(cancelLink, cancelText.Text);
+    }
+    /// The running operation, for prompt titles (installation wording only while installing).
+    private OperationScope operationScope = OperationScope.Installation;
 
     /// Apple accepted the code; the engine waits once before finishing sign-in.
     /// The progress area (and its Cancel link) is shown for the wait.
@@ -2760,7 +2777,7 @@ public sealed partial class MainWindow : Window
                 if (progress.Visibility != Visibility.Visible)
                 {
                     continuationProgress = true;
-                    cancelText.Text = T("Cancel");
+                    SetCancelLabel("Cancel");
                     progress.IsIndeterminate = true;
                     progress.Visibility = Visibility.Visible;
                 }
@@ -2786,7 +2803,7 @@ public sealed partial class MainWindow : Window
                 if (progress.Visibility != Visibility.Visible)
                 {
                     continuationProgress = true;
-                    cancelText.Text = T("Cancel");
+                    SetCancelLabel("Cancel");
                     progress.IsIndeterminate = true;
                     progress.Visibility = Visibility.Visible;
                 }
@@ -2804,7 +2821,7 @@ public sealed partial class MainWindow : Window
         if (!continuationProgress) return;
         continuationProgress = false;
         progress.Visibility = Visibility.Collapsed;
-        cancelText.Text = T("Cancel installation");
+        SetCancelLabel("Cancel installation");
     }
 
     private void ObserveProgress(JsonElement message)
@@ -2897,9 +2914,12 @@ public sealed partial class MainWindow : Window
         var message = prompt.Text("message");
         var confirmation = prompt.Text("confirmation");
         if (!string.IsNullOrEmpty(confirmation))
-            return Task.FromResult(Question.Show(this, EngineMessage.Translate(message, T), Title,
-                MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel)
-                == MessageBoxResult.OK ? confirmation : null);
+        {
+            // The running operation's own title and the engine's action (as on macOS).
+            var confirm = new ChoiceSheet(this, T, Confirmations.Title(confirmation, operationScope),
+                EngineMessage.Translate(message, T), [(Confirmations.Action(prompt.Text("action")), confirmation)]);
+            return Task.FromResult(confirm.ShowDialog() == true && confirm.Answer == confirmation ? confirmation : null);
+        }
         if (message == SessionReuse.Prompt && prompt.Flag("secure") && automaticSessionAccount is { } reuse)
         {
             // Answered once per operation, exactly like macOS.
@@ -2994,7 +3014,8 @@ public sealed partial class MainWindow : Window
             return Choose("Signing Setup", message.Split(" Type HANDOFF")[0], [("Transfer signing key", "HANDOFF")]);
         if (!prompt.Flag("secure") && message != "Apple ID: " && !message.Contains("24-character verification code", StringComparison.Ordinal))
             throw new InvalidOperationException(T("Unrecognised request. The operation was cancelled."));
-        var dialog = new ReplyDialog(this, T, EngineMessage.Translate(message, T), prompt.Flag("secure") || message.Contains("verification code"));
+        var dialog = new ReplyDialog(this, T, EngineMessage.Translate(message, T), prompt.Flag("secure") || message.Contains("verification code"),
+            title: message.Contains("24-character verification code", StringComparison.Ordinal) ? "Signing Setup" : "Zag Loader");
         string? answer = dialog.ShowDialog() == true ? dialog.Answer : null;
         dialog.ClearPassword();
         return Task.FromResult(answer);
@@ -3303,7 +3324,8 @@ public sealed partial class MainWindow : Window
         await RunOperationAsync(async () =>
         {
             if (Question.Show(this, T("Pair this USB device? Unlock it and respond to the Trust prompt."),
-                Title, MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel) != MessageBoxResult.OK)
+                T("Pair Device"), MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel,
+                action: "Pair Device") != MessageBoxResult.OK)
                 return;
             status.Text = T("Checking device pairing…");
             var check = await Engine.DeviceAsync("--target", target.Id, "usb", "pairing-check", "CHECK-PAIRING");

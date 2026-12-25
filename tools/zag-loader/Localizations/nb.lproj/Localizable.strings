@@ -1591,3 +1591,13 @@
 "Your login keychain is still locked, so nothing was changed. Unlock it in Keychain Access and try again." = "Påloggingsnøkkelringen din er fortsatt låst, så ingenting ble endret. Lås den opp i Nøkkelringtilgang, og prøv igjen.";
 "The saved sign-in is still in your Keychain, so this Apple ID was not signed out. Try again." = "Den lagrede påloggingen er fortsatt i nøkkelringen din, så denne Apple-ID-en ble ikke logget ut. Prøv igjen.";
 "Invalid Keychain status" = "Ugyldig nøkkelringstatus";
+"Keychain access required" = "Tilgang til nøkkelringen kreves";
+"Upgrade" = "Oppgrader";
+"Replace" = "Erstatt";
+"Reinstall" = "Installer på nytt";
+"Request" = "Be om";
+"Unexpected response from the Zag Loader engine" = "Uventet svar fra Zag Loader-motoren";
+"Zag Loader engine response interrupted" = "Svaret fra Zag Loader-motoren ble avbrutt";
+"The Zag Loader engine did not finish responding. Check the device before retrying." = "Zag Loader-motoren fullførte ikke svaret. Sjekk enheten før du prøver igjen.";
+"Unable to start the Zag Loader engine" = "Kan ikke starte Zag Loader-motoren";
+"Finish the Zag Loader update before starting another operation." = "Fullfør oppdateringen av Zag Loader før du starter en annen handling.";

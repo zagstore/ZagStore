@@ -1591,3 +1591,13 @@
 "Your login keychain is still locked, so nothing was changed. Unlock it in Keychain Access and try again." = "आपकी लॉगिन कीचेन अभी भी लॉक है, इसलिए कुछ भी नहीं बदला गया। इसे कीचेन ऐक्सेस में अनलॉक करें और फिर से प्रयास करें।";
 "The saved sign-in is still in your Keychain, so this Apple ID was not signed out. Try again." = "सहेजा गया साइन-इन अभी भी आपकी कीचेन में है, इसलिए इस Apple ID से साइन आउट नहीं हुआ। फिर से प्रयास करें।";
 "Invalid Keychain status" = "अमान्य कीचेन स्थिति";
+"Keychain access required" = "Keychain एक्सेस आवश्यक है";
+"Upgrade" = "अपग्रेड करें";
+"Replace" = "बदलें";
+"Reinstall" = "फिर से इंस्टॉल करें";
+"Request" = "अनुरोध करें";
+"Unexpected response from the Zag Loader engine" = "Zag Loader इंजन से अप्रत्याशित जवाब";
+"Zag Loader engine response interrupted" = "Zag Loader इंजन का जवाब बाधित हुआ";
+"The Zag Loader engine did not finish responding. Check the device before retrying." = "Zag Loader इंजन ने अपना जवाब पूरा नहीं किया। फिर से कोशिश करने से पहले डिवाइस जाँचें।";
+"Unable to start the Zag Loader engine" = "Zag Loader इंजन शुरू नहीं हो सका";
+"Finish the Zag Loader update before starting another operation." = "दूसरी कार्रवाई शुरू करने से पहले Zag Loader अपडेट पूरा करें।";

@@ -1591,3 +1591,13 @@
 "Your login keychain is still locked, so nothing was changed. Unlock it in Keychain Access and try again." = "Naka-lock pa rin ang iyong login keychain, kaya walang binago. I-unlock ito sa Keychain Access at subukang muli.";
 "The saved sign-in is still in your Keychain, so this Apple ID was not signed out. Try again." = "Nasa iyong Keychain pa ang naka-save na sign-in, kaya hindi na-sign out ang Apple ID na ito. Subukang muli.";
 "Invalid Keychain status" = "Di-wastong status ng Keychain";
+"Keychain access required" = "Kailangan ng access sa Keychain";
+"Upgrade" = "I-upgrade";
+"Replace" = "Palitan";
+"Reinstall" = "I-install muli";
+"Request" = "Humiling";
+"Unexpected response from the Zag Loader engine" = "Hindi inaasahang tugon mula sa engine ng Zag Loader";
+"Zag Loader engine response interrupted" = "Naantala ang tugon ng engine ng Zag Loader";
+"The Zag Loader engine did not finish responding. Check the device before retrying." = "Hindi natapos ng engine ng Zag Loader ang tugon nito. Suriin ang device bago sumubok muli.";
+"Unable to start the Zag Loader engine" = "Hindi masimulan ang engine ng Zag Loader";
+"Finish the Zag Loader update before starting another operation." = "Tapusin ang update ng Zag Loader bago magsimula ng ibang operasyon.";

@@ -1591,3 +1591,13 @@
 "Your login keychain is still locked, so nothing was changed. Unlock it in Keychain Access and try again." = "Votre trousseau de session est toujours verrouillé ; rien n’a donc été modifié. Déverrouillez-le dans Trousseaux d’accès, puis réessayez.";
 "The saved sign-in is still in your Keychain, so this Apple ID was not signed out. Try again." = "La connexion enregistrée se trouve toujours dans votre trousseau ; cet identifiant Apple n’a donc pas été déconnecté. Réessayez.";
 "Invalid Keychain status" = "État du trousseau non valide";
+"Keychain access required" = "Accès au trousseau requis";
+"Upgrade" = "Mettre à niveau";
+"Replace" = "Remplacer";
+"Reinstall" = "Réinstaller";
+"Request" = "Demander";
+"Unexpected response from the Zag Loader engine" = "Réponse inattendue du moteur Zag Loader";
+"Zag Loader engine response interrupted" = "Réponse du moteur Zag Loader interrompue";
+"The Zag Loader engine did not finish responding. Check the device before retrying." = "Le moteur Zag Loader n’a pas terminé sa réponse. Vérifiez l’appareil avant de réessayer.";
+"Unable to start the Zag Loader engine" = "Impossible de démarrer le moteur Zag Loader";
+"Finish the Zag Loader update before starting another operation." = "Terminez la mise à jour de Zag Loader avant de lancer une autre opération.";

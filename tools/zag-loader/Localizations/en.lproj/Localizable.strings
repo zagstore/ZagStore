@@ -1591,3 +1591,13 @@
 "Your login keychain is still locked, so nothing was changed. Unlock it in Keychain Access and try again." = "Your login keychain is still locked, so nothing was changed. Unlock it in Keychain Access and try again.";
 "The saved sign-in is still in your Keychain, so this Apple ID was not signed out. Try again." = "The saved sign-in is still in your Keychain, so this Apple ID was not signed out. Try again.";
 "Invalid Keychain status" = "Invalid Keychain status";
+"Keychain access required" = "Keychain access required";
+"Upgrade" = "Upgrade";
+"Replace" = "Replace";
+"Reinstall" = "Reinstall";
+"Request" = "Request";
+"Unexpected response from the Zag Loader engine" = "Unexpected response from the Zag Loader engine";
+"Zag Loader engine response interrupted" = "Zag Loader engine response interrupted";
+"The Zag Loader engine did not finish responding. Check the device before retrying." = "The Zag Loader engine did not finish responding. Check the device before retrying.";
+"Unable to start the Zag Loader engine" = "Unable to start the Zag Loader engine";
+"Finish the Zag Loader update before starting another operation." = "Finish the Zag Loader update before starting another operation.";

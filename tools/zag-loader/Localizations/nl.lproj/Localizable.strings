@@ -1591,3 +1591,13 @@
 "Your login keychain is still locked, so nothing was changed. Unlock it in Keychain Access and try again." = "Je inlogsleutelhanger is nog steeds vergrendeld, dus er is niets gewijzigd. Ontgrendel hem in Sleutelhangertoegang en probeer het opnieuw.";
 "The saved sign-in is still in your Keychain, so this Apple ID was not signed out. Try again." = "De bewaarde aanmelding staat nog in je sleutelhanger, dus deze Apple ID is niet afgemeld. Probeer het opnieuw.";
 "Invalid Keychain status" = "Ongeldige sleutelhangerstatus";
+"Keychain access required" = "Toegang tot sleutelhanger vereist";
+"Upgrade" = "Upgraden";
+"Replace" = "Vervangen";
+"Reinstall" = "Opnieuw installeren";
+"Request" = "Aanvragen";
+"Unexpected response from the Zag Loader engine" = "Onverwacht antwoord van de Zag Loader-engine";
+"Zag Loader engine response interrupted" = "Antwoord van de Zag Loader-engine onderbroken";
+"The Zag Loader engine did not finish responding. Check the device before retrying." = "De Zag Loader-engine heeft zijn antwoord niet voltooid. Controleer het apparaat voordat u het opnieuw probeert.";
+"Unable to start the Zag Loader engine" = "Kan de Zag Loader-engine niet starten";
+"Finish the Zag Loader update before starting another operation." = "Voltooi de update van Zag Loader voordat u een andere bewerking start.";

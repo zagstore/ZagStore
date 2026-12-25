@@ -1591,3 +1591,13 @@
 "Your login keychain is still locked, so nothing was changed. Unlock it in Keychain Access and try again." = "Kirjautumisavainnippusi on yhä lukittu, joten mitään ei muutettu. Avaa se Avainnippu-apissa ja yritä uudelleen.";
 "The saved sign-in is still in your Keychain, so this Apple ID was not signed out. Try again." = "Tallennettu kirjautuminen on yhä avainnipussasi, joten tätä Apple ID:tä ei kirjattu ulos. Yritä uudelleen.";
 "Invalid Keychain status" = "Virheellinen avainnipun tila";
+"Keychain access required" = "Avainnipun käyttöoikeus tarvitaan";
+"Upgrade" = "Päivitä versio";
+"Replace" = "Korvaa";
+"Reinstall" = "Asenna uudelleen";
+"Request" = "Pyydä";
+"Unexpected response from the Zag Loader engine" = "Odottamaton vastaus Zag Loader -moottorilta";
+"Zag Loader engine response interrupted" = "Zag Loader -moottorin vastaus keskeytyi";
+"The Zag Loader engine did not finish responding. Check the device before retrying." = "Zag Loader -moottori ei viimeistellyt vastaustaan. Tarkista laite ennen uutta yritystä.";
+"Unable to start the Zag Loader engine" = "Zag Loader -moottoria ei voi käynnistää";
+"Finish the Zag Loader update before starting another operation." = "Viimeistele Zag Loaderin päivitys ennen toisen toiminnon aloittamista.";

@@ -1591,3 +1591,13 @@
 "Your login keychain is still locked, so nothing was changed. Unlock it in Keychain Access and try again." = "Vaše přihlašovací klíčenka je stále zamčená, takže nic nebylo změněno. Odemkněte ji v aplikaci Klíčenka a zkuste to znovu.";
 "The saved sign-in is still in your Keychain, so this Apple ID was not signed out. Try again." = "Uložené přihlášení je stále ve vaší klíčence, takže toto Apple ID nebylo odhlášeno. Zkuste to znovu.";
 "Invalid Keychain status" = "Neplatný stav klíčenky";
+"Keychain access required" = "Je vyžadován přístup ke Klíčence";
+"Upgrade" = "Upgradovat";
+"Replace" = "Nahradit";
+"Reinstall" = "Přeinstalovat";
+"Request" = "Požádat";
+"Unexpected response from the Zag Loader engine" = "Neočekávaná odpověď jádra Zag Loader";
+"Zag Loader engine response interrupted" = "Odpověď jádra Zag Loader přerušena";
+"The Zag Loader engine did not finish responding. Check the device before retrying." = "Jádro Zag Loader nedokončilo odpověď. Před dalším pokusem zkontrolujte zařízení.";
+"Unable to start the Zag Loader engine" = "Jádro Zag Loader nelze spustit";
+"Finish the Zag Loader update before starting another operation." = "Před zahájením další operace dokončete aktualizaci Zag Loaderu.";

@@ -1591,3 +1591,13 @@
 "Your login keychain is still locked, so nothing was changed. Unlock it in Keychain Access and try again." = "Ihr Anmeldeschlüsselbund ist weiterhin gesperrt, daher wurde nichts geändert. Entsperren Sie ihn in der Schlüsselbundverwaltung und versuchen Sie es erneut.";
 "The saved sign-in is still in your Keychain, so this Apple ID was not signed out. Try again." = "Die gespeicherte Anmeldung ist noch in Ihrem Schlüsselbund, daher wurde diese Apple ID nicht abgemeldet. Versuchen Sie es erneut.";
 "Invalid Keychain status" = "Ungültiger Schlüsselbundstatus";
+"Keychain access required" = "Schlüsselbundzugriff erforderlich";
+"Upgrade" = "Upgrade durchführen";
+"Replace" = "Ersetzen";
+"Reinstall" = "Neu installieren";
+"Request" = "Anfordern";
+"Unexpected response from the Zag Loader engine" = "Unerwartete Antwort der Zag Loader-Engine";
+"Zag Loader engine response interrupted" = "Antwort der Zag Loader-Engine unterbrochen";
+"The Zag Loader engine did not finish responding. Check the device before retrying." = "Die Zag Loader-Engine hat ihre Antwort nicht abgeschlossen. Prüfen Sie das Gerät, bevor Sie es erneut versuchen.";
+"Unable to start the Zag Loader engine" = "Die Zag Loader-Engine kann nicht gestartet werden";
+"Finish the Zag Loader update before starting another operation." = "Schließen Sie das Zag Loader-Update ab, bevor Sie einen anderen Vorgang starten.";

@@ -1591,3 +1591,13 @@
 "Your login keychain is still locked, so nothing was changed. Unlock it in Keychain Access and try again." = "Ключодържателят ви за вход все още е заключен, затова нищо не е променено. Отключете го в „Достъп до ключодържател“ и опитайте отново.";
 "The saved sign-in is still in your Keychain, so this Apple ID was not signed out. Try again." = "Запазеното влизане все още е във вашия ключодържател, затова този Apple ID не е изписан. Опитайте отново.";
 "Invalid Keychain status" = "Невалидно състояние на ключодържателя";
+"Keychain access required" = "Необходим е достъп до Keychain";
+"Upgrade" = "Надстройване";
+"Replace" = "Замяна";
+"Reinstall" = "Преинсталиране";
+"Request" = "Заявяване";
+"Unexpected response from the Zag Loader engine" = "Неочакван отговор от двигателя на Zag Loader";
+"Zag Loader engine response interrupted" = "Отговорът на двигателя на Zag Loader е прекъснат";
+"The Zag Loader engine did not finish responding. Check the device before retrying." = "Двигателят на Zag Loader не завърши отговора си. Проверете устройството, преди да опитате отново.";
+"Unable to start the Zag Loader engine" = "Двигателят на Zag Loader не може да бъде стартиран";
+"Finish the Zag Loader update before starting another operation." = "Завършете актуализацията на Zag Loader, преди да започнете друга операция.";

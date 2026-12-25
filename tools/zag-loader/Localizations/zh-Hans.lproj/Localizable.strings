@@ -1591,3 +1591,13 @@
 "Your login keychain is still locked, so nothing was changed. Unlock it in Keychain Access and try again." = "你的登录钥匙串仍处于锁定状态，因此未做任何更改。请在“钥匙串访问”中将其解锁，然后重试。";
 "The saved sign-in is still in your Keychain, so this Apple ID was not signed out. Try again." = "存储的登录信息仍在你的钥匙串中，因此此 Apple ID 未退出登录。请重试。";
 "Invalid Keychain status" = "钥匙串状态无效";
+"Keychain access required" = "需要访问钥匙串";
+"Upgrade" = "升级";
+"Replace" = "替换";
+"Reinstall" = "重新安装";
+"Request" = "申请";
+"Unexpected response from the Zag Loader engine" = "Zag Loader 引擎返回了意外响应";
+"Zag Loader engine response interrupted" = "Zag Loader 引擎响应中断";
+"The Zag Loader engine did not finish responding. Check the device before retrying." = "Zag Loader 引擎未完成响应。重试前请检查设备。";
+"Unable to start the Zag Loader engine" = "无法启动 Zag Loader 引擎";
+"Finish the Zag Loader update before starting another operation." = "开始其他操作前，请先完成 Zag Loader 更新。";

@@ -1591,3 +1591,13 @@
 "Your login keychain is still locked, so nothing was changed. Unlock it in Keychain Access and try again." = "لا تزال سلسلة مفاتيح تسجيل الدخول مقفلة، لذلك لم يتغير شيء. افتح قفلها في «الوصول إلى سلسلة المفاتيح» ثم حاول مرة أخرى.";
 "The saved sign-in is still in your Keychain, so this Apple ID was not signed out. Try again." = "لا يزال تسجيل الدخول المحفوظ في سلسلة المفاتيح، لذلك لم يُسجَّل الخروج من معرّف Apple هذا. حاول مرة أخرى.";
 "Invalid Keychain status" = "حالة سلسلة المفاتيح غير صالحة";
+"Keychain access required" = "مطلوب الوصول إلى سلسلة المفاتيح";
+"Upgrade" = "ترقية";
+"Replace" = "استبدال";
+"Reinstall" = "إعادة التثبيت";
+"Request" = "طلب";
+"Unexpected response from the Zag Loader engine" = "استجابة غير متوقعة من محرك Zag Loader";
+"Zag Loader engine response interrupted" = "انقطعت استجابة محرك Zag Loader";
+"The Zag Loader engine did not finish responding. Check the device before retrying." = "لم يُكمل محرك Zag Loader استجابته. تحقق من الجهاز قبل إعادة المحاولة.";
+"Unable to start the Zag Loader engine" = "تعذّر تشغيل محرك Zag Loader";
+"Finish the Zag Loader update before starting another operation." = "أكمل تحديث Zag Loader قبل بدء عملية أخرى.";

@@ -1591,3 +1591,13 @@
 "Your login keychain is still locked, so nothing was changed. Unlock it in Keychain Access and try again." = "Rantai kunci masuk Anda masih terkunci, jadi tidak ada yang diubah. Buka kuncinya di Akses Rantai Kunci lalu coba lagi.";
 "The saved sign-in is still in your Keychain, so this Apple ID was not signed out. Try again." = "Info masuk yang tersimpan masih ada di rantai kunci Anda, jadi Apple ID ini belum dikeluarkan. Coba lagi.";
 "Invalid Keychain status" = "Status rantai kunci tidak valid";
+"Keychain access required" = "Akses Rantai Kunci diperlukan";
+"Upgrade" = "Tingkatkan";
+"Replace" = "Ganti";
+"Reinstall" = "Pasang ulang";
+"Request" = "Minta";
+"Unexpected response from the Zag Loader engine" = "Respons tak terduga dari mesin Zag Loader";
+"Zag Loader engine response interrupted" = "Respons mesin Zag Loader terputus";
+"The Zag Loader engine did not finish responding. Check the device before retrying." = "Mesin Zag Loader tidak menyelesaikan responsnya. Periksa perangkat sebelum mencoba lagi.";
+"Unable to start the Zag Loader engine" = "Tidak dapat memulai mesin Zag Loader";
+"Finish the Zag Loader update before starting another operation." = "Selesaikan pembaruan Zag Loader sebelum memulai operasi lain.";

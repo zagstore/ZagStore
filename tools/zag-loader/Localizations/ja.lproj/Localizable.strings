@@ -1591,3 +1591,13 @@
 "Your login keychain is still locked, so nothing was changed. Unlock it in Keychain Access and try again." = "ログインキーチェーンがまだロックされているため、何も変更されていません。キーチェーンアクセスでロックを解除してから、もう一度お試しください。";
 "The saved sign-in is still in your Keychain, so this Apple ID was not signed out. Try again." = "保存されたサインインがまだキーチェーンにあるため、この Apple ID からサインアウトしていません。もう一度お試しください。";
 "Invalid Keychain status" = "キーチェーンの状態が無効です";
+"Keychain access required" = "キーチェーンへのアクセスが必要です";
+"Upgrade" = "アップグレード";
+"Replace" = "置き換える";
+"Reinstall" = "再インストール";
+"Request" = "要求";
+"Unexpected response from the Zag Loader engine" = "Zag Loader エンジンから予期しない応答がありました";
+"Zag Loader engine response interrupted" = "Zag Loader エンジンの応答が中断されました";
+"The Zag Loader engine did not finish responding. Check the device before retrying." = "Zag Loader エンジンの応答が完了しませんでした。再試行する前にデバイスを確認してください。";
+"Unable to start the Zag Loader engine" = "Zag Loader エンジンを起動できません";
+"Finish the Zag Loader update before starting another operation." = "別の操作を始める前に、Zag Loader のアップデートを完了してください。";

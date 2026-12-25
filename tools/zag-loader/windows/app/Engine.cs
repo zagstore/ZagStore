@@ -9,6 +9,9 @@ internal sealed class CredentialPromptCancelledException : OperationCanceledExce
 
 internal static class Engine
 {
+    /// The person cancelled the running operation (the engine was stopped).
+    internal sealed class CancelledException(string message) : InvalidOperationException(message) { }
+
     internal static string Root { get; } = Path.GetFullPath(AppContext.BaseDirectory);
     private static string Python => Path.Combine(Root, "python", "python.exe");
     private static string Tools => Path.Combine(Root, "tools", "zag-loader");
@@ -285,10 +288,11 @@ internal static class Engine
             await child.WaitForExitAsync();
             await discard;
             if (cancelRequested)
-                throw new InvalidOperationException("Cancelled. Certificate requests may require reconciliation; check the device and signing state before retrying.");
+                throw new CancelledException("Cancelled. Certificate requests may require reconciliation; check the device and signing state before retrying.");
             if (credentialPromptCancelled && child.ExitCode != 0 &&
                 result.ValueKind != JsonValueKind.Object &&
-                failure?.StartsWith("Installation cancelled.", StringComparison.Ordinal) == true)
+                (failure?.StartsWith("Installation cancelled.", StringComparison.Ordinal) == true
+                 || failure?.StartsWith("Operation cancelled", StringComparison.Ordinal) == true))
                 throw new CredentialPromptCancelledException();
             if (result.ValueKind != JsonValueKind.Object ||
                 (child.ExitCode != 0 && (failure is not null || result.Text("signing_setup") != "incomplete"

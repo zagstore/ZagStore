@@ -188,8 +188,9 @@ internal sealed class AppleTvWindow : Window
     private Task ForgetAsync() => ExecuteAsync(async () =>
     {
         if (saved.SelectedItem is not ListBoxItem { Tag: Row row } ||
-            Question.Show(this, text("Forget this Apple TV pairing?") + "\n" + row.Name, Title,
-                MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel) != MessageBoxResult.OK)
+            Question.Show(this, text("Forget this Apple TV pairing?") + "\n" + row.Name, text("Forget Apple TV"),
+                MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel,
+                action: "Forget") != MessageBoxResult.OK)
             return;
         var report = RequireReport(await Engine.TvAsync("forget", "--device", row.Id));
         if (report.Text("forgotten_record") != row.Id)

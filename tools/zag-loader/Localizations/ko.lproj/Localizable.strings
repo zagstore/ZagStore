@@ -1591,3 +1591,13 @@
 "Your login keychain is still locked, so nothing was changed. Unlock it in Keychain Access and try again." = "로그인 키체인이 여전히 잠겨 있어 아무것도 변경되지 않았습니다. 키체인 접근에서 잠금을 해제한 후 다시 시도하십시오.";
 "The saved sign-in is still in your Keychain, so this Apple ID was not signed out. Try again." = "저장된 로그인이 아직 키체인에 있어 이 Apple ID에서 로그아웃하지 않았습니다. 다시 시도하십시오.";
 "Invalid Keychain status" = "유효하지 않은 키체인 상태";
+"Keychain access required" = "키체인 접근 권한 필요";
+"Upgrade" = "업그레이드";
+"Replace" = "교체";
+"Reinstall" = "다시 설치";
+"Request" = "요청";
+"Unexpected response from the Zag Loader engine" = "Zag Loader 엔진의 예기치 않은 응답";
+"Zag Loader engine response interrupted" = "Zag Loader 엔진 응답이 중단됨";
+"The Zag Loader engine did not finish responding. Check the device before retrying." = "Zag Loader 엔진이 응답을 완료하지 않았습니다. 다시 시도하기 전에 기기를 확인하십시오.";
+"Unable to start the Zag Loader engine" = "Zag Loader 엔진을 시작할 수 없음";
+"Finish the Zag Loader update before starting another operation." = "다른 작업을 시작하기 전에 Zag Loader 업데이트를 완료하십시오.";

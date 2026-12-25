@@ -1591,3 +1591,13 @@
 "Your login keychain is still locked, so nothing was changed. Unlock it in Keychain Access and try again." = "Ваша связка ключей входа по-прежнему заблокирована, поэтому ничего не изменено. Разблокируйте её в приложении «Связка ключей» и повторите попытку.";
 "The saved sign-in is still in your Keychain, so this Apple ID was not signed out. Try again." = "Сохранённый вход всё ещё находится в связке ключей, поэтому выход из этого Apple ID не выполнен. Повторите попытку.";
 "Invalid Keychain status" = "Недопустимое состояние связки ключей";
+"Keychain access required" = "Требуется доступ к связке ключей";
+"Upgrade" = "Обновить версию";
+"Replace" = "Заменить";
+"Reinstall" = "Переустановить";
+"Request" = "Запросить";
+"Unexpected response from the Zag Loader engine" = "Непредвиденный ответ движка Zag Loader";
+"Zag Loader engine response interrupted" = "Ответ движка Zag Loader прерван";
+"The Zag Loader engine did not finish responding. Check the device before retrying." = "Движок Zag Loader не завершил ответ. Проверьте устройство перед повторной попыткой.";
+"Unable to start the Zag Loader engine" = "Не удаётся запустить движок Zag Loader";
+"Finish the Zag Loader update before starting another operation." = "Завершите обновление Zag Loader перед началом другой операции.";

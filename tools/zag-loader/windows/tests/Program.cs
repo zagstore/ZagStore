@@ -180,6 +180,33 @@ Check(!OperationUi.ShowsInstallationProgress(OperationScope.Account), "sign-in, 
 Check(!OperationUi.ShowsInstallationProgress(OperationScope.Device), "device tools do not show installation progress");
 Check(!OperationUi.WaitsForDeviceDiscovery(OperationScope.Account), "the Apple ID dialog does not wait for device discovery");
 Check(OperationUi.WaitsForDeviceDiscovery(OperationScope.Installation), "installations still wait for device discovery");
+// Confirmation titles and actions (macOS DesktopConfirmation): each operation names its own
+// step; installation wording only while an installation runs.
+{
+    var scopes = new[] { OperationScope.Installation, OperationScope.Account, OperationScope.Device };
+    var steps = new (string Word, string Title)[] { ("KEYCHAIN", "Keychain access required"), ("ANISETTE", "Sign in with your Apple ID"),
+        ("CREATE", "Signing Identity"), ("RETRY-CERTIFICATE", "Signing Identity"), ("REVOKE-CERTIFICATE", "Revoke Certificate"),
+        ("ACCOUNT", "Signing Setup"), ("SETUP", "Signing Setup"), ("HANDOFF", "Signing Setup"), ("IMPORT-APP-IDS", "App IDs") };
+    Check(steps.All(s => scopes.All(scope => Confirmations.Title(s.Word, scope) == s.Title)),
+          "account, certificate, Keychain and Signing Setup confirmations name their own step in every operation");
+    var installation = new[] { "INSTALL", "UPGRADE app.zagstore.store", "REPLACE app.zagstore.store", "IMPORT-PROVISION", "IMPORT-REUSE",
+        "IMPORT-INSTALL", "IMPORT-UPDATE", "IMPORT-REINSTALL", "LOCAL-BUILD", "REMOVE EXTENSIONS", "AUTO-RECOVER", "AUTO-UPGRADE",
+        "PROVISION", "RUNTIME-GROUP", "ADDRESSING", "MEMORY", "INSTALL tv.app ON 0123456789abcdef",
+        "REINSTALL tv.app ON 0123456789abcdef", "UPDATE tv.app ON 0123456789abcdef" };
+    Check(installation.All(w => Confirmations.Title(w, OperationScope.Installation) == "Confirm installation"),
+          "installation confirmations are titled Confirm installation while installing");
+    Check(installation.Concat(steps.Select(s => s.Word)).Append("SOMETHING-NEW")
+              .All(w => Confirmations.Title(w, OperationScope.Account) != "Confirm installation"
+                     && Confirmations.Title(w, OperationScope.Device) != "Confirm installation"),
+          "no confirmation outside an installation is titled Confirm installation");
+    Check(scopes.All(scope => Confirmations.Title("SOMETHING-NEW", scope) == Confirmations.Neutral),
+          "an unknown confirmation gets the neutral title");
+    var actions = new[] { "Install", "Upgrade", "Replace", "Continue", "Resume Setup", "Create Certificate", "Update",
+                          "Reinstall", "Request", "Remove extensions", "Revoke Certificate" };
+    Check(actions.All(a => Confirmations.Action(a) == a) && Confirmations.Action(null) == "Continue"
+              && Confirmations.Action("Delete Everything") == "Continue",
+          "the confirming button is the engine's validated action, never an unvetted label");
+}
 
 // Every theme colour the code looks up must exist: a missing key throws in
 // WPF (the 1.2.3 (8) candidate crashed at launch on Paint("Danger")).

@@ -1591,3 +1591,13 @@
 "Your login keychain is still locked, so nothing was changed. Unlock it in Keychain Access and try again." = "Tu llavero de inicio de sesión sigue bloqueado, así que no se ha cambiado nada. Desbloquéalo en Acceso a Llaveros e inténtalo de nuevo.";
 "The saved sign-in is still in your Keychain, so this Apple ID was not signed out. Try again." = "El inicio de sesión guardado sigue en tu llavero, así que no se ha cerrado la sesión de este Apple ID. Inténtalo de nuevo.";
 "Invalid Keychain status" = "Estado del llavero no válido";
+"Keychain access required" = "Se requiere acceso al llavero";
+"Upgrade" = "Actualizar versión";
+"Replace" = "Reemplazar";
+"Reinstall" = "Reinstalar";
+"Request" = "Solicitar";
+"Unexpected response from the Zag Loader engine" = "Respuesta inesperada del motor de Zag Loader";
+"Zag Loader engine response interrupted" = "Respuesta del motor de Zag Loader interrumpida";
+"The Zag Loader engine did not finish responding. Check the device before retrying." = "El motor de Zag Loader no terminó de responder. Comprueba el dispositivo antes de reintentar.";
+"Unable to start the Zag Loader engine" = "No se puede iniciar el motor de Zag Loader";
+"Finish the Zag Loader update before starting another operation." = "Termina la actualización de Zag Loader antes de iniciar otra operación.";

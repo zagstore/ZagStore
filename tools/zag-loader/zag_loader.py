@@ -1186,7 +1186,7 @@ def install_verified(release, local_source, apple_root, endpoint, upgrade_team, 
                                             automatic_setup=setup_consent,
                                             phase_changed=channel.handoff_phase if isinstance(channel, ui_protocol.Channel) else lambda _: None))
         except (OSError, ValueError, subprocess.SubprocessError) as error:
-            print(f"Signing Setup is incomplete. {error if type(error) is ValueError else 'Check USB and retry.'}", file=sys.stderr)
+            print(f"Signing Setup is incomplete. {error if type(error) in (ValueError, ui_protocol.PromptCancelled) else 'Check USB and retry.'}", file=sys.stderr)
             result["signing_setup"] = "incomplete"
         finally:
             portal.account_credential = None
@@ -1475,6 +1475,7 @@ def main():
                              or (args.mode == "adi-recover" and windows) or (args.mode in ("setup", "install-imported", "install-local-candidate") and args.native_gui_dev),
                              "Graphical transport only supports official installation or native setup recovery")
             channel = ui_protocol.Channel()
+            channel.cancelled = ui_protocol.cancel_message(args.mode)
             channel.persistent_sessions = True
             desktop.secret = lambda prompt: channel.ask(prompt, secret=True)
             approve = channel.ask
@@ -1664,7 +1665,8 @@ def main():
             message = ui_protocol.Channel.component_message(error)
         else:
             message = (str(error) if type(error) is ValueError
-                       or isinstance(error, (ui_protocol.AppIDCapacityFailure, desktop.KeychainUnavailable))
+                       or isinstance(error, (ui_protocol.AppIDCapacityFailure, ui_protocol.PromptCancelled,
+                                          desktop.KeychainUnavailable))
                        else type(error).__name__)
         if channel is not None:
             if isinstance(error, ui_protocol.AppleFailure):

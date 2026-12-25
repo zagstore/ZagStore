@@ -1591,3 +1591,13 @@
 "Your login keychain is still locked, so nothing was changed. Unlock it in Keychain Access and try again." = "Chuỗi khóa đăng nhập của bạn vẫn bị khóa nên không có gì thay đổi. Hãy mở khóa trong Truy cập Chuỗi khóa rồi thử lại.";
 "The saved sign-in is still in your Keychain, so this Apple ID was not signed out. Try again." = "Thông tin đăng nhập đã lưu vẫn còn trong Chuỗi khóa nên Apple ID này chưa được đăng xuất. Hãy thử lại.";
 "Invalid Keychain status" = "Trạng thái Chuỗi khóa không hợp lệ";
+"Keychain access required" = "Cần quyền truy cập Chuỗi khóa";
+"Upgrade" = "Nâng cấp";
+"Replace" = "Thay thế";
+"Reinstall" = "Cài đặt lại";
+"Request" = "Yêu cầu";
+"Unexpected response from the Zag Loader engine" = "Phản hồi không mong đợi từ công cụ Zag Loader";
+"Zag Loader engine response interrupted" = "Phản hồi của công cụ Zag Loader bị gián đoạn";
+"The Zag Loader engine did not finish responding. Check the device before retrying." = "Công cụ Zag Loader chưa hoàn tất phản hồi. Hãy kiểm tra thiết bị trước khi thử lại.";
+"Unable to start the Zag Loader engine" = "Không thể khởi chạy công cụ Zag Loader";
+"Finish the Zag Loader update before starting another operation." = "Hãy hoàn tất bản cập nhật Zag Loader trước khi bắt đầu thao tác khác.";

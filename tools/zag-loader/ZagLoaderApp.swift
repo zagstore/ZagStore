@@ -3356,6 +3356,9 @@ final class InstallerController: ObservableObject {
     @Published private(set) var keychainDialogOpen = false
     /// Installation, Apple ID or device operation (DesktopOperationScope).
     @Published private(set) var operationScope: DesktopOperationScope = .installation
+    /// The running operation, for prompt titles (installation wording only while installing).
+    var promptScope: DesktopOperationScope { externalDeviceOperation ? .device : operationScope }
+
     /// The link under the main pill for the running operation, or nil.
     var cancelTitle: String? {
         DesktopOperationScope.cancelTitle(externalDeviceOperation ? .device : operationScope,
@@ -3482,7 +3485,7 @@ final class InstallerController: ObservableObject {
         guard updateOperationBlocked?() != true else {
             postNotice(.init(id: "update-in-progress", scope: .operation, kind: .information,
                              title: "Zag Loader update in progress",
-                             detail: "Finish or dismiss the update before starting an installer operation."))
+                             detail: "Finish the Zag Loader update before starting another operation."))
             return
         }
         // Reuse the read-only developer authentication path for account setup.
@@ -3763,9 +3766,9 @@ final class InstallerController: ObservableObject {
                 self.finishIfReady()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
                     guard let self, self.sessionID == session, self.busy, !self.eventStreamEnded else { return }
-                    self.status = "Installer event stream did not close. Check the device before retrying."
+                    self.status = "The Zag Loader engine did not finish responding. Check the device before retrying."
                     let scope: RefractionNoticeScope = self.checkingAppIDs || self.signOutAccount != nil ? .accounts : .operation
-                    self.reportOperationFailure(scope: scope, title: "Installer response interrupted", detail: self.status)
+                    self.reportOperationFailure(scope: scope, title: "Zag Loader engine response interrupted", detail: self.status)
                     self.receivedError = true
                     self.close()
                 }
@@ -3790,7 +3793,7 @@ final class InstallerController: ObservableObject {
                 }
             }
         } catch {
-            status = "Unable to start the installer"
+            status = "Unable to start the Zag Loader engine"
             reportOperationFailure(scope: noticeScope, title: status,
                                    detail: "Check the local runtime and try again.")
             append(bundled ? "Check the local Python runtime and USB support." :
@@ -3807,7 +3810,7 @@ final class InstallerController: ObservableObject {
             guard line.count <= 8192,
                   let object = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
                   let kind = object["type"] as? String else {
-                status = "Invalid installer response"
+                protocolFailure("Invalid installer response")
                 task?.terminate()
                 return
             }
@@ -3816,7 +3819,7 @@ final class InstallerController: ObservableObject {
                 guard prompt == nil,
                       let message = object["message"] as? String,
                       let secure = object["secure"] as? Bool else {
-                    status = "Unexpected installer prompt"
+                    protocolFailure("Unexpected installer prompt")
                     task?.terminate()
                     return
                 }
@@ -3824,7 +3827,7 @@ final class InstallerController: ObservableObject {
                 let confirmation = object["confirmation"] as? String
                 let action = object["action"] as? String
                 guard (confirmation == nil && action == nil) || (!secure && confirmation?.isEmpty == false && (["Install", "Upgrade", "Replace", "Continue", "Resume Setup", "Create Certificate", "Update", "Reinstall", "Request"].contains(action ?? "") || (action == "Remove extensions" && confirmation == "REMOVE EXTENSIONS") || (checkingCertificates && action == "Revoke Certificate" && confirmation == "REVOKE-CERTIFICATE"))) else {
-                    status = "Invalid installer confirmation"
+                    protocolFailure("Invalid installer confirmation")
                     task?.terminate()
                     return
                 }
@@ -3900,7 +3903,7 @@ final class InstallerController: ObservableObject {
                 measuredPercent = nil
             case "progress":
                 guard updateProgress(object) else {
-                    status = "Invalid installer progress"
+                    protocolFailure("Invalid installer progress")
                     task?.terminate()
                     return
                 }
@@ -4144,7 +4147,7 @@ final class InstallerController: ObservableObject {
                 }
             case "error":
                 receivedError = true
-                status = (object["message"] as? String) ?? "Installation failed"
+                status = (object["message"] as? String) ?? DesktopConfirmation.engineFailure
                 DesktopStructuredText.shared.register(status, parts: object["parts"])
                 // Engine error events contain fixed local guidance, not raw child output.
                 safeFailure = String(status.prefix(512))
@@ -4152,13 +4155,13 @@ final class InstallerController: ObservableObject {
                 if diagnosticErrors.count > 40 { diagnosticErrors.removeFirst() }
                 append("Error: " + safeFailure + "\n")
             default:
-                status = "Unknown installer response"
+                protocolFailure("Unknown installer response")
                 task?.terminate()
             }
         }
         if events.count > 8192 {
             receivedError = true
-            status = "Invalid installer protocol"
+            protocolFailure("Invalid installer protocol")
             task?.terminate()
         }
     }
@@ -4254,6 +4257,15 @@ final class InstallerController: ObservableObject {
         }
     }
 
+    /// An engine protocol violation: one neutral message in every operation;
+    /// the failed check is kept for Copy Diagnostics.
+    private func protocolFailure(_ check: String) {
+        status = DesktopConfirmation.engineFailure
+        // l10n-exempt-begin English diagnostics for Copy Diagnostics
+        append("Engine protocol: " + check + "\n")
+        // l10n-exempt-end
+    }
+
     private func append(_ value: String) {
         // Diagnostic output is never written to disk or sent to the website.
         let filtered = value.unicodeScalars.filter { $0.value == 10 || $0.value == 9 || $0.value >= 32 }
@@ -4265,7 +4277,7 @@ final class InstallerController: ObservableObject {
         guard eventStreamEnded, let code = exitCode else { return }
         if !events.isEmpty {
             receivedError = true
-            status = "Incomplete installer response"
+            protocolFailure("Incomplete installer response")
         }
         if let account = signOutAccount {
             let ready = code == 0 && signOutConfirmed && !receivedError && !cancellationRequested
@@ -8746,7 +8758,7 @@ private struct InstallerView: View {
         }
         .disabled(fullUpdateTest || updates.updateSessionActive)
         if updates.updateSessionActive && !fullUpdateTest {
-            Text(DesktopLanguage.copy("Finish the Zag Loader update before starting an installer operation."))
+            Text(DesktopLanguage.copy("Finish the Zag Loader update before starting another operation."))
                 .font(.caption).foregroundStyle(muted)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 6)
@@ -9095,7 +9107,8 @@ private struct InstallerView: View {
                     .id(prompt.id)
             } else {
             VStack(alignment: .leading, spacing: 16) {
-                RefractionDialogHeader(title: certificatePassword ? "Unlock signing identity" : (accountPrompt || passwordPrompt ? "Sign in with your Apple ID" : (prompt.secure ? "Secure verification" : "Confirm installation")),
+                RefractionDialogHeader(title: DesktopConfirmation.title(message: prompt.message, secure: prompt.secure,
+                                                                     confirmation: prompt.confirmation, scope: installer.promptScope),
                                        detail: "Zag Loader",
                                        symbol: accountPrompt || passwordPrompt ? "apple.logo" : (prompt.secure ? "lock.shield" : "checkmark.shield"))
                 if prompt.confirmation == "AUTO-RECOVER" {

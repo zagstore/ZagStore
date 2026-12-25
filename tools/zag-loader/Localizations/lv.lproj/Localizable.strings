@@ -1591,3 +1591,13 @@
 "Your login keychain is still locked, so nothing was changed. Unlock it in Keychain Access and try again." = "Jūsu pieteikšanās atslēgu saišķis joprojām ir bloķēts, tāpēc nekas netika mainīts. Atbloķējiet to lietotnē Keychain Access un mēģiniet vēlreiz.";
 "The saved sign-in is still in your Keychain, so this Apple ID was not signed out. Try again." = "Saglabātā pieteikšanās joprojām ir jūsu atslēgu saišķī, tāpēc no šī Apple ID netika izrakstīts. Mēģiniet vēlreiz.";
 "Invalid Keychain status" = "Nederīgs atslēgu saišķa statuss";
+"Keychain access required" = "Nepieciešama piekļuve Keychain";
+"Upgrade" = "Jaunināt";
+"Replace" = "Aizstāt";
+"Reinstall" = "Pārinstalēt";
+"Request" = "Pieprasīt";
+"Unexpected response from the Zag Loader engine" = "Negaidīta Zag Loader dzinēja atbilde";
+"Zag Loader engine response interrupted" = "Zag Loader dzinēja atbilde pārtraukta";
+"The Zag Loader engine did not finish responding. Check the device before retrying." = "Zag Loader dzinējs nepabeidza atbildi. Pirms atkārtota mēģinājuma pārbaudiet ierīci.";
+"Unable to start the Zag Loader engine" = "Nevar palaist Zag Loader dzinēju";
+"Finish the Zag Loader update before starting another operation." = "Pirms citas darbības sākšanas pabeidziet Zag Loader atjaunināšanu.";

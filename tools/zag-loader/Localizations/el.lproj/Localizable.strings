@@ -1591,3 +1591,13 @@
 "Your login keychain is still locked, so nothing was changed. Unlock it in Keychain Access and try again." = "Η κλειδοθήκη σύνδεσης παραμένει κλειδωμένη, οπότε δεν άλλαξε τίποτα. Ξεκλειδώστε την στην Πρόσβαση Κλειδοθήκης και δοκιμάστε ξανά.";
 "The saved sign-in is still in your Keychain, so this Apple ID was not signed out. Try again." = "Η αποθηκευμένη σύνδεση βρίσκεται ακόμη στην κλειδοθήκη σας, οπότε δεν έγινε αποσύνδεση αυτού του Apple ID. Δοκιμάστε ξανά.";
 "Invalid Keychain status" = "Μη έγκυρη κατάσταση κλειδοθήκης";
+"Keychain access required" = "Απαιτείται πρόσβαση στην Κλειδοθήκη";
+"Upgrade" = "Αναβάθμιση";
+"Replace" = "Αντικατάσταση";
+"Reinstall" = "Επανεγκατάσταση";
+"Request" = "Αίτηση";
+"Unexpected response from the Zag Loader engine" = "Απρόσμενη απόκριση από τη μηχανή του Zag Loader";
+"Zag Loader engine response interrupted" = "Η απόκριση της μηχανής του Zag Loader διακόπηκε";
+"The Zag Loader engine did not finish responding. Check the device before retrying." = "Η μηχανή του Zag Loader δεν ολοκλήρωσε την απόκρισή της. Ελέγξτε τη συσκευή πριν δοκιμάσετε ξανά.";
+"Unable to start the Zag Loader engine" = "Δεν είναι δυνατή η εκκίνηση της μηχανής του Zag Loader";
+"Finish the Zag Loader update before starting another operation." = "Ολοκληρώστε την ενημέρωση του Zag Loader πριν ξεκινήσετε άλλη λειτουργία.";

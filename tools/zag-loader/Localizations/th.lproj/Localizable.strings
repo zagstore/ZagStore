@@ -1591,3 +1591,13 @@
 "Your login keychain is still locked, so nothing was changed. Unlock it in Keychain Access and try again." = "พวงกุญแจเข้าสู่ระบบของคุณยังคงถูกล็อก จึงไม่มีสิ่งใดเปลี่ยนแปลง ปลดล็อกในการเข้าถึงพวงกุญแจแล้วลองอีกครั้ง";
 "The saved sign-in is still in your Keychain, so this Apple ID was not signed out. Try again." = "การลงชื่อเข้าที่บันทึกไว้ยังอยู่ในพวงกุญแจของคุณ จึงยังไม่ได้ลงชื่อออกจาก Apple ID นี้ ลองอีกครั้ง";
 "Invalid Keychain status" = "สถานะพวงกุญแจไม่ถูกต้อง";
+"Keychain access required" = "ต้องเข้าถึง Keychain";
+"Upgrade" = "อัปเกรด";
+"Replace" = "แทนที่";
+"Reinstall" = "ติดตั้งใหม่";
+"Request" = "ขอ";
+"Unexpected response from the Zag Loader engine" = "การตอบกลับที่ไม่คาดคิดจากเอนจินของ Zag Loader";
+"Zag Loader engine response interrupted" = "การตอบกลับจากเอนจินของ Zag Loader ถูกขัดจังหวะ";
+"The Zag Loader engine did not finish responding. Check the device before retrying." = "เอนจินของ Zag Loader ตอบกลับไม่เสร็จ ตรวจสอบอุปกรณ์ก่อนลองอีกครั้ง";
+"Unable to start the Zag Loader engine" = "เริ่มเอนจินของ Zag Loader ไม่ได้";
+"Finish the Zag Loader update before starting another operation." = "ทำการอัปเดต Zag Loader ให้เสร็จก่อนเริ่มการดำเนินการอื่น";
