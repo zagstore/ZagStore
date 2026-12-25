@@ -3349,6 +3349,9 @@ final class InstallerController: ObservableObject {
     @Published private(set) var appleSessionDiagnostics: [String] = []
     /// The engine is waiting before its one post-verification continuation.
     private var continuationWaiting = false
+    private var developerRetryWaiting = false
+    /// This operation's validated timeline lines (DesktopAuthHistory), for Copy Diagnostics.
+    private(set) var authTimelineText = ""
     @Published private(set) var signedInAccount: String?
     @Published fileprivate var savedAppleSession: LocalAppleSessionStatus?
     @Published fileprivate var confirmedAppleSessions: [String: LocalAppleSessionStatus] = [:]
@@ -3394,6 +3397,14 @@ final class InstallerController: ObservableObject {
             "Verified local sessions: \(confirmedAppleSessions.values.filter { $0.isSigned }.count)",
             diagnosticSessionSummary
         ] + certificateDiagnostics).joined(separator: "\n")
+    }
+    /// The summary plus this operation's authentication timeline and the bounded
+    /// history from earlier launches. Read only when copying or exporting.
+    fileprivate var safeDiagnosticReport: String {
+        let history = DesktopAuthHistory.historyText()
+        return safeDiagnosticSummary
+            + "\n\nAuthentication timeline:\n" + (authTimelineText.isEmpty ? "none\n" : authTimelineText)
+            + "\nEarlier sign-in history (this Mac, newest last):\n" + (history.isEmpty ? "none" : history)
     }
     @Published private(set) var safeFailure = ""
     @Published private(set) var certificateDiagnostics: [String] = []
@@ -3616,6 +3627,8 @@ final class InstallerController: ObservableObject {
         }
         env["PYTHONDONTWRITEBYTECODE"] = "1"
         env["ZAG_ANISETTE_URL"] = "" // Native provider, never silently select a remote service
+        // Bounded, sanitised authentication history (auth_history.py), kept across launches.
+        env["ZAG_AUTH_HISTORY"] = DesktopAuthHistory.fileURL.path
         // A signed candidate capability controls the optional protocol. Do not
         // inherit an accidental opt-in from the launching environment.
         env.removeValue(forKey: "ZAG_PAIRING_HANDOFF_DEV")
@@ -3661,6 +3674,8 @@ final class InstallerController: ObservableObject {
             appleSessionDiagnostics = []
         }
         continuationWaiting = false
+        developerRetryWaiting = false
+        authTimelineText = ""
         signedInAccount = nil
         savedAppleSession = nil
         signOutAccount = signOut
@@ -3919,6 +3934,36 @@ final class InstallerController: ObservableObject {
                     milestone = "Verification accepted. Finishing sign-in…"
                     status = milestone
                 }
+            case "auth_timeline":
+                // Diagnostics only: a malformed event is dropped, never shown.
+                if let line = DesktopAuthHistory.line(object),
+                   authTimelineText.count + line.count + 1 <= DesktopAuthHistory.limit {
+                    authTimelineText += line + "\n"
+                }
+            case "service_retry":
+                // Apple's developer service answered 502/503/504: the engine waits once, then repeats
+                // only the failed read-only request (the developer token or the team list).
+                guard let phase = object["phase"] as? String,
+                      ["scheduled", "declined", "resuming", "outcome"].contains(phase),
+                      let operation = object["operation"] as? String, ["apptokens", "list-teams"].contains(operation) else {
+                    receivedError = true
+                    status = "Invalid Apple ID diagnostic response"
+                    task?.terminate()
+                    return
+                }
+                var line = "developer_retry_" + phase + " operation=" + operation
+                if let code = object["status"] as? Int, [502, 503, 504].contains(code) { line += " status=\(code)" }
+                if let delay = object["delay"] as? Int, (1...120).contains(delay) { line += " delay=\(delay)s" }
+                if let given = object["retry_after"] as? String, ["absent", "invalid", "seconds", "date"].contains(given) { line += " retry_after=\(given)" }
+                if let outcome = object["outcome"] as? String,
+                   ["succeeded", "service_unavailable", "failed"].contains(outcome) { line += " outcome=\(outcome)" }
+                appleSessionDiagnostics.append(line)
+                if appleSessionDiagnostics.count > 20 { appleSessionDiagnostics.removeFirst() }
+                developerRetryWaiting = phase == "scheduled" || phase == "resuming"
+                if developerRetryWaiting {
+                    milestone = "Apple's developer service is temporarily unavailable. Zag Loader is retrying automatically…"
+                    status = milestone
+                }
             case "session_diagnostic":
                 let allowed = ["credentials_keep", "credentials_no_keep", "keychain_found",
                                "keychain_missing", "keychain_invalid", "developer_authenticated",
@@ -4153,6 +4198,11 @@ final class InstallerController: ObservableObject {
             // Ending the engine before it resumes: no further Apple request.
             appleSessionDiagnostics.append("continuation_cancelled")
             continuationWaiting = false
+        }
+        if developerRetryWaiting {
+            // Ending the engine during its wait: the request is not repeated.
+            appleSessionDiagnostics.append("developer_retry_cancelled")
+            developerRetryWaiting = false
         }
         let session = sessionID
         if prompt != nil, let input,
@@ -5977,7 +6027,7 @@ private struct InstallerDiagnosticsWindow: View {
                 Spacer()
                 Button(copied ? DesktopLanguage.copy("Copied") : DesktopLanguage.copy("Copy safe diagnostic summary")) {
                     NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(installer.safeDiagnosticSummary, forType: .string)
+                    NSPasteboard.general.setString(installer.safeDiagnosticReport, forType: .string)
                     copied = true
                 }
                 .buttonStyle(RefractionQuietButtonStyle()).modifier(RefractionHandCursor())
@@ -5987,7 +6037,7 @@ private struct InstallerDiagnosticsWindow: View {
                     panel.nameFieldStringValue = "zLoader-diagnostics.txt"
                     guard panel.runModal() == .OK, let url = panel.url else { return }
                     do {
-                        try installer.safeDiagnosticSummary.write(to: url, atomically: true, encoding: .utf8)
+                        try installer.safeDiagnosticReport.write(to: url, atomically: true, encoding: .utf8)
                     } catch {
                         Task { @MainActor in
                             _ = await RefractionModal.ask(title: "Could not export diagnostic summary",

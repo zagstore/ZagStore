@@ -79,7 +79,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Device artwork catalogue failed' }
 $engineFiles = @('zag_loader.py', 'desktop.py', 'handoff.py', 'releases.py', 'ui_protocol.py',
     'native_preflight.py', 'ipa_preview.py', 'renewal.py', 'usb_discovery.py', 'windows_account.py',
     'windows_anisette.py', 'windows_credentials.py', 'windows_files.py', 'windows_release.py', 'windows_update.py',
-    'tvos_gui.py', 'tvos_signing.py', 'tvos_extensions.py', 'adi_recovery.py')
+    'tvos_gui.py', 'tvos_signing.py', 'tvos_extensions.py', 'adi_recovery.py', 'auth_history.py')
 foreach ($file in $engineFiles) { Copy-Item (Join-Path $loader $file) $engine }
 $appleRoot = Join-Path $repo 'AppleAuthCore/zag-isideload/src/assets/apple_root.cer'
 $rootDigest = 'b0b1730ecbc7ff4505142c49f1295e6eda6bcaed7e2c68c5be91b5a11001f024'

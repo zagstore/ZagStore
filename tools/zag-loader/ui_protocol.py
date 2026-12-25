@@ -21,10 +21,35 @@ MAX_REPLY = 4096
 # type, size, protocol, duration and clock offset: no other characters occur.
 TRACE_PATTERN = re.compile(r"[A-Za-z0-9 ()>,./+:-]{1,4000}")
 RETRY_AFTER_PATTERN = re.compile(r"\d{1,6}|[A-Z][a-z]{2}, \d{2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}:\d{2} GMT")
+# The request operations the engine (auth::trace) and the Windows ADI transport name.
+TRACE_OPERATIONS = frozenset({
+    "lookup", "srp-init", "srp-complete", "reauth-srp-init", "reauth-srp-complete", "apptokens", "gsservice",
+    "start-provisioning", "finish-provisioning", "code-submission", "sms-delivery", "verification-request",
+    "developer-services",
+})
+_TRACE_STEP = re.compile(r"([a-z-]{1,40}) ([1-5][0-9]{2})(?: \((.{0,400})\))?")
+_TRACE_META = re.compile(
+    r"[a-z0-9][a-z0-9.+-]{0,30}/[a-z0-9][a-z0-9.+-]{0,40}"            # content type
+    r"|retry-after (?:\d{1,6}|[A-Z][a-z]{2}, \d{2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}:\d{2} GMT)"
+    r"|\d{1,12} B|\d{1,9} ms|skew [+-]\d{1,9}s|h2|http/1\.1|other|new|reused|tx \d{1,3}")
 
 
 def sanitized_trace(value):
-    return value if isinstance(value, str) and TRACE_PATTERN.fullmatch(value) else None
+    """Operation, HTTP status and allowlisted request metadata only.
+
+    Each step is rebuilt from its parts: an unknown operation drops the step,
+    and any metadata that is not a content type, Retry-After value, size,
+    duration, clock skew or protocol word is dropped. None if nothing is left."""
+    if not isinstance(value, str) or not TRACE_PATTERN.fullmatch(value):
+        return None
+    steps = []
+    for part in value.split(" > ")[:64]:
+        match = _TRACE_STEP.fullmatch(part.strip())
+        if not match or match.group(1) not in TRACE_OPERATIONS:
+            continue
+        meta = [item for item in (match.group(3) or "").split(", ") if _TRACE_META.fullmatch(item)]
+        steps.append(f"{match.group(1)} {match.group(2)}" + (f" ({', '.join(meta)})" if meta else ""))
+    return " > ".join(steps) or None
 
 
 # Interface text. A UIText is the English message (shown in diagnostics and to
@@ -191,6 +216,10 @@ APPLE_GUIDANCE = {
 # The engine's guidance when Apple accepted the code but the sign-in that
 # follows found the service unavailable, even after its one continuation.
 # l10n: shown
+# Shown while the engine waits to retry a developer-access request once.
+# l10n: shown
+SERVICE_RETRY_STATUS = ("Apple's developer service is temporarily unavailable. "
+                        "Zag Loader is retrying automatically…")
 CONTINUATION_GUIDANCE = ("Your verification code was accepted, but Apple's sign-in service is temporarily "
                          "unavailable. Please wait a few minutes and try signing in again.")
 # l10n: shown
@@ -337,6 +366,13 @@ class Channel:
         if phase not in ("scheduled", "declined", "resuming", "outcome") or not set(facts) <= {"status", "delay", "retry_after", "outcome"}:
             raise ValueError("Invalid sign-in continuation")
         self.send({"type": "auth_continuation", "phase": phase, **facts})
+
+    def service_retry(self, phase, **facts):
+        """Bounded developer-access retry status for the UI (validated by desktop.py)."""
+        if (phase not in ("scheduled", "declined", "resuming", "outcome")
+                or not set(facts) <= {"operation", "status", "delay", "retry_after", "outcome"}):
+            raise ValueError("Invalid developer-access retry")
+        self.send({"type": "service_retry", "phase": phase, **facts})
 
     def progress(self, stage):
         if stage not in ("preflight", "authentication", "provisioning", "signing", "installation", "handoff"):
@@ -595,7 +631,7 @@ class Channel:
             known_files = {
                 "zag_loader.py", "desktop.py", "ui_protocol.py",
                 "handoff.py", "releases.py", "native_preflight.py",
-                "ipa_preview.py", "zag-personal-ota.py",
+                "ipa_preview.py", "zag-personal-ota.py", "auth_history.py",
             }
 
             category = type(error).__name__

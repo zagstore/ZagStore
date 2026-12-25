@@ -1582,3 +1582,4 @@
 "Diagnostics: no exception context available." = "Diagnosticare: nu este disponibil niciun context de excepție.";
 "Nothing was installed. The signed copy was rejected before installation." = "Nu s-a instalat nimic. Copia semnată a fost respinsă înainte de instalare.";
 "Your Apple ID signed in, but it has only a paid Apple Developer Program team. This version of Zag Loader signs apps only with a free Personal Team, so nothing was changed. Support for paid teams is planned." = "ID-ul Apple s-a conectat, dar are doar o echipă plătită Apple Developer Program. Această versiune Zag Loader semnează aplicațiile doar cu un Personal Team gratuit, așa că nu s-a modificat nimic. Compatibilitatea cu echipele plătite este planificată.";
+"Apple's developer service is temporarily unavailable. Zag Loader is retrying automatically…" = "Serviciul pentru dezvoltatori Apple este temporar indisponibil. Zag Loader reîncearcă automat…";

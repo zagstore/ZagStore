@@ -1582,3 +1582,4 @@
 "Diagnostics: no exception context available." = "Diagnose: kein Ausnahmekontext verfügbar.";
 "Nothing was installed. The signed copy was rejected before installation." = "Es wurde nichts installiert. Die signierte Kopie wurde vor der Installation abgelehnt.";
 "Your Apple ID signed in, but it has only a paid Apple Developer Program team. This version of Zag Loader signs apps only with a free Personal Team, so nothing was changed. Support for paid teams is planned." = "Ihre Apple-ID ist angemeldet, hat aber nur ein kostenpflichtiges Apple Developer Program-Team. Diese Version von Zag Loader signiert Apps nur mit einem kostenlosen Personal Team, daher wurde nichts geändert. Die Unterstützung für kostenpflichtige Teams ist geplant.";
+"Apple's developer service is temporarily unavailable. Zag Loader is retrying automatically…" = "Der Entwicklerdienst von Apple ist vorübergehend nicht verfügbar. Zag Loader versucht es automatisch erneut …";

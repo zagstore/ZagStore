@@ -1,4 +1,4 @@
-"""Windows-only sanitised authentication timeline: order, content and limits."""
+"""Sanitised authentication timeline (Windows and macOS): order, content and limits."""
 import base64
 import io
 import json
@@ -43,20 +43,33 @@ class AuthTimelineTests(unittest.TestCase):
         native._execute = Mock(return_value=result)
         return native, store
 
-    def test_macos_protocol_is_unchanged(self):
-        # The macOS UI terminates on unknown events, so nothing is emitted there.
+    def test_timeline_can_be_disabled(self):
         ui, events = channel(["ANISETTE"])
         result = {"headers": HEADERS, "state": base64.b64encode(b"STATE-SECRET").decode(), "trace": TRACE}
-        with patch.object(desktop, "TIMELINE_ENABLED", False):
+        with patch.multiple(desktop, TIMELINE_ENABLED=False, ADI_DIAGNOSTICS=False):
             native, store = self.native(ui.ask, result=result)
             native.headers(True)
         self.assertEqual(timeline(events), [])
-        self.assertEqual(store.read.call_count, 1, "no extra readback on macOS")
+        self.assertEqual(store.read.call_count, 1)
+
+    def test_macos_timeline_adds_no_adi_store_access(self):
+        # macOS records the timeline too, but never reads or writes the Windows
+        # ADI provenance record or reads the saved profile back.
+        ui, events = channel(["ANISETTE"])
+        result = {"headers": HEADERS, "state": base64.b64encode(b"STATE-SECRET").decode(), "trace": TRACE}
+        with patch.multiple(desktop, TIMELINE_ENABLED=True, ADI_DIAGNOSTICS=False):
+            native, store = self.native(ui.ask, result=result)
+            native.headers(True)
+        self.assertTrue(timeline(events))
+        self.assertEqual(store.read.call_count, 1, "no extra readback")
+        self.assertEqual(store.write.call_count, 1, "the profile only, no provenance record")
+        for secret in SECRETS:
+            self.assertNotIn(secret, events.getvalue().decode())
 
     def test_fresh_provisioning_is_ordered_timestamped_and_secret_free(self):
         ui, events = channel(["ANISETTE"])
         result = {"headers": HEADERS, "state": base64.b64encode(b"STATE-SECRET").decode(), "trace": TRACE}
-        with patch.object(desktop, "TIMELINE_ENABLED", True):
+        with patch.multiple(desktop, TIMELINE_ENABLED=True, ADI_DIAGNOSTICS=True):
             native, _ = self.native(ui.ask, result=result)
             self.assertEqual(native.headers(True), HEADERS)
         rows = timeline(events)
@@ -77,13 +90,13 @@ class AuthTimelineTests(unittest.TestCase):
 
     def test_declined_dialog_and_failed_provisioning_are_recorded(self):
         ui, events = channel([])  # the dialog is cancelled
-        with patch.object(desktop, "TIMELINE_ENABLED", True):
+        with patch.multiple(desktop, TIMELINE_ENABLED=True, ADI_DIAGNOSTICS=True):
             native, _ = self.native(ui.ask)
             with self.assertRaises(Exception):
                 native.headers(True)
         self.assertEqual(timeline(events)[-1]["phase"], "adi_consent_declined")
         ui, events = channel(["ANISETTE"])
-        with patch.object(desktop, "TIMELINE_ENABLED", True):
+        with patch.multiple(desktop, TIMELINE_ENABLED=True, ADI_DIAGNOSTICS=True):
             native, store = self.native(ui.ask, result={"status": -45061, "requests": 3, "trace": TRACE})
             with self.assertRaisesRegex(ValueError, "status -45061 after 3"):
                 native.headers(True)
@@ -94,7 +107,7 @@ class AuthTimelineTests(unittest.TestCase):
 
     def test_saved_profile_skips_the_dialog_and_reports_incomplete_headers(self):
         ui, events = channel([])
-        with patch.object(desktop, "TIMELINE_ENABLED", True):
+        with patch.multiple(desktop, TIMELINE_ENABLED=True, ADI_DIAGNOSTICS=True):
             native, _ = self.native(ui.ask, state=b"STATE-SECRET", result={"headers": {"X-Apple-I-MD": "x"}})
             native.headers(True)
         rows = timeline(events)
@@ -104,7 +117,7 @@ class AuthTimelineTests(unittest.TestCase):
 
     def test_only_allowlisted_values_leave_the_process(self):
         ui, _ = channel()
-        with patch.object(desktop, "TIMELINE_ENABLED", True):
+        with patch.multiple(desktop, TIMELINE_ENABLED=True, ADI_DIAGNOSTICS=True):
             for phase, facts in (("not_a_phase", {}), ("apple_rejected", {"password": "x"}),
                                  ("adi_state", {"state": "SECRET"}), ("apple_rejected", {"code": "-29004"}),
                                  ("adi_state_saved", {"saved": 1})):
@@ -144,7 +157,7 @@ class AuthTimelineTests(unittest.TestCase):
 
     def test_apple_status_and_account_shape_reach_the_timeline(self):
         ui, events = channel()
-        with patch.object(desktop, "TIMELINE_ENABLED", True):
+        with patch.multiple(desktop, TIMELINE_ENABLED=True, ADI_DIAGNOSTICS=True):
             desktop.auth_timeline(ui.ask, "apple_status", code=-20970, operation="srp-init",
                                   message="Your account information was entered incorrectly. Ask user@example.com",
                                   status_fields="ec:integer em:string", response_fields="Status:dict", srp_fields=0)

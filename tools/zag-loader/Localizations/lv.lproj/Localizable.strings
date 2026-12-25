@@ -1582,3 +1582,4 @@
 "Diagnostics: no exception context available." = "Diagnostika: izņēmuma konteksts nav pieejams.";
 "Nothing was installed. The signed copy was rejected before installation." = "Nekas netika instalēts. Parakstītā kopija tika noraidīta pirms instalēšanas.";
 "Your Apple ID signed in, but it has only a paid Apple Developer Program team. This version of Zag Loader signs apps only with a free Personal Team, so nothing was changed. Support for paid teams is planned." = "Jūsu Apple ID ir pieteicies, taču tam ir tikai maksas Apple Developer Program komanda. Šī Zag Loader versija paraksta lietotnes tikai ar bezmaksas Personal Team, tāpēc nekas netika mainīts. Maksas komandu atbalsts ir plānots.";
+"Apple's developer service is temporarily unavailable. Zag Loader is retrying automatically…" = "Apple izstrādātāju pakalpojums īslaicīgi nav pieejams. Zag Loader automātiski mēģina vēlreiz…";

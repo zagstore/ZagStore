@@ -1582,3 +1582,4 @@
 "Diagnostics: no exception context available." = "Tanılama: istisna bağlamı yok.";
 "Nothing was installed. The signed copy was rejected before installation." = "Hiçbir şey yüklenmedi. İmzalı kopya yüklemeden önce reddedildi.";
 "Your Apple ID signed in, but it has only a paid Apple Developer Program team. This version of Zag Loader signs apps only with a free Personal Team, so nothing was changed. Support for paid teams is planned." = "Apple Kimliğinizle oturum açıldı, ancak yalnızca ücretli bir Apple Developer Program ekibi var. Zag Loader'ın bu sürümü uygulamaları yalnızca ücretsiz bir Personal Team ile imzalar, bu nedenle hiçbir şey değiştirilmedi. Ücretli ekip desteği planlanıyor.";
+"Apple's developer service is temporarily unavailable. Zag Loader is retrying automatically…" = "Apple'ın geliştirici hizmeti geçici olarak kullanılamıyor. Zag Loader otomatik olarak yeniden deniyor…";

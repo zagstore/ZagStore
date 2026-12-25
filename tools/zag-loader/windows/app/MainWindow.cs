@@ -120,6 +120,7 @@ public sealed partial class MainWindow : Window
 
     internal MainWindow(bool smoke)
     {
+        Engine.AuthHistoryPath = AuthHistoryPath;
         preferences = smoke ? new() : LoadPreferences();
         isolatedPreferences = smoke;
         // Remembered Apple IDs are shown from the first frame; sessions follow.
@@ -1122,9 +1123,16 @@ public sealed partial class MainWindow : Window
         cancel.SetBinding(VisibilityProperty,new System.Windows.Data.Binding("Visibility") { Source = progress });
         cancel.Click += (_,_) =>
         {
-            bool continuing = continuationProgress;
+            bool continuing = continuationProgress, retrying = developerRetryWaiting;
             if (!Engine.Cancel()) return;
-            if (continuing)
+            if (retrying)
+            {
+                // The engine stops with this process tree: the request is not repeated.
+                developerRetryWaiting = false;
+                authTimeline.App("developer_retry_cancelled");
+                progressLabel.Text = status.Text = T("Cancelling sign-in.");
+            }
+            else if (continuing)
             {
                 // The engine stops with this process tree: no further Apple request.
                 authTimeline.App("reauth_continuation_cancelled");
@@ -2263,6 +2271,41 @@ public sealed partial class MainWindow : Window
         Require(pt.Get("Sign In") == "Iniciar sessão" && pt.Get("Sign Out") == "Encerrar sessão", "Portuguese account terms");
         status.Text = T("Ready");
         Console.Error.WriteLine("PASS: continuation smoke test (finishing status, Cancel during the wait, cleared afterwards, Portuguese)");
+        DeveloperRetrySmoke();
+    }
+
+    /// Installed developer-access retry smoke test (CI only): the engine's retry
+    /// messages, replayed, show the localised retry status with a Cancel link
+    /// during the wait and clear afterwards; the phrase is translated everywhere.
+    private void DeveloperRetrySmoke()
+    {
+        static void Require(bool ok, string what)
+        {
+            if (!ok) throw new InvalidOperationException("Developer retry smoke test: " + what);
+        }
+        static JsonElement Message(string json) => JsonDocument.Parse(json).RootElement.Clone();
+        const string retrying = "Apple's developer service is temporarily unavailable. Zag Loader is retrying automatically…";
+        Require(progress.Visibility != Visibility.Visible, "progress shown before the wait");
+        ObserveProgress(Message("{\"type\":\"service_retry\",\"phase\":\"scheduled\",\"operation\":\"list-teams\",\"status\":503,\"delay\":10,\"retry_after\":\"absent\"}"));
+        UpdateLayout();
+        Require(status.Text == T(retrying) && progressLabel.Text == status.Text, "retry status not shown");
+        Require(progress.Visibility == Visibility.Visible && cancelText.Text == T("Cancel") && developerRetryWaiting,
+                "Cancel not offered during the wait");
+        ObserveProgress(Message("{\"type\":\"service_retry\",\"phase\":\"resuming\",\"operation\":\"list-teams\"}"));
+        ObserveProgress(Message("{\"type\":\"service_retry\",\"phase\":\"outcome\",\"operation\":\"list-teams\",\"outcome\":\"succeeded\",\"status\":null}"));
+        Require(progress.Visibility != Visibility.Visible && cancelText.Text == T("Cancel installation") && !developerRetryWaiting,
+                "wait UI not cleared");
+        // An unknown operation is ignored, never shown.
+        ObserveProgress(Message("{\"type\":\"service_retry\",\"phase\":\"scheduled\",\"operation\":\"submitCSR\",\"status\":503,\"delay\":10,\"retry_after\":\"absent\"}"));
+        Require(progress.Visibility != Visibility.Visible && !developerRetryWaiting, "unknown operation shown");
+        var catalogue = new Localisation();
+        foreach (var tag in catalogue.Languages)
+        {
+            catalogue.Select(tag);
+            Require(tag.StartsWith("en", StringComparison.Ordinal) == (catalogue.Get(retrying) == retrying), $"{tag}: untranslated retry phrase");
+        }
+        status.Text = T("Ready");
+        Console.Error.WriteLine("PASS: developer retry smoke test (retry status, Cancel during the wait, cleared afterwards, 40 catalogues)");
     }
 
     /// Installed recovery smoke test (CI only). Packaged window, catalogues and
@@ -2683,10 +2726,15 @@ public sealed partial class MainWindow : Window
         "Zag Loader " + VersionLabel(CurrentVersion.ToString(3),CurrentVersion.Revision) + " Windows\nRevision " + BuildRevision.Current + "\n";
 
     /// Copy Diagnostics: the failure report and this session's recovery lifecycle.
+    private static string AuthHistoryPath => Path.Combine(UserDirectory, "Diagnostics", "auth-history.jsonl");
+
     private string DiagnosticsReport()
     {
         var report = diagnosticText.Length > 0 ? diagnosticText : DiagnosticsHeader();
-        return recoveryLog.IsEmpty ? report : report.TrimEnd('\n') + "\nRecovery:\n" + recoveryLog.Text;
+        if (!recoveryLog.IsEmpty) report = report.TrimEnd('\n') + "\nRecovery:\n" + recoveryLog.Text;
+        // Earlier launches: the bounded, sanitised history, read only when copying.
+        var history = AuthTimeline.HistoryText(AuthHistoryPath);
+        return report.TrimEnd('\n') + "\nEarlier sign-in history (this PC, newest last):\n" + (history.Length > 0 ? history : "none") + "\n";
     }
 
     private Task<JsonElement> RunEngineAsync(IEnumerable<string> arguments, Action<JsonElement>? observe = null) =>
@@ -2723,6 +2771,33 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    /// True while the engine waits to repeat a developer-access request once.
+    private bool developerRetryWaiting;
+
+    private void ObserveDeveloperRetry(JsonElement message)
+    {
+        if (message.Text("operation") is not ("apptokens" or "list-teams")) return;
+        switch (message.Text("phase"))
+        {
+            case "scheduled" or "resuming":
+                developerRetryWaiting = true;
+                status.Text = T("Apple's developer service is temporarily unavailable. Zag Loader is retrying automatically…");
+                if (progress.Visibility != Visibility.Visible)
+                {
+                    continuationProgress = true;
+                    cancelText.Text = T("Cancel");
+                    progress.IsIndeterminate = true;
+                    progress.Visibility = Visibility.Visible;
+                }
+                if (continuationProgress) progressLabel.Text = status.Text;
+                break;
+            case "declined" or "outcome":
+                developerRetryWaiting = false;
+                EndContinuationProgress();
+                break;
+        }
+    }
+
     private void EndContinuationProgress()
     {
         if (!continuationProgress) return;
@@ -2736,6 +2811,8 @@ public sealed partial class MainWindow : Window
         authTimeline.Observe(message);
         if (message.Text("type") == "auth_continuation")
             ObserveContinuation(message);
+        if (message.Text("type") == "service_retry")
+            ObserveDeveloperRetry(message);
         if (message.Text("type") == "adi_recovery_available" && sessionEmail is { } submitted)
             recoveryAccount = submitted;
         var phase = message.Text("phase");

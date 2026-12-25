@@ -1582,3 +1582,4 @@
 "Diagnostics: no exception context available." = "Diagnostika: kontext výnimky nie je k dispozícii.";
 "Nothing was installed. The signed copy was rejected before installation." = "Nič nebolo nainštalované. Podpísaná kópia bola pred inštaláciou odmietnutá.";
 "Your Apple ID signed in, but it has only a paid Apple Developer Program team. This version of Zag Loader signs apps only with a free Personal Team, so nothing was changed. Support for paid teams is planned." = "Vaše Apple ID je prihlásené, ale má iba platený tím Apple Developer Program. Táto verzia Zag Loader podpisuje aplikácie iba pomocou bezplatného Personal Team, takže sa nič nezmenilo. Podpora platených tímov sa plánuje.";
+"Apple's developer service is temporarily unavailable. Zag Loader is retrying automatically…" = "Vývojárska služba Apple je dočasne nedostupná. Zag Loader to automaticky skúša znova…";

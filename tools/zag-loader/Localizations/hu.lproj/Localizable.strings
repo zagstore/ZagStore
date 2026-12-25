@@ -1582,3 +1582,4 @@
 "Diagnostics: no exception context available." = "Diagnosztika: nem áll rendelkezésre kivételkörnyezet.";
 "Nothing was installed. The signed copy was rejected before installation." = "Semmi sem lett telepítve. Az aláírt példányt a telepítés előtt elutasította a rendszer.";
 "Your Apple ID signed in, but it has only a paid Apple Developer Program team. This version of Zag Loader signs apps only with a free Personal Team, so nothing was changed. Support for paid teams is planned." = "Az Apple ID bejelentkezett, de csak fizetős Apple Developer Program-csapata van. A Zag Loader ezen verziója csak ingyenes Personal Teammel írja alá az appokat, ezért semmi sem változott. A fizetős csapatok támogatása tervben van.";
+"Apple's developer service is temporarily unavailable. Zag Loader is retrying automatically…" = "Az Apple fejlesztői szolgáltatása átmenetileg nem érhető el. A Zag Loader automatikusan újrapróbálkozik…";

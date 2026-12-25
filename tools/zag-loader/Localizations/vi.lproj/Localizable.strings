@@ -1582,3 +1582,4 @@
 "Diagnostics: no exception context available." = "Chẩn đoán: không có ngữ cảnh ngoại lệ.";
 "Nothing was installed. The signed copy was rejected before installation." = "Không có gì được cài đặt. Bản sao đã ký bị từ chối trước khi cài đặt.";
 "Your Apple ID signed in, but it has only a paid Apple Developer Program team. This version of Zag Loader signs apps only with a free Personal Team, so nothing was changed. Support for paid teams is planned." = "Apple ID của bạn đã đăng nhập, nhưng chỉ có một nhóm Apple Developer Program trả phí. Phiên bản Zag Loader này chỉ ký ứng dụng bằng Personal Team miễn phí, nên không có gì bị thay đổi. Hỗ trợ cho nhóm trả phí đã được lên kế hoạch.";
+"Apple's developer service is temporarily unavailable. Zag Loader is retrying automatically…" = "Dịch vụ nhà phát triển của Apple tạm thời không khả dụng. Zag Loader đang tự động thử lại…";

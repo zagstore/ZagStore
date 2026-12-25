@@ -23,6 +23,9 @@ internal static class Engine
 
     internal static bool Flag(this JsonElement value, string name) => value.Field(name).ValueKind == JsonValueKind.True;
 
+    /// %LOCALAPPDATA%\Zag Loader\Diagnostics\auth-history.jsonl, set by the main window.
+    internal static string? AuthHistoryPath { get; set; }
+
     private static Process Start(string file, IEnumerable<string> arguments, Analytics? analytics = null)
     {
         if (!File.Exists(file))
@@ -38,6 +41,8 @@ internal static class Engine
         analytics?.AddEnvironment(info.Environment);
         // Not secret: lets the engine record which build provisioned an ADI device.
         info.Environment["ZAG_LOADER_REVISION"] = BuildRevision.Current;
+        // Bounded, sanitised authentication history (auth_history.py), kept across launches.
+        if (AuthHistoryPath is { } history) info.Environment["ZAG_AUTH_HISTORY"] = history;
         foreach (var argument in arguments)
             info.ArgumentList.Add(argument);
         return Process.Start(info) ?? throw new InvalidOperationException("Could not launch the Zag Loader helper.");

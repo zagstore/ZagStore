@@ -60,6 +60,9 @@
   ],
   "diagnostics": [
    "Zag Loader ",
+   "Apple developer session",
+   "Apple certificate revocation",
+   "Apple device registration",
    "Signed release discovery",
    "Official IPA download"
   ]

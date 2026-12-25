@@ -96,6 +96,42 @@ foreach (var unsafeEvent in new[] {
 Check(AuthTimeline.Line(Event("{\"type\":\"auth_timeline\",\"phase\":\"apple_status\",\"t\":9,\"code\":-20970,\"srp_fields\":0,\"operation\":\"srp-init\",\"status_fields\":\"ec:integer em:string\",\"response_fields\":\"Status:dict\",\"message\":\"Your account information was entered incorrectly.\"}"))
       == "+9 ms apple_status code=-20970 srp_fields=0 operation=srp-init status_fields=ec:integer em:string response_fields=Status:dict message=“Your account information was entered incorrectly.”",
       "Apple's own message and the response shape are shown");
+// The developer-access retry and the bounded history (same rules as DesktopAuthHistory.swift).
+Check(AuthTimeline.Line(Event("{\"type\":\"auth_timeline\",\"phase\":\"developer_retry_scheduled\",\"t\":812,\"operation\":\"list-teams\",\"status\":503,\"retry_after\":\"absent\",\"delay\":10}"))
+      == "+812 ms developer_retry_scheduled status=503 operation=list-teams delay=10 retry_after=absent",
+      "a developer-access retry decision is shown");
+Check(AuthTimeline.Line(Event("{\"type\":\"auth_timeline\",\"phase\":\"developer_retry_outcome\",\"t\":9000,\"operation\":\"apptokens\",\"outcome\":\"succeeded\"}"))
+      == "+9000 ms developer_retry_outcome operation=apptokens outcome=succeeded", "a retry outcome is shown");
+Check(AuthTimeline.Line(Event("{\"type\":\"auth_timeline\",\"phase\":\"apple_rejected\",\"t\":5,\"stage\":\"Apple developer session\",\"trace\":\"apptokens 200 (text/xml, 9 B) > developer-services 503 (text/html, 0 B)\"}"))
+      == "+5 ms apple_rejected trace=apptokens 200 (text/xml, 9 B) > developer-services 503 (text/html, 0 B) stage=“Apple developer session”",
+      "the failing stage and request are shown");
+foreach (var unsafeRetry in new[] {
+    "{\"type\":\"auth_timeline\",\"phase\":\"apple_rejected\",\"t\":5,\"stage\":\"Anything else\"}",
+    "{\"type\":\"auth_timeline\",\"phase\":\"apple_rejected\",\"t\":5,\"token\":\"TOKEN\"}",
+    "{\"type\":\"auth_timeline\",\"phase\":\"developer_retry_scheduled\",\"t\":5,\"delay\":121}",
+    "{\"type\":\"auth_timeline\",\"phase\":\"developer_retry_outcome\",\"t\":5,\"outcome\":\"retried\"}",
+    "{\"type\":\"auth_timeline\",\"phase\":\"apple_signed_in\",\"t\":40,\"at\":\"2026-12-25T00:14:33Z\",\"run\":\"a086b692\"}" })
+    Check(AuthTimeline.Line(Event(unsafeRetry)) is null, "rejected timeline event: " + unsafeRetry);
+Check(AuthTimeline.Line(Event("{\"type\":\"auth_timeline\",\"phase\":\"apple_signed_in\",\"t\":40,\"at\":\"2026-12-25T00:14:33Z\",\"run\":\"a086b692\"}"), history: true)
+      == "2026-12-25T00:14:33Z [a086b692] +40 ms apple_signed_in", "a history line shows its time and run");
+{
+    var directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(directory);
+    try
+    {
+        var file = Path.Combine(directory, "auth-history.jsonl");
+        var lines = new List<string> { "not json", "{\"type\":\"auth_timeline\",\"phase\":\"apple_rejected\",\"t\":1,\"at\":\"2026-12-25T00:00:00Z\",\"run\":\"00000000\",\"token\":\"x\"}" };
+        for (int index = 0; index < AuthTimeline.HistoryLines + 5; index++)
+            lines.Add("{\"type\":\"auth_timeline\",\"phase\":\"apple_signed_in\",\"t\":" + index + ",\"at\":\"2026-12-25T00:00:00Z\",\"run\":\"0000abcd\"}");
+        File.WriteAllLines(file, lines);
+        var shown = AuthTimeline.HistoryText(file).Split('\n');
+        Check(shown.Length == AuthTimeline.HistoryLines && shown[0] == "2026-12-25T00:00:00Z [0000abcd] +5 ms apple_signed_in"
+              && !shown.Any(line => line.Contains("token")), "the history shows the newest validated lines, oldest first");
+        Check(AuthTimeline.HistoryText(Path.Combine(directory, "missing.jsonl")) == "" && AuthTimeline.HistoryText(null) == "",
+              "a missing history is empty");
+    }
+    finally { Directory.Delete(directory, true); }
+}
 foreach (var unsafeStatus in new[] {
     "{\"type\":\"auth_timeline\",\"phase\":\"apple_status\",\"t\":1,\"message\":\"mail me at a@b.example\"}",
     "{\"type\":\"auth_timeline\",\"phase\":\"apple_status\",\"t\":1,\"message\":\"call 5550109999\"}",

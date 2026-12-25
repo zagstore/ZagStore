@@ -628,7 +628,10 @@ class CredentialLifecycleTests(unittest.TestCase):
         self.assertEqual(portal.handle({"event": "password"}), "first-secret")
         self.assertIsNone(portal._pending_password)
         self.assertEqual(portal.handle({"event": "password"}), "retry-secret")
-        events = [json.loads(line) for line in output.getvalue().splitlines()]
+        rows = [json.loads(line) for line in output.getvalue().splitlines()]
+        # Timeline events (no secrets, checked below) accompany the prompts.
+        self.assertTrue(all(e["type"] in ("prompt", "auth_timeline") for e in rows))
+        events = [e for e in rows if e["type"] == "prompt"]
         self.assertEqual([e["message"] for e in events],
                          ["Apple ID credentials: ", "Apple ID password: "])
         self.assertTrue(all(e["secure"] for e in events))

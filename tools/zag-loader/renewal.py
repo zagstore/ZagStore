@@ -195,6 +195,8 @@ class Portal:
             require(0 < len(raw) <= 512 * 1024, "Invalid downloaded profile")
             self.downloaded[identifier] = raw
             return True
+        if event == "service_retry":
+            return desktop.service_retry_event(message, None)
         if event == "failure":
             raise ValueError("Apple could not provide the requested profiles")
         raise ValueError("Unexpected renewal protocol event")

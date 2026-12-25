@@ -15,7 +15,7 @@ trap 'rm -rf "$TEMP"' EXIT
 
 mkdir -p "$TEMP/package/tools/zag-loader" "$TEMP/package/scripts" "$TEMP/package/helpers" \
     "$TEMP/package/AppleAuthCore/zag-isideload/src/assets"
-for name in zag_loader.py desktop.py handoff.py releases.py ui_protocol.py native_preflight.py ipa_preview.py renewal.py; do
+for name in zag_loader.py desktop.py handoff.py releases.py ui_protocol.py native_preflight.py ipa_preview.py renewal.py auth_history.py; do
     cp "$ROOT/tools/zag-loader/$name" "$TEMP/package/tools/zag-loader/$name"
 done
 if [[ -n "${ZAG_INSTALLER_TVOS_HELPER:-}" ]]; then

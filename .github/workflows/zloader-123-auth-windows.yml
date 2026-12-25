@@ -108,7 +108,7 @@ jobs:
           $dll = @(Get-ChildItem (Join-Path $env:RUNNER_TEMP 'reused-components') -Recurse -File -Filter 'apple_auth_client.dll')
           if ($dll.Count -ne 1) { throw 'Expected one ADI client DLL' }
           $env:ZAG_TEST_WINDOWS_ADI_DLL = $dll[0].FullName
-          python -B -m unittest -v test_windows_anisette test_auth_timeline test_adi_recovery test_windows_credentials
+          python -B -m unittest -v test_windows_anisette test_auth_timeline test_auth_history test_adi_recovery test_windows_credentials
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Protocol and parity tests; all 40 language catalogues validated (the catalogue merge tool is macOS-only and tested there)
         working-directory: tools/zag-loader
@@ -149,7 +149,7 @@ jobs:
           Write-Host "PASS: packaged app records 1.2.3+$env:GITHUB_SHA, file version 1.2.3.8"
           $source = 'tools/zag-loader'
           $files = @(Get-ChildItem "$source/Localizations" -Recurse -File | ForEach-Object { [IO.Path]::GetRelativePath($source, $_.FullName) }) +
-                   @('desktop.py', 'ui_protocol.py', 'adi_recovery.py', 'windows_anisette.py', 'windows_credentials.py')
+                   @('desktop.py', 'ui_protocol.py', 'adi_recovery.py', 'auth_history.py', 'windows_anisette.py', 'windows_credentials.py')
           foreach ($relative in $files) {
             $packaged = Join-Path $check "tools/zag-loader/$relative"
             if (-not (Test-Path -LiteralPath $packaged -PathType Leaf)) { throw "Not packaged: $relative" }

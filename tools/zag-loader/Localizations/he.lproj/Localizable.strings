@@ -1582,3 +1582,4 @@
 "Diagnostics: no exception context available." = "אבחון: אין הקשר חריגה זמין.";
 "Nothing was installed. The signed copy was rejected before installation." = "דבר לא הותקן. העותק החתום נדחה לפני ההתקנה.";
 "Your Apple ID signed in, but it has only a paid Apple Developer Program team. This version of Zag Loader signs apps only with a free Personal Team, so nothing was changed. Support for paid teams is planned." = "ה‑Apple ID שלך מחובר, אבל יש לו רק צוות בתשלום של Apple Developer Program. גרסה זו של Zag Loader חותמת יישומים רק עם Personal Team חינמי, ולכן דבר לא שונה. תמיכה בצוותים בתשלום מתוכננת.";
+"Apple's developer service is temporarily unavailable. Zag Loader is retrying automatically…" = "שירות המפתחים של Apple אינו זמין זמנית. Zag Loader מנסה שוב באופן אוטומטי…";

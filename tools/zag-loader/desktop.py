@@ -620,6 +620,44 @@ def continuation_event(message, approve):
     return True
 
 
+def service_retry_event(message, approve):
+    """The engine's bounded developer-access retry: validate, record, show.
+
+    `waiting` is the engine's once-a-second check during the wait: answering
+    True lets it continue. If this process is gone (cancelled), the engine stops
+    at once without repeating the request."""
+    phase = message.get("phase")
+    require(phase in ("scheduled", "declined", "waiting", "resuming", "outcome")
+            and message.get("operation") in SERVICE_RETRY_OPERATIONS, "Invalid developer-access retry")
+    facts = {"operation": message["operation"]}
+    if phase == "waiting":
+        require(type(message.get("remaining")) is int and 0 <= message["remaining"] < 120, "Invalid developer-access retry")
+        return True
+    if phase in ("scheduled", "declined"):
+        require(type(message.get("status")) is int and message["status"] in (502, 503, 504)
+                and message.get("retry_after") in CONTINUATION_RETRY_AFTER, "Invalid developer-access retry")
+        facts.update(status=message["status"], retry_after=message["retry_after"])
+        if phase == "scheduled":
+            require(type(message.get("delay")) is int and 1 <= message["delay"] <= 120, "Invalid developer-access retry")
+            facts["delay"] = message["delay"]
+    elif phase == "outcome":
+        status = message.get("status")
+        require(message.get("outcome") in SERVICE_RETRY_OUTCOMES
+                and (status is None or (type(status) is int and status in (502, 503, 504))), "Invalid developer-access retry")
+        facts["outcome"] = message["outcome"]
+        if status is not None:
+            facts["status"] = status
+    auth_timeline(approve, "developer_retry_" + phase, **facts)
+    from ui_protocol import Channel
+    channel = getattr(approve, "__self__", None)
+    if isinstance(channel, Channel):
+        channel.service_retry(phase, **facts)
+    else:
+        print("Developer access retry: " + " ".join([phase] + [f"{k}={v}" for k, v in facts.items()]),
+              file=__import__("sys").stderr, flush=True)
+    return True
+
+
 def two_factor(event, approve):
     numbers = [number for number in event["numbers"]
                if re.fullmatch(r"[0-9]{2}", number["last_two"])][:20]
@@ -699,9 +737,13 @@ def portable_authentication_identity(state):
         return None
 
 
-# Windows-only sanitised authentication timeline (Zag Loader 1.2.3 diagnostics).
-# macOS keeps its existing protocol unchanged: its UI rejects unknown events.
-TIMELINE_ENABLED = os.name == "nt"
+# Sanitised authentication timeline (Zag Loader 1.2.3 diagnostics), on Windows
+# and macOS alike. Each event is also kept in the bounded local history
+# (auth_history.py) when the desktop app names its file.
+TIMELINE_ENABLED = True
+# Windows ADI extras: provenance record and saved-profile readback. These touch
+# the credential store beside the ADI identity, so macOS keeps its behaviour.
+ADI_DIAGNOSTICS = os.name == "nt"
 _TIMELINE_START = time.monotonic()
 TIMELINE_PHASES = frozenset({
     "adi_identity_loaded", "adi_preflight", "adi_state", "adi_consent_requested",
@@ -713,7 +755,12 @@ TIMELINE_PHASES = frozenset({
     "apple_status", "apple_account_shape", "recovery_eligibility", "adi_provenance_saved", "apple_protocol",
     "reauth_continuation_scheduled", "reauth_continuation_declined", "reauth_continuation_resuming",
     "reauth_continuation_outcome",
+    "developer_retry_scheduled", "developer_retry_declined", "developer_retry_resuming",
+    "developer_retry_outcome",
 })
+# The bounded developer-access retry (engine auth::service_retry); fixed words only.
+SERVICE_RETRY_OPERATIONS = frozenset({"apptokens", "list-teams"})
+SERVICE_RETRY_OUTCOMES = frozenset({"succeeded", "service_unavailable", "failed"})
 # The post-verification continuation (engine auth::continuation); fixed words only.
 CONTINUATION_RETRY_AFTER = frozenset({"absent", "invalid", "seconds", "date"})
 CONTINUATION_OUTCOMES = frozenset({"signed_in", "verification_requested", "service_unavailable", "failed"})
@@ -832,11 +879,16 @@ def auth_timeline(approve, phase, **facts):
         elif key == "retry_after":
             require(value in CONTINUATION_RETRY_AFTER, "Invalid timeline value")
         elif key == "outcome":
-            require(value in CONTINUATION_OUTCOMES, "Invalid timeline value")
+            require(value in CONTINUATION_OUTCOMES | SERVICE_RETRY_OUTCOMES, "Invalid timeline value")
+        elif key == "stage":
+            from ui_protocol import APPLE_GUIDANCE
+            require(value in APPLE_GUIDANCE, "Invalid timeline value")
         else:
             raise ValueError("Invalid timeline field")
         event[key] = value
     channel.send(event)
+    import auth_history
+    auth_history.record(event)
 
 
 # Signing uses free Personal Teams only (1.2.3). The engine reports an Apple ID whose only
@@ -916,7 +968,7 @@ class NativeAnisette:
             # Whether this sign-in uses a saved profile (recovery may be offered).
             self.restored = self.state is not None
             facts = {}
-            if self.state is not None and TIMELINE_ENABLED:
+            if self.state is not None and ADI_DIAGNOSTICS:
                 try:
                     raw = self.store.read(provenance_item(self.item))
                 except (OSError, ValueError):
@@ -965,7 +1017,7 @@ class NativeAnisette:
             require(state and len(state) <= 1024 * 1024, "Invalid local ADI state")
             self.store.write(self.item, state)
             self.state = state
-            if TIMELINE_ENABLED:
+            if ADI_DIAGNOSTICS:
                 # Persistence check: the next launch must find this same profile.
                 auth_timeline(self.approve, "adi_state_saved", saved=self.store.read(self.item) == state)
                 # Provenance never blocks sign-in; a failure only leaves it unknown.
@@ -1342,10 +1394,12 @@ class Provisioning:
             from ui_protocol import AppleFailure
             failure = AppleFailure(message.get("stage"), code, message.get("network_hint"),
                                    message.get("trace"), message.get("retry_after"))
+            from ui_protocol import APPLE_GUIDANCE
+            stage = {"stage": failure.stage} if failure.stage in APPLE_GUIDANCE else {}
             if type(code) is int:
-                auth_timeline(self.approve, "apple_rejected", code=code, trace=failure.trace)
+                auth_timeline(self.approve, "apple_rejected", code=code, trace=failure.trace, **stage)
             else:
-                auth_timeline(self.approve, "apple_rejected", trace=failure.trace)
+                auth_timeline(self.approve, "apple_rejected", trace=failure.trace, **stage)
             sign_in = message.get("stage") == "Apple sign-in or verification"
             # The engine reports Apple's anisette resynchronisation demand
             # (GrandSlam Status.hsc 434 at srp-init) by its fixed guidance and
@@ -1388,6 +1442,8 @@ class Provisioning:
             raise failure
         if event == "auth_continuation":
             return continuation_event(message, self.approve)
+        if event == "service_retry":
+            return service_retry_event(message, self.approve)
         if event == "sign_in_trace":
             from ui_protocol import sanitized_trace
             trace = sanitized_trace(message.get("trace"))
@@ -1665,7 +1721,7 @@ class AppIDInventory(Provisioning):
             self.inventory = {"maximum": maximum, "available": available, "rows": rows}
             return True
         require(event in ("native_identity", "native_headers", "password", "two_factor", "failure", "sign_in_trace", "auth_continuation",
-                          "saved_session", "session_rejected", "session_validated"),
+                          "service_retry", "saved_session", "session_rejected", "session_validated"),
                 "Read-only App ID inventory refused a provisioning event")
         return super().handle(message)
 
