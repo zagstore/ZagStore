@@ -2731,10 +2731,11 @@ public sealed partial class MainWindow : Window
     private string DiagnosticsReport()
     {
         var report = diagnosticText.Length > 0 ? diagnosticText : DiagnosticsHeader();
-        if (!recoveryLog.IsEmpty) report = report.TrimEnd('\n') + "\nRecovery:\n" + recoveryLog.Text;
         // Earlier launches: the bounded, sanitised history, read only when copying.
         var history = AuthTimeline.HistoryText(AuthHistoryPath);
-        return report.TrimEnd('\n') + "\nEarlier sign-in history (this PC, newest last):\n" + (history.Length > 0 ? history : "none") + "\n";
+        report = report.TrimEnd('\n') + "\nEarlier sign-in history (this PC, newest last):\n" + (history.Length > 0 ? history : "none") + "\n";
+        // Recovery stays the last section.
+        return recoveryLog.IsEmpty ? report : report.TrimEnd('\n') + "\nRecovery:\n" + recoveryLog.Text;
     }
 
     private Task<JsonElement> RunEngineAsync(IEnumerable<string> arguments, Action<JsonElement>? observe = null) =>
