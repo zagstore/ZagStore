@@ -440,7 +440,9 @@ public sealed partial class MainWindow : Window
             message.StartsWith(T("Apple TV connection verified"),StringComparison.CurrentCulture) ||
             message.StartsWith(T("Wi-Fi debugging enabled"),StringComparison.CurrentCulture) ? DesktopNoticeKind.Success : DesktopNoticeKind.Information;
         dismissedNotices.Remove("operation-result"); // each explicit operation gets its own result
-        Action? retry = (kind is DesktopNoticeKind.Error or DesktopNoticeKind.Warning) && (diagnosticText.Length > 0 || !recoveryLog.IsEmpty)
+        // Failures use the original red link below the main pill, not a duplicate
+        // plain button in the notice. Non-fatal warnings may still copy details.
+        Action? retry = kind == DesktopNoticeKind.Warning && (diagnosticText.Length > 0 || !recoveryLog.IsEmpty)
             ? () => { try { Clipboard.SetText(DiagnosticsReport()); } catch (System.Runtime.InteropServices.COMException) { } } : null;
         // Persistent on the error notice: independent of the list and of a dismissed modal.
         Action? recover = recoveryEmail is { } eligible ? () => { if (!busy) _ = OfferAdiRecoveryAsync(eligible, AdiRecovery.Source.Notice); } : null;
@@ -1196,6 +1198,18 @@ public sealed partial class MainWindow : Window
         sealArea.Children.Add(installReadinessCard);
         sealArea.Children.Add(seal);
         sealArea.Children.Add(cancel);
+        copyDiagnostics = new Button { Cursor = System.Windows.Input.Cursors.Hand,
+            HorizontalAlignment = HorizontalAlignment.Center, Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0), Margin = new Thickness(0,8,0,0),
+            Content = Label(T("Copy Diagnostics"),13,"Danger",true), Visibility = Visibility.Collapsed };
+        copyDiagnostics.Template = new ControlTemplate(typeof(Button)) { VisualTree = new FrameworkElementFactory(typeof(ContentPresenter)) };
+        AutomationProperties.SetName(copyDiagnostics,T("Copy Diagnostics"));
+        copyDiagnostics.Click += (_,_) =>
+        {
+            try { Clipboard.SetText(DiagnosticsReport()); }
+            catch (System.Runtime.InteropServices.COMException) { status.Text = T("Clipboard unavailable"); }
+        };
+        sealArea.Children.Add(copyDiagnostics);
         Docked(main,sealArea,Dock.Bottom);
         Docked(main,ChannelPicker(),Dock.Bottom);
         deviceList = new RefractionList();
@@ -1212,14 +1226,7 @@ public sealed partial class MainWindow : Window
 
         status = Label("");
         AutomationProperties.SetLiveSetting(status,AutomationLiveSetting.Polite);
-        copyDiagnostics = Action("Copy Diagnostics",(_,_) =>
-        {
-            try { Clipboard.SetText(DiagnosticsReport()); }
-            catch (System.Runtime.InteropServices.COMException) { status.Text = T("Clipboard unavailable"); }
-        });
-        copyDiagnostics.Visibility = Visibility.Collapsed;
         var notice = new DockPanel();
-        Docked(notice,copyDiagnostics,Dock.Right);
         notice.Children.Add(status);
         status.SetBinding(VisibilityProperty,new System.Windows.Data.Binding("Text") {
             Source = status, Converter = new NoticeVisibility(T("Ready")) });
@@ -2711,7 +2718,11 @@ public sealed partial class MainWindow : Window
             progress.Visibility = Visibility.Collapsed;
             FinishDesktopOperation(priorStatus,operationFailed,noticeRecovery);
             if (noticeRecovery is not null) RenderAccounts();
-            if (desktopNotices.ContainsKey("operation-result")) { status.Text = T("Ready"); copyDiagnostics.Visibility = Visibility.Collapsed; }
+            if (desktopNotices.ContainsKey("operation-result"))
+            {
+                status.Text = T("Ready");
+                copyDiagnostics.Visibility = operationFailed ? Visibility.Visible : Visibility.Collapsed;
+            }
             UpdateActions();
         }
         var offer = recoveryAccount;
@@ -2952,7 +2963,7 @@ public sealed partial class MainWindow : Window
             }
             finally { login.ClearPassword(); }
         }
-        if (message.StartsWith("Apple verification options:", StringComparison.Ordinal))
+        if (message == "Apple verification code: " || message.StartsWith("Apple verification options:", StringComparison.Ordinal))
         {
             var verification = new VerificationDialog(this, T, message);
             string? choice = verification.ShowDialog() == true ? verification.Answer : null;
@@ -3023,9 +3034,9 @@ public sealed partial class MainWindow : Window
 
     private Task AccountActionAsync(AccountAction action, string email) => action switch
     {
-        AccountAction.SignIn => SignInAsync(false),
-        AccountAction.CheckAppIds => AppIdsAsync(),
-        AccountAction.ManageCertificates => CertificatesAsync(),
+        AccountAction.SignIn => SignInAsync(false, email),
+        AccountAction.CheckAppIds => AppIdsAsync(email),
+        AccountAction.ManageCertificates => CertificatesAsync(email),
         AccountAction.SignOut => SignOutAsync(email, forget: false),
         AccountAction.SignOutAndForget => SignOutAsync(email, forget: true),
         AccountAction.SetUpNewDevice => OfferAdiRecoveryAsync(email, AdiRecovery.Source.Menu),
@@ -3038,10 +3049,11 @@ public sealed partial class MainWindow : Window
     private string? ReusableSession(string? email) =>
         SessionReuse.Account(email, accounts.Select(a => (a.Email, a.Expires)), DateTimeOffset.UtcNow);
 
-    private Task AppIdsAsync() => RunOperationAsync(OperationScope.Account, async () =>
+    private Task AppIdsAsync(string? account = null) => RunOperationAsync(OperationScope.Account, async () =>
     {
         var entries = new List<string>();
-        automaticSessionAccount = ReusableSession(preferences.Active);
+        sessionEmail = account ?? preferences.Active;
+        automaticSessionAccount = ReusableSession(sessionEmail);
         var inventory = await RunEngineAsync(["app-ids"], item =>
         {
             if (item.Text("type") == "app_id_row")
@@ -3140,11 +3152,12 @@ public sealed partial class MainWindow : Window
         status.Text = T("Signed out locally");
     });
 
-    private Task CertificatesAsync() => RunOperationAsync(OperationScope.Account, async () =>
+    private Task CertificatesAsync(string? requestedAccount = null) => RunOperationAsync(OperationScope.Account, async () =>
     {
         var rows = new List<CertificateRow>();
         status.Text = T("Loading certificates…");
-        automaticSessionAccount = ReusableSession(preferences.Active);
+        sessionEmail = requestedAccount ?? preferences.Active;
+        automaticSessionAccount = ReusableSession(sessionEmail);
         var result = await RunEngineAsync(["certificates"], message =>
         {
             if (message.Text("type") != "certificate_inventory_row")
@@ -3248,12 +3261,18 @@ public sealed partial class MainWindow : Window
                     1024 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
                 if (source.Length <= 0 || source.Length > 512L * 1024 * 1024)
                     throw new InvalidOperationException("Local candidate must be a nonempty IPA within the size limit.");
-                var digest = Convert.ToHexStringLower(await System.Security.Cryptography.SHA256.HashDataAsync(source));
                 var ipa = await Engine.InspectIpaAsync(file);
                 if (ipa.Text("bundle") != "app.zagstore.ios" || ipa.Text("version").Length == 0 || ipa.Text("build").Length == 0)
                     throw new InvalidOperationException("Choose an unsigned Zag Store candidate, not an ordinary IPA.");
                 if (LocalConfiguration(ipa) is not bool containersBuild)
                     throw new InvalidOperationException("This IPA is neither the Standard nor the Containers configuration. Apple ID installations support only these two.");
+                var checksum = new LocalChecksumDialog(this, T);
+                if (checksum.ShowDialog() != true)
+                {
+                    status.Text = T("Installation cancelled.");
+                    return;
+                }
+                var digest = checksum.Digest;
                 detectedContainers = containersBuild;
                 RefreshContainersOption();
                 arguments.Add("--automatic-setup-consent");

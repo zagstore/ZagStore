@@ -1,4 +1,4 @@
-name: Zag Loader ARM64 1.2.3 (8) private R7 final candidate (shared 0.6.4 engine)
+name: Zag Loader ARM64 1.2.3 (9) private R7 final candidate (shared 0.6.4 engine)
 
 # Start when the Intel build's exact dependency lockfile is supplied.
 # No source or production release is changed by this workflow.
@@ -30,7 +30,7 @@ jobs:
       ZAG_TVOS_DEVELOPMENT: '1'
       ZAG_TVOS_PUBLIC_RELEASE: '1'
       ZAG_LOADER_VERSION: '1.2.3'
-      ZAG_LOADER_BUILD: '8'
+      ZAG_LOADER_BUILD: '9'
       MACOSX_DEPLOYMENT_TARGET: '13.0'
       PYTHONDONTWRITEBYTECODE: '1'
     steps:
@@ -118,7 +118,7 @@ jobs:
           p = plistlib.loads((app / "Contents/Info.plist").read_bytes())
           assert p["SUPublicEDKey"] == os.environ["ZAG_LAUNCH_PUBLIC_KEY"]
           assert p["CFBundleShortVersionString"] == "1.2.3"
-          assert p["CFBundleVersion"] == "8"
+          assert p["CFBundleVersion"] == "9"
           assert p["ZagLaunchPreview"] is True
           assert p["ZagPairingHandoffDevelopment"] is True
           assert p["ZagLocalCandidateDevelopment"] is True
@@ -164,24 +164,24 @@ jobs:
 
           # The inner ditto ZIP preserves executable modes and framework links
           # when transported through the outer GitHub Actions artifact.
-          /usr/bin/ditto -c -k --sequesterRsrc --keepParent "$APP" "$OUT/Zag-Loader-1.2.3-build.8-arm64-r7-final.zip"
+          /usr/bin/ditto -c -k --sequesterRsrc --keepParent "$APP" "$OUT/Zag-Loader-1.2.3-build.9-arm64-r7-final.zip"
           (
             cd "$OUT"
-            /usr/bin/shasum -a 256 Zag-Loader-1.2.3-build.8-arm64-r7-final.zip > SHA256SUMS
+            /usr/bin/shasum -a 256 Zag-Loader-1.2.3-build.9-arm64-r7-final.zip > SHA256SUMS
             /usr/bin/shasum -a 256 -c SHA256SUMS
           )
           printf '%s\n' "$ZLOADER_SOURCE_REVISION" > "$OUT/source-revision.txt"
           cp tools/zag-loader/engine-manifest.json "$OUT/engine-manifest.json"
           git submodule status --recursive > "$OUT/submodules.txt"
           /usr/bin/shasum -a 256 tools/zag-loader/native-usb/Cargo.lock tools/zag-loader/native-tvos/Cargo.lock > "$OUT/native-locks.sha256"
-          printf '%s\n' 'Private ad-hoc signed ARM64 1.2.3 (8) test candidate r7-final; not a release, not notarised. Shared 0.6.4 engine. Physical Apple Silicon validation pending.' > "$OUT/README.txt"
+          printf '%s\n' 'Private ad-hoc signed ARM64 1.2.3 (9) test candidate r7-final; not a release, not notarised. Shared 0.6.4 engine. Physical Apple Silicon validation pending.' > "$OUT/README.txt"
 
       - name: Upload ARM64 build artifact (no release or feed publication)
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: zag-loader-1.2.3-build.8-arm64-r7-final
+          name: zag-loader-1.2.3-build.9-arm64-r7-final
           path: |
-            ${{ runner.temp }}/zloader-ci/Zag-Loader-1.2.3-build.8-arm64-r7-final.zip
+            ${{ runner.temp }}/zloader-ci/Zag-Loader-1.2.3-build.9-arm64-r7-final.zip
             ${{ runner.temp }}/zloader-ci/SHA256SUMS
             ${{ runner.temp }}/zloader-ci/source-revision.txt
             ${{ runner.temp }}/zloader-ci/submodules.txt

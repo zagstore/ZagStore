@@ -162,7 +162,7 @@ jobs:
           $upstream = Join-Path $env:RUNNER_TEMP 'apple-auth'
           git clone --quiet https://github.com/apple-auth/apple-auth $upstream
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          git -C $upstream checkout --quiet 98c862f7bebc8283a9b87f1578e703f0765dc81d
+          git -C $upstream checkout --quiet e262cd68a79be35258e85d859918bbdb5cdfe745
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $build = Join-Path $env:RUNNER_TEMP 'apple-auth-build'
           $stage = Join-Path $env:RUNNER_TEMP 'apple-auth-stage'

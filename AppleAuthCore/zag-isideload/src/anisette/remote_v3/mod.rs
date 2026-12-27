@@ -864,6 +864,8 @@ mod persistence_tests {
     }
 
     fn provider(read: Option<Option<Vec<u8>>>) -> (RemoteV3AnisetteProvider, Arc<Mutex<Vec<Vec<u8>>>>) {
+        // Keep the pinned ring TLS backend; PQ migration is a separate compatibility change.
+        #[allow(deprecated, reason = "Preserve the approved ring TLS backend")]
         let _ = rustls::crypto::ring::default_provider().install_default();
         let writes = Arc::new(Mutex::new(Vec::new()));
         let storage = Recording { read, writes: writes.clone() };
@@ -914,6 +916,8 @@ mod persistence_tests {
     }
 
     fn sharing(storage: &Arc<crate::util::storage::InMemoryStorage>, scope: &str, exchange: fn(&mut AnisetteState) -> Result<(), Report>) -> RemoteV3AnisetteProvider {
+        // Keep the pinned ring TLS backend; PQ migration is a separate compatibility change.
+        #[allow(deprecated, reason = "Preserve the approved ring TLS backend")]
         let _ = rustls::crypto::ring::default_provider().install_default();
         let mut provider = RemoteV3AnisetteProvider::new("https://anisette.example", Box::new(Shared(storage.clone())), "S".into())
             .unwrap()
@@ -1093,6 +1097,8 @@ mod persistence_tests {
         url: &str,
         exchange: fn(&mut AnisetteState) -> Result<(), Report>,
     ) -> RemoteV3AnisetteProvider {
+        // Keep the pinned ring TLS backend; PQ migration is a separate compatibility change.
+        #[allow(deprecated, reason = "Preserve the approved ring TLS backend")]
         let _ = rustls::crypto::ring::default_provider().install_default();
         let mut provider = RemoteV3AnisetteProvider::new(url, Box::new(Shared(storage.clone())), "S".into())
             .unwrap()
@@ -1169,6 +1175,8 @@ mod persistence_tests {
             .store_data(ANISETTE_STATE_KEY, &stored(&AnisetteState { keychain_identifier: [1; 16], adi_pb: Some(vec![9]) }))
             .unwrap();
         let gs = Arc::new(GrandSlam::offline_for_tests());
+        // Keep the pinned ring TLS backend; PQ migration is a separate compatibility change.
+        #[allow(deprecated, reason = "Preserve the approved ring TLS backend")]
         let _ = rustls::crypto::ring::default_provider().install_default();
         let mut p = RemoteV3AnisetteProvider::new("https://a.example", Box::new(FailMarker(storage.clone())), "S".into())
             .unwrap()
@@ -1294,6 +1302,8 @@ mod persistence_tests {
         // is never state without a marker for another provider to adopt.
         let backing = Arc::new(crate::util::storage::InMemoryStorage::new());
         let gs = Arc::new(GrandSlam::offline_for_tests());
+        // Keep the pinned ring TLS backend; PQ migration is a separate compatibility change.
+        #[allow(deprecated, reason = "Preserve the approved ring TLS backend")]
         let _ = rustls::crypto::ring::default_provider().install_default();
         let mut a = RemoteV3AnisetteProvider::new("https://a.example", Box::new(FailStateWrite(backing.clone())), "S".into())
             .unwrap()

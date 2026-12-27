@@ -109,6 +109,15 @@ class CertificateInventoryTests(unittest.TestCase):
 
 
 class PersistentSessionTests(unittest.TestCase):
+    # The engine's own (isideload) sign-in relay, now behind APPLE_AUTH_SIGN_IN;
+    # the apple-auth path is covered by test_apple_auth_sign_in.py.
+    def setUp(self):
+        self._apple_auth = desktop.APPLE_AUTH_SIGN_IN
+        desktop.APPLE_AUTH_SIGN_IN = False
+
+    def tearDown(self):
+        desktop.APPLE_AUTH_SIGN_IN = self._apple_auth
+
     def portal(self, keep=True, saved=None, email="test@example.com"):
         from ui_protocol import Channel
         wire = (json.dumps({"value": json.dumps({"email": email, "password": "", "keep": keep})}) + "\n").encode()
@@ -607,6 +616,15 @@ class IdentityTests(unittest.TestCase):
 
 
 class CredentialLifecycleTests(unittest.TestCase):
+    # The engine's own (isideload) sign-in relay, now behind APPLE_AUTH_SIGN_IN;
+    # the apple-auth path is covered by test_apple_auth_sign_in.py.
+    def setUp(self):
+        self._apple_auth = desktop.APPLE_AUTH_SIGN_IN
+        desktop.APPLE_AUTH_SIGN_IN = False
+
+    def tearDown(self):
+        desktop.APPLE_AUTH_SIGN_IN = self._apple_auth
+
     def portal(self, replies):
         from ui_protocol import Channel
         wire = b"".join((json.dumps({"value": value}) + "\n").encode()

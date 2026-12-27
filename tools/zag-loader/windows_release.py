@@ -3,6 +3,8 @@
 import base64
 from contextlib import contextmanager
 import datetime as dt
+from email.utils import parsedate_to_datetime
+import math
 import hashlib
 import http.client
 import json
@@ -14,7 +16,15 @@ import tempfile
 import time
 from urllib.parse import urljoin, urlsplit
 
-from windows_credentials import WindowsCredentials
+if __import__("sys").platform == "win32":
+    from windows_credentials import WindowsCredentials
+else:
+    def WindowsCredentials():
+        from windows_credentials import WindowsCredentials as credentials
+        return credentials()
+import ssl
+import socket
+from ui_protocol import ReleaseFailure
 
 _CHANNELS = {"stable", "beta", "nightly"}
 _KEY = bytes.fromhex("97d3cdfae45c59280ad546bcd48f43bdb20b503cadc1d7c018b4a45893b3109b")
@@ -176,15 +186,36 @@ def _allow_asset(url, release_path):
         return False
     if parts.netloc in _ASSET_HOSTS:
         return bool(parts.path.startswith("/"))
-    return _release_path(url) == release_path
+    return release_path is not None and _release_path(url) == release_path
 
 
-def _transfer(url, output, limit, timeout, release_path=None):
+def _retry_delay(header, now=None):
+    # None means the server did not specify a delay; invalid or excessive
+    # values stop automatic recovery rather than retrying too early.
+    if header is None:
+        return 2
+    if not isinstance(header, str) or len(header) > 128:
+        return None
+    if re.fullmatch(r"[0-9]{1,6}", header):
+        delay = int(header)
+    else:
+        try:
+            date = parsedate_to_datetime(header)
+            if date.tzinfo is None:
+                return None
+            delay = math.ceil((date - (now or dt.datetime.now(dt.timezone.utc))).total_seconds())
+        except (ValueError, TypeError, OverflowError):
+            return None
+    return max(2, delay) if delay <= 30 else None
+
+
+def _transfer_once(url, output, limit, timeout, release_path=None):
+    stage = "download" if release_path is not None else "discovery"
     deadline = time.monotonic() + timeout
     for _ in range(6):
         remaining = deadline - time.monotonic()
         if remaining <= 0:
-            raise ValueError("Release transfer timed out")
+            raise ReleaseFailure(stage, "timeout")
         parts = urlsplit(url)
         connection = http.client.HTTPSConnection(parts.netloc, timeout=min(remaining, 25))
         try:
@@ -194,31 +225,63 @@ def _transfer(url, output, limit, timeout, release_path=None):
                 if response.status in (301, 302, 303, 307, 308) and release_path is not None:
                     location = response.getheader("Location")
                     if not location or not location.isascii() or any(c.isspace() for c in location):
-                        raise ValueError("Invalid official download redirect")
+                        raise ReleaseFailure(stage, "redirect")
                     url = urljoin(url, location)
                     if not _allow_asset(url, release_path):
-                        raise ValueError("Unsafe official download redirect")
+                        raise ReleaseFailure(stage, "redirect")
                     continue
                 if response.status != 200:
-                    raise ValueError(f"Release endpoint returned HTTP {response.status}")
+                    failure = ReleaseFailure(stage, {401: "denied", 403: "denied", 404: "missing", 429: "rate"}.get(response.status, "server" if 500 <= response.status <= 599 else "response"), response.status)
+                    failure.retry_delay = _retry_delay(response.getheader("Retry-After"))
+                    raise failure
                 length = response.getheader("Content-Length")
                 if length is not None and (not re.fullmatch(r"[0-9]{1,12}", length) or int(length) > limit):
-                    raise ValueError("Release response exceeds the size limit")
+                    raise ReleaseFailure(stage, "size")
                 received = 0
                 while time.monotonic() < deadline:
                     chunk = response.read1(min(limit - received + 1, 256 * 1024))
                     if not chunk:
                         if not received or (length is not None and received != int(length)):
-                            raise ValueError("Incomplete release transfer")
+                            raise ReleaseFailure(stage, "connection")
                         return
                     received += len(chunk)
                     if received > limit:
-                        raise ValueError("Release response exceeds the size limit")
-                    output.write(chunk)
-                raise ValueError("Release transfer timed out")
+                        raise ReleaseFailure(stage, "size")
+                    try:
+                        output.write(chunk)
+                    except OSError as error:
+                        raise ReleaseFailure(stage, "filesystem") from error
+                raise ReleaseFailure(stage, "timeout")
         finally:
             connection.close()
-    raise ValueError("Too many official download redirects")
+    raise ReleaseFailure(stage, "redirect")
+
+
+def _transfer(url, output, limit, timeout, release_path=None, *, retry=False):
+    stage = "download" if release_path is not None else "discovery"
+    for attempt in range(2 if retry else 1):
+        try:
+            _transfer_once(url, output, limit, timeout, release_path)
+            return
+        except (ReleaseFailure, OSError, http.client.HTTPException) as error:
+            if isinstance(error, ReleaseFailure):
+                failure = error
+            elif isinstance(error, ssl.SSLError):
+                failure = ReleaseFailure(stage, "tls")
+            elif isinstance(error, socket.gaierror):
+                failure = ReleaseFailure(stage, "dns")
+            elif isinstance(error, TimeoutError):
+                failure = ReleaseFailure(stage, "timeout")
+            elif isinstance(error, (ConnectionError, http.client.IncompleteRead, http.client.RemoteDisconnected)):
+                failure = ReleaseFailure(stage, "connection")
+            else:
+                failure = ReleaseFailure(stage, "unknown")
+            delay = getattr(failure, "retry_delay", 2)
+            if not retry or attempt or not failure.retryable or delay is None:
+                raise failure from None
+            output.seek(0)
+            output.truncate()
+            time.sleep(delay)
 
 
 _EDITIONS = {"-vpn", "-containers", "-containers-vpn"}
@@ -243,13 +306,13 @@ def discover(openssl, channel, expected_tag, edition=""):
         raise ValueError("Unsupported configuration")
     base = "https://raw.githubusercontent.com/zagstore/zag-store-releases/main/releases/v2/"
     destination = BytesIO()
-    _transfer(f"{base}{channel}.json", destination, _MAX_ENVELOPE, 35)
+    _transfer(f"{base}{channel}.json", destination, _MAX_ENVELOPE, 35, retry=True)
     payload, raw = verify_envelope(destination.getvalue(), openssl, channel)
     primary_raw = raw
     if edition:
         primary = payload
         destination = BytesIO()
-        _transfer(f"{base}{channel}{edition}.json", destination, _MAX_ENVELOPE, 35)
+        _transfer(f"{base}{channel}{edition}.json", destination, _MAX_ENVELOPE, 35, retry=True)
         payload, raw = verify_envelope(destination.getvalue(), openssl, channel)
         if not companion_matches(payload, primary, edition):
             raise ValueError("The configuration's release information doesn't belong to this release")
@@ -274,12 +337,80 @@ def discover(openssl, channel, expected_tag, edition=""):
     }
 
 
-def acquire(url, path):
+def _proxy_transfer(url, output, release_path):
+    # urllib honors system proxy settings that the direct HTTPSConnection
+    # transport does not. Redirects are checked before issuing each request.
+    import urllib.request as request
+    import urllib.error as errors
+
+    class NoRedirect(request.HTTPRedirectHandler):
+        def redirect_request(self, *args, **kwargs):
+            return None
+
+    opener = request.build_opener(NoRedirect())
+    deadline = time.monotonic() + 600
+    for _ in range(6):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise ReleaseFailure("download", "timeout")
+        try:
+            response = opener.open(request.Request(url, headers={"User-Agent": "Zag Loader/1.2.4"}), timeout=min(25, remaining))
+        except errors.HTTPError as error:
+            response = error
+        except errors.URLError as error:
+            reason = error.reason
+            category = "tls" if isinstance(reason, ssl.SSLError) else "dns" if isinstance(reason, socket.gaierror) else "timeout" if isinstance(reason, TimeoutError) else "connection"
+            raise ReleaseFailure("download", category) from None
+        with response:
+            status = response.code
+            if status in (301, 302, 303, 307, 308):
+                location = response.headers.get("Location")
+                if not location or not location.isascii() or any(c.isspace() for c in location):
+                    raise ReleaseFailure("download", "redirect")
+                url = urljoin(url, location)
+                if not _allow_asset(url, release_path):
+                    raise ReleaseFailure("download", "redirect")
+                continue
+            if status != 200:
+                raise ReleaseFailure("download", {401: "denied", 403: "denied", 404: "missing", 429: "rate"}.get(status, "server" if 500 <= status <= 599 else "response"), status)
+            length = response.headers.get("Content-Length")
+            if length is not None and (not re.fullmatch(r"[0-9]{1,12}", length) or int(length) > _MAX_ASSET):
+                raise ReleaseFailure("download", "size")
+            received = 0
+            while time.monotonic() < deadline:
+                try:
+                    chunk = response.read1(min(_MAX_ASSET - received + 1, 256 * 1024))
+                except (OSError, http.client.HTTPException) as error:
+                    category = "tls" if isinstance(error, ssl.SSLError) else "timeout" if isinstance(error, TimeoutError) else "connection"
+                    raise ReleaseFailure("download", category) from None
+                if not chunk:
+                    if not received or (length is not None and received != int(length)):
+                        raise ReleaseFailure("download", "connection")
+                    return
+                received += len(chunk)
+                if received > _MAX_ASSET:
+                    raise ReleaseFailure("download", "size")
+                try:
+                    output.write(chunk)
+                except OSError:
+                    raise ReleaseFailure("download", "filesystem") from None
+            raise ReleaseFailure("download", "timeout")
+    raise ReleaseFailure("download", "redirect")
+
+
+def acquire(url, path, *, retry=True):
     release_path = _release_path(url)
     if release_path is None or not _allow_asset(url, release_path):
         raise ValueError("Unexpected official release URL")
     with path.open("xb") as output:
-        _transfer(url, output, _MAX_ASSET, 600, release_path)
+        try:
+            _transfer(url, output, _MAX_ASSET, 600, release_path, retry=retry)
+        except ReleaseFailure as error:
+            if not retry or error.category not in ("dns", "connection", "timeout"):
+                raise
+            output.seek(0)
+            output.truncate()
+            _proxy_transfer(url, output, release_path)
 
 
 def display_caption(openssl, channel):

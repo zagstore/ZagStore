@@ -1,11 +1,11 @@
 # Zag Store fork of nab138/isideload, selectively updated from upstream commit
-# aa13fece9b77eee5f16c682a1e36d3306a9befc9 (0.6.4). Only sign-in,
+# 3ee31ce51ce703f3b128aae4a5021902ffd41d46 (1.0.0). Only sign-in,
 # developer portal and anisette are kept; see PROVENANCE.md for every change.
 [package]
 name = "zag-isideload"
 description = "Zag Store's trimmed fork of isideload: Apple Account sign-in, developer portal and anisette only"
 license = "MIT AND MPL-2.0"
-version = "0.6.4+zag.1"
+version = "1.0.0+zag.1"
 edition = "2024"
 publish = false
 
@@ -17,6 +17,7 @@ name = "isideload"
 # enabled by Zag Store without the owner's separate approval.
 default = []
 live-network = []
+upstream-v1-review = ["reqwest-middleware/json"]
 
 [dependencies]
 plist = "1.10.5"

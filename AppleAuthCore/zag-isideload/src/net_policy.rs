@@ -425,6 +425,8 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_secs(1));
             drop(held);
         });
+        // Keep the pinned ring TLS backend; PQ migration is a separate compatibility change.
+        #[allow(deprecated, reason = "Preserve the approved ring TLS backend")]
         let _ = rustls::crypto::ring::default_provider().install_default();
         let client = with_timeouts(reqwest::Client::builder(), std::time::Duration::from_millis(500), std::time::Duration::from_millis(300))
             .build()
@@ -624,6 +626,8 @@ mod tests {
         }
 
         let _turn = OBSERVE_TESTS.lock().unwrap_or_else(|p| p.into_inner());
+        // Keep the pinned ring TLS backend; PQ migration is a separate compatibility change.
+        #[allow(deprecated, reason = "Preserve the approved ring TLS backend")]
         let _ = rustls::crypto::ring::default_provider().install_default();
         let device_now = time_gate::device_now();
         let fmt = |t: i64| {

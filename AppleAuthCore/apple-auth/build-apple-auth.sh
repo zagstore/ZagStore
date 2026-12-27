@@ -4,7 +4,7 @@
 # binaries and needs no CMake/vcpkg. Device arm64 static library.
 #
 # Pinned upstreams (cloned into a scratch dir; never executed from in-place):
-#   apple-auth  github.com/apple-auth/apple-auth @ 98c862f7 (v0.1.3, MIT)
+#   apple-auth  github.com/apple-auth/apple-auth @ e262cd68 (v0.1.5, MIT)
 #   Mbed TLS    github.com/Mbed-TLS/mbedtls tag v3.6.2 (Apache-2.0)
 #   nlohmann    github.com/nlohmann/json v3.11.3 (MIT, header only)
 set -euo pipefail
@@ -15,7 +15,7 @@ desktop=""
 if [[ ${1:-} == --macos-library && $# == 2 ]]; then
   desktop="$2"
   sdk_name=macosx
-  target=(-arch "$(uname -m)" -mmacosx-version-min=13.0)
+  target=(-arch "${ZAG_ARCH:-$(uname -m)}" -mmacosx-version-min=13.0)
 elif (( $# == 0 )); then
   sdk_name=iphoneos
   target=(-arch arm64 -miphoneos-version-min=16.0)
@@ -29,7 +29,7 @@ flags=("${target[@]}" -isysroot "$sdk" -Os)
 
 git clone --depth 1 --branch v3.6.2 https://github.com/Mbed-TLS/mbedtls "$work/mbedtls"
 git clone https://github.com/apple-auth/apple-auth "$work/aa"
-git -C "$work/aa" checkout 98c862f7bebc8283a9b87f1578e703f0765dc81d
+git -C "$work/aa" checkout e262cd68a79be35258e85d859918bbdb5cdfe745
 # Experimental diagnostic patch: surface Apple's GrandSlam `em` message.
 for p in "$here"/patches/*.patch; do
   [ -e "$p" ] || continue
@@ -90,11 +90,11 @@ cxxflags=("${flags[@]}" -std=c++20 -fvisibility=hidden -DAPPLE_AUTH_STATIC_DEFIN
 echo "== apple-auth core =="
 for f in adi/core adi/key_derivation adi/file_key/mutation adi/state adi/otp adi/mac adi/android \
          adi/parameters adi/provisioning adi/provisioning/mixer adi/provisioning/seed \
-         api/c_api crypto/crypto crypto/session_crypto crypto/srp sap/session sap/certificate; do
+         api/c_api crypto/crypto crypto/session_crypto crypto/srp sap/session sap/certificate store/core; do
   "$cxx" "${cxxflags[@]}" -c "$work/aa/src/$f.cpp" -o "$work/obj/a_$(echo "$f" | tr / _).o"
 done
 echo "== apple-auth client =="
-for f in api/client_api client/client client/client_support client/session_storage client/state_storage \
+for f in api/client_api client/client client/client_support client/file_io client/session_storage client/state_storage \
          client/external_transport client/apple_plist client/authentication client/store; do
   "$cxx" "${cxxflags[@]}" -c "$work/aa/src/$f.cpp" -o "$work/obj/c_$(echo "$f" | tr / _).o"
 done

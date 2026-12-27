@@ -57,7 +57,7 @@ impl AnisetteData {
             }
             Ok::<_, Report>(value.clone())
         };
-        let local_headers = [
+        let mut local_headers = [
             "X-Apple-I-MD-RINFO",
             "X-Apple-I-MD-LU",
             "X-Apple-I-Client-Time",
@@ -67,6 +67,17 @@ impl AnisetteData {
         .into_iter()
         .map(|name| Ok((name.to_string(), required(name)?)))
         .collect::<Result<HashMap<_, _>, Report>>()?;
+
+        // Optional for legacy and Windows profiles. Validate when present.
+        if headers.keys().any(
+            |key| key.eq_ignore_ascii_case("X-Apple-I-SRL-NO")
+        ) {
+            local_headers.insert(
+                "X-Apple-I-SRL-NO".to_string(),
+                required("X-Apple-I-SRL-NO")?,
+            );
+        }
+
         Ok(Self {
             machine_id: required("X-Apple-I-MD-M")?,
             one_time_password: required("X-Apple-I-MD")?,
@@ -362,6 +373,8 @@ mod tests {
     }
 
     async fn concurrent_provisions(incorrect_first: bool) -> usize {
+        // Keep the pinned ring TLS backend; PQ migration is a separate compatibility change.
+        #[allow(deprecated, reason = "Preserve the approved ring TLS backend")]
         let _ = rustls::crypto::ring::default_provider().install_default();
         let provisions = Arc::new(AtomicUsize::new(0));
         let provider = Counting { provisioned: false, provisions: provisions.clone(), incorrect_first };

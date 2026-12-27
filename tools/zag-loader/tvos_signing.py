@@ -437,7 +437,7 @@ def main():
 
             with desktop.locked_cache(args.precompiled) as cache:
                 auth, helper, openssl, anisette = cache.installer_tools(ROOT, native=True)
-                store = desktop.Keychain(helper)
+                store = desktop.credential_store(helper)
                 portal = ReuseOnlyProvisioning(None, args.udid, store, openssl, choose_team, input, anisette,
                                               False, {"": args.suffix}, platform="tvos")
                 team, identity, profiles = portal.run(auth)

@@ -77,15 +77,22 @@ def validate_metadata(app):
     require(re.fullmatch(r"[0-9a-f]{40}", revision), "Missing source revision")
     return info, revision
 
+CALLER_SIGNATURE = Path("Contents/Resources/ZagRelease.lproj/locversion.plist")
+
+
 def plan(intel, arm, *, classify=slices):
     """Return exact relative paths needing a two-slice merge; reject ambiguity."""
     left, right = tree(intel), tree(arm)
     mismatches = []
     if left.keys() != right.keys():
         for path in sorted(left.keys() ^ right.keys()):
+            if path == CALLER_SIGNATURE:
+                continue
             mismatches.append(f"Only in one architecture: {path}")
     merge = []
     for path in sorted(left.keys() & right.keys()):
+        if path == CALLER_SIGNATURE:
+            continue      # regenerated for the universal app after its final signing
         if left[path] != right[path]:
             mismatches.append(f"Entry type, executable bit or symlink differs: {path}")
             continue
@@ -177,8 +184,9 @@ def main():
             pending.replace(destination)
             if path != MAIN:
                 run("/usr/bin/codesign", "--force", "--sign", "-", destination)
-        run("/usr/bin/codesign", "--force", "--sign", "-", candidate)
-        run("/usr/bin/codesign", "--verify", "--deep", "--strict", candidate)
+        # The frozen credential broker is identical in both inputs and was copied
+        # unchanged; sign-desktop-app.sh verifies it and never re-signs it.
+        run("/bin/bash", Path(__file__).with_name("sign-desktop-app.sh"), candidate)
         audit(candidate, "universal")
         native = os.uname().machine
         smoke(candidate, native)

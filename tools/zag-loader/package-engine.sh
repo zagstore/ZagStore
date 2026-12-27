@@ -28,6 +28,13 @@ cp "$ROOT/scripts/zag-personal-ota.py" "$TEMP/package/scripts/zag-personal-ota.p
 cp "$ROOT/AppleAuthCore/zag-isideload/src/assets/apple_root.cer" \
    "$TEMP/package/AppleAuthCore/zag-isideload/src/assets/apple_root.cer"
 /usr/bin/ditto "$INPUT" "$TEMP/package/helpers"
+# The frozen universal credential broker: copied byte-for-byte, never re-signed.
+if [[ -n "${ZAG_CREDENTIAL_BROKER:-}" ]]; then
+    expected="$(tr -d '[:space:]' < "$ROOT/tools/zag-loader/credential-broker/frozen-broker.sha256")"
+    [[ "$(shasum -a 256 "$ZAG_CREDENTIAL_BROKER" | cut -d' ' -f1)" == "$expected" ]] || {
+        echo "ZAG_CREDENTIAL_BROKER is not the frozen broker build" >&2; exit 1; }
+    cp -p "$ZAG_CREDENTIAL_BROKER" "$TEMP/package/helpers/zag-credential-broker"
+fi
 USB_HELPER="${ZAG_INSTALLER_USB_HELPER:-}"
 if [[ -n "$USB_HELPER" ]]; then
     [[ -f "$USB_HELPER" && -x "$USB_HELPER" && ! -L "$USB_HELPER" ]] || {

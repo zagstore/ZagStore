@@ -2314,6 +2314,7 @@ private struct RefractionSealButtonStyle: ButtonStyle {
 private struct RefractionCancelLink: View {
     let title: String
     var role: ButtonRole? = nil
+    var danger: Bool = false
     let action: () -> Void
     @Environment(\.colorScheme) private var scheme
     @Environment(\.isEnabled) private var enabled
@@ -2327,7 +2328,7 @@ private struct RefractionCancelLink: View {
         Button(role: role, action: action) {
             Text(verbatim: DesktopLanguage.copy(title))
                 .font(.system(size: 14, weight: .medium))
-                .foregroundStyle(RefractionPalette(dark: scheme == .dark).accent)
+                .foregroundStyle(danger ? RefractionPalette(dark: scheme == .dark).danger : RefractionPalette(dark: scheme == .dark).accent)
                 .underline(hovering && enabled)
                 .contentShape(Rectangle())
         }
@@ -2560,6 +2561,7 @@ private final class RefractionDigitView: NSTextView {
     var verify: (() -> Void)?
     var borderColor = NSColor.separatorColor
     var activeColor = NSColor.controlAccentColor
+    var complete = false
 
     override func insertText(_ insertString: Any, replacementRange: NSRange) {
         if let value = insertString as? String { receive?(value, index) }
@@ -2600,7 +2602,7 @@ private final class RefractionDigitView: NSTextView {
     }
     func refreshBorder(focused: Bool) {
         layer?.borderColor = (focused ? activeColor : borderColor).cgColor
-        layer?.borderWidth = focused ? 2 : 1
+        layer?.borderWidth = focused || complete ? 2 : 1
     }
 }
 
@@ -2627,7 +2629,33 @@ private struct RefractionCodeInput: NSViewRepresentable {
     @MainActor final class Coordinator {
         var parent: RefractionCodeInput
         weak var stack: RefractionDigitStack?
+        private var completionTask: Task<Void, Never>?
         init(_ parent: RefractionCodeInput) { self.parent = parent }
+
+        func cancelCompletion() {
+            completionTask?.cancel()
+            completionTask = nil
+        }
+        func scheduleCompletion() {
+            cancelCompletion()
+            guard RefractionCodeEdit.valid(parent.digits), !parent.invalidPaste else { return }
+            let expected = parent.digits
+            completionTask = Task { @MainActor [weak self] in
+                // Leave the completed green cells visible before submitting.
+                do { try await Task.sleep(nanoseconds: 300_000_000) }
+                catch { return }
+                guard !Task.isCancelled, let self,
+                      self.stack?.window?.isVisible == true,
+                      self.parent.digits == expected, !self.parent.invalidPaste else { return }
+                self.completionTask = nil
+                self.parent.onVerify()
+            }
+        }
+        func verifyNow() {
+            cancelCompletion()
+            guard RefractionCodeEdit.valid(parent.digits), !parent.invalidPaste else { return }
+            parent.onVerify()
+        }
         func focus(_ index: Int, tab: Bool = false) {
             guard let stack else { return }
             if stack.fields.indices.contains(index) {
@@ -2639,20 +2667,22 @@ private struct RefractionCodeInput: NSViewRepresentable {
         }
         func apply(_ values: [String]) {
             parent.digits = values
-            for (index, field) in (stack?.fields ?? []).enumerated() {
-                if field.string != values[index] { field.string = values[index] }
-            }
+            if let stack { parent.render(stack, values: values) }
         }
         func receive(_ raw: String, at index: Int) {
+            cancelCompletion()
             guard let edit = RefractionCodeEdit.insert(raw, into: parent.digits, at: index) else {
                 parent.invalidPaste = true
+                if let stack { parent.render(stack, values: parent.digits) }
                 return
             }
             parent.invalidPaste = false
             apply(edit.digits)
             focus(edit.focus)
+            scheduleCompletion()
         }
         func erase(_ index: Int, backward: Bool) {
+            cancelCompletion()
             guard let edit = RefractionCodeEdit.erase(parent.digits, at: index, backward: backward) else { return }
             parent.invalidPaste = false
             apply(edit.digits)
@@ -2698,7 +2728,7 @@ private struct RefractionCodeInput: NSViewRepresentable {
             field.receive = { [weak coordinator = context.coordinator] value, index in coordinator?.receive(value, at: index) }
             field.navigate = { [weak coordinator = context.coordinator] index, tab in coordinator?.focus(index, tab: tab) }
             field.erase = { [weak coordinator = context.coordinator] index, backward in coordinator?.erase(index, backward: backward) }
-            field.verify = { [weak coordinator = context.coordinator] in coordinator?.parent.onVerify() }
+            field.verify = { [weak coordinator = context.coordinator] in coordinator?.verifyNow() }
             stack.addArrangedSubview(field)
             field.translatesAutoresizingMaskIntoConstraints = false
             field.heightAnchor.constraint(equalToConstant: RefractionPalette.fieldHeight).isActive = true
@@ -2707,6 +2737,7 @@ private struct RefractionCodeInput: NSViewRepresentable {
         return stack
     }
     static func dismantleNSView(_ stack: RefractionDigitStack, coordinator: Coordinator) {
+        coordinator.cancelCompletion()
         for field in stack.fields {
             field.receive = nil; field.navigate = nil; field.erase = nil; field.verify = nil
             field.string = ""
@@ -2715,13 +2746,22 @@ private struct RefractionCodeInput: NSViewRepresentable {
     }
     func updateNSView(_ stack: RefractionDigitStack, context: Context) {
         context.coordinator.parent = self
+        if !RefractionCodeEdit.valid(digits) || invalidPaste {
+            context.coordinator.cancelCompletion()
+        }
+        render(stack, values: digits)
+    }
+
+    func render(_ stack: RefractionDigitStack, values: [String]) {
+        let complete = RefractionCodeEdit.valid(values) && !invalidPaste
         for (index, field) in stack.fields.enumerated() {
-            if field.string != digits[index] { field.string = digits[index] }
-            field.textColor = NSColor(palette.primary)
-            field.insertionPointColor = NSColor(palette.focus)
-            field.layer?.backgroundColor = NSColor(palette.ghost).cgColor
-            field.borderColor = NSColor(palette.border)
-            field.activeColor = NSColor(palette.focus)
+            if field.string != values[index] { field.string = values[index] }
+            field.complete = complete
+            field.textColor = NSColor(complete ? palette.live : palette.primary)
+            field.insertionPointColor = NSColor(complete ? palette.live : palette.focus)
+            field.layer?.backgroundColor = NSColor(complete ? palette.live.opacity(0.12) : palette.ghost).cgColor
+            field.borderColor = NSColor(complete ? palette.live : palette.border)
+            field.activeColor = NSColor(complete ? palette.live : palette.focus)
             field.refreshBorder(focused: field.window?.firstResponder === field)
         }
     }
@@ -2820,6 +2860,7 @@ private struct CertificateRecoverySheet: View {
     private var pending: Bool { prompt.message.hasPrefix("Apple pending certificate ") }
     private var canImport: Bool { !prompt.message.hasPrefix("Apple pending certificate retry: ") }
     private var localNotFound: Bool { prompt.message.hasSuffix("No matching exportable key on this Mac.") }
+    private var protectedLegacyKey: Bool { prompt.message == "Apple development certificate recovery: protected legacy key" }
 
     @AppStorage(DesktopLanguage.preferenceKey) private var translationLanguagePreference = DesktopLanguage.en.rawValue
     @AppStorage(DesktopLanguage.revisionKey) private var translationRevision = 0
@@ -2856,7 +2897,14 @@ private struct CertificateRecoverySheet: View {
                 .disabled(selectedFile == nil)
             } else {
                 if canImport {
-                    if !localNotFound {
+                    if protectedLegacyKey {
+                        Button(DesktopLanguage.copy("Restore original saved signing key")) { answer("legacy") }
+                            .buttonStyle(RefractionSealButtonStyle())
+                            .modifier(RefractionHandCursor())
+                        Text(DesktopLanguage.copy("This one-time restore may require your Mac password. Only the original signing key will be accessed."))
+                            .font(.caption).foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                    } else if !localNotFound {
                         Button(DesktopLanguage.copy("Find certificate on this Mac")) { answer("mac") }
                             .buttonStyle(RefractionSealButtonStyle())
                             .modifier(RefractionHandCursor())
@@ -2901,6 +2949,7 @@ private struct AppleVerificationSheet: View {
     let cancel: () -> Void
     @State private var digits = Array(repeating: "", count: 6)
     @State private var invalidPaste = false
+    @State private var answered = false
     @Environment(\.colorScheme) private var scheme
     private var palette: RefractionPalette { .init(dark: scheme == .dark) }
 
@@ -2922,8 +2971,11 @@ private struct AppleVerificationSheet: View {
         }.joined(separator: "\n")
     }
     private var code: String { digits.joined() }
-    private var valid: Bool { RefractionCodeEdit.valid(digits) }
+    private var valid: Bool { RefractionCodeEdit.valid(digits) && !invalidPaste && !answered }
     private func submit(_ value: String) {
+        guard !answered else { return }
+        if value.count == 6 { guard valid, value == code else { return } }
+        answered = true
         digits = Array(repeating: "", count: 6)
         answer(value)
     }
@@ -2954,7 +3006,7 @@ private struct AppleVerificationSheet: View {
                         Text(DesktopLanguage.copy("Enter exactly six digits.")).font(.caption).foregroundStyle(.red)
                     }
                 }
-                Button { submit(code) } label: {
+                Button { if valid { submit(code) } } label: {
                     Text(DesktopLanguage.copy("Verify")).frame(maxWidth: .infinity)
                 }
                 .buttonStyle(RefractionSealButtonStyle())
@@ -2985,7 +3037,12 @@ private struct AppleVerificationSheet: View {
                     }
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }
-            RefractionCancelLink(title: "Cancel", role: .cancel) { digits = Array(repeating: "", count: 6); cancel() }
+            RefractionCancelLink(title: "Cancel", role: .cancel) {
+                guard !answered else { return }
+                answered = true
+                digits = Array(repeating: "", count: 6)
+                cancel()
+            }
                 .keyboardShortcut(.cancelAction)
         }
         .modifier(RefractionDialogChrome())
@@ -3005,6 +3062,7 @@ private struct InstallerProgressControl: View {
     let failed: Bool
     /// Catalogue key of the cancel link (DesktopOperationScope), or nil.
     var cancelTitle: String? = "Cancel installation"
+    var copyDiagnostics: (() -> Void)? = nil
     let action: () -> Void
     let cancel: () -> Void
 
@@ -3048,6 +3106,8 @@ private struct InstallerProgressControl: View {
             .frame(height: RefractionPalette.sealHeight)
             if busy, let cancelTitle {
                 RefractionCancelLink(title: cancelTitle, action: cancel)
+            } else if failed, let copyDiagnostics {
+                RefractionCancelLink(title: "Copy Diagnostics", danger: true, action: copyDiagnostics)
             }
         }
     }
@@ -3474,13 +3534,16 @@ final class InstallerController: ObservableObject {
     private var stdout: Pipe?
     private var stderr: Pipe?
     private var events = Data()
+    /// The private relay to the credential broker for the current engine run.
+    private var credentialRelay: DesktopCredentialRelay?
+    private let credentialQueue = DispatchQueue(label: "app.zagstore.installer.credentials")
     private var sessionID = UUID()
     private var eventStreamEnded = false
     private var exitCode: Int32?
     private var receivedError = false
     private var cancellationRequested = false
 
-    fileprivate func begin(upgrade: Bool, team: String, resumeSetup: Bool = false, channel: String = "beta", edition: String = "standard", targetID: String? = nil, targetTransport: String? = nil, localCandidate: (URL, ImportedApplication, String)? = nil, importedURL: URL? = nil, importedMetadata: ImportedApplication? = nil, customization: ImportedCustomization? = nil, appIDsOnly: Bool = false, signOut: String? = nil, signInOnly: Bool = false, certificatesOnly: Bool = false, certificateImport: PortalCertificateSnapshot? = nil, certificateExport: (String, URL)? = nil, certificateRevoke: String? = nil, reuseSession: LocalAppleSessionStatus? = nil, tvRecord: String? = nil, tvOS: String? = nil) {
+    fileprivate func begin(upgrade: Bool, team: String, resumeSetup: Bool = false, channel: String = "beta", edition: String = "standard", targetID: String? = nil, targetTransport: String? = nil, localCandidate: (URL, ImportedApplication, String)? = nil, importedURL: URL? = nil, importedMetadata: ImportedApplication? = nil, customization: ImportedCustomization? = nil, appIDsOnly: Bool = false, signOut: String? = nil, signInOnly: Bool = false, certificatesOnly: Bool = false, certificateImport: PortalCertificateSnapshot? = nil, certificateExport: (String, URL)? = nil, certificateRevoke: String? = nil, reuseSession: LocalAppleSessionStatus? = nil, tvRecord: String? = nil, tvOS: String? = nil, repairProfile: Bool = false) {
         guard !busy, !externalDeviceOperation, !fullUpdateTest else { return }
         guard updateOperationBlocked?() != true else {
             postNotice(.init(id: "update-in-progress", scope: .operation, kind: .information,
@@ -3610,6 +3673,10 @@ final class InstallerController: ObservableObject {
                     + (upgrade ? ["--upgrade", selectedTeam] : [])
             }
         }
+        if repairProfile {
+            guard signInOnly, bundled, signOut == nil else { return }
+            process.arguments = (process.arguments ?? []) + ["--repair-profile"]
+        }
         if let certificateImport {
             guard certificatesOnly, !signInOnly, signOut == nil else { return }
             process.arguments = (process.arguments ?? []) + ["--import-account", certificateImport.account, "--import-team", certificateImport.team]
@@ -3642,6 +3709,14 @@ final class InstallerController: ObservableObject {
         }
         env["PYTHONDONTWRITEBYTECODE"] = "1"
         env["ZAG_ANISETTE_URL"] = "" // Native provider, never silently select a remote service
+        // Saved credentials only through this app's private relay to the broker.
+        if let relay = credentialRelay { credentialQueue.async { relay.stop() } }
+        credentialRelay = DesktopCredentialRelay(bundled: bundled)
+        if credentialRelay != nil {
+            env["ZAG_CREDENTIAL_RELAY"] = "channel"
+        } else {
+            env.removeValue(forKey: "ZAG_CREDENTIAL_RELAY")
+        }
         // Bounded, sanitised authentication history (auth_history.py), kept across launches.
         env["ZAG_AUTH_HISTORY"] = DesktopAuthHistory.fileURL.path
         // A signed candidate capability controls the optional protocol. Do not
@@ -3711,7 +3786,9 @@ final class InstallerController: ObservableObject {
         appIDAvailable = nil
         installingImported = importedURL != nil
         pendingImportedArtwork = installingImported ? importedMetadata?.icon : nil
-        automaticSessionAccount = !appIDsOnly && signOut == nil && !resumeSetup && reuseSession?.isSigned == true
+        // Every account operation except an explicit Sign In reuses the same
+        // locally verified session; the engine still validates it with Apple.
+        automaticSessionAccount = !signInOnly && signOut == nil && !resumeSetup && reuseSession?.isSigned == true
             ? reuseSession?.account : nil
         // Keep a verified installation bound to its original physical device.
         // A failed recovery attempt must not erase the existing install result.
@@ -3807,7 +3884,8 @@ final class InstallerController: ObservableObject {
         while let newline = events.firstIndex(of: 10) {
             let line = Data(events.prefix(upTo: newline))
             events.removeSubrange(...newline)
-            guard line.count <= 8192,
+            let credentialEvent = line.starts(with: Data(#"{"type":"credential","#.utf8))
+            guard line.count <= 8192 || (credentialEvent && line.count <= DesktopCredentialRelay.requestLimit),
                   let object = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
                   let kind = object["type"] as? String else {
                 protocolFailure("Invalid installer response")
@@ -3815,6 +3893,23 @@ final class InstallerController: ObservableObject {
                 return
             }
             switch kind {
+            case "credential":
+                // Relayed to the broker off the main thread; the reply goes only to
+                // the engine's private input. Never displayed or logged.
+                guard let request = object["request"] as? [String: Any] else {
+                    protocolFailure("Invalid installer response")
+                    task?.terminate()
+                    return
+                }
+                let relay = credentialRelay
+                let session = sessionID
+                credentialQueue.async { [weak self] in
+                    let reply = relay?.answer(request) ?? Data(#"{"credential":{"status":1}}"#.utf8 + [10])
+                    DispatchQueue.main.async {
+                        guard let self, self.sessionID == session else { return }
+                        self.input?.write(reply)
+                    }
+                }
             case "prompt":
                 guard prompt == nil,
                       let message = object["message"] as? String,
@@ -4431,6 +4526,10 @@ final class InstallerController: ObservableObject {
     private func close() {
         stdout?.fileHandleForReading.readabilityHandler = nil
         stderr?.fileHandleForReading.readabilityHandler = nil
+        if let relay = credentialRelay {
+            credentialQueue.async { relay.stop() }
+            credentialRelay = nil
+        }
         input?.closeFile()
         task = nil
         input = nil
@@ -4746,7 +4845,7 @@ private struct DesktopTVPairingSheet: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var palette: RefractionPalette { .init(dark: scheme == .dark) }
-    private var valid: Bool { RefractionCodeEdit.valid(digits) }
+    private var valid: Bool { RefractionCodeEdit.valid(digits) && !invalidPaste }
     private var tvSymbol: String {
         NSImage(systemSymbolName: "appletv", accessibilityDescription: nil) != nil ? "appletv" : "tv"
     }
@@ -5614,15 +5713,40 @@ private struct LocalAppleSessionStatus: Decodable, Sendable, Equatable {
         process.executableURL = python
         process.arguments = ["-B", script.path, "--precompiled-helpers", helpers.path, "session-status"]
             + accounts.flatMap { ["--account", $0] }
+        let relay = DesktopCredentialRelay(bundled: true)
         process.environment = ["HOME": NSHomeDirectory(), "PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1"]
+            .merging(relay != nil ? ["ZAG_CREDENTIAL_RELAY": "stdio"] : [:]) { _, new in new }
+        let requests = Pipe()
         process.standardOutput = pipe
         process.standardError = FileHandle.nullDevice
-        process.standardInput = FileHandle.nullDevice
+        process.standardInput = relay != nil ? requests : FileHandle.nullDevice
+        defer { relay?.stop() }
         do {
             try process.run()
-            let data = pipe.fileHandleForReading.readDataToEndOfFile()
+            // Credential requests (one line each) precede the final JSON result line.
+            var buffer = Data()
+            var result: Data?
+            let reader = pipe.fileHandleForReading
+            while true {
+                let chunk = reader.availableData
+                if chunk.isEmpty { break }
+                buffer.append(chunk)
+                guard buffer.count <= DesktopCredentialRelay.requestLimit + 65536 else { process.terminate(); return nil }
+                while let newline = buffer.firstIndex(of: 10) {
+                    let line = Data(buffer.prefix(upTo: newline))
+                    buffer.removeSubrange(...newline)
+                    if line.starts(with: Data(#"{"type":"credential","#.utf8)), let relay,
+                       let object = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
+                       let request = object["request"] as? [String: Any], request["op"] as? String == "exists" || request["op"] as? String == "get" {
+                        requests.fileHandleForWriting.write(relay.answer(request))
+                    } else {
+                        result = line
+                    }
+                }
+            }
+            try? requests.fileHandleForWriting.close()
             process.waitUntilExit()
-            guard process.terminationStatus == 0, data.count <= 65536 else { return nil }
+            guard process.terminationStatus == 0, let data = result ?? (buffer.isEmpty ? nil : buffer), data.count <= 65536 else { return nil }
             return try JSONDecoder().decode([Self].self, from: data)
         } catch { return nil }
     }
@@ -7343,7 +7467,7 @@ private struct InstallerView: View {
         case .appleID:
             beginAccountSignIn(nil)
         case .appIDs:
-            installer.begin(upgrade: false, team: "", appIDsOnly: true)
+            installer.begin(upgrade: false, team: "", appIDsOnly: true, reuseSession: activeReusableSession)
         case .pairing:
             guard let target = commandDevice(id) else { return }
             openPairingManager(target)
@@ -7361,7 +7485,7 @@ private struct InstallerView: View {
             beginAccountSignIn(account)
         case .checkAppIDs:
             selectAccount(account)
-            installer.begin(upgrade: false, team: "", appIDsOnly: true)
+            installer.begin(upgrade: false, team: "", appIDsOnly: true, reuseSession: reusableSession(for: account))
         case .manageCertificates:
             selectAccount(account)
             showCertificates = true
@@ -7536,7 +7660,13 @@ private struct InstallerView: View {
     }
 
     private var activeReusableSession: LocalAppleSessionStatus? {
-        guard let account = preferredAccount,
+        reusableSession(for: preferredAccount)
+    }
+
+    /// The explicit account's verified session, without waiting for a pending
+    /// selection change to apply (menu actions select and start in one step).
+    private func reusableSession(for account: String?) -> LocalAppleSessionStatus? {
+        guard let account,
               RememberedAccounts.decode(rememberedAppleIDs).contains(where: { $0.caseInsensitiveCompare(account) == .orderedSame }) else { return nil }
         let key = account.lowercased()
         guard let session = installer.confirmedAppleSessions[key] ?? localAppleSessions[key],
@@ -7700,7 +7830,7 @@ private struct InstallerView: View {
         let approved = approvedLocalChecksum
         approvedLocalChecksum = nil
         guard let approved, localCandidateEnabled, !device.isAppleTV,
-              approved.digest.range(of: #"^[0-9a-fA-F]{64}$"#, options: .regularExpression) != nil else { return }
+              (approved.digest == "official" || approved.digest.range(of: #"^[0-9a-fA-F]{64}$"#, options: .regularExpression) != nil) else { return }
         selectIPA(approved.url, localSHA: approved.digest.lowercased())
     }
 
@@ -8041,6 +8171,14 @@ private struct InstallerView: View {
                                 performAccountAction(action, account)
                             }
                             .disabled(completed && action != .checkAppIDs && action != .manageCertificates)
+                        }
+                        if !signed {
+                            RefractionDeviceMenuLink(title: "Repair authentication profile", systemImage: "", destructive: false) {
+                                menuAccount = nil
+                                selectAccount(account)
+                                installer.begin(upgrade: false, team: "", signInOnly: true, repairProfile: true)
+                            }
+                            .disabled(installer.busy || completed)
                         }
                         }
                         .padding(6)
@@ -8472,8 +8610,12 @@ private struct InstallerView: View {
                                          busy: installer.busy,
                                          enabled: completed || (device.isAppleTV ? tvInstallReady : (device.ready && !discoveryFailed && !nativeUSBPreview && importedCompatibilityIssue == nil && (importedIPA == nil || (nativeDevelopment && importedApplication != nil && (importedApplication?.unreadableExtensions ?? 0) == 0 && !inspectingIPA && (localCandidateSHA != nil ? device.usb && localContainersDetected != nil : importedCustomization.valid))))),
                                          success: completed,
-                                         failed: !installer.busy && !installer.safeFailure.isEmpty && !completed,
+                                         failed: !installer.busy && (!installer.safeFailure.isEmpty || installer.noticeLedger.notices.contains { $0.id == "operation-result" && $0.kind == .error }) && !completed,
                                          cancelTitle: installer.cancelTitle,
+                                         copyDiagnostics: {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(installer.safeDiagnosticReport, forType: .string)
+                },
                                          action: {
                     if completed {
                         installer.dismissCompletion()
@@ -8957,10 +9099,12 @@ private struct InstallerView: View {
         .sheet(item: $localChecksumRequest, onDismiss: finishLocalChecksum) { request in
             RefractionStandardDialog(title: "Verify Local Build",
                 detail: "Enter the SHA-256 supplied independently by the build producer.",
-                symbol: "checkmark.shield", primary: "Continue", checksum: true) { choice, digest in
+                symbol: "checkmark.shield", primary: "Continue", secondary: "Use Official", checksum: true) { choice, digest in
                     guard localChecksumRequest?.id == request.id else { return }
                     if choice == 0, digest.range(of: #"^[0-9a-fA-F]{64}$"#, options: .regularExpression) != nil {
                         approvedLocalChecksum = (request.url, digest)
+                    } else if choice == 1 {
+                        approvedLocalChecksum = (request.url, "official")
                     } else {
                         approvedLocalChecksum = nil
                     }
@@ -8973,7 +9117,7 @@ private struct InstallerView: View {
         .sheet(isPresented: $showCertificates, onDismiss: {
             guard requestPortalCertificates else { return }
             requestPortalCertificates = false
-            installer.begin(upgrade: false, team: "", certificatesOnly: true)
+            installer.begin(upgrade: false, team: "", certificatesOnly: true, reuseSession: activeReusableSession)
         }) {
             LocalCertificateManager(openPortal: {
                 requestPortalCertificates = true
@@ -8991,7 +9135,7 @@ private struct InstallerView: View {
             let revoke = pendingCertificateRevoke
             pendingCertificateRevoke = nil
             selectAccount(snapshot.account)
-            installer.begin(upgrade: false, team: "", certificatesOnly: true, certificateImport: snapshot, certificateExport: export, certificateRevoke: revoke)
+            installer.begin(upgrade: false, team: "", certificatesOnly: true, certificateImport: snapshot, certificateExport: export, certificateRevoke: revoke, reuseSession: reusableSession(for: snapshot.account))
         }) {
             if let snapshot = installer.portalCertificateSnapshot {
                 PortalCertificateManager(snapshot: snapshot, importIdentity: {
@@ -9098,7 +9242,7 @@ private struct InstallerView: View {
             if !prompt.secure && prompt.message.hasPrefix("Apple certificate replacement:\n") {
                 CertificateReplacementSheet(prompt: prompt, answer: { installer.answer($0) }, cancel: { installer.cancel() })
                     .id(prompt.id)
-            } else if !prompt.secure && ["Apple development certificate choice: ", "Apple development certificate recovery: ", "Apple pending certificate recovery: ", "Apple pending certificate retry: ", "Existing development certificate (.p12): "].contains(where: { prompt.message == $0 || prompt.message == $0 + "No matching exportable key on this Mac." }) {
+            } else if !prompt.secure && ["Apple development certificate choice: ", "Apple development certificate recovery: ", "Apple pending certificate recovery: ", "Apple pending certificate retry: ", "Existing development certificate (.p12): "].contains(where: { prompt.message == $0 || prompt.message == $0 + "No matching exportable key on this Mac." || prompt.message == "Apple development certificate recovery: protected legacy key" }) {
                 CertificateRecoverySheet(prompt: prompt, answer: { installer.answer($0) }, cancel: { installer.cancel() })
                     .id(prompt.id)
             } else if verificationPrompt || verificationOptions {

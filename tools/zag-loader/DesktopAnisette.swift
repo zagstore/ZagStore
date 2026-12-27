@@ -1,4 +1,5 @@
 import Foundation
+import IOKit
 import ZagAppleAuth
 
 // Keep the identity consistent with ZagAppleAuthPlatform.macLegacy.
@@ -6,6 +7,230 @@ let identity = [
     "X-MMe-Client-Info": "<MacBookPro13,3> <Mac OS X;26.6;25F84> <com.apple.AuthKit/1 (com.apple.akd/1.0)>",
     "User-Agent": "akd/1.0 CFNetwork/811.5.4 Darwin/16.7.0",
 ]
+
+func actualMacField(_ path: String, _ arguments: [String]) -> String? {
+    let process = Process()
+    let pipe = Pipe()
+    process.executableURL = URL(fileURLWithPath: path)
+    process.arguments = arguments
+    process.standardOutput = pipe
+    process.standardError = FileHandle.nullDevice
+
+    do {
+        try process.run()
+    } catch {
+        return nil
+    }
+
+    let data = pipe.fileHandleForReading.readDataToEndOfFile()
+    process.waitUntilExit()
+
+    guard process.terminationStatus == 0,
+          let value = String(data: data, encoding: .utf8)
+    else { return nil }
+
+    let cleaned = value.trimmingCharacters(in: .whitespacesAndNewlines)
+    return cleaned.isEmpty ? nil : cleaned
+}
+
+func actualMacSerial() -> String? {
+    let service = IOServiceGetMatchingService(
+        kIOMainPortDefault,
+        IOServiceMatching("IOPlatformExpertDevice")
+    )
+    guard service != 0 else { return nil }
+    defer { IOObjectRelease(service) }
+
+    guard let value = IORegistryEntryCreateCFProperty(
+        service,
+        "IOPlatformSerialNumber" as CFString,
+        kCFAllocatorDefault,
+        0
+    )?.takeRetainedValue() as? String,
+    !value.isEmpty else { return nil }
+
+    return value
+}
+
+func createActualMacClient(
+    options: UnsafePointer<aauth_client_options>,
+    state: Data,
+    client: inout OpaquePointer?
+) -> aauth_status? {
+    guard
+        let model = actualMacField("/usr/sbin/sysctl", ["-n", "hw.model"]),
+        let version = actualMacField("/usr/bin/sw_vers", ["-productVersion"]),
+        let build = actualMacField("/usr/bin/sw_vers", ["-buildVersion"])
+    else { return nil }
+
+    guard let serial = actualMacSerial(),
+          let serialPointer = strdup(serial)
+    else { return nil }
+
+    defer { free(serialPointer) }
+
+    return model.withCString { m in
+        version.withCString { v in
+            build.withCString { b in
+                var device = aauth_mac_device(
+                    model: m,
+                    macos_version: v,
+                    macos_build: b
+                )
+
+                return withUnsafePointer(to: &device) { device in
+                    state.withUnsafeBytes { bytes in
+                        var config = aauth_client_config(
+                            directory: nil,
+                            options: options,
+                            platform: AAUTH_DEVICE_MAC,
+                            mac_device: device,
+                            iphone_device: nil,
+                            serial_number: UnsafePointer(serialPointer),
+                            headers: nil,
+                            headers_json: nil,
+                            state: bytes.isEmpty ? nil :
+                                bytes.bindMemory(to: UInt8.self).baseAddress,
+                            state_size: bytes.count
+                        )
+                        return aauth_client_create(&config, &client)
+                    }
+                }
+            }
+        }
+    }
+}
+
+func clientDeviceInfo(_ client: OpaquePointer) -> [String: Any]? {
+    var buffer = aauth_client_buffer()
+    defer { aauth_client_buffer_free(&buffer) }
+
+    guard aauth_client_device_info(client, &buffer) == AAUTH_OK,
+          let bytes = buffer.data
+    else { return nil }
+
+    return (try? JSONSerialization.jsonObject(
+        with: Data(bytes: bytes, count: buffer.size)
+    )) as? [String: Any]
+}
+
+func createCompatibleMacClient(
+    options: UnsafePointer<aauth_client_options>,
+    state: Data,
+    client: inout OpaquePointer?
+) -> aauth_status? {
+
+    if state.isEmpty {
+        return createActualMacClient(
+            options: options, state: state, client: &client
+        )
+    }
+
+    // Restore saved configuration before choosing its compatibility path.
+    let restored = state.withUnsafeBytes { bytes in
+        var config = aauth_client_config(
+            directory: nil,
+            options: options,
+            platform: AAUTH_DEVICE_MAC,
+            mac_device: nil,
+            iphone_device: nil,
+            serial_number: nil,
+            headers: nil,
+            headers_json: nil,
+            state: bytes.bindMemory(to: UInt8.self).baseAddress,
+            state_size: bytes.count
+        )
+        return aauth_client_create(&config, &client)
+    }
+
+    guard restored == AAUTH_OK,
+          let loaded = client
+    else { return restored }
+
+    guard let info = clientDeviceInfo(loaded),
+          info["platform"] as? String == "mac"
+    else {
+        aauth_client_free(loaded)
+        client = nil
+        return nil
+    }
+
+    if let savedSerial = info["serial_number"] as? String,
+       !savedSerial.isEmpty {
+
+        // Never adopt another physical Mac's hardware identity.
+        guard savedSerial == actualMacSerial() else {
+            aauth_client_free(loaded)
+            client = nil
+            return nil
+        }
+
+        // Preserve the provisioned model, OS, build and serial.
+        return restored
+    }
+
+    guard info["serial_number"] is NSNull else {
+        aauth_client_free(loaded)
+        client = nil
+        return nil
+    }
+
+    // Legacy profiles were originally created with no serial and
+    // the legacy header configuration. Preserve that behaviour.
+    aauth_client_free(loaded)
+    client = nil
+
+    guard let encoded = try? JSONSerialization.data(
+        withJSONObject: identity
+    ) else { return nil }
+
+    let overrides = String(decoding: encoded, as: UTF8.self)
+
+    return overrides.withCString { overrides in
+        "".withCString { serial in
+            state.withUnsafeBytes { bytes in
+                var config = aauth_client_config(
+                    directory: nil,
+                    options: options,
+                    platform: AAUTH_DEVICE_MAC,
+                    mac_device: nil,
+                    iphone_device: nil,
+                    serial_number: serial,
+                    headers: nil,
+                    headers_json: overrides,
+                    state: bytes.bindMemory(to: UInt8.self).baseAddress,
+                    state_size: bytes.count
+                )
+                return aauth_client_create(&config, &client)
+            }
+        }
+    }
+}
+
+func compatibleClientIdentity(
+    _ client: OpaquePointer
+) -> [String: String]? {
+
+    guard let info = clientDeviceInfo(client) else { return nil }
+
+    if info["serial_number"] is NSNull {
+        return identity
+    }
+
+    guard let serial = info["serial_number"] as? String,
+          serial == actualMacSerial(),
+          let model = info["model"] as? String,
+          let version = info["os_version"] as? String,
+          let build = info["os_build"] as? String
+    else { return nil }
+
+    return [
+        "X-MMe-Client-Info":
+            "<\(model)> <macOS;\(version);\(build)> " +
+            "<com.apple.AuthKit/1 (com.apple.akd/1.0)>",
+        "User-Agent": "akd/1.0"
+    ]
+}
 
 /// One request's session delegate: refuses redirects and records whether the
 /// request reused a connection, its protocol, duration and transaction count,
@@ -191,32 +416,54 @@ func output(_ object: [String: Any]) throws {
 }
 
 func run() throws -> Bool {
+    // apple-auth complete sign-in (DesktopAppleAuthLogin.swift).
+    if CommandLine.arguments.count == 2 && CommandLine.arguments[1] == "login" { return runAppleAuthLogin() }
     guard CommandLine.arguments.count == 2,
           ["identity", "headers", "provision"].contains(CommandLine.arguments[1]) else { return false }
     let mode = CommandLine.arguments[1]
     let transport = ProvisioningTransport(allowed: mode == "provision")
     let state = FileHandle.standardInput.readDataToEndOfFile()
     guard state.count <= 1024 * 1024 else { return false }
-    let overrides = String(decoding: try JSONSerialization.data(withJSONObject: identity), as: UTF8.self)
-    var options = aauth_client_options(transport: transportCallback, observer: nil, clock: nil,
-                                       context: Unmanaged.passUnretained(transport).toOpaque())
+    guard mode != "headers" || !state.isEmpty,
+          mode != "provision" || state.isEmpty
+    else { return false }
+
+    var options = aauth_client_options(
+        transport: transportCallback,
+        observer: nil,
+        clock: nil,
+        context: Unmanaged.passUnretained(transport).toOpaque()
+    )
+
     var client: OpaquePointer?
-    let result = withUnsafePointer(to: &options) { options in
-        overrides.withCString { overrides in
-            "".withCString { serial in
-                state.withUnsafeBytes { state in
-                    var config = aauth_client_config(directory: nil, options: options, platform: AAUTH_DEVICE_MAC,
-                        mac_device: nil, iphone_device: nil, serial_number: serial, headers: nil, headers_json: overrides,
-                        state: state.isEmpty ? nil : state.bindMemory(to: UInt8.self).baseAddress, state_size: state.count)
-                    return aauth_client_create(&config, &client)
-                }
-            }
-        }
+
+    let result = withUnsafePointer(to: &options) {
+        createCompatibleMacClient(
+            options: $0, state: state, client: &client
+        )
     }
     guard result == AAUTH_OK, let client else { return false }
     defer { aauth_client_free(client) }
     if mode == "identity" {
-        try output(["identity": identity])
+        guard let selectedIdentity = compatibleClientIdentity(client)
+        else { return false }
+
+        guard let metadata = clientDeviceInfo(client)
+        else { return false }
+
+        let profileFormat: String
+        if state.isEmpty {
+            profileFormat = "new"
+        } else if metadata["serial_number"] is NSNull {
+            profileFormat = "legacy"
+        } else {
+            profileFormat = "genuine"
+        }
+
+        try output([
+            "identity": selectedIdentity,
+            "profile_format": profileFormat
+        ])
         return true
     }
     let status = aauth_client_provision(client)

@@ -128,6 +128,8 @@ internal class FormDialog : Window
     {
         var digits = CodeEntryModel.Empty();
         int focus = 0;
+        bool invalid = false;
+        System.Windows.Threading.DispatcherTimer? pending = null;
         input.Opacity = 0;
         input.IsUndoEnabled = false;
         input.AcceptsReturn = false;
@@ -143,36 +145,68 @@ internal class FormDialog : Window
         host.Children.Add(input); host.Children.Add(cells);
         var warning = new TextBlock { Text = Text("Enter exactly six digits."), Foreground = Refraction.Paint("Attention"),
             FontSize = 12, TextAlignment = TextAlignment.Center, Margin = new Thickness(0,8,0,0), Visibility = Visibility.Collapsed };
-        string Code() => string.Concat(digits);
+        bool Ready() => !invalid && CodeEntryModel.Valid(digits);
+        string Code() => Ready() ? string.Concat(digits) : "";
+        void CancelCompletion()
+        {
+            pending?.Stop();
+            pending = null;
+        }
         void Draw()
         {
             for (int i=0;i<CodeEntryModel.Length;i++)
             {
                 var cell = (Border)cells.Children[i];
-                bool filled = digits[i].Length == 1;
+                bool completed = Ready();
                 bool focused = input.IsKeyboardFocused && i == focus;
-                cell.BorderBrush = Refraction.Paint(focused ? "Accent" : filled ? "Live" : "Edge");
-                cell.BorderThickness = new Thickness(filled || focused ? 2 : 1);
+                cell.BorderBrush = Refraction.Paint(completed ? "Live" : focused ? "Accent" : "Edge");
+                cell.BorderThickness = new Thickness(completed || focused ? 2 : 1);
+                var background = Refraction.Paint(completed ? "Live" : "Ghost").CloneCurrentValue();
+                if (completed) background.Opacity = 0.12;
+                cell.Background = background;
                 var label = (TextBlock)cell.Child;
                 label.Text = digits[i];
-                label.Foreground = Refraction.Paint(filled ? "Live" : "Ink");
+                label.Foreground = Refraction.Paint(completed ? "Live" : "Ink");
             }
             AutomationProperties.SetHelpText(input, Text("Verification digit {0} of 6").Replace("{0}", (focus+1).ToString()));
-            complete?.Invoke(!gate.Used && CodeEntryModel.Valid(digits));
+            complete?.Invoke(!gate.Used && Ready());
         }
         void Submit()
         {
-            if (IsVisible && CodeEntryModel.Valid(digits) && gate.TryEnter()) submit(Code());
+            CancelCompletion();
+            if (IsVisible && Ready() && gate.TryEnter()) submit(Code());
+        }
+        void ScheduleCompletion()
+        {
+            CancelCompletion();
+            if (!Ready() || gate.Used) return;
+            // Keep all six green cells visible for the same interval as macOS.
+            var timer = new System.Windows.Threading.DispatcherTimer(
+                System.Windows.Threading.DispatcherPriority.Background, Dispatcher)
+            { Interval = TimeSpan.FromMilliseconds(300) };
+            pending = timer;
+            timer.Tick += (_,_) =>
+            {
+                timer.Stop();
+                if (!ReferenceEquals(pending, timer)) return;
+                pending = null;
+                Submit();
+            };
+            timer.Start();
         }
         void Apply((string[] Digits, int Focus)? edit, bool fromInput)
         {
-            if (edit is null) { if (fromInput) warning.Visibility = Visibility.Visible; return; }
+            CancelCompletion();
+            if (edit is null)
+            {
+                if (fromInput) { invalid = true; warning.Visibility = Visibility.Visible; Draw(); }
+                return;
+            }
+            invalid = false;
             warning.Visibility = Visibility.Collapsed;
             digits = edit.Value.Digits; focus = edit.Value.Focus;
             Draw();
-            if (fromInput && CodeEntryModel.Valid(digits) && !gate.Used)
-                // Let the sixth visible cell paint before the dialog closes.
-                Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, new Action(Submit));
+            if (fromInput) ScheduleCompletion();
         }
         input.PreviewTextInput += (_,e) =>
         {
@@ -199,7 +233,8 @@ internal class FormDialog : Window
                 // Enter submits a complete code through the same gate, so it can never
                 // repeat an automatic submission already in progress.
                 case System.Windows.Input.Key.Enter: Submit(); break;
-                case System.Windows.Input.Key.Space: warning.Visibility = Visibility.Visible; break;
+                case System.Windows.Input.Key.Space:
+                    CancelCompletion(); invalid = true; warning.Visibility = Visibility.Visible; Draw(); break;
                 default: return;
             }
             e.Handled = true;
@@ -213,7 +248,9 @@ internal class FormDialog : Window
         input.IsKeyboardFocusedChanged += (_,_) => Draw();
         AutomationProperties.SetName(input,Text("Verification code"));
         Form.Children.Add(host); Form.Children.Add(warning); Draw();
-        return (Code, () => { digits = CodeEntryModel.Empty(); focus = 0; input.Clear(); Draw(); });
+        Closed += (_,_) => CancelCompletion();
+        return (Code, () => { CancelCompletion(); digits = CodeEntryModel.Empty(); focus = 0;
+            invalid = false; warning.Visibility = Visibility.Collapsed; input.Clear(); Draw(); });
     }
 }
 
@@ -538,13 +575,13 @@ internal sealed class VerificationDialog : FormDialog
     {
         var methods = new WrapPanel { Margin = new Thickness(0, 12, 0, 0) };
         var headings = new List<string>();
-        var codeAllowed = false;
+        var codeAllowed = message == "Apple verification code: ";
         foreach (var row in message.Split('\n'))
         {
             var parts = row.Split(" — ", 2, StringSplitOptions.None);
             if (parts.Length != 2)
             {
-                if (row != "Enter your choice: ")
+                if (row != "Enter your choice: " && row != "Apple verification code: ")
                     headings.Add(Text(row));
                 continue;
             }
@@ -802,6 +839,33 @@ internal sealed class ConsentSheet : FormDialog
             choices.Children.Add(choice);
         }
         Form.Children.Add(choices);
+    }
+}
+
+internal sealed class LocalChecksumDialog : FormDialog
+{
+    internal string Digest { get; private set; } = "";
+
+    internal LocalChecksumDialog(Window owner, Func<string,string> text)
+        : base(owner, text, text("Verify Local Build"))
+    {
+        Form.Children.Add(new TextBlock { Text = Text("Enter the SHA-256 supplied independently by the build producer."),
+            TextWrapping = TextWrapping.Wrap });
+        var field = new TextBox { FlowDirection = FlowDirection.LeftToRight, MaxLength = 256 };
+        Row(Text("SHA-256 checksum"), field);
+        var manual = Actions("Continue", () =>
+        {
+            var value = field.Text.Trim();
+            if (!System.Text.RegularExpressions.Regex.IsMatch(value, @"\A[0-9a-fA-F]{64}\z")) return false;
+            Digest = value.ToLowerInvariant();
+            return true;
+        }, cancel: false);
+        manual.IsEnabled = false;
+        field.TextChanged += (_,_) => manual.IsEnabled = System.Text.RegularExpressions.Regex.IsMatch(field.Text.Trim(), @"\A[0-9a-fA-F]{64}\z");
+        var official = new Button { Content = Text("Use Official"), Style = (Style)FindResource("CancelLink"), Margin = new Thickness(0,14,0,0) };
+        official.Click += (_,_) => { Digest = "official"; DialogResult = true; };
+        Form.Children.Add(official);
+        Form.Children.Add(Cancel());
     }
 }
 

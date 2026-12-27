@@ -111,7 +111,8 @@ KEYCHAIN_QUIET_TIMEOUT = 60
 # Without it, nothing interactive is attempted (command line, session status).
 KEYCHAIN_APPROVE = None
 KEYCHAIN_OUTCOMES = frozenset({"permission_required", "locked", "granted", "denied", "cancelled",
-                               "missing", "removed", "still_present", "failed"})
+                               "missing", "removed", "still_present", "failed",
+                               "migrated", "legacy_protected", "legacy_untouched"})
 
 
 class KeychainUnavailable(ValueError):
@@ -237,11 +238,207 @@ class Keychain:
         return result.stdout
 
 
+CREDENTIAL_LEGACY_PROTECTED = 12
+CREDENTIAL_RECORD_LIMIT = 1024 * 1024
+
+
+class LegacyCredentialInaccessible(KeychainUnavailable):
+    """A credential saved by an earlier version that macOS will not release
+    without a dialog. It is never changed or deleted; the vault may hold a new
+    credential for the same scope, which then always takes precedence."""
+
+
+class BrokerStore:
+    """macOS credentials through Zag Loader's credential broker.
+
+    The broker (credential-broker/) is the only Keychain client: one silent
+    master-key item, every credential in its authenticated encrypted vault. It
+    accepts requests only from the release-signed Zag Loader app, which relays
+    this process's requests over its private pipe, so the bundled Python runtime
+    started by anything else cannot reach it. No call can show a macOS dialog.
+    A credential saved by an earlier version is migrated silently when macOS
+    allows it (verified by read-back in the broker) and otherwise reported and
+    left untouched: nothing is deleted, reset or re-created to work around it."""
+
+    def __init__(self, transport):
+        self.transport = transport
+
+    def _timeline(self, operation, outcome):
+        if KEYCHAIN_APPROVE is not None:
+            auth_timeline(KEYCHAIN_APPROVE, "keychain_access", operation=operation, keychain=outcome)
+
+    def _request(self, op, kind=None, item=None, data=None):
+        request = {"op": op}
+        if kind is not None:
+            require(isinstance(item, str) and re.fullmatch(r"[0-9a-f]{64}", item), "Invalid credential scope")
+            request.update(kind=kind, scope=item)
+        if data is not None:
+            require(isinstance(data, bytes) and len(data) <= CREDENTIAL_RECORD_LIMIT, "Invalid credential value")
+            request["data"] = base64.b64encode(data).decode("ascii")
+        reply = self.transport(request)
+        require(type(reply) is dict and type(reply.get("status")) is int, "Invalid credential broker reply")
+        status = reply["status"]
+        import ui_protocol
+        if status == KEYCHAIN_LOCKED:
+            self._timeline(op, "locked")
+            raise KeychainUnavailable(ui_protocol.KEYCHAIN_LOCKED, "locked")
+        if status == CREDENTIAL_LEGACY_PROTECTED:
+            self._timeline(op, "legacy_protected")
+            raise LegacyCredentialInaccessible(ui_protocol.KEYCHAIN_DENIED, "denied")
+        if status == KEYCHAIN_PERMISSION:
+            self._timeline(op, "permission_required")
+            raise KeychainUnavailable(ui_protocol.KEYCHAIN_DENIED, "denied")
+        if reply.get("migrated") is True:
+            self._timeline(op, "migrated")
+        return status, reply
+
+    def _value(self, reply):
+        try:
+            value = base64.b64decode(reply.get("data", ""), validate=True)
+        except (ValueError, TypeError) as error:
+            raise ValueError("Invalid credential broker reply") from error
+        require(len(value) <= CREDENTIAL_RECORD_LIMIT, "Invalid credential broker reply")
+        return value
+
+    def _read(self, kind, item, failure):
+        status, reply = self._request("get", kind, item)
+        if status == KEYCHAIN_MISSING:
+            return None
+        require(status == 0 and "data" in reply, failure)
+        return self._value(reply)
+
+    def read(self, item):
+        return self._read("item", item, "Could not read desktop installer credential")
+
+    def write(self, item, value):
+        require(self._request("put", "item", item, value)[0] == 0, "Credential write failed")
+
+    def read_session(self, item):
+        try:
+            return self._read("session", item, "Could not read saved Apple ID session")
+        except LegacyCredentialInaccessible:
+            return None           # sign in again; the new session is saved in the vault
+
+    def write_session(self, item, value):
+        require(self._request("put", "session", item, value)[0] == 0, "Credential session write failed")
+
+    def session_exists(self, item):
+        """Whether a usable saved session exists; its secret is not returned."""
+        try:
+            status, _ = self._request("exists", "session", item)
+        except KeychainUnavailable as error:
+            if error.outcome == "locked":
+                raise
+            return False          # an earlier, protected session cannot be used (left untouched)
+        require(status in (0, KEYCHAIN_MISSING), "Credential session check failed")
+        return status == 0
+
+    def delete_session(self, item):
+        """Remove a saved session from the vault (and an earlier copy when macOS
+        allows it silently), then confirm Zag Loader can no longer use it."""
+        import ui_protocol
+        status, reply = self._request("delete", "session", item)
+        require(status == 0, "Credential session deletion failed")
+        if self.session_exists(item):
+            self._timeline("delete-session", "still_present")
+            raise ValueError(ui_protocol.KEYCHAIN_NOT_REMOVED)
+        self._timeline("delete-session", "legacy_untouched" if reply.get("legacy") == "inaccessible" else "removed")
+
+    def recover_key(self, certificate):
+        require(isinstance(certificate, bytes) and 0 < len(certificate) <= 32768, "Invalid recovery certificate")
+        status, reply = self._request("recover-key", data=certificate)
+        if status == KEYCHAIN_MISSING:
+            return None
+        require(status == 0 and "data" in reply, "Could not recover the local signing identity")
+        key = self._value(reply)
+        require(0 < len(key) <= 32768, "Could not recover the local signing identity")
+        return key
+
+
+def credential_transport():
+    """The private relay to the credential broker, provided only by the app."""
+    relay = os.environ.get("ZAG_CREDENTIAL_RELAY")
+    if relay == "channel":
+        import ui_protocol
+        channel = ui_protocol.ACTIVE_CHANNEL
+        return channel.credential if channel is not None else None
+    if relay == "stdio":
+        import ui_protocol
+        return ui_protocol.stdio_credential
+    return None
+
+
+def bundled_engine():
+    return ".app/Contents/Resources/DesktopEngine/" in str(Path(__file__).resolve())
+
+
 def credential_store(helper):
     if os.name == "nt":
         from windows_credentials import WindowsCredentials
         return WindowsCredentials()
-    return Keychain(helper)
+    transport = credential_transport()
+    if transport is not None:
+        return BrokerStore(transport)
+    # A packaged app never falls back to direct Keychain access.
+    require(not bundled_engine(), "Zag Loader's saved credentials are available only inside the Zag Loader app")
+    return Keychain(helper)       # development checkout only
+
+
+def read_legacy_local_quiet(helper, item, maximum=32768):
+    """Only the verified current packaged signer's documented quiet mode."""
+    require(os.name != "nt" and re.fullmatch(r"[0-9a-f]{64}", item)
+            and maximum in (32768, 65536), "Invalid original signing key recovery")
+    result = subprocess.run([helper, "read", item], stdin=subprocess.DEVNULL,
+                            capture_output=True, timeout=KEYCHAIN_QUIET_TIMEOUT)
+    if result.returncode in (KEYCHAIN_MISSING, KEYCHAIN_PERMISSION, KEYCHAIN_DENIED):
+        return None
+    if result.returncode in (KEYCHAIN_LOCKED, KEYCHAIN_CANCELLED):
+        raise Keychain(helper)._refusal(result.returncode)
+    require(result.returncode == 0 and 0 < len(result.stdout) <= maximum,
+            "Could not recover the local signing identity")
+    return result.stdout
+
+
+def _read_legacy_local_once(helper, item, approve, receipt):
+    from ui_protocol import Channel
+    channel = getattr(approve, "__self__", None)
+    require(os.name != "nt" and isinstance(channel, Channel)
+            and re.fullmatch(r"[0-9a-f]{64}", item), "Invalid original signing key recovery")
+    message = ("Restore the saved installation record from this Mac? macOS may ask for your Mac password. "
+               "Choose Allow, not Always Allow. Only this installation record will be read."
+               if receipt else
+               "Allow one read of the original saved signing key? macOS may ask for your Mac password. "
+               "Choose Allow, not Always Allow. No other Keychain item will be accessed.")
+    token = "MIGRATE-RECEIPT" if receipt else "MIGRATE-KEY"
+    require(confirm_action(approve, message, token, "Continue") == token,
+            "Signing identity recovery cancelled")
+    legacy = Keychain(helper)
+    channel.keychain("waiting")
+    try:
+        result = subprocess.run([helper, "read", item, "--interactive"],
+                                stdin=subprocess.DEVNULL, capture_output=True, timeout=300)
+    finally:
+        channel.keychain("finished")
+    if result.returncode in (KEYCHAIN_PERMISSION, KEYCHAIN_LOCKED, KEYCHAIN_DENIED, KEYCHAIN_CANCELLED):
+        legacy._timeline("read", "cancelled" if result.returncode == KEYCHAIN_CANCELLED else
+                         "locked" if result.returncode == KEYCHAIN_LOCKED else "denied")
+        raise legacy._refusal(result.returncode)
+    if result.returncode == KEYCHAIN_MISSING:
+        return None
+    require(result.returncode == 0 and 0 < len(result.stdout) <= (65536 if receipt else 32768),
+            "Could not recover the local signing identity")
+    legacy._timeline("read", "granted")
+    return result.stdout
+
+
+def read_legacy_signing_key_once(helper, item, approve):
+    """Explicit, scoped import; caller verifies the original certificate."""
+    return _read_legacy_local_once(helper, item, approve, False)
+
+
+def read_legacy_install_receipt_once(helper, item, approve):
+    """Explicit, scoped receipt read; never modifies the earlier item."""
+    return _read_legacy_local_once(helper, item, approve, True)
 
 
 def session_scope(email):
@@ -334,12 +531,24 @@ def local_session_status(store, email):
 
 
 class Identity:
-    def __init__(self, store, account, team, openssl, approve, upgrade=False, expected_leaf=None):
+    def __init__(self, store, account, team, openssl, approve, upgrade=False, expected_leaf=None, *, legacy_key_reader=None, quiet_legacy_key_reader=None):
         self.store = store
         self.account = account
         self.team = team
         self.upgrade = upgrade
         self.expected_leaf = expected_leaf
+        self.exact_vault_upgrade = (isinstance(store, BrokerStore) and upgrade and
+                                    isinstance(expected_leaf, str) and re.fullmatch(r"[0-9a-f]{64}", expected_leaf) is not None)
+        # The verified wired GUI path supplies these callbacks for ordinary
+        # Store installations as well as upgrades. A clean device does not
+        # imply that earlier account/team signing keys are missing.
+        self.fresh_vault_reuse = (isinstance(store, BrokerStore) and not upgrade
+                                 and expected_leaf is None
+                                 and (legacy_key_reader is not None or quiet_legacy_key_reader is not None))
+        self.legacy_key_reader = legacy_key_reader if self.exact_vault_upgrade or self.fresh_vault_reuse else None
+        self.quiet_legacy_key_reader = quiet_legacy_key_reader if self.exact_vault_upgrade or self.fresh_vault_reuse else None
+        self.protected_signing_items = set()
+        self.legacy_import_attempted = False
         self.primary_key_item = scope("signing-key", account, team)
         self.key_item = self.primary_key_item
         self.retrying_pending = False
@@ -348,10 +557,19 @@ class Identity:
         self.machine_item = scope("certificate-machine", account, team)
         self.openssl = openssl
         self.approve = approve
-        self.key = store.read(self.key_item)
+        self.key = self.read_reusable_key(self.key_item)
         self.public = (command([openssl, "pkey", "-pubout"], self.key, "Read local signing key")
                        if self.key is not None else None)
         self.certificate = None
+
+    def read_reusable_key(self, item):
+        try:
+            return self.store.read(item)
+        except LegacyCredentialInaccessible:
+            if not (self.exact_vault_upgrade or self.fresh_vault_reuse):
+                raise
+            self.protected_signing_items.add(item)
+            return None  # not permission to create a new key
 
     def matches(self, der):
         return self.matches_public(der, self.public)
@@ -400,7 +618,7 @@ class Identity:
                 continue
             # A separate, verified identity may be used while the original CSR
             # remains pending. Binding it must not clear the original record.
-            key = self.store.read(self.imported_item(leaf))
+            key = self.read_reusable_key(self.imported_item(leaf))
             if key:
                 public = command([self.openssl, "pkey", "-pubout"], key, "Read imported signing key")
                 if self.matches_public(leaf, public):
@@ -417,7 +635,12 @@ class Identity:
             leaf = base64.b64decode(encoded, validate=True)
             if self.expected_leaf is not None and hashlib.sha256(leaf).hexdigest() != self.expected_leaf:
                 continue
-            der_key = self.store.recover_key(leaf)
+            try:
+                der_key = self.store.recover_key(leaf)
+            except LegacyCredentialInaccessible:
+                if not self.exact_vault_upgrade:
+                    raise
+                continue
             if der_key is None:
                 continue
             key = command([self.openssl, "rsa", "-inform", "DER"], der_key, "Read recovered RSA key")
@@ -425,10 +648,99 @@ class Identity:
             if not self.matches_public(leaf, public):
                 continue
             self.key_item = self.imported_item(leaf)
+            if self.exact_vault_upgrade:
+                previous = self.read_reusable_key(self.key_item)
+                require(previous is None or previous == key, "Existing signing identity was not locked")
             self.store.write(self.key_item, key)
+            if self.exact_vault_upgrade:
+                require(self.store.read(self.key_item) == key, "Could not verify recovered signing identity")
             self.key, self.public = key, public
             return {"index": index}
         return None
+
+    def recover_protected_key(self, certificates):
+        require(self.exact_vault_upgrade and self.legacy_key_reader is not None and not self.legacy_import_attempted,
+                "Invalid original signing key recovery")
+        exact = [(i, base64.b64decode(encoded, validate=True)) for i, encoded in enumerate(certificates)
+                 if hashlib.sha256(base64.b64decode(encoded, validate=True)).hexdigest() == self.expected_leaf]
+        require(len(exact) == 1, "The original signing certificate is not available; application data has been left untouched")
+        index, leaf = exact[0]
+        imported = self.imported_item(leaf)
+        # Prefer the certificate-specific scope; otherwise the old account/team
+        # key. Never iterate through unrelated Keychain items or retry reads.
+        item = imported if imported in self.protected_signing_items else self.primary_key_item
+        require(item in self.protected_signing_items, "Invalid original signing key recovery")
+        self.legacy_import_attempted = True
+        key = self.legacy_key_reader(item)
+        require(isinstance(key, bytes) and 0 < len(key) <= 32768,
+                "Could not recover the local signing identity")
+        return self._save_exact_key(index, leaf, key)
+
+    def _save_exact_key(self, index, leaf, key):
+        require(self.exact_vault_upgrade and hashlib.sha256(leaf).hexdigest() == self.expected_leaf,
+                "Invalid original signing key recovery")
+        public = command([self.openssl, "pkey", "-pubout"], key, "Read recovered public key")
+        require(self.matches_public(leaf, public), "Apple certificate does not match the account-scoped desktop key")
+        imported = self.imported_item(leaf)
+        previous = self.read_reusable_key(imported)
+        require(previous is None or previous == key, "Existing signing identity was not locked")
+        self.store.write(imported, key)
+        require(self.store.read(imported) == key, "Could not verify recovered signing identity")
+        self.key_item, self.key, self.public = imported, key, public
+        return {"index": index}
+
+    def save_fresh_legacy_key(self, certificates, item, key):
+        """Accept only a scoped key matching one active certificate in this team's inventory."""
+        require(self.fresh_vault_reuse and item in self.protected_signing_items
+                and isinstance(key, bytes) and 0 < len(key) <= 32768,
+                "Invalid original signing key recovery")
+        public = command([self.openssl, "pkey", "-pubout"], key, "Read recovered public key")
+        matches = []
+        for index, encoded in enumerate(certificates):
+            leaf = base64.b64decode(encoded, validate=True)
+            if item not in (self.primary_key_item, self.imported_item(leaf)):
+                continue
+            if self.matches_public(leaf, public):
+                matches.append((index, leaf))
+        require(len(matches) == 1, "Saved signing key does not match one active Apple certificate for this Personal Team")
+        index, leaf = matches[0]
+        imported = self.imported_item(leaf)
+        previous = self.read_reusable_key(imported)
+        require(previous is None or previous == key, "Existing signing identity was not locked")
+        self.store.write(imported, key)
+        require(self.store.read(imported) == key, "Could not verify recovered signing identity")
+        self.key_item, self.key, self.public = imported, key, public
+        return {"index": index}
+
+    def recover_fresh_protected_key(self, certificates):
+        # No installed leaf exists to lock to. Never infer that a protected
+        # key is missing, nor issue/revoke a certificate to work around it.
+        require(self.fresh_vault_reuse and certificates and not self.legacy_import_attempted,
+                "Saved signing key is protected; no active certificate can be safely reused")
+        items = list(dict.fromkeys(self.imported_item(base64.b64decode(c, validate=True))
+                                   for c in certificates))
+        items = [item for item in items if item in self.protected_signing_items]
+        if self.primary_key_item in self.protected_signing_items:
+            items.insert(0, self.primary_key_item)
+        require(items, "Invalid original signing key recovery")
+        # Quiet reads use only the current packaged signer, never historical
+        # binaries. Interactive access is limited to one explicitly chosen record.
+        if self.quiet_legacy_key_reader is not None:
+            for item in items:
+                key = self.quiet_legacy_key_reader(item)
+                if key is not None:
+                    return self.save_fresh_legacy_key(certificates, item, key)
+        item = (self.primary_key_item if self.primary_key_item in items else
+                items[0] if len(items) == 1 else None)
+        can_migrate = self.legacy_key_reader is not None and item is not None
+        choice = self.approve("Apple development certificate recovery: protected legacy key" if can_migrate else
+                              "Apple development certificate recovery: No matching exportable key on this Mac.")
+        if choice == "legacy" and can_migrate:
+            self.legacy_import_attempted = True
+            return self.save_fresh_legacy_key(certificates, item, self.legacy_key_reader(item))
+        if choice == "import":
+            return self.import_existing(certificates)
+        raise ValueError("Saved signing identity recovery cancelled; no certificate was replaced")
 
     def certificate_choice(self, message, certificates):
         from ui_protocol import Channel
@@ -504,15 +816,53 @@ class Identity:
                     (self.expected_leaf is None or hashlib.sha256(leaf).hexdigest() == self.expected_leaf)
                     and self.matches_public(leaf, public)):
                 self.key_item = self.imported_item(leaf)
+                if self.exact_vault_upgrade or self.fresh_vault_reuse:
+                    previous = self.read_reusable_key(self.key_item)
+                    require(previous is None or previous == key, "Existing signing identity was not locked")
                 self.store.write(self.key_item, key)
+                if self.exact_vault_upgrade or self.fresh_vault_reuse:
+                    require(self.store.read(self.key_item) == key, "Could not verify recovered signing identity")
                 self.key, self.public = key, public
                 return {"index": index}
         raise ValueError("PKCS#12 identity does not match an active certificate for this Apple ID and Personal Team")
 
     def select(self, certificates, recovery=False, allow_replacement=False):
+        if self.exact_vault_upgrade:
+            matching = [encoded for encoded in certificates
+                        if hashlib.sha256(base64.b64decode(encoded, validate=True)).hexdigest() == self.expected_leaf]
+            require(len(matching) == 1, "The original signing certificate is not available; application data has been left untouched")
         existing = self.existing(certificates)
         if existing is not None:
             return existing
+        if self.exact_vault_upgrade:
+            # No CSR, replacement or pending-request reconciliation is permitted.
+            require(not recovery, "Upgrade requires an active Apple certificate for the existing local signing key")
+            recovered = self.recover_local(certificates)
+            if recovered is not None:
+                return recovered
+            # A previous packaged signer may have its own ordinary Keychain
+            # authorisation even though the new broker does not. No UI is allowed.
+            if self.quiet_legacy_key_reader is not None:
+                index = certificates.index(matching[0])
+                leaf = base64.b64decode(matching[0], validate=True)
+                for item in (self.imported_item(leaf), self.primary_key_item):
+                    if item in self.protected_signing_items:
+                        key = self.quiet_legacy_key_reader(item)
+                        if key is not None:
+                            return self._save_exact_key(index, leaf, key)
+            can_migrate = self.legacy_key_reader is not None and bool(self.protected_signing_items)
+            message = ("Apple development certificate recovery: protected legacy key" if can_migrate else
+                       "Apple development certificate recovery: No matching exportable key on this Mac.")
+            choice = self.approve(message)
+            if choice == "legacy" and can_migrate:
+                return self.recover_protected_key(certificates)
+            if choice == "import":
+                return self.import_existing(certificates)
+            require(choice == "stop", "Invalid certificate recovery option")
+            raise ValueError("Upgrade requires an active Apple certificate for the existing local signing key")
+        if self.fresh_vault_reuse and self.protected_signing_items:
+            require(not recovery, "Saved signing key is protected; certificate issuance is unresolved")
+            return self.recover_fresh_protected_key(certificates)
         pending = self.store.read(self.pending_item) not in (None, b"")
         if os.name == "nt" and certificates and allow_replacement and not recovery and not self.upgrade:
             from ui_protocol import Channel
@@ -596,6 +946,7 @@ class Identity:
     def prepare_csr(self):
         require(not self.upgrade and self.key_item == self.primary_key_item,
                 "Certificate creation requires a fresh installation")
+        require(not self.protected_signing_items, "Saved signing key is protected; certificate creation is blocked")
         if self.key is None:
             self.key = command([self.openssl, "genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048"],
                                stage="Generate signing key")
@@ -616,7 +967,8 @@ class Identity:
         return {"csr": csr.decode("ascii"), "machine_id": machine_id.decode("ascii")}
 
     def authorize_replacement(self, rows):
-        require(not self.upgrade and self.expected_leaf is None and not self.replacement_authorized,
+        require(not self.upgrade and self.expected_leaf is None and not self.replacement_authorized
+                and not self.protected_signing_items,
                 "Certificate replacement is unavailable for this installation")
         require(isinstance(rows, list) and 0 < len(rows) <= 16, "Invalid replacement certificate inventory")
         # The server serial must match the actual DER leaf. Display only bounded,
@@ -673,8 +1025,14 @@ class Identity:
         require(self.matches(certificate), "Apple certificate does not match the account-scoped desktop key")
         require(self.expected_leaf is None or hashlib.sha256(certificate).hexdigest() == self.expected_leaf,
                 "Apple certificate differs from the verified installation's signing identity")
-        if self.key_item == self.primary_key_item:
-            self.clear_request()
+        if self.key_item == self.primary_key_item and not self.exact_vault_upgrade:
+            try:
+                self.clear_request()
+            except LegacyCredentialInaccessible:
+                # An already verified active key can be reused without
+                # modifying an unreadable historical pending-request record.
+                if not self.fresh_vault_reuse:
+                    raise
         self.certificate = certificate
         return True
 
@@ -837,6 +1195,17 @@ def portable_authentication_identity(state):
                 or not all(isinstance(value, str) and base64.b64decode(value, validate=True)
                            for value in files.values())):
             return None
+        identity = json.loads(
+            base64.b64decode(files["identity.json"], validate=True),
+            object_pairs_hook=unique
+        )
+
+        if not isinstance(identity, dict):
+            return None
+
+        if identity.get("serial_number") not in (None, ""):
+            return None
+
         return base64.b64encode(state).decode("ascii")
     except (ValueError, TypeError, KeyError, AttributeError, RecursionError):
         return None
@@ -845,6 +1214,11 @@ def portable_authentication_identity(state):
 # Sanitised authentication timeline (Zag Loader 1.2.3 diagnostics), on Windows
 # and macOS alike. Each event is also kept in the bounded local history
 # (auth_history.py) when the desktop app names its file.
+# Sign in through apple-auth 0.1.5's complete implementation (macOS helper
+# `login` mode, Windows DLL) and restore its developer session into the
+# engine's read-only validated path. The engine's own password sign-in (the
+# isideload SRP implementation that fails with -20970) is never used.
+APPLE_AUTH_SIGN_IN = True   # apple-auth 0.1.5 sign-in on macOS and Windows; never the isideload path
 TIMELINE_ENABLED = True
 # Windows ADI extras: provenance record and saved-profile readback. These touch
 # the credential store beside the ADI identity, so macOS keeps its behaviour.
@@ -973,6 +1347,9 @@ def auth_timeline(approve, phase, **facts):
             require(value == 434, "Invalid timeline value")
         elif key == "provenance":
             require(value in ("known", "unknown"), "Invalid timeline value")
+        elif key == "legacy":
+            # adi_state only: an earlier version's profile macOS keeps from this build.
+            require(phase == "adi_state" and value == "inaccessible", "Invalid timeline value")
         elif key == "age_days":
             require(type(value) is int and 0 <= value <= 100000, "Invalid timeline value")
         elif key == "provisioned_by":
@@ -1049,6 +1426,90 @@ def provenance_facts(raw, state, now):
     return {"provenance": "unknown", "provisioned_by": "unknown", "schema": "unknown"}
 
 
+class AppleAuthConversation:
+    """apple-auth's verification callbacks (macOS helper and Windows DLL alike),
+    answered through Zag Loader's existing two-factor prompt: the code, resend,
+    trusted devices or an SMS to one of Apple's listed numbers."""
+
+    def __init__(self, approve):
+        self.approve = approve
+
+    @staticmethod
+    def numbers(phones):
+        rows = []
+        for phone in phones if isinstance(phones, list) else []:
+            if not isinstance(phone, dict) or type(phone.get("id")) is not int or phone["id"] <= 0:
+                continue
+            digits = re.sub(r"[^0-9]", "", str(phone.get("display_number", "")))
+            if len(digits) >= 2:
+                rows.append({"id": phone["id"], "last_two": digits[-2:]})
+        return rows[:20]
+
+    def _choose(self, event):
+        for _ in range(3):
+            try:
+                return two_factor(event, self.approve)
+            except ValueError as error:
+                if "valid Apple verification option" not in str(error):
+                    raise
+        return {"action": "abort"}
+
+    def reply(self, message):
+        require(type(message) is dict, "Invalid Apple verification request")
+        numbers = self.numbers(message.get("phones"))
+        if message.get("event") == "phones":
+            event = {"numbers": numbers, "unknown": True, "sms": False, "retry": False}
+            if message.get("recovery") is True:
+                event["delivery"] = "method_required"
+            choice = self._choose(event)
+            if choice["action"] == "sms":
+                return {"phone": choice["id"]}
+            if choice["action"] == "devices":
+                return {"phone": 0}
+            return {"cancel": True}
+        require(message.get("event") == "code", "Unexpected Apple verification request")
+        auth_timeline(self.approve, "apple_two_factor_requested")
+        choice = self._choose({"numbers": numbers, "unknown": False, "sms": message.get("method") == "sms",
+                               "retry": message.get("retry") is True})
+        if choice["action"] == "code":
+            return {"code": choice["code"]}
+        if choice["action"] == "resend":
+            return {"resend": True}
+        if choice["action"] == "devices":
+            return {"method": "trusted_device"}
+        if choice["action"] == "sms":
+            return {"method": "sms", "phone": choice["id"]}
+        return {"cancel": True}
+
+
+# The apple-auth helper (macOS) and DLL bridge (Windows) label each request by
+# its GrandSlam operation; the shared diagnostic vocabulary (ui_protocol
+# TRACE_OPERATIONS) names the same requests as the engine does. Unknown labels
+# ("restart", "gs") are dropped by sanitized_trace, never forwarded.
+APPLE_AUTH_TRACE_LABELS = {"lookup": "lookup", "init": "srp-init", "complete": "srp-complete",
+                           "verify": "verification-request", "verify-code": "code-submission"}
+
+
+def apple_auth_trace(raw):
+    """(sanitised trace in the shared vocabulary, whether a request got no response)."""
+    from ui_protocol import sanitized_trace
+    if not isinstance(raw, str) or len(raw) > 4096:
+        return None, False
+    steps, unreachable = [], False
+    for part in raw.split(" > ")[:64]:
+        label, _, status = part.strip().partition(" ")
+        if status == "no-response":
+            unreachable = True
+            continue
+        if label in APPLE_AUTH_TRACE_LABELS and re.fullmatch(r"[1-5][0-9]{2}", status):
+            steps.append(f"{APPLE_AUTH_TRACE_LABELS[label]} {status}")
+    return sanitized_trace(" > ".join(steps)), unreachable
+
+
+class ReauthenticationRequired(Exception):
+    """Apple rejected the saved session during its read-only validation."""
+
+
 class NativeAnisette:
     def __init__(self, helper, store, approve):
         self.helper = helper
@@ -1057,6 +1518,13 @@ class NativeAnisette:
         self.item = None
         self.restored = False
         self.state = None
+        self._profile_for_preflight = None
+        self.profile_format = None
+        self.repair_requested = False
+        self.automatic_repair_allowed = False
+        self.automatic_repair_selected = False
+        self.repair_original = None
+        self.repair_promoted = False
 
     def _execute(self, mode, state, stage):
         if os.name == "nt":
@@ -1064,27 +1532,289 @@ class NativeAnisette:
             return WindowsAnisetteLibrary(self.helper).run(mode, state)
         return json.loads(command([self.helper, mode], state, stage))
 
+    def apple_auth_session(self, email, password, approve):
+        """apple-auth 0.1.5 complete sign-in with this profile's saved ADI state
+        (the flow physically validated on 25 Dec 2026), on macOS through
+        `zag-desktop-anisette login` and on Windows through the same library's
+        DLL. Returns a saved-session-shaped value for the engine's existing
+        restore path. The ADI state is only read (never provisioned, reset or
+        written here); neither the password, the code nor the token is logged."""
+        require(self.state is not None, "Apple sign-in requires the saved local ADI profile")
+        require(isinstance(password, str) and password, "No password")
+        conversation = AppleAuthConversation(approve)
+        if os.name == "nt":
+            from windows_anisette import WindowsAnisetteLibrary
+            result = WindowsAnisetteLibrary(self.helper).login(email, password, self.state, conversation.reply)
+        else:
+            result = self._helper_login(email, password, conversation)
+        password = None
+        kind = result.get("result") if isinstance(result, dict) else None
+        trace, unreachable = apple_auth_trace(result.get("trace") if isinstance(result, dict) else None)
+        from ui_protocol import AppleFailure, PromptCancelled, Channel
+        stage = "Apple sign-in or verification"
+        if kind == "session":
+            auth_timeline(approve, "apple_signed_in", trace=trace)
+        else:
+            code = result.get("apple_code") if kind == "rejected" and type(result.get("apple_code")) is int else None
+            facts = {"stage": stage} if code is None else {"stage": stage, "code": code}
+            auth_timeline(approve, "apple_rejected", trace=trace, **facts)
+            if trace:
+                print(f"Apple sign-in failed. requests: {trace}", file=__import__("sys").stderr, flush=True)
+            if kind == "cancelled":
+                # The helper stopped verification (bounded restarts or answers); a
+                # cancelled prompt already raised PromptCancelled in conversation.reply.
+                channel = getattr(approve, "__self__", None)
+                raise PromptCancelled(channel.cancelled if isinstance(channel, Channel) else "Operation cancelled")
+            repair_scheduled = False
+            if (code == -29004 and isinstance(self.store, BrokerStore)
+                    and self.automatic_repair_allowed and not self.repair_requested
+                    and self.profile_format == "legacy" and self.restored and self.state
+                    and trace == "lookup 200 > srp-init 200"
+                    and result.get("trace") == "lookup 200 > init 200"):
+                # Record the precise rejected profile, not a blanket account flag.
+                # This does not retry the request or provision anything. A later
+                # user-initiated sign-in can repair this exact profile once.
+                marker = self.rejection_marker(self.state)
+                try:
+                    self.store.write(marker, b"srp-init:-29004")
+                    repair_scheduled = self.store.read(marker) == b"srp-init:-29004"
+                except (OSError, ValueError):
+                    pass  # preserve Apple's actual rejection if the marker cannot be saved
+            if (code == -29004 and self.windows_staged_repair()
+                    and self.automatic_repair_allowed and not self.repair_requested
+                    and self.restored and self.state
+                    and trace == "lookup 200 > srp-init 200"
+                    and result.get("trace") == "lookup 200 > init 200"):
+                # Only record the exact rejected saved profile. No retries or
+                # device registration in the failed operation.
+                marker = self.windows_rejection_marker(self.state)
+                try:
+                    self.store.write(marker, b"srp-init:-29004")
+                    repair_scheduled = self.store.read(marker) == b"srp-init:-29004"
+                except (OSError, ValueError):
+                    pass
+            if code is not None:
+                raise AppleFailure(stage, code, None, trace, repair_scheduled=repair_scheduled)
+            hint = "The server could not be reached. Check DNS, connectivity, and firewall settings." if unreachable else None
+            raise AppleFailure(stage, None, hint, trace)
+        require(isinstance(result.get("session"), dict), "Apple sign-in could not be completed.")
+        session = result["session"]
+        require(type(session.get("expires_at_ms")) is int, "Invalid Apple developer session expiry")
+        return {"account": email.casefold(), "accountID": session.get("account_id"),
+                "token": session.get("token"), "expires": session["expires_at_ms"] // 1000}
+
+    def _helper_login(self, email, password, conversation):
+        process = subprocess.Popen([self.helper, "login"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                   stderr=subprocess.DEVNULL)
+        result = None
+        try:
+            request = json.dumps({"email": email, "password": password,
+                                  "state": base64.b64encode(self.state).decode()}).encode()
+            process.stdin.write(request + b"\n")
+            process.stdin.flush()
+            del request
+            while result is None:
+                line = process.stdout.readline(4 * 1024 * 1024)
+                if not line:
+                    break
+                message = json.loads(line)
+                require(type(message) is dict, "Invalid Apple sign-in helper reply")
+                if message.get("event") not in ("code", "phones"):
+                    result = message
+                    continue
+                reply = {"cancel": True}
+                try:
+                    reply = conversation.reply(message)
+                finally:
+                    process.stdin.write(json.dumps(reply).encode() + b"\n")
+                    process.stdin.flush()
+                    reply = None
+        finally:
+            try:
+                process.stdin.close()
+            except OSError:
+                pass
+            try:
+                try:
+                    process.wait(timeout=30)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait()
+            finally:
+                process.stdout.close()
+        return result if isinstance(result, dict) else {"result": "failed"}
+
+    def _read_selected_profile(self):
+        try:
+            return self.store.read(self.item), False
+        except LegacyCredentialInaccessible:
+            return None, True
+
+    def rejection_marker(self, profile):
+        return scope("mac-adi-rejected-profile-v1", self.item, hashlib.sha256(profile).hexdigest())
+
+    def windows_staged_repair(self):
+        if os.name != "nt":
+            return False
+        from windows_credentials import WindowsCredentials
+        return isinstance(self.store, WindowsCredentials)
+
+    def windows_rejection_marker(self, profile):
+        return scope("windows-adi-rejected-profile-v1", self.item, hashlib.sha256(profile).hexdigest())
+
+    def prepare_windows_repair(self):
+        """At most one staged replacement of the exact rejected DPAPI profile.
+        The supported Windows provider remains unchanged; Apple decides whether
+        to accept the new enrollment. Do not use another device's identity."""
+        if not self.automatic_repair_allowed or self.item is None:
+            return
+        old = self.store.read(self.item)
+        self._profile_for_preflight = (old, False)
+        if old is None or self.store.read(self.windows_rejection_marker(old)) != b"srp-init:-29004":
+            return
+        require(self.repair_original is None and not self.repair_requested,
+                "Authentication repair cannot be repeated in this operation")
+        once = scope("windows-adi-automatic-repair-attempt-v1", self.item, hashlib.sha256(old).hexdigest())
+        attempt = scope("windows-adi-repair-attempt-v1", self.item)
+        count_item = scope("windows-adi-repair-count-v1", self.item)
+        now = int(time.time())
+        require(self.store.read(once) is None,
+                "Automatic authentication repair was already attempted for this profile. The original profile is preserved.")
+        last, count = self.store.read(attempt), self.store.read(count_item)
+        require(last is None or (re.fullmatch(rb"[0-9]{1,12}", last) is not None
+                                 and now - int(last) >= 86400),
+                "Authentication repair was attempted recently. Wait before trying again.")
+        require(count is None or (re.fullmatch(rb"[0-4]", count) is not None),
+                "The authentication recovery limit was reached. The original profile is preserved.")
+        # Reserve the attempt before any Apple request. An interruption cannot
+        # lead to another registration for this profile.
+        stamp = str(now).encode("ascii")
+        for item, value in ((once, stamp), (attempt, stamp),
+                            (count_item, str(int(count or b"0") + 1).encode("ascii"))):
+            self.store.write(item, value)
+            require(self.store.read(item) == value, "Could not record authentication repair")
+        self.repair_requested = True
+        self.automatic_repair_selected = True
+        self.repair_original = old
+        self._profile_for_preflight = (None, False)
+
     def identity(self):
-        return self._execute("identity", b"", "Load clean-room Apple ADI provider")["identity"]
+        if self.windows_staged_repair():
+            self.prepare_windows_repair()
+            return self._execute("identity", b"", "Load local Windows ADI provider")["identity"]
+        if os.name != "nt" and self.item is not None:
+            self._profile_for_preflight = self._read_selected_profile()
+            state, _ = self._profile_for_preflight
+        else:
+            state = None
+
+        result = self._execute(
+            "identity", state or b"",
+            "Load clean-room Apple ADI provider"
+        )
+        profile_format = result.get("profile_format")
+        if (
+            type(profile_format) is str
+            and profile_format in ("new", "legacy", "genuine")
+        ):
+            self.profile_format = profile_format
+        if (not self.repair_requested and self.automatic_repair_allowed
+                and isinstance(self.store, BrokerStore)
+                and state is not None and self.profile_format == "legacy"
+                and self.store.read(self.rejection_marker(state)) == b"srp-init:-29004"):
+            require(self.store.read(scope("mac-adi-automatic-repair-attempt-v1", self.item,
+                                          hashlib.sha256(state).hexdigest())) is None,
+                    "Automatic authentication repair was already attempted for this profile. The original profile is preserved.")
+            self.repair_requested = True
+            self.automatic_repair_selected = True
+        if self.repair_requested:
+            require(self.repair_original is None and not self.repair_promoted,
+                    "Authentication repair cannot be repeated in this operation")
+            require(state is not None and self.profile_format == "legacy",
+                    "Authentication repair is only available for a saved legacy profile")
+            require(isinstance(self.store, BrokerStore), "Authentication repair requires the secure credential vault")
+            attempt = scope("mac-adi-repair-attempt-v1", self.item)
+            now = int(time.time())
+            last = self.store.read(attempt)
+            if last is not None:
+                require(re.fullmatch(rb"[0-9]{1,12}", last) is not None
+                        and now - int(last) >= 86400,
+                        "Authentication repair was attempted recently. Wait before trying again.")
+            if not self.automatic_repair_selected:
+                require(confirm_action(self.approve,
+                            "Repair the legacy authentication profile for the Apple ID you entered? "
+                            "This registers one new local authentication profile with Apple. "
+                            "The existing profile stays active unless the replacement signs in successfully.",
+                            "REPAIR-ADI", "Continue") == "REPAIR-ADI", "Authentication repair cancelled")
+            # Record the attempt before any provisioning. Cancellation,
+            # failure and relaunch cannot turn this into an automatic retry loop.
+            stamp = str(now).encode("ascii")
+            self.store.write(attempt, stamp)
+            require(self.store.read(attempt) == stamp, "Could not record authentication repair")
+            if self.automatic_repair_selected:
+                once = scope("mac-adi-automatic-repair-attempt-v1", self.item, hashlib.sha256(state).hexdigest())
+                self.store.write(once, stamp)
+                require(self.store.read(once) == stamp, "Could not record authentication repair")
+            result = self._execute("identity", b"", "Prepare genuine Mac authentication profile")
+            require(result.get("profile_format") == "new", "Could not prepare genuine Mac authentication profile")
+            self.repair_original = state
+            self._profile_for_preflight = (None, False)
+            self.profile_format = "new"
+        return result["identity"]
+
+    def promote_repaired_profile(self):
+        """Called only after the replacement's developer session is validated."""
+        if self.repair_original is None:
+            return
+        require(self.repair_requested and not self.repair_promoted and self.state,
+                "Invalid authentication repair state")
+        original = self.repair_original
+        require(self.store.read(self.item) == original, "Authentication profile changed during repair")
+        archive_namespace = "windows-adi-staged-archive-v1" if self.windows_staged_repair() else "mac-adi-legacy-archive-v1"
+        archive = scope(archive_namespace, self.item, hashlib.sha256(original).hexdigest())
+        self.store.write(archive, original)
+        require(self.store.read(archive) == original, "Could not verify the original authentication profile archive")
+        # Broker put is atomic; the archive is already durable if readback fails.
+        self.store.write(self.item, self.state)
+        require(self.store.read(self.item) == self.state, "Could not verify repaired authentication profile")
+        self.repair_promoted = True
+        self.repair_original = None
+        auth_timeline(self.approve, "adi_state_saved", saved=True)
+        if self.windows_staged_repair() and ADI_DIAGNOSTICS:
+            try:
+                self.store.write(provenance_item(self.item), provenance_record(self.state, time.time(), build_revision()))
+                saved = True
+            except (OSError, ValueError):
+                saved = False
+            auth_timeline(self.approve, "adi_provenance_saved", saved=saved)
 
     def headers(self, prepare):
         require(self.item is not None, "Missing local anisette account scope")
         auth_timeline(self.approve, "adi_preflight" if prepare else "anisette_requested")
         if prepare:
-            self.state = self.store.read(self.item)
+            if self._profile_for_preflight is not None:
+                self.state, legacy_inaccessible = self._profile_for_preflight
+                self._profile_for_preflight = None
+            else:
+                self.state, legacy_inaccessible = self._read_selected_profile()
             # Whether this sign-in uses a saved profile (recovery may be offered).
             self.restored = self.state is not None
-            facts = {}
+            facts = {"legacy": "inaccessible"} if legacy_inaccessible else {}
             if self.state is not None and ADI_DIAGNOSTICS:
                 try:
                     raw = self.store.read(provenance_item(self.item))
                 except (OSError, ValueError):
                     raw = None
                 facts = provenance_facts(raw, self.state, time.time())
+            if self.profile_format is not None:
+                facts["operation"] = "profile-" + self.profile_format
             auth_timeline(self.approve, "adi_state", state="found" if self.state is not None else "missing", **facts)
         if self.state is None:
             require(prepare, "Apple ADI provisioning cancelled")
-            if automatic_provisioning_consent(self.approve):
+            if self.repair_requested:
+                require(self.repair_original is not None, "Authentication repair was not confirmed")
+                auth_timeline(self.approve, "adi_consent_automatic" if self.automatic_repair_selected else "adi_consent_accepted")
+            elif automatic_provisioning_consent(self.approve):
                 auth_timeline(self.approve, "adi_consent_automatic")
             else:
                 auth_timeline(self.approve, "adi_consent_requested")
@@ -1122,9 +1852,20 @@ class NativeAnisette:
             auth_timeline(self.approve, "adi_provision_succeeded", trace=result.get("trace"))
             state = base64.b64decode(result["state"], validate=True)
             require(state and len(state) <= 1024 * 1024, "Invalid local ADI state")
-            self.store.write(self.item, state)
+            if self.repair_requested:
+                require(self.repair_original is not None, "Authentication repair was not confirmed")
+                if self.windows_staged_repair():
+                    # Windows headers mode is offline and refuses all transport.
+                    checked = self._execute("headers", state, "Verify replacement profile offline")
+                    require("status" not in checked and anisette_header_shape(checked.get("headers")),
+                            "Invalid replacement authentication profile")
+                else:
+                    checked = self._execute("identity", state, "Verify replacement profile offline")
+                    require(checked.get("profile_format") == "genuine", "Replacement authentication profile is not genuine")
+            else:
+                self.store.write(self.item, state)
             self.state = state
-            if ADI_DIAGNOSTICS:
+            if ADI_DIAGNOSTICS and not self.repair_requested:
                 # Persistence check: the next launch must find this same profile.
                 auth_timeline(self.approve, "adi_state_saved", saved=self.store.read(self.item) == state)
                 # Provenance never blocks sign-in; a failure only leaves it unknown.
@@ -1155,7 +1896,8 @@ def runtime_group_identifier(team):
 
 class Provisioning:
     def __init__(self, endpoint, udid, store, openssl, choose_team, approve, native_helper=None,
-                 upgrade=False, components=None, *, imported_bundle=None, imported_name=None, platform="ios", runtime_group=False):
+                 upgrade=False, components=None, *, imported_bundle=None, imported_name=None, platform="ios", runtime_group=False,
+                 runtime_group_authorized=False):
         require(platform in ("ios", "tvos"), "Unsupported provisioning platform")
         if platform == "tvos":
             # tvOS reuses the account's development certificate and never
@@ -1176,6 +1918,10 @@ class Provisioning:
         self.upgrade = upgrade
         self.components = components if components is not None else {"": ""}
         self.runtime_group = runtime_group
+        # An explicit official Containers GUI install includes this required capability.
+        from ui_protocol import Channel
+        self.runtime_group_authorized = (runtime_group_authorized is True and runtime_group
+                                         and isinstance(getattr(approve, "__self__", None), Channel))
         self.memory_capability = {}
         require(not runtime_group or (imported_bundle is None and platform == "ios"
                 and self.native is not None and endpoint is None and runtime_components(self.components)),
@@ -1198,6 +1944,7 @@ class Provisioning:
         self.session_enabled = False
         self.keep_session = False
         self.saved_session = None
+        self.saved_session_fresh = False
         self.session_checked = False
         self.session_finalized = False
         self.session_team_name = ""
@@ -1221,6 +1968,7 @@ class Provisioning:
                                         and getattr(channel, "persistent_sessions", False))
             self.keep_session = False
             self.saved_session = None
+            self.saved_session_fresh = False
             self.session_checked = False
             self.session_finalized = False
             self.session_team_name = ""
@@ -1263,7 +2011,10 @@ class Provisioning:
                 if self.session_enabled:
                     config["persistent_session"] = True
                     item = session_scope(email)
-                    if self.keep_session:
+                    if getattr(self.native, "repair_requested", False) is True:
+                        require(self.store.read_session(item) is None,
+                                "A saved Apple ID session exists. Use the existing session or explicitly sign out first.")
+                    elif self.keep_session:
                         raw = self.store.read_session(item)
                         channel.send({"type": "session_diagnostic", "phase": "keychain_found" if raw is not None else "keychain_missing"})
                         if raw is not None:
@@ -1280,6 +2031,13 @@ class Provisioning:
                         # Explicit opt-out also removes any previous cached token.
                         self.store.delete_session(item)
                         channel.send({"type": "session_cleared", "account": email})
+                self.native.automatic_repair_allowed = (
+                    (self.native.windows_staged_repair()
+                     or (os.name != "nt" and isinstance(self.store, BrokerStore)))
+                    and self.session_enabled and getattr(self, "authentication_only", False) is True
+                    and bool(self._pending_password) and self.saved_session is None
+                    and not self.native.repair_requested
+                )
                 return config
             require(self.endpoint and confirm_action(self.approve, __import__("ui_protocol").t("Use approved anisette service {0}?", self.endpoint), "ANISETTE", "Continue")
                     == "ANISETTE", "Remote anisette cancelled")
@@ -1291,10 +2049,34 @@ class Provisioning:
             self.session_checked = True
             auth_timeline(self.approve, "session_restore_requested",
                           state="found" if self.saved_session is not None else "missing")
+            if (APPLE_AUTH_SIGN_IN and self.saved_session is not None
+                    and self.saved_session["expires"] <= time.time() + 120):
+                # Expired (or about to): sign in again with apple-auth rather than
+                # letting the engine fall back to its own password sign-in.
+                self.saved_session = None
+            if APPLE_AUTH_SIGN_IN and self.saved_session is None and self.native is not None:
+                # Intel macOS candidate: sign in with apple-auth 0.1.5's complete
+                # implementation and hand the engine its existing restore path
+                # (read-only ListTeams validation, then the unchanged flow).
+                password, self._pending_password = self._pending_password, None
+                if password is None:
+                    from ui_protocol import Channel
+                    channel = getattr(self.approve, "__self__", None)
+                    password = (channel.ask("Apple ID password: ", secret=True) if isinstance(channel, Channel)
+                                else secret("Apple ID password: "))
+                try:
+                    fresh = self.native.apple_auth_session(self.email, password, self.approve)
+                finally:
+                    password = None
+                self.saved_session = validate_saved_session(fresh, self.email)
+                self.saved_session_fresh = True
             return self.saved_session
         if event == "session_rejected":
             require(self.session_enabled and self.session_checked and self.saved_session is not None,
                     "Unexpected saved session rejection")
+            if self.native is not None and getattr(self.native, "repair_requested", False) is True:
+                from ui_protocol import AppleFailure
+                raise AppleFailure("Apple developer session", None, None)
             self.store.delete_session(session_scope(self.email))
             auth_timeline(self.approve, "session_rejected")
             channel = getattr(self.approve, "__self__", None)
@@ -1302,7 +2084,11 @@ class Provisioning:
             if isinstance(channel, Channel):
                 channel.send({"type": "session_cleared", "account": self.email})
             self.saved_session = None
+            self.saved_session_fresh = False
             self.session_team_name = ""
+            # The engine only listed teams (read-only) with the rejected session:
+            # the run restarts once and signs in again with apple-auth.
+            self.reauthenticate = APPLE_AUTH_SIGN_IN
             return True
         if event == "session_validated":
             require(self.session_enabled and self.session_checked and not self.session_finalized,
@@ -1318,6 +2104,9 @@ class Provisioning:
             auth_timeline(self.approve, "session_validated", saved=self.keep_session)
             if self.saved_session is not None:
                 require(value == self.saved_session, "Saved Apple ID session identity changed")
+            if self.native is not None and getattr(self.native, "repair_requested", False) is True:
+                require(self.saved_session_fresh, "Repair requires a newly authenticated developer session")
+                self.native.promote_repaired_profile()
             if self.keep_session:
                 if self.session_team_name:
                     value = dict(value, teamName=self.session_team_name)
@@ -1326,7 +2115,7 @@ class Provisioning:
                         channel.send({"type": "session_diagnostic", "phase": phase})
 
                 restored = persist_validated_session(
-                    self.store, self.email, value, self.saved_session, notify)
+                    self.store, self.email, value, None if self.saved_session_fresh else self.saved_session, notify)
                 # The private event carries only non-secret display metadata.
                 channel = getattr(self.approve, "__self__", None)
                 from ui_protocol import Channel
@@ -1350,6 +2139,11 @@ class Provisioning:
                 return identity
             return self.native.headers(message["prepare"])
         if event == "password":
+            if APPLE_AUTH_SIGN_IN:
+                # The engine's own (isideload) sign-in is never used.
+                if getattr(self, "reauthenticate", False):
+                    raise ReauthenticationRequired()
+                raise ValueError("Apple sign-in is available only through Zag Loader's verified sign-in.")
             auth_timeline(self.approve, "apple_password_requested")
             if self._pending_password is not None:
                 password, self._pending_password = self._pending_password, None
@@ -1383,21 +2177,38 @@ class Provisioning:
                 from ipa_preview import mapped_import_bundle
                 self.receipt_item = scope("imported-installed-leaf", self.udid.casefold(),
                                           mapped_import_bundle(self.imported_bundle, self.team))
-            stored_leaf = self.store.read(self.receipt_item) if self.upgrade else None
-            require(not (self.runtime_group and self.upgrade) or stored_leaf is not None,
+            transfer_leaf = getattr(self, "verified_transfer_leaf", None)
+            local_leaf = getattr(self, "verified_local_leaf", None)
+            require(local_leaf is None or (transfer_leaf is None and isinstance(self.store, BrokerStore)),
+                    "Invalid signing recovery request")
+            expected = local_leaf if local_leaf is not None else transfer_leaf
+            require(expected is None or (isinstance(expected, str) and re.fullmatch(r"[0-9a-f]{64}", expected)
+                                         and self.upgrade and self.imported_bundle is None),
+                    "Invalid signing recovery request")
+            try:
+                stored_leaf = self.store.read(self.receipt_item) if self.upgrade else None
+            except LegacyCredentialInaccessible:
+                require(expected is not None and isinstance(self.store, BrokerStore),
+                        "Original signing receipt unavailable. In-place recovery is blocked.")
+                stored_leaf = None
+            require(not (self.runtime_group and self.upgrade) or stored_leaf is not None or
+                    (expected is not None and isinstance(self.store, BrokerStore)),
                     "Runtime upgrade requires the original installed signing receipt")
-            expected = getattr(self, "verified_transfer_leaf", None)
             if stored_leaf is not None:
                 require(expected is None or stored_leaf == expected.encode("ascii"), "Signing receipt changed during recovery")
                 expected = stored_leaf.decode("ascii")
                 require(re.fullmatch(r"[0-9a-f]{64}", expected), "Installed signing receipt is unreadable")
-            self.identity = Identity(self.store, account, self.team, self.openssl, self.approve, self.upgrade, expected)
+            self.identity = Identity(self.store, account, self.team, self.openssl, self.approve, self.upgrade, expected,
+                                     legacy_key_reader=getattr(self, "legacy_signing_key_reader", None),
+                                     quiet_legacy_key_reader=getattr(self, "quiet_legacy_signing_key_reader", None))
             return self.team
         if event == "runtime_group_consent":
             require(self.runtime_group and self.identity is not None and self.team is not None,
                     "Unexpected runtime App Group request")
             group = runtime_group_identifier(self.team)
             require(message.get("group") == group, "Unexpected runtime App Group")
+            if self.runtime_group_authorized:
+                return True
             require(confirm_action(self.approve, __import__("ui_protocol").t(
                 "Zag Containers needs one App Group shared by Zag Store and its LiveProcess extension. "
                 "Allow Apple to register or reuse {0} and assign it to those two App IDs? "
@@ -1408,6 +2219,10 @@ class Provisioning:
         if event == "memory_capability_consent":
             require(self.runtime_group and self.identity is not None and self.team is not None
                     and message.get("capability") in MEMORY_CAPABILITY_IDS, "Unexpected memory capability request")
+            # A validated official Containers install also authorizes both
+            # optional capability requests. Apple retains the final decision.
+            if self.runtime_group_authorized:
+                return True
             if message["capability"] == "EXTENDED_VIRTUAL_ADDRESSING":
                 return confirm_action(self.approve,
                     "Optionally, Zag Loader can also ask Apple to enable Extended Virtual Addressing on the Zag Store "
@@ -1565,8 +2380,21 @@ class Provisioning:
                     "Invalid development certificate inventory")
             phase = {"certificate": "initial inventory", "certificate_recovery": "after Apple refusal",
                      "certificate_reconcile": "after accepted request"}[event]
-            primary = self.store.read(self.identity.primary_key_item) is not None
-            pending = self.store.read(self.identity.pending_item) not in (None, b"")
+            if (getattr(self.identity, "exact_vault_upgrade", False) is True
+                    or getattr(self.identity, "fresh_vault_reuse", False) is True):
+                # Diagnostics must not retry a protected signing-key read or
+                # prevent reuse of an active certificate. The actual issuance
+                # path still fails closed on unknown pending-request state.
+                if self.identity.exact_vault_upgrade:
+                    require(event != "certificate_reconcile", "Invalid original signing key recovery")
+                primary = self.identity.key_item == self.identity.primary_key_item and self.identity.key is not None
+                try:
+                    pending = self.store.read(self.identity.pending_item) not in (None, b"")
+                except LegacyCredentialInaccessible:
+                    pending = False  # inaccessible, separately recorded by broker timeline; never cleared
+            else:
+                primary = self.store.read(self.identity.primary_key_item) is not None
+                pending = self.store.read(self.identity.pending_item) not in (None, b"")
             from ui_protocol import Channel
             channel = getattr(self.approve, "__self__", None)
             if isinstance(channel, Channel):
@@ -1599,7 +2427,7 @@ class Provisioning:
             return True
         if event == "certificate_refused":
             # A refusal of a retry does not prove the earlier submission failed.
-            if not self.identity.retrying_pending:
+            if not self.identity.retrying_pending and getattr(self.identity, "exact_vault_upgrade", False) is not True:
                 self.identity.clear_request()
             return True
         if event == "certificate_selected":
@@ -1613,6 +2441,20 @@ class Provisioning:
         raise ValueError("Unknown desktop provisioning event")
 
     def run(self, binary):
+        """One engine run; when Apple rejects a saved session during the engine's
+        read-only validation, exactly one new run signs in with apple-auth."""
+        self.reauthenticate = False
+        try:
+            return self._run_once(binary)
+        except ReauthenticationRequired:
+            self.reauthenticate = False
+            try:
+                return self._run_once(binary)
+            except ReauthenticationRequired:
+                from ui_protocol import AppleFailure
+                raise AppleFailure("Apple developer session", None, None) from None
+
+    def _run_once(self, binary):
         self._pending_password = None
         try:
             with subprocess.Popen([binary], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -1723,11 +2565,14 @@ class AppIDInventory(Provisioning):
     """Authenticate and list App IDs, without constructing a signing identity."""
 
     def __init__(self, store, openssl, choose_team, approve, native_helper, *, authentication_only=False, certificates_only=False,
-                 certificate_import_scope=None, certificate_export=None, certificate_revoke=None):
+                 certificate_import_scope=None, certificate_export=None, certificate_revoke=None, repair_profile=False):
         super().__init__(None, "inventory-only", store, openssl, choose_team, approve,
                          native_helper=native_helper, upgrade=True)
         require(self.native is not None, "App ID inventory requires native authentication")
         require(not (authentication_only and certificates_only), "Conflicting read-only inventory modes")
+        require(not repair_profile or (authentication_only and os.name != "nt" and isinstance(store, BrokerStore)),
+                "Authentication repair requires macOS account sign-in and the secure credential vault")
+        self.native.repair_requested = repair_profile
         self.authentication_only = authentication_only
         self.certificates_only = certificates_only
         require(certificate_import_scope is None or certificates_only, "Certificate import requires certificate inventory")
@@ -1832,7 +2677,7 @@ class AppIDInventory(Provisioning):
                 "Read-only App ID inventory refused a provisioning event")
         return super().handle(message)
 
-    def run(self, binary):
+    def _run_once(self, binary):
         self._pending_password = None
         try:
             with subprocess.Popen([binary], stdin=subprocess.PIPE, stdout=subprocess.PIPE,

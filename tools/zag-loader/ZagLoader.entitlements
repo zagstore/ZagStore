@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Hardened runtime (DYLD_* injection and debugger attachment refused) for the
+	     ad-hoc app: the credential broker serves only this hardened executable.
+	     Library validation would reject the bundled ad-hoc Sparkle framework; the
+	     broker instead verifies the whole bundle seal, including Sparkle. -->
+	<key>com.apple.security.cs.disable-library-validation</key>
+	<true/>
+</dict>
+</plist>

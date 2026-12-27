@@ -90,7 +90,7 @@ internal sealed class AuthTimeline
             return null;
         var facts = new[] { "state", "status", "requests", "code", "srp_fields", "complete", "saved", "trimmed", "uppercase",
                             "inner_space", "ascii", "operation", "status_fields", "response_fields", "trace", "message",
-                            "eligible", "reason", "provenance", "age_days", "provisioned_by", "schema",
+                            "eligible", "reason", "provenance", "legacy", "age_days", "provisioned_by", "schema",
                             "delay", "retry_after", "outcome", "trigger", "condition", "hsc", "stage", "keychain" };
         // The engine sends nothing else: an unknown field rejects the whole event.
         if (message.EnumerateObject().Any(p => p.Name is not ("type" or "phase" or "t") &&
@@ -117,6 +117,7 @@ internal sealed class AuthTimeline
                 "condition" when value.ValueKind == JsonValueKind.String && value.GetString() is "resync_required" => value.GetString(),
                 "hsc" when value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out long hsc) && hsc == 434 => "434",
                 "provenance" when value.ValueKind == JsonValueKind.String && value.GetString() is "known" or "unknown" => value.GetString(),
+                "legacy" when value.ValueKind == JsonValueKind.String && value.GetString() is "inaccessible" => value.GetString(),
                 "schema" when value.ValueKind == JsonValueKind.String && value.GetString() is "windows-transport-2" or "unknown" => value.GetString(),
                 "provisioned_by" when value.ValueKind == JsonValueKind.String && Revision.IsMatch(value.GetString()!) => value.GetString(),
                 "delay" when value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out long delay) && delay is >= 1 and <= 120 => delay.ToString(System.Globalization.CultureInfo.InvariantCulture),
@@ -129,7 +130,7 @@ internal sealed class AuthTimeline
                 "status_fields" or "response_fields" when value.ValueKind == JsonValueKind.String && Fields.IsMatch(value.GetString()!) => value.GetString(),
                 "message" when value.ValueKind == JsonValueKind.String && SafeMessage(value.GetString()!) => "\u201C" + value.GetString() + "\u201D",
                 "stage" when value.ValueKind == JsonValueKind.String && Stages.Contains(value.GetString()!) => "\u201C" + value.GetString() + "\u201D",
-                "keychain" when value.ValueKind == JsonValueKind.String && value.GetString() is "permission_required" or "locked" or "granted" or "denied" or "cancelled" or "missing" or "removed" or "still_present" or "failed" => value.GetString(),
+                "keychain" when value.ValueKind == JsonValueKind.String && value.GetString() is "permission_required" or "locked" or "granted" or "denied" or "cancelled" or "missing" or "removed" or "still_present" or "failed" or "migrated" or "legacy_protected" or "legacy_untouched" => value.GetString(),
                 _ => null
             };
             if (shown is null) return null;

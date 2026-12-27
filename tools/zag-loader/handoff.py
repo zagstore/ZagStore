@@ -328,6 +328,107 @@ def verified_transfer_leaf(device, target, udid, team, account, code, scratch):
         path.unlink(missing_ok=True)
 
 
+def installed_signer_receipt(store, device, target, udid, team, account, scratch, ask_code=None):
+    """Use the saved receipt, or obtain a fresh, exact wired-device proof.
+
+    A legacy access refusal is not a missing credential. Only this narrowly
+    scoped original signer check accepts it as a reason to offer recovery.
+    The verified proof is in memory; the caller persists a receipt only after
+    the signed installation is independently verified.
+    """
+    item = desktop.scope("installed-leaf", udid.casefold(), team)
+    try:
+        receipt = store.read(item)
+    except desktop.LegacyCredentialInaccessible:
+        if ask_code is None:
+            raise
+        receipt = None
+    if receipt is not None:
+        desktop.require(re.fullmatch(rb"[0-9a-f]{64}", receipt),
+                        "Installed signing receipt is unreadable")
+        return receipt.decode("ascii"), None
+    desktop.require(ask_code is not None, "Original signing receipt unavailable. In-place recovery is blocked.")
+    desktop.require(device.target_transport == "usb" and device.usb_device() == (target, udid),
+                    "Invalid signing recovery request")
+    code = ask_code().strip().lower()
+    return verified_transfer_leaf(device, target, udid, team, account, code, scratch), code
+
+
+def local_installed_signer_receipt(store, udid, team, account, installed, *, quiet_read=None, confirm_read=None):
+    """Recover the existing Mac's historical installation evidence, not a
+    new transfer. Only exact device/team/owner/version/build receipts qualify.
+    This evidence locks certificate selection; it is not current code
+    identity or authorization to install a profile. The actual key and
+    active Apple certificate must still match, and normal install checks run.
+    No receipt is written here; final install readback persists it."""
+    bundle = "app.zagstore.ios." + team
+    desktop.require(isinstance(installed, dict) and installed.get("bundleIdentifier") == bundle
+                    and isinstance(account, str) and bool(account)
+                    and all(isinstance(installed.get(k), str) and installed[k]
+                            for k in ("version", "bundleVersion")),
+                    "Invalid signing recovery request")
+    primary = desktop.scope("installed-leaf", udid.casefold(), team)
+    renewal = desktop.renewal_receipt_scope(udid, bundle)
+    setup = receipt_scope(udid, team)
+    protected = []
+
+    def read(item):
+        try:
+            return store.read(item)
+        except desktop.LegacyCredentialInaccessible:
+            protected.append(item)
+            return quiet_read(item) if quiet_read is not None else None
+
+    def validate(item, raw):
+        if raw is None:
+            return None
+        if item == primary:
+            desktop.require(isinstance(raw, bytes) and re.fullmatch(rb"[0-9a-f]{64}", raw),
+                            "Installed signing receipt is unreadable")
+            return raw.decode("ascii")
+        try:
+            desktop.require(isinstance(raw, bytes) and 0 < len(raw) <= 65536,
+                            "Installed signing receipt is unreadable")
+            row = strict_pairing_json(raw)
+            desktop.require(type(row) is dict, "Installed signing receipt is unreadable")
+            # A historical record of a different build is not evidence for this copy.
+            if row.get("version") != installed["version"] or row.get("build") != installed["bundleVersion"]:
+                return None
+            if item == renewal:
+                desktop.require(type(row.get("schema")) is int and row["schema"] == 1
+                                and row.get("device") == udid.casefold() and row.get("bundle") == bundle
+                                and row.get("team") == team and row.get("account_id") == account
+                                and is_pairing_digest(row.get("signer_sha256")),
+                                "Existing application signing receipt does not match the installed application or active account")
+                return row["signer_sha256"]
+            cert = base64.b64decode(row["certificate"], validate=True)
+            desktop.require(0 < len(cert) <= 8192, "Installed signing receipt is unreadable")
+            digest = hashlib.sha256(cert).hexdigest()
+            desktop.require(row.get("scope") in (desktop.scope("signing-key", account, team),
+                            desktop.scope("imported-signing-key", account, team, digest)),
+                            "Existing application signing receipt does not match the installed application or active account")
+            return digest
+        except (ValueError, TypeError, KeyError, UnicodeError, RecursionError) as error:
+            if str(error) == "Existing application signing receipt does not match the installed application or active account":
+                raise
+            raise ValueError("Installed signing receipt is unreadable") from None
+
+    known = validate(primary, read(primary))
+    if known is not None:
+        return known
+    candidates = {leaf for item in (renewal, setup) if (leaf := validate(item, read(item))) is not None}
+    desktop.require(len(candidates) <= 1, "Signing receipt changed during recovery")
+    if candidates:
+        return candidates.pop()
+    if protected and confirm_read is not None:
+        # Prefer the original exact receipt; at most one interactive read.
+        item = protected[0]
+        known = validate(item, confirm_read(item))
+        if known is not None:
+            return known
+    raise ValueError("Original signing receipt unavailable. In-place recovery is blocked.")
+
+
 def exact_destination(device, target, bundle):
     # Native Installation Proxy can omit development apps in broad inventory.
     # Use the exact targeted lookup when the adapter supports it; never infer
@@ -446,10 +547,26 @@ def receipt_scope(udid, team):
     return desktop.scope("automatic-setup-v1", udid.casefold(), team)
 
 
-def save_receipt(store, udid, team, item, certificate, result):
+def account_wire_scope(item, account_id, team, certificate):
+    """Distinguish the local vault key slot from the recipient's account scope."""
+    desktop.require(isinstance(account_id, str) and 0 < len(account_id) <= 128
+                    and all(ord(c) >= 32 and ord(c) != 127 and not 0xD800 <= ord(c) <= 0xDFFF
+                            for c in account_id), "Invalid signing account")
+    primary = desktop.scope("signing-key", account_id, team)
+    imported = desktop.scope("imported-signing-key", account_id, team, hashlib.sha256(certificate).hexdigest())
+    desktop.require(item in (primary, imported), "Portable credential does not match this signing account")
+    return primary
+
+
+def save_receipt(store, udid, team, item, certificate, result, *, account_id=None):
+    # Local lookup must continue to use the actual vault slot. The encrypted
+    # receipt also retains the authenticated account binding for a later resume.
+    if account_id is not None:
+        account_wire_scope(item, account_id, team, certificate)
     store.write(receipt_scope(udid, team), json.dumps({
         "scope": item, "certificate": base64.b64encode(certificate).decode(),
         "version": result["version"], "build": result["build"],
+        **({"accountID": account_id} if account_id is not None else {}),
     }).encode())
 
 
@@ -472,7 +589,7 @@ def retry(repo, cache, scratch, device, team, *, phase_changed=lambda _: None, a
     desktop.require(key, "The existing desktop signing key is unavailable")
     verify_key(openssl, key, certificate)
     return automatic(repo, cache, scratch, device, target, udid, team, receipt["scope"], certificate, key, openssl, installed[0],
-                     phase_changed=phase_changed, automatic_setup=automatic_setup)
+                     account_id=receipt.get("accountID"), phase_changed=phase_changed, automatic_setup=automatic_setup)
 
 
 def pairing_request(raw, bootstrap, udid, bundle, expires, *, modern=False):
@@ -706,7 +823,8 @@ def pairing_exchange(repo, cache, scratch, device, target, udid, bundle, secret,
 
 
 def automatic(repo, cache, scratch, device, target, udid, team, item, certificate, key, openssl,
-              installed, notify=print, *, account_credential=None, phase_changed=lambda _: None, automatic_setup=False):
+              installed, notify=print, *, account_credential=None, account_id=None,
+              phase_changed=lambda _: None, automatic_setup=False):
     """Shared desktop rendezvous. The device adapter supplies paired USB I/O."""
     bundle = "app.zagstore.ios." + team
 
@@ -791,6 +909,9 @@ def automatic(repo, cache, scratch, device, target, udid, team, item, certificat
                 time.sleep(2)
         raise SetupTimeout("Zag Store did not respond to Signing Setup. Open the installed app on the original device and retry when it is usable. No reinstall is required.")
 
+    # The recipient compares the account/team scope derived from the token.
+    # Never expose a certificate-specific storage slot as that protocol field.
+    wire_item = account_wire_scope(item, account_id, team, certificate) if account_id is not None else item
     account_v2 = False
     legacy_account_credential = None
     if account_credential is not None:
@@ -811,13 +932,11 @@ def automatic(repo, cache, scratch, device, target, udid, team, item, certificat
                 desktop.require(desktop.portable_authentication_identity(raw_identity) == account_payload["identity"],
                                 "Invalid portable authentication identity")
                 account_v2 = True
-            desktop.require(item in (
-                                desktop.scope("signing-key", credential["accountID"], team),
-                                desktop.scope("imported-signing-key", credential["accountID"], team,
-                                              hashlib.sha256(certificate).hexdigest()))
+            desktop.require((account_id is None or credential["accountID"] == account_id)
                             and type(credential["expiresAtMs"]) is int
                             and credential["expiresAtMs"] > int(time.time() * 1000),
                             "Portable credential does not match this signing account")
+            wire_item = account_wire_scope(item, credential["accountID"], team, certificate)
         except (KeyError, TypeError, ValueError):
             raise ValueError("Invalid or expired portable developer credential") from None
         finally:
@@ -833,7 +952,7 @@ def automatic(repo, cache, scratch, device, target, udid, team, item, certificat
             check_target()
             private_write(bootstrap, json.dumps({
                 "id": transaction, "expires": expires, "secret": base64.b64encode(secret).decode(),
-                "udid": udid, "bundle": bundle, "team": team, "keyScope": item,
+                "udid": udid, "bundle": bundle, "team": team, "keyScope": wire_item,
                 "certificate": base64.b64encode(certificate).decode(),
                 "accountTransfer": account_credential is not None,
                 "identityCapabilities": [IDENTITY_REJECTION_CAPABILITY, IDENTITY_KEPT_CAPABILITY]
@@ -868,7 +987,7 @@ def automatic(repo, cache, scratch, device, target, udid, team, item, certificat
             desktop.require(not use_v2 or account_v2, "Account transfer version not negotiated")
             phase_changed("transferring_account")
             scope, leaf = validate_request(request_bytes, udid, bundle, team)
-            desktop.require(scope == item and leaf == certificate, "Account request does not match the installed signing identity")
+            desktop.require(scope == wire_item and leaf == certificate, "Account request does not match the installed signing identity")
             check_target()
             account_request = scratch / "account-setup-request.json"
             account_response = scratch / "account-setup-response.json"
@@ -912,7 +1031,7 @@ def automatic(repo, cache, scratch, device, target, udid, team, item, certificat
         for identity_attempt in range(2):
             phase_changed("replacing_identity" if identity_attempt else "transferring_identity")
             scope, leaf = validate_request(request_bytes, udid, bundle, team)
-            desktop.require(scope == item and leaf == certificate, "Setup request does not match the installed signing identity")
+            desktop.require(scope == wire_item and leaf == certificate, "Setup request does not match the installed signing identity")
             check_target()
             request = scratch / "setup-request.json"
             response = scratch / "setup-response.json"
@@ -970,7 +1089,7 @@ def automatic(repo, cache, scratch, device, target, udid, team, item, certificat
                         return rejected
                     if completion == "replacement-request":
                         validate_replacement_request(acknowledgement, request_bytes, udid, bundle, team,
-                                                     item, certificate, expires)
+                                                     wire_item, certificate, expires)
                         check_target()
                         request_bytes = acknowledgement
                         notify("Fresh replacement challenge verified. Retrying the signing identity transfer.")

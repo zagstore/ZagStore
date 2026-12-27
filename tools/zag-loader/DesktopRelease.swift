@@ -1,5 +1,10 @@
 import Foundation
 
+private struct AssetHTTPFailure: Error {
+    let status: Int
+    let retryAfter: String?
+}
+
 private final class AssetTransfer: NSObject, URLSessionDataDelegate {
     static let maxBytes = 512 * 1024 * 1024
     private static let assetHosts = ["objects.githubusercontent.com", "release-assets.githubusercontent.com"]
@@ -53,7 +58,7 @@ private final class AssetTransfer: NSObject, URLSessionDataDelegate {
                     completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
         if terminal == nil {
             if let http = response as? HTTPURLResponse {
-                if http.statusCode != 200 { terminal = DesktopNetworkError.http(http.statusCode) }
+                if http.statusCode != 200 { terminal = AssetHTTPFailure(status: http.statusCode, retryAfter: http.value(forHTTPHeaderField: "Retry-After")) }
                 else if response.expectedContentLength > Int64(Self.maxBytes) { terminal = DesktopNetworkError.tooLarge }
             } else { terminal = DesktopNetworkError.invalidResponse }
         }
@@ -78,7 +83,7 @@ private final class AssetTransfer: NSObject, URLSessionDataDelegate {
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         if let failure = terminal ?? error { continuation?.resume(throwing: failure) }
-        else if received == 0 { continuation?.resume(throwing: DesktopNetworkError.invalidResponse) }
+        else if received == 0 { continuation?.resume(throwing: URLError(.networkConnectionLost)) }
         else { continuation?.resume() }
         continuation = nil
     }
@@ -143,7 +148,11 @@ struct DesktopRelease {
             FileHandle.standardOutput.write(try JSONEncoder().encode(result))
         } catch {
             let message: String
+            var retryAfter: String?
             switch error {
+            case let failure as AssetHTTPFailure:
+                message = DesktopNetworkError.httpMessage(failure.status)
+                retryAfter = failure.retryAfter ?? ""
             case ZagUpdateV2Discovery.DiscoveryError.httpStatus(let status):
                 message = DesktopNetworkError.httpMessage(status)
             case let error as ZagUpdateV2Discovery.DiscoveryError:
@@ -157,7 +166,9 @@ struct DesktopRelease {
             default:
                 message = DesktopNetworkError.transportMessage(error)
             }
-            if let diagnostic = try? JSONEncoder().encode(["message": "\(stage): \(message)"]) {
+            var fields = ["message": "\(stage): \(message)"]
+            if let retryAfter { fields["retryAfter"] = retryAfter }
+            if let diagnostic = try? JSONEncoder().encode(fields) {
                 FileHandle.standardError.write(diagnostic)
             }
             exit(1)

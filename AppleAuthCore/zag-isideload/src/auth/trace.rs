@@ -109,6 +109,9 @@ pub fn operation(host: &str, method: &str, path: &str, body: Option<&[u8]>, has_
     if host == "developerservices2.apple.com" {
         return "developer-services".into();
     }
+    if host != "gsa.apple.com" {
+        return "anisette-provider".into();
+    }
     let path = path.to_ascii_lowercase();
     if path.ends_with("/grandslam/gsservice2/lookup") {
         return "lookup".into();
@@ -248,6 +251,33 @@ mod tests {
         let mut out = Vec::new();
         plist::to_writer_xml(&mut out, &top).unwrap();
         out
+    }
+
+    #[test]
+    fn remote_provider_requests_are_not_verification() {
+        assert_eq!(
+            operation(
+                "provider.example",
+                "GET",
+                "/v3/client_info",
+                None,
+                false,
+                false
+            ),
+            "anisette-provider"
+        );
+
+        assert_eq!(
+            operation(
+                "provider.example",
+                "POST",
+                "/v3/get_headers",
+                None,
+                false,
+                false
+            ),
+            "anisette-provider"
+        );
     }
 
     #[test]

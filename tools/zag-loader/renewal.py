@@ -305,7 +305,7 @@ def inspect_expirations(cache, udid, transport, *, include_owner=False):
     """Read-only exact receipt/profile/code matching. No portal calls or credentials."""
     helper = cache.executable("zag-usb")
     signer, _ = cache.signer_tools(ROOT)
-    store = desktop.Keychain(signer)
+    store = desktop.credential_store(signer)
     apps = inventory(helper, udid, transport)
     installed = profiles(helper, udid, transport)
     results = []
@@ -347,7 +347,7 @@ def run(cache, udid, transport, selected, due_hours=None):
     require(capabilities.returncode == 0 and json.loads(capabilities.stdout) == {"native_install_dev": True},
             "Profile renewal requires the native development build")
     auth, signer, openssl, anisette = cache.installer_tools(ROOT, native=True)
-    store = desktop.Keychain(signer)
+    store = desktop.credential_store(signer)
     apps = inventory(helper, udid, transport)
     installed = profiles(helper, udid, transport)
     targets = selected or sorted(apps)

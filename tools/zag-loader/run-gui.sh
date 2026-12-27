@@ -13,6 +13,7 @@ DEVICE_MODELS_SOURCE="$ROOT/tools/zag-loader/DesktopDeviceModels.swift"
 ACCOUNT_MENU_SOURCE="$ROOT/tools/zag-loader/DesktopAccountMenu.swift"
 AUTH_HISTORY_SOURCE="$ROOT/tools/zag-loader/DesktopAuthHistory.swift"
 LOCALIZATION_SOURCE="$ROOT/tools/zag-loader/DesktopLocalization.swift"
+CREDENTIAL_RELAY_SOURCE="$ROOT/tools/zag-loader/DesktopCredentialRelay.swift"
 SPARKLE_ROOT="$HOME/Library/Caches/app.zagstore.desktop-installer-ui/sparkle/2.10.1"
 CACHE="$HOME/Library/Caches/app.zagstore.desktop-installer-ui"
 mkdir -p "$CACHE"
@@ -165,13 +166,13 @@ xcrun swiftc -target "$(uname -m)-apple-macosx13.0" -parse-as-library \
     -o "$CACHE/zloader-localization-tests"
 "$CACHE/zloader-localization-tests" "$ROOT/tools/zag-loader/Localizations"
 echo "=== PARSE SWIFT SOURCE ==="
-xcrun swiftc -D "$BUILD_DEFINE" "${COMPANION_FLAGS[@]}" -parse "$SOURCE" "$UPDATE_SOURCE" "$DEVICE_MODELS_SOURCE" "$ACCOUNT_MENU_SOURCE" "$AUTH_HISTORY_SOURCE" "$LOCALIZATION_SOURCE" "$SPECTRUM_SOURCE" "$PROGRESS_SOURCE" "$PALETTE_SOURCE" "$CMS_SOURCE" "$DER_SOURCE" "${RELEASE_METADATA_SOURCES[@]}"
+xcrun swiftc -D "$BUILD_DEFINE" "${COMPANION_FLAGS[@]}" -parse "$SOURCE" "$UPDATE_SOURCE" "$DEVICE_MODELS_SOURCE" "$ACCOUNT_MENU_SOURCE" "$AUTH_HISTORY_SOURCE" "$LOCALIZATION_SOURCE" "$CREDENTIAL_RELAY_SOURCE" "$SPECTRUM_SOURCE" "$PROGRESS_SOURCE" "$PALETTE_SOURCE" "$CMS_SOURCE" "$DER_SOURCE" "${RELEASE_METADATA_SOURCES[@]}"
 export MACOSX_DEPLOYMENT_TARGET=13.0
 echo "=== COMPILE OPTIMISED GUI (macOS $MACOSX_DEPLOYMENT_TARGET) ==="
 xcrun swiftc -target "$(uname -m)-apple-macosx13.0" -D "$BUILD_DEFINE" "${COMPANION_FLAGS[@]}" -parse-as-library -O -framework SwiftUI -framework AppKit -framework UserNotifications -framework ServiceManagement -framework LocalAuthentication \
     -F "$SPARKLE_ROOT" -framework Sparkle \
     -Xlinker -rpath -Xlinker "@executable_path/../Frameworks" \
-    "$SOURCE" "$UPDATE_SOURCE" "$DEVICE_MODELS_SOURCE" "$ACCOUNT_MENU_SOURCE" "$AUTH_HISTORY_SOURCE" "$LOCALIZATION_SOURCE" "$SPECTRUM_SOURCE" "$PROGRESS_SOURCE" "$PALETTE_SOURCE" "$CMS_SOURCE" "$DER_SOURCE" "${RELEASE_METADATA_SOURCES[@]}" -o "$CACHE/ZagLoader"
+    "$SOURCE" "$UPDATE_SOURCE" "$DEVICE_MODELS_SOURCE" "$ACCOUNT_MENU_SOURCE" "$AUTH_HISTORY_SOURCE" "$LOCALIZATION_SOURCE" "$CREDENTIAL_RELAY_SOURCE" "$SPECTRUM_SOURCE" "$PROGRESS_SOURCE" "$PALETTE_SOURCE" "$CMS_SOURCE" "$DER_SOURCE" "${RELEASE_METADATA_SOURCES[@]}" -o "$CACHE/ZagLoader"
 
 APP="$HOME/Applications/zLoader.app"
 NATIVE_DEV="${ZAG_INSTALLER_NATIVE_GUI_DEV:-0}"
@@ -489,8 +490,7 @@ esac
 
 plutil -lint "$APP/Contents/Info.plist"
 echo "=== SIGN AND VERIFY APPLICATION ==="
-codesign --force --sign - "$APP"
-codesign --verify --deep --strict "$APP"
+bash "$ROOT/tools/zag-loader/sign-desktop-app.sh" "$APP"
 otool -L "$APP/Contents/MacOS/ZagLoader" | grep "Sparkle.framework"
 touch "$APP"
 if [[ "$NATIVE_DEV" == 1 ]]; then

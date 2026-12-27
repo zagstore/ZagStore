@@ -1150,6 +1150,7 @@ dependencies = [
  "async-trait",
  "http",
  "reqwest",
+ "serde",
  "thiserror",
  "tower-service",
 ]
@@ -2072,7 +2073,7 @@ dependencies = [
 
 [[package]]
 name = "zag-isideload"
-version = "0.6.4+zag.1"
+version = "1.0.0+zag.1"
 dependencies = [
  "aes",
  "aes-gcm",

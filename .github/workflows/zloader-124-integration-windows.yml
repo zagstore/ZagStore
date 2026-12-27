@@ -1,0 +1,264 @@
+name: Zag Loader R14 parity (Windows x64; apple-auth 0.1.5 and isideload 1.0.0)
+on:
+  workflow_dispatch:
+  push:
+    branches: ['integration/apple-auth-015-windows-r14']
+    paths: ['.github/workflows/zloader-124-integration-windows.yml', 'tools/zag-loader/**', 'AppleAuthCore/**']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  windows-auth-candidate:
+    if: github.event.repository.private
+    runs-on: windows-2022
+    timeout-minutes: 30
+    env:
+      RUST_TOOLCHAIN: '1.98.1'
+      WINDOWS_TARGET: x86_64-pc-windows-msvc
+      PYTHONDONTWRITEBYTECODE: '1'
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
+        with:
+          dotnet-version: '10.0.405'
+      # Component base: the verified Build 9 portable package (run 51802212416, source
+      # c6a08361). The five separate component artifacts of run 51205407520 have expired;
+      # every reused helper and notice in this package is checked below against the
+      # committed approved 1.2.2 inventory (zag_desktop.exe and the apple-auth DLLs are
+      # rebuilt from this revision, the signer test fixture from unchanged source).
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: ZagLoader-1.2.3-build.9-windows-x64-r7-final-portable
+          repository: ${{ github.repository }}
+          run-id: 51802212416
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/base-build9
+      - name: Verify the Build 9 base package and extract the reused components
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $base = Join-Path $env:RUNNER_TEMP 'base-build9'
+          $zip = Join-Path $base 'ZagLoader-1.2.3-build.9-windows-x64.zip'
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash -ine 'e39bbcb5e56607ce660a065f6e47604f6f06b27139fc15c4121f7f3105b751c4') { throw 'Build 9 portable package digest mismatch' }
+          if (-not (Select-String -LiteralPath (Join-Path $base 'CANDIDATE.txt') -SimpleMatch -Quiet 'Source revision: c6a083619315330a6584776a5d77eb935032039c')) { throw 'Build 9 package provenance mismatch' }
+          $tree = Join-Path $env:RUNNER_TEMP 'base-build9-tree'
+          Expand-Archive $zip -DestinationPath $tree
+          $root = Join-Path $env:RUNNER_TEMP 'reused-components'
+          $helpers = Join-Path $root 'helpers'
+          $null = New-Item -ItemType Directory -Path $helpers, (Join-Path $root 'openssl'), (Join-Path $root 'clean-room-adi/share') -Force
+          foreach ($name in @('zag-usb.exe', 'zag-modern-pairing-create.exe', 'zag-tvos.exe', 'zag_desktop.exe', 'zag-desktop-signer.exe', 'zsign.exe', 'openssl.exe', 'apple_auth_client.dll', 'apple_auth.dll')) {
+            Copy-Item (Join-Path $tree "helpers/$name") $helpers
+          }
+          Copy-Item (Join-Path $tree 'licenses/OpenSSL-LICENSE.txt') (Join-Path $root 'openssl')
+          Copy-Item (Join-Path $tree 'licenses/apple-auth') (Join-Path $root 'clean-room-adi/share/apple_auth') -Recurse
+          # Notices: every reused licence file must match the approved 1.2.2 payload.
+          $inventory = Get-Content tools/zag-loader/windows/release-1.2.2/portable-files-r4-570.sha256
+          $notices = @($inventory | Where-Object { $_ -match '  licenses/(OpenSSL-LICENSE\.txt|apple-auth/.+)$' })
+          if ($notices.Count -lt 2) { throw 'Approved notice inventory is missing' }
+          foreach ($line in $notices) {
+            $relative = $line.Substring(66)
+            if ((Get-FileHash (Join-Path $tree $relative) -Algorithm SHA256).Hash -ine $line.Substring(0,64)) { throw "Reused notice differs from approved 1.2.2 payload: $relative" }
+          }
+          Write-Host "PASS: Build 9 base verified; $($notices.Count) reused notices match the approved 1.2.2 payload"
+      - name: Rebuild the offline signer test fixture (signer sources and Zsign submodule unchanged since 1.2.2)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ((git rev-parse HEAD:Zsign) -ne 'b0435b486aa1be2b7cf4ab900541c1f1c2c1ab18') { throw 'Zsign submodule differs from the 1.2.2 signer source' }
+          $out = Join-Path $env:RUNNER_TEMP 'signer-fixture-build'
+          tools/zag-loader/windows/build-strict-signer.ps1 -OutputDirectory $out -OfflineTest
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $stage = Join-Path $env:RUNNER_TEMP 'reused-components/strict-signer'
+          $null = New-Item -ItemType Directory -Path $stage -Force
+          Copy-Item (Join-Path $out 'zag-desktop-signer-fixture.exe') $stage
+          Get-FileHash -Algorithm SHA256 (Join-Path $stage 'zag-desktop-signer-fixture.exe')
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: ZagLoader-1.2.3-build.8-windows-x64-r7-final-installer
+          repository: ${{ github.repository }}
+          run-id: 51747605600
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/previous-r5
+      - name: Verify the previous candidate (published Build 8) used for the upgrade test
+        shell: pwsh
+        run: |
+          $exe = Join-Path $env:RUNNER_TEMP 'previous-r5/ZagLoader-1.2.3-build.8-windows-x64-unsigned.exe'
+          if ((Get-FileHash $exe -Algorithm SHA256).Hash -ine '128fb8db0866599f5402e64e828055a1091b8576b0c2bc1c4febb9b7dad550a3') { throw 'published Build 8 installer digest mismatch' }
+          Write-Host 'PASS: published Build 8 installer matches the candidate given to physical validation'
+      - name: One shared engine (engine-manifest.json) and engine regression tests, including the post-2FA continuation
+        shell: pwsh
+        run: |
+          python -B tools/zag-loader/check-engine-manifest.py
+          if ((Get-Content tools/zag-loader/engine-manifest.json -Raw | ConvertFrom-Json).version -cne "1.0.0+zag.1") { throw "The R14 shared engine must be isideload 1.0.0+zag.1" }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify reused helper digests against the approved 1.2.2 payload
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = Join-Path $env:RUNNER_TEMP 'reused-components'
+          $inventory = Get-Content tools/zag-loader/windows/release-1.2.2/portable-files-r4-570.sha256
+          # zag_desktop.exe in the Build 9 base is the R7 engine (verified by its pinned digest);
+          # it is replaced by this revision's build below and never shipped as is.
+          $engine = @(Get-ChildItem $root -Recurse -File -Filter 'zag_desktop.exe')
+          if ($engine.Count -ne 1 -or (Get-FileHash $engine[0].FullName -Algorithm SHA256).Hash -ine '1057ee6a7c472c092927db7f9213a58adfb64d6e788fe5bdebd8dcf0e831bdf7') { throw 'Build 9 base engine digest mismatch' }
+          Write-Host 'PASS: zag_desktop.exe matches the Build 9 base (rebuilt from this revision below)'
+          $names = @('zag-usb.exe', 'zag-modern-pairing-create.exe', 'zag-tvos.exe', 'zag-desktop-signer.exe', 'zsign.exe', 'openssl.exe', 'apple_auth_client.dll', 'apple_auth.dll')
+          foreach ($name in $names) {
+            $hits = @(Get-ChildItem $root -Recurse -File -Filter $name)
+            $lines = @($inventory | Where-Object { $_.EndsWith("  helpers/$name", [StringComparison]::Ordinal) })
+            if ($hits.Count -ne 1 -or $lines.Count -ne 1) { throw "Missing or duplicated component $name" }
+            if ((Get-FileHash $hits[0].FullName -Algorithm SHA256).Hash -ine $lines[0].Substring(0,64)) { throw "Prior release component digest mismatch: $name" }
+            Write-Host "PASS: $name matches approved 1.2.2 payload"
+          }
+      - name: Install pinned Rust toolchain
+        run: rustup toolchain install $env:RUST_TOOLCHAIN --profile minimal --target $env:WINDOWS_TARGET
+      - name: Engine library tests (continuation, Retry-After, cancellation, fresh Anisette, rejections)
+        working-directory: AppleAuthCore/zag-isideload
+        shell: pwsh
+        run: |
+          cargo "+$env:RUST_TOOLCHAIN" test --locked --lib --target $env:WINDOWS_TARGET
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Focused saved-session storage tests
+        working-directory: tools/zag-loader
+        run: python -m unittest test_session_write.py
+      - name: Focused ADI transport and timeline tests against the shipped DLL (mocked network)
+        working-directory: tools/zag-loader
+        shell: pwsh
+        run: |
+          $dll = @(Get-ChildItem (Join-Path $env:RUNNER_TEMP 'reused-components') -Recurse -File -Filter 'apple_auth_client.dll')
+          if ($dll.Count -ne 1) { throw 'Expected one ADI client DLL' }
+          $env:ZAG_TEST_WINDOWS_ADI_DLL = $dll[0].FullName
+          python -B -m unittest -v test_windows_anisette test_auth_timeline test_auth_history test_adi_recovery test_windows_credentials
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Protocol and parity tests; all 40 language catalogues validated (the catalogue merge tool is macOS-only and tested there)
+        working-directory: tools/zag-loader
+        shell: pwsh
+        run: |
+          python -B -m unittest -v test_ui_protocol test_windows_parity test_auth_continuation test_release_recovery test_release_editions test_windows_release test_windows_editions
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -B validate-language-catalogs.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Windows logic tests (startup independence, session merge, settings resilience, account menu, session reuse, recovery offer)
+        working-directory: tools/zag-loader/windows/tests
+        run: dotnet run -c Release
+      - name: Build apple-auth 0.1.5 (e262cd68) and replace the reused 0.1.3 DLLs
+        shell: pwsh
+        run: |
+          $upstream = Join-Path $env:RUNNER_TEMP 'apple-auth-015'
+          git clone --quiet https://github.com/apple-auth/apple-auth $upstream
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git -C $upstream checkout --quiet e262cd68a79be35258e85d859918bbdb5cdfe745
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $build = Join-Path $env:RUNNER_TEMP 'apple-auth-015-build'
+          $stage = Join-Path $env:RUNNER_TEMP 'apple-auth-015-stage'
+          $toolchain = Join-Path $env:VCPKG_INSTALLATION_ROOT 'scripts/buildsystems/vcpkg.cmake'
+          $options = @("-DCMAKE_TOOLCHAIN_FILE=$toolchain", '-DVCPKG_TARGET_TRIPLET=x64-windows-static-md',
+            '-DBUILD_SHARED_LIBS=ON', '-DAPPLE_AUTH_WITH_CURL=OFF', '-DAPPLE_AUTH_BUILD_EXAMPLES=OFF')
+          cmake -S $upstream -B $build -G 'Visual Studio 17 2022' -A x64 @options
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build $build --config Release --parallel
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --install $build --config Release --prefix $stage
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $root = Join-Path $env:RUNNER_TEMP 'reused-components'
+          foreach ($name in @('apple_auth_client.dll', 'apple_auth.dll')) {
+            $prior = @(Get-ChildItem $root -Recurse -File -Filter $name)
+            $fresh = @(Get-ChildItem $stage -Recurse -File -Filter $name)
+            if ($prior.Count -ne 1 -or $fresh.Count -ne 1) { throw "Expected exactly one $name" }
+            Copy-Item $fresh[0].FullName $prior[0].FullName -Force
+            Get-FileHash -Algorithm SHA256 $prior[0].FullName
+          }
+          # Notices follow the library: ship the 0.1.5 licence directory.
+          $share = Join-Path $stage 'share/apple_auth'
+          if (-not (Test-Path (Join-Path $share 'LICENSE') -PathType Leaf)) { throw 'apple-auth 0.1.5 licence directory missing' }
+          $target = Join-Path $root 'clean-room-adi/share/apple_auth'
+          Remove-Item -LiteralPath $target -Recurse -Force
+          Copy-Item $share $target -Recurse
+          $dll = @(Get-ChildItem $root -Recurse -File -Filter 'apple_auth_client.dll')[0].FullName
+          "ZAG_TEST_WINDOWS_ADI_DLL=$dll" >> $env:GITHUB_ENV
+      - name: Sign-in library exports and focused apple-auth verification, credential and parity tests
+        working-directory: tools/zag-loader
+        shell: pwsh
+        run: |
+          py -3 -B -c "import os, sys; sys.path.insert(0, '.'); import windows_anisette as w; l=w.WindowsAnisetteLibrary(os.environ['ZAG_TEST_WINDOWS_ADI_DLL']); assert l.can_login, 'apple-auth 0.1.5 sign-in exports missing'"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          py -3 -B -m unittest -v test_apple_auth_verification test_windows_anisette test_windows_credentials test_windows_parity test_apple_auth_sign_in test_windows_r14_parity test_r11_container_consent test_r13_handoff_scope test_r14_verification_ui test_credential_relay.TimelineConsumerParityTests
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Build only the updated Apple authentication helper
+        working-directory: AppleAuthCore/zag-isideload
+        shell: pwsh
+        run: |
+          cargo "+$env:RUST_TOOLCHAIN" build --release --locked --features live-network --example zag_desktop --target $env:WINDOWS_TARGET
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $root = Join-Path $env:RUNNER_TEMP 'reused-components'
+          $prior = @(Get-ChildItem $root -Recurse -File -Filter 'zag_desktop.exe')
+          if ($prior.Count -ne 1) { throw 'Expected one prior auth engine' }
+          Copy-Item "target/$env:WINDOWS_TARGET/release/examples/zag_desktop.exe" $prior[0].FullName -Force
+          Get-FileHash -Algorithm SHA256 $prior[0].FullName
+      - name: Build and package Windows 1.2.4 (9) with standard integrity checks
+        run: |
+          tools/zag-loader/windows/package.ps1 -Components (Join-Path $env:RUNNER_TEMP 'reused-components') -Output (Join-Path $env:RUNNER_TEMP 'windows-candidate') -SkipGuiSmoke
+      - name: Packaged contents (revision, version 1.2.4 build 9, catalogues and engine modules identical to the tested source)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zip = Join-Path $env:RUNNER_TEMP 'windows-candidate/ZagLoader-1.2.4-build.9-windows-x64.zip'
+          $check = Join-Path $env:RUNNER_TEMP 'r7-contents'
+          [IO.Compression.ZipFile]::ExtractToDirectory($zip, $check)
+          $version = [Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $check 'ZagLoader.dll'))
+          if ($version.ProductVersion -cne "1.2.4+$env:GITHUB_SHA") { throw "Packaged revision $($version.ProductVersion) is not $env:GITHUB_SHA" }
+          if ($version.FileVersion -cne '1.2.4.9') { throw "Packaged version $($version.FileVersion) is not 1.2.4 (9)" }
+          Write-Host "PASS: packaged app records 1.2.4+$env:GITHUB_SHA, file version 1.2.4.9"
+          $source = 'tools/zag-loader'
+          $files = @(Get-ChildItem "$source/Localizations" -Recurse -File | ForEach-Object { [IO.Path]::GetRelativePath($source, $_.FullName) }) +
+                   @('releases.py', 'windows_release.py', 'zag_loader.py', 'desktop.py', 'handoff.py', 'ui_protocol.py', 'adi_recovery.py', 'auth_history.py', 'windows_anisette.py', 'windows_credentials.py')
+          foreach ($relative in $files) {
+            $packaged = Join-Path $check "tools/zag-loader/$relative"
+            if (-not (Test-Path -LiteralPath $packaged -PathType Leaf)) { throw "Not packaged: $relative" }
+            if ((Get-FileHash -LiteralPath $packaged).Hash -ne (Get-FileHash -LiteralPath (Join-Path $source $relative)).Hash) { throw "Packaged file differs from tested source: $relative" }
+          }
+          if (@(Get-ChildItem (Join-Path $check 'tools/zag-loader/Localizations') -Directory -Filter '*.lproj').Count -ne 40) { throw 'Expected 40 packaged catalogues' }
+          Write-Host "PASS: $($files.Count) packaged catalogue and engine files identical to the tested source (40 catalogues)"
+      - name: Installed upgrade from published Build 8 and restart test (12 remembered Apple IDs, 3 saved sessions and 5 ADI device records byte-identical, discovery held pending, unreadable settings kept)
+        timeout-minutes: 10
+        run: |
+          tools/zag-loader/windows/upgrade-startup-test.ps1 -Previous (Join-Path $env:RUNNER_TEMP 'previous-r5/ZagLoader-1.2.3-build.8-windows-x64-unsigned.exe') -Installer (Join-Path $env:RUNNER_TEMP 'windows-candidate/ZagLoader-1.2.4-build.9-windows-x64-unsigned.exe')
+      - name: Installed app smoke test (continuation status and Cancel, + Apple ID, account menus, recovery after dismissal, unlisted Apple ID, notice and menu recovery, lifecycle and revision in Copy Diagnostics, Portuguese, Sign Out; synthetic accounts and session rows, every prompt cancelled)
+        timeout-minutes: 10
+        env:
+          ZAG_EXPECTED_REVISION: ${{ github.sha }}
+        run: |
+          tools/zag-loader/windows/gui-smoke.ps1 -Installer (Join-Path $env:RUNNER_TEMP 'windows-candidate/ZagLoader-1.2.4-build.9-windows-x64-unsigned.exe')
+      - name: Split and label the R14 parity packages
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $out = Join-Path $env:RUNNER_TEMP 'windows-candidate'
+          $sums = Get-Content (Join-Path $out 'SHA256SUMS.txt')
+          foreach ($kind in @(@('installer', 'ZagLoader-1.2.4-build.9-windows-x64-unsigned.exe'), @('portable', 'ZagLoader-1.2.4-build.9-windows-x64.zip'))) {
+            $dir = Join-Path $env:RUNNER_TEMP "r7-$($kind[0])"
+            $null = New-Item -ItemType Directory -Path $dir -Force
+            Copy-Item (Join-Path $out $kind[1]) $dir
+            $line = @($sums | Where-Object { $_.EndsWith("  $($kind[1])", [StringComparison]::Ordinal) })
+            if ($line.Count -ne 1) { throw "No checksum for $($kind[1])" }
+            Set-Content (Join-Path $dir 'SHA256SUMS.txt') $line -Encoding ascii
+            Set-Content (Join-Path $dir 'CANDIDATE.txt') @('Zag Loader 1.2.4 (9) Windows x64 - private R14 parity candidate (not a release)', "Source revision: $env:GITHUB_SHA", "CI run: $env:GITHUB_RUN_ID", "Shared engine: $((Get-Content tools/zag-loader/engine-manifest.json -Raw | ConvertFrom-Json).version) $((Get-Content tools/zag-loader/engine-manifest.json -Raw | ConvertFrom-Json).source_sha256)") -Encoding ascii
+            Write-Host $line
+          }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ZagLoader-R14-parity-windows-x64-installer
+          path: ${{ runner.temp }}/r7-installer
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ZagLoader-R14-parity-windows-x64-portable
+          path: ${{ runner.temp }}/r7-portable
+          if-no-files-found: error
+          retention-days: 7

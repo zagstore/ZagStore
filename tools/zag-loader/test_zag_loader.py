@@ -178,16 +178,40 @@ class ReleaseTests(unittest.TestCase):
 
     def test_only_structured_helper_diagnostics_are_displayed(self):
         with patch.object(releases.subprocess, "run") as run:
-            run.return_value = subprocess.CompletedProcess([], 1, b"",
-                b'{"message":"Official IPA download: TLS verification failed."}')
-            with self.assertRaisesRegex(ValueError, "TLS verification failed"):
+            for detail in (
+                "TLS verification failed.",
+                "TLS verification failed. Check the Mac's date, macOS trust settings, or an intercepting proxy.",
+            ):
+                with self.subTest(detail=detail):
+                    import json
+                    run.return_value = subprocess.CompletedProcess(
+                        [], 1, b"", json.dumps({
+                            "message": "Official IPA download: " + detail
+                        }).encode()
+                    )
+                    with self.assertRaises(releases.ReleaseFailure) as caught:
+                        releases.run_helper(["helper"], 5, "Official IPA download")
+                    self.assertEqual(caught.exception.category, "tls")
+                    self.assertFalse(caught.exception.retryable)
+
+            run.return_value = subprocess.CompletedProcess(
+                [], 1, b"", b"raw URL and server credentials"
+            )
+            with self.assertRaises(releases.ReleaseFailure) as caught:
                 releases.run_helper(["helper"], 5, "Official IPA download")
-            run.return_value = subprocess.CompletedProcess([], 1, b"", b"raw URL and server credentials")
-            with self.assertRaisesRegex(ValueError, "^Official IPA download failed$"):
+            self.assertEqual(caught.exception.category, "unknown")
+            self.assertNotIn("credentials", str(caught.exception))
+            self.assertNotIn("raw URL", str(caught.exception))
+
+            run.side_effect = subprocess.TimeoutExpired(
+                ["helper", "private URL"], 5
+            )
+            with self.assertRaises(releases.ReleaseFailure) as caught:
                 releases.run_helper(["helper"], 5, "Official IPA download")
-            run.side_effect = subprocess.TimeoutExpired(["helper", "private URL"], 5)
-            with self.assertRaisesRegex(ValueError, "^Official IPA download timed out"):
-                releases.run_helper(["helper"], 5, "Official IPA download")
+            self.assertEqual(caught.exception.category, "timeout")
+            self.assertTrue(caught.exception.retryable)
+            self.assertNotIn("private URL", str(caught.exception))
+
 
     def test_expired_release_is_refused_before_download(self):
         with patch.object(releases, "run_helper") as transfer:

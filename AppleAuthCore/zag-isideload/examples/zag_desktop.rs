@@ -933,6 +933,8 @@ async fn run(stage: &mut &'static str) -> Result<(), Report> {
     if !net_policy::LIVE_NETWORK {
         bail!("Desktop networking was disabled at build time");
     }
+    // Keep the pinned ring TLS backend; PQ migration is a separate compatibility change.
+    #[allow(deprecated, reason = "Preserve the approved ring TLS backend")]
     let _ = rustls::crypto::ring::default_provider().install_default();
     let config = relay(json!({"event":"configuration"}))?;
     let inventory_only = config["inventory_only"] == true;

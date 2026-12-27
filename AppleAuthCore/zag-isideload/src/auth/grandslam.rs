@@ -48,7 +48,7 @@ impl GrandSlam {
     /// Fetch the URL bag from GrandSlam and cache it
     pub async fn fetch_url_bag(
         client: &reqwest_middleware::ClientWithMiddleware,
-        mut base_headers: HeaderMap,
+        base_headers: HeaderMap,
     ) -> Result<Dictionary, Report> {
         debug!("Fetching URL bag from GrandSlam");
         let resp = client
@@ -76,6 +76,8 @@ impl GrandSlam {
     /// A client with an empty URL bag, for tests that must not fetch one.
     #[cfg(test)]
     pub(crate) fn offline_for_tests() -> Self {
+        // Keep the pinned ring TLS backend; PQ migration is a separate compatibility change.
+        #[allow(deprecated, reason = "Preserve the approved ring TLS backend")]
         let _ = rustls::crypto::ring::default_provider().install_default();
         Self {
             client: Self::build_reqwest_client().expect("client"),

@@ -25,7 +25,7 @@ RETRY_AFTER_PATTERN = re.compile(r"\d{1,6}|[A-Z][a-z]{2}, \d{2} [A-Z][a-z]{2} \d
 TRACE_OPERATIONS = frozenset({
     "lookup", "srp-init", "srp-complete", "reauth-srp-init", "reauth-srp-complete", "apptokens", "gsservice",
     "start-provisioning", "finish-provisioning", "code-submission", "sms-delivery", "verification-request",
-    "developer-services",
+    "developer-services", "anisette-provider",
 })
 _TRACE_STEP = re.compile(r"([a-z-]{1,40}) ([1-5][0-9]{2})(?: \((.{0,400})\))?")
 _TRACE_META = re.compile(
@@ -146,8 +146,45 @@ def render_english(parts):
     return "".join(out)
 
 
+# Release diagnostics carry only fixed categories and bounded numeric codes.
+class ReleaseFailure(ValueError):
+    # l10n: shown
+    GUIDANCE = {
+        "dns": "The server name could not be resolved. Check DNS and network connectivity.",
+        "connection": "The network connection is unavailable or was interrupted. Reconnect and retry.",
+        "timeout": "The request timed out. Try again on a stable connection.",
+        "tls": "TLS failed. Check the Mac's date, macOS trust settings, or an intercepting proxy.",
+        "redirect": "The download server redirected outside the authorized release location.",
+        "size": "The release download exceeded the size limit.",
+        "filesystem": "Could not write the release download. Check free disk space and permissions.",
+        "missing": "The authorized release is unavailable (HTTP 404). Check whether the release asset is published.",
+        "rate": "The server is rate limiting requests (HTTP 429). Wait and try again.",
+        "server": "The server is temporarily unavailable. Try again later.",
+        "denied": "The server rejected access. Check the provider or sign in again before retrying.",
+        "response": "The download server returned an unexpected response.",
+        "verification": "Signed release metadata is not yet available or could not be verified.",
+        "unknown": "The network request failed.",
+    }
+    def __init__(self, stage, category, code=None):
+        self.stage = stage if stage in ("discovery", "download") else "discovery"
+        self.category = category if category in self.GUIDANCE else "unknown"
+        self.code = code if type(code) is int and -100000 <= code <= 100000 else None
+        super().__init__(self.GUIDANCE[self.category])
+
+    @property
+    def retryable(self):
+        return self.category in ("dns", "connection", "timeout") or (self.category == "server" and self.code in (502, 503, 504))
+
+    def display(self):
+        diagnostic = "release/" + self.stage + "/" + self.category
+        if self.code is not None:
+            diagnostic += "/" + str(self.code)
+        return join(t(self.GUIDANCE[self.category]), t("Diagnostics: {0}.", verbatim(diagnostic)))
+
+
 class AppleFailure(ValueError):
-    def __init__(self, stage, code, hint, trace=None, retry_after=None):
+    def __init__(self, stage, code, hint, trace=None, retry_after=None, *, repair_scheduled=False):
+        self.repair_scheduled = repair_scheduled is True
         super().__init__("Apple operation failed")
         self.stage, self.code, self.hint = stage, code, hint
         self.trace = sanitized_trace(trace)
@@ -273,8 +310,35 @@ def cancel_message(mode):
     return "Installation cancelled" if mode in INSTALLATION_MODES else "Operation cancelled"
 
 
+# The Channel of this process (the app's private pipe); credential requests use it.
+ACTIVE_CHANNEL = None
+CREDENTIAL_REPLY_LIMIT = 4 * 1024 * 1024
+
+
+def _credential_reply(wire):
+    if not wire or len(wire) > CREDENTIAL_REPLY_LIMIT or not wire.endswith(b"\n"):
+        raise ValueError("Zag Loader's credential relay was interrupted")
+    try:
+        reply = json.loads(wire)
+    except (UnicodeError, ValueError) as error:
+        raise ValueError("Invalid credential relay reply") from error
+    if type(reply) is not dict or set(reply) != {"credential"} or type(reply["credential"]) is not dict:
+        raise ValueError("Invalid credential relay reply")
+    return reply["credential"]
+
+
+def stdio_credential(request):
+    """Credential request for a non-interactive helper run by the app (session status)."""
+    wire = (json.dumps({"type": "credential", "request": request}, separators=(",", ":")) + "\n").encode("ascii")
+    sys.stdout.buffer.write(wire)
+    sys.stdout.buffer.flush()
+    return _credential_reply(sys.stdin.buffer.readline(CREDENTIAL_REPLY_LIMIT + 1))
+
+
 class Channel:
     def __init__(self, *, input_stream=None, event_stream=None, isolate_output=True):
+        global ACTIVE_CHANNEL
+        ACTIVE_CHANNEL = self
         self.input = sys.stdin.buffer if input_stream is None else input_stream
         # zag_loader sets "Operation cancelled" for sign-in, Sign Out, certificates and App IDs.
         self.cancelled = "Installation cancelled"
@@ -301,6 +365,11 @@ class Channel:
                 if sent <= 0:
                     raise BrokenPipeError("Graphical installer disconnected")
                 view = view[sent:]
+
+    def credential(self, request):
+        """One credential broker request, relayed by the app (never shown or logged)."""
+        self.send({"type": "credential", "request": request})
+        return _credential_reply(self.input.readline(CREDENTIAL_REPLY_LIMIT + 1))
 
     def ask(self, message, *, secret=False, confirmation=None, action=None):
         if not isinstance(message, str) or not message or len(message) > 2048:
@@ -437,11 +506,16 @@ class Channel:
 
     def apple_failure(self, error):
         base = APPLE_GUIDANCE.get(error.stage, "Apple operation failed.") if isinstance(error.stage, str) else "Apple operation failed."
-        if error.stage == "Apple sign-in or verification" and type(error.code) is int and error.code == -29004:
+        if (error.stage == "Apple sign-in or verification" and type(error.code) is int and error.code == -29004
+                and (not isinstance(error, AppleFailure) or error.failed_request()[0] in (None, "srp-init"))):
             # Apple gives no reason with this code. Describe only what is known:
             # it is refused at the first sign-in step, before the password is checked.
             base = ("Apple declined this sign-in at its first step, before checking the password. "
                     "Apple did not give Zag Loader a reason. Avoid repeated sign-in attempts.")
+            if isinstance(error, AppleFailure) and error.repair_scheduled:
+                base = ("Apple declined this sign-in at its first step, before checking the password. "
+                        "Your saved authentication profile was preserved. A later sign-in can repair it automatically. "
+                        "Avoid repeated sign-in attempts.")
         if error.stage == "Apple app identifier registration" and type(error.code) is int and error.code == 9120:
             base = ("Personal Team App ID limit reached. Apple allows up to 10 App IDs per 7 days. "
                     "Extensions need their own IDs. Some identifiers may already have been registered "
@@ -548,6 +622,8 @@ class Channel:
             "Local GUI candidates must be newer than the installed build":
                 "This local Zag Store build is not newer than the one on your device, so it was not installed. Downgrades "
                 "are blocked to protect your data. To install an older build, first remove Zag Store from the device.",
+            "Local candidate SHA-256 does not match":
+                "The signed IPA failed its checksum verification.",
             "Local candidate lacks the required Signing Setup capabilities":
                 "This Zag Store IPA does not support installation with an Apple ID (Signing Setup). Use an official "
                 "Zag Store 1.1.0 Beta 3 or newer IPA.",
@@ -559,6 +635,15 @@ class Channel:
                 "Choose a verification method or enter the current six-digit code for an active challenge.",
             "Expected a six-digit Apple verification code":
                 "Enter the six-digit verification code from Apple and try again.",
+            "Authentication repair cannot be repeated in this operation": "Authentication repair is limited to one attempt per operation.",
+            "Authentication repair is only available for a saved legacy profile": "This Apple ID does not have a legacy authentication profile to repair.",
+            "Authentication repair was attempted recently. Wait before trying again.": "Authentication repair was attempted within the last 24 hours. Wait before trying again.",
+            "A saved Apple ID session exists. Use the existing session or explicitly sign out first.": "A saved Apple ID session exists. Use the existing session or explicitly sign out first.",
+            "Could not record authentication repair": "Could not record authentication repair. No replacement profile was requested.",
+            "Could not verify the original authentication profile archive": "The original profile could not be archived. It remains active.",
+            "Could not verify repaired authentication profile": "The replacement profile could not be verified in storage. The original profile was archived.",
+            "Authentication profile changed during repair": "The profile changed during repair. No replacement was saved.",
+            "Replacement authentication profile is not genuine": "The replacement profile could not be validated. The original remains active.",
             "Apple ID has only a paid Apple Developer Program team": PAID_TEAM_GUIDANCE,
             "Apple returned no matching Personal Team":
                 "No matching Personal Team was found. Check the Apple ID and team used for this installation.",
@@ -629,6 +714,10 @@ class Channel:
             "Desktop Apple provisioning did not complete",
             "Original signing receipt unavailable. In-place recovery is blocked.",
             "Installed signing receipt is unreadable",
+            "Could not verify recovered signing identity", "Invalid original signing key recovery",
+            "Signing identity recovery cancelled", "Could not recover the local signing identity",
+            "Automatic authentication repair was already attempted for this profile. The original profile is preserved.",
+            "Signing receipt changed during recovery", "Existing signing identity was not locked",
             "Local GUI candidates must be newer than the installed build",
             "Destination inventory changed before provisioning",
             "The trusted USB device changed",
@@ -663,9 +752,16 @@ class Channel:
             if adi:
                 guidance[message] = t("Apple ADI failed with status {0} after {1} Apple requests.", *adi.groups())
         if sys.platform == "darwin":
+            guidance.update({
+                "Invalid signing recovery request": "Could not verify the original signing identity. Use the same Apple ID and team, connect over USB, and prepare a fresh transfer in Zag Store. No app was removed.",
+                "Original signing receipt unavailable. In-place recovery is blocked.": "No matching local installation record could be recovered. Use the Mac that originally installed Zag Store, or restore its original signing receipt. Your app and data are unchanged.",
+            })
             # macOS Keychain outcomes (desktop.Keychain): already precise, shown as they are.
             for local in (KEYCHAIN_DENIED, KEYCHAIN_CANCELLED, KEYCHAIN_LOCKED, KEYCHAIN_NOT_REMOVED):
                 guidance.setdefault(local, local)
+        if isinstance(error, ReleaseFailure):
+            self.error(error.display())
+            return
         detail = guidance.get(message)
         detail = None if detail is None else (detail if isinstance(detail, UIText) else t(detail))
 

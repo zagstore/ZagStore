@@ -966,7 +966,7 @@ def _zag_analytics_event(event, operation, release):
 
 
 def install_release(release, release_helper, apple_root, endpoint, upgrade_team, scratch, device, cache, approve=input,
-                    *, defer_setup=False):
+                    *, defer_setup=False, containers_selected=False):
     local_source = scratch / "official.ipa"
     channel = getattr(approve, "__self__", None)
     if isinstance(channel, ui_protocol.Channel):
@@ -975,7 +975,8 @@ def install_release(release, release_helper, apple_root, endpoint, upgrade_team,
     analytics_operation = __import__("uuid").uuid4().hex
     _zag_analytics_event("ipa_download", analytics_operation, release)
     result = install_verified(release, local_source, apple_root, endpoint, upgrade_team, scratch, device, cache,
-                            approve, releases.check_fresh, defer_setup=defer_setup)
+                            approve, releases.check_fresh, defer_setup=defer_setup,
+                            containers_selected=containers_selected)
     if isinstance(result, dict) and result.get("installed_bundle"):
         _zag_analytics_event("ipa_installed", analytics_operation, release)
     return result
@@ -983,7 +984,7 @@ def install_release(release, release_helper, apple_root, endpoint, upgrade_team,
 
 def install_verified(release, local_source, apple_root, endpoint, upgrade_team, scratch, device, cache,
                      approve, check_authorization, *, replace_same_build=False, defer_setup=False,
-                     account_bootstrap_dev=False, fresh_local=False, local_gui=False):
+                     account_bootstrap_dev=False, fresh_local=False, local_gui=False, containers_selected=False):
     channel = getattr(approve, "__self__", None)
     setup_consent = automatic_setup_consent(approve) and isinstance(device, StandaloneUSB) and device.target_transport == "usb"
     def progress(stage):
@@ -1033,6 +1034,30 @@ def install_verified(release, local_source, apple_root, endpoint, upgrade_team, 
     transfer_code = None
     auto_upgrade = defer_setup and upgrade_team is None and not fresh_local and not local_team_discovery
 
+    def verify_installed_signer(team, current):
+        nonlocal transfer_code
+        wired_gui = (isinstance(device, StandaloneUSB) and device.target_transport == "usb"
+                     and isinstance(channel, ui_protocol.Channel) and endpoint is None)
+        if sys.platform == "darwin" and isinstance(store, desktop.BrokerStore):
+            # Ordinary upgrades on this Mac never initiate signing-identity
+            # transfer. Read only this destination's existing local receipts.
+            eligible = wired_gui and isinstance(cache, desktop.PrecompiledCache) and not account_bootstrap_dev
+            portal.verified_local_leaf = handoff.local_installed_signer_receipt(
+                store, udid, team, portal.account_id, current,
+                quiet_read=(lambda item: desktop.read_legacy_local_quiet(helper, item, 65536)) if eligible else None,
+                confirm_read=(lambda item: desktop.read_legacy_install_receipt_once(helper, item, approve)) if eligible else None)
+            return
+        def ask_code():
+            return channel.ask(
+                "No signing receipt was found on this PC. In the installed Zag Store, select Prepare Signing Identity Transfer. "
+                "Keep that screen open and enter its 24-character verification code. You will need the original signing key. "
+                "Cancel if the app cannot prepare a transfer.", secret=True)
+        expected, transfer_code = handoff.installed_signer_receipt(
+            store, device, target, udid, team, portal.account_id, scratch,
+            ask_code if wired_gui and sys.platform == "win32" else None)
+        if transfer_code is not None:
+            portal.verified_transfer_leaf = expected
+
     def choose_team(teams):
         nonlocal installed, upgrade, replace_same_build, transfer_code
         teams = [team for team in teams if isinstance(team["id"], str) and artifact.TEAM.fullmatch(team["id"])
@@ -1062,18 +1087,7 @@ def install_verified(release, local_source, apple_root, endpoint, upgrade_team, 
             same_build = (current.get("version") == release["version"]
                           and current.get("bundleVersion") == release["build"])
             check_destination(current, release, True, replace_same_build=same_build)
-            receipt = store.read(desktop.scope("installed-leaf", udid.casefold(), team))
-            if (receipt is None and sys.platform == "win32" and isinstance(device, StandaloneUSB)
-                    and device.target_transport == "usb" and isinstance(channel, ui_protocol.Channel)):
-                transfer_code = channel.ask(
-                    "No signing receipt was found on this PC. In the installed Zag Store, select Prepare Signing Identity Transfer. "
-                    "Keep that screen open and enter its 24-character verification code. You will need the original signing key. "
-                    "Cancel if the app cannot prepare a transfer.", secret=True).strip().lower()
-                portal.verified_transfer_leaf = handoff.verified_transfer_leaf(
-                    device, target, udid, team, portal.account_id, transfer_code, scratch)
-            else:
-                artifact.require(receipt is not None and re.fullmatch(rb"[0-9a-f]{64}", receipt),
-                                 "Original signing receipt unavailable. In-place recovery is blocked.")
+            verify_installed_signer(team, current)
             if same_build:
                 preparation_message = (
                     f"Prepare an in-place replacement of {artifact.mapped_bundle(team)} "
@@ -1092,6 +1106,11 @@ def install_verified(release, local_source, apple_root, endpoint, upgrade_team, 
             upgrade = True
             portal.upgrade = True
         check_destination(current, release, upgrade, replace_same_build=replace_same_build)
+        # Explicit official GUI upgrades can encounter the same earlier receipt.
+        # Local developer/account-bootstrap paths retain their old requirements.
+        if (not auto_upgrade and upgrade and defer_setup and not account_bootstrap_dev
+                and sys.platform == "darwin" and isinstance(store, desktop.BrokerStore)):
+            verify_installed_signer(team, current)
         if account_bootstrap_dev and (upgrade or (fresh_local and team != LOCAL_UPGRADE_TEAM)):
             receipt = store.read(desktop.scope("installed-leaf", udid.casefold(), team))
             artifact.require(receipt is not None and re.fullmatch(rb"[0-9a-f]{64}", receipt),
@@ -1113,7 +1132,29 @@ def install_verified(release, local_source, apple_root, endpoint, upgrade_team, 
 
     auth, helper, openssl, anisette = cache.installer_tools(ROOT, native=endpoint is None)
     store = desktop.credential_store(helper)
-    portal = desktop.Provisioning(endpoint, udid, store, openssl, choose_team, approve, anisette, upgrade or fresh_local, components, runtime_group=runtime_group)
+    # The official artifact has been verified, and its actual component layout
+    # must match the user's explicit Containers selection. Require a targeted
+    # bundled GUI installation; keep CLI and unpublished candidate consent.
+    runtime_group_authorized = (
+        containers_selected is True and runtime_group and defer_setup
+        and not account_bootstrap_dev and not local_gui and endpoint is None
+        and isinstance(channel, ui_protocol.Channel)
+        and isinstance(device, StandaloneUSB) and device.native_install_dev
+        and device.target_udid is not None
+        and device.target_transport in ("usb", "network")
+    )
+    portal = desktop.Provisioning(endpoint, udid, store, openssl, choose_team, approve, anisette, upgrade or fresh_local,
+                                  components, runtime_group=runtime_group,
+                                  runtime_group_authorized=runtime_group_authorized)
+    if (sys.platform == "darwin" and isinstance(store, desktop.BrokerStore)
+            and isinstance(cache, desktop.PrecompiledCache) and endpoint is None and defer_setup
+            and isinstance(device, StandaloneUSB) and device.target_transport == "usb"
+            and isinstance(channel, ui_protocol.Channel) and not account_bootstrap_dev):
+        # Explicit, one-record migration only. No direct Keychain fallback in
+        # normal operations. Identity verifies the recovered key against the
+        # original installed leaf before the broker writes any vault record.
+        portal.legacy_signing_key_reader = lambda item: desktop.read_legacy_signing_key_once(helper, item, approve)
+        portal.quiet_legacy_signing_key_reader = lambda item: desktop.read_legacy_local_quiet(helper, item)
     # Offer portability for capable official releases, including verified
     # in-place upgrades. The receiving app validates an empty account library,
     # the exact installed signer, Personal Team and portable session.
@@ -1160,7 +1201,8 @@ def install_verified(release, local_source, apple_root, endpoint, upgrade_team, 
     try:
         store.write(portal.receipt_item, hashlib.sha256(identity.certificate).hexdigest().encode("ascii"))
         if info.get("ZagAutomaticSigningSetup") is True:
-            handoff.save_receipt(store, udid, team, identity.key_item, identity.certificate, result)
+            handoff.save_receipt(store, udid, team, identity.key_item, identity.certificate, result,
+                                 account_id=portal.account_id)
     except (OSError, ValueError, subprocess.SubprocessError):
         result["signing_receipt_saved"] = False
     if defer_setup and info.get("ZagAutomaticSigningSetup") is not True:
@@ -1183,6 +1225,7 @@ def install_verified(release, local_source, apple_root, endpoint, upgrade_team, 
             result.update(handoff.automatic(ROOT, cache, scratch, device, target, udid, team, identity.key_item,
                                             identity.certificate, identity.key, openssl, observed,
                                             account_credential=portal.account_credential if account_bootstrap else None,
+                                            account_id=portal.account_id,
                                             automatic_setup=setup_consent,
                                             phase_changed=channel.handoff_phase if isinstance(channel, ui_protocol.Channel) else lambda _: None))
         except (OSError, ValueError, subprocess.SubprocessError) as error:
@@ -1194,6 +1237,7 @@ def install_verified(release, local_source, apple_root, endpoint, upgrade_team, 
 
 
 def stage_local_candidate(source, candidate, expected_sha, version, build):
+    expected_sha = expected_sha.strip()
     artifact.require(re.fullmatch(r"[0-9a-fA-F]{64}", expected_sha), "Supply a 64-digit SHA-256")
     version_number(version)
     version_number(build)
@@ -1269,7 +1313,14 @@ def install_local_gui(source, sha256, version, build, scratch, device, cache, ap
     channel.progress("preflight")
 
     candidate = scratch / "local-candidate.ipa"
+    official = None
+    if sha256 == "official":
+        official, _ = releases.discover(ROOT, cache, channel="beta", edition=releases.edition_suffix(edition))
+        sha256 = official["sha256"]
     release = stage_local_candidate(source, candidate, sha256, version, build)
+    if official is not None:
+        release = releases.verify_local_release(official, candidate, artifact, version, build,
+                                                releases.edition_suffix(edition))
 
     with zipfile.ZipFile(candidate) as archive:
         _, info = artifact.main_bundle(archive)
@@ -1286,7 +1337,8 @@ def install_local_gui(source, sha256, version, build, scratch, device, cache, ap
                 raise ValueError("The selected IPA is not the " + ("Containers" if edition == "containers" else "Standard")
                                  + " configuration. Choose the matching file, or change Include Zag Containers.") from None
 
-    artifact.require(confirm_action(
+    if official is None:
+        artifact.require(confirm_action(
         approve,
         ui_protocol.t("Use unpublished Zag Store {0} (Build {1})? "
                       "The selected file matches its supplied SHA-256 and application metadata. "
@@ -1296,6 +1348,8 @@ def install_local_gui(source, sha256, version, build, scratch, device, cache, ap
         "Local candidate installation cancelled")
 
     def check_digest(authorized):
+        if official is not None:
+            releases.check_fresh(authorized)
         artifact.require(artifact.sha(candidate) == authorized["sha256"],
                          "Local candidate changed after verification")
 
@@ -1350,7 +1404,7 @@ def native_gui_helper(args):
 
 
 def list_account_app_ids(cache, approve, *, authentication_only=False, certificates_only=False,
-                         certificate_import_scope=None, certificate_export=None, certificate_revoke=None):
+                         certificate_import_scope=None, certificate_export=None, certificate_revoke=None, repair_profile=False):
     """Read-only inventory, independent of any attached device or IPA."""
     def choose_team(teams):
         teams = [row for row in teams if isinstance(row.get("id"), str) and artifact.TEAM.fullmatch(row["id"])]
@@ -1365,7 +1419,7 @@ def list_account_app_ids(cache, approve, *, authentication_only=False, certifica
     portal = desktop.AppIDInventory(desktop.credential_store(signer), openssl, choose_team, approve, anisette,
                                     authentication_only=authentication_only, certificates_only=certificates_only,
                                     certificate_import_scope=certificate_import_scope, certificate_export=certificate_export,
-                                    certificate_revoke=certificate_revoke)
+                                    certificate_revoke=certificate_revoke, repair_profile=repair_profile)
     inventory = portal.run(auth)
     return inventory, portal.email, portal.team
 
@@ -1392,7 +1446,8 @@ def main():
     certificates.add_argument("--export-fingerprint")
     certificates.add_argument("--export-path")
     certificates.add_argument("--revoke-fingerprint")
-    modes.add_parser("sign-in", help="Authenticate an Apple ID without inventory or installation")
+    signin = modes.add_parser("sign-in", help="Authenticate an Apple ID without inventory or installation")
+    signin.add_argument("--repair-profile", action="store_true", help=argparse.SUPPRESS)
     signout = modes.add_parser("sign-out", help="Remove the locally stored developer session only")
     signout.add_argument("--account", required=True)
     recover = modes.add_parser("adi-recover", help="Windows: archive one Apple ID's local ADI profile so the next sign-in provisions a new one")
@@ -1548,7 +1603,10 @@ def main():
                 desktop.credential_store(signer).delete_session(desktop.session_scope(account))
                 result = {"signed_out": account}
             elif args.mode == "sign-in":
-                session, account, team = list_account_app_ids(cache, approve, authentication_only=True)
+                artifact.require(not args.repair_profile or (args.ui_pipe and not windows and args.precompiled_helpers is not None),
+                                 "Authentication repair requires the macOS graphical application")
+                session, account, team = list_account_app_ids(cache, approve, authentication_only=True,
+                                                             repair_profile=args.repair_profile)
                 result = {"account_sign_in": True, "session": session}
             elif args.mode == "certificates":
                 scope = None
@@ -1648,7 +1706,8 @@ def main():
                             # Native Anisette only, on every platform: no remote-service override.
                             result = install_release(release, release_helper, args.apple_root, "",
                                                      args.upgrade, scratch, device, cache, approve=approve,
-                                                     defer_setup=gui_helper is not None)
+                                                     defer_setup=gui_helper is not None,
+                                                     containers_selected=gui_helper is not None and args.edition == "containers")
         if channel is not None:
             channel.send({"type": "finished", "result": result})
         else:
